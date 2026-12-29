@@ -32,7 +32,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.logging.log4j.Logger;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -47,10 +46,6 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 @PageController
 public class DisplayIndicatorController extends PageSupport {
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
-
     private static Logger logger = MiscUtils.getLogger();
 
     private final SecurityInfoManager securityInfoManager;
@@ -64,12 +59,12 @@ public class DisplayIndicatorController extends PageSupport {
     @RequestMapping(path = "/web/dashboard/display/DisplayIndicator", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/web/dashboard/display/IndicatorPanel.jsp")
     @Outcome(name = "unauthorized", view = "/WEB-INF/jsp/error/securityError.jsp")
-    public String execute() {
-        return getIndicator();
+    public String execute(HttpServletRequest request, HttpServletResponse response) {
+        return getIndicator(request, response);
     }
 
     @SuppressWarnings("unused")
-    public String getIndicator() {
+    public String getIndicator(HttpServletRequest request, HttpServletResponse response) {
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 

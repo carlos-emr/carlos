@@ -33,7 +33,6 @@ import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.billing.CA.model.BillActivity;
 import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ViewBillingTeleplanGroupReportController;
 import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
@@ -107,13 +106,9 @@ class BcTeleplanAccessValidatorUnitTest extends CarlosUnitTestBase {
         var request = new MockHttpServletRequest("GET", "/billing/CA/BC/ViewBillingTeleplanGroupReport");
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), login);
 
-        try (MockedStatic<CurrentRequest> servlet = mockStatic(CurrentRequest.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-
-            assertThatThrownBy(() -> newController(ViewBillingTeleplanGroupReportController.class).execute())
-                    .isInstanceOf(SecurityException.class)
-                    .hasMessageContaining("_admin.billing");
-        }
+        assertThatThrownBy(() -> newController(ViewBillingTeleplanGroupReportController.class).execute(request))
+                .isInstanceOf(SecurityException.class)
+                .hasMessageContaining("_admin.billing");
     }
 
     @Test
@@ -123,11 +118,7 @@ class BcTeleplanAccessValidatorUnitTest extends CarlosUnitTestBase {
         var request = new MockHttpServletRequest("GET", "/billing/CA/BC/ViewBillingTeleplanGroupReport");
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), login);
 
-        try (MockedStatic<CurrentRequest> servlet = mockStatic(CurrentRequest.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-
-            assertThat(newController(ViewBillingTeleplanGroupReportController.class).execute()).isEqualTo("success");
-        }
+        assertThat(newController(ViewBillingTeleplanGroupReportController.class).execute(request)).isEqualTo("success");
 
         var scope = (BcTeleplanAccessValidator.Scope) request.getAttribute(ViewBillingTeleplanGroupReportController.SCOPE_ATTRIBUTE);
         assertThat(scope.unrestricted()).isFalse();
@@ -142,11 +133,8 @@ class BcTeleplanAccessValidatorUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(login, "_billing", "w", null)).thenReturn(true);
         var writerRequest = new MockHttpServletRequest("GET", "/billing/CA/BC/ViewBillingTeleplanGroupReport");
         LoggedInInfo.setLoggedInInfoIntoSession(writerRequest.getSession(), login);
-        try (MockedStatic<CurrentRequest> servlet = mockStatic(CurrentRequest.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(writerRequest);
 
-            assertThat(newController(ViewBillingTeleplanGroupReportController.class).execute()).isEqualTo("success");
-        }
+        assertThat(newController(ViewBillingTeleplanGroupReportController.class).execute(writerRequest)).isEqualTo("success");
         var generate = (BcTeleplanAccessValidator.Scope) writerRequest.getAttribute(
                 ViewBillingTeleplanGroupReportController.GENERATE_SCOPE_ATTRIBUTE);
         assertThat(generate.unrestricted()).isFalse();

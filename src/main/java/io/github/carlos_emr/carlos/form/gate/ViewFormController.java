@@ -12,7 +12,6 @@
  */
 package io.github.carlos_emr.carlos.form.gate;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PagePath;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -57,9 +56,8 @@ public class ViewFormController extends PageSupport {
     }
 
     @RequestMapping(path = "/form/*", method = {RequestMethod.GET, RequestMethod.POST})
-    public String execute() throws ServletException, IOException {
-        HttpServletRequest request = CurrentRequest.getRequest();
-        HttpServletResponse response = CurrentRequest.getResponse();
+    public String execute(HttpServletRequest request, HttpServletResponse response)
+            throws ServletException, IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         String demographicNo = request.getParameter("demographic_no");

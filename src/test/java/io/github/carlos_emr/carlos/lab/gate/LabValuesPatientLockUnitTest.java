@@ -7,7 +7,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Stream;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
@@ -72,7 +71,6 @@ class LabValuesPatientLockUnitTest extends CarlosUnitTestBase {
     private LoggedInInfo login;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
-    private MockedStatic<CurrentRequest> servlet;
     private MockedStatic<LoggedInInfo> sessions;
 
     @BeforeEach
@@ -92,9 +90,6 @@ class LabValuesPatientLockUnitTest extends CarlosUnitTestBase {
         request.setParameter("labType", "HL7");
         request.setParameter("testName", "Synthetic Test");
         response = new MockHttpServletResponse();
-        servlet = mockStatic(CurrentRequest.class);
-        servlet.when(CurrentRequest::getRequest).thenReturn(request);
-        servlet.when(CurrentRequest::getResponse).thenReturn(response);
         sessions = mockStatic(LoggedInInfo.class);
         sessions.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(login);
     }
@@ -102,13 +97,12 @@ class LabValuesPatientLockUnitTest extends CarlosUnitTestBase {
     @AfterEach
     void tearDown() {
         sessions.close();
-        servlet.close();
     }
 
     private String execute(Gate gate) throws Exception {
         return switch (gate) {
-            case VALUES -> newController(ViewLabValuesController.class).execute();
-            case GRAPH -> newController(ViewLabValuesGraphController.class).execute();
+            case VALUES -> newController(ViewLabValuesController.class).execute(request, response);
+            case GRAPH -> newController(ViewLabValuesGraphController.class).execute(request, response);
         };
     }
 
@@ -162,11 +156,11 @@ class LabValuesPatientLockUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(login, "_rx", "r", "123")).thenReturn(false);
 
         // A lab-only user still gets the lab graph page, but the page is told to leave medications out.
-        assertThat(newController(ViewLabValuesGraphController.class).execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(ViewLabValuesGraphController.class).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute(ViewLabValuesGraphController.MEDICATIONS_ALLOWED)).isEqualTo(false);
 
         when(security.hasPrivilege(login, "_rx", "r", "123")).thenReturn(true);
-        assertThat(newController(ViewLabValuesGraphController.class).execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(ViewLabValuesGraphController.class).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute(ViewLabValuesGraphController.MEDICATIONS_ALLOWED)).isEqualTo(true);
     }
 
@@ -178,7 +172,7 @@ class LabValuesPatientLockUnitTest extends CarlosUnitTestBase {
         request.setParameter("demographic_no", "00123");
         when(security.hasPrivilege(login, "_rx", "r", "123")).thenReturn(mayReadRx);
 
-        assertThat(newController(ViewLabValuesGraphController.class).execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(ViewLabValuesGraphController.class).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(request.getAttribute(ViewLabValuesGraphController.MEDICATIONS_ALLOWED)).isEqualTo(mayReadRx);
         verify(security).hasPrivilege(login, "_rx", "r", "123");
@@ -191,13 +185,12 @@ class LabValuesPatientLockUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(login, "_rx", "r", "123")).thenReturn(false);
         when(security.hasPrivilege(login, "_rx", "r", "456")).thenReturn(true);
         request.setParameter("demographic_no", "123");
-        newController(ViewLabValuesGraphController.class).execute();
+        newController(ViewLabValuesGraphController.class).execute(request, response);
         assertThat(request.getAttribute(ViewLabValuesGraphController.MEDICATIONS_ALLOWED)).isEqualTo(false);
 
         MockHttpServletRequest none = new MockHttpServletRequest("GET", "/lab/CA/ON/values");
-        servlet.when(CurrentRequest::getRequest).thenReturn(none);
         sessions.when(() -> LoggedInInfo.getLoggedInInfoFromSession(none)).thenReturn(login);
-        newController(ViewLabValuesGraphController.class).execute();
+        newController(ViewLabValuesGraphController.class).execute(none, response);
         assertThat(none.getAttribute(ViewLabValuesGraphController.MEDICATIONS_ALLOWED)).isEqualTo(false);
     }
 

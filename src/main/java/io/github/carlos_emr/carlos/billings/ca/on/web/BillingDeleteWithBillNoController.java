@@ -23,7 +23,6 @@
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -81,9 +80,7 @@ public class BillingDeleteWithBillNoController extends PageSupport {
     @Outcome(view = "/WEB-INF/jsp/billing/CA/ON/billingDeleteWithBillNo.jsp")
     @Outcome(name = "cannotDelete", view = "/WEB-INF/jsp/billing/CA/ON/billingCannotDelete.jsp")
     @Outcome(name = "error", view = "/WEB-INF/jsp/billing/CA/ON/billingCannotDelete.jsp")
-    public String execute() {
-        HttpServletRequest request = CurrentRequest.getRequest();
-        HttpServletResponse response = CurrentRequest.getResponse();
+    public String execute(HttpServletRequest request, HttpServletResponse response) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!BillingRequestGuards.requirePost(request, response)) {
             return NONE;
@@ -93,13 +90,13 @@ public class BillingDeleteWithBillNoController extends PageSupport {
     }
 
     /**
-     * Performs the delete-by-bill-number logic. Called both from {@link #execute()}
+     * Performs the delete-by-bill-number logic. Called both from {@link #execute}
      * and from {@link BillingOnSaveController} to replace the old {@code <jsp:include>} pattern.
      *
      * @param request        the current HTTP request
      * @param loggedInInfo the authenticated user context
      * @param securityInfoManager security gate used for defense-in-depth when
-     *        called outside {@link #execute()}
+     *        called outside {@link #execute}
      * @param billingDao the billing DAO
      * @param correctionPrep the billing-correction prep service
      * @return Struts result name: {@code "success"}, {@code "cannotDelete"}, or {@code "error"}

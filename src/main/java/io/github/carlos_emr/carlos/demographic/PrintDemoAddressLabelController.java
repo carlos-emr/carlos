@@ -24,7 +24,6 @@
 
 package io.github.carlos_emr.carlos.demographic;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.utility.LogSafe;
@@ -76,9 +75,6 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  */
 @PageController
 public class PrintDemoAddressLabelController extends PageSupport {
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     private static Logger logger = MiscUtils.getLogger();
     private final SecurityInfoManager securityInfoManager;
     private final UserPropertyDAO propertyDao;
@@ -125,7 +121,7 @@ public class PrintDemoAddressLabelController extends PageSupport {
     // FindSecBugs PATH_TRAVERSAL_IN: path derived from trusted configuration/constant/DB value, not user-controllable input
     @RequestMapping(path = "/demographic/printDemoAddressLabelAction", method = {RequestMethod.GET, RequestMethod.POST})
     @SuppressFBWarnings(value = {"IMPROPER_UNICODE", "PATH_TRAVERSAL_IN"}, justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision; path derived from trusted configuration/constant/DB value, not user-controllable input")
-    public String execute() throws IOException {
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         String demographicNo = DemographicLabelAccess.authorizeRead(loggedInInfo,

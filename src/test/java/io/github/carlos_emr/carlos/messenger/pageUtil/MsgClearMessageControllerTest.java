@@ -65,7 +65,6 @@ class MsgClearMessageControllerTest extends CarlosWebTestBase {
         replaceSpringUtilsBean(SecurityInfoManager.class, mockSecurityInfoManager);
 
         mockResponse = spy(new MockHttpServletResponse());
-        setUpPageRequest();
         action = newController(MsgClearMessageController.class);
     }
 

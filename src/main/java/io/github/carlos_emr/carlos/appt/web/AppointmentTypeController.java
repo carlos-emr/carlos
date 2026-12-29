@@ -27,7 +27,6 @@
 
 package io.github.carlos_emr.carlos.appt.web;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageAttribute;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
@@ -115,14 +114,12 @@ public class AppointmentTypeController extends PageSupport {
 
     private List<Site> activeSites;
 
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     @RequestMapping(path = "/appointment/appointmentTypeAction", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/appointment/appointmentTypeList.jsp")
     @Outcome(name = "failure", view = "/WEB-INF/jsp/appointment/appointmentTypeList.jsp")
     @Outcome(name = "redirect", redirect = "/appointment/appointmentTypeAction")
-    public String execute() throws IOException, ServletException {
+    public String execute(HttpServletRequest request, HttpServletResponse response)
+            throws IOException, ServletException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin.schedule", "w", null)
                 && !securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "w", null)) {
@@ -143,18 +140,18 @@ public class AppointmentTypeController extends PageSupport {
         // delete sent by XHR that never follows the redirect, would surface the previous
         // operation's notice on this one's result.
         if (sOper == null || EDIT.equals(sOper)) {
-            restoreFlashMessage();
+            restoreFlashMessage(request);
         }
 
         int typeNo = -1;
         if (EDIT.equals(sOper) || SAVE.equals(sOper) || DELETE.equals(sOper)) {
-            typeNo = resolveTypeNumber();
+            typeNo = resolveTypeNumber(request);
         }
         if ((EDIT.equals(sOper) || DELETE.equals(sOper)) && typeNo <= 0 && !hasActionErrors()) {
             addActionError(getText("appointment.type.number.error"));
         }
         if (hasActionErrors()) {
-            return failure();
+            return failure(request);
         }
 
         if (sOper != null) {
@@ -172,13 +169,13 @@ public class AppointmentTypeController extends PageSupport {
                     this.setResources(dbBean.getResources());
                 } else {
                     addActionError(getText("appointment.type.notfound.error"));
-                    return failure();
+                    return failure(request);
                 }
             } else if (SAVE.equals(sOper)) {
                 AppointmentType existing = typeNo > 0 ? appDao.find(typeNo) : null;
                 if (typeNo > 0 && existing == null) {
                     addActionError(getText("appointment.type.notfound.error"));
-                    return failure();
+                    return failure(request);
                 }
 
                 // The record is loaded before validation so the multisite location check can
@@ -198,7 +195,7 @@ public class AppointmentTypeController extends PageSupport {
                 // coupling, so adding an error-free early return to validateSave cannot turn this
                 // into a null dereference.
                 if (hasActionErrors() || parsedDuration == null) {
-                    return failure();
+                    return failure(request);
                 }
 
                 if (existing == null) {
@@ -211,7 +208,7 @@ public class AppointmentTypeController extends PageSupport {
                 }
                 // Redirect rather than render: a refresh on the save response would otherwise
                 // re-post and create a duplicate type. The notice is carried across on the flash.
-                setFlashMessage("appointment.type.saved.message");
+                setFlashMessage(request, "appointment.type.saved.message");
                 return "redirect";
             } else if (DELETE.equals(sOper)) {
                 // Scoped to the DAO call alone: a wider try would let a failure inside failure()
@@ -223,7 +220,7 @@ public class AppointmentTypeController extends PageSupport {
                 } catch (Exception e) {
                     MiscUtils.getLogger().error("Could not delete appointment type {}", typeNo, e);
                     addActionError(getText("appointment.type.delete.error"));
-                    return failure();
+                    return failure(request);
                 }
 
                 // remove(id) returns false for an already-deleted record instead of throwing, so a
@@ -231,26 +228,26 @@ public class AppointmentTypeController extends PageSupport {
                 // that never happened.
                 if (!removed) {
                     addActionError(getText("appointment.type.notfound.error"));
-                    return failure();
+                    return failure(request);
                 }
-                setFlashMessage("appointment.type.deleted.message");
+                setFlashMessage(request, "appointment.type.deleted.message");
                 return "redirect";
             } else {
                 addActionError(getText("appointment.type.oper.error"));
-                return failure();
+                return failure(request);
             }
         }
 
-        populateLocations();
+        populateLocations(request);
 
         return SUCCESS;
     }
 
-    private void setFlashMessage(String messageKey) {
+    private void setFlashMessage(HttpServletRequest request, String messageKey) {
         request.getSession().setAttribute(FLASH_MESSAGE_KEY, messageKey);
     }
 
-    private void restoreFlashMessage() {
+    private void restoreFlashMessage(HttpServletRequest request) {
         Object pending = request.getSession().getAttribute(FLASH_MESSAGE_KEY);
         if (pending instanceof String messageKey) {
             request.getSession().removeAttribute(FLASH_MESSAGE_KEY);
@@ -258,12 +255,12 @@ public class AppointmentTypeController extends PageSupport {
         }
     }
 
-    private String failure() {
-        populateLocations();
+    private String failure(HttpServletRequest request) {
+        populateLocations(request);
         return "failure";
     }
 
-    private void populateLocations() {
+    private void populateLocations(HttpServletRequest request) {
         if (isMultisitesEnabled()) {
             List<LabelValueBean> locations = new ArrayList<LabelValueBean>();
             for (Site site : getActiveSites()) {
@@ -281,7 +278,7 @@ public class AppointmentTypeController extends PageSupport {
         return SAVE.equals(operation) || DELETE.equals(operation);
     }
 
-    private int resolveTypeNumber() {
+    private int resolveTypeNumber(HttpServletRequest request) {
         String rawNumber = request.getParameter("id");
         if (rawNumber == null || rawNumber.isBlank()) {
             rawNumber = request.getParameter("no");

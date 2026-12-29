@@ -33,9 +33,7 @@ package io.github.carlos_emr.carlos.provider.web;
 import java.util.HashMap;
 
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -53,9 +51,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
 public class CppPreferencesController extends PageSupport {
     private final SecurityInfoManager securityInfoManager;
 
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     public CppPreferencesController(SecurityInfoManager securityInfoManager) {
         this.securityInfoManager = securityInfoManager;
     }
@@ -64,19 +59,19 @@ public class CppPreferencesController extends PageSupport {
     @RequestMapping(path = "/provider/CppPreferences", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "form", view = "/WEB-INF/jsp/provider/cpp_preferences.jsp")
     @Outcome(name = "exit", view = "/WEB-INF/jsp/encounter/close.jsp")
-    public String execute() {
+    public String execute(HttpServletRequest request) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_pref", "w", null)) {
             throw new SecurityException("missing required sec object (_pref)");
         }
 
         if ("save".equals(request.getParameter("method"))) {
-            return save();
+            return save(request);
         }
-        return view();
+        return view(request);
     }
 
-    public String view() {
+    public String view(HttpServletRequest request) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         CppPreferencesUIBean bean = new CppPreferencesUIBean(loggedInInfo.getLoggedInProviderNo());
         bean.loadValues();
@@ -84,7 +79,7 @@ public class CppPreferencesController extends PageSupport {
         return "form";
     }
 
-    public String save() {
+    public String save(HttpServletRequest request) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         @SuppressWarnings("unchecked")
         HashMap<String, String[]> parameters = new HashMap<String, String[]>(request.getParameterMap());

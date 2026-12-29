@@ -19,7 +19,6 @@ import jakarta.servlet.RequestDispatcher;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -50,7 +49,6 @@ import static org.mockito.Mockito.when;
 @Tag("security")
 class ViewFormXmlUploadControllerUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private AutoCloseable mocks;
 
@@ -71,10 +69,6 @@ class ViewFormXmlUploadControllerUnitTest extends CarlosUnitTestBase {
     void setUp() {
         mocks = MockitoAnnotations.openMocks(this);
 
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
-
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
@@ -92,9 +86,6 @@ class ViewFormXmlUploadControllerUnitTest extends CarlosUnitTestBase {
         if (loggedInInfoMock != null) {
             loggedInInfoMock.close();
         }
-        if (servletActionContextMock != null) {
-            servletActionContextMock.close();
-        }
         if (mocks != null) {
             mocks.close();
         }
@@ -103,7 +94,7 @@ class ViewFormXmlUploadControllerUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should forward the import page when the caller has _admin eForm write")
     void shouldForwardImportPage_whenAdminEformWriter() throws Exception {
-        String result = action.execute();
+        String result = action.execute(request, response);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         verify(dispatcher).forward(request, response);
@@ -119,7 +110,7 @@ class ViewFormXmlUploadControllerUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(
                 any(LoggedInInfo.class), eq("_admin"), eq("w"), isNull())).thenReturn(true);
 
-        String result = action.execute();
+        String result = action.execute(request, response);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         verify(dispatcher).forward(request, response);
@@ -133,7 +124,7 @@ class ViewFormXmlUploadControllerUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(
                 any(LoggedInInfo.class), eq("_admin"), eq("w"), isNull())).thenReturn(false);
 
-        assertThatThrownBy(action::execute)
+        assertThatThrownBy(() -> action.execute(request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_admin.eform or _admin");
     }
@@ -143,7 +134,7 @@ class ViewFormXmlUploadControllerUnitTest extends CarlosUnitTestBase {
     void shouldRejectImportPage_whenUnauthenticated() {
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(null);
 
-        assertThatThrownBy(action::execute)
+        assertThatThrownBy(() -> action.execute(request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_admin.eform or _admin");
         verifyNoInteractions(securityInfoManager);
@@ -154,7 +145,7 @@ class ViewFormXmlUploadControllerUnitTest extends CarlosUnitTestBase {
     void shouldForwardImportPage_whenHead() throws Exception {
         when(request.getMethod()).thenReturn("HEAD");
 
-        String result = action.execute();
+        String result = action.execute(request, response);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         verify(dispatcher).forward(request, response);
@@ -165,7 +156,7 @@ class ViewFormXmlUploadControllerUnitTest extends CarlosUnitTestBase {
     void shouldReturnMethodNotAllowed_whenPost() throws Exception {
         when(request.getMethod()).thenReturn("POST");
 
-        String result = action.execute();
+        String result = action.execute(request, response);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         verify(response).setHeader("Allow", "GET, HEAD");

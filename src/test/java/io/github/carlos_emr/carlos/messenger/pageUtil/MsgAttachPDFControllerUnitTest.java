@@ -41,7 +41,6 @@ import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.EChartDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
@@ -86,7 +85,6 @@ class MsgAttachPDFControllerUnitTest extends CarlosUnitTestBase {
     /** A token that must never reach a PDF or a log line. */
     private static final String FORGED_MARKUP = "<script>alert('FAKE-forged')</script>";
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private MockedStatic<RxSessionBeanResolver> rxResolverMock;
 
@@ -136,9 +134,6 @@ class MsgAttachPDFControllerUnitTest extends CarlosUnitTestBase {
         request.getSession().setAttribute("msgSessionBean", bean);
         key = MsgAttachmentStaging.newKey();
 
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
@@ -168,7 +163,6 @@ class MsgAttachPDFControllerUnitTest extends CarlosUnitTestBase {
     void tearDown() {
         rxResolverMock.close();
         loggedInInfoMock.close();
-        servletActionContextMock.close();
     }
 
     private void allow(String object, String privilege) {
@@ -269,7 +263,7 @@ class MsgAttachPDFControllerUnitTest extends CarlosUnitTestBase {
             deny("_msg", "w");
             MsgAttachPDFController action = newAction();
 
-            assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class).hasMessageContaining("_msg");
+            assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class).hasMessageContaining("_msg");
             assertThat(renderedRoutes).isEmpty();
         }
 
@@ -281,7 +275,7 @@ class MsgAttachPDFControllerUnitTest extends CarlosUnitTestBase {
             action.setIsPreview(true);
             action.setPreviewItem("demographic");
 
-            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+            assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             assertThat(response.getHeader("Allow")).isEqualTo("POST");
             assertThat(renderedRoutes).isEmpty();
@@ -293,7 +287,7 @@ class MsgAttachPDFControllerUnitTest extends CarlosUnitTestBase {
             MsgAttachPDFController action = newAction();
             action.setDemographic_no("1 OR 1=1");
 
-            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+            assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
             assertThat(renderedRoutes).isEmpty();
         }
@@ -306,7 +300,7 @@ class MsgAttachPDFControllerUnitTest extends CarlosUnitTestBase {
             action.setIsPreview(true);
             action.setPreviewItem("demographic");
 
-            assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
+            assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class);
             assertThat(renderedRoutes).isEmpty();
         }
     }
@@ -325,7 +319,7 @@ class MsgAttachPDFControllerUnitTest extends CarlosUnitTestBase {
             action.setIsPreview(true);
             action.setPreviewItem("demographic");
 
-            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+            assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
 
             assertThat(renderedRoutes).containsExactly("/demographic/DemographicPdfLabel?demographic_no=" + PATIENT);
             assertThat(convertedHtml).singleElement().asString()
@@ -342,7 +336,7 @@ class MsgAttachPDFControllerUnitTest extends CarlosUnitTestBase {
             action.setIsPreview(true);
             action.setPreviewItem("encounter");
 
-            action.execute();
+            action.execute(request, response);
 
             assertThat(renderedRoutes)
                     .containsExactly("/encounter/ViewEcharthistoryprint?echartid=77&demographic_no=" + PATIENT);
@@ -355,7 +349,7 @@ class MsgAttachPDFControllerUnitTest extends CarlosUnitTestBase {
             action.setIsPreview(true);
             action.setPreviewItem("/admin/../security");
 
-            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+            assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
             assertThat(request.getAttribute("carlosMessengerAttachmentUnavailable")).isNull();
             assertThat(renderedRoutes).isEmpty();
@@ -369,7 +363,7 @@ class MsgAttachPDFControllerUnitTest extends CarlosUnitTestBase {
             action.setIsPreview(true);
             action.setPreviewItem("prescriptions");
 
-            assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class).hasMessageContaining("_rx");
+            assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class).hasMessageContaining("_rx");
             assertThat(renderedRoutes).isEmpty();
         }
 
@@ -383,7 +377,7 @@ class MsgAttachPDFControllerUnitTest extends CarlosUnitTestBase {
 
             // Same refusal whether or not a chart exists: the lookup never runs, so the response
             // cannot reveal the encounter's existence.
-            assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class).hasMessageContaining("_eChart");
+            assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class).hasMessageContaining("_eChart");
             verify(eChartDao, never()).getLatestChart(anyInt());
             assertThat(renderedRoutes).isEmpty();
         }
@@ -396,7 +390,7 @@ class MsgAttachPDFControllerUnitTest extends CarlosUnitTestBase {
             action.setIsPreview(true);
             action.setPreviewItem("demographic");
 
-            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+            assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
             assertThat(convertedHtml).isEmpty();
         }
@@ -414,7 +408,7 @@ class MsgAttachPDFControllerUnitTest extends CarlosUnitTestBase {
             // Out of order, duplicated, and with a key the chooser never offers.
             action.setItem(new String[]{"prescriptions", "demographic", "prescriptions", "srcText"});
 
-            assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+            assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
 
             assertThat(renderedRoutes).containsExactly(
                     "/demographic/DemographicPdfLabel?demographic_no=" + PATIENT,
@@ -438,7 +432,7 @@ class MsgAttachPDFControllerUnitTest extends CarlosUnitTestBase {
             MsgAttachPDFController action = newAction();
             action.setItem(new String[]{"prescriptions"});
 
-            action.execute();
+            action.execute(request, response);
 
             assertThat(stagedPdfs()).contains("<TITLE>Ordonnances en cours</TITLE>");
         }
@@ -452,7 +446,7 @@ class MsgAttachPDFControllerUnitTest extends CarlosUnitTestBase {
             MsgAttachPDFController action = newAction();
             action.setItem(new String[]{"prescriptions"});
 
-            assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+            assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
 
             assertThat(renderedRoutes).containsExactly("/rx/ViewPrintDrugProfile2?demographic_no=" + PATIENT);
             verify(demographicManager, never()).getDemographic(any(LoggedInInfo.class), anyString());
@@ -466,7 +460,7 @@ class MsgAttachPDFControllerUnitTest extends CarlosUnitTestBase {
             MsgAttachPDFController action = newAction();
             action.setItem(new String[]{"demographic", "prescriptions"});
 
-            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+            assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
 
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
             assertThat(renderedRoutes).isEmpty();
@@ -479,7 +473,7 @@ class MsgAttachPDFControllerUnitTest extends CarlosUnitTestBase {
             MsgAttachPDFController action = newAction();
             action.setItem(new String[]{"demographic", "encounter", "prescriptions"});
 
-            action.execute();
+            action.execute(request, response);
 
             assertThat(stagedPdfs())
                     .contains("<FILE_ID>0</FILE_ID>", "<FILE_ID>1</FILE_ID>", "<FILE_ID>2</FILE_ID>");
@@ -496,7 +490,7 @@ class MsgAttachPDFControllerUnitTest extends CarlosUnitTestBase {
             MsgAttachPDFController action = newAction();
             action.setItem(new String[]{"demographic", "prescriptions"});
 
-            assertThat(action.execute()).isEqualTo("none");
+            assertThat(action.execute(request, response)).isEqualTo("none");
 
             assertThat(response.getStatus()).isEqualTo(413);
             assertThat(response.getErrorMessage()).isEqualTo(MsgAttachPDFController.PDFS_TOO_LARGE);
@@ -508,7 +502,7 @@ class MsgAttachPDFControllerUnitTest extends CarlosUnitTestBase {
             base64Pdf = "A";
             MsgAttachPDFController probe = newAction();
             probe.setItem(new String[]{"demographic"});
-            assertThat(probe.execute()).isEqualTo("success");
+            assertThat(probe.execute(request, response)).isEqualTo("success");
             return stagedPdfs().length() - base64Pdf.length();
         }
 
@@ -524,7 +518,7 @@ class MsgAttachPDFControllerUnitTest extends CarlosUnitTestBase {
             MsgAttachPDFController action = newAction();
             action.setItem(new String[]{"demographic"});
 
-            assertThat(action.execute()).isEqualTo("none");
+            assertThat(action.execute(request, response)).isEqualTo("none");
 
             assertThat(response.getStatus()).isEqualTo(413);
             assertThat(response.getErrorMessage()).isEqualTo(MsgAttachPDFController.PDFS_TOO_LARGE);
@@ -539,7 +533,7 @@ class MsgAttachPDFControllerUnitTest extends CarlosUnitTestBase {
             MsgAttachPDFController action = newAction();
             action.setItem(new String[]{"demographic"});
 
-            assertThat(action.execute()).isEqualTo("success");
+            assertThat(action.execute(request, response)).isEqualTo("success");
 
             assertThat(stagedPdfs()).contains(base64Pdf).hasSize(MessageTbl.PDF_ATTACHMENT_MAX_BYTES - 1);
         }
@@ -551,7 +545,7 @@ class MsgAttachPDFControllerUnitTest extends CarlosUnitTestBase {
             MsgAttachPDFController action = newAction();
             action.setItem(new String[]{"demographic", "encounter", "prescriptions"});
 
-            assertThat(action.execute()).isEqualTo("success");
+            assertThat(action.execute(request, response)).isEqualTo("success");
 
             assertThat(stagedPdfs()).contains("<FILE_ID>0</FILE_ID>", "<FILE_ID>1</FILE_ID>", "<FILE_ID>2</FILE_ID>");
             assertThat(stagedPdfs().length()).isGreaterThan(3 * 55_000);
@@ -565,7 +559,7 @@ class MsgAttachPDFControllerUnitTest extends CarlosUnitTestBase {
             MsgAttachPDFController action = newAction();
             action.setItem(new String[]{"demographic"});
 
-            assertThat(action.execute()).isEqualTo("success");
+            assertThat(action.execute(request, response)).isEqualTo("success");
 
             assertThat(stagedPdfs()).contains("A".repeat(55_000));
             assertThat(MessageTbl.pdfAttachmentFits(stagedPdfs())).isTrue();
@@ -579,7 +573,7 @@ class MsgAttachPDFControllerUnitTest extends CarlosUnitTestBase {
             MsgAttachPDFController action = newAction();
             action.setItem(new String[]{"demographic", "prescriptions"});
 
-            assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class).hasMessageContaining("_rx");
+            assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class).hasMessageContaining("_rx");
             assertThat(renderedRoutes).isEmpty();
             assertThat(stagedPdfs()).contains("FAKE earlier attachment");
         }
@@ -592,7 +586,7 @@ class MsgAttachPDFControllerUnitTest extends CarlosUnitTestBase {
             MsgAttachPDFController action = newAction();
             action.setItem(new String[]{"demographic", "encounter"});
 
-            assertThatThrownBy(action::execute).isInstanceOf(IllegalStateException.class);
+            assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(IllegalStateException.class);
             assertThat(stagedPdfs()).contains("FAKE earlier attachment");
         }
 
@@ -604,7 +598,7 @@ class MsgAttachPDFControllerUnitTest extends CarlosUnitTestBase {
             MsgAttachPDFController action = newAction();
             action.setItem(new String[]{"demographic"});
 
-            assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+            assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
 
             MsgAttachmentStaging.Staged staged = MsgAttachmentStaging.peek(request.getSession(), key);
             assertThat(staged.itemAttachment()).isEqualTo("<root><table name=\"FAKE\"/></root>");
@@ -619,7 +613,7 @@ class MsgAttachPDFControllerUnitTest extends CarlosUnitTestBase {
             MsgAttachPDFController action = newAction();
             action.setItem(new String[]{"demographic", "encounter"});
 
-            assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class).hasMessageContaining("_eChart");
+            assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class).hasMessageContaining("_eChart");
             assertThat(renderedRoutes).isEmpty();
             assertThat(stagedPdfs()).contains("FAKE earlier attachment");
         }
@@ -631,7 +625,7 @@ class MsgAttachPDFControllerUnitTest extends CarlosUnitTestBase {
             MsgAttachPDFController action = newAction();
             action.setItem(new String[]{"demographic"});
 
-            assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+            assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
             assertThat(stagedPdfs())
                     .contains("<STATUS>BAD</STATUS>")
                     .contains("(N/A)")
@@ -646,7 +640,7 @@ class MsgAttachPDFControllerUnitTest extends CarlosUnitTestBase {
             MsgAttachPDFController action = newAction();
             action.setItem(new String[]{"encounter"});
 
-            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+            assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
             assertThat(renderedRoutes).isEmpty();
             assertThat(stagedPdfs()).contains("FAKE earlier attachment");
@@ -658,7 +652,7 @@ class MsgAttachPDFControllerUnitTest extends CarlosUnitTestBase {
             givenEarlierAttachment();
             MsgAttachPDFController action = newAction();
 
-            assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+            assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
             assertThat(stagedPdfs()).isNull();
             assertThat(MsgAttachmentStaging.peek(request.getSession(), key)).isNull();
             assertThat(renderedRoutes).isEmpty();
@@ -673,7 +667,7 @@ class MsgAttachPDFControllerUnitTest extends CarlosUnitTestBase {
             action.setAttachmentKey(composeKey);
             action.setItem(new String[]{"demographic"});
 
-            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+            assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
             assertThat(renderedRoutes).isEmpty();
         }
@@ -684,7 +678,7 @@ class MsgAttachPDFControllerUnitTest extends CarlosUnitTestBase {
             MsgAttachPDFController action = newAction();
             action.setItem(new String[]{"demographic"});
 
-            action.execute();
+            action.execute(request, response);
 
             assertThat(MsgAttachmentStaging.peek(request.getSession(), key).pdfDemographicNo()).isEqualTo(PATIENT);
         }
@@ -698,7 +692,7 @@ class MsgAttachPDFControllerUnitTest extends CarlosUnitTestBase {
             MsgAttachPDFController action = newAction();
             action.setItem(new String[]{"demographic"});
 
-            action.execute();
+            action.execute(request, response);
 
             MsgAttachmentStaging.Staged other = MsgAttachmentStaging.peek(request.getSession(), otherWindow);
             assertThat(other.pdfDemographicNo()).isEqualTo(5000);
@@ -713,7 +707,7 @@ class MsgAttachPDFControllerUnitTest extends CarlosUnitTestBase {
             try (LogCapture logs = LogCapture.forLogger(MsgAttachPDFController.class)) {
                 MsgAttachPDFController action = newAction();
                 action.setItem(new String[]{"demographic"});
-                action.execute();
+                action.execute(request, response);
 
                 assertThat(logs.messages())
                         .isNotEmpty()
@@ -735,7 +729,7 @@ class MsgAttachPDFControllerUnitTest extends CarlosUnitTestBase {
             action.setIsPreview(true);
             action.setPreviewItem("currentEncounter");
 
-            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+            assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
 
             assertThat(printedEncounters).containsExactly(PATIENT);
             assertThat(streamedPdfs).containsExactly(encounterPdf);
@@ -750,7 +744,7 @@ class MsgAttachPDFControllerUnitTest extends CarlosUnitTestBase {
             MsgAttachPDFController action = newAction();
             action.setItem(new String[]{"prescriptions", "currentEncounter", "encounter"});
 
-            assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+            assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
 
             String stored = stagedPdfs();
             String printed = java.util.Base64.getEncoder().encodeToString(encounterPdf);
@@ -773,7 +767,7 @@ class MsgAttachPDFControllerUnitTest extends CarlosUnitTestBase {
             action.setIsPreview(true);
             action.setPreviewItem("currentEncounter");
 
-            assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class)
+            assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class)
                     .hasMessageContaining("_casemgmt.notes");
             assertThat(printedEncounters).isEmpty();
             assertThat(streamedPdfs).isEmpty();
@@ -787,7 +781,7 @@ class MsgAttachPDFControllerUnitTest extends CarlosUnitTestBase {
             MsgAttachPDFController action = newAction();
             action.setItem(new String[]{"currentEncounter"});
 
-            assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class)
+            assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class)
                     .hasMessageContaining("_demographic");
             assertThat(printedEncounters).isEmpty();
             assertThat(stagedPdfs()).contains("FAKE earlier attachment");
@@ -801,7 +795,7 @@ class MsgAttachPDFControllerUnitTest extends CarlosUnitTestBase {
             MsgAttachPDFController action = newAction();
             action.setItem(new String[]{"demographic", "currentEncounter"});
 
-            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+            assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
 
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
             assertThat(stagedPdfs()).contains("FAKE earlier attachment").doesNotContain("Information");
@@ -815,15 +809,14 @@ class MsgAttachPDFControllerUnitTest extends CarlosUnitTestBase {
                 MsgAttachPDFController preview = newAction();
                 preview.setIsPreview(true);
                 preview.setPreviewItem("currentEncounter");
-                assertThat(preview.execute()).isEqualTo(PageSupport.NONE);
+                assertThat(preview.execute(request, response)).isEqualTo(PageSupport.NONE);
                 assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
                 assertThat(streamedPdfs).isEmpty();
 
                 response = new MockHttpServletResponse();
-                servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
                 MsgAttachPDFController attach = newAction();
                 attach.setItem(new String[]{"currentEncounter"});
-                assertThat(attach.execute()).isEqualTo(PageSupport.SUCCESS);
+                assertThat(attach.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
                 assertThat(stagedPdfs()).contains("<STATUS>BAD</STATUS>").contains("<CONTENT></CONTENT>");
 
                 assertThat(logs.messages())
@@ -839,13 +832,13 @@ class MsgAttachPDFControllerUnitTest extends CarlosUnitTestBase {
             MsgAttachPDFController preview = newAction();
             preview.setIsPreview(true);
             preview.setPreviewItem("currentEncounter");
-            preview.execute();
+            preview.execute(request, response);
             assertThat(recordedPreviews).as("the preview is the full chart print").containsExactly(PATIENT);
             assertThat(recordedAttachments).isEmpty();
 
             MsgAttachPDFController attach = newAction();
             attach.setItem(new String[]{"demographic", "currentEncounter"});
-            assertThat(attach.execute()).isEqualTo(PageSupport.SUCCESS);
+            assertThat(attach.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
             assertThat(recordedAttachments).containsExactly(PATIENT);
             assertThat(stagedPdfs()).contains("<TITLE>All current chart notes and CPP</TITLE>");
 
@@ -853,7 +846,7 @@ class MsgAttachPDFControllerUnitTest extends CarlosUnitTestBase {
             recordedAttachments.clear();
             MsgAttachPDFController others = newAction();
             others.setItem(new String[]{"demographic", "prescriptions"});
-            others.execute();
+            others.execute(request, response);
             assertThat(recordedAttachments).isEmpty();
         }
 
@@ -865,7 +858,7 @@ class MsgAttachPDFControllerUnitTest extends CarlosUnitTestBase {
             preview.setIsPreview(true);
             preview.setPreviewItem("currentEncounter");
 
-            assertThatThrownBy(preview::execute).isInstanceOf(IllegalStateException.class);
+            assertThatThrownBy(() -> preview.execute(request, response)).isInstanceOf(IllegalStateException.class);
             assertThat(printedEncounters).containsExactly(PATIENT);
             assertThat(streamedPdfs).isEmpty();
         }
@@ -878,7 +871,7 @@ class MsgAttachPDFControllerUnitTest extends CarlosUnitTestBase {
             MsgAttachPDFController action = newAction();
             action.setItem(new String[]{"currentEncounter"});
 
-            assertThatThrownBy(action::execute).isInstanceOf(IllegalStateException.class);
+            assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(IllegalStateException.class);
             assertThat(stagedPdfs()).contains("FAKE earlier attachment").doesNotContain("All current chart notes");
         }
 
@@ -892,7 +885,7 @@ class MsgAttachPDFControllerUnitTest extends CarlosUnitTestBase {
             action.setItem(new String[]{"demographic", "currentEncounter"});
 
             try (LogCapture logs = LogCapture.forLogger(MsgAttachPDFController.class)) {
-                assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+                assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
 
                 assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE);
                 assertThat(response.getErrorMessage()).isEqualTo(MsgAttachPDFController.PDFS_TOO_LARGE);
@@ -911,7 +904,7 @@ class MsgAttachPDFControllerUnitTest extends CarlosUnitTestBase {
             MsgAttachPDFController action = newAction();
             action.setItem(new String[]{"currentEncounter", "demographic", "prescriptions"});
 
-            assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+            assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
 
             // The stored order is still the chooser's (demographic, current encounter, prescriptions), although the
             // chart notes were printed last. Positions only: a failure must not print megabytes of records.
@@ -936,7 +929,7 @@ class MsgAttachPDFControllerUnitTest extends CarlosUnitTestBase {
             MsgAttachPDFController action = newAction();
             action.setItem(new String[]{"currentEncounter", "demographic", "prescriptions"});
 
-            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+            assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
 
             assertThat(printBudgets).containsExactly(0L);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE);
@@ -951,7 +944,7 @@ class MsgAttachPDFControllerUnitTest extends CarlosUnitTestBase {
             MsgAttachPDFController action = newAction();
             action.setItem(new String[]{"demographic", "currentEncounter"});
 
-            assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+            assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
 
             String stored = stagedPdfs();
             assertThat(stored).contains("<STATUS>BAD</STATUS>", "<CONTENT></CONTENT>", "<STATUS>OK</STATUS>");
@@ -970,7 +963,7 @@ class MsgAttachPDFControllerUnitTest extends CarlosUnitTestBase {
             preview.setIsPreview(true);
             preview.setPreviewItem("currentEncounter");
 
-            assertThat(preview.execute()).isEqualTo(PageSupport.NONE);
+            assertThat(preview.execute(request, response)).isEqualTo(PageSupport.NONE);
 
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
             assertThat(streamedPdfs).hasSize(1);
@@ -980,7 +973,7 @@ class MsgAttachPDFControllerUnitTest extends CarlosUnitTestBase {
             MsgAttachPDFController attach = newAction();
             attach.setItem(new String[]{"currentEncounter"});
 
-            assertThat(attach.execute()).isEqualTo(PageSupport.SUCCESS);
+            assertThat(attach.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
             assertThat(printBudgets).containsExactly((long) largestPdf, (long) largestPdf);
             assertThat(recordedAttachments).containsExactly(PATIENT);
             assertThat(MsgMessageData.pdfAttachmentFits(stagedPdfs())).isTrue();
@@ -994,17 +987,16 @@ class MsgAttachPDFControllerUnitTest extends CarlosUnitTestBase {
             action.setIsPreview(true);
             action.setPreviewItem("currentEncounter");
 
-            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+            assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
 
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE);
             assertThat(streamedPdfs).isEmpty();
             assertThat(recordedPreviews).isEmpty();
 
             response = new MockHttpServletResponse();
-            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
             MsgAttachPDFController attach = newAction();
             attach.setItem(new String[]{"currentEncounter"});
-            assertThat(attach.execute()).isEqualTo(PageSupport.NONE);
+            assertThat(attach.execute(request, response)).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE);
             assertThat(recordedAttachments).isEmpty();
             assertThat(stagedPdfs()).isNull();
@@ -1024,7 +1016,7 @@ class MsgAttachPDFControllerUnitTest extends CarlosUnitTestBase {
             MsgAttachPDFController action = newAction();
             action.setItem(new String[]{"currentEncounter"});
 
-            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+            assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE);
             assertThat(recordedAttachments).isEmpty();
         }
@@ -1037,13 +1029,13 @@ class MsgAttachPDFControllerUnitTest extends CarlosUnitTestBase {
             MsgAttachPDFController preview = newAction();
             preview.setIsPreview(true);
             preview.setPreviewItem("currentEncounter");
-            assertThatThrownBy(preview::execute).isInstanceOf(SecurityException.class);
+            assertThatThrownBy(() -> preview.execute(request, response)).isInstanceOf(SecurityException.class);
             assertThat(streamedPdfs).isEmpty();
             assertThat(recordedPreviews).as("nothing was printed, so nothing is recorded").isEmpty();
 
             MsgAttachPDFController attach = newAction();
             attach.setItem(new String[]{"currentEncounter"});
-            assertThatThrownBy(attach::execute).isInstanceOf(SecurityException.class);
+            assertThatThrownBy(() -> attach.execute(request, response)).isInstanceOf(SecurityException.class);
             assertThat(stagedPdfs()).contains("FAKE earlier attachment");
             assertThat(recordedAttachments).isEmpty();
         }
@@ -1056,7 +1048,7 @@ class MsgAttachPDFControllerUnitTest extends CarlosUnitTestBase {
             action.setIsPreview(true);
             action.setPreviewItem("currentEncounter");
 
-            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+            assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
 
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
             assertThat(streamedPdfs).isEmpty();
@@ -1069,12 +1061,11 @@ class MsgAttachPDFControllerUnitTest extends CarlosUnitTestBase {
             for (byte[] nothing : new byte[][]{null, new byte[0]}) {
                 encounterPdf = nothing;
                 response = new MockHttpServletResponse();
-                servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
                 MsgAttachPDFController action = newAction();
                 action.setIsPreview(true);
                 action.setPreviewItem("currentEncounter");
 
-                assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+                assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
                 assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
             }
             assertThat(streamedPdfs).isEmpty();

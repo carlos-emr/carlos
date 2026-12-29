@@ -5,7 +5,6 @@
 package io.github.carlos_emr.carlos.admin.web;
 
 import io.github.carlos_emr.carlos.admin.service.DemographicProviderReassignmentService;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -48,7 +47,6 @@ class UpdateDemographicProviderControllerUnitTest extends CarlosUnitTestBase {
     private LoggedInInfo loggedInInfo;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
-    private MockedStatic<CurrentRequest> servletContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
 
     @BeforeEach
@@ -60,10 +58,6 @@ class UpdateDemographicProviderControllerUnitTest extends CarlosUnitTestBase {
         request.setContextPath("/carlos");
         response = new MockHttpServletResponse();
 
-        servletContextMock = mockStatic(CurrentRequest.class);
-        servletContextMock.when(CurrentRequest::getRequest).thenAnswer(inv -> request);
-        servletContextMock.when(CurrentRequest::getResponse).thenAnswer(inv -> response);
-
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
@@ -74,16 +68,13 @@ class UpdateDemographicProviderControllerUnitTest extends CarlosUnitTestBase {
         if (loggedInInfoMock != null) {
             loggedInInfoMock.close();
         }
-        if (servletContextMock != null) {
-            servletContextMock.close();
-        }
     }
 
     @Test
     void shouldRenderForm_whenBareGetHasReadPrivilege() throws Exception {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin.misc", "r", null)).thenReturn(true);
 
-        String result = newController(UpdateDemographicProviderController.class).execute();
+        String result = newController(UpdateDemographicProviderController.class).execute(request, response);
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
         verifyNoInteractions(reassignmentService);
@@ -96,7 +87,7 @@ class UpdateDemographicProviderControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod(httpMethod);
         request.setParameter("update", "UpdateMrp");
 
-        String result = newController(UpdateDemographicProviderController.class).execute();
+        String result = newController(UpdateDemographicProviderController.class).execute(request, response);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -109,7 +100,7 @@ class UpdateDemographicProviderControllerUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin.misc", "r", null)).thenReturn(false);
         UpdateDemographicProviderController action = newController(UpdateDemographicProviderController.class);
 
-        assertThatThrownBy(action::execute)
+        assertThatThrownBy(() -> action.execute(request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_admin.misc)");
     }
@@ -122,7 +113,7 @@ class UpdateDemographicProviderControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("update", "UpdateMrp");
         UpdateDemographicProviderController action = newController(UpdateDemographicProviderController.class);
 
-        assertThatThrownBy(action::execute)
+        assertThatThrownBy(() -> action.execute(request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_admin.misc w)");
     }
@@ -141,7 +132,7 @@ class UpdateDemographicProviderControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("last_name_to", "Z");
         when(reassignmentService.reassign(loggedInInfo, parts[0], "1001", "1002", "A", "Z")).thenReturn(3);
 
-        String result = newController(UpdateDemographicProviderController.class).execute();
+        String result = newController(UpdateDemographicProviderController.class).execute(request, response);
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute("reassignedProviderCount")).isEqualTo(3);
@@ -155,7 +146,7 @@ class UpdateDemographicProviderControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         request.setParameter("update", "UnknownOp");
 
-        assertThat(newController(UpdateDemographicProviderController.class).execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(UpdateDemographicProviderController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
 
         response = new MockHttpServletResponse();
@@ -163,7 +154,7 @@ class UpdateDemographicProviderControllerUnitTest extends CarlosUnitTestBase {
         when(reassignmentService.reassign(any(), any(), any(), any(), any(), any()))
                 .thenThrow(new IllegalArgumentException("invalid range"));
 
-        assertThat(newController(UpdateDemographicProviderController.class).execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(UpdateDemographicProviderController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
     }
 }

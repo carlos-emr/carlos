@@ -28,7 +28,6 @@ import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.PMmodule.model.Program;
 import io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -184,9 +183,8 @@ public class DemographicEditController extends PageSupport {
      * a missing or malformed {@code demographic_no} is the caller's error (400) and an unknown
      * patient is a 404. The message names no patient data.
      */
-    private String refuse(int status, String message) {
+    private String refuse(HttpServletResponse current, int status, String message) {
         addActionError(message);
-        HttpServletResponse current = CurrentRequest.getResponse();
         if (current != null && !current.isCommitted()) {
             try {
                 current.sendError(status, message);
@@ -203,8 +201,7 @@ public class DemographicEditController extends PageSupport {
     @Outcome(view = "/WEB-INF/jsp/demographic/edit.jsp")
     @Outcome(name = "logout", redirect = "/logoutPage")
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public String execute() {
-        HttpServletRequest request = CurrentRequest.getRequest();
+    public String execute(HttpServletRequest request, HttpServletResponse response) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (loggedInInfo == null) {
             logger.warn("DemographicEditController: missing session");
@@ -225,13 +222,13 @@ public class DemographicEditController extends PageSupport {
         String demographic_no = request.getParameter("demographic_no");
         if (demographic_no == null || demographic_no.trim().isEmpty()) {
             logger.warn("DemographicEditController: demographic_no parameter is missing");
-            return refuse(HttpServletResponse.SC_BAD_REQUEST, "demographic_no is required");
+            return refuse(response, HttpServletResponse.SC_BAD_REQUEST, "demographic_no is required");
         }
         String canonicalDemographicNo = OscarRoleObjectPrivilege.canonicalizePositiveDemographicNo(demographic_no);
         if (canonicalDemographicNo == null) {
             logger.warn("DemographicEditController: non-canonical demographic_no='{}'",
                     LogSafe.sanitize(demographic_no)); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
-            return refuse(HttpServletResponse.SC_BAD_REQUEST,
+            return refuse(response, HttpServletResponse.SC_BAD_REQUEST,
                     "Invalid demographic_no: must be a canonical positive integer");
         }
         int parsedDemographicNo = Integer.parseInt(canonicalDemographicNo);
@@ -250,7 +247,7 @@ public class DemographicEditController extends PageSupport {
         Demographic demographic = demographicDao.getDemographic(demographic_no);
         if (demographic == null) {
             logger.warn("DemographicEditController: demographic_no={} not found", LogSafe.sanitize(demographic_no)); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
-            return refuse(HttpServletResponse.SC_NOT_FOUND, "Patient record not found");
+            return refuse(response, HttpServletResponse.SC_NOT_FOUND, "Patient record not found");
         }
 
         Map<String, String> demoExt = demographicExtDao.getAllValuesForDemo(Integer.parseInt(demographic_no));
@@ -459,7 +456,8 @@ public class DemographicEditController extends PageSupport {
                     String.join("-", birthYear, birthMonth, birthDate), privateConsentEnabled,
                     oscarProps.getProperty("privateConsentPrograms", "")));
         } catch (MasterRecordViewModelAssembler.UnresolvedChartException conflict) {
-            return refuse(HttpServletResponse.SC_CONFLICT, "Patient record unavailable. The linked charts require review.");
+            return refuse(response,
+                    HttpServletResponse.SC_CONFLICT, "Patient record unavailable. The linked charts require review.");
         }
         request.setAttribute("birthYear", birthYear);
         request.setAttribute("birthMonth", birthMonth);

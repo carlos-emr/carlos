@@ -38,7 +38,6 @@ import java.util.regex.Pattern;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.FlowSheetDrugDao;
@@ -72,9 +71,6 @@ public class FlowSheetDrugController extends PageSupport {
     /** A patient number as the flowsheet page posts it. */
     private static final Pattern DEMOGRAPHIC_NO = Pattern.compile("[1-9]\\d{0,8}");
 
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     private final FlowSheetDrugDao flowSheetDrugDao;
     private final FlowSheetDxDao flowSheetDxDao;
     private final SecurityInfoManager securityInfoManager;
@@ -105,7 +101,7 @@ public class FlowSheetDrugController extends PageSupport {
     @RequestMapping(path = "/encounter/oscarMeasurements/FlowSheetDrugAction",
             method = {RequestMethod.GET, RequestMethod.POST})
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "redirect target is this application's flowsheet route with a numeric patient and an encoded template, not a caller-supplied address")
-    public String execute() throws Exception {
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         String demographicNo = request.getParameter("demographic");
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_demographic", "w", demographicNo)) {
             throw new SecurityException("missing required sec object (_demographic)");
@@ -126,9 +122,10 @@ public class FlowSheetDrugController extends PageSupport {
         int demographic = Integer.parseInt(demographicNo);
         boolean linked;
         if ("save".equals(method)) {
-            linked = linkDrug(flowsheet, demographic, request.getParameter("atcCode"));
+            linked = linkDrug(request, flowsheet, demographic, request.getParameter("atcCode"));
         } else if ("dxSave".equals(method)) {
-            linked = linkDx(flowsheet, demographic, request.getParameter("dxCode"), request.getParameter("dxCodeType"));
+            linked = linkDx(request,
+                    flowsheet, demographic, request.getParameter("dxCode"), request.getParameter("dxCodeType"));
         } else {
             linked = false;
         }
@@ -146,7 +143,7 @@ public class FlowSheetDrugController extends PageSupport {
      *
      * @return true when a link exists afterwards (saved now or before); false for a blank ATC code
      */
-    private boolean linkDrug(String flowsheet, int demographic, String atcCode) {
+    private boolean linkDrug(HttpServletRequest request, String flowsheet, int demographic, String atcCode) {
         if (atcCode == null || atcCode.isBlank()) {
             return false;
         }
@@ -170,7 +167,8 @@ public class FlowSheetDrugController extends PageSupport {
      *
      * @return true when a link exists afterwards (saved now or before); false for a blank code or coding system
      */
-    private boolean linkDx(String flowsheet, int demographic, String dxCode, String dxCodeType) {
+    private boolean linkDx(HttpServletRequest request,
+            String flowsheet, int demographic, String dxCode, String dxCodeType) {
         if (dxCode == null || dxCode.isBlank() || dxCodeType == null || dxCodeType.isBlank()) {
             return false;
         }

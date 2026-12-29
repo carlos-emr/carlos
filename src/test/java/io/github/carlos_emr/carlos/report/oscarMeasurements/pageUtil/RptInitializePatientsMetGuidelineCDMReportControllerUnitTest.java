@@ -22,7 +22,6 @@
 
 package io.github.carlos_emr.carlos.report.oscarMeasurements.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
@@ -129,7 +128,6 @@ class RptInitializePatientsMetGuidelineCDMReportControllerUnitTest extends Carlo
         private static final String GROUP = "FAKE-OMD-CDM";
         private static final String CURRENT = "Provided/Revised/Reviewed";
 
-        private MockedStatic<CurrentRequest> servletActionContext;
         private MockedStatic<LoggedInInfo> loggedInInfo;
         private org.springframework.mock.web.MockHttpServletRequest request;
         private HttpServletResponse response;
@@ -150,9 +148,6 @@ class RptInitializePatientsMetGuidelineCDMReportControllerUnitTest extends Carlo
             request = org.mockito.Mockito.spy(new org.springframework.mock.web.MockHttpServletRequest());
             response = mock(HttpServletResponse.class);
             HttpSession session = request.getSession();
-            servletActionContext = mockStatic(CurrentRequest.class);
-            servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
-            servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
             LoggedInInfo loggedIn = mock(LoggedInInfo.class);
             loggedInInfo = mockStatic(LoggedInInfo.class);
             loggedInInfo.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
@@ -186,7 +181,6 @@ class RptInitializePatientsMetGuidelineCDMReportControllerUnitTest extends Carlo
         @AfterEach
         void tearDown() {
             loggedInInfo.close();
-            servletActionContext.close();
         }
 
         private RptInitializePatientsMetGuidelineCDMReportController actionForRow0(String type, String instruction) {
@@ -272,7 +266,7 @@ class RptInitializePatientsMetGuidelineCDMReportControllerUnitTest extends Carlo
             type.getMethod("setStartDate" + suffix, String[].class).invoke(action, (Object) new String[]{"not-a-date"});
             type.getMethod("setEndDate" + suffix, String[].class).invoke(action, (Object) new String[]{"2026-10-05"});
 
-            assertThat(PageRequests.call(action, "execute")).isEqualTo("input");
+            assertThat(PageRequests.call(action, "execute", request, response)).isEqualTo("input");
             assertThat(action.getActionErrors()).containsExactly("oscarReport.CDMReport.msgInvalidDate");
             verify(request).setAttribute("actionErrors", new ArrayList<>(action.getActionErrors()));
             verify(response, never()).sendRedirect(anyString());
@@ -301,7 +295,7 @@ class RptInitializePatientsMetGuidelineCDMReportControllerUnitTest extends Carlo
         void shouldRefuseSelectedFrequencyRow_whenCountArrayIsMissing(String field) throws Exception {
             var action = frequencyAction();
             action.getClass().getMethod("set" + field, int[].class).invoke(action, (Object) null);
-            assertThat(action.execute()).isEqualTo("input");
+            assertThat(action.execute(request, response)).isEqualTo("input");
             assertThat(action.getActionErrors()).containsExactly("oscarReport.CDMReport.msgInvalidValue");
             verifyNoInteractions(measurementDao, formsDao);
             verify(request, never()).setAttribute(eq("messages"), any());
@@ -312,7 +306,7 @@ class RptInitializePatientsMetGuidelineCDMReportControllerUnitTest extends Carlo
         void shouldRefuseNegativeCounts_whenFrequencyRowIsSelected(String field) throws Exception {
             var action = frequencyAction();
             action.getClass().getMethod("set" + field, int[].class).invoke(action, (Object) new int[]{-1});
-            assertThat(action.execute()).isEqualTo("input");
+            assertThat(action.execute(request, response)).isEqualTo("input");
             assertThat(action.getActionErrors()).containsExactly("oscarReport.CDMReport.msgInvalidValue");
             verifyNoInteractions(measurementDao, formsDao);
         }
@@ -321,7 +315,7 @@ class RptInitializePatientsMetGuidelineCDMReportControllerUnitTest extends Carlo
         void shouldRefuseExpiredFrequencyForm_beforeAnyReportQueries() throws Exception {
             var action = frequencyAction();
             request.setParameter(CdmReportContexts.PARAMETER, "00000000-0000-0000-0000-000000000000");
-            assertThat(action.execute()).isEqualTo("none");
+            assertThat(action.execute(request, response)).isEqualTo("none");
             verify(response).sendError(eq(409), eq("oscarReport.CDMReport.msgStaleForm"));
             verifyNoInteractions(measurementDao, formsDao);
         }
@@ -330,7 +324,7 @@ class RptInitializePatientsMetGuidelineCDMReportControllerUnitTest extends Carlo
         void shouldRefuseUnknownFrequencyRow_withoutProducingAPartialReport() throws Exception {
             var action = frequencyAction();
             action.setFrequencyCheckbox(new String[]{"9"});
-            assertThat(action.execute()).isEqualTo("input");
+            assertThat(action.execute(request, response)).isEqualTo("input");
             assertThat(action.getActionErrors()).containsExactly("oscarReport.CDMReport.msgInvalidSelection");
             verifyNoInteractions(measurementDao, formsDao);
         }
@@ -340,7 +334,7 @@ class RptInitializePatientsMetGuidelineCDMReportControllerUnitTest extends Carlo
             var action = frequencyAction();
             when(measurementDao.findByCreateDate(any(Date.class), any(Date.class)))
                     .thenThrow(new IllegalStateException("synthetic database fault"));
-            org.assertj.core.api.Assertions.assertThatThrownBy(action::execute)
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> action.execute(request, response))
                     .isInstanceOf(IllegalStateException.class).hasMessage("Unable to complete CDM frequency report");
             verify(request, never()).setAttribute(eq("messages"), any());
         }
@@ -360,7 +354,7 @@ class RptInitializePatientsMetGuidelineCDMReportControllerUnitTest extends Carlo
             action.setUpperBound(new String[]{"Yes"});
             when(measurementDao.findLastEntered(any(Date.class), any(Date.class), eq("AACP"), eq("Yes/No")))
                     .thenThrow(new IllegalStateException("synthetic database fault"));
-            org.assertj.core.api.Assertions.assertThatThrownBy(action::execute)
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> action.execute(request, response))
                     .isInstanceOf(IllegalStateException.class).hasMessage("Unable to complete CDM range report");
             verify(request, never()).setAttribute(eq("messages"), any());
         }
@@ -383,7 +377,7 @@ class RptInitializePatientsMetGuidelineCDMReportControllerUnitTest extends Carlo
             RptInitializePatientsMetGuidelineCDMReportController action = actionForRow0("AACP", "Yes/No");
             action.setGuidelineB(new String[] {"9"});
 
-            assertThat(action.execute()).isEqualTo("success");
+            assertThat(action.execute(request, response)).isEqualTo("success");
             verify(formsDao, times(2)).runParameterizedNativeQuery(anyString(), any(Object[].class));
         }
 
@@ -395,7 +389,7 @@ class RptInitializePatientsMetGuidelineCDMReportControllerUnitTest extends Carlo
             RptInitializePatientsMetGuidelineCDMReportController action = actionForRow0("AACP", null);
             action.setGuidelineB(new String[] {guideline});
 
-            assertThat(action.execute()).isEqualTo("input");
+            assertThat(action.execute(request, response)).isEqualTo("input");
             assertThat(action.getActionErrors()).containsExactly("oscarReport.CDMReport.msgInvalidValue");
             verifyNoInteractions(formsDao);
             verify(measurementDao, never()).findLastEntered(any(Date.class), any(Date.class), anyString());
@@ -409,7 +403,7 @@ class RptInitializePatientsMetGuidelineCDMReportControllerUnitTest extends Carlo
             action.setStartDateB(new String[] {"invalid"});
             action.setEndDateB(new String[] {"invalid"});
 
-            assertThat(action.execute()).isEqualTo("input");
+            assertThat(action.execute(request, response)).isEqualTo("input");
             assertThat(action.getActionErrors()).containsExactly(
                     "oscarReport.CDMReport.msgInvalidDate", "oscarReport.CDMReport.msgInvalidDate",
                     "oscarReport.CDMReport.msgInvalidValue");
@@ -424,7 +418,7 @@ class RptInitializePatientsMetGuidelineCDMReportControllerUnitTest extends Carlo
             request.setParameter("value(mNbInstrcs0)", Integer.toString(Integer.MAX_VALUE));
             request.setParameter("value(mInstrcsCheckbox01)", CURRENT);
 
-            String result = action.execute();
+            String result = action.execute(request, response);
 
             assertThat(result).isEqualTo("success");
             // Two instructions were rendered. Validation and reporting each read
@@ -440,7 +434,7 @@ class RptInitializePatientsMetGuidelineCDMReportControllerUnitTest extends Carlo
         void shouldSkipRow_whenIndexIsNotNumeric() throws Exception {
             RptInitializePatientsMetGuidelineCDMReportController action = actionForRawIndex("abc");
 
-            String result = action.execute();
+            String result = action.execute(request, response);
 
             assertThat(result).isEqualTo("input");
             verifyNoInteractions(measurementDao);
@@ -452,15 +446,15 @@ class RptInitializePatientsMetGuidelineCDMReportControllerUnitTest extends Carlo
         @DisplayName("should skip a row whose index is past the rendered rows or the posted arrays")
         void shouldSkipRow_whenIndexIsOutOfRange() throws Exception {
             RptInitializePatientsMetGuidelineCDMReportController past = actionForRawIndex("7");
-            assertThat(past.execute()).isEqualTo("input");
+            assertThat(past.execute(request, response)).isEqualTo("input");
 
             RptInitializePatientsMetGuidelineCDMReportController negative = actionForRawIndex("-1");
-            assertThat(negative.execute()).isEqualTo("input");
+            assertThat(negative.execute(request, response)).isEqualTo("input");
 
             // Row 0 is rendered, but the posted arrays are empty: no array may be indexed.
             RptInitializePatientsMetGuidelineCDMReportController shortArrays = actionForRawIndex("0");
             shortArrays.setStartDateB(new String[0]);
-            assertThat(shortArrays.execute()).isEqualTo("input");
+            assertThat(shortArrays.execute(request, response)).isEqualTo("input");
 
             verifyNoInteractions(measurementDao);
             verifyNoInteractions(formsDao);
@@ -472,7 +466,7 @@ class RptInitializePatientsMetGuidelineCDMReportControllerUnitTest extends Carlo
         void shouldSkipRow_whenMeasurementTypeIsTampered() throws Exception {
             RptInitializePatientsMetGuidelineCDMReportController action = actionForRow0("HIV", CURRENT);
 
-            String result = action.execute();
+            String result = action.execute(request, response);
 
             assertThat(result).isEqualTo("none");
             verifyNoInteractions(measurementDao);
@@ -486,7 +480,7 @@ class RptInitializePatientsMetGuidelineCDMReportControllerUnitTest extends Carlo
             RptInitializePatientsMetGuidelineCDMReportController action =
                     actionForRow0("AACP", "FAKE-Patient Smith asked about inhaler");
 
-            String result = action.execute();
+            String result = action.execute(request, response);
 
             assertThat(result).isEqualTo("none");
             verify(measurementDao, never()).findLastEntered(any(Date.class), any(Date.class), anyString(), anyString());
@@ -498,7 +492,7 @@ class RptInitializePatientsMetGuidelineCDMReportControllerUnitTest extends Carlo
         void shouldQueryRow_whenSelectorsMatchRenderedRow() throws Exception {
             RptInitializePatientsMetGuidelineCDMReportController action = actionForRow0("AACP", "Yes/No");
 
-            String result = action.execute();
+            String result = action.execute(request, response);
 
             assertThat(result).isEqualTo("success");
             verify(measurementDao).findLastEntered(any(Date.class), any(Date.class), eq("AACP"), eq("Yes/No"));

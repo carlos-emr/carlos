@@ -28,13 +28,11 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao;
@@ -55,12 +53,10 @@ import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.util.ArrayList;
 import java.util.List;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -93,7 +89,6 @@ class Batch6aCharacterizationTest extends CarlosUnitTestBase {
     private QueueDocumentLinkDao queueDocumentLinkDao;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private LoggedInInfo loggedInInfo;
 
     @BeforeEach
@@ -126,17 +121,6 @@ class Batch6aCharacterizationTest extends CarlosUnitTestBase {
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), loggedInInfo);
         request.getSession().setAttribute("user", "999998");
-
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
-    }
-
-    @AfterEach
-    void tearDown() {
-        if (servletActionContextMock != null) {
-            servletActionContextMock.close();
-        }
     }
 
     private String answer(String address) throws Exception {
@@ -355,18 +339,17 @@ class Batch6aCharacterizationTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_lab", "r", null)).thenReturn(false);
 
         ViewSplitController missingPrivilegeAction = newController(ViewSplitController.class);
-        assertThatThrownBy(missingPrivilegeAction::execute).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> missingPrivilegeAction.execute(request, response)).isInstanceOf(SecurityException.class);
 
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_lab", "r", null)).thenReturn(true);
         request.setParameter("document", "0");
         ViewSplitController invalidDocAction = newController(ViewSplitController.class);
-        assertThat(invalidDocAction.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(invalidDocAction.execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
 
         request.setParameter("document", "42");
         response = new MockHttpServletResponse();
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
         when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_edoc"), eq("r"), isNull())).thenReturn(true);
         Document activeDoc = new Document();
         activeDoc.setStatus('A');
@@ -376,7 +359,7 @@ class Batch6aCharacterizationTest extends CarlosUnitTestBase {
         when(queueDocumentLinkDao.getQueueFromDocument(42)).thenReturn(List.of());
 
         ViewSplitController allowedAction = newController(ViewSplitController.class);
-        assertThat(allowedAction.execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(allowedAction.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
     }
 

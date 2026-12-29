@@ -74,7 +74,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageDispatcherServlet;
@@ -619,7 +618,7 @@ public class RequestBoundaryFilterOrderIntegrationTest {
     static class TransactionalController extends PageSupport {
 
         @RequestMapping(path = "/boundary/transaction", method = RequestMethod.GET)
-        public String save() throws IOException {
+        public String save(HttpServletResponse response) throws IOException {
             Probe.controllerRuns.incrementAndGet();
             new TransactionTemplate(Probe.transactionManager).executeWithoutResult(status -> {
                 try {
@@ -638,7 +637,6 @@ public class RequestBoundaryFilterOrderIntegrationTest {
             });
             // The transaction has closed its own connection; leave non-transactional ones open too.
             Probe.leakAll();
-            HttpServletResponse response = CurrentRequest.getResponse();
             response.setContentType("text/plain");
             response.getWriter().write("committed");
             return NONE;
@@ -658,9 +656,8 @@ public class RequestBoundaryFilterOrderIntegrationTest {
 
         @RequestMapping(path = {"/boundary/activity", "/provider/ViewTabAlertsRefresh", "/status/SessionHeartbeat",
                 "/logoutPage"}, method = RequestMethod.GET)
-        public String count() throws IOException {
+        public String count(HttpServletResponse response) throws IOException {
             Probe.controllerRuns.incrementAndGet();
-            HttpServletResponse response = CurrentRequest.getResponse();
             response.setContentType("text/plain");
             response.getWriter().write("page-ran");
             return NONE;
@@ -672,12 +669,11 @@ public class RequestBoundaryFilterOrderIntegrationTest {
     static class LogoutController extends PageSupport {
 
         @RequestMapping(path = "/logout", method = RequestMethod.POST)
-        public String logOut() throws IOException {
-            HttpSession session = CurrentRequest.getRequest().getSession(false);
+        public String logOut(HttpServletRequest request, HttpServletResponse response) throws IOException {
+            HttpSession session = request.getSession(false);
             if (session != null) {
                 session.invalidate();
             }
-            HttpServletResponse response = CurrentRequest.getResponse();
             response.setContentType("text/plain");
             response.getWriter().write("logged-out");
             return NONE;

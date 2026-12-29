@@ -23,7 +23,6 @@
 package io.github.carlos_emr.carlos.integration.oneid.web;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.oneid.session.OneIdReturnDestination;
@@ -51,24 +50,6 @@ public abstract class OneIdControllerSupport extends PageSupport {
     private static final long serialVersionUID = 1L;
     private static final String TRAMPOLINE_CSP =
             "default-src 'none'; base-uri 'none'; frame-ancestors 'none'";
-
-    /**
-     * Returns the current HTTP servlet request from Struts {@link ServletActionContext}.
-     *
-     * @return HttpServletRequest active request
-     */
-    protected HttpServletRequest request() {
-        return CurrentRequest.getRequest();
-    }
-
-    /**
-     * Returns the current HTTP servlet response from Struts {@link ServletActionContext}.
-     *
-     * @return HttpServletResponse active response
-     */
-    protected HttpServletResponse response() {
-        return CurrentRequest.getResponse();
-    }
 
     /**
      * Applies mandatory {@code Cache-Control: no-store}, {@code Pragma: no-cache}, and

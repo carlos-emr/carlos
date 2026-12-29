@@ -23,7 +23,6 @@ package io.github.carlos_emr.carlos.casemgmt.web;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNoteExt;
@@ -39,7 +38,6 @@ import jakarta.servlet.ServletRequest;
 import jakarta.servlet.ServletResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -124,13 +122,7 @@ class CaseManagementViewBatchNotesUnitTest extends CarlosUnitTestBase {
         io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao secObjPrivilegeDao =
                 createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao.class);
         when(secObjPrivilegeDao.findByObjectNames(any())).thenReturn(List.of());
-        PageRequests.open(request, response);
         action = newController(CaseManagementViewController.class, manager, security);
-    }
-
-    @AfterEach
-    void closeThePageRequest() {
-        PageRequests.clear();
     }
 
     @Test
@@ -142,7 +134,7 @@ class CaseManagementViewBatchNotesUnitTest extends CarlosUnitTestBase {
         request.addParameter("panelTitle", "encounter.socHistory.title");
         request.addParameter("panelHc", "996633");
 
-        assertThat(action.execute()).isEqualTo("none");
+        assertThat(action.execute(request, response)).isEqualTo("none");
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         verifyNoInteractions(security, manager);
     }
@@ -158,7 +150,7 @@ class CaseManagementViewBatchNotesUnitTest extends CarlosUnitTestBase {
         request.addParameter("panelHc", "996633");
         when(security.hasPrivilege(user, "_casemgmt.notes", "r", "101")).thenReturn(false);
 
-        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class);
         verifyNoInteractions(manager);
     }
 
@@ -196,7 +188,7 @@ class CaseManagementViewBatchNotesUnitTest extends CarlosUnitTestBase {
     }
 
     private void assertRejectedBatch() throws Exception {
-        assertThat(action.listNotesBatch()).isEqualTo("none");
+        assertThat(action.listNotesBatch(request, response)).isEqualTo("none");
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         verifyNoInteractions(manager);
     }
@@ -207,7 +199,7 @@ class CaseManagementViewBatchNotesUnitTest extends CarlosUnitTestBase {
         addPanel("divR1I1", "SocHistory", "encounter.socHistory.title", "996633");
         when(manager.isClientInProgramDomain("4249", "101")).thenReturn(false);
 
-        assertThatThrownBy(action::listNotesBatch).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action.listNotesBatch(request, response)).isInstanceOf(SecurityException.class);
         verify(manager).isClientInProgramDomain("4249", "101");
         verifyNoMoreInteractions(manager);
     }
@@ -275,7 +267,7 @@ class CaseManagementViewBatchNotesUnitTest extends CarlosUnitTestBase {
             }
         });
 
-        assertThat(action.execute()).isEqualTo("none");
+        assertThat(action.execute(request, response)).isEqualTo("none");
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
         assertThat(response.getContentType()).startsWith("application/json");
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
@@ -347,7 +339,7 @@ class CaseManagementViewBatchNotesUnitTest extends CarlosUnitTestBase {
             }
         });
 
-        assertThat(action.listNotesBatch()).isEqualTo("none");
+        assertThat(action.listNotesBatch(request, response)).isEqualTo("none");
         assertThat(MAPPER.readTree(response.getContentAsString()).get("panels").get(0).get("status").asInt())
                 .isEqualTo(200);
         // Note order as shown, newest extension first within each note.
@@ -384,7 +376,7 @@ class CaseManagementViewBatchNotesUnitTest extends CarlosUnitTestBase {
             }
         });
 
-        assertThat(action.listNotesBatch()).isEqualTo("none");
+        assertThat(action.listNotesBatch(request, response)).isEqualTo("none");
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
         assertThat(response.getRedirectedUrl()).isNull();
 
@@ -401,7 +393,7 @@ class CaseManagementViewBatchNotesUnitTest extends CarlosUnitTestBase {
                 .thenReturn(List.of(issue(11L, "SocHistory", "Social History")));
         when(manager.getActiveNotes("101", new String[]{"11"})).thenReturn(List.of());
 
-        assertThat(action.listNotesBatch()).isEqualTo("none");
+        assertThat(action.listNotesBatch(request, response)).isEqualTo("none");
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
         JsonNode panel = MAPPER.readTree(response.getContentAsString()).get("panels").get(0);
         assertThat(panel.get("status").asInt()).isEqualTo(500);
@@ -420,7 +412,7 @@ class CaseManagementViewBatchNotesUnitTest extends CarlosUnitTestBase {
         when(manager.getIssueInfoByCode("4249", new String[]{"MedHistoryAlias"}))
                 .thenReturn(List.of(issue(12L, "MedHistory", "Medical History")));
 
-        assertThat(action.listNotesBatch()).isEqualTo("none");
+        assertThat(action.listNotesBatch(request, response)).isEqualTo("none");
         verify(manager).getIssueInfoByCode("4249", new String[]{"MedHistoryAlias"});
         verify(manager, never()).getActiveNotes(anyString(), any());
 

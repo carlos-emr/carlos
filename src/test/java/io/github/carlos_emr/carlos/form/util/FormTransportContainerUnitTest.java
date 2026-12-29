@@ -21,9 +21,6 @@ import jakarta.servlet.ServletRequest;
 import jakarta.servlet.ServletResponse;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -38,19 +35,13 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @Tag("form")
 class FormTransportContainerUnitTest {
 
-    @AfterEach
-    void tearDown() {
-        PageRequests.clear();
-    }
-
     @Test
-    void shouldCaptureIncludedFormHtml_whenNestedRenderUsesTheCurrentResponse() throws Exception {
+    void shouldCaptureIncludedFormHtml_withoutWritingToTheCallerResponse() throws Exception {
         MockHttpServletResponse outerResponse = new MockHttpServletResponse();
-        PageRequests.response(outerResponse);
-        MockHttpServletRequest request = requestForwardingTo(servletResponse -> {
-            assertThat(CurrentRequest.getResponse()).isSameAs(servletResponse);
-            CurrentRequest.getResponse().getWriter().write("<html>form</html>");
-            CurrentRequest.getResponse().flushBuffer();
+        MockHttpServletRequest request = requestForwardingTo(response -> {
+            assertThat(response).isNotSameAs(outerResponse);
+            response.getWriter().write("<html>form</html>");
+            response.flushBuffer();
         });
 
         FormTransportContainer container = new FormTransportContainer(outerResponse, request, "/form/formannual");
@@ -58,16 +49,14 @@ class FormTransportContainerUnitTest {
         assertThat(container.getHTML()).contains("<html>form</html>");
         assertThat(outerResponse.isCommitted()).isFalse();
         assertThat(outerResponse.getContentAsString()).isEmpty();
-        assertThat(CurrentRequest.getResponse()).isSameAs(outerResponse);
     }
 
     @Test
     void shouldRejectNestedRedirect_withoutMutatingCallerResponse() {
         MockHttpServletResponse outerResponse = new MockHttpServletResponse();
-        PageRequests.response(outerResponse);
-        MockHttpServletRequest request = requestForwardingTo(servletResponse -> {
-            CurrentRequest.getResponse().sendRedirect("/carlos/form/formannual");
-            assertThat(CurrentRequest.getResponse().isCommitted()).isTrue();
+        MockHttpServletRequest request = requestForwardingTo(response -> {
+            response.sendRedirect("/carlos/form/formannual");
+            assertThat(response.isCommitted()).isTrue();
         });
 
         assertThatThrownBy(() -> new FormTransportContainer(outerResponse, request, "/form/forwardshortcutname"))
@@ -77,16 +66,14 @@ class FormTransportContainerUnitTest {
         assertThat(outerResponse.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
         assertThat(outerResponse.getRedirectedUrl()).isNull();
         assertThat(outerResponse.isCommitted()).isFalse();
-        assertThat(CurrentRequest.getResponse()).isSameAs(outerResponse);
     }
 
     @Test
     void shouldRejectNestedError_withoutExposingNestedMessage() {
         MockHttpServletResponse outerResponse = new MockHttpServletResponse();
-        PageRequests.response(outerResponse);
-        MockHttpServletRequest request = requestForwardingTo(servletResponse -> {
-            CurrentRequest.getResponse().sendError(500, "patient-specific error");
-            assertThat(CurrentRequest.getResponse().isCommitted()).isTrue();
+        MockHttpServletRequest request = requestForwardingTo(response -> {
+            response.sendError(500, "patient-specific error");
+            assertThat(response.isCommitted()).isTrue();
         });
 
         assertThatThrownBy(() -> new FormTransportContainer(outerResponse, request, "/form/formannual"))
@@ -96,15 +83,13 @@ class FormTransportContainerUnitTest {
 
         assertThat(outerResponse.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
         assertThat(outerResponse.isCommitted()).isFalse();
-        assertThat(CurrentRequest.getResponse()).isSameAs(outerResponse);
     }
 
     @Test
     void shouldRejectNestedNoContent_withoutRenderingBlankAttachment() {
         MockHttpServletResponse outerResponse = new MockHttpServletResponse();
-        PageRequests.response(outerResponse);
-        MockHttpServletRequest request = requestForwardingTo(servletResponse ->
-                CurrentRequest.getResponse().setStatus(HttpServletResponse.SC_NO_CONTENT));
+        MockHttpServletRequest request = requestForwardingTo(response ->
+                response.setStatus(HttpServletResponse.SC_NO_CONTENT));
 
         assertThatThrownBy(() -> new FormTransportContainer(outerResponse, request, "/form/formannual"))
                 .isInstanceOf(ServletException.class)
@@ -112,7 +97,6 @@ class FormTransportContainerUnitTest {
 
         assertThat(outerResponse.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
         assertThat(outerResponse.isCommitted()).isFalse();
-        assertThat(CurrentRequest.getResponse()).isSameAs(outerResponse);
     }
 
     private static MockHttpServletRequest requestForwardingTo(ForwardHandler forwardHandler) {
@@ -127,7 +111,7 @@ class FormTransportContainerUnitTest {
 
                     @Override
                     public void include(ServletRequest request, ServletResponse response) throws ServletException, IOException {
-                        forwardHandler.forward(response);
+                        forwardHandler.forward((HttpServletResponse) response);
                     }
                 };
             }
@@ -136,6 +120,6 @@ class FormTransportContainerUnitTest {
 
     @FunctionalInterface
     private interface ForwardHandler {
-        void forward(ServletResponse response) throws ServletException, IOException;
+        void forward(HttpServletResponse response) throws ServletException, IOException;
     }
 }

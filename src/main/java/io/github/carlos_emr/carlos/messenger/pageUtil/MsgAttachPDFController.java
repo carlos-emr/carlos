@@ -54,7 +54,6 @@ import org.openpdf.text.DocumentException;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -159,9 +158,6 @@ public class MsgAttachPDFController extends PageSupport {
     static final String PDFS_TOO_LARGE = "The chosen chart documents are too large to send in one message."
             + " Attach fewer of them to each message.";
 
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     private final SecurityInfoManager securityInfoManager;
     private final DemographicManager demographicManager;
     private final MsgPdfAttachmentResolver resolver;
@@ -193,7 +189,7 @@ public class MsgAttachPDFController extends PageSupport {
      */
     @RequestMapping(path = "/messenger/Doc2PDF", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/messenger/selfCloseAndRefreshOpener.jsp")
-    public String execute() throws IOException {
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_msg", "w", null)) {
             logger.warn("MsgAttachPDFController denied: provider {} lacks _msg write", providerNo(loggedInInfo));
@@ -223,9 +219,9 @@ public class MsgAttachPDFController extends PageSupport {
         ResourceBundle labels = MsgPdfAttachmentResolver.labels(LocaleUtils.resolveBundleLocale(request));
 
         if (isPreview) {
-            return preview(loggedInInfo, demographicNo, labels);
+            return preview(request, response, loggedInInfo, demographicNo, labels);
         }
-        return attach(loggedInInfo, demographicNo, labels);
+        return attach(request, response, loggedInInfo, demographicNo, labels);
     }
 
     /**
@@ -241,7 +237,8 @@ public class MsgAttachPDFController extends PageSupport {
         return demographic == null ? null : demographic.getLastName() + ", " + demographic.getFirstName();
     }
 
-    private String preview(LoggedInInfo loggedInInfo, int demographicNo, ResourceBundle labels)
+    private String preview(HttpServletRequest request, HttpServletResponse response,
+            LoggedInInfo loggedInInfo, int demographicNo, ResourceBundle labels)
             throws IOException {
         Optional<Item> item = Item.fromKey(previewItem);
         if (item.isEmpty()) {
@@ -261,14 +258,14 @@ public class MsgAttachPDFController extends PageSupport {
         }
         Optional<Attachment> attachment = resolver.resolve(item.get(), demographicNo, patientName, labels);
         if (attachment.isEmpty()) {
-            return attachmentUnavailable();
+            return attachmentUnavailable(request, response);
         }
         if (item.get().printsOwnPdf()) {
             // A preview must fit the same record as attaching the chart notes by themselves.
             long budget = chartNotesByteBudget(List.of(attachment.get()), new String[1], 0);
             byte[] pdf;
             try {
-                pdf = printOwnPdf(attachment.get(), demographicNo, loggedInInfo, budget);
+                pdf = printOwnPdf(request, attachment.get(), demographicNo, loggedInInfo, budget);
             } catch (MsgEncounterPdfComposer.PrintTooLargeException tooLarge) {
                 // Nothing has been shown, so nothing is audited. Sizes only.
                 logger.warn("Refused a chart notes preview: the print passed the {} bytes a message can carry", budget);
@@ -288,7 +285,7 @@ public class MsgAttachPDFController extends PageSupport {
             pdfConverter.streamPdfBytes(response, pdf);
             return NONE;
         }
-        String html = render(attachment.get(), demographicNo, loggedInInfo);
+        String html = render(request, response, attachment.get(), demographicNo, loggedInInfo);
         if (html == null) {
             response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "PDF generation failed");
             return NONE;
@@ -297,7 +294,8 @@ public class MsgAttachPDFController extends PageSupport {
         return NONE;
     }
 
-    private String attach(LoggedInInfo loggedInInfo, int demographicNo, ResourceBundle labels)
+    private String attach(HttpServletRequest request, HttpServletResponse response,
+            LoggedInInfo loggedInInfo, int demographicNo, ResourceBundle labels)
             throws IOException {
         if (!MsgAttachmentStaging.isKey(attachmentKey)) {
             // The chooser is opened from a compose window and posts that window's key; without one
@@ -335,7 +333,7 @@ public class MsgAttachPDFController extends PageSupport {
             Optional<Attachment> attachment = resolver.resolve(item, demographicNo, patientName, labels);
             if (attachment.isEmpty()) {
                 // A stale chooser must not silently remove an item the sender explicitly selected.
-                return attachmentUnavailable();
+                return attachmentUnavailable(request, response);
             }
             attachments.add(attachment.get());
         }
@@ -349,7 +347,7 @@ public class MsgAttachPDFController extends PageSupport {
             if (order.get(i).printsOwnPdf()) {
                 chartIndex = i;
             } else {
-                String html = render(attachments.get(i), demographicNo, loggedInInfo);
+                String html = render(request, response, attachments.get(i), demographicNo, loggedInInfo);
                 pdfs[i] = html == null ? null : pdfConverter.toBase64Pdf(request, response, html);
             }
         }
@@ -358,7 +356,7 @@ public class MsgAttachPDFController extends PageSupport {
             long budget = chartNotesByteBudget(attachments, pdfs, chartIndex);
             byte[] printed;
             try {
-                printed = printOwnPdf(attachments.get(chartIndex), demographicNo, loggedInInfo, budget);
+                printed = printOwnPdf(request, attachments.get(chartIndex), demographicNo, loggedInInfo, budget);
             } catch (CdsLegacyProjectionException unsupported) {
                 // Nothing staged yet: the message keeps the attachments it had.
                 response.sendError(HttpServletResponse.SC_CONFLICT, unsupported.getMessage());
@@ -426,7 +424,7 @@ public class MsgAttachPDFController extends PageSupport {
         records.setAppendPDFAttachment(pdf == null ? "" : pdf, title);
     }
 
-    private String attachmentUnavailable() throws IOException {
+    private String attachmentUnavailable(HttpServletRequest request, HttpServletResponse response) throws IOException {
         request.setAttribute("carlosMessengerAttachmentUnavailable", true);
         response.sendError(HttpServletResponse.SC_BAD_REQUEST);
         return NONE;
@@ -476,7 +474,8 @@ public class MsgAttachPDFController extends PageSupport {
      * @throws CdsLegacyProjectionException if the chart print cannot show this patient's record
      * @throws SecurityException if the chart print refuses this user
      */
-    private byte[] printOwnPdf(Attachment attachment, int demographicNo, LoggedInInfo loggedInInfo, long maxBytes)
+    private byte[] printOwnPdf(HttpServletRequest request,
+            Attachment attachment, int demographicNo, LoggedInInfo loggedInInfo, long maxBytes)
             throws MsgEncounterPdfComposer.PrintTooLargeException {
         try {
             byte[] pdf = encounterPrinter.print(request, loggedInInfo, demographicNo, maxBytes);
@@ -503,7 +502,8 @@ public class MsgAttachPDFController extends PageSupport {
      * The route never comes from the request: it is built by {@link MsgPdfAttachmentResolver}
      * from an item key and the validated patient number.
      */
-    private String render(Attachment attachment, int demographicNo, LoggedInInfo loggedInInfo) {
+    private String render(HttpServletRequest request, HttpServletResponse response,
+            Attachment attachment, int demographicNo, LoggedInInfo loggedInInfo) {
         try {
             if (attachment.item() == Item.PRESCRIPTIONS) {
                 // The drug-profile page reads this patient's Rx session bean; make sure the

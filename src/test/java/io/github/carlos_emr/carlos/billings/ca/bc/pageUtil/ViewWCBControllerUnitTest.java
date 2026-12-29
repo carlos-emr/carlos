@@ -26,27 +26,23 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.util.Date;
 
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.mockito.MockedStatic;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
 import io.github.carlos_emr.carlos.commn.dao.BillingBCDao;
 import io.github.carlos_emr.carlos.commn.dao.DiagnosticCodeDao;
@@ -79,7 +75,6 @@ class ViewWCBControllerUnitTest extends CarlosUnitTestBase {
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
     private LoggedInInfo login;
-    private MockedStatic<CurrentRequest> servlet;
     private DemographicManager demographics;
     private BillingmasterDAO billingmasterDao;
     private ProviderDao providerDao;
@@ -92,10 +87,7 @@ class ViewWCBControllerUnitTest extends CarlosUnitTestBase {
         login = mock(LoggedInInfo.class);
         when(login.getLoggedInProviderNo()).thenReturn(PROVIDER);
         LoggedInInfo.setLoggedInInfoIntoSession(session, login);
-        servlet = mockStatic(CurrentRequest.class);
-        servlet.when(CurrentRequest::getRequest).thenReturn(request);
         response = new MockHttpServletResponse();
-        servlet.when(CurrentRequest::getResponse).thenReturn(response);
 
         SecurityInfoManager security = createAndRegisterMock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(), eq("_billing"), eq("r"), any())).thenReturn(true);
@@ -110,11 +102,6 @@ class ViewWCBControllerUnitTest extends CarlosUnitTestBase {
         provider.setBillingNo("81234");
         providerDao = createAndRegisterMock(ProviderDao.class);
         when(providerDao.getProvider(PROVIDER)).thenReturn(provider);
-    }
-
-    @AfterEach
-    void close() {
-        servlet.close();
     }
 
     private Demographic patient(String postal) {
@@ -143,7 +130,7 @@ class ViewWCBControllerUnitTest extends CarlosUnitTestBase {
 
     private WCBForm open(String formId) {
         prepareRequest(formId);
-        assertThat(newController(ViewWCBController.class).execute()).isEqualTo("success");
+        assertThat(newController(ViewWCBController.class).execute(request, response)).isEqualTo("success");
         Object form = request.getAttribute("WCBForm");
         assertThat(form).as("the WCBForm request attribute the page reads").isInstanceOf(WCBForm.class);
         return (WCBForm) form;
@@ -154,7 +141,7 @@ class ViewWCBControllerUnitTest extends CarlosUnitTestBase {
     void shouldRejectInvalidIdentifiers_beforeLoadingAForm(String patientNumber, String formId) {
         prepareRequest(formId);
         request.setParameter("demographic_no", patientNumber);
-        assertThat(newController(ViewWCBController.class).execute()).isEqualTo("none");
+        assertThat(newController(ViewWCBController.class).execute(request, response)).isEqualTo("none");
         assertThat(response.getStatus()).isEqualTo(SC_BAD_REQUEST);
         assertThat(response.isCommitted()).isTrue();
         assertThat(request.getAttribute("WCBForm")).isNull();

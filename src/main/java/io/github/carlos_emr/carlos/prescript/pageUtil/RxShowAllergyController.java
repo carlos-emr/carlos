@@ -30,7 +30,6 @@
 
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -83,9 +82,6 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  */
 @PageController
 public final class RxShowAllergyController extends PageSupport {
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     private final SecurityInfoManager securityInfoManager;
 
     private final AllergyDao allergyDao;
@@ -116,7 +112,7 @@ public final class RxShowAllergyController extends PageSupport {
      */
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
-    public String reorder() {
+    public String reorder(HttpServletRequest request, HttpServletResponse response) {
         // Reordering rewrites the patient's allergy positions, so it is POST-only: CSRFGuard does not
         // check GET, and a link or image tag must not be able to reorder a chart (#3908). The
         // display and allergyData paths of this action stay GET-compatible.
@@ -152,15 +148,17 @@ public final class RxShowAllergyController extends PageSupport {
     @RequestMapping(path = "/carlosrx/allergies", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/carlosrx/ShowAllergies2.jsp")
     @Outcome(name = "failure", view = "/WEB-INF/jsp/error/errorpage.jsp")
-    public String allergies() throws IOException, ServletException {
-        return execute();
+    public String allergies(HttpServletRequest request, HttpServletResponse response)
+            throws IOException, ServletException {
+        return execute(request, response);
     }
 
     @RequestMapping(path = "/rx/showAllergy", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/rx/ShowAllergies2.jsp")
     @Outcome(name = "failure", view = "/WEB-INF/jsp/error/errorpage.jsp")
-    public String showAllergy() throws IOException, ServletException {
-        return execute();
+    public String showAllergy(HttpServletRequest request, HttpServletResponse response)
+            throws IOException, ServletException {
+        return execute(request, response);
     }
 
     /**
@@ -189,7 +187,7 @@ public final class RxShowAllergyController extends PageSupport {
      * @throws IOException if servlet I/O fails
      * @throws ServletException if servlet processing fails
      */
-    public String execute()
+    public String execute(HttpServletRequest request, HttpServletResponse response)
             throws IOException, ServletException {
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
@@ -200,9 +198,9 @@ public final class RxShowAllergyController extends PageSupport {
         String method = request.getParameter("method");
 
         String dispatchResult = switch (method != null ? method : "") {
-            case "reorder" -> reorder();
+            case "reorder" -> reorder(request, response);
             case "allergyData" -> {
-                getAllergyData(loggedInInfo);
+                getAllergyData(request, response, loggedInInfo);
                 yield null;
             }
             default -> null;
@@ -258,7 +256,8 @@ public final class RxShowAllergyController extends PageSupport {
      *
      * @param loggedInInfo LoggedInInfo object containing user session details and security information.
      */
-    private void getAllergyData(LoggedInInfo loggedInInfo) throws IOException {
+    private void getAllergyData(HttpServletRequest request, HttpServletResponse response,
+            LoggedInInfo loggedInInfo) throws IOException {
         // The check reads the named patient's allergies: authorise that patient before anything is
         // read, outside the catch-all below so a refusal is a 403 and not a "check failed" (#3908).
         String requestedPatient = request.getParameter("demographicNo");

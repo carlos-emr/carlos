@@ -32,9 +32,7 @@ package io.github.carlos_emr.carlos.report.reportByTemplate.actions;
 import java.util.List;
 
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -51,10 +49,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
 public class RBTGetGroupController extends PageSupport {
     private final SecurityInfoManager securityInfoManager;
 
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
-
     private final RBTGroupManager rbtGroupManager;
 
     public RBTGetGroupController(SecurityInfoManager securityInfoManager, RBTGroupManager rbtGroupManager) {
@@ -64,7 +58,7 @@ public class RBTGetGroupController extends PageSupport {
 
     @RequestMapping(path = "/oscarReport/reportByTemplate/rbtGroup", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/oscarReport/reportByTemplate/templateGroups.jsp")
-    public String execute() {
+    public String execute(HttpServletRequest request) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_report", "r", null)) {
             throw new SecurityException("missing required sec object (_report)");

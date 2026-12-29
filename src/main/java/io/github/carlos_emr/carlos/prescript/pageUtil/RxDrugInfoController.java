@@ -39,7 +39,6 @@ import jakarta.servlet.http.HttpServletRequest;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -65,18 +64,17 @@ public final class RxDrugInfoController extends PageSupport {
 
     @RequestMapping(path = "/carlosrx/drugInfo", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/carlosrx/DrugInfo.jsp")
-    public String drugInfo() {
-        return execute();
+    public String drugInfo(HttpServletRequest request) {
+        return execute(request);
     }
 
     @RequestMapping(path = "/rx/drugInfo", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/rx/DrugInfo.jsp")
-    public String rxDrugInfo() {
-        return execute();
+    public String rxDrugInfo(HttpServletRequest request) {
+        return execute(request);
     }
 
-    public String execute() {
-        HttpServletRequest request = CurrentRequest.getRequest();
+    public String execute(HttpServletRequest request) {
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_rx", "r", null)) {
             throw new SecurityException("missing required sec object (_rx)");
         }

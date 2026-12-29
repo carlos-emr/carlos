@@ -2,7 +2,6 @@
 package io.github.carlos_emr.carlos.billings.ca.bc.data;
 
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.LogTeleplanTxDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.LogTeleplanTx;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.TeleplanS00;
@@ -146,8 +145,7 @@ class BcBillingDaoTransactionIntegrationTest extends CarlosTestBase {
         demo.setDateOfBirth("01");
         var properties = CarlosProperties.getInstance();
         Object previous = properties.setProperty("billregion", "BC");
-        try (var context = Mockito.mockStatic(CurrentRequest.class);
-             var session = Mockito.mockStatic(LoggedInInfo.class);
+        try (var session = Mockito.mockStatic(LoggedInInfo.class);
              var _ = Mockito.mockConstruction(DemographicData.class, (data, ignored) ->
                      Mockito.when(data.getDemographic(Mockito.eq(user), Mockito.anyString())).thenReturn(demo));
              var _ = Mockito.mockConstruction(MSPBillingNote.class, (note, ignored) ->
@@ -159,8 +157,6 @@ class BcBillingDaoTransactionIntegrationTest extends CarlosTestBase {
                                  String.class, billId)).isEqualTo("WCB");
                          throw new IllegalStateException("synthetic note failure");
                      }).when(note).addNote(Mockito.eq(line), Mockito.any(), Mockito.any()))) {
-            context.when(CurrentRequest::getRequest).thenReturn(request);
-            context.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
             session.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(user);
             var action = newController(BillingReProcessBillController.class);
             ReflectionTestUtils.setField(action, "securityInfoManager", access);
@@ -172,7 +168,7 @@ class BcBillingDaoTransactionIntegrationTest extends CarlosTestBase {
             action.setSubmissionCode("C");
             action.setCorrespondenceCode("N");
             action.setBillingAmount("12.50");
-            assertThatThrownBy(action::execute).isInstanceOf(IllegalStateException.class)
+            assertThatThrownBy(() -> action.execute(request, new MockHttpServletResponse())).isInstanceOf(IllegalStateException.class)
                     .hasMessage("synthetic note failure");
         } finally {
             if (previous == null) properties.remove("billregion");

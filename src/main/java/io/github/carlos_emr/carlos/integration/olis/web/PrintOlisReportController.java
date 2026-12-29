@@ -23,7 +23,6 @@
 package io.github.carlos_emr.carlos.integration.olis.web;
 
 import ca.uhn.hl7v2.HL7Exception;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao;
@@ -136,9 +135,7 @@ public class PrintOlisReportController extends PageSupport {
      * @throws IOException if writing the PDF response fails
      */
     @RequestMapping(path = "/olis/pdf", method = {RequestMethod.GET, RequestMethod.POST})
-    public String execute() throws IOException {
-        HttpServletRequest request = CurrentRequest.getRequest();
-        HttpServletResponse response = CurrentRequest.getResponse();
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         Integer demographicNo = OlisWebReplies.parsePositiveInt(request.getParameter("demographicNo"));

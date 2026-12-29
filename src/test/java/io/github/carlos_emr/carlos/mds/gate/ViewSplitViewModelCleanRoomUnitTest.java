@@ -27,11 +27,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao;
 import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
@@ -51,7 +49,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
@@ -69,7 +66,6 @@ class ViewSplitViewModelCleanRoomUnitTest extends CarlosUnitTestBase {
     private DocumentDao documentDao;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
-    private MockedStatic<CurrentRequest> servletContextMock;
     private LoggedInInfo loggedInInfo;
     private String prevDocDir;
 
@@ -93,18 +89,11 @@ class ViewSplitViewModelCleanRoomUnitTest extends CarlosUnitTestBase {
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), loggedInInfo);
 
-        servletContextMock = mockStatic(CurrentRequest.class);
-        servletContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-        servletContextMock.when(CurrentRequest::getResponse).thenReturn(response);
-
         prevDocDir = CarlosProperties.getInstance().getProperty("DOCUMENT_DIR");
     }
 
     @AfterEach
     void tearDown() {
-        if (servletContextMock != null) {
-            servletContextMock.close();
-        }
         if (prevDocDir == null) {
             CarlosProperties.getInstance().remove("DOCUMENT_DIR");
         } else {
@@ -143,7 +132,7 @@ class ViewSplitViewModelCleanRoomUnitTest extends CarlosUnitTestBase {
         request.setParameter("demoName", "FAKE, Patient");
 
         ViewSplitController action = new ViewSplitController(securityInfoManager, documentDao);
-        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
 
         SplitViewerViewModel vm = (SplitViewerViewModel) request.getAttribute(ViewSplitController.VIEW_MODEL_ATTRIBUTE);
         assertThat(vm).isNotNull();

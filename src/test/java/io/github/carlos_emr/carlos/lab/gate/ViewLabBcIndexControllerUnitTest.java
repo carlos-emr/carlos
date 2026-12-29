@@ -21,7 +21,6 @@
  */
 package io.github.carlos_emr.carlos.lab.gate;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.lab.service.PathnetPatientLinkService;
 import io.github.carlos_emr.carlos.lab.service.PathnetPatientLinkService.Selection;
 import java.util.List;
@@ -31,7 +30,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -63,11 +61,7 @@ class ViewLabBcIndexControllerUnitTest extends CarlosUnitTestBase {
     }
 
     private String execute() throws Exception {
-        try (MockedStatic<CurrentRequest> servlet = mockStatic(CurrentRequest.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            return newController(ViewLabBcIndexController.class).execute();
-        }
+        return newController(ViewLabBcIndexController.class).execute(request, response);
     }
 
     @Test

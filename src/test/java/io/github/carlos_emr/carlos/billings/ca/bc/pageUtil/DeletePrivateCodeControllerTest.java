@@ -22,7 +22,6 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingCodeData;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -66,7 +65,6 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 @Tag("billing")
 class DeletePrivateCodeControllerTest extends CarlosUnitTestBase {
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
 
     @Mock
@@ -88,10 +86,6 @@ class DeletePrivateCodeControllerTest extends CarlosUnitTestBase {
 
         registerMock(SecurityInfoManager.class, mockSecurityInfoManager);
 
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
-
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(mockLoggedInInfo);
@@ -103,7 +97,6 @@ class DeletePrivateCodeControllerTest extends CarlosUnitTestBase {
     @AfterEach
     void tearDown() {
         if (loggedInInfoMock != null) loggedInInfoMock.close();
-        if (servletActionContextMock != null) servletActionContextMock.close();
     }
 
     @Test
@@ -111,7 +104,7 @@ class DeletePrivateCodeControllerTest extends CarlosUnitTestBase {
         try (MockedConstruction<BillingCodeData> ignored = mockConstruction(BillingCodeData.class)) {
             DeletePrivateCodeController action = newController(DeletePrivateCodeController.class);
 
-            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+            assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
             assertThat(mockResponse.getErrorMessage()).isEqualTo("code is required");
             assertThat(ignored.constructed()).isEmpty();
@@ -125,7 +118,7 @@ class DeletePrivateCodeControllerTest extends CarlosUnitTestBase {
         try (MockedConstruction<BillingCodeData> ignored = mockConstruction(BillingCodeData.class)) {
             DeletePrivateCodeController action = newController(DeletePrivateCodeController.class);
 
-            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+            assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
             assertThat(mockResponse.getErrorMessage()).isEqualTo("code is required");
             assertThat(ignored.constructed()).isEmpty();
@@ -139,7 +132,7 @@ class DeletePrivateCodeControllerTest extends CarlosUnitTestBase {
         try (MockedConstruction<BillingCodeData> ignored = mockConstruction(BillingCodeData.class)) {
             DeletePrivateCodeController action = newController(DeletePrivateCodeController.class);
 
-            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+            assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
             assertThat(mockResponse.getErrorMessage()).isEqualTo("code must be numeric");
             assertThat(ignored.constructed()).isEmpty();
@@ -154,7 +147,7 @@ class DeletePrivateCodeControllerTest extends CarlosUnitTestBase {
                 (mock, context) -> when(mock.deleteBillingCode(123)).thenReturn(false))) {
             DeletePrivateCodeController action = newController(DeletePrivateCodeController.class);
 
-            assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+            assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
             assertThat(mockedConstruction.constructed()).hasSize(1);
             verify(mockedConstruction.constructed().get(0)).deleteBillingCode(123);
         }
@@ -168,7 +161,7 @@ class DeletePrivateCodeControllerTest extends CarlosUnitTestBase {
                 (mock, context) -> when(mock.deleteBillingCode(123)).thenReturn(true))) {
             DeletePrivateCodeController action = newController(DeletePrivateCodeController.class);
 
-            assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+            assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
             assertThat(mockedConstruction.constructed()).hasSize(1);
             verify(mockedConstruction.constructed().get(0)).deleteBillingCode(123);
         }

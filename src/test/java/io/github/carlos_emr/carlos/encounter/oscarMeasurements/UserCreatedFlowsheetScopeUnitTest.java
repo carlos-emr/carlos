@@ -22,7 +22,6 @@
  */
 package io.github.carlos_emr.carlos.encounter.oscarMeasurements;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.AdmissionDao;
 import io.github.carlos_emr.carlos.commn.dao.FlowSheetUserCreatedDao;
 import io.github.carlos_emr.carlos.commn.dao.FlowsheetDao;
@@ -909,13 +908,11 @@ class UserCreatedFlowsheetScopeUnitTest extends CarlosUnitTestBase {
         when(chart.getDemographicNo()).thenReturn(String.valueOf(patient));
         chart.appointmentNo = "0";
         var panel = new NavBarDisplayDAO();
-        try (var servlet = mockStatic(CurrentRequest.class);
-                var config = mockStatic(MeasurementTemplateFlowSheetConfig.class);
+        try (var config = mockStatic(MeasurementTemplateFlowSheetConfig.class);
                 var _ = mockConstruction(dxResearchBeanHandler.class, (problems, context) ->
                         when(problems.getActiveCodeListWithCodingSystem()).thenReturn(new Vector<>(List.of(DIABETES))));
                 var _ = mockConstruction(EctMeasurementsDataBeanHandler.class, (readings, context) ->
                         when(readings.getMeasurementsDataVector()).thenReturn(new Vector<>()))) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
             config.when(MeasurementTemplateFlowSheetConfig::getInstance).thenReturn(configuration);
             var action = spy(newController(EctDisplayMeasurementsController.class, security, settings));
             doReturn("Measurements").when(action).getText(anyString());

@@ -25,7 +25,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.DocumentBean;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -61,15 +60,13 @@ public class ViewGenRaController extends PageSupport {
     @RequestMapping(path = "/billing/CA/ON/ViewGenRA", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(forward = "/billing/CA/ON/ViewOnGenRA")
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public String execute() throws Exception {
-        HttpServletRequest request = CurrentRequest.getRequest();
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (request.getAttribute("documentBean") instanceof DocumentBean) {
             if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)) {
                 throw new SecurityException("missing required sec object (_billing)");
             }
             if (!"POST".equalsIgnoreCase(request.getMethod())) {
-                HttpServletResponse response = CurrentRequest.getResponse();
                 response.setHeader("Allow", "POST");
                 response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
                 return NONE;

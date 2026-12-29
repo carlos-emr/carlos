@@ -22,7 +22,6 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionRecordService;
 import io.github.carlos_emr.CarlosProperties;
@@ -64,7 +63,6 @@ import static org.mockito.Mockito.when;
 @Tag("billing")
 class BillingDeleteActionsPostGuardUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private AutoCloseable mockitoCloseable;
 
@@ -84,10 +82,6 @@ class BillingDeleteActionsPostGuardUnitTest extends CarlosUnitTestBase {
         mockRequest = new MockHttpServletRequest();
         mockResponse = new MockHttpServletResponse();
 
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
-
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(mockLoggedInInfo);
@@ -100,7 +94,6 @@ class BillingDeleteActionsPostGuardUnitTest extends CarlosUnitTestBase {
     @AfterEach
     void tearDown() throws Exception {
         if (loggedInInfoMock != null) loggedInInfoMock.close();
-        if (servletActionContextMock != null) servletActionContextMock.close();
         if (mockitoCloseable != null) mockitoCloseable.close();
     }
 
@@ -112,7 +105,7 @@ class BillingDeleteActionsPostGuardUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("billing_no", "123");
 
         String result = new BillingDeleteNoApptController(
-                mockSecurityInfoManager, mockBillingDao, mockCorrectionRecordService).execute();
+                mockSecurityInfoManager, mockBillingDao, mockCorrectionRecordService).execute(mockRequest, mockResponse);
 
         assertMethodNotAllowed(result);
         verifyNoInteractions(mockBillingDao, mockCorrectionRecordService);
@@ -127,7 +120,7 @@ class BillingDeleteActionsPostGuardUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("billStatus_old", "O");
 
         String result = new BillingDeleteWithBillNoController(
-                mockSecurityInfoManager, mockBillingDao, mockCorrectionRecordService).execute();
+                mockSecurityInfoManager, mockBillingDao, mockCorrectionRecordService).execute(mockRequest, mockResponse);
 
         assertMethodNotAllowed(result);
         verifyNoInteractions(mockBillingDao, mockCorrectionRecordService);
@@ -146,7 +139,7 @@ class BillingDeleteActionsPostGuardUnitTest extends CarlosUnitTestBase {
                 mockAppointmentArchiveDao,
                 mockAppointmentDao,
                 mockCorrectionRecordService,
-                new BillingOnSaveControllerUnitTest.RecordingTransactionManager()).execute();
+                new BillingOnSaveControllerUnitTest.RecordingTransactionManager()).execute(mockRequest, mockResponse);
 
         assertMethodNotAllowed(result);
         verifyNoInteractions(mockBillingDao, mockAppointmentArchiveDao, mockAppointmentDao, mockCorrectionRecordService);
@@ -164,7 +157,7 @@ class BillingDeleteActionsPostGuardUnitTest extends CarlosUnitTestBase {
             when(mockBillingDao.find(123)).thenReturn(billing);
 
             String result = new BillingDeleteNoApptController(
-                    mockSecurityInfoManager, mockBillingDao, mockCorrectionRecordService).execute();
+                    mockSecurityInfoManager, mockBillingDao, mockCorrectionRecordService).execute(mockRequest, mockResponse);
 
             assertThat(result).isEqualTo(PageSupport.SUCCESS);
             assertThat(billing.getStatus()).isEqualTo("D");
@@ -198,7 +191,7 @@ class BillingDeleteActionsPostGuardUnitTest extends CarlosUnitTestBase {
                     mockAppointmentArchiveDao,
                     mockAppointmentDao,
                     mockCorrectionRecordService,
-                    new BillingOnSaveControllerUnitTest.RecordingTransactionManager()).execute();
+                    new BillingOnSaveControllerUnitTest.RecordingTransactionManager()).execute(mockRequest, mockResponse);
 
             assertThat(result).isEqualTo(PageSupport.SUCCESS);
             assertThat(billing.getStatus()).isEqualTo("D");

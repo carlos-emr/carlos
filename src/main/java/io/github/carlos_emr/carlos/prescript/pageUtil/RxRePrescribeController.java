@@ -30,7 +30,6 @@
 
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -74,9 +73,6 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 @PageController
 public final class RxRePrescribeController extends PageSupport {
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     private static final String PRIVILEGE_READ = "r";
     private static final String PRIVILEGE_WRITE = "w";
 
@@ -97,31 +93,31 @@ public final class RxRePrescribeController extends PageSupport {
     @RequestMapping(path = "/carlosrx/rePrescribe", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/carlosrx/SearchDrug.jsp")
     @Outcome(name = "reprint", view = "/WEB-INF/jsp/carlosrx/ViewScript2.jsp")
-    public String rePrescribe() throws IOException {
-        return execute();
+    public String rePrescribe(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        return execute(request, response);
     }
 
     @RequestMapping(path = "/carlosrx/rePrescribe2", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/carlosrx/SearchDrug.jsp")
     @Outcome(name = "repcbLongTerm", view = "/WEB-INF/jsp/carlosrx/prescribe.jsp")
     @Outcome(name = "represcribe", view = "/WEB-INF/jsp/carlosrx/prescribe.jsp")
-    public String rePrescribe2() throws IOException {
-        return execute();
+    public String rePrescribe2(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        return execute(request, response);
     }
 
     @RequestMapping(path = "/rx/rePrescribe", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/rx/SearchDrug3.jsp")
     @Outcome(name = "reprint", view = "/WEB-INF/jsp/rx/ViewScript2.jsp")
-    public String rxRePrescribe() throws IOException {
-        return execute();
+    public String rxRePrescribe(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        return execute(request, response);
     }
 
     @RequestMapping(path = "/rx/rePrescribe2", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/rx/SearchDrug3.jsp")
     @Outcome(name = "repcbLongTerm", view = "/WEB-INF/jsp/rx/prescribe.jsp")
     @Outcome(name = "represcribe", view = "/WEB-INF/jsp/rx/prescribe.jsp")
-    public String rxRePrescribe2() throws IOException {
-        return execute();
+    public String rxRePrescribe2(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        return execute(request, response);
     }
 
     /**
@@ -131,22 +127,22 @@ public final class RxRePrescribeController extends PageSupport {
      *
      * @return the dispatched method's result
      */
-    public String execute() throws IOException {
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
         String method = request.getParameter("method");
         if ("reprint2".equals(method)) {
-            return reprint2();
+            return reprint2(request, response);
         } else if ("represcribe".equals(method)) {
-            return represcribe();
+            return represcribe(request, response);
         } else if ("saveReRxDrugIdToStash".equals(method)) {
-            return saveReRxDrugIdToStash();
+            return saveReRxDrugIdToStash(request, response);
         } else if ("represcribe2".equals(method)) {
-            return represcribe2();
+            return represcribe2(request, response);
         } else if ("repcbAllLongTerm".equals(method)) {
-            return repcbAllLongTerm();
+            return repcbAllLongTerm(request, response);
         } else if ("represcribeMultiple".equals(method)) {
-            return represcribeMultiple();
+            return represcribeMultiple(request, response);
         }
-        return reprint();
+        return reprint(request, response);
     }
 
     /**
@@ -155,11 +151,11 @@ public final class RxRePrescribeController extends PageSupport {
      *
      * @return the reprint result, or {@code NONE} after an error response
      */
-    public String reprint() throws IOException {
+    public String reprint(HttpServletRequest request, HttpServletResponse response) throws IOException {
         // Reprinting records a print on the script and puts the patient into reprint mode: POST-only
         // (#3908), and the script number is validated before any lookup instead of failing in
         // parseInt. The legacy rx/rePrescribe form posts it.
-        if (refuseUnlessPost()) {
+        if (refuseUnlessPost(request, response)) {
             return NONE;
         }
         if (this.getDrugList() == null || !this.getDrugList().matches("\\d{1,9}")) {
@@ -205,7 +201,7 @@ public final class RxRePrescribeController extends PageSupport {
             auditStr.append(idx == 0 ? "" : ",").append(p.getDrugId());
         }
 
-        String auditAction = recordPrintOrView(list, loggedInInfo);
+        String auditAction = recordPrintOrView(request, list, loggedInInfo);
 
         String comment = rxData.getScriptComment(script_no);
 
@@ -222,7 +218,7 @@ public final class RxRePrescribeController extends PageSupport {
     }
 
     /** A voided CARLOS Rx script can only be viewed. Its original print history must stay intact. */
-    private String recordPrintOrView(List<Prescription> lines, LoggedInInfo caller) {
+    private String recordPrintOrView(HttpServletRequest request, List<Prescription> lines, LoggedInInfo caller) {
         if (CarlosRxFilter.isWorkspace(request) && lines.stream().anyMatch(Prescription::isVoidedOrSuperseded)) {
             return LogConst.READ;
         }
@@ -238,10 +234,10 @@ public final class RxRePrescribeController extends PageSupport {
      *
      * @return {@code null} when ViewScript2 can render the reprint, or {@code NONE} after an error response
      */
-    public String reprint2() throws IOException {
+    public String reprint2(HttpServletRequest request, HttpServletResponse response) throws IOException {
         // Records a print on the script and puts the patient into reprint mode: POST-only, like
         // reprint(), because CSRFGuard does not check GET (#3908). SearchDrug3's reprint2() posts.
-        if (refuseUnlessPost()) {
+        if (refuseUnlessPost(request, response)) {
             return NONE;
         }
 
@@ -292,7 +288,7 @@ public final class RxRePrescribeController extends PageSupport {
             beanRX.setStashIndex(beanRX.getStashSize() - 1);
             auditStr.append(idx == 0 ? "" : ",").append(p.getDrugId());
         }
-        String auditAction = recordPrintOrView(list, loggedInInfo);
+        String auditAction = recordPrintOrView(request, list, loggedInInfo);
 
         String comment = rxData.getScriptComment(script_no);
         // The reprinted script, its comment and the "reprinting" state are kept per patient: the
@@ -320,9 +316,9 @@ public final class RxRePrescribeController extends PageSupport {
      * @return {@code represcribe}, or {@code null} after a redirect
      * @throws SecurityException when the caller may not write Rx for the patient
      */
-    public String represcribe() throws IOException {
+    public String represcribe(HttpServletRequest request, HttpServletResponse response) throws IOException {
         // Staging changes the patient's stash: POST-only, refused before anything else (#3908).
-        if (refuseUnlessPost()) {
+        if (refuseUnlessPost(request, response)) {
             return NONE;
         }
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
@@ -351,7 +347,7 @@ public final class RxRePrescribeController extends PageSupport {
             for (int drugId : requestedIds) {
                 Prescription oldRx = selection.get(drugId);
                 if (isOwnedByBeanPatient(oldRx, beanRX)) {
-                    if (oldRx.isVoidedOrSuperseded()) return refuseVoidedOrder();
+                    if (oldRx.isVoidedOrSuperseded()) return refuseVoidedOrder(response);
                     oldRx.requireSafeImportedRenewal();
                     reviewedSources.add(oldRx);
                 } else {
@@ -359,10 +355,10 @@ public final class RxRePrescribeController extends PageSupport {
                 }
             }
             for (Prescription source : reviewedSources) {
-                auditStr.append(stageLegacyCopy(loggedInInfo, beanRX, rxData, source.getDrugId(), source));
+                auditStr.append(stageLegacyCopy(request, loggedInInfo, beanRX, rxData, source.getDrugId(), source));
             }
         } catch (CdsMedicationCompatibilityException | ConflictingInstructionsException | Drug.InvalidDoseRangeException review) {
-            return refuseRenewalForReview(review);
+            return refuseRenewalForReview(response, review);
         } catch (Exception e) {
             logger.error("Unexpected error occurred. ({})", e.getClass().getSimpleName());
             response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
@@ -400,7 +396,8 @@ public final class RxRePrescribeController extends PageSupport {
     }
 
     /** Stages a copy of {@code oldRx} for the legacy re-prescribe and returns its audit line. */
-    private String stageLegacyCopy(LoggedInInfo loggedInInfo, RxSessionBean beanRX, RxPrescriptionData rxData,
+    private String stageLegacyCopy(HttpServletRequest request,
+            LoggedInInfo loggedInInfo, RxSessionBean beanRX, RxPrescriptionData rxData,
                                    int drugId, RxPrescriptionData.Prescription oldRx) {
         // create copy of Prescription
         RxPrescriptionData.Prescription rx = rxData.newPrescription(beanRX.getProviderNo(), beanRX.getDemographicNo(), oldRx);
@@ -429,7 +426,7 @@ public final class RxRePrescribeController extends PageSupport {
  */
 @RequestMapping(path = {"/carlosrx/saveDigitalSignature", "/rx/saveDigitalSignature"},
         method = {RequestMethod.GET, RequestMethod.POST})
-public String saveDigitalSignature() throws IOException {
+public String saveDigitalSignature(HttpServletRequest request, HttpServletResponse response) throws IOException {
     if (!"POST".equals(request.getMethod())) {
         response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         return NONE;
@@ -553,18 +550,18 @@ public String saveDigitalSignature() throws IOException {
 
     @RequestMapping(path = "/carlosrx/prescribing", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/carlosrx/SearchDrug.jsp")
-    public String prescribing() throws IOException {
-        return viewPrescribing();
+    public String prescribing(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        return viewPrescribing(request, response);
     }
 
     @RequestMapping(path = "/rx/prescribing", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/rx/SearchDrug3.jsp")
-    public String rxPrescribing() throws IOException {
-        return viewPrescribing();
+    public String rxPrescribing(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        return viewPrescribing(request, response);
     }
 
     /** Render the authorised patient's prescribing workspace without replacing its draft. */
-    public String viewPrescribing() throws IOException {
+    public String viewPrescribing(HttpServletRequest request, HttpServletResponse response) throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         checkPrivilege(loggedInInfo, PRIVILEGE_READ);
         RxSessionBean bean = RxRequestedPatientAccess.resolveForRead(securityInfoManager, request, "_rx", "r");
@@ -576,7 +573,7 @@ public String saveDigitalSignature() throws IOException {
     }
 
     /** Validate the source before loading any saved drug or changing the patient's draft. */
-    private Integer requestedDrugId() throws IOException {
+    private Integer requestedDrugId(HttpServletRequest request, HttpServletResponse response) throws IOException {
         String value = request.getParameter("drugId");
         if (value != null && value.matches("[0-9]{1,10}")) {
             try {
@@ -607,9 +604,9 @@ public String saveDigitalSignature() throws IOException {
      * @return {@code null} (AJAX) or after a redirect
      * @throws SecurityException when the caller may not write Rx for the patient
      */
-    public String saveReRxDrugIdToStash() throws IOException {
+    public String saveReRxDrugIdToStash(HttpServletRequest request, HttpServletResponse response) throws IOException {
         // Staging changes the patient's stash: POST-only, refused before anything else (#3908).
-        if (refuseUnlessPost()) {
+        if (refuseUnlessPost(request, response)) {
             return NONE;
         }
         MiscUtils.getLogger().debug("================in saveReRxDrugIdToStash  of RxRePrescribeController.java=================");
@@ -626,7 +623,7 @@ public String saveDigitalSignature() throws IOException {
             return NONE;
         }
 
-        Integer drugId = requestedDrugId();
+        Integer drugId = requestedDrugId(request, response);
         if (drugId == null) {
             return NONE;
         }
@@ -642,7 +639,7 @@ public String saveDigitalSignature() throws IOException {
                 response.sendError(HttpServletResponse.SC_FORBIDDEN);
                 return NONE;
             }
-            if (oldRx.isVoidedOrSuperseded()) return refuseVoidedOrder();
+            if (oldRx.isVoidedOrSuperseded()) return refuseVoidedOrder(response);
             // create copy of Prescription
             RxPrescriptionData.Prescription rx = rxData.newPrescription(bean.getProviderNo(), bean.getDemographicNo(), oldRx); // set writtendate, rxdate,enddate=null.
             Long rand = RxStashIds.nextUnique(bean, RxStashIds.DEFAULT_BOUND);
@@ -658,7 +655,7 @@ public String saveDigitalSignature() throws IOException {
             stageReRxCopy(loggedInInfo, bean, rx, drugId, new ArrayList<>());
 
         } catch (CdsMedicationCompatibilityException | ConflictingInstructionsException | Drug.InvalidDoseRangeException review) {
-            return refuseRenewalForReview(review);
+            return refuseRenewalForReview(response, review);
         } catch (Exception e) {
             MiscUtils.getLogger().error("Error staging prescription ({})", e.getClass().getSimpleName());
             response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
@@ -682,9 +679,9 @@ public String saveDigitalSignature() throws IOException {
      * @return the staged-card result, or {@code null} after a redirect
      * @throws SecurityException when the caller may not write Rx for the patient
      */
-    public String represcribe2() throws IOException {
+    public String represcribe2(HttpServletRequest request, HttpServletResponse response) throws IOException {
         // Staging changes the patient's stash: POST-only, refused before anything else (#3908).
-        if (refuseUnlessPost()) {
+        if (refuseUnlessPost(request, response)) {
             return NONE;
         }
         MiscUtils.getLogger().debug("================in represcribe2 of RxRePrescribeController.java=================");
@@ -701,7 +698,7 @@ public String saveDigitalSignature() throws IOException {
         }
 
         StringBuilder auditStr = new StringBuilder();
-        Integer drugId = requestedDrugId();
+        Integer drugId = requestedDrugId(request, response);
         if (drugId == null) {
             return NONE;
         }
@@ -713,7 +710,7 @@ public String saveDigitalSignature() throws IOException {
                 response.sendError(HttpServletResponse.SC_FORBIDDEN);
                 return NONE;
             }
-            if (oldRx.isVoidedOrSuperseded()) return refuseVoidedOrder();
+            if (oldRx.isVoidedOrSuperseded()) return refuseVoidedOrder(response);
             // create copy of Prescription
             RxPrescriptionData.Prescription rx = rxData.newPrescription(beanRX.getProviderNo(), beanRX.getDemographicNo(), oldRx); // set writtendate, rxdate,enddate=null.
 
@@ -737,7 +734,7 @@ public String saveDigitalSignature() throws IOException {
             // RxUtil.printStashContent(beanRX);
             RxWriteScriptController.setRenderedCards(request, beanRX, listReRx);
         } catch (CdsMedicationCompatibilityException | ConflictingInstructionsException | Drug.InvalidDoseRangeException review) {
-            return refuseRenewalForReview(review);
+            return refuseRenewalForReview(response, review);
         } catch (Exception e) {
             MiscUtils.getLogger().error("Error staging prescription ({})", e.getClass().getSimpleName());
             response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
@@ -763,9 +760,9 @@ public String saveDigitalSignature() throws IOException {
      * @throws SecurityException when the caller may not write Rx for the patient
      */
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public String repcbAllLongTerm() throws IOException {
+    public String repcbAllLongTerm(HttpServletRequest request, HttpServletResponse response) throws IOException {
         // Staging changes the patient's stash: POST-only, refused before anything else (#3908).
-        if (refuseUnlessPost()) {
+        if (refuseUnlessPost(request, response)) {
             return NONE;
         }
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
@@ -804,13 +801,13 @@ public String saveDigitalSignature() throws IOException {
                     response.sendError(HttpServletResponse.SC_FORBIDDEN);
                     return NONE;
                 }
-                if (source.isVoidedOrSuperseded()) return refuseVoidedOrder();
+                if (source.isVoidedOrSuperseded()) return refuseVoidedOrder(response);
                 source.requireSafeImportedRenewal();
                 // Recheck the loaded source in case its status changed after the initial listing.
                 if (source.isLongTerm() && source.isCurrent()) reviewedLongTermSources.add(source);
             }
         } catch (CdsMedicationCompatibilityException | ConflictingInstructionsException | Drug.InvalidDoseRangeException review) {
-            return refuseRenewalForReview(review);
+            return refuseRenewalForReview(response, review);
         }
         List<RxPrescriptionData.Prescription> listLongTerm = new ArrayList<Prescription>();
         for (Prescription oldRx : reviewedLongTermSources) {
@@ -853,9 +850,9 @@ public String saveDigitalSignature() throws IOException {
      * @return {@code represcribe}, or {@code null} after a redirect
      * @throws SecurityException when the caller may not write Rx for the patient
      */
-    public String represcribeMultiple() throws IOException {
+    public String represcribeMultiple(HttpServletRequest request, HttpServletResponse response) throws IOException {
         // Staging changes the patient's stash: POST-only, refused before anything else (#3908).
-        if (refuseUnlessPost()) {
+        if (refuseUnlessPost(request, response)) {
             return NONE;
         }
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
@@ -911,7 +908,7 @@ public String saveDigitalSignature() throws IOException {
             for (int drugId : requestedIds) {
                 Prescription source = selection.get(drugId);
                 if (isOwnedByBeanPatient(source, bean)) {
-                    if (source.isVoidedOrSuperseded()) return refuseVoidedOrder();
+                    if (source.isVoidedOrSuperseded()) return refuseVoidedOrder(response);
                     source.requireSafeImportedRenewal();
                     sources.add(source);
                 } else {
@@ -919,7 +916,7 @@ public String saveDigitalSignature() throws IOException {
                 }
             }
         } catch (CdsMedicationCompatibilityException | ConflictingInstructionsException | Drug.InvalidDoseRangeException review) {
-            return refuseRenewalForReview(review);
+            return refuseRenewalForReview(response, review);
         } catch (RuntimeException e) {
             logger.error("Unable to load the re-prescribe selection ({})", e.getClass().getSimpleName());
             response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
@@ -999,7 +996,7 @@ public String saveDigitalSignature() throws IOException {
      * @return {@code true} when the request was refused and the caller must return {@code NONE}
      * @throws IOException when the error cannot be sent
      */
-    private boolean refuseUnlessPost() throws IOException {
+    private boolean refuseUnlessPost(HttpServletRequest request, HttpServletResponse response) throws IOException {
         if ("POST".equals(request.getMethod())) {
             return false;
         }
@@ -1009,7 +1006,7 @@ public String saveDigitalSignature() throws IOException {
     }
 
     /** Keep corrected orders in the history, without copying them into a new prescription. */
-    private String refuseVoidedOrder() throws IOException {
+    private String refuseVoidedOrder(HttpServletResponse response) throws IOException {
         response.setHeader("X-Carlos-Rx-Review", "voided-order");
         response.sendError(HttpServletResponse.SC_CONFLICT, "A voided or superseded order cannot be renewed.");
         return NONE;
@@ -1022,7 +1019,7 @@ public String saveDigitalSignature() throws IOException {
      * @return the action result after sending the refusal
      * @throws IOException when the response cannot be sent
      */
-    private String refuseRenewalForReview(RuntimeException review) throws IOException {
+    private String refuseRenewalForReview(HttpServletResponse response, RuntimeException review) throws IOException {
         if (review instanceof ConflictingInstructionsException) {
             response.setHeader("X-Carlos-Rx-Review", "dispensing");
         } else if (review instanceof Drug.InvalidDoseRangeException) {

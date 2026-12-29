@@ -44,7 +44,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -115,9 +114,7 @@ public class BcPrivateBillingStatementController extends PageSupport {
      */
     @RequestMapping(path = "/billing/CA/BC/privateBilling/Statements", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "list", view = "/WEB-INF/jsp/billing/CA/BC/privateBilling/viewStatement.jsp")
-    public String execute() throws Exception {
-        HttpServletRequest request = CurrentRequest.getRequest();
-        HttpServletResponse response = CurrentRequest.getResponse();
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         requireBillingReadPrivilege(loggedInInfo);
@@ -169,9 +166,7 @@ public class BcPrivateBillingStatementController extends PageSupport {
     @RequestMapping(path = "/billing/CA/BC/privateBilling/StatementPreview",
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "preview", view = "/WEB-INF/jsp/billing/CA/BC/privateBilling/printPreview.jsp")
-    public String preview() throws Exception {
-        HttpServletRequest request = CurrentRequest.getRequest();
-        HttpServletResponse response = CurrentRequest.getResponse();
+    public String preview(HttpServletRequest request, HttpServletResponse response) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         requireBillingReadPrivilege(loggedInInfo);

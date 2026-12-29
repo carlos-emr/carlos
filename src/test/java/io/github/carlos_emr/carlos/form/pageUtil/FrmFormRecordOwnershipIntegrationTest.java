@@ -1,7 +1,6 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.form.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.EncounterFormDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
@@ -112,12 +111,8 @@ public class FrmFormRecordOwnershipIntegrationTest {
         DemographicManager patients = mock(DemographicManager.class);
         spring.when(() -> SpringUtils.getBean(MeasurementDao.class)).thenReturn(measurements);
         spring.when(() -> SpringUtils.getBean(DemographicManager.class)).thenReturn(patients);
-        try (var servlet = mockStatic(CurrentRequest.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            assertThat(setup ? newController(FrmSetupFormController.class).execute() : newController(FrmFormController.class).execute())
-                    .isEqualTo(PageSupport.NONE);
-        }
+        assertThat(setup ? newController(FrmSetupFormController.class).execute(request, response) : newController(FrmFormController.class).execute(request, response))
+                .isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(response.getForwardedUrl()).isNull();
         assertThat(response.getRedirectedUrl()).isNull();

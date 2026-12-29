@@ -28,7 +28,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.app.ContainerRequestPath;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -77,29 +76,30 @@ public final class ViewAppointmentSelfPostController extends PageSupport {
 
     @RequestMapping(path = "/appointment/appointmentaddrecordprint", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/appointment/appointmentaddrecordprint.jsp")
-    public String appointmentaddrecordprint() throws Exception {
-        return execute();
+    public String appointmentaddrecordprint(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        return execute(request, response);
     }
 
     @RequestMapping(path = "/appointment/appointmentgrouprecords", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/appointment/appointmentgrouprecords.jsp")
     @Outcome(name = "groupSaved", view = "/WEB-INF/jsp/appointment/appointmentGroupSaved.jsp")
     @Outcome(name = "submissionRefused", view = "/WEB-INF/jsp/common/formSubmissionRefused.jsp")
-    public String appointmentgrouprecords() throws Exception {
-        return execute();
+    public String appointmentgrouprecords(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        return execute(request, response);
     }
 
     @RequestMapping(path = "/appointment/appointmentrepeatbooking", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/appointment/appointmentrepeatbooking.jsp")
-    public String appointmentrepeatbooking() throws Exception {
-        return execute();
+    public String appointmentrepeatbooking(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        return execute(request, response);
     }
 
     @RequestMapping(path = "/appointment/appointmenteditrepeatbooking",
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/appointment/appointmenteditrepeatbooking.jsp")
-    public String appointmenteditrepeatbooking() throws Exception {
-        return execute();
+    public String appointmenteditrepeatbooking(HttpServletRequest request, HttpServletResponse response)
+            throws Exception {
+        return execute(request, response);
     }
 
     /**
@@ -119,10 +119,7 @@ public final class ViewAppointmentSelfPostController extends PageSupport {
      */
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public String execute() throws Exception {
-        HttpServletRequest request = CurrentRequest.getRequest();
-        HttpServletResponse response = CurrentRequest.getResponse();
-
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (loggedInInfo == null) {
             MiscUtils.getLogger().warn("Denied appointment self-post: no session");

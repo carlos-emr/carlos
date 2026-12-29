@@ -26,7 +26,6 @@ import java.io.IOException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.service.MyGroupMembershipService;
@@ -72,10 +71,7 @@ public class DeleteMyGroupMembersController extends PageSupport {
     @RequestMapping(path = "/provider/DeleteMyGroupMembers", method = {RequestMethod.GET, RequestMethod.POST})
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT",
             justification = "the target is the context path plus a fixed in-app route; no request value reaches it")
-    public String execute() throws IOException {
-        HttpServletRequest request = CurrentRequest.getRequest();
-        HttpServletResponse response = CurrentRequest.getResponse();
-
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
         // CSRFGuard does not validate GET, so the delete must never run on one.
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");

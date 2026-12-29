@@ -37,7 +37,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
@@ -86,14 +85,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.jsoup.nodes.Document;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
-import org.mockito.MockedStatic;
 import org.springframework.dao.DataRetrievalFailureException;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -123,7 +120,6 @@ class Batch6bCharacterizationTest extends CarlosUnitTestBase {
     private InboxCategoryDao inboxCategoryDao;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
-    private MockedStatic<CurrentRequest> servletActionContextMock;
 
     @BeforeEach
     void setUp() throws Exception {
@@ -159,17 +155,6 @@ class Batch6bCharacterizationTest extends CarlosUnitTestBase {
         request = new MockHttpServletRequest();
         request.setContextPath("/carlos");
         response = new MockHttpServletResponse();
-
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
-    }
-
-    @AfterEach
-    void tearDown() {
-        if (servletActionContextMock != null) {
-            servletActionContextMock.close();
-        }
     }
 
     @Test
@@ -306,13 +291,13 @@ class Batch6bCharacterizationTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(nullable(LoggedInInfo.class), eq("_edoc"), eq("r"), isNull()))
                 .thenReturn(false);
 
-        assertThatThrownBy(() -> newController(DmsInboxManageController.class).execute())
+        assertThatThrownBy(() -> newController(DmsInboxManageController.class).execute(request, response))
                 .isInstanceOf(SecurityException.class);
     }
 
     @Test
     void shouldRedirectToLogoutPage_whenPrepareForIndexPageSessionUnauthenticated() {
-        String result = newController(DmsInboxManageController.class).prepareForIndexPage();
+        String result = newController(DmsInboxManageController.class).prepareForIndexPage(request, response);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/logoutPage");
@@ -320,7 +305,7 @@ class Batch6bCharacterizationTest extends CarlosUnitTestBase {
 
     @Test
     void shouldRedirectToLogoutPage_whenPrepareForContentPageSessionUnauthenticated() {
-        String result = newController(DmsInboxManageController.class).prepareForContentPage();
+        String result = newController(DmsInboxManageController.class).prepareForContentPage(request, response);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/logoutPage");
@@ -332,7 +317,7 @@ class Batch6bCharacterizationTest extends CarlosUnitTestBase {
         request.getSession().setAttribute("user", "999998");
         request.setParameter("startDate", "not-a-date");
 
-        String result = newController(DmsInboxManageController.class).prepareForContentPage();
+        String result = newController(DmsInboxManageController.class).prepareForContentPage(request, response);
 
         assertThat(result).isEqualTo("error");
     }
@@ -356,7 +341,7 @@ class Batch6bCharacterizationTest extends CarlosUnitTestBase {
             access.when(() -> IncomingDocumentCapacityResponse.requireStoredDocumentListReadAccess(any(), any(), eq(77)))
                     .thenThrow(new SecurityException("locked patient"));
 
-            String result = newController(DmsInboxManageController.class).prepareForContentPage();
+            String result = newController(DmsInboxManageController.class).prepareForContentPage(request, response);
 
             assertThat(result).isEqualTo("dms_page");
             assertThat((List<?>) request.getAttribute("labdocs")).isEmpty();
@@ -378,7 +363,7 @@ class Batch6bCharacterizationTest extends CarlosUnitTestBase {
                 .thenReturn(new InboxDocumentResults(List.of(), 2));
 
         try (var hrm = mockConstruction(HRMResultsData.class)) {
-            String result = newController(DmsInboxManageController.class).prepareForContentPage();
+            String result = newController(DmsInboxManageController.class).prepareForContentPage(request, response);
 
             assertThat(result).isEqualTo("dms_page");
             assertThat(request.getAttribute("inboxDocumentsIncomplete")).isEqualTo(Boolean.TRUE);
@@ -392,7 +377,7 @@ class Batch6bCharacterizationTest extends CarlosUnitTestBase {
         request.getSession().setAttribute("userrole", "doctor");
         request.getSession().setAttribute("user", "999998");
 
-        String result = newController(DmsInboxManageController.class).prepareForIndexPage();
+        String result = newController(DmsInboxManageController.class).prepareForIndexPage(request, response);
         assertThat(result).isEqualTo("dms_index");
         Map<String, Object> attrs = snapshotAttributes(request);
 
@@ -447,7 +432,7 @@ class Batch6bCharacterizationTest extends CarlosUnitTestBase {
                     .thenReturn(new InboxDocumentResults(List.of(), 2));
             Map<String, Object> filteredAttrs;
             try (var hrm = mockConstruction(HRMResultsData.class)) {
-                assertThat(newController(DmsInboxManageController.class).prepareForContentPage()).isEqualTo("dms_page");
+                assertThat(newController(DmsInboxManageController.class).prepareForContentPage(request, response)).isEqualTo("dms_page");
                 filteredAttrs = snapshotAttributes(request);
             }
             Document filteredHtml = server.request(PAGE_JSP)
@@ -467,14 +452,13 @@ class Batch6bCharacterizationTest extends CarlosUnitTestBase {
             request.getSession().setAttribute("user", "999998");
             request.setParameter("view", "documents");
             request.setParameter("isListView", "true");
-            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
             when(inboxResultsDao.readDocumentResults(anyString(), nullable(String.class), nullable(String.class),
                     nullable(String.class), nullable(String.class), anyString(), eq(true), eq(0), eq(20),
                     eq(false), isNull(), nullable(Date.class), isNull(), isNull()))
                     .thenReturn(new InboxDocumentResults(List.of(), 0));
             Map<String, Object> emptyAttrs;
             try (var hrm = mockConstruction(HRMResultsData.class)) {
-                assertThat(newController(DmsInboxManageController.class).prepareForContentPage()).isEqualTo("dms_page");
+                assertThat(newController(DmsInboxManageController.class).prepareForContentPage(request, response)).isEqualTo("dms_page");
                 emptyAttrs = snapshotAttributes(request);
             }
             Document emptyHtml = server.request(PAGE_JSP)
@@ -493,7 +477,6 @@ class Batch6bCharacterizationTest extends CarlosUnitTestBase {
             request.getSession().setAttribute("user", "999998");
             request.setParameter("view", "documents");
             request.setParameter("isListView", "false");
-            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
 
             LabResultData hrmRow = new LabResultData(LabResultData.HRM);
             hrmRow.setSegmentID("55");
@@ -505,7 +488,7 @@ class Batch6bCharacterizationTest extends CarlosUnitTestBase {
                             anyString(), nullable(Date.class), nullable(Date.class), anyBoolean(),
                             any(), any()))
                             .thenReturn(List.of(hrmRow)))) {
-                assertThat(newController(DmsInboxManageController.class).prepareForContentPage()).isEqualTo("dms_page");
+                assertThat(newController(DmsInboxManageController.class).prepareForContentPage(request, response)).isEqualTo("dms_page");
                 readerAttrs = snapshotAttributes(request);
             }
 

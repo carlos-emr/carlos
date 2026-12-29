@@ -23,16 +23,11 @@
 package io.github.carlos_emr.carlos.status.action;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.mockStatic;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
@@ -49,19 +44,6 @@ class SessionHeartbeatControllerUnitTest {
 
     private final MockHttpServletRequest request = new MockHttpServletRequest("GET", "/status/SessionHeartbeat");
     private final MockHttpServletResponse response = new MockHttpServletResponse();
-    private MockedStatic<CurrentRequest> servletActionContext;
-
-    @BeforeEach
-    void setUp() {
-        servletActionContext = mockStatic(CurrentRequest.class);
-        servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
-        servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
-    }
-
-    @AfterEach
-    void tearDown() {
-        servletActionContext.close();
-    }
 
     private MockHttpSession signedInSession() {
         MockHttpSession session = new MockHttpSession();
@@ -75,7 +57,7 @@ class SessionHeartbeatControllerUnitTest {
     void shouldReportValidOnly_whenSignedInSession() throws Exception {
         signedInSession();
 
-        String result = new SessionHeartbeatController().execute();
+        String result = new SessionHeartbeatController().execute(request, response);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getContentAsString()).isEqualTo("{\"valid\":true}");
@@ -89,7 +71,7 @@ class SessionHeartbeatControllerUnitTest {
         MockHttpSession session = new MockHttpSession();
         request.setSession(session);
 
-        new SessionHeartbeatController().execute();
+        new SessionHeartbeatController().execute(request, response);
 
         assertThat(response.getContentAsString()).isEqualTo("{\"valid\":false}");
     }
@@ -97,7 +79,7 @@ class SessionHeartbeatControllerUnitTest {
     @Test
     @DisplayName("should report invalid without creating a session when the request has none")
     void shouldReportInvalidWithoutCreatingSession_whenRequestHasNoSession() throws Exception {
-        new SessionHeartbeatController().execute();
+        new SessionHeartbeatController().execute(request, response);
 
         assertThat(response.getContentAsString()).isEqualTo("{\"valid\":false}");
         assertThat(request.getSession(false)).isNull();
@@ -108,7 +90,7 @@ class SessionHeartbeatControllerUnitTest {
     void shouldRefuseWith405_forPost() throws Exception {
         request.setMethod("POST");
 
-        new SessionHeartbeatController().execute();
+        new SessionHeartbeatController().execute(request, response);
 
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("GET, HEAD");

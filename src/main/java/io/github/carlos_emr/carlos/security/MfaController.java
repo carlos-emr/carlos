@@ -28,7 +28,6 @@
 package io.github.carlos_emr.carlos.security;
 
 import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.model.Security;
@@ -50,9 +49,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
  */
 @PageController
 public final class MfaController extends PageSupport {
-
-    private HttpServletRequest request = CurrentRequest.getRequest();
-    private HttpServletResponse response = CurrentRequest.getResponse();
 
     public static final String METHOD_RESET_MFA = "resetMfa";
 
@@ -80,10 +76,10 @@ public final class MfaController extends PageSupport {
     }
 
     @RequestMapping(path = "/securityRecord/mfa", method = {RequestMethod.GET, RequestMethod.POST})
-    public String execute() {
+    public String execute(HttpServletRequest request, HttpServletResponse response) {
         String method = request.getParameter("method");
         if (METHOD_RESET_MFA.equals(method)) {
-            return resetMfa();
+            return resetMfa(request, response);
         }
         return SUCCESS;
     }
@@ -105,7 +101,7 @@ public final class MfaController extends PageSupport {
     // IMPROPER_UNICODE: case-insensitive comparison of the literal HTTP method name, not user-identity folding.
     @SuppressFBWarnings(value = "IMPROPER_UNICODE",
             justification = "case-insensitive comparison of the literal HTTP method name, not user-identity folding")
-    public String resetMfa() {
+    public String resetMfa(HttpServletRequest request, HttpServletResponse response) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         if (!"POST".equalsIgnoreCase(request.getMethod())) {

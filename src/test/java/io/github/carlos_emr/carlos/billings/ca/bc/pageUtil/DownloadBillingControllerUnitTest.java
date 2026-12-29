@@ -29,7 +29,6 @@ import java.util.List;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billing.CA.dao.BillActivityDao;
@@ -98,7 +97,6 @@ class DownloadBillingControllerUnitTest {
     private ProviderDataDao providerDataDao;
     private SiteDao siteDao;
     private ProviderDao providerDao;
-    private MockedStatic<CurrentRequest> servlet;
     private MockedStatic<LogAction> logAction;
 
     @BeforeEach
@@ -136,16 +134,12 @@ class DownloadBillingControllerUnitTest {
         ownBillable.setProviderNo("100001");
         ownBillable.setOhipNo("11111");
         when(providerDao.getBillableProvidersByOHIPNo("11111")).thenReturn(List.of(ownBillable));
-        servlet = mockStatic(CurrentRequest.class);
-        servlet.when(CurrentRequest::getRequest).thenReturn(request);
-        servlet.when(CurrentRequest::getResponse).thenReturn(response);
         logAction = mockStatic(LogAction.class);
     }
 
     @AfterEach
     void tearDown() {
         logAction.close();
-        servlet.close();
         if (previousHome == null) {
             CarlosProperties.getInstance().remove("HOME_DIR");
         } else {
@@ -157,7 +151,7 @@ class DownloadBillingControllerUnitTest {
         if (filename != null) {
             request.addParameter("filename", filename);
         }
-        return new DownloadBillingController(security, billActivityDao, providerDataDao, siteDao, providerDao).execute();
+        return new DownloadBillingController(security, billActivityDao, providerDataDao, siteDao, providerDao).execute(request, response);
     }
 
     @Test
@@ -200,8 +194,6 @@ class DownloadBillingControllerUnitTest {
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), info);
         request.setParameter("type", "msp");
         response = new MockHttpServletResponse();
-        servlet.when(CurrentRequest::getRequest).thenReturn(request);
-        servlet.when(CurrentRequest::getResponse).thenReturn(response);
         assertThat(download(HTML_FILE)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
         assertThat(response.getContentAsByteArray()).isEmpty();
@@ -211,8 +203,6 @@ class DownloadBillingControllerUnitTest {
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), info);
         request.setParameter("type", "invalid");
         response = new MockHttpServletResponse();
-        servlet.when(CurrentRequest::getRequest).thenReturn(request);
-        servlet.when(CurrentRequest::getResponse).thenReturn(response);
         assertThat(download(MSP_FILE)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
     }

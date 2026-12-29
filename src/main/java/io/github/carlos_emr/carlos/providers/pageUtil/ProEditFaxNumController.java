@@ -32,7 +32,6 @@ package io.github.carlos_emr.carlos.providers.pageUtil;
 
 import java.util.List;
 import java.util.Map;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -71,9 +70,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
 public class ProEditFaxNumController extends PageSupport {
     private final SecurityInfoManager securityInfoManager;
 
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     public ProEditFaxNumController(SecurityInfoManager securityInfoManager) {
         this.securityInfoManager = securityInfoManager;
     }
@@ -86,7 +82,7 @@ public class ProEditFaxNumController extends PageSupport {
     @Outcome(name = "eject", view = "/WEB-INF/jsp/login/index.jsp")
     @SuppressFBWarnings(value = "IMPROPER_UNICODE",
             justification = "case-insensitive comparison of the literal HTTP method name, not user-identity folding")
-    public String execute()
+    public String execute(HttpServletRequest request, HttpServletResponse response)
             throws Exception {
         // Refuse a save sent by GET or HEAD before any lookup or write; a bare GET or HEAD is the editor view.
         String method = request.getMethod();

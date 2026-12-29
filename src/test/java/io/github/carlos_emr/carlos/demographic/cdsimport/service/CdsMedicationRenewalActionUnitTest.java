@@ -22,7 +22,6 @@
  */
 package io.github.carlos_emr.carlos.demographic.cdsimport.service;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.model.Drug;
@@ -92,7 +91,6 @@ class CdsMedicationRenewalActionUnitTest {
         when(cases.getPrescriptions(any(), eq(1), eq(true)))
                 .thenReturn(List.of(nativeRow, importedRow));
         try (var spring = mockStatic(SpringUtils.class);
-                var servlet = mockStatic(CurrentRequest.class);
                 var login = mockStatic(LoggedInInfo.class);
                 var access = mockStatic(RxRequestedPatientAccess.class);
                 var data =
@@ -114,8 +112,6 @@ class CdsMedicationRenewalActionUnitTest {
                                 })) {
             spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
             spring.when(() -> SpringUtils.getBean(CaseManagementManager.class)).thenReturn(cases);
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request))
                     .thenReturn(new LoggedInInfo());
             access.when(
@@ -127,11 +123,11 @@ class CdsMedicationRenewalActionUnitTest {
             action.setDrugList("6,7");
             String outcome =
                     switch (operation) {
-                        case "represcribe" -> action.represcribe();
-                        case "represcribeMultiple" -> action.represcribeMultiple();
-                        case "repcbAllLongTerm" -> action.repcbAllLongTerm();
-                        case "represcribe2" -> action.represcribe2();
-                        default -> action.saveReRxDrugIdToStash();
+                        case "represcribe" -> action.represcribe(request, response);
+                        case "represcribeMultiple" -> action.represcribeMultiple(request, response);
+                        case "repcbAllLongTerm" -> action.repcbAllLongTerm(request, response);
+                        case "represcribe2" -> action.represcribe2(request, response);
+                        default -> action.saveReRxDrugIdToStash(request, response);
                     };
             assertEquals(PageSupport.NONE, outcome);
             assertEquals(409, response.getStatus());

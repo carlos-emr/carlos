@@ -1,7 +1,6 @@
 /* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 package io.github.carlos_emr.carlos.form.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billing.CA.model.BillingDetail;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
@@ -30,7 +29,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
-import org.mockito.MockedStatic;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -155,13 +153,6 @@ public class FrmFormPatientIsolationUnitTest extends CarlosUnitTestBase {
         return new ByteArrayInputStream(DEFINITION.getBytes(StandardCharsets.UTF_8));
     }
 
-    private MockedStatic<CurrentRequest> servlet() {
-        MockedStatic<CurrentRequest> servlet = mockStatic(CurrentRequest.class);
-        servlet.when(CurrentRequest::getRequest).thenReturn(request);
-        servlet.when(CurrentRequest::getResponse).thenReturn(response);
-        return servlet;
-    }
-
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void shouldWarnSeparatelyFromPrescriptions_whenFluShotLookupFails(boolean hasPrescription) throws Exception {
@@ -211,11 +202,11 @@ public class FrmFormPatientIsolationUnitTest extends CarlosUnitTestBase {
         var patient = mock(RxPatientData.Patient.class);
         when(patient.getPrescribedDrugsUnique()).thenReturn(prescriptions);
         when(patient.getActiveAllergies()).thenReturn(new Allergy[0]);
-        try (var _ = servlet(); var rx = mockStatic(RxPatientData.class);
+        try (var rx = mockStatic(RxPatientData.class);
              var definitions = mockStatic(EctFindMeasurementTypeUtil.class)) {
             rx.when(() -> RxPatientData.getPatient(user, 101)).thenReturn(patient);
             definitions.when(() -> EctFindMeasurementTypeUtil.checkMeasurmentTypes(any(), eq("VTForm"))).thenReturn(types);
-            assertThat(newController(FrmSetupFormController.class).execute()).isEqualTo(PageSupport.NONE);
+            assertThat(newController(FrmSetupFormController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
             verify(billing).findBillings(101, FLU_CODES);
             assertThat(response.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/form/formVTForm.jsp");
         }
@@ -241,11 +232,11 @@ public class FrmFormPatientIsolationUnitTest extends CarlosUnitTestBase {
         var rxPatient = mock(RxPatientData.Patient.class);
         when(rxPatient.getPrescribedDrugsUnique()).thenReturn(new RxPrescriptionData.Prescription[]{medication});
         when(rxPatient.getActiveAllergies()).thenReturn(new Allergy[0]);
-        try (var servlet = servlet(); var rx = mockStatic(RxPatientData.class);
+        try (var rx = mockStatic(RxPatientData.class);
                 var definitions = mockStatic(EctFindMeasurementTypeUtil.class)) {
             rx.when(() -> RxPatientData.getPatient(user, 101)).thenReturn(rxPatient);
             definitions.when(() -> EctFindMeasurementTypeUtil.checkMeasurmentTypes(any(), eq("VTForm"))).thenReturn(types);
-            assertThat(newController(FrmSetupFormController.class).execute()).isEqualTo(PageSupport.NONE);
+            assertThat(newController(FrmSetupFormController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
             String expected = switch (precision) {case "year" -> "2024";case "month" -> "2024-03";case "unknown" -> "Unknown";default -> "2024-01-01";};
             assertThat((List<?>) request.getAttribute("drugs")).singleElement()
                     .asString().startsWith(expected + "    ").contains("half a tablet nightly");
@@ -275,15 +266,14 @@ public class FrmFormPatientIsolationUnitTest extends CarlosUnitTestBase {
         EChart historical = new EChart();
         historical.setOngoingConcerns("Superseded legacy concern");
         when(charts.getLatestChart(Integer.valueOf(patient))).thenReturn(historical);
-        try (var servlet = servlet();
-             var rx = mockStatic(RxPatientData.class);
+        try (var rx = mockStatic(RxPatientData.class);
              var definitions = mockStatic(EctFindMeasurementTypeUtil.class)) {
             when(forms.findPatientRecord("formVTForm", 88, Integer.parseInt(patient)))
                     .thenReturn(owned);
             rx.when(() -> RxPatientData.getPatient(user, Integer.parseInt(patient))).thenReturn(rxPatient);
             definitions.when(() -> EctFindMeasurementTypeUtil.checkMeasurmentTypes(any(), eq("VTForm"))).thenReturn(types);
 
-            assertThat(newController(FrmSetupFormController.class).execute()).isEqualTo(PageSupport.NONE);
+            assertThat(newController(FrmSetupFormController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
 
             Map<?, ?> values = (Map<?, ?>) request.getAttribute("formValues");
             assertRenderedFormIdentity(patient, formId, values);
@@ -335,11 +325,11 @@ public class FrmFormPatientIsolationUnitTest extends CarlosUnitTestBase {
         when(rxPatient.getPrescribedDrugsUnique()).thenReturn(new RxPrescriptionData.Prescription[0]);
         when(rxPatient.getActiveAllergies()).thenReturn(new Allergy[0]);
         var types = EctFindMeasurementTypeUtil.loadMeasurementTypes(definition());
-        try (var _ = servlet(); var rx = mockStatic(RxPatientData.class);
+        try (var rx = mockStatic(RxPatientData.class);
                 var definitions = mockStatic(EctFindMeasurementTypeUtil.class)) {
             rx.when(() -> RxPatientData.getPatient(user, 101)).thenReturn(rxPatient);
             definitions.when(() -> EctFindMeasurementTypeUtil.checkMeasurmentTypes(any(), eq("VTForm"))).thenReturn(types);
-            assertThat(newController(FrmSetupFormController.class).execute()).isEqualTo(PageSupport.NONE);
+            assertThat(newController(FrmSetupFormController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
             assertThat(response.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/form/formVTForm.jsp");
             assertThat(request.getAttribute("ongoingConcerns")).isEqualTo("Unavailable (chart access required)");
             verifyNoInteractions(caseManagement, charts);
@@ -356,12 +346,11 @@ public class FrmFormPatientIsolationUnitTest extends CarlosUnitTestBase {
         request.setParameter("provider_no", "forged");
         lastChart.setDemographicNo(other);
         Map<String, String> owned = ownedForm(patient);
-        try (var servlet = servlet();
-             var records = mockConstruction(FrmRecordHelp.class, (record, context) ->
+        try (var records = mockConstruction(FrmRecordHelp.class, (record, context) ->
                      when(record.saveFormRecord(any(), anyString(), any(Object[].class))).thenReturn(77))) {
             when(forms.findPatientRecord("formVTForm", 88, Integer.parseInt(patient)))
                     .thenReturn(owned);
-            assertThat(newController(FrmFormController.class).execute()).isEqualTo(PageSupport.NONE);
+            assertThat(newController(FrmFormController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
             ArgumentCaptor<Properties> saved = ArgumentCaptor.forClass(Properties.class);
             verify(records.constructed().getFirst()).saveFormRecord(saved.capture(),
                     eq("SELECT * FROM formVTForm WHERE demographic_no=? AND ID=0"), eq(patient));
@@ -403,10 +392,10 @@ public class FrmFormPatientIsolationUnitTest extends CarlosUnitTestBase {
             request.setParameter("value(" + type + "Date)", "not a date");
             request.setParameter("value(" + type + "Comments)", "forged comment");
         }
-        try (var servlet = servlet(); var records = mockConstruction(FrmRecordHelp.class, (record, context) ->
+        try (var records = mockConstruction(FrmRecordHelp.class, (record, context) ->
                 when(record.saveFormRecord(any(), anyString(), any(Object[].class))).thenReturn(77))) {
             FrmFormController action = newController(FrmFormController.class);
-            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+            assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
             // Validation errors remain observable even though this legacy action overwrites its
             // boolean valid flag later; checking only a successful response would miss this guard.
             assertThat(action.getActionErrors()).isEmpty();
@@ -438,12 +427,11 @@ public class FrmFormPatientIsolationUnitTest extends CarlosUnitTestBase {
             case "conflicting repeats" -> request.setParameter("value(formId)", "0", "88");
             default -> throw new IllegalArgumentException(scenario);
         }
-        try (var servlet = servlet(); var records = mockConstruction(FrmRecordHelp.class)) {
-            assertThat(newController(FrmSetupFormController.class).execute()).isEqualTo(PageSupport.NONE);
+        try (var records = mockConstruction(FrmRecordHelp.class)) {
+            assertThat(newController(FrmSetupFormController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(400);
             response = new MockHttpServletResponse();
-            servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            assertThat(newController(FrmFormController.class).execute()).isEqualTo(PageSupport.NONE);
+            assertThat(newController(FrmFormController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(400);
             verifyNoInteractions(forms, measurements, demographics, charts, security);
             assertThat(records.constructed()).isEmpty();
@@ -464,12 +452,11 @@ public class FrmFormPatientIsolationUnitTest extends CarlosUnitTestBase {
             case "zero" -> request.setParameter("demographic_no", "0");
             default -> { }
         }
-        try (var servlet = servlet(); var records = mockConstruction(FrmRecordHelp.class)) {
-            assertThat(newController(FrmSetupFormController.class).execute()).isEqualTo(PageSupport.NONE);
+        try (var records = mockConstruction(FrmRecordHelp.class)) {
+            assertThat(newController(FrmSetupFormController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(400);
             response = new MockHttpServletResponse();
-            servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            assertThat(newController(FrmFormController.class).execute()).isEqualTo(PageSupport.NONE);
+            assertThat(newController(FrmFormController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(400);
             verifyNoInteractions(forms, measurements, demographics, charts, security);
             assertThat(records.constructed()).isEmpty();
@@ -483,11 +470,10 @@ public class FrmFormPatientIsolationUnitTest extends CarlosUnitTestBase {
         request.setParameter("demographic_no", "101");
         request.setParameter("value(formId)", "88");
         Map<String, String> rows = null;
-        try (var servlet = servlet();
-             var records = mockConstruction(FrmRecordHelp.class)) {
+        try (var records = mockConstruction(FrmRecordHelp.class)) {
             when(forms.findPatientRecord("formVTForm", 88, 101))
                     .thenReturn(rows);
-            assertThat(setup ? newController(FrmSetupFormController.class).execute() : newController(FrmFormController.class).execute()).isEqualTo(PageSupport.NONE);
+            assertThat(setup ? newController(FrmSetupFormController.class).execute(request, response) : newController(FrmFormController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(400);
             verify(forms).findPatientRecord("formVTForm", 88, 101);
             verifyNoInteractions(measurements, demographics, charts);
@@ -501,9 +487,9 @@ public class FrmFormPatientIsolationUnitTest extends CarlosUnitTestBase {
     void shouldDenyUnauthorizedPatient_beforeAnyFormOrClinicalAccess(boolean setup) throws Exception {
         request.setParameter("demographic_no", "101");
         when(security.hasPrivilege(eq(user), anyString(), anyString(), eq("101"))).thenReturn(false);
-        try (var servlet = servlet(); var records = mockConstruction(FrmRecordHelp.class)) {
+        try (var records = mockConstruction(FrmRecordHelp.class)) {
             assertThatThrownBy(() -> {
-                if (setup) newController(FrmSetupFormController.class).execute(); else newController(FrmFormController.class).execute();
+                if (setup) newController(FrmSetupFormController.class).execute(request, response); else newController(FrmFormController.class).execute(request, response);
             }).isInstanceOf(SecurityException.class);
             verifyNoInteractions(forms, measurements, demographics, charts);
             assertThat(records.constructed()).isEmpty();
@@ -525,8 +511,7 @@ public class FrmFormPatientIsolationUnitTest extends CarlosUnitTestBase {
         when(rxPatient.getPrescribedDrugsUnique()).thenReturn(new RxPrescriptionData.Prescription[0]);
         when(rxPatient.getActiveAllergies()).thenReturn(new Allergy[0]);
         var types = EctFindMeasurementTypeUtil.loadMeasurementTypes(definition());
-        try (var servlet = servlet();
-             var rx = mockStatic(RxPatientData.class); var definitions = mockStatic(EctFindMeasurementTypeUtil.class);
+        try (var rx = mockStatic(RxPatientData.class); var definitions = mockStatic(EctFindMeasurementTypeUtil.class);
              var records = mockConstruction(FrmRecordHelp.class, (record, context) ->
                      when(record.saveFormRecord(any(), anyString(), any(Object[].class))).thenReturn(77))) {
             when(forms.findPatientRecord("formVTForm", 88, 101))
@@ -539,8 +524,8 @@ public class FrmFormPatientIsolationUnitTest extends CarlosUnitTestBase {
             definitions.clearInvocations();
 
             assertThatThrownBy(() -> {
-                if ("setup".equals(operation)) newController(FrmSetupFormController.class).execute();
-                else newController(FrmFormController.class).execute();
+                if ("setup".equals(operation)) newController(FrmSetupFormController.class).execute(request, response);
+                else newController(FrmFormController.class).execute(request, response);
             }).isInstanceOf(SecurityException.class).hasMessage("Patient record access denied");
 
             verifyNoInteractions(forms, measurements, demographics, charts);
@@ -584,8 +569,7 @@ public class FrmFormPatientIsolationUnitTest extends CarlosUnitTestBase {
         request.setParameter("submit", operation);
         Map<String, String> owned = ownedForm("101");
         var types = EctFindMeasurementTypeUtil.loadMeasurementTypes(definition());
-        try (var servlet = servlet();
-             var definitions = mockStatic(EctFindMeasurementTypeUtil.class);
+        try (var definitions = mockStatic(EctFindMeasurementTypeUtil.class);
              var records = mockConstruction(FrmRecordHelp.class, (record, context) ->
                      when(record.saveFormRecord(any(), anyString(), any(Object[].class))).thenReturn(77))) {
             when(forms.findPatientRecord("formVTForm", 88, 101))
@@ -594,7 +578,7 @@ public class FrmFormPatientIsolationUnitTest extends CarlosUnitTestBase {
             clearInvocations(forms);
             definitions.clearInvocations();
 
-            assertThat(newController(FrmFormController.class).execute()).isEqualTo(PageSupport.NONE);
+            assertThat(newController(FrmFormController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
 
             assertThat(response.getStatus()).isEqualTo(405);
             assertThat(response.getHeader("Allow")).isEqualTo("POST");
@@ -611,12 +595,11 @@ public class FrmFormPatientIsolationUnitTest extends CarlosUnitTestBase {
     void shouldReturnControlledServerError_whenOwnedRecordLookupFails() throws Exception {
         request.setParameter("demographic_no", "101");
         request.setParameter("value(formId)", "88");
-        try (var servlet = servlet();
-             var records = mockConstruction(FrmRecordHelp.class)) {
+        try (var records = mockConstruction(FrmRecordHelp.class)) {
             when(forms.findPatientRecord("formVTForm", 88, 101))
                     .thenThrow(new jakarta.persistence.PersistenceException("Synthetic lookup failure"));
 
-            assertThat(newController(FrmSetupFormController.class).execute()).isEqualTo(PageSupport.NONE);
+            assertThat(newController(FrmSetupFormController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(500);
             assertThat(response.getErrorMessage()).isEqualTo("Unable to read form record");
             assertThat(response.getForwardedUrl()).isNull();
@@ -637,23 +620,20 @@ public class FrmFormPatientIsolationUnitTest extends CarlosUnitTestBase {
         EncounterForm registration = new EncounterForm();
         registration.setFormValue(route);
         when(forms.findByFormTable("formVTForm")).thenReturn(List.of(registration));
-        try (var servlet = servlet()) {
-            assertThat(newController(FrmSetupFormController.class).execute()).isEqualTo(PageSupport.NONE);
-            assertThat(response.getStatus()).isEqualTo(400);
-            response = new MockHttpServletResponse();
-            servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            assertThat(newController(FrmFormController.class).execute()).isEqualTo(PageSupport.NONE);
-            assertThat(response.getStatus()).isEqualTo(400);
-            verifyNoInteractions(measurements, demographics, charts);
-        }
+        assertThat(newController(FrmSetupFormController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(400);
+        response = new MockHttpServletResponse();
+        assertThat(newController(FrmFormController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(400);
+        verifyNoInteractions(measurements, demographics, charts);
     }
 
     @Test
     void shouldReportFailedFormInsert_withoutRedirectingToAnotherRecord() throws Exception {
         request.setParameter("demographic_no", "101");
-        try (var servlet = servlet(); var records = mockConstruction(FrmRecordHelp.class, (record, context) ->
+        try (var records = mockConstruction(FrmRecordHelp.class, (record, context) ->
                 when(record.saveFormRecord(any(), anyString(), any(Object[].class))).thenThrow(new SQLException("owned failure")))) {
-            assertThat(newController(FrmFormController.class).execute()).isEqualTo(PageSupport.NONE);
+            assertThat(newController(FrmFormController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(500);
             assertThat(response.getRedirectedUrl()).isNull();
             verify(measurements, never()).persist(any());

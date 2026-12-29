@@ -22,7 +22,6 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnErrorReportService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -70,7 +69,6 @@ import static org.mockito.Mockito.when;
 @Tag("billing")
 class BillingOnStatusErUpdateStatusControllerUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private AutoCloseable mockitoCloseable;
 
@@ -94,10 +92,6 @@ class BillingOnStatusErUpdateStatusControllerUnitTest extends CarlosUnitTestBase
         mockResponse = new MockHttpServletResponse();
         mockRequest.setMethod("POST");
 
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
-
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(mockLoggedInInfo);
@@ -109,7 +103,6 @@ class BillingOnStatusErUpdateStatusControllerUnitTest extends CarlosUnitTestBase
     @AfterEach
     void tearDown() throws Exception {
         if (loggedInInfoMock != null) loggedInInfoMock.close();
-        if (servletActionContextMock != null) servletActionContextMock.close();
         if (mockitoCloseable != null) mockitoCloseable.close();
     }
 
@@ -127,7 +120,7 @@ class BillingOnStatusErUpdateStatusControllerUnitTest extends CarlosUnitTestBase
         // assertion behind a 404.
         when(mockErrorReportService.updateErrorReportStatus("42", "Y")).thenReturn(true);
 
-        String result = newAction().execute();
+        String result = newAction().execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getContentAsString()).isEqualTo("checked");
@@ -141,7 +134,7 @@ class BillingOnStatusErUpdateStatusControllerUnitTest extends CarlosUnitTestBase
         mockRequest.setParameter("val", "N");
         when(mockErrorReportService.updateErrorReportStatus("42", "N")).thenReturn(true);
 
-        String result = newAction().execute();
+        String result = newAction().execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getContentAsString()).isEqualTo("uncheck");
@@ -153,7 +146,7 @@ class BillingOnStatusErUpdateStatusControllerUnitTest extends CarlosUnitTestBase
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(null);
 
-        assertThatThrownBy(() -> newAction().execute())
+        assertThatThrownBy(() -> newAction().execute(mockRequest, mockResponse))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("missing session");
 
@@ -165,7 +158,7 @@ class BillingOnStatusErUpdateStatusControllerUnitTest extends CarlosUnitTestBase
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_billing"), eq("w"), isNull()))
                 .thenReturn(false);
 
-        assertThatThrownBy(() -> newAction().execute())
+        assertThatThrownBy(() -> newAction().execute(mockRequest, mockResponse))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_billing");
 
@@ -176,7 +169,7 @@ class BillingOnStatusErUpdateStatusControllerUnitTest extends CarlosUnitTestBase
     void shouldReturn405_whenNotPost() {
         mockRequest.setMethod("GET");
 
-        String result = newAction().execute();
+        String result = newAction().execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -188,7 +181,7 @@ class BillingOnStatusErUpdateStatusControllerUnitTest extends CarlosUnitTestBase
     void shouldReturn400_whenIdMissing() {
         mockRequest.setParameter("val", "Y");
 
-        String result = newAction().execute();
+        String result = newAction().execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
@@ -199,7 +192,7 @@ class BillingOnStatusErUpdateStatusControllerUnitTest extends CarlosUnitTestBase
     void shouldReturn400_whenValMissing() {
         mockRequest.setParameter("id", "42");
 
-        String result = newAction().execute();
+        String result = newAction().execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);

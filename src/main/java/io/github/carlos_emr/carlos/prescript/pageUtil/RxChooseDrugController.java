@@ -30,7 +30,6 @@
 
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -53,9 +52,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
 
 @PageController
 public final class RxChooseDrugController extends PageSupport {
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     private final SecurityInfoManager securityInfoManager;
 
     public RxChooseDrugController(SecurityInfoManager securityInfoManager) {
@@ -68,14 +64,16 @@ public final class RxChooseDrugController extends PageSupport {
 
     @RequestMapping(path = "/carlosrx/chooseDrug", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/carlosrx/SearchDrug.jsp")
-    public String chooseDrug() throws IOException, ServletException {
-        return execute();
+    public String chooseDrug(HttpServletRequest request, HttpServletResponse response)
+            throws IOException, ServletException {
+        return execute(request, response);
     }
 
     @RequestMapping(path = "/rx/chooseDrug", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/rx/SearchDrug3.jsp")
-    public String rxChooseDrug() throws IOException, ServletException {
-        return execute();
+    public String rxChooseDrug(HttpServletRequest request, HttpServletResponse response)
+            throws IOException, ServletException {
+        return execute(request, response);
     }
 
     /**
@@ -88,7 +86,8 @@ public final class RxChooseDrugController extends PageSupport {
      * @return the staging result, or {@code null} after a redirect when the request names no open patient
      * @throws SecurityException when the caller may not write Rx for the patient
      */
-    public String execute() throws IOException, ServletException {
+    public String execute(HttpServletRequest request, HttpServletResponse response)
+            throws IOException, ServletException {
         // Choosing a drug stages a card in the patient's stash: POST-only, refused before anything
         // else, because CSRFGuard does not check GET and a cross-site link must not be able to
         // stage medication (#3908). ChooseDrug.jsp posts its hidden chooseDrugForm.
@@ -138,7 +137,7 @@ public final class RxChooseDrugController extends PageSupport {
                 stageCustom(rx);
             } else {
                 try {
-                    stageFromMonograph(rx, drugData.getDrug(drugId), drugId);
+                    stageFromMonograph(request, rx, drugData.getDrug(drugId), drugId);
                 } catch (java.lang.NumberFormatException _) {          // Custom
                     stageCustom(rx);
                 }
@@ -165,7 +164,8 @@ public final class RxChooseDrugController extends PageSupport {
      * Fills the staged card from the DrugRef monograph of the chosen product: the brand, generic
      * name (its components), ATC, regional identifier and the combined strength as the dosage.
      */
-    private void stageFromMonograph(RxPrescriptionData.Prescription rx, RxDrugData.DrugMonograph monograph, String drugId) {
+    private void stageFromMonograph(HttpServletRequest request,
+            RxPrescriptionData.Prescription rx, RxDrugData.DrugMonograph monograph, String drugId) {
         // Same key createNewRx stores: RxSessionBean.addStashItem de-dupes on brand name +
         // GCN_SEQNO, so leaving it null collapsed different products that share a brand name into
         // one stash entry.

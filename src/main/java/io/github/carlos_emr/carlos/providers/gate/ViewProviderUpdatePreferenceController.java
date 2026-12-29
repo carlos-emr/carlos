@@ -18,6 +18,9 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+
 /**
  * Mutation gate for {@code provider/providerupdatepreference.jsp}. The JSP
  * persists provider preferences via {@code ProviderPreferencesUIBean} and
@@ -50,7 +53,8 @@ public final class ViewProviderUpdatePreferenceController extends BaseProviderVi
 
     @RequestMapping(path = "/provider/ViewProviderUpdatePreference", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/provider/providerupdatepreference.jsp")
-    public String viewProviderUpdatePreference() throws Exception {
-        return execute();
+    public String viewProviderUpdatePreference(HttpServletRequest request, HttpServletResponse response)
+            throws Exception {
+        return execute(request, response);
     }
 }

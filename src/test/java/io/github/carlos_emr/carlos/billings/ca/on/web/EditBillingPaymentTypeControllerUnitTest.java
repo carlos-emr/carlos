@@ -22,7 +22,6 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.EditBillingPaymentTypeViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.EditBillingPaymentTypeViewModel;
@@ -39,7 +38,6 @@ import org.mockito.Mock;
 import org.mockito.MockedStatic;
 import org.mockito.MockitoAnnotations;
 import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.mock.web.MockHttpServletResponse;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -62,7 +60,6 @@ import static org.mockito.Mockito.when;
 @Tag("billing")
 class EditBillingPaymentTypeControllerUnitTest {
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private AutoCloseable mockitoCloseable;
 
@@ -71,18 +68,12 @@ class EditBillingPaymentTypeControllerUnitTest {
     @Mock private LoggedInInfo mockLoggedInInfo;
 
     private MockHttpServletRequest mockRequest;
-    private MockHttpServletResponse mockResponse;
 
     @BeforeEach
     void setUp() {
         mockitoCloseable = MockitoAnnotations.openMocks(this);
         mockRequest = new MockHttpServletRequest();
-        mockResponse = new MockHttpServletResponse();
         mockRequest.setMethod("GET");
-
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
 
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
@@ -92,7 +83,6 @@ class EditBillingPaymentTypeControllerUnitTest {
     @AfterEach
     void tearDown() throws Exception {
         if (loggedInInfoMock != null) loggedInInfoMock.close();
-        if (servletActionContextMock != null) servletActionContextMock.close();
         if (mockitoCloseable != null) mockitoCloseable.close();
     }
 
@@ -106,7 +96,7 @@ class EditBillingPaymentTypeControllerUnitTest {
 
         EditBillingPaymentTypeController action = new EditBillingPaymentTypeController(mockSecurityInfoManager, mockAssembler);
 
-        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(mockRequest)).isEqualTo(PageSupport.SUCCESS);
         assertThat(mockRequest.getAttribute("paymentTypeModel")).isSameAs(mockViewModel);
     }
 
@@ -117,7 +107,7 @@ class EditBillingPaymentTypeControllerUnitTest {
 
         EditBillingPaymentTypeController action = new EditBillingPaymentTypeController(mockSecurityInfoManager, mockAssembler);
 
-        assertThatThrownBy(action::execute)
+        assertThatThrownBy(() -> action.execute(mockRequest))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_admin.billing");
         verify(mockAssembler, never()).assemble(any(HttpServletRequest.class), any(LoggedInInfo.class));

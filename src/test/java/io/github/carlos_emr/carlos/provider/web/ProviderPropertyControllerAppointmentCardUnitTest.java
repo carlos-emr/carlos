@@ -28,7 +28,6 @@ import org.mockito.Mockito;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.springframework.transaction.PlatformTransactionManager;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.test.unit.RecordingTransactionManager;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
@@ -36,18 +35,15 @@ import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.managers.ProviderManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -69,7 +65,6 @@ class ProviderPropertyControllerAppointmentCardUnitTest extends CarlosUnitTestBa
     private final MockHttpServletRequest request = new MockHttpServletRequest();
     private final MockHttpServletResponse response = new MockHttpServletResponse();
     private final UserPropertyDAO userProperties = mock(UserPropertyDAO.class);
-    private MockedStatic<CurrentRequest> servlet;
     private ProviderPropertyController action;
 
     @BeforeEach
@@ -80,17 +75,9 @@ class ProviderPropertyControllerAppointmentCardUnitTest extends CarlosUnitTestBa
         registerMock(ProviderDao.class, mock(ProviderDao.class));
         registerMock(ProviderManager2.class, mock(ProviderManager2.class));
         registerMock(SecurityInfoManager.class, mock(SecurityInfoManager.class));
-        servlet = mockStatic(CurrentRequest.class);
-        servlet.when(CurrentRequest::getRequest).thenReturn(request);
-        servlet.when(CurrentRequest::getResponse).thenReturn(response);
         request.getSession().setAttribute("user", PROVIDER);
         when(userProperties.getProp(anyString(), anyString())).thenReturn(null);
         action = newController(ProviderPropertyController.class);
-    }
-
-    @AfterEach
-    void tearDown() {
-        servlet.close();
     }
 
     private UserProperty saved(String key, String value) {
@@ -112,7 +99,7 @@ class ProviderPropertyControllerAppointmentCardUnitTest extends CarlosUnitTestBa
         saved("APPT_CARD_PHONE", "613-555-0122");
         saved("APPT_CARD_FAX", "613-555-0123");
 
-        action.viewAppointmentCardPrefs();
+        action.viewAppointmentCardPrefs(request);
 
         assertThat(shown("name")).isEqualTo("FAKE Old Clinic");
         assertThat(shown("phone")).isEqualTo("613-555-0122");
@@ -124,7 +111,7 @@ class ProviderPropertyControllerAppointmentCardUnitTest extends CarlosUnitTestBa
         saved("appointmentCardName", "FAKE New Clinic");
         saved("APPT_CARD_NAME", "FAKE Old Clinic");
 
-        action.viewAppointmentCardPrefs();
+        action.viewAppointmentCardPrefs(request);
 
         assertThat(shown("name")).isEqualTo("FAKE New Clinic");
         assertThat(action.getAppointmentCardName().getName()).isEqualTo("appointmentCardName");
@@ -132,7 +119,7 @@ class ProviderPropertyControllerAppointmentCardUnitTest extends CarlosUnitTestBa
 
     @Test
     void shouldShowEmptyBoxes_whenNothingIsSaved() {
-        action.viewAppointmentCardPrefs();
+        action.viewAppointmentCardPrefs(request);
 
         assertThat(shown("name")).isEmpty();
         assertThat(shown("phone")).isEmpty();
@@ -144,7 +131,7 @@ class ProviderPropertyControllerAppointmentCardUnitTest extends CarlosUnitTestBa
         UserProperty blank = saved("appointmentCardName", "");
         saved("APPT_CARD_NAME", "FAKE Old Clinic");
 
-        action.viewAppointmentCardPrefs();
+        action.viewAppointmentCardPrefs(request);
 
         // The page shows a copy; the loaded row keeps its own value and nothing is written.
         assertThat(shown("name")).isEqualTo("FAKE Old Clinic");
@@ -156,7 +143,7 @@ class ProviderPropertyControllerAppointmentCardUnitTest extends CarlosUnitTestBa
     void shouldRefuseAndSaveNothing_whenAChangedValueIsNotANumber() {
         request.setMethod("POST");
         request.setParameter("appointmentCardFax.value", "604-555-0123 (mom)");
-        assertThat(action.saveAppointmentCardPrefs()).isEqualTo("phoneError");
+        assertThat(action.saveAppointmentCardPrefs(request, response)).isEqualTo("phoneError");
         assertThat(request.getAttribute("phoneFormErrors")).isNotNull();
         Mockito.verify(userProperties, Mockito.never()).saveProp(ArgumentMatchers.any(UserProperty.class));
     }
@@ -166,7 +153,7 @@ class ProviderPropertyControllerAppointmentCardUnitTest extends CarlosUnitTestBa
         request.setMethod("POST");
         saved("APPT_CARD_PHONE", "legacy desk");
         request.setParameter("appointmentCardPhone.value", "legacy desk");
-        action.saveAppointmentCardPrefs();
+        action.saveAppointmentCardPrefs(request, response);
         Mockito.verify(userProperties, Mockito.never()).saveProp(
                 ArgumentMatchers.<UserProperty>argThat(row -> "appointmentCardPhone".equals(row.getName())));
     }
@@ -176,7 +163,7 @@ class ProviderPropertyControllerAppointmentCardUnitTest extends CarlosUnitTestBa
     void shouldSaveTheStoredForm_forEachUsualStyle(String number) throws Exception {
         request.setMethod("POST");
         request.setParameter("appointmentCardFax.value", number);
-        action.saveAppointmentCardPrefs();
+        action.saveAppointmentCardPrefs(request, response);
         ArgumentCaptor<UserProperty> rows = ArgumentCaptor.forClass(UserProperty.class);
         Mockito.verify(userProperties, Mockito.atLeastOnce()).saveProp(rows.capture());
         assertThat(rows.getAllValues()).filteredOn(row -> "appointmentCardFax".equals(row.getName())).singleElement()
@@ -190,10 +177,10 @@ class ProviderPropertyControllerAppointmentCardUnitTest extends CarlosUnitTestBa
         request.setMethod("POST");
         saved("APPT_CARD_PHONE", "legacy desk");
         var suppression = saved("appointmentCardPhoneLegacySuppressed", "true");
-        action.viewAppointmentCardPrefs();
+        action.viewAppointmentCardPrefs(request);
         assertThat(shown("phone")).isEmpty();
         request.setParameter("appointmentCardPhone.value", "6045550123");
-        action.saveAppointmentCardPrefs();
+        action.saveAppointmentCardPrefs(request, response);
         Mockito.verify(userProperties).delete(suppression);
     }
 

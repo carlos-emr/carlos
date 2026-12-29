@@ -33,7 +33,6 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.form.engine.catalog.FormCatalog;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.ExportedForm;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycle;
@@ -58,7 +57,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -79,44 +77,39 @@ class NativeFormRoutesUnitTest {
     private final FormAudit audit = WebFixture.audit();
     private final FormPlan plan = WebFixture.plan();
 
-    @AfterEach
-    void tearDown() {
-        PageRequests.clear();
-    }
-
     private Exchange save(String body) throws Exception {
         Exchange exchange = Exchange.post("/form/nativeSave", body);
-        assertThat(new NativeFormSaveController(forms, audit).execute()).isEqualTo("none");
+        assertThat(new NativeFormSaveController(forms, audit).execute(exchange.request, exchange.response)).isEqualTo("none");
         return exchange;
     }
 
     private Exchange report(String body) throws Exception {
         Exchange exchange = Exchange.post("/form/nativeReport", body);
-        assertThat(new NativeFormReportController(forms, audit, catalog).execute()).isEqualTo("none");
+        assertThat(new NativeFormReportController(forms, audit, catalog).execute(exchange.request, exchange.response)).isEqualTo("none");
         return exchange;
     }
 
     private Exchange invoke(String body) throws Exception {
         Exchange exchange = Exchange.post("/form/nativeInvoke", body);
-        assertThat(new NativeFormInvokeController(forms, audit).execute()).isEqualTo("none");
+        assertThat(new NativeFormInvokeController(forms, audit).execute(exchange.request, exchange.response)).isEqualTo("none");
         return exchange;
     }
 
     private Exchange draft(String body) throws Exception {
         Exchange exchange = Exchange.post("/form/nativeDraft", body);
-        assertThat(new NativeFormDraftController(forms, audit).execute()).isEqualTo("none");
+        assertThat(new NativeFormDraftController(forms, audit).execute(exchange.request, exchange.response)).isEqualTo("none");
         return exchange;
     }
 
     private Exchange window(String body) throws Exception {
         Exchange exchange = Exchange.post("/form/nativeWindow", body);
-        assertThat(new NativeFormWindowController(forms, audit).execute()).isEqualTo("none");
+        assertThat(new NativeFormWindowController(forms, audit).execute(exchange.request, exchange.response)).isEqualTo("none");
         return exchange;
     }
 
     private Exchange export(String... parameters) throws Exception {
         Exchange exchange = Exchange.get("/form/nativeExport", parameters);
-        assertThat(new NativeFormExportController(forms, audit).execute()).isEqualTo("none");
+        assertThat(new NativeFormExportController(forms, audit).execute(exchange.request, exchange.response)).isEqualTo("none");
         return exchange;
     }
 
@@ -247,7 +240,7 @@ class NativeFormRoutesUnitTest {
             Exchange exchange = Exchange.post("/form/x", SAVE);
             exchange.request.setContentType(contentType);
 
-            assertThat(action.execute()).isEqualTo("none");
+            assertThat(action.execute(exchange.request, exchange.response)).isEqualTo("none");
 
             assertRefused(exchange, 415, "invalid");
         }
@@ -300,7 +293,7 @@ class NativeFormRoutesUnitTest {
         Exchange exchange = Exchange.post("/form/nativeSave", SAVE);
         exchange.request.setSession(new MockHttpSession());
 
-        new NativeFormSaveController(forms, audit).execute();
+        new NativeFormSaveController(forms, audit).execute(exchange.request, exchange.response);
 
         assertRefused(exchange, 403, "denied");
         verifyNoInteractions(forms);
@@ -313,7 +306,7 @@ class NativeFormRoutesUnitTest {
             exchange.request.addParameter(name, "12");
             exchange.request.addParameter(name, "12");
 
-            new NativeFormSaveController(forms, audit).execute();
+            new NativeFormSaveController(forms, audit).execute(exchange.request, exchange.response);
 
             assertRefused(exchange, 400, "invalid");
         }
@@ -328,7 +321,7 @@ class NativeFormRoutesUnitTest {
             Exchange exchange = Exchange.post("/form/x", SAVE);
             exchange.request.setMethod(method);
 
-            action.execute();
+            action.execute(exchange.request, exchange.response);
 
             assertRefused(exchange, 405, "invalid");
             assertThat(exchange.response.getHeader("Allow")).isEqualTo("POST");

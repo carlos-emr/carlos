@@ -22,7 +22,6 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.on.service.OhipReportGenerationService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -75,12 +74,10 @@ class ViewGenSimulationControllerUnitTest {
         when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_billing"), eq("r"), isNull()))
                 .thenReturn(false);
 
-        try (MockedStatic<CurrentRequest> servlet = mockStatic(CurrentRequest.class);
-             MockedStatic<LoggedInInfo> loggedIn = mockStatic(LoggedInInfo.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+        try (MockedStatic<LoggedInInfo> loggedIn = mockStatic(LoggedInInfo.class)) {
             loggedIn.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(loggedInInfo);
 
-            assertThatThrownBy(() -> new ViewGenSimulationController(securityInfoManager, service).execute())
+            assertThatThrownBy(() -> new ViewGenSimulationController(securityInfoManager, service).execute(request))
                     .isInstanceOf(SecurityException.class)
                     .hasMessageContaining("_billing");
         }
@@ -97,12 +94,10 @@ class ViewGenSimulationControllerUnitTest {
         when(service.generateSimulation(any()))
                 .thenReturn(new OhipReportGenerationService.SimulationResult("<table></table>", "", "", ""));
 
-        try (MockedStatic<CurrentRequest> servlet = mockStatic(CurrentRequest.class);
-             MockedStatic<LoggedInInfo> loggedIn = mockStatic(LoggedInInfo.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+        try (MockedStatic<LoggedInInfo> loggedIn = mockStatic(LoggedInInfo.class)) {
             loggedIn.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(loggedInInfo);
 
-            String result = new ViewGenSimulationController(securityInfoManager, service).execute();
+            String result = new ViewGenSimulationController(securityInfoManager, service).execute(request);
 
             assertThat(result).isEqualTo(PageSupport.SUCCESS);
             assertThat(request.getAttribute("html")).isEqualTo("<table></table>");

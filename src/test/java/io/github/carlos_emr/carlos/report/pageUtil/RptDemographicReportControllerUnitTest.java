@@ -28,7 +28,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
@@ -40,14 +39,12 @@ import io.github.carlos_emr.carlos.report.data.RptDemographicQuery2Saver;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.mockito.MockedStatic;
 import org.springframework.beans.BeanUtils;
 import org.springframework.beans.BeanWrapper;
 import org.springframework.beans.PropertyAccessorFactory;
@@ -62,7 +59,6 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockConstruction;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -74,7 +70,6 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 @Tag("report")
 @Tag("security")
 class RptDemographicReportControllerUnitTest extends CarlosUnitTestBase {
-    private MockedStatic<CurrentRequest> servlet;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
     private SecurityInfoManager security;
@@ -89,14 +84,6 @@ class RptDemographicReportControllerUnitTest extends CarlosUnitTestBase {
         security = mock(SecurityInfoManager.class);
         registerMock(SecurityInfoManager.class, security);
         when(security.hasPrivilege(login, "_report", "r", null)).thenReturn(true);
-        servlet = mockStatic(CurrentRequest.class);
-        servlet.when(CurrentRequest::getRequest).thenReturn(request);
-        servlet.when(CurrentRequest::getResponse).thenReturn(response);
-    }
-
-    @AfterEach
-    void tearDown() {
-        servlet.close();
     }
 
     @ParameterizedTest(name = "{0}: {1}")
@@ -116,7 +103,7 @@ class RptDemographicReportControllerUnitTest extends CarlosUnitTestBase {
              var builder = mockConstruction(RptDemographicQuery2Builder.class,
                      (mock, context) -> when(mock.buildQuery(any(), any())).thenReturn(new ArrayList<>()));
              var sets = mockConstruction(DemographicSets.class)) {
-            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+            assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(405);
             assertThat(response.getHeader("Allow")).isEqualTo("POST");
             assertThat(saver.constructed()).isEmpty();
@@ -142,7 +129,7 @@ class RptDemographicReportControllerUnitTest extends CarlosUnitTestBase {
         }
         assertThat(expected).hasSize(20);
 
-        assertThat(newController(RptDemographicReportController.class).execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(RptDemographicReportController.class).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
 
         BeanWrapper form = PropertyAccessorFactory.forBeanPropertyAccess(shownForm());
         assertThat(expected).allSatisfy((name, value) -> {
@@ -153,7 +140,7 @@ class RptDemographicReportControllerUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldLeaveOut_whatTheRequestDoesNotName() throws Exception {
-        assertThat(newController(RptDemographicReportController.class).execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(RptDemographicReportController.class).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(shownForm()).usingRecursiveComparison().isEqualTo(new RptDemographicReport2Form());
     }
@@ -165,7 +152,7 @@ class RptDemographicReportControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("queryName", "FAKE owned O'Neil & favourite");
         var action = newController(RptDemographicReportController.class);
         try (var saver = mockConstruction(RptDemographicQuery2Saver.class)) {
-            assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+            assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
             assertThat(response.getStatus()).isEqualTo(200);
             assertThat(saver.constructed()).hasSize(1);
             verify(saver.constructed().getFirst()).saveQuery(same(shownForm()));
@@ -186,7 +173,7 @@ class RptDemographicReportControllerUnitTest extends CarlosUnitTestBase {
         try (var builder = mockConstruction(RptDemographicQuery2Builder.class,
                      (mock, context) -> when(mock.buildQuery(eq(login), any())).thenReturn(rows));
              var sets = mockConstruction(DemographicSets.class)) {
-            assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+            assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
             verify(builder.constructed().getFirst()).buildQuery(same(login), same(shownForm()));
             assertThat(sets.constructed()).hasSize(1);
             verify(sets.constructed().getFirst()).addDemographicSet("FAKE-owned-set", List.of("41", "43"));
@@ -201,7 +188,7 @@ class RptDemographicReportControllerUnitTest extends CarlosUnitTestBase {
         try (var saver = mockConstruction(RptDemographicQuery2Saver.class);
              var builder = mockConstruction(RptDemographicQuery2Builder.class);
              var sets = mockConstruction(DemographicSets.class)) {
-            assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+            assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
             assertThat(shownForm()).isNotNull();
             assertThat(saver.constructed()).isEmpty();
             assertThat(builder.constructed()).isEmpty();
@@ -220,7 +207,7 @@ class RptDemographicReportControllerUnitTest extends CarlosUnitTestBase {
                      (mock, context) -> when(mock.buildQuery(eq(login), any())).thenReturn(rows));
              var saver = mockConstruction(RptDemographicQuery2Saver.class);
              var sets = mockConstruction(DemographicSets.class)) {
-            assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+            assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
             verify(builder.constructed().getFirst()).buildQuery(same(login), same(shownForm()));
             assertThat(request.getAttribute("searchedArray")).isSameAs(rows);
             assertThat(saver.constructed()).isEmpty();
@@ -239,7 +226,7 @@ class RptDemographicReportControllerUnitTest extends CarlosUnitTestBase {
         try (var builder = mockConstruction(RptDemographicQuery2Builder.class,
                      (mock, context) -> when(mock.buildQuery(eq(login), any())).thenReturn(rows));
              var sets = mockConstruction(DemographicSets.class)) {
-            return newController(RptDemographicReportController.class).execute();
+            return newController(RptDemographicReportController.class).execute(request, response);
         }
     }
 
@@ -313,7 +300,7 @@ class RptDemographicReportControllerUnitTest extends CarlosUnitTestBase {
         var action = newController(RptDemographicReportController.class);
 
         try (var saver = mockConstruction(RptDemographicQuery2Saver.class)) {
-            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+            assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(400);
             assertThat(response.getErrorMessage()).isEqualTo("Invalid age criterion");
             assertThat(saver.constructed()).isEmpty();
@@ -359,10 +346,10 @@ class RptDemographicReportControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("query", "Save Query");
         var save = newController(RptDemographicReportController.class);
         try (var saver = mockConstruction(RptDemographicQuery2Saver.class)) {
-            save.execute();
+            save.execute(request, response);
         }
         request.setMethod("GET");
-        newController(RptDemographicReportController.class).execute();
+        newController(RptDemographicReportController.class).execute(request, response);
 
         logActionMock.verifyNoInteractions();
     }
@@ -377,7 +364,7 @@ class RptDemographicReportControllerUnitTest extends CarlosUnitTestBase {
                      (mock, context) -> when(mock.queryLoader(any())).thenReturn(loaded));
              var saver = mockConstruction(RptDemographicQuery2Saver.class);
              var sets = mockConstruction(DemographicSets.class)) {
-            assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+            assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
             verify(loader.constructed().getFirst()).queryLoader(argThat(form -> "Load Query".equals(form.getQuery())));
             assertThat(request.getAttribute("formBean")).isSameAs(loaded);
             assertThat(saver.constructed()).isEmpty();
@@ -396,7 +383,7 @@ class RptDemographicReportControllerUnitTest extends CarlosUnitTestBase {
                      (mock, context) -> when(mock.buildQuery(eq(login), any())).thenReturn(rows));
              var saver = mockConstruction(RptDemographicQuery2Saver.class);
              var sets = mockConstruction(DemographicSets.class)) {
-            assertThat(action.execute()).isEqualTo("addToStudy");
+            assertThat(action.execute(request, response)).isEqualTo("addToStudy");
             verify(builder.constructed().getFirst()).buildQuery(same(login), same(shownForm()));
             assertThat(request.getAttribute("searchedArray")).isSameAs(rows);
             assertThat(request.getAttribute("studyId")).isEqualTo("FAKE-owned-study");
@@ -417,7 +404,7 @@ class RptDemographicReportControllerUnitTest extends CarlosUnitTestBase {
         try (var saver = mockConstruction(RptDemographicQuery2Saver.class);
              var builder = mockConstruction(RptDemographicQuery2Builder.class);
              var sets = mockConstruction(DemographicSets.class)) {
-            assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class)
+            assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class)
                     .hasMessage("missing required sec object (_report)");
             assertThat(saver.constructed()).isEmpty();
             assertThat(builder.constructed()).isEmpty();

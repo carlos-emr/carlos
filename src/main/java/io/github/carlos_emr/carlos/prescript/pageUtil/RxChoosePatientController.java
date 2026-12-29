@@ -30,7 +30,6 @@
 
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -56,10 +55,6 @@ import java.util.List;
 
 @PageController
 public final class RxChoosePatientController extends PageSupport {
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
-
     private final UserPropertyDAO userPropertyDAO;
     private final SecurityInfoManager securityInfoManager;
 
@@ -78,14 +73,16 @@ public final class RxChoosePatientController extends PageSupport {
 
     @RequestMapping(path = "/carlosrx/prescribe", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/carlosrx/SearchDrug.jsp")
-    public String prescribe() throws IOException, ServletException {
-        return execute();
+    public String prescribe(HttpServletRequest request, HttpServletResponse response)
+            throws IOException, ServletException {
+        return execute(request, response);
     }
 
     @RequestMapping(path = "/rx/choosePatient", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/rx/SearchDrug3.jsp")
-    public String choosePatient() throws IOException, ServletException {
-        return execute();
+    public String choosePatient(HttpServletRequest request, HttpServletResponse response)
+            throws IOException, ServletException {
+        return execute(request, response);
     }
 
     /**
@@ -97,7 +94,8 @@ public final class RxChoosePatientController extends PageSupport {
      *         patient
      * @throws SecurityException when the caller may not open the patient's Rx
      */
-    public String execute() throws IOException, ServletException {
+    public String execute(HttpServletRequest request, HttpServletResponse response)
+            throws IOException, ServletException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", null)) {

@@ -22,8 +22,6 @@ import jakarta.servlet.ServletContext;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.form.ClinicalFormService;
 import io.github.carlos_emr.carlos.form.ClinicalForms;
@@ -66,7 +64,6 @@ import static org.mockito.Mockito.mock;
 @Tag("form")
 class ViewFormControllerTest extends CarlosUnitTestBase {
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private AutoCloseable mocks;
 
@@ -97,10 +94,6 @@ class ViewFormControllerTest extends CarlosUnitTestBase {
         registerMock(SecurityInfoManager.class, mockSecurityInfoManager);
         registerMock(RemovedForms.class, removedForms);
 
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
-
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(mockLoggedInInfo);
@@ -124,13 +117,9 @@ class ViewFormControllerTest extends CarlosUnitTestBase {
         if (loggedInInfoMock != null) {
             loggedInInfoMock.close();
         }
-        if (servletActionContextMock != null) {
-            servletActionContextMock.close();
-        }
         if (mocks != null) {
             mocks.close();
         }
-        PageRequests.clear();
     }
 
     private void openedAt(String address) {
@@ -154,12 +143,12 @@ class ViewFormControllerTest extends CarlosUnitTestBase {
         when(mockServletContext.getResourceAsStream(path)).thenReturn(new ByteArrayInputStream(new byte[0]));
         when(mockRequest.getRequestDispatcher(path)).thenReturn(mockDispatcher);
         when(mockRequest.getParameter("demographic_no")).thenReturn(null);
-        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse)).isInstanceOf(SecurityException.class);
         when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_form", "r", null)).thenReturn(true);
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
         verify(mockDispatcher).forward(mockRequest, mockResponse);
         when(mockRequest.getParameter("demographicNo")).thenReturn("124");
-        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse)).isInstanceOf(SecurityException.class);
         verify(mockSecurityInfoManager).hasPrivilege(mockLoggedInInfo, "_form", "r", "124");
     }
 
@@ -167,7 +156,7 @@ class ViewFormControllerTest extends CarlosUnitTestBase {
     void shouldRefusePatientFormWithoutPatient() throws Exception {
         openedAt("/form/formannual");
         when(mockRequest.getParameter("demographic_no")).thenReturn(null);
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
         verify(mockResponse).sendError(400);
     }
 
@@ -176,7 +165,7 @@ class ViewFormControllerTest extends CarlosUnitTestBase {
         openedAt("/form/formannual");
         when(mockRequest.getDispatcherType()).thenReturn(DispatcherType.REQUEST);
 
-        String result = action.execute();
+        String result = action.execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         verify(mockDispatcher).forward(mockRequest, mockResponse);
@@ -186,7 +175,7 @@ class ViewFormControllerTest extends CarlosUnitTestBase {
     void shouldIncludeResolvedViewWhenCalledFromInclude() throws Exception {
         includedAs("/form/formannual");
 
-        String result = action.execute();
+        String result = action.execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         verify(mockDispatcher).include(mockRequest, mockResponse);
@@ -196,7 +185,7 @@ class ViewFormControllerTest extends CarlosUnitTestBase {
     void shouldReturn404WhenViewDoesNotExist() throws Exception {
         openedAt("/form/doesNotExist");
 
-        String result = action.execute();
+        String result = action.execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         verify(mockResponse).sendError(HttpServletResponse.SC_NOT_FOUND);
@@ -207,7 +196,7 @@ class ViewFormControllerTest extends CarlosUnitTestBase {
         openedAt("/form/formchf");
         when(removedForms.explainPage(mockRequest, mockResponse, "/form/formchf", true)).thenReturn(true);
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
 
         verify(mockResponse, never()).sendError(anyInt());
     }
@@ -217,7 +206,7 @@ class ViewFormControllerTest extends CarlosUnitTestBase {
         openedAt("/form/formchf");
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_form"), eq("r"), eq("123"))).thenReturn(false);
 
-        assertThatThrownBy(() -> action.execute()).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse)).isInstanceOf(SecurityException.class);
 
         verifyNoInteractions(removedForms);
     }
@@ -229,7 +218,7 @@ class ViewFormControllerTest extends CarlosUnitTestBase {
         openedAt("/form/formchf");
         when(mockRequest.getParameter("demographic_no")).thenReturn(patient);
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
 
         verify(mockResponse).sendError(HttpServletResponse.SC_NOT_FOUND);
         verifyNoInteractions(removedForms);
@@ -239,7 +228,7 @@ class ViewFormControllerTest extends CarlosUnitTestBase {
     void shouldReturn404WhenActionNameIsOutsideAllowlist() throws Exception {
         openedAt("/form/eCARES/sections/info");
 
-        String result = action.execute();
+        String result = action.execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         verify(mockResponse).sendError(HttpServletResponse.SC_NOT_FOUND);
@@ -253,7 +242,7 @@ class ViewFormControllerTest extends CarlosUnitTestBase {
         // Jasper wraps an exception a page throws while rendering.
         doThrow(new ServletException(new RuntimeException(refusal))).when(mockDispatcher).forward(mockRequest, mockResponse);
 
-        assertThatThrownBy(() -> action.execute()).isSameAs(refusal);
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse)).isSameAs(refusal);
         verify(mockResponse).resetBuffer();
     }
 
@@ -265,7 +254,7 @@ class ViewFormControllerTest extends CarlosUnitTestBase {
         ServletException failure = new ServletException(new SecurityException("missing required sec object (_form)"));
         doThrow(failure).when(mockDispatcher).forward(mockRequest, mockResponse);
 
-        assertThatThrownBy(() -> action.execute()).isSameAs(failure);
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse)).isSameAs(failure);
         verify(mockResponse, never()).resetBuffer();
     }
 
@@ -276,7 +265,7 @@ class ViewFormControllerTest extends CarlosUnitTestBase {
         ServletException failure = new ServletException(new IllegalStateException("render failure"));
         doThrow(failure).when(mockDispatcher).forward(mockRequest, mockResponse);
 
-        assertThatThrownBy(() -> action.execute()).isSameAs(failure);
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse)).isSameAs(failure);
         verify(mockResponse, never()).resetBuffer();
     }
 
@@ -302,7 +291,7 @@ class ViewFormControllerTest extends CarlosUnitTestBase {
         ServletException failure = new ServletException(new SecurityException("missing required sec object (_form)"));
         doThrow(failure).when(mockDispatcher).include(mockRequest, mockResponse);
 
-        assertThatThrownBy(() -> action.execute()).isSameAs(failure);
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse)).isSameAs(failure);
     }
 
     @Test
@@ -317,7 +306,7 @@ class ViewFormControllerTest extends CarlosUnitTestBase {
         doThrow(refusal).when(questionnaires).requireReadable(mockLoggedInInfo,
                 RehabStudyForms.forFormClass("SF36").orElseThrow(), 123, 44);
 
-        assertThatThrownBy(() -> action.execute()).isSameAs(refusal);
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse)).isSameAs(refusal);
         verify(mockDispatcher, never()).forward(any(), any());
     }
 
@@ -330,7 +319,7 @@ class ViewFormControllerTest extends CarlosUnitTestBase {
         when(mockRequest.getParameter("formId")).thenReturn(record);
         when(removedForms.explainUninstalled(mockRequest, mockResponse, "/form/formannual")).thenReturn(true);
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
 
         verify(removedForms).explainUninstalled(mockRequest, mockResponse, "/form/formannual");
         if ("0".equals(record)) {
@@ -348,7 +337,7 @@ class ViewFormControllerTest extends CarlosUnitTestBase {
         when(mockRequest.getParameter("formId")).thenReturn("44");
         when(removedForms.explainUninstalled(mockRequest, mockResponse, "/form/formannual")).thenReturn(true);
 
-        action.execute();
+        action.execute(mockRequest, mockResponse);
 
         verify(clinicalForms).requireReadable(mockLoggedInInfo, ClinicalForms.forView("formannual").orElseThrow(), 123, 44);
         verify(mockDispatcher).forward(mockRequest, mockResponse);
@@ -361,7 +350,7 @@ class ViewFormControllerTest extends CarlosUnitTestBase {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_form"), eq("r"), eq("123")))
                 .thenReturn(false);
 
-        assertThatThrownBy(() -> action.execute())
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_form");
     }

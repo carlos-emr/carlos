@@ -41,7 +41,6 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -92,10 +91,6 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  */
 @PageController
 public final class PrintPDFController extends PageSupport {
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
-
     private Logger log = MiscUtils.getLogger();
     private final SecurityInfoManager securityInfoManager;
 
@@ -107,7 +102,8 @@ public final class PrintPDFController extends PageSupport {
     @RequestMapping(path = {"/eform/efmPrintPDF", "/eform/efmPrintPDF.do"},
             method = {RequestMethod.GET, RequestMethod.POST})
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
-    public String execute() throws ServletException, IOException {
+    public String execute(HttpServletRequest request, HttpServletResponse response)
+            throws ServletException, IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         // Scoped to the requested patient rather than the null (unscoped) demographic this used to

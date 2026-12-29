@@ -3,14 +3,12 @@ package io.github.carlos_emr.carlos.casemgmt.web;
 
 import java.util.Date;
 import java.util.List;
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.model.Issue;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -75,17 +73,11 @@ class CaseManagementIssueHistoryAccessUnitTest extends CarlosUnitTestBase {
         when(manager.getIssueHistory("31", "101")).thenReturn(List.of(note));
         when(manager.getMostRecentNote("fake-uuid-1")).thenReturn(latest);
         when(manager.getIssue("31")).thenReturn(issue);
-        PageRequests.open(request, response);
         action = newController(CaseManagementEntryController.class, manager, security);
     }
 
-    @AfterEach
-    void closeThePageRequest() {
-        PageRequests.clear();
-    }
-
     private void assertRefused() {
-        assertThat(action.issuehistory()).isEqualTo("none");
+        assertThat(action.issuehistory(request, response)).isEqualTo("none");
         assertThat(response.getStatus()).isEqualTo(403);
         assertThat(response.getContentAsByteArray()).isEmpty();
         assertThat(request.getAttribute("history")).isNull();
@@ -96,7 +88,7 @@ class CaseManagementIssueHistoryAccessUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldRenderIssueHistory_whenPatientIsUnlocked() {
-        assertThat(action.issuehistory()).isEqualTo("showHistory");
+        assertThat(action.issuehistory(request, response)).isEqualTo("showHistory");
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(request.getAttribute("history")).isEqualTo(List.of(note));
@@ -161,7 +153,7 @@ class CaseManagementIssueHistoryAccessUnitTest extends CarlosUnitTestBase {
     void shouldCheckCanonicalPatient_whenIdentifierHasLeadingZeros() {
         request.setParameter("demographicNo", "000101");
 
-        assertThat(action.issuehistory()).isEqualTo("showHistory");
+        assertThat(action.issuehistory(request, response)).isEqualTo("showHistory");
         verify(security).hasPrivilege(user, "_demographic", "r", "101");
         verify(security).isAllowedAccessToPatientRecord(user, 101);
         verify(manager).getIssueHistory("31", "101");

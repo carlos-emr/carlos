@@ -34,6 +34,9 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+
 /**
  * {@code GET /econsult/resume}: returns the window to its OntarioMD OTNhub Contextual Launch after ONE ID
  * step-up re-authentication ({@code OneIdReturnDestination.ECONSULT_RESUME}).
@@ -57,7 +60,7 @@ public class ResumeEConsultLaunchController extends EConsultResumeController {
 
     @RequestMapping(path = "/econsult/resume", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/launch/econsultResume.jsp")
-    public String resume() throws IOException {
-        return execute();
+    public String resume(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        return execute(request, response);
     }
 }

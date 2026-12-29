@@ -4,7 +4,6 @@
  */
 package io.github.carlos_emr.carlos.eform;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.eform.upload.ImageUploadController;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -50,12 +49,10 @@ class EFormImageUploadFilesystemIntegrationTest extends CarlosUnitTestBase {
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(),new LoggedInInfo());
         var security=mock(SecurityInfoManager.class);registerMock(SecurityInfoManager.class,security);
         when(security.hasPrivilege(any(),eq("_admin.eform"),eq("w"),isNull())).thenReturn(true);
-        try(var servlet=mockStatic(CurrentRequest.class);var folders=mockStatic(ImageUploadController.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
+        try(var folders=mockStatic(ImageUploadController.class)) {
             folders.when(ImageUploadController::getImageFolder).thenReturn(images.toFile());
             var action=newController(ImageUploadController.class);action.setImage(upload.toFile());action.setImageFileName("owned.png");
-            assertEquals(allowed?"success":"error",action.execute());
+            assertEquals(allowed?"success":"error",action.execute(request, new MockHttpServletResponse()));
             assertEquals(allowed?"uploaded":null,request.getAttribute("status"));
             assertEquals(!allowed,!action.getActionErrors().isEmpty());
             if(unreadable)assertTrue(action.getActionErrors().stream().anyMatch(message -> message.contains("read and write access")));

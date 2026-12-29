@@ -37,7 +37,6 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -61,10 +60,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
 
 @PageController
 public class EctDeleteMeasurementTypesController extends PageSupport {
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
-
     private final MeasurementTypeDao measurementTypeDao;
     private final MeasurementGroupDao measurementGroupDao;
     private final MeasurementTypeDeletedDao measurementTypeDeletedDao;
@@ -82,7 +77,7 @@ public class EctDeleteMeasurementTypesController extends PageSupport {
     @RequestMapping(path = "/encounter/oscarMeasurements/DeleteMeasurementTypes",
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(forward = "/encounter/oscarMeasurements/SetupDisplayMeasurementTypes")
-    public String execute()
+    public String execute(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
         // Writes only from the form's POST: a link, image tag or prefetch must never change the
         // measurement configuration (issue #3335).

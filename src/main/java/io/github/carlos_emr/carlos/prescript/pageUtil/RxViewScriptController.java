@@ -30,7 +30,6 @@
 
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -59,9 +58,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
 public final class RxViewScriptController extends PageSupport {
     private static final String SAVE_AND_PRINT = "saveAndPrint";
 
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     private final SecurityInfoManager securityInfoManager;
     private final PrescriptionSignatureStampService signatureStampService;
     private final RxStashSaveService stashSaves;
@@ -75,14 +71,16 @@ public final class RxViewScriptController extends PageSupport {
 
     @RequestMapping(path = "/carlosrx/viewScript", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "viewScript", view = "/WEB-INF/jsp/carlosrx/ViewScript2.jsp")
-    public String viewScript() throws IOException, ServletException {
-        return execute();
+    public String viewScript(HttpServletRequest request, HttpServletResponse response)
+            throws IOException, ServletException {
+        return execute(request, response);
     }
 
     @RequestMapping(path = "/rx/viewScript", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "viewScript", view = "/WEB-INF/jsp/rx/ViewScript2.jsp")
-    public String rxViewScript() throws IOException, ServletException {
-        return execute();
+    public String rxViewScript(HttpServletRequest request, HttpServletResponse response)
+            throws IOException, ServletException {
+        return execute(request, response);
     }
 
     /**
@@ -102,7 +100,7 @@ public final class RxViewScriptController extends PageSupport {
      *         been answered with a redirect
      * @throws SecurityException when an unsaved stash would be persisted without {@code _rx} write
      */
-    public String execute()
+    public String execute(HttpServletRequest request, HttpServletResponse response)
             throws IOException, ServletException {
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
@@ -140,7 +138,7 @@ public final class RxViewScriptController extends PageSupport {
             return NONE;
         }
         if (requestedScriptId != null && !requestedScriptId.isEmpty() && !"null".equals(requestedScriptId)) {
-            return viewRequestedScript(bean, requestedScriptId, loggedInInfo);
+            return viewRequestedScript(request, response, bean, requestedScriptId, loggedInInfo);
         }
 
         // Reprint mode. reprint2 (RxRePrescribeController) loads the reprinted script into this
@@ -166,11 +164,12 @@ public final class RxViewScriptController extends PageSupport {
         // Resolve the session/reprint first, then hold only the bean monitor through the save
         // preconditions and persistence. Closing a card cannot invalidate a preview mid-save.
         synchronized (bean) {
-            return viewStashLocked(bean, loggedInInfo);
+            return viewStashLocked(request, response, bean, loggedInInfo);
         }
     }
 
-    private String viewRequestedScript(RxSessionBean liveBean, String scriptId, LoggedInInfo loggedInInfo) throws IOException {
+    private String viewRequestedScript(HttpServletRequest request, HttpServletResponse response,
+            RxSessionBean liveBean, String scriptId, LoggedInInfo loggedInInfo) throws IOException {
         boolean saveAndPrint = "true".equals(request.getParameter(SAVE_AND_PRINT));
         if (saveAndPrint) {
             if (!"POST".equals(request.getMethod())) {
@@ -212,7 +211,8 @@ public final class RxViewScriptController extends PageSupport {
         return "viewScript";
     }
 
-    private String viewStashLocked(RxSessionBean bean, LoggedInInfo loggedInInfo) throws IOException {
+    private String viewStashLocked(HttpServletRequest request, HttpServletResponse response,
+            RxSessionBean bean, LoggedInInfo loggedInInfo) throws IOException {
         // Viewing an empty/new prescription is not a write. In particular, do not
         // create an orphan prescription row or apply a stamp when there are no drugs.
         if (bean.getStashSize() == 0) {

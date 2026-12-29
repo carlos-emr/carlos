@@ -7,9 +7,9 @@ package io.github.carlos_emr.carlos.report.reportByTemplate.actions;
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.ReportTemplatesDao;
 import io.github.carlos_emr.carlos.commn.model.ReportTemplates;
@@ -30,7 +30,6 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.mock.web.MockHttpServletResponse;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -54,7 +53,6 @@ class GenerateReportControllerUnitTest extends CarlosUnitTestBase {
 
     private static final String PROVIDER = "999998";
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<ReportFactory> reportFactoryMock;
     private MockHttpServletRequest request;
     private ReportTemplatesDao reportTemplatesDao;
@@ -81,9 +79,6 @@ class GenerateReportControllerUnitTest extends CarlosUnitTestBase {
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), loggedInInfo);
         request.setParameter("templateId", "42");
         request.setParameter("type", "sql");
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
 
         reporter = mock(Reporter.class);
         reportFactoryMock = mockStatic(ReportFactory.class);
@@ -93,7 +88,6 @@ class GenerateReportControllerUnitTest extends CarlosUnitTestBase {
     @AfterEach
     void tearDown() {
         reportFactoryMock.close();
-        servletActionContextMock.close();
     }
 
     @Test
@@ -106,7 +100,7 @@ class GenerateReportControllerUnitTest extends CarlosUnitTestBase {
             return true;
         });
 
-        assertThat(newController(GenerateReportController.class).execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(GenerateReportController.class).execute(request)).isEqualTo(PageSupport.SUCCESS);
 
         String token = (String) request.getAttribute(ReportCsvDownloads.TOKEN_ATTRIBUTE);
         assertThat(token).isNotBlank();
@@ -124,7 +118,7 @@ class GenerateReportControllerUnitTest extends CarlosUnitTestBase {
         reportFactoryMock.when(() -> ReportFactory.getReporter("thirdAppt")).thenReturn(untrustedReporter);
         when(reporter.generateReport(any())).thenReturn(true);
 
-        assertThat(newController(GenerateReportController.class).execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(GenerateReportController.class).execute(request)).isEqualTo(PageSupport.SUCCESS);
 
         verify(reporter).generateReport(request);
         verify(untrustedReporter, never()).generateReport(any());
@@ -134,23 +128,23 @@ class GenerateReportControllerUnitTest extends CarlosUnitTestBase {
     @DisplayName("should fail when template is inactive, missing, malformed, or unsupported")
     void shouldFail_whenTemplateIsInactiveOrMissing() throws Exception {
         activeTemplate.setActive(0);
-        assertThat(newController(GenerateReportController.class).execute()).isEqualTo("unavailable");
+        assertThat(newController(GenerateReportController.class).execute(request)).isEqualTo("unavailable");
         assertThat(request.getAttribute("errormsg")).isEqualTo("Report template not found or inactive.");
 
         request.setParameter("templateId", "   ");
-        assertThat(newController(GenerateReportController.class).execute()).isEqualTo("unavailable");
+        assertThat(newController(GenerateReportController.class).execute(request)).isEqualTo("unavailable");
 
         request.setParameter("templateId", "abc");
-        assertThat(newController(GenerateReportController.class).execute()).isEqualTo("unavailable");
+        assertThat(newController(GenerateReportController.class).execute(request)).isEqualTo("unavailable");
 
         request.setParameter("templateId", "-1");
-        assertThat(newController(GenerateReportController.class).execute()).isEqualTo("unavailable");
+        assertThat(newController(GenerateReportController.class).execute(request)).isEqualTo("unavailable");
 
         activeTemplate.setActive(1);
         activeTemplate.setType("unknown");
         request.setParameter("templateId", "42");
         reportFactoryMock.when(() -> ReportFactory.getReporter("unknown")).thenReturn(null);
-        assertThat(newController(GenerateReportController.class).execute()).isEqualTo("fail");
+        assertThat(newController(GenerateReportController.class).execute(request)).isEqualTo("fail");
         assertThat(request.getAttribute("errormsg")).isEqualTo("Unsupported report template type.");
         assertThat(request.getAttribute("templateid")).isEqualTo("42");
 
@@ -165,7 +159,7 @@ class GenerateReportControllerUnitTest extends CarlosUnitTestBase {
             return false;
         });
 
-        assertThat(newController(GenerateReportController.class).execute()).isEqualTo("fail");
+        assertThat(newController(GenerateReportController.class).execute(request)).isEqualTo("fail");
 
         assertThat(request.getAttribute(ReportCsvDownloads.TOKEN_ATTRIBUTE)).isNull();
         assertThat(request.getAttribute(ReportCsvDownloads.DOWNLOADS_ATTRIBUTE)).isNull();
@@ -174,7 +168,7 @@ class GenerateReportControllerUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldRequireAnExistingSessionToRunTheReport() {
         request.getSession(false).invalidate();
-        assertThatThrownBy(() -> newController(GenerateReportController.class).execute()).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> newController(GenerateReportController.class).execute(request)).isInstanceOf(SecurityException.class);
         assertThat(request.getSession(false)).isNull();
     }
 
@@ -183,9 +177,9 @@ class GenerateReportControllerUnitTest extends CarlosUnitTestBase {
         HttpSession original = request.getSession(false);
         original.invalidate();
         GenerateReportController action = newController(GenerateReportController.class);
-        action.request = mock(jakarta.servlet.http.HttpServletRequest.class);
-        when(action.request.getSession(false)).thenReturn(original);
-        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class)
+        HttpServletRequest currentRequest = mock(jakarta.servlet.http.HttpServletRequest.class);
+        when(currentRequest.getSession(false)).thenReturn(original);
+        assertThatThrownBy(() -> action.execute(currentRequest)).isInstanceOf(SecurityException.class)
                 .hasCauseInstanceOf(IllegalStateException.class);
     }
 
@@ -199,7 +193,7 @@ class GenerateReportControllerUnitTest extends CarlosUnitTestBase {
             request.setAttribute("csv", "synthetic\r\n");
             return true;
         });
-        assertThat(newController(GenerateReportController.class).execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(GenerateReportController.class).execute(request)).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute("csv")).isNull();
         assertThat(request.getAttribute(ReportCsvDownloads.TOKEN_ATTRIBUTE)).isNull();
         assertThat(request.getAttribute(ReportCsvDownloads.DOWNLOADS_ATTRIBUTE)).isEqualTo(List.of(false));

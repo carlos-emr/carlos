@@ -46,7 +46,6 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -72,10 +71,6 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 public class ForwardingRulesController extends PageSupport {
     private final SecurityInfoManager securityInfoManager;
 
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
-
     Logger logger = MiscUtils.getLogger();
     private final IncomingLabRulesDao dao;
 
@@ -88,18 +83,21 @@ public class ForwardingRulesController extends PageSupport {
     @RequestMapping(path = "/oscarMDS/ForwardingRules", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "failure", view = "/WEB-INF/jsp/error/errorpage.jsp")
     @Outcome(view = "/WEB-INF/jsp/oscarMDS/ForwardingRules.jsp")
-    public String forwardingRules() throws ServletException, IOException {
-        return execute();
+    public String forwardingRules(HttpServletRequest request, HttpServletResponse response)
+            throws ServletException, IOException {
+        return execute(request, response);
     }
 
     @RequestMapping(path = "/admin/ForwardingRules", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "failure", view = "/WEB-INF/jsp/error/errorpage.jsp")
     @Outcome(view = "/WEB-INF/jsp/admin/labforwardingrules.jsp")
-    public String adminForwardingRules() throws ServletException, IOException {
-        return execute();
+    public String adminForwardingRules(HttpServletRequest request, HttpServletResponse response)
+            throws ServletException, IOException {
+        return execute(request, response);
     }
 
-    public String execute() throws ServletException, IOException {
+    public String execute(HttpServletRequest request, HttpServletResponse response)
+            throws ServletException, IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (loggedInInfo == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_lab", "w", null)) {
             throw new SecurityException("missing required sec object (_lab)");

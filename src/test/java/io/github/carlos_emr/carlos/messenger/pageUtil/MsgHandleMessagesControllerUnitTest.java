@@ -47,7 +47,6 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.model.MessageTbl;
 import io.github.carlos_emr.carlos.managers.MessagingManager;
@@ -74,10 +73,10 @@ class MsgHandleMessagesControllerUnitTest extends CarlosUnitTestBase {
     private static final int MESSAGE_ID = 100;
 
     private final MockHttpSession session = new MockHttpSession();
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private MockHttpServletRequest request;
     private MessageTbl message;
+    private MockHttpServletResponse response;
 
     @BeforeEach
     void setUp() {
@@ -106,10 +105,7 @@ class MsgHandleMessagesControllerUnitTest extends CarlosUnitTestBase {
 
         request = new MockHttpServletRequest("POST", "/carlos/messenger/HandleMessages");
         request.setSession(session);
-        MockHttpServletResponse response = new MockHttpServletResponse();
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
+        response = new MockHttpServletResponse();
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
@@ -118,7 +114,6 @@ class MsgHandleMessagesControllerUnitTest extends CarlosUnitTestBase {
     @AfterEach
     void tearDown() {
         loggedInInfoMock.close();
-        servletActionContextMock.close();
     }
 
     @ParameterizedTest(name = "{0}")
@@ -234,10 +229,9 @@ class MsgHandleMessagesControllerUnitTest extends CarlosUnitTestBase {
     }
 
     private String execute() throws Exception {
-        // Constructed after the static mocks: the action captures the request and its managers in
-        // field initializers.
+        // Constructed after the static mocks: the action reads its managers in field initializers.
         MsgHandleMessagesController action = newController(MsgHandleMessagesController.class);
         action.setMessageNo(String.valueOf(MESSAGE_ID));
-        return action.execute();
+        return action.execute(request, response);
     }
 }

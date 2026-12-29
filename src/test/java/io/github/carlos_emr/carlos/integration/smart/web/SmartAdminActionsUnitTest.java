@@ -4,7 +4,6 @@
  */
 package io.github.carlos_emr.carlos.integration.smart.web;
 
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.integration.smart.model.SmartPlatformConfig;
 import io.github.carlos_emr.carlos.integration.smart.dao.SmartPlatformConfigDao;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -39,7 +38,6 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import javax.crypto.spec.SecretKeySpec;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -78,14 +76,6 @@ class SmartAdminActionsUnitTest {
         administrator.setLoggedInProvider(provider);
         request.setContextPath("/carlos");
         request.getSession(true).setAttribute(administrator.LOGGED_IN_INFO_KEY, administrator);
-        PageRequests.clear();
-        PageRequests.request(request);
-        PageRequests.response(response);
-    }
-
-    @AfterEach
-    void clearActionContext() {
-        PageRequests.clear();
     }
 
     @ParameterizedTest
@@ -95,7 +85,7 @@ class SmartAdminActionsUnitTest {
         action.setClientId("FAKE-client");
         action.setEnabled(enabled);
 
-        action.execute();
+        action.execute(request, response);
 
         verify(service).setClientEnabled(administrator, "FAKE-client", enabled);
         assertThat(response.getStatus()).isEqualTo(303);
@@ -108,7 +98,7 @@ class SmartAdminActionsUnitTest {
                 .thenReturn(false);
         var action = new SetSmartClientEnabledController(security, providerOf(service));
         action.setClientId("FAKE-client");
-        org.assertj.core.api.Assertions.assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class);
         verifyNoInteractions(service);
     }
 
@@ -124,7 +114,7 @@ class SmartAdminActionsUnitTest {
                 mock(SmartClientDao.class), keys, envelopes, null, security, null, null);
         request.setMethod("GET");
 
-        assertThat(new ViewSmartClientsController(security, providerOf(real)).execute()).isEqualTo("success");
+        assertThat(new ViewSmartClientsController(security, providerOf(real)).execute(request, response)).isEqualTo("success");
 
         assertThat(request.getAttribute("smartSigningKeys")).asInstanceOf(LIST).singleElement()
                 .hasToString("SmartSigningKeyDto[kid=" + key.getKid() + ", algorithm=ES384, created="
@@ -151,7 +141,7 @@ class SmartAdminActionsUnitTest {
         SaveSmartClientController action = saveAction(clients);
         ReflectionTestUtils.setField(action, field, entry);
 
-        assertThat(action.execute()).isEqualTo("invalid");
+        assertThat(action.execute(request, response)).isEqualTo("invalid");
 
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(request.getAttribute("smartClientErrors")).isEqualTo(Map.of(field, messageKey));
@@ -167,7 +157,7 @@ class SmartAdminActionsUnitTest {
         action.setAuthMethod("private_key_jwt");
         action.setJwksUri(" ");
 
-        assertThat(action.execute()).isEqualTo("invalid");
+        assertThat(action.execute(request, response)).isEqualTo("invalid");
 
         assertThat(request.getAttribute("smartClientErrors"))
                 .isEqualTo(Map.of("jwksJson", "smart.admin.error.keySetMissing"));
@@ -179,7 +169,7 @@ class SmartAdminActionsUnitTest {
         SaveSmartClientController action = saveAction(mock(SmartClientDao.class));
         action.setJwksJson("{\"keys\":[{\"kty\":\"oct\",\"k\":\"FAKE-shared\"}]}");
 
-        assertThat(action.execute()).isEqualTo("invalid");
+        assertThat(action.execute(request, response)).isEqualTo("invalid");
 
         assertThat(request.getAttribute("smartClientErrors"))
                 .isEqualTo(Map.of("jwksJson", "smart.admin.error.privateKey"));
@@ -214,7 +204,7 @@ class SmartAdminActionsUnitTest {
     void shouldCreateRs256Key_whenNoTypeIsNamed() throws Exception {
         RotateSmartSigningKeyController rotate = new RotateSmartSigningKeyController(security, providerOf(service));
         rotate.setActionMode("rotate");
-        rotate.execute();
+        rotate.execute(request, response);
 
         verify(service).rotateSigningKey(any(), eq("RS256"));
         assertThat(response.getStatus()).isEqualTo(303);
@@ -227,7 +217,7 @@ class SmartAdminActionsUnitTest {
         action.setActionMode("rotate");
         action.setAlgorithm("HS256");
 
-        action.execute();
+        action.execute(request, response);
 
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(service);
@@ -245,7 +235,7 @@ class SmartAdminActionsUnitTest {
         try (MockedStatic<LogAction> log = mockStatic(LogAction.class)) {
             var action = new RevokeSmartGrantsController(security, providerOf(revocations(grants, audit)));
             action.setScope("oneId");
-            action.execute();
+            action.execute(request, response);
             log.verify(() -> LogAction.addLogSynchronous(administrator, LogConst.DELETE, LogConst.CON_SMART_GRANTS,
                     "ONE ID", null, "revoked=" + revoked));
         }
@@ -267,7 +257,7 @@ class SmartAdminActionsUnitTest {
         action.setTargetProviderNo(" 999997 ");
 
         try (MockedStatic<LogAction> log = mockStatic(LogAction.class)) {
-            action.execute();
+            action.execute(request, response);
             log.verify(() -> LogAction.addLogSynchronous(administrator, LogConst.DELETE, LogConst.CON_SMART_GRANTS,
                     "provider 999997", null, "revoked=3"));
         }
@@ -287,14 +277,14 @@ class SmartAdminActionsUnitTest {
         action.setScope("client");
         action.setTargetClientId(clientId);
         if (clientId.isEmpty()) {
-            action.execute();
+            action.execute(request, response);
             assertThat(response.getStatus()).isEqualTo(400);
             verifyNoInteractions(grants, audit);
             return;
         }
 
         try (MockedStatic<LogAction> log = mockStatic(LogAction.class)) {
-            action.execute();
+            action.execute(request, response);
             log.verify(() -> LogAction.addLogSynchronous(administrator, LogConst.DELETE, LogConst.CON_SMART_GRANTS,
                     "client " + clientId, null, "revoked=2"));
         }
@@ -308,19 +298,19 @@ class SmartAdminActionsUnitTest {
     @Test
     @DisplayName("should tell the page what the other buttons did")
     void shouldReportOutcome_forEachButton() throws Exception {
-        saveAction(mock(SmartClientDao.class)).execute();
+        saveAction(mock(SmartClientDao.class)).execute(request, response);
         showPageAfterRedirect();
         assertThat(request.getAttribute("smartOutcome")).isEqualTo("smart.admin.done.saved");
 
         RotateSmartSigningKeyController rotate = new RotateSmartSigningKeyController(security, providerOf(service));
         rotate.setActionMode("rotate");
-        rotate.execute();
+        rotate.execute(request, response);
         showPageAfterRedirect();
         assertThat(request.getAttribute("smartOutcome")).isEqualTo("smart.admin.done.rotated");
 
         WithdrawSmartSigningKeyController withdraw = new WithdrawSmartSigningKeyController(security, providerOf(service));
         withdraw.setKid("FAKE-key");
-        withdraw.execute();
+        withdraw.execute(request, response);
         showPageAfterRedirect();
         assertThat(request.getAttribute("smartOutcome")).isEqualTo("smart.admin.done.withdrawn");
     }
@@ -348,7 +338,7 @@ class SmartAdminActionsUnitTest {
         for (String pair : query.split("&")) {
             request.setParameter(pair.replaceFirst("=.*", ""), pair.replaceFirst("[^=]*=?", ""));
         }
-        assertThat(new ViewSmartClientsController(security, providerOf(service)).execute()).isEqualTo("success");
+        assertThat(new ViewSmartClientsController(security, providerOf(service)).execute(request, response)).isEqualTo("success");
         request.setMethod("POST");
         response.reset();
     }

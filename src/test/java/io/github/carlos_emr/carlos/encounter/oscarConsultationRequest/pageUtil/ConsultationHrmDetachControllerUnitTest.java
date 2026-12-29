@@ -28,24 +28,20 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 import java.util.NoSuchElementException;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 
@@ -67,22 +63,13 @@ class ConsultationHrmDetachControllerUnitTest extends CarlosUnitTestBase {
     private final MockHttpServletResponse response = new MockHttpServletResponse();
     private SecurityInfoManager security;
     private ConsultationHrmAttachmentPersister persister;
-    private MockedStatic<CurrentRequest> servletActionContext;
 
     @BeforeEach
     void setUp() {
         security = createAndRegisterMock(SecurityInfoManager.class);
         persister = createAndRegisterMock(ConsultationHrmAttachmentPersister.class);
-        servletActionContext = mockStatic(CurrentRequest.class);
-        servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
-        servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
         request.setParameter("requestId", "77");
         request.setParameter("associationId", "5");
-    }
-
-    @AfterEach
-    void tearDown() {
-        servletActionContext.close();
     }
 
     @ParameterizedTest(name = "requestId {0}")
@@ -92,7 +79,7 @@ class ConsultationHrmDetachControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("requestId", requestId);
         when(security.hasPrivilege(any(), eq("_con"), eq(SecurityInfoManager.READ), (String) isNull())).thenReturn(false);
 
-        assertThatThrownBy(() -> newController(ConsultationHrmDetachController.class).execute())
+        assertThatThrownBy(() -> newController(ConsultationHrmDetachController.class).execute(request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_con)");
         verifyNoInteractions(persister);
@@ -101,7 +88,7 @@ class ConsultationHrmDetachControllerUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldRequirePost_beforeCheckingPrivileges() throws Exception {
         request.setMethod("GET");
-        newController(ConsultationHrmDetachController.class).execute();
+        newController(ConsultationHrmDetachController.class).execute(request, response);
 
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
@@ -112,7 +99,7 @@ class ConsultationHrmDetachControllerUnitTest extends CarlosUnitTestBase {
     void shouldDelegatePatientScopedWriteCheck_whenCallerHasConsultationRead() throws Exception {
         when(security.hasPrivilege(any(), eq("_con"), eq(SecurityInfoManager.READ), (String) isNull())).thenReturn(true);
 
-        newController(ConsultationHrmDetachController.class).execute();
+        newController(ConsultationHrmDetachController.class).execute(request, response);
 
         assertThat(response.getStatus()).isEqualTo(204);
         verify(persister).detach(any(), eq(77), eq(5));
@@ -123,7 +110,7 @@ class ConsultationHrmDetachControllerUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(any(), eq("_con"), eq(SecurityInfoManager.READ), (String) isNull())).thenReturn(true);
         request.setParameter(ConsultationEditVersion.PARAMETER, "opened");
         when(persister.detach(any(), eq(77), eq(5), eq("opened"))).thenReturn("current");
-        newController(ConsultationHrmDetachController.class).execute();
+        newController(ConsultationHrmDetachController.class).execute(request, response);
         assertThat(response.getStatus()).isEqualTo(204);
         assertThat(response.getHeader("X-Consultation-Version")).isEqualTo("current");
     }
@@ -135,7 +122,7 @@ class ConsultationHrmDetachControllerUnitTest extends CarlosUnitTestBase {
         doThrow(missing ? new NoSuchElementException() : new SecurityException())
                 .when(persister).detach(any(), eq(77), eq(5));
 
-        newController(ConsultationHrmDetachController.class).execute();
+        newController(ConsultationHrmDetachController.class).execute(request, response);
 
         assertThat(response.getStatus()).isEqualTo(404);
     }
@@ -146,7 +133,7 @@ class ConsultationHrmDetachControllerUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(any(), eq("_con"), eq(SecurityInfoManager.READ), (String) isNull())).thenReturn(true);
         request.setParameter("associationId", id);
 
-        newController(ConsultationHrmDetachController.class).execute();
+        newController(ConsultationHrmDetachController.class).execute(request, response);
 
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(persister);

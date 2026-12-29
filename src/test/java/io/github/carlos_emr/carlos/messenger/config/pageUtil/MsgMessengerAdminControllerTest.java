@@ -103,7 +103,7 @@ class MsgMessengerAdminControllerTest extends CarlosWebTestBase {
         when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("999998\nFORGED");
         when(mockSecurityInfoManager.hasPrivilege(any(), eq("_admin"), eq("r"), any())).thenReturn(false);
         try (var logs = io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(MsgMessengerAdminController.class)) {
-            assertThatThrownBy(() -> action.execute()).isInstanceOf(SecurityException.class);
+            assertThatThrownBy(() -> action.execute(mockRequest, mockResponse)).isInstanceOf(SecurityException.class);
             assertThat(logs.messages()).anySatisfy(message -> {
                 assertThat(message).contains("MsgMessengerAdmin denied", "FORGED");
                 assertThat(message).doesNotContain("\r", "\n", "\u2028");
@@ -403,7 +403,7 @@ class MsgMessengerAdminControllerTest extends CarlosWebTestBase {
         legacy.setGroupName("Child");
         legacy.setParentID("7");
         legacy.setType2("1");
-        assertThat(legacy.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(legacy.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
         assertThat(getMockResponse().getStatus()).isEqualTo(405);
         verifyNoInteractions(mockGroupManager);
     }
@@ -422,7 +422,7 @@ class MsgMessengerAdminControllerTest extends CarlosWebTestBase {
         } else {
             doThrow(new MessengerGroupManager.UnknownGroupException()).when(mockGroupManager).renameGroup(any(), eq(7), any());
         }
-        assertThat(legacy.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(legacy.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
         assertThat(getMockResponse().getStatus()).isEqualTo(400);
     }
 }

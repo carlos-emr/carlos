@@ -2,7 +2,6 @@
 package io.github.carlos_emr.carlos.hospitalReportManager;
 
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.service.InboxDateSearchTypeResolver;
@@ -45,6 +44,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
@@ -161,11 +161,9 @@ class HrmUnreadableReportListUnitTest {
     private boolean openedAsTooLarge(int id) throws Exception {
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/hospitalReportManager/Display");
         request.setParameter("id", String.valueOf(id));
-        try (var servlet = Mockito.mockStatic(CurrentRequest.class);
-             var session = Mockito.mockStatic(LoggedInInfo.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+        try (var session = Mockito.mockStatic(LoggedInInfo.class)) {
             session.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(user);
-            new HrmReportDisplayController(security, documents, patients, providers, null).execute();
+            new HrmReportDisplayController(security, documents, patients, providers, null).execute(request, new MockHttpServletResponse());
         }
         assertThat(((HrmReportDisplayViewModel) request.getAttribute(HrmReportDisplayController.VIEW_MODEL_ATTR))
                 .reportUnparseable()).isTrue();

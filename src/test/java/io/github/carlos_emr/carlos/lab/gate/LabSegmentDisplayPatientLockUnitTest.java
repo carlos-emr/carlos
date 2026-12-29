@@ -7,7 +7,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Stream;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.ConsultDocsDao;
 import io.github.carlos_emr.carlos.commn.dao.ConsultResponseDocDao;
@@ -78,7 +77,6 @@ class LabSegmentDisplayPatientLockUnitTest extends CarlosUnitTestBase {
     private LoggedInInfo login;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
-    private MockedStatic<CurrentRequest> servlet;
     private MockedStatic<LoggedInInfo> sessions;
     private MockedConstruction<MDSResultsData> versionLookups;
     private String versionChain;
@@ -102,9 +100,6 @@ class LabSegmentDisplayPatientLockUnitTest extends CarlosUnitTestBase {
         request = new MockHttpServletRequest("GET", "/lab/segment");
         request.setParameter("segmentID", "77");
         response = new MockHttpServletResponse();
-        servlet = mockStatic(CurrentRequest.class);
-        servlet.when(CurrentRequest::getRequest).thenReturn(request);
-        servlet.when(CurrentRequest::getResponse).thenReturn(response);
         sessions = mockStatic(LoggedInInfo.class);
         sessions.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(login);
 
@@ -120,13 +115,12 @@ class LabSegmentDisplayPatientLockUnitTest extends CarlosUnitTestBase {
     void tearDown() {
         versionLookups.close();
         sessions.close();
-        servlet.close();
     }
 
     private String execute(Gate gate) throws Exception {
         return switch (gate) {
-            case CML -> newController(ViewCMLDisplayController.class).execute();
-            case MDS -> newController(ViewSegmentDisplayController.class).execute();
+            case CML -> newController(ViewCMLDisplayController.class).execute(request, response);
+            case MDS -> newController(ViewSegmentDisplayController.class).execute(request, response);
         };
     }
 

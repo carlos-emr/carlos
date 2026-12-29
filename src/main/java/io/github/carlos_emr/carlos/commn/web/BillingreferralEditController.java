@@ -42,7 +42,6 @@ import jakarta.servlet.http.HttpServletResponse;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -59,10 +58,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 @PageController
 public class BillingreferralEditController extends PageSupport {
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
-
     private final ProfessionalSpecialistDao psDao;
     private final SecurityInfoManager securityInfoManager;
 
@@ -75,46 +70,46 @@ public class BillingreferralEditController extends PageSupport {
 
     @RequestMapping(path = "/admin/ManageBillingReferral", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "list", view = "/WEB-INF/jsp/admin/billingreferralAdmin.jsp")
-    public String execute() throws Exception {
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_billing", "r", null)) {
             throw new SecurityException("missing required sec object (_billing)");
         }
         String method = request.getParameter("method");
         if ("searchByNo".equals(method)) {
-            return searchByNo();
+            return searchByNo(request, response);
         } else if ("searchBySpecialty".equals(method)) {
-            return searchBySpecialty();
+            return searchBySpecialty(request, response);
         } else if ("searchByName".equals(method)) {
-            return searchByName();
+            return searchByName(request, response);
         } else if ("modifyBatch".equals(method)) {
-            return modifyBatch();
+            return modifyBatch(request, response);
         } else if ("advancedSearch".equals(method)) {
-            return advancedSearch();
+            return advancedSearch(request, response);
         }
-        return list();
+        return list(request, response);
     }
 
-    public String list() {
-        return directoryPage(null, null, null, null, null, true, "searchByName");
+    public String list(HttpServletRequest request, HttpServletResponse response) {
+        return directoryPage(request, response, null, null, null, null, null, true, "searchByName");
     }
 
-    public String searchByNo() {
-        return directoryPage(search, null, null, null, null, true, "searchByNo");
+    public String searchByNo(HttpServletRequest request, HttpServletResponse response) {
+        return directoryPage(request, response, search, null, null, null, null, true, "searchByNo");
     }
 
-    public String searchBySpecialty() {
-        return directoryPage(null, null, null, search, null, true, "searchBySpecialty");
+    public String searchBySpecialty(HttpServletRequest request, HttpServletResponse response) {
+        return directoryPage(request, response, null, null, null, search, null, true, "searchBySpecialty");
     }
 
-    public String searchByName() {
+    public String searchByName(HttpServletRequest request, HttpServletResponse response) {
         String[] names = (search == null ? "" : search).split(",", 2);
-        return directoryPage(null, names[0].trim(), names.length == 2 ? names[1].trim() : "",
+        return directoryPage(request, response, null, names[0].trim(), names.length == 2 ? names[1].trim() : "",
                 null, null, true, "searchByName");
     }
 
     // FindSecBugs XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink.
     @SuppressFBWarnings(value = "XSS_SERVLET", justification = "response is JSON/encoded/static/binary/text content, not an HTML XSS sink")
-    public String modifyBatch() throws IOException {
+    public String modifyBatch(HttpServletRequest request, HttpServletResponse response) throws IOException {
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -182,7 +177,7 @@ public class BillingreferralEditController extends PageSupport {
         return null;
     }
 
-    public String advancedSearch() {
+    public String advancedSearch(HttpServletRequest request, HttpServletResponse response) {
         String name = request.getParameter("nameQuery");
         String specialty = request.getParameter("specialtyQuery");
         String address = request.getParameter("addressQuery");
@@ -195,22 +190,24 @@ public class BillingreferralEditController extends PageSupport {
             try {
                 Integer.valueOf(name);
                 String normalizedReferral = name.startsWith("+") ? name.substring(1) : name;
-                return directoryPage(normalizedReferral, null, null, null, null, true, "searchByName");
+                return directoryPage(request, response,
+                        normalizedReferral, null, null, null, null, true, "searchByName");
             } catch (NumberFormatException _) {
                 // Preserve the legacy fallback: nonnumeric or overflowing input is a name.
             }
         }
         String[] names = (name == null ? "" : name).split(",", 2);
-        return directoryPage(null, names[0].trim(), names.length == 2 ? names[1].trim() : "",
+        return directoryPage(request, response, null, names[0].trim(), names.length == 2 ? names[1].trim() : "",
                 specialty, address, showHidden, "searchByName");
     }
 
-    private String directoryPage(String referral, String last, String first, String specialty,
+    private String directoryPage(HttpServletRequest request, HttpServletResponse response,
+            String referral, String last, String first, String specialty,
             String address, boolean includeHidden, String searchBy) {
         int requestedPage;
         try { requestedPage = io.github.carlos_emr.carlos.utility.ServerTablePage.requested(request); }
         catch (IllegalArgumentException invalidPage) {
-            CurrentRequest.getResponse().setStatus(400);
+            response.setStatus(400);
             return NONE;
         }
         var page = psDao.findDirectoryPage(referral, last, first, specialty, address, includeHidden, requestedPage);

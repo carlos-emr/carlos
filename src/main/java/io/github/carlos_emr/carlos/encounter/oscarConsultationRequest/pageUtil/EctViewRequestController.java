@@ -34,12 +34,10 @@ import java.io.IOException;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.logging.log4j.Logger;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -52,10 +50,6 @@ import io.github.carlos_emr.carlos.utility.LogSafe;
 
 @PageController
 public class EctViewRequestController extends PageSupport {
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
-
     private static final Logger logger = MiscUtils.getLogger();
     private final SecurityInfoManager securityInfoManager;
 
@@ -65,7 +59,7 @@ public class EctViewRequestController extends PageSupport {
 
     @RequestMapping(path = "/encounter/ViewRequest", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/encounter/oscarConsultationRequest/ConsultationFormRequest.jsp")
-    public String execute() throws ServletException, IOException {
+    public String execute(HttpServletRequest request) throws ServletException, IOException {
         checkPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request));
 
         request.setAttribute("id", this.getRequestId());

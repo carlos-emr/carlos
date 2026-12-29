@@ -36,7 +36,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -95,9 +94,6 @@ public class GenerateOutFilesController extends PageSupport {
     private static final Pattern CANONICAL_DECIMAL = Pattern.compile("-?(?:0|[1-9]\\d*+)(?:\\.\\d++)?");
     private final SecurityInfoManager securityInfoManager;
 
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     GenerateOutFilesController(SecurityInfoManager securityInfoManager) {
         this.securityInfoManager = securityInfoManager;
     }
@@ -112,7 +108,7 @@ public class GenerateOutFilesController extends PageSupport {
     @RequestMapping(path = "/oscarReport/reportByTemplate/generateOutFilesAction",
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "unavailable", view = "/WEB-INF/jsp/oscarReport/reportByTemplate/resultUnavailable.jsp")
-    public String execute() throws IOException {
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
 
         // The same privileges as running the report (GenerateReportController).
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
@@ -228,7 +224,7 @@ public class GenerateOutFilesController extends PageSupport {
             SpreadsheetExport.writeRows(response.getOutputStream(), rows);
         } catch (Exception e) {
             MiscUtils.getLogger().error("Error writing XLSX", e);
-            setServerErrorIfPossible();
+            setServerErrorIfPossible(response);
         }
         return NONE;
     }
@@ -267,7 +263,7 @@ public class GenerateOutFilesController extends PageSupport {
         return Double.isFinite(number) && BigDecimal.valueOf(number).compareTo(decimal) == 0 ? number : null;
     }
 
-    private void setServerErrorIfPossible() {
+    private void setServerErrorIfPossible(HttpServletResponse response) {
         if (!response.isCommitted()) {
             response.reset();
             response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);

@@ -6,7 +6,6 @@
  */
 package io.github.carlos_emr.carlos.report.reportByTemplate.actions;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.RBTGroupDao;
 import io.github.carlos_emr.carlos.commn.model.RBTGroup;
@@ -15,7 +14,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import java.util.List;
 import java.util.stream.Stream;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -23,7 +21,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
@@ -35,7 +32,6 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -51,7 +47,7 @@ class RBTGroupValidationUnitTest extends CarlosUnitTestBase {
     private final MockHttpServletRequest request = new MockHttpServletRequest();
     private final RBTGroupDao groups = mock(RBTGroupDao.class);
     private final SecurityInfoManager security = mock(SecurityInfoManager.class);
-    private MockedStatic<CurrentRequest> servlet;
+    private MockHttpServletResponse response;
 
     @BeforeEach
     void setUp() {
@@ -63,18 +59,11 @@ class RBTGroupValidationUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(any(), anyString(), anyString(), isNull())).thenReturn(true);
         request.setMethod("POST");
         request.addParameter("tid", "11", "12");
-        servlet = mockStatic(CurrentRequest.class);
-        servlet.when(CurrentRequest::getRequest).thenReturn(request);
-        servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
-    }
-
-    @AfterEach
-    void tearDown() {
-        servlet.close();
+        response = new MockHttpServletResponse();
     }
 
     private String execute(boolean create) {
-        return create ? newController(RBTAddGroupController.class).execute() : newController(RBTAddToGroupController.class).execute();
+        return create ? newController(RBTAddGroupController.class).execute(request, response) : newController(RBTAddToGroupController.class).execute(request, response);
     }
 
     static Stream<Arguments> invalidNames() {

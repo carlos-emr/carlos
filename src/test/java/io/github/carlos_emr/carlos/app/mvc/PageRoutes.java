@@ -95,9 +95,10 @@ public final class PageRoutes {
             return ControllerFactory.newController(controllerType());
         }
 
-        /** Lets a controller answer the current request with the handler of this address; returns the outcome. */
-        public String call(Object controllerObject) throws Exception {
-            return PageRequests.call(controllerObject, handler);
+        /** Lets a controller answer a request with the handler of this address; returns the outcome. */
+        public String call(Object controllerObject, HttpServletRequest request, HttpServletResponse response)
+                throws Exception {
+            return PageRequests.call(controllerObject, handler, request, response);
         }
 
         /**
@@ -107,7 +108,7 @@ public final class PageRoutes {
          */
         public String call(HttpServletRequest request, HttpServletResponse response) throws Exception {
             try (PageRequestContext _ = PageRequestContext.open(request, response, request.getServletContext())) {
-                return call(newController());
+                return call(newController(), request, response);
             }
         }
 

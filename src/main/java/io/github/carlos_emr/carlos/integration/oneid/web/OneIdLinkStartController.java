@@ -121,10 +121,7 @@ public final class OneIdLinkStartController extends OneIdControllerSupport {
     }
 
     @RequestMapping(path = "/oneId/linkStart", method = {RequestMethod.GET, RequestMethod.POST})
-    public String execute() throws Exception {
-        HttpServletRequest req = request();
-        HttpServletResponse resp = response();
-
+    public String execute(HttpServletRequest req, HttpServletResponse resp) throws Exception {
         if (!"POST".equalsIgnoreCase(req.getMethod())) {
             return rejectMethod(resp, "POST");
         }

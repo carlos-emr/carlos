@@ -28,7 +28,6 @@ import java.util.Vector;
 
 import jakarta.servlet.http.HttpServletRequest;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
 import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
@@ -77,7 +76,6 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 @Tag("security")
 class LogReportControllerTest extends CarlosUnitTestBase {
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private MockedStatic<IsPropertiesOn> features;
 
@@ -118,10 +116,6 @@ class LogReportControllerTest extends CarlosUnitTestBase {
         registerMock(ProviderDataDao.class, providerDataDao);
         registerMock(OscarLogDao.class, oscarLogDao);
 
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
-
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
@@ -137,9 +131,6 @@ class LogReportControllerTest extends CarlosUnitTestBase {
         if (loggedInInfoMock != null) {
             loggedInInfoMock.close();
         }
-        if (servletActionContextMock != null) {
-            servletActionContextMock.close();
-        }
     }
 
     @Test
@@ -152,7 +143,7 @@ class LogReportControllerTest extends CarlosUnitTestBase {
                 new ArrayList<>(List.of(createProvider("prov-target", "Target", "Provider"))));
         request.setParameter("providerNo", "*");
 
-        assertThat(newController(LogReportController.class).execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(LogReportController.class).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
 
         assertThat((Properties) request.getAttribute("propName")).containsKey("prov-target");
         verify(oscarLogDao).findForReport(any(), any(), eq("%"), isNull(), isNull());
@@ -165,7 +156,7 @@ class LogReportControllerTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_site_access_privacy", "r", null)).thenReturn(true);
         LogReportController action = newController(LogReportController.class);
 
-        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class);
         verifyNoInteractions(providerDataDao, oscarLogDao);
     }
 
@@ -186,7 +177,7 @@ class LogReportControllerTest extends CarlosUnitTestBase {
         if (siteRestricted) when(providerDataDao.findByProviderSite("site-user")).thenReturn(providers);
         else when(providerDataDao.findAllOrderByLastName()).thenReturn(providers);
 
-        assertThat(newController(LogReportController.class).execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(LogReportController.class).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
 
         @SuppressWarnings("unchecked")
         Vector<Properties> choices = (Vector<Properties>) request.getAttribute("vecProvider");
@@ -214,7 +205,7 @@ class LogReportControllerTest extends CarlosUnitTestBase {
         // The action sorts the returned list in place, so the DAO must return a mutable list.
         when(providerDataDao.findByProviderSite("site-user")).thenReturn(new ArrayList<>(List.of(allowedProvider)));
 
-        String result = newController(LogReportController.class).execute();
+        String result = newController(LogReportController.class).execute(request, response);
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
         @SuppressWarnings("unchecked")
@@ -236,7 +227,7 @@ class LogReportControllerTest extends CarlosUnitTestBase {
         when(providerDataDao.findByProviderSite("site-user")).thenReturn(new ArrayList<>(List.of(allowed1, allowed2)));
         when(oscarLogDao.findForReport(any(), any(), any(), any(), any())).thenReturn(List.of());
 
-        String result = newController(LogReportController.class).execute();
+        String result = newController(LogReportController.class).execute(request, response);
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
 
@@ -267,7 +258,7 @@ class LogReportControllerTest extends CarlosUnitTestBase {
         sampleLog.setData("line1\n<line2>");
         when(oscarLogDao.findForReport(any(), any(), any(), any(), any())).thenReturn(List.of(sampleLog));
 
-        String result = newController(LogReportController.class).execute();
+        String result = newController(LogReportController.class).execute(request, response);
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
         verify(oscarLogDao).findForReport(any(), any(), eq("login"), eq("prov-target"), isNull());
@@ -295,7 +286,7 @@ class LogReportControllerTest extends CarlosUnitTestBase {
         when(providerDataDao.findAllOrderByLastName()).thenReturn(new ArrayList<>());
         when(oscarLogDao.findForReport(any(), any(), any(), any(), any())).thenReturn(List.of());
 
-        assertThat(newController(LogReportController.class).execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(LogReportController.class).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
 
         verify(oscarLogDao).findForReport(eq(java.sql.Date.valueOf(start)), eq(java.sql.Date.valueOf(exclusiveEnd)),
                 eq("%"), isNull(), isNull());
@@ -315,7 +306,7 @@ class LogReportControllerTest extends CarlosUnitTestBase {
         chartAccess.setProviderNo("prov-target");
         when(oscarLogDao.findForReport(any(), any(), eq("%"), isNull(), isNull())).thenReturn(List.of(chartAccess));
 
-        assertThat(newController(LogReportController.class).execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(LogReportController.class).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
 
         verify(oscarLogDao).findForReport(any(), any(), eq("%"), isNull(), isNull());
         @SuppressWarnings("unchecked")
@@ -333,7 +324,7 @@ class LogReportControllerTest extends CarlosUnitTestBase {
         when(providerDataDao.findAllOrderByLastName()).thenReturn(new ArrayList<>());
         when(oscarLogDao.findForReport(any(), any(), any(), any(), any())).thenReturn(List.of());
 
-        assertThat(newController(LogReportController.class).execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(LogReportController.class).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
 
         verify(oscarLogDao).findForReport(any(), any(), eq(expected), isNull(), isNull());
     }
@@ -346,7 +337,7 @@ class LogReportControllerTest extends CarlosUnitTestBase {
         when(oscarLogDao.findForReport(any(), any(), any(), any(), any()))
                 .thenThrow(new IllegalStateException("FAKE query cancelled"));
 
-        assertThat(newController(LogReportController.class).execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(LogReportController.class).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(request.getAttribute("reportFailed")).isEqualTo(Boolean.TRUE);
         assertThat(request.getAttribute("vec")).isNull();
@@ -362,7 +353,7 @@ class LogReportControllerTest extends CarlosUnitTestBase {
         when(providerDataDao.findByProviderSite(any())).thenThrow(new IllegalStateException("FAKE connection lost"));
         when(providerDataDao.findAllOrderByLastName()).thenThrow(new IllegalStateException("FAKE connection lost"));
 
-        assertThat(newController(LogReportController.class).execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(LogReportController.class).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(request.getAttribute("reportFailed")).isEqualTo(Boolean.TRUE);
         assertThat(response.getStatus()).isEqualTo(500);
@@ -376,7 +367,7 @@ class LogReportControllerTest extends CarlosUnitTestBase {
         when(providerDataDao.findAllOrderByLastName()).thenReturn(new ArrayList<>());
         when(oscarLogDao.findForReport(any(), any(), any(), any(), any())).thenReturn(List.of());
 
-        assertThat(newController(LogReportController.class).execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(LogReportController.class).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(request.getAttribute("reportFailed")).isNull();
         assertThat(request.getAttribute("vec")).isEqualTo(new Vector<Properties>());

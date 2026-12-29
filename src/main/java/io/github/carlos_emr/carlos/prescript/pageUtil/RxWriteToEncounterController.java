@@ -37,7 +37,6 @@ import io.github.carlos_emr.carlos.casemgmt.web.formbeans.CaseManagementEntryFor
 import io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess;
 
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
@@ -69,9 +68,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
 
 @PageController
 public class RxWriteToEncounterController extends PageSupport {
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     private final SecurityInfoManager securityInfoManager;
 
     private RxSessionBean rxSessionBean = null;
@@ -108,12 +104,13 @@ public class RxWriteToEncounterController extends PageSupport {
      */
     @RequestMapping(path = {"/carlosrx/WriteToEncounter", "/rx/WriteToEncounter"},
             method = {RequestMethod.GET, RequestMethod.POST})
-    public String execute() throws IOException, ServletException {
+    public String execute(HttpServletRequest request, HttpServletResponse response)
+            throws IOException, ServletException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         checkPrivilege(loggedInInfo, "w");
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
-            return rejectBeforeWrite(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            return rejectBeforeWrite(response, HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         }
 
         HttpSession session = request.getSession(false);
@@ -121,14 +118,14 @@ public class RxWriteToEncounterController extends PageSupport {
         // never the active-patient fallback (#3875). ViewScript2.jsp posts demographicNo.
         rxSessionBean = session == null ? null : RxSessionBeanResolver.resolveForWrite(request);
         if (rxSessionBean == null) {
-            return rejectBeforeWrite(HttpServletResponse.SC_CONFLICT);
+            return rejectBeforeWrite(response, HttpServletResponse.SC_CONFLICT);
         }
         String demographicNo = String.valueOf(rxSessionBean.getDemographicNo());
         // Bind the append to the originating prescription window. Another tab may
         // have changed RxSessionBean since this window rendered or queued its fax.
         if (rxSessionBean.getDemographicNo() <= 0
                 || !demographicNo.equals(request.getParameter("expectedDemographicNo"))) {
-            return rejectBeforeWrite(HttpServletResponse.SC_CONFLICT);
+            return rejectBeforeWrite(response, HttpServletResponse.SC_CONFLICT);
         }
         // Patient-level _rx write AND access to this patient's record (the shared Rx write check).
         RxRequestedPatientAccess.requirePatient(securityInfoManager, loggedInInfo,
@@ -144,7 +141,7 @@ public class RxWriteToEncounterController extends PageSupport {
                 || !securityInfoManager.hasPrivilege(loggedInInfo, "_casemgmt.notes", "w", demographicNo)
                 || caseManagementMgr.hasAccessRight("note-read-only", "access",
                     loggedInInfo.getLoggedInProviderNo(), demographicNo, programNo)) {
-            return rejectBeforeWrite(HttpServletResponse.SC_FORBIDDEN);
+            return rejectBeforeWrite(response, HttpServletResponse.SC_FORBIDDEN);
         }
         // Program 0 is shared by every clinic window. Only an entry without an
         // editor (e.g. Master Record) should rank this provider's drafts by date.
@@ -169,12 +166,12 @@ public class RxWriteToEncounterController extends PageSupport {
                     || !loggedInInfo.getLoggedInProviderNo().equals(tmpSave.getProviderNo())
                     || !Integer.valueOf(demographicNo).equals(tmpSave.getDemographicNo())
                     || Objects.requireNonNullElse(tmpSave.getNoteId(), 0) != selectedNoteId(opened))) {
-                return rejectBeforeWrite(HttpServletResponse.SC_CONFLICT);
+                return rejectBeforeWrite(response, HttpServletResponse.SC_CONFLICT);
             }
         }
         Integer capturedDraftId = tmpSave == null ? null : tmpSave.getId();
         if (tmpSave != null && (capturedDraftId == null || capturedDraftId <= 0)) {
-            return rejectBeforeWrite(HttpServletResponse.SC_CONFLICT);
+            return rejectBeforeWrite(response, HttpServletResponse.SC_CONFLICT);
         }
         CaseManagementNote saved;
         Date today = new Date();
@@ -190,17 +187,17 @@ public class RxWriteToEncounterController extends PageSupport {
                 // the draft. Explicitly selected shared notes can retain their own program.
                 if (note == null || !demographicNo.equals(note.getDemographic_no())
                         || !mayAppendDirectly(note, loggedInInfo.getLoggedInProviderNo())) {
-                    return rejectBeforeWrite(HttpServletResponse.SC_CONFLICT);
+                    return rejectBeforeWrite(response, HttpServletResponse.SC_CONFLICT);
                 }
                 if (requiresNoteVisibility(programNo) && caseManagementMgr.filterNotes(loggedInInfo,
                         loggedInInfo.getLoggedInProviderNo(), List.of(note), programNo).isEmpty()) {
-                    return rejectBeforeWrite(HttpServletResponse.SC_FORBIDDEN);
+                    return rejectBeforeWrite(response, HttpServletResponse.SC_FORBIDDEN);
                 }
                 // A draft cannot replace clinical text saved after it was captured. Leave both
                 // versions intact for the editor's normal revision/conflict workflow.
                 if (note.getUpdate_date() == null || tmpSave.getUpdateDate() == null
                         || note.getUpdate_date().after(tmpSave.getUpdateDate())) {
-                    return rejectBeforeWrite(HttpServletResponse.SC_CONFLICT);
+                    return rejectBeforeWrite(response, HttpServletResponse.SC_CONFLICT);
                 }
                 saved = appendRevision(caseManagementMgr, note, tmpSave.getNote() + "\n" + noteBody, today);
             } else {
@@ -224,7 +221,7 @@ public class RxWriteToEncounterController extends PageSupport {
                 saved = createAndSaveNewNote(loggedInInfo, demographicNo, programNo, caseManagementMgr, today, noteBody, request.getParameter("sign"));
             }
         }
-        if (saved == null) return rejectBeforeWrite(HttpServletResponse.SC_CONFLICT);
+        if (saved == null) return rejectBeforeWrite(response, HttpServletResponse.SC_CONFLICT);
         // The popup can stay open for another paste without reloading the chart.
         // Advance only the editor that supplied this selection, even for a signed note.
         if (editor != null) editor.advanceIfSelected(opened, capturedDraftId, saved);
@@ -238,7 +235,7 @@ public class RxWriteToEncounterController extends PageSupport {
         return NONE;
     }
 
-    private String rejectBeforeWrite(int status) {
+    private String rejectBeforeWrite(HttpServletResponse response, int status) {
         response.setHeader("X-Carlos-Encounter-Write", "not-written");
         response.setStatus(status);
         return NONE;

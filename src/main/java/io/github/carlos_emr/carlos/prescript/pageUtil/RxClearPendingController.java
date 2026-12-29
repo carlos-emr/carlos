@@ -30,7 +30,6 @@
 
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -55,9 +54,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
 public final class RxClearPendingController extends PageSupport {
     private final SecurityInfoManager securityInfoManager;
 
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     public RxClearPendingController(SecurityInfoManager securityInfoManager) {
         this.securityInfoManager = securityInfoManager;
     }
@@ -65,15 +61,17 @@ public final class RxClearPendingController extends PageSupport {
     @RequestMapping(path = "/carlosrx/clearPending", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/carlosrx/SearchDrug.jsp")
     @Outcome(name = "close", view = "/carlosrx/close.html")
-    public String clearPending() throws IOException, ServletException {
-        return execute();
+    public String clearPending(HttpServletRequest request, HttpServletResponse response)
+            throws IOException, ServletException {
+        return execute(request, response);
     }
 
     @RequestMapping(path = "/rx/clearPending", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/rx/SearchDrug3.jsp")
     @Outcome(name = "close", view = "/rx/close.html")
-    public String rxClearPending() throws IOException, ServletException {
-        return execute();
+    public String rxClearPending(HttpServletRequest request, HttpServletResponse response)
+            throws IOException, ServletException {
+        return execute(request, response);
     }
 
     /**
@@ -87,7 +85,7 @@ public final class RxClearPendingController extends PageSupport {
      * @return {@code close}, {@code success}, or {@code NONE} after a 405/409 refusal
      * @throws SecurityException when the caller may not write Rx for the patient
      */
-    public String execute()
+    public String execute(HttpServletRequest request, HttpServletResponse response)
             throws IOException, ServletException {
         // Clearing the stash discards the patient's staged prescriptions. CSRFGuard does not check
         // GET, so a link or image tag could otherwise clear it; ViewScript2's form POSTs (#3908).

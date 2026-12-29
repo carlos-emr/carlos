@@ -2,7 +2,6 @@
 // Copyright (c) 2026 CARLOS Contributors
 package io.github.carlos_emr.carlos.inboxhub.display;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -23,6 +22,8 @@ import static org.mockito.Mockito.*;
 
 import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 
+import static org.mockito.ArgumentMatchers.any;
+
 class ManageInboxhubControllerUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest @NullSource
     @ValueSource(strings = {"displayInboxForm", "displayInboxList", "displayInboxView", "unexpected"})
@@ -30,10 +31,8 @@ class ManageInboxhubControllerUnitTest extends CarlosUnitTestBase {
         MockHttpServletRequest request = new MockHttpServletRequest();
         if (method != null) request.setParameter("method", method);
         createAndRegisterMock(SecurityInfoManager.class);
-        try (MockedStatic<CurrentRequest> servlet = mockStatic(CurrentRequest.class);
-             MockedConstruction<LabDataController> controllers = mockConstruction(LabDataController.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            assertThat(newController(ManageInboxhubController.class).execute()).isEqualTo("unauthorized");
+        try (MockedConstruction<LabDataController> controllers = mockConstruction(LabDataController.class)) {
+            assertThat(newController(ManageInboxhubController.class).execute(request)).isEqualTo("unauthorized");
             assertThat(controllers.constructed()).isEmpty();
         }
     }
@@ -54,14 +53,12 @@ class ManageInboxhubControllerUnitTest extends CarlosUnitTestBase {
         SecurityInfoManager security = createAndRegisterMock(SecurityInfoManager.class);
         when(security.hasPrivilege(info, "_appointment.doctorLink", SecurityInfoManager.READ, null)).thenReturn(true);
         try (MockedStatic<InboxViewModelAssembler> flags = mockStatic(InboxViewModelAssembler.class);
-             MockedStatic<CurrentRequest> servlet = mockStatic(CurrentRequest.class);
              MockedConstruction<LabDataController> controllers = mockConstruction(LabDataController.class,
-                (mock, context) -> when(mock.getLabData(eq(info), any())).thenReturn(items))) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+                (mock, context) -> when(mock.getLabData(any(), eq(info), any())).thenReturn(items))) {
             var markers = java.util.List.of("*");
             flags.when(() -> InboxViewModelAssembler.unreadMarkers(items, "999998")).thenReturn(markers);
             ManageInboxhubController action = newController(ManageInboxhubController.class);
-            assertThat(action.execute()).isEqualTo(result);
+            assertThat(action.execute(request)).isEqualTo(result);
             assertThat(action.getQuery().getPage()).isEqualTo(2); assertThat(action.getQuery().getPageSize()).isEqualTo(10);
             assertThat(request.getAttribute("page")).isEqualTo("2");
             assertThat(request.getAttribute("pageSize")).isEqualTo("10");
@@ -84,13 +81,11 @@ class ManageInboxhubControllerUnitTest extends CarlosUnitTestBase {
         SecurityInfoManager security = createAndRegisterMock(SecurityInfoManager.class);
         when(security.hasPrivilege(info, "_appointment.doctorLink", SecurityInfoManager.READ, null)).thenReturn(true);
         CategoryData categories = mock(CategoryData.class);
-        try (MockedStatic<CurrentRequest> servlet = mockStatic(CurrentRequest.class);
-             MockedConstruction<LabDataController> controllers = mockConstruction(LabDataController.class, (mock, context) -> {
+        try (MockedConstruction<LabDataController> controllers = mockConstruction(LabDataController.class, (mock, context) -> {
                  when(mock.getCategoryData(any(), any())).thenReturn(categories);
                  when(mock.getTotalResultsCountBasedOnQuery(any(), eq(categories))).thenReturn(new int[] {2, 3, 4, 9});
              })) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            ManageInboxhubController action = newController(ManageInboxhubController.class); assertThat(action.execute()).isEqualTo("success");
+            ManageInboxhubController action = newController(ManageInboxhubController.class); assertThat(action.execute(request)).isEqualTo("success");
             assertThat(request.getAttribute("totalDocsCount")).isEqualTo(2);
             assertThat(request.getAttribute("totalLabsCount")).isEqualTo(3);
             assertThat(request.getAttribute("totalHRMCount")).isEqualTo(4);

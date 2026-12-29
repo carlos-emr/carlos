@@ -29,10 +29,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
@@ -51,7 +49,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
@@ -211,24 +208,18 @@ class Batch4bCharacterizationTest extends CarlosUnitTestBase {
         MockHttpServletRequest unauthRequest = new MockHttpServletRequest("GET", "/library/eforms/signatureControl");
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        try (MockedStatic<CurrentRequest> struts = mockStatic(CurrentRequest.class)) {
-            struts.when(CurrentRequest::getRequest).thenReturn(unauthRequest);
-            struts.when(CurrentRequest::getResponse).thenReturn(response);
-
+        {
             ViewSignatureControlController action = newController(ViewSignatureControlController.class);
-            assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
+            assertThatThrownBy(() -> action.execute(unauthRequest, response)).isInstanceOf(SecurityException.class);
         }
 
         MockHttpServletRequest readOnlyRequest = authenticatedRequest("GET", "/library/eforms/signatureControl");
         when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_eform"), eq("w"), isNull()))
                 .thenReturn(false);
 
-        try (MockedStatic<CurrentRequest> struts = mockStatic(CurrentRequest.class)) {
-            struts.when(CurrentRequest::getRequest).thenReturn(readOnlyRequest);
-            struts.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
-
+        {
             ViewSignatureControlController action = newController(ViewSignatureControlController.class);
-            assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
+            assertThatThrownBy(() -> action.execute(readOnlyRequest, new MockHttpServletResponse())).isInstanceOf(SecurityException.class);
         }
     }
 
@@ -239,15 +230,10 @@ class Batch4bCharacterizationTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_eform"), eq("w"), isNull()))
                 .thenReturn(true);
 
-        try (MockedStatic<CurrentRequest> struts = mockStatic(CurrentRequest.class)) {
-            struts.when(CurrentRequest::getRequest).thenReturn(request);
-            struts.when(CurrentRequest::getResponse).thenReturn(response);
-
-            String result = newController(ViewSignatureControlController.class).execute();
-            assertThat(result).isEqualTo(PageSupport.NONE);
-            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            assertThat(response.getHeader("Allow")).isEqualTo("GET, HEAD");
-        }
+        String result = newController(ViewSignatureControlController.class).execute(request, response);
+        assertThat(result).isEqualTo(PageSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+        assertThat(response.getHeader("Allow")).isEqualTo("GET, HEAD");
     }
 
     @Test
@@ -257,13 +243,8 @@ class Batch4bCharacterizationTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_eform"), eq("w"), isNull()))
                 .thenReturn(true);
 
-        try (MockedStatic<CurrentRequest> struts = mockStatic(CurrentRequest.class)) {
-            struts.when(CurrentRequest::getRequest).thenReturn(request);
-            struts.when(CurrentRequest::getResponse).thenReturn(response);
-
-            String result = newController(ViewSignatureControlController.class).execute();
-            assertThat(result).isEqualTo(PageSupport.SUCCESS);
-        }
+        String result = newController(ViewSignatureControlController.class).execute(request, response);
+        assertThat(result).isEqualTo(PageSupport.SUCCESS);
     }
 
     @Test
@@ -272,11 +253,8 @@ class Batch4bCharacterizationTest extends CarlosUnitTestBase {
         MockHttpServletRequest postRequest = authenticatedRequest("POST", "/signature_pad/tabletSignature");
         MockHttpServletResponse postResponse = new MockHttpServletResponse();
 
-        try (MockedStatic<CurrentRequest> struts = mockStatic(CurrentRequest.class)) {
-            struts.when(CurrentRequest::getRequest).thenReturn(postRequest);
-            struts.when(CurrentRequest::getResponse).thenReturn(postResponse);
-
-            String result = newController(ViewTabletSignatureController.class).execute();
+        {
+            String result = newController(ViewTabletSignatureController.class).execute(postRequest, postResponse);
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(postResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             assertThat(postResponse.getHeader("Allow")).isEqualTo("GET, HEAD");
@@ -288,11 +266,8 @@ class Batch4bCharacterizationTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_eform"), eq("w"), isNull()))
                 .thenReturn(true);
 
-        try (MockedStatic<CurrentRequest> struts = mockStatic(CurrentRequest.class)) {
-            struts.when(CurrentRequest::getRequest).thenReturn(badDemoReq);
-            struts.when(CurrentRequest::getResponse).thenReturn(badDemoResp);
-
-            String result = newController(ViewTabletSignatureController.class).execute();
+        {
+            String result = newController(ViewTabletSignatureController.class).execute(badDemoReq, badDemoResp);
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(badDemoResp.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         }
@@ -310,19 +285,14 @@ class Batch4bCharacterizationTest extends CarlosUnitTestBase {
         when(securityInfoManager.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(42)))
                 .thenReturn(true);
 
-        try (MockedStatic<CurrentRequest> struts = mockStatic(CurrentRequest.class)) {
-            struts.when(CurrentRequest::getRequest).thenReturn(request);
-            struts.when(CurrentRequest::getResponse).thenReturn(response);
-
-            String result = newController(ViewTabletSignatureController.class).execute();
-            assertThat(result).isEqualTo(PageSupport.SUCCESS);
-            assertThat(request.getAttribute(DigitalSignatureUtils.SIGNATURE_REQUEST_ID_KEY))
-                    .isInstanceOf(String.class)
-                    .asString()
-                    .isNotBlank();
-            assertThat(request.getAttribute("captureModule")).isEqualTo("E_FORM");
-            assertThat(request.getAttribute("capturePatient")).isEqualTo("42");
-        }
+        String result = newController(ViewTabletSignatureController.class).execute(request, response);
+        assertThat(result).isEqualTo(PageSupport.SUCCESS);
+        assertThat(request.getAttribute(DigitalSignatureUtils.SIGNATURE_REQUEST_ID_KEY))
+                .isInstanceOf(String.class)
+                .asString()
+                .isNotBlank();
+        assertThat(request.getAttribute("captureModule")).isEqualTo("E_FORM");
+        assertThat(request.getAttribute("capturePatient")).isEqualTo("42");
     }
 
     private static LoggedInInfo buildLoggedInInfo(String providerNo) {

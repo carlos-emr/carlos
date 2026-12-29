@@ -32,7 +32,6 @@ import org.apache.commons.text.WordUtils;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -75,8 +74,7 @@ public class ViewOnThirdPartyBillingAddressSearchController extends PageSupport 
     }
     @RequestMapping(path = "/billing/CA/ON/ViewOnSearch3rdBillAddr", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/billing/CA/ON/onSearch3rdBillAddr.jsp")
-    public String execute() throws Exception {
-        HttpServletRequest request = CurrentRequest.getRequest();
+    public String execute(HttpServletRequest request) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "r", null)) {

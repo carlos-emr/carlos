@@ -17,6 +17,9 @@ import io.github.carlos_emr.carlos.app.mvc.PageController;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+
 /**
  * Gate for public login/error utility pages that only need GET/HEAD
  * enforcement before forwarding to a {@code WEB-INF} JSP.
@@ -31,43 +34,43 @@ import org.springframework.web.bind.annotation.RequestMethod;
 public final class ViewPublicPageController extends BaseLoginPageViewController {
     @RequestMapping(path = "/index", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/login/index.jsp")
-    public String index() throws Exception {
-        return execute();
+    public String index(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        return execute(request, response);
     }
 
     @RequestMapping(path = "/logoutPage", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/login/logout.jsp")
-    public String logoutPage() throws Exception {
-        return execute();
+    public String logoutPage(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        return execute(request, response);
     }
 
     @RequestMapping(path = "/loginfailed", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/login/loginfailed.jsp")
-    public String loginfailed() throws Exception {
-        return execute();
+    public String loginfailed(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        return execute(request, response);
     }
 
     @RequestMapping(path = "/securityError", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/error/securityError.jsp")
-    public String securityError() throws Exception {
-        return execute();
+    public String securityError(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        return execute(request, response);
     }
 
     @RequestMapping(path = "/errorpage", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/error/errorpage.jsp")
-    public String errorpage() throws Exception {
-        return execute();
+    public String errorpage(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        return execute(request, response);
     }
 
     @RequestMapping(path = "/failure", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/error/failure.jsp")
-    public String failure() throws Exception {
-        return execute();
+    public String failure(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        return execute(request, response);
     }
 
     @RequestMapping(path = "/closenreload", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/common/closenreload.jsp")
-    public String closenreload() throws Exception {
-        return execute();
+    public String closenreload(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        return execute(request, response);
     }
 }

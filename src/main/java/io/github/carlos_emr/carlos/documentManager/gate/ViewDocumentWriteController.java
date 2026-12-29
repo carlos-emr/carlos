@@ -23,7 +23,6 @@ package io.github.carlos_emr.carlos.documentManager.gate;
 
 import jakarta.servlet.http.HttpServletRequest;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -51,30 +50,29 @@ public final class ViewDocumentWriteController extends PageSupport {
 
     @RequestMapping(path = "/documentManager/ViewAddDocument", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/documentManager/addDocument.jsp")
-    public String viewAddDocument() throws Exception {
-        return execute();
+    public String viewAddDocument(HttpServletRequest request) throws Exception {
+        return execute(request);
     }
 
     @RequestMapping(path = "/documentManager/ViewEditDocument", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/documentManager/editDocument.jsp")
-    public String viewEditDocument() throws Exception {
-        return execute();
+    public String viewEditDocument(HttpServletRequest request) throws Exception {
+        return execute(request);
     }
 
     @RequestMapping(path = "/documentManager/ViewAddEditHtml", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/documentManager/addedithtmldocument.jsp")
-    public String viewAddEditHtml() throws Exception {
-        return execute();
+    public String viewAddEditHtml(HttpServletRequest request) throws Exception {
+        return execute(request);
     }
 
     @RequestMapping(path = "/documentManager/ViewHtml5AddDocuments", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/documentManager/html5AddDocuments.jsp")
-    public String viewHtml5AddDocuments() throws Exception {
-        return execute();
+    public String viewHtml5AddDocuments(HttpServletRequest request) throws Exception {
+        return execute(request);
     }
 
-    public String execute() throws Exception {
-        HttpServletRequest request = CurrentRequest.getRequest();
+    public String execute(HttpServletRequest request) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (loggedInInfo == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_edoc", "w", null)) {
             throw new SecurityException("missing required sec object (_edoc w)");

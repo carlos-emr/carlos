@@ -35,7 +35,6 @@ import java.util.Date;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -57,10 +56,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
 
 @PageController
 public class FrmFormAddRHWorkFlowController extends PageSupport {
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
-
     private final SecurityInfoManager securityInfoManager;
     private final PlatformTransactionManager platformTransactionManager;
 
@@ -72,14 +67,15 @@ public class FrmFormAddRHWorkFlowController extends PageSupport {
 
     @RequestMapping(path = "/form/AddRHWorkFlow", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/form/formRhImmuneGlobulin.jsp")
-    public String execute() {
+    public String execute(HttpServletRequest request, HttpServletResponse response) {
         String demographicNo = RhFormRequestGuard.authorize(request, response, securityInfoManager);
         if (demographicNo == null) return NONE;
         LoggedInInfo info = LoggedInInfo.getLoggedInInfoFromSession(request);
         try {
             var transaction = new org.springframework.transaction.support.TransactionTemplate(
                     platformTransactionManager);
-            transaction.executeWithoutResult(status -> saveInTransaction(demographicNo, info.getLoggedInProviderNo()));
+            transaction.executeWithoutResult(status -> saveInTransaction(request,
+                    demographicNo, info.getLoggedInProviderNo()));
             request.setAttribute("demographic_no", demographicNo);
             return SUCCESS;
         } catch (IllegalArgumentException invalid) {
@@ -92,7 +88,7 @@ public class FrmFormAddRHWorkFlowController extends PageSupport {
         }
     }
 
-    private void saveInTransaction(String demographicNo, String providerNo) {
+    private void saveInTransaction(HttpServletRequest request, String demographicNo, String providerNo) {
         String workflowId = request.getParameter("workflowId");
         String state = request.getParameter("state");
         WorkFlowState workflows = new WorkFlowState();

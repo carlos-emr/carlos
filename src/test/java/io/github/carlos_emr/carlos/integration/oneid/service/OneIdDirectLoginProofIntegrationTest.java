@@ -5,7 +5,6 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
 import io.github.carlos_emr.carlos.PMmodule.model.SecUserRole;
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Security;
@@ -509,12 +508,7 @@ class OneIdDirectLoginProofIntegrationTest extends CarlosTestBase {
         OneIdDirectChallengeController action = OneIdWebActionFactory.directChallenge(
                 loader, service, mock(PrimarySessionCompletionService.class));
         action.setLocalPassword(password);
-        PageRequests.open(post, new MockHttpServletResponse());
-        try {
-            return action.execute();
-        } finally {
-            PageRequests.clear();
-        }
+        return action.execute(post, new MockHttpServletResponse());
     }
 
     private OneIdDirectLoginService.DirectLoginOutcome submit(OneIdDirectLoginService.ChallengeSubmission proof) {

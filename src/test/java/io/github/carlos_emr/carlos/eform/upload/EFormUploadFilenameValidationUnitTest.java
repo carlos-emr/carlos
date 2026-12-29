@@ -20,7 +20,6 @@ package io.github.carlos_emr.carlos.eform.upload;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteLinkDAO;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
@@ -38,7 +37,6 @@ import io.github.carlos_emr.carlos.managers.ProgramManager2;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -73,22 +71,19 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 @Tag("security")
 class EFormUploadFilenameValidationUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private SecurityInfoManager securityInfoManager;
     private MockHttpServletRequest request;
 
     @TempDir
     Path tempDir;
+    private MockHttpServletResponse response;
 
     @BeforeEach
     void setUp() {
         request = new MockHttpServletRequest();
         request.setMethod("POST");
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), new LoggedInInfo());
-        MockHttpServletResponse response = new MockHttpServletResponse();
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
+        response = new MockHttpServletResponse();
 
         securityInfoManager = mock(SecurityInfoManager.class);
         registerMock(SecurityInfoManager.class, securityInfoManager);
@@ -111,13 +106,6 @@ class EFormUploadFilenameValidationUnitTest extends CarlosUnitTestBase {
                 .thenReturn(true);
     }
 
-    @AfterEach
-    void tearDown() {
-        if (servletActionContextMock != null) {
-            servletActionContextMock.close();
-        }
-    }
-
     @Test
     @DisplayName("image upload should reject hidden filename before writing")
     void shouldRejectImageUpload_whenFilenameIsHidden() throws Exception {
@@ -126,7 +114,7 @@ class EFormUploadFilenameValidationUnitTest extends CarlosUnitTestBase {
         action.setImage(upload.toFile());
         action.setImageFileName(".hidden.png");
 
-        String result = action.execute();
+        String result = action.execute(request, response);
 
         assertThat(result).isEqualTo("error");
         assertThat(action.getActionErrors())
@@ -143,7 +131,7 @@ class EFormUploadFilenameValidationUnitTest extends CarlosUnitTestBase {
         action.setFormHtml(upload.toFile());
         action.setFormHtmlFileName(".hidden.html");
 
-        String result = action.execute();
+        String result = action.execute(request, response);
 
         assertThat(result).isEqualTo("fail");
         assertThat(request.getAttribute("errorMessage").toString())
@@ -164,7 +152,7 @@ class EFormUploadFilenameValidationUnitTest extends CarlosUnitTestBase {
         action.setFormName("FAKE form");
         action.withUploadedFiles(List.of(uploadedFile));
 
-        String result = action.execute();
+        String result = action.execute(request, response);
 
         assertThat(result).isEqualTo("fail");
         assertThat(action.getFormHtmlFileName()).isNull();
@@ -187,7 +175,7 @@ class EFormUploadFilenameValidationUnitTest extends CarlosUnitTestBase {
         action.withUploadedFiles(List.of(uploadedFile));
 
         try (MockedStatic<EFormUtil> eFormUtilMock = mockStatic(EFormUtil.class)) {
-            String result = action.execute();
+            String result = action.execute(request, response);
 
             assertThat(result).isEqualTo("success");
             eFormUtilMock.verify(() -> EFormUtil.saveEForm(
@@ -233,7 +221,7 @@ class EFormUploadFilenameValidationUnitTest extends CarlosUnitTestBase {
             ImageUploadController action = newController(ImageUploadController.class);
             action.withUploadedFiles(List.of(uploadedFile));
 
-            assertThat(action.execute()).isEqualTo("success");
+            assertThat(action.execute(request, response)).isEqualTo("success");
             assertThat(request.getAttribute("status")).isEqualTo("uploaded");
         }
         assertThat(Files.readString(existing)).isEqualTo("REPLACEMENT");
@@ -252,7 +240,7 @@ class EFormUploadFilenameValidationUnitTest extends CarlosUnitTestBase {
         ImageUploadController action = newController(ImageUploadController.class);
         action.withUploadedFiles(List.of(uploadedFile));
 
-        String result = action.execute();
+        String result = action.execute(request, response);
 
         assertThat(result).isEqualTo("error");
         assertThat(action.getActionErrors())
@@ -309,7 +297,7 @@ class EFormUploadFilenameValidationUnitTest extends CarlosUnitTestBase {
             action.setImage(upload.toFile());
             action.setImageFileName("diagram.png");
 
-            assertThat(action.execute()).isEqualTo("error");
+            assertThat(action.execute(request, response)).isEqualTo("error");
             assertThat(action.getActionErrors()).singleElement().asString().contains("CARLOS service account");
             assertThat(request.getAttribute("status")).isNull();
         }
@@ -348,7 +336,7 @@ class EFormUploadFilenameValidationUnitTest extends CarlosUnitTestBase {
             action.setImage(alias.toFile());
             action.setImageFileName("diagram.png");
 
-            assertThat(action.execute()).isEqualTo("error");
+            assertThat(action.execute(request, response)).isEqualTo("error");
             assertThat(action.getActionErrors()).anySatisfy(error -> assertThat(error).contains("Upload failed"));
             assertThat(images.resolve("diagram.png")).doesNotExist();
             assertThat(Files.readString(accepted)).isEqualTo("FAKE accepted image");

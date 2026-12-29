@@ -36,7 +36,6 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -57,9 +56,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
 
 @PageController
 public final class RxUpdateFavoriteController extends PageSupport {
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     private final SecurityInfoManager securityInfoManager;
 
     public RxUpdateFavoriteController(SecurityInfoManager securityInfoManager) {
@@ -70,26 +66,28 @@ public final class RxUpdateFavoriteController extends PageSupport {
     @RequestMapping(path = {"/carlosrx/updateFavorite", "/carlosrx/updateFavorite2"},
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/carlosrx/EditFavorites2.jsp")
-    public String updateFavorite() throws IOException, ServletException {
-        return execute();
+    public String updateFavorite(HttpServletRequest request, HttpServletResponse response)
+            throws IOException, ServletException {
+        return execute(request, response);
     }
 
     @RequestMapping(path = {"/rx/updateFavorite", "/rx/updateFavorite2"},
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/rx/EditFavorites2.jsp")
-    public String rxUpdateFavorite() throws IOException, ServletException {
-        return execute();
+    public String rxUpdateFavorite(HttpServletRequest request, HttpServletResponse response)
+            throws IOException, ServletException {
+        return execute(request, response);
     }
 
     /**
      * Saves an edited favourite of the logged-in provider. POST-only (405 otherwise), needs global
      * {@code _rx} update, and refuses a malformed id or repeat (400), a missing favourite (404) or
      * another provider's (403) before anything changes (#3908). {@code method=ajaxEditFavorite}
-     * dispatches to {@link #ajaxEditFavorite()}.
+     * dispatches to {@link #ajaxEditFavorite}.
      *
      * @return {@code success}, or {@code NONE} after an error response
      */
-    public String execute()
+    public String execute(HttpServletRequest request, HttpServletResponse response)
             throws IOException, ServletException {
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_rx", "u", null)) {
             throw new SecurityException("missing required sec object (_rx)");
@@ -99,7 +97,7 @@ public final class RxUpdateFavoriteController extends PageSupport {
         }
 
         if ("ajaxEditFavorite".equals(request.getParameter("method"))) {
-            return ajaxEditFavorite();
+            return ajaxEditFavorite(request, response);
         }
 
         String repeatText = this.getRepeat();
@@ -114,9 +112,9 @@ public final class RxUpdateFavoriteController extends PageSupport {
         }
 
         if (this.getFavoriteName() != null) fav.setFavoriteName(this.getFavoriteName());
-        if (!prepareFavoriteEdit(fav, this.getCustomName(), this.getSpecial(), repeatCount,
+        if (!prepareFavoriteEdit(response, fav, this.getCustomName(), this.getSpecial(), repeatCount,
                 this.getQuantity(), false, this.getNosubs())) return NONE;
-        if (!setDoseBounds(fav, getTakeMin(), getTakeMax())) return NONE;
+        if (!setDoseBounds(response, fav, getTakeMin(), getTakeMax())) return NONE;
         fav.setFrequencyCode(this.getFrequencyCode());
         applyFavoriteDuration(fav, this.getDuration(), this.getDurationUnit());
         fav.setPrn(this.getPrn());
@@ -126,7 +124,7 @@ public final class RxUpdateFavoriteController extends PageSupport {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
-        if (!saveConsistentFavorite(fav)) return NONE;
+        if (!saveConsistentFavorite(response, fav)) return NONE;
 
         return SUCCESS;
     }
@@ -135,14 +133,14 @@ public final class RxUpdateFavoriteController extends PageSupport {
 
     /**
      * The AJAX edit from EditFavorites2.jsp, with the same POST, ownership and input checks as
-     * {@link #execute()}.
+     * {@link #execute}.
      *
      * @return {@code NONE}; the status is the answer
      * @throws IOException when an error response cannot be sent
      */
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of "true"/"false" form flags; not a security or authorization decision.
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of true/false form flags; not a security or authorization decision")
-    public String ajaxEditFavorite() throws IOException {
+    public String ajaxEditFavorite(HttpServletRequest request, HttpServletResponse response) throws IOException {
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_rx", "u", null)) {
             throw new SecurityException("missing required sec object (_rx)");
         }
@@ -161,10 +159,12 @@ public final class RxUpdateFavoriteController extends PageSupport {
             return NONE;
         }
         if (request.getParameter("favoriteName") != null) fav.setFavoriteName(request.getParameter("favoriteName"));
-        if (!prepareFavoriteEdit(fav, request.getParameter("customName"), request.getParameter("special"), repeatCount,
+        if (!prepareFavoriteEdit(response,
+                fav, request.getParameter("customName"), request.getParameter("special"), repeatCount,
                 request.getParameter("quantity"), "true".equals(request.getParameter("quantityIncludesUnit")),
                 "true".equalsIgnoreCase(request.getParameter("nosubs")))) return NONE;
-        if (!setDoseBounds(fav, request.getParameter("takeMin"), request.getParameter("takeMax"))) return NONE;
+        if (!setDoseBounds(response,
+                fav, request.getParameter("takeMin"), request.getParameter("takeMax"))) return NONE;
         fav.setFrequencyCode(request.getParameter("frequencyCode"));
         applyFavoriteDuration(fav, request.getParameter("duration"), request.getParameter("durationUnit"));
         fav.setPrn("true".equalsIgnoreCase(request.getParameter("prn")));
@@ -180,13 +180,14 @@ public final class RxUpdateFavoriteController extends PageSupport {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
-        if (!saveConsistentFavorite(fav)) return NONE;
+        if (!saveConsistentFavorite(response, fav)) return NONE;
         response.setStatus(HttpServletResponse.SC_NO_CONTENT);
 
         return NONE;
     }
 
-    private boolean prepareFavoriteEdit(RxPrescriptionData.Favorite favorite, String customName, String directions,
+    private boolean prepareFavoriteEdit(HttpServletResponse response,
+            RxPrescriptionData.Favorite favorite, String customName, String directions,
             Integer repeatCount, String quantity, boolean quantityIncludesUnit, boolean noSubstitutions) throws IOException {
         if (repeatCount == null && favorite.getRecordedRepeat() != null) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
@@ -206,7 +207,7 @@ public final class RxUpdateFavoriteController extends PageSupport {
         if (directions != null) favorite.setSpecial(directions);
         if (favorite.getRecordedRepeat() == null
                 && PrescriptionDispensingFooter.requiresRefillReconciliation(favorite.getSpecial(), repeatCount)) {
-            return refuseDispensingConflict();
+            return refuseDispensingConflict(response);
         }
         String packageUnit = sameProduct ? PrescriptionDispensingFooter.writtenPackageUnit(favorite.getSpecial(),
                 favorite.getQuantity(), favorite.getUnitName(), favorite.getRecordedRepeat()) : null;
@@ -221,24 +222,26 @@ public final class RxUpdateFavoriteController extends PageSupport {
         return true;
     }
 
-    private boolean saveConsistentFavorite(RxPrescriptionData.Favorite favorite) throws IOException {
+    private boolean saveConsistentFavorite(HttpServletResponse response,
+            RxPrescriptionData.Favorite favorite) throws IOException {
         try {
             PrescriptionDispensingFooter.requireConsistentDispensing(
                     favorite.getSpecial(), favorite.getQuantity(), favorite.getUnitName(), favorite.getRecordedRepeat());
         } catch (PrescriptionDispensingFooter.ConflictingInstructionsException conflict) {
-            return refuseDispensingConflict();
+            return refuseDispensingConflict(response);
         }
         favorite.Save();
         return true;
     }
 
-    private boolean refuseDispensingConflict() throws IOException {
+    private boolean refuseDispensingConflict(HttpServletResponse response) throws IOException {
         response.setHeader("X-Carlos-Rx-Review", "dispensing");
         response.sendError(HttpServletResponse.SC_CONFLICT);
         return false;
     }
 
-    private boolean setDoseBounds(RxPrescriptionData.Favorite favorite, String minText, String maxText) throws IOException {
+    private boolean setDoseBounds(HttpServletResponse response,
+            RxPrescriptionData.Favorite favorite, String minText, String maxText) throws IOException {
         float minimum;
         float maximum;
         try {

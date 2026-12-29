@@ -28,7 +28,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.form.engine.status.HandlerProblem;
 import io.github.carlos_emr.carlos.form.engine.status.HandlerState;
 import io.github.carlos_emr.carlos.form.engine.web.WebFixture.Exchange;
@@ -36,7 +35,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import java.util.List;
 import java.util.Optional;
 import org.apache.tomcat.util.http.InvalidParameterException;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -53,11 +51,6 @@ class NativeFormAddressFilterUnitTest {
     private final NativeFormRouter router = mock(NativeFormRouter.class);
     private final FormAudit audit = WebFixture.audit();
     private final MockFilterChain chain = new MockFilterChain();
-
-    @AfterEach
-    void tearDown() {
-        PageRequests.clear();
-    }
 
     private void claimed() throws RequestRefused {
         when(router.claim(any(), any())).thenReturn(Optional.of(new NativeFormRouter.Claim("fake-visit", WebFixture.plan(), URL, null)));

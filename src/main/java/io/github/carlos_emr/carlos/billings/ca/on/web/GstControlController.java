@@ -36,7 +36,6 @@ import java.util.regex.Pattern;
 
 import jakarta.servlet.http.HttpServletRequest;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -57,8 +56,6 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  */
 @PageController
 public class GstControlController extends PageSupport {
-    private final HttpServletRequest request = CurrentRequest.getRequest();
-
     private static final String NOT_SAVED_MESSAGE =
             "Enter the GST percent as a whole number, for example 5 or 13. Nothing was saved.";
 
@@ -78,7 +75,7 @@ public class GstControlController extends PageSupport {
     @RequestMapping(path = "/admin/GstControl", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/admin/gstControl.jsp")
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public String execute() {
+    public String execute(HttpServletRequest request) {
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_admin.billing", "w", null)) {
             throw new SecurityException("missing required sec object (_admin.billing)");
         }

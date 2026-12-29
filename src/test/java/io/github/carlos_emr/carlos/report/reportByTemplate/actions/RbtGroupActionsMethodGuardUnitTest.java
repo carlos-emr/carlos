@@ -4,7 +4,7 @@
  */
 package io.github.carlos_emr.carlos.report.reportByTemplate.actions;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.RBTGroupManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -51,7 +51,6 @@ class RbtGroupActionsMethodGuardUnitTest extends CarlosUnitTestBase {
     private LoggedInInfo loggedInInfo;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
-    private MockedStatic<CurrentRequest> servletContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
 
     @BeforeEach
@@ -63,10 +62,6 @@ class RbtGroupActionsMethodGuardUnitTest extends CarlosUnitTestBase {
         request.setContextPath("/carlos");
         response = new MockHttpServletResponse();
 
-        servletContextMock = mockStatic(CurrentRequest.class);
-        servletContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-        servletContextMock.when(CurrentRequest::getResponse).thenReturn(response);
-
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
@@ -76,9 +71,6 @@ class RbtGroupActionsMethodGuardUnitTest extends CarlosUnitTestBase {
     void tearDown() {
         if (loggedInInfoMock != null) {
             loggedInInfoMock.close();
-        }
-        if (servletContextMock != null) {
-            servletContextMock.close();
         }
     }
 
@@ -94,7 +86,7 @@ class RbtGroupActionsMethodGuardUnitTest extends CarlosUnitTestBase {
 
         for (PageSupport action : actions) {
             response.reset();
-            assertThat(action.getClass().getMethod("execute").invoke(action)).isEqualTo(PageSupport.NONE);
+            assertThat(PageRequests.call(action, "execute", request, response)).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             assertThat(response.getHeader("Allow")).isEqualTo("POST");
         }
@@ -110,8 +102,8 @@ class RbtGroupActionsMethodGuardUnitTest extends CarlosUnitTestBase {
                 newController(RBTAddToGroupController.class),
                 newController(RBTRemoveFromGroupController.class),
                 newController(RBTDeleteGroupController.class))) {
-            assertThatThrownBy(() -> action.getClass().getMethod("execute").invoke(action))
-                    .hasCauseInstanceOf(SecurityException.class);
+            assertThatThrownBy(() -> PageRequests.call(action, "execute", request, response))
+                    .isInstanceOf(SecurityException.class);
         }
         verifyNoInteractions(rbtGroupManager);
     }
@@ -122,16 +114,16 @@ class RbtGroupActionsMethodGuardUnitTest extends CarlosUnitTestBase {
         request.setParameter("groupName", "FAKE-RBT-GROUP");
         request.setParameter("tid", "15");
 
-        assertThat(newController(RBTAddGroupController.class).execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(RBTAddGroupController.class).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
         verify(rbtGroupManager).addTemplateToGroup(loggedInInfo, "FAKE-RBT-GROUP", 0);
 
-        assertThat(newController(RBTAddToGroupController.class).execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(RBTAddToGroupController.class).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
         verify(rbtGroupManager).addTemplateToGroup(loggedInInfo, "FAKE-RBT-GROUP", 15);
 
-        assertThat(newController(RBTRemoveFromGroupController.class).execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(RBTRemoveFromGroupController.class).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
         verify(rbtGroupManager).remTemplateFromGroup(loggedInInfo, "FAKE-RBT-GROUP", 15);
 
-        assertThat(newController(RBTDeleteGroupController.class).execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(RBTDeleteGroupController.class).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
         verify(rbtGroupManager).delTemplateGroup(loggedInInfo, "FAKE-RBT-GROUP");
     }
 }

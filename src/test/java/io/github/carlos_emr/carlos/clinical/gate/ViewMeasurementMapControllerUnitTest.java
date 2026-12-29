@@ -26,7 +26,6 @@ import org.mockito.MockitoAnnotations;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -54,7 +53,6 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 class ViewMeasurementMapControllerUnitTest extends CarlosUnitTestBase {
 
     private AutoCloseable mocks;
-    private MockedStatic<CurrentRequest> servletActionContext;
     private MockedStatic<LoggedInInfo> loggedInInfoStatic;
     @Mock
     private SecurityInfoManager securityInfoManager;
@@ -70,9 +68,6 @@ class ViewMeasurementMapControllerUnitTest extends CarlosUnitTestBase {
         registerMock(SecurityInfoManager.class, securityInfoManager);
         request = new MockHttpServletRequest("GET", "/encounter/oscarMeasurements/ViewViewMeasurementMap");
         response = new MockHttpServletResponse();
-        servletActionContext = mockStatic(CurrentRequest.class);
-        servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
-        servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
         loggedInInfoStatic = mockStatic(LoggedInInfo.class);
         loggedInInfoStatic.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
@@ -84,7 +79,6 @@ class ViewMeasurementMapControllerUnitTest extends CarlosUnitTestBase {
     @AfterEach
     void tearDown() throws Exception {
         if (loggedInInfoStatic != null) loggedInInfoStatic.close();
-        if (servletActionContext != null) servletActionContext.close();
         if (mocks != null) mocks.close();
     }
 
@@ -92,7 +86,7 @@ class ViewMeasurementMapControllerUnitTest extends CarlosUnitTestBase {
     void shouldReturnSuccess_whenAdminPrivilegeGranted() throws Exception {
         when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_admin"), eq("r"), isNull())).thenReturn(true);
 
-        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
     }
 
     @Test
@@ -101,14 +95,14 @@ class ViewMeasurementMapControllerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(true);
         request.setMethod("HEAD");
 
-        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
     }
 
     @Test
     void shouldThrowSecurityException_whenOnlyClinicalPrivilegePresent() {
         when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_eChart"), eq("r"), isNull())).thenReturn(true);
 
-        assertThatThrownBy(() -> action.execute())
+        assertThatThrownBy(() -> action.execute(request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_admin.measurements)");
     }
@@ -118,7 +112,7 @@ class ViewMeasurementMapControllerUnitTest extends CarlosUnitTestBase {
         loggedInInfoStatic.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(null);
 
-        assertThatThrownBy(() -> action.execute())
+        assertThatThrownBy(() -> action.execute(request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_admin.measurements)");
     }
@@ -128,7 +122,7 @@ class ViewMeasurementMapControllerUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_admin"), eq("r"), isNull())).thenReturn(true);
         request.setMethod("POST");
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(response.getHeader("Allow")).isEqualTo("GET, HEAD");
     }
@@ -137,7 +131,7 @@ class ViewMeasurementMapControllerUnitTest extends CarlosUnitTestBase {
     void shouldThrowSecurityException_whenUnauthenticatedPostSubmitted() {
         request.setMethod("POST");
 
-        assertThatThrownBy(() -> action.execute())
+        assertThatThrownBy(() -> action.execute(request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_admin.measurements)");
     }
@@ -148,6 +142,6 @@ class ViewMeasurementMapControllerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(true);
         ViewMeasurementMapController injected = new ViewMeasurementMapController(securityInfoManager);
 
-        assertThat(injected.execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(injected.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
     }
 }

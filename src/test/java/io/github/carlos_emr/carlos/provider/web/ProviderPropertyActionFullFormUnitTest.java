@@ -17,7 +17,6 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.ArgumentMatchers;
 import org.mockito.Mockito;
 import org.springframework.transaction.PlatformTransactionManager;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.test.unit.RecordingTransactionManager;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -350,13 +349,11 @@ class ProviderPropertyActionFullFormUnitTest {
     }
 
     private void assertOpenPatient(HttpServletRequest open, MockHttpServletResponse response) throws Exception {
-        try (var servlet = mockStatic(CurrentRequest.class); var patients = mockStatic(RxPatientData.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(open);
-            servlet.when(CurrentRequest::getResponse).thenReturn(response);
+        try (var patients = mockStatic(RxPatientData.class)) {
             var patient = mock(RxPatientData.Patient.class);
             patients.when(() -> RxPatientData.getPatient(viewer, 2)).thenReturn(patient);
             var action = newController(RxChoosePatientController.class);
-            assertThat(action.execute()).isEqualTo("success");
+            assertThat(action.execute(open, response)).isEqualTo("success");
             assertThat(action.getDemographicNo()).isEqualTo("2");
         }
     }

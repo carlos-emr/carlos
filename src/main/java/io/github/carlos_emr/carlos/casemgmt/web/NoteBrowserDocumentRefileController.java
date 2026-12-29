@@ -33,6 +33,9 @@ import io.github.carlos_emr.carlos.utility.LogSafe;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+
 /**
  * Refiles a note-browser document to a validated destination queue.
  *
@@ -109,7 +112,7 @@ public class NoteBrowserDocumentRefileController extends AbstractNoteBrowserDocu
 
     @RequestMapping(path = "/casemgmt/NoteBrowserDocumentRefile", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "methodNotAllowed", status = 405)
-    public String noteBrowserDocumentRefile() throws Exception {
-        return execute();
+    public String noteBrowserDocumentRefile(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        return execute(request, response);
     }
 }

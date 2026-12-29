@@ -35,7 +35,6 @@ import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
@@ -58,7 +57,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Base64;
 import java.util.List;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -92,7 +90,6 @@ class Batch9bCharacterizationTest extends CarlosUnitTestBase {
     private OscarLogDao oscarLogDao;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private LoggedInInfo loggedInInfo;
 
     @BeforeEach
@@ -117,17 +114,6 @@ class Batch9bCharacterizationTest extends CarlosUnitTestBase {
         provider.setProviderNo("999998");
         loggedInInfo.setLoggedInProvider(provider);
         request.getSession(true).setAttribute(LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY", loggedInInfo);
-
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
-    }
-
-    @AfterEach
-    void tearDown() {
-        if (servletActionContextMock != null) {
-            servletActionContextMock.close();
-        }
     }
 
     private String answer(String address) throws Exception {
@@ -160,7 +146,6 @@ class Batch9bCharacterizationTest extends CarlosUnitTestBase {
             assertThat(response.getHeader("Allow")).contains("POST");
 
             response = new MockHttpServletResponse();
-            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
             request.setMethod("POST");
             answer(HRM_ACTION);
             assertThat(response.getStatus()).isEqualTo(410);
@@ -209,7 +194,6 @@ class Batch9bCharacterizationTest extends CarlosUnitTestBase {
             assertThat(response.getStatus()).isEqualTo(400);
 
             response = new MockHttpServletResponse();
-            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
             request = new MockHttpServletRequest();
             request.setMethod("GET");
             request.getSession(true).setAttribute(LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY", loggedInInfo);
@@ -218,7 +202,6 @@ class Batch9bCharacterizationTest extends CarlosUnitTestBase {
             request.setParameter("draw", "2");
             request.setParameter("order[0][column]", "99");
             request.setParameter("order[0][dir]", "asc");
-            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
 
             when(hrmDocumentDao.query(nullable(String.class), anyBoolean(), anyBoolean(), anyBoolean(),
                     anyInt(), anyInt(), nullable(String.class), nullable(String.class)))
@@ -253,7 +236,6 @@ class Batch9bCharacterizationTest extends CarlosUnitTestBase {
             assertThat(response.getStatus()).isEqualTo(400);
 
             response = new MockHttpServletResponse();
-            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
             request.setParameter("hash", "deadbeef000000000000000000000000");
             when(hrmDocumentDao.findByHash("deadbeef000000000000000000000000")).thenReturn(List.of());
 

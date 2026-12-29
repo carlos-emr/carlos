@@ -13,7 +13,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.integration.cms.dto.CmsAttempts;
@@ -43,7 +42,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.util.List;
 import java.util.Optional;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -111,14 +109,6 @@ class OlisConsentDecisionAuditUnitTest {
         LoggedInInfo user = mock(LoggedInInfo.class);
         when(user.getLoggedInProviderNo()).thenReturn("999998");
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(true), user);
-        PageRequests.clear();
-        PageRequests.request(request);
-        PageRequests.response(response);
-    }
-
-    @AfterEach
-    void tearDown() {
-        PageRequests.clear();
     }
 
     @Test
@@ -257,7 +247,7 @@ class OlisConsentDecisionAuditUnitTest {
                         ContextServiceHarness.CLOCK));
 
         new SubmitOlisConsentContextController(security, available, providerOf(configs), patients, providerOf(grants), providerOf(launchContexts), providerOf(endpoints),
-                providerOf(users), providerOf(coordinator), ContextServiceHarness.CLOCK).execute();
+                providerOf(users), providerOf(coordinator), ContextServiceHarness.CLOCK).execute(request, response);
     }
 
     private static Demographic patient() {

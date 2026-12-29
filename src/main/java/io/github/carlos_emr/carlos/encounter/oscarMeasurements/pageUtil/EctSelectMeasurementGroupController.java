@@ -40,7 +40,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -64,9 +63,6 @@ public class EctSelectMeasurementGroupController extends PageSupport {
     /** The forward value (and Struts result) that deletes the selected group. */
     private static final String DELETE = "delete";
 
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     private final SecurityInfoManager securityInfoManager;
     private final MeasurementGroupStyleDao styleDao;
     private final MeasurementGroupDao groupDao;
@@ -87,7 +83,8 @@ public class EctSelectMeasurementGroupController extends PageSupport {
     @Outcome(name = "delete", forward = "/encounter/oscarMeasurements/SetupGroupList")
     @Outcome(name = "addDSHTML", view = "/WEB-INF/jsp/encounter/oscarMeasurements/MeasurementGroupDSadd.jsp")
     @Outcome(name = "removeDSHTML", view = "/WEB-INF/jsp/encounter/oscarMeasurements/MeasurementGroupDSremove.jsp")
-    public String execute() throws ServletException, IOException {
+    public String execute(HttpServletRequest request, HttpServletResponse response)
+            throws ServletException, IOException {
         // forward=type|style|dsHTML only open an editor; forward=delete removes the whole group,
         // so that one must come from the form's POST, never a link or image tag (issue #3335).
         if (DELETE.equals(forward) && !"POST".equals(request.getMethod())) {

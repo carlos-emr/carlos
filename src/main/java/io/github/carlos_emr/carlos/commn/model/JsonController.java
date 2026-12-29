@@ -27,18 +27,15 @@ package io.github.carlos_emr.carlos.commn.model;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
-import io.github.carlos_emr.carlos.app.mvc.PageRequestContext;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.apache.logging.log4j.Logger;
 
-import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.io.PrintWriter;
 
-public class JsonController extends PageSupport {
+public abstract class JsonController extends PageSupport {
 
     private final String ENCODING = "UTF-8";
     private final String CONTENT_TYPE = "application/json";
@@ -46,22 +43,9 @@ public class JsonController extends PageSupport {
 
     protected static final ObjectMapper objectMapper = new ObjectMapper();
 
-    protected HttpServletRequest request;
-    protected HttpServletResponse response;
-
-    protected JsonController() {
-        if (PageRequestContext.current() != null) {
-            request = CurrentRequest.getRequest();
-            response = CurrentRequest.getResponse();
-        }
-    }
-
     // FindSecBugs XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink.
     @SuppressFBWarnings(value = "XSS_SERVLET", justification = "response is JSON/encoded/static/binary/text content, not an HTML XSS sink")
-    protected void jsonResponse(ObjectNode jsonObject) {
-        if (!hasResponseContext()) {
-            return;
-        }
+    protected void jsonResponse(HttpServletResponse response, ObjectNode jsonObject) {
         try (PrintWriter out = response.getWriter()) {
             response.setContentType(CONTENT_TYPE);
             response.setCharacterEncoding(ENCODING);
@@ -74,10 +58,7 @@ public class JsonController extends PageSupport {
 
     // FindSecBugs XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink.
     @SuppressFBWarnings(value = "XSS_SERVLET", justification = "response is JSON/encoded/static/binary/text content, not an HTML XSS sink")
-    protected void jsonResponse(String jsonString) {
-        if (!hasResponseContext()) {
-            return;
-        }
+    protected void jsonResponse(HttpServletResponse response, String jsonString) {
         try (PrintWriter out = response.getWriter()) {
             response.setContentType(CONTENT_TYPE);
             response.setCharacterEncoding(ENCODING);
@@ -88,25 +69,14 @@ public class JsonController extends PageSupport {
         }
     }
 
-    protected void jsonResponse(String name, String value) {
+    protected void jsonResponse(HttpServletResponse response, String name, String value) {
         ObjectNode jsonObject = objectMapper.createObjectNode();
         jsonObject.put(name, value);
-        jsonResponse(jsonObject);
+        jsonResponse(response, jsonObject);
     }
 
-    private boolean hasResponseContext() {
-        if (response != null) {
-            return true;
-        }
-        logger.warn("Cannot create JSON response without an active servlet response context");
-        return false;
-    }
-
-    protected void errorResponse(String name, String value) {
-        if (!hasResponseContext()) {
-            return;
-        }
+    protected void errorResponse(HttpServletResponse response, String name, String value) {
         response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-        jsonResponse(name, value);
+        jsonResponse(response, name, value);
     }
 }

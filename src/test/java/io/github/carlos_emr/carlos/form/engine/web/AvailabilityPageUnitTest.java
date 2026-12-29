@@ -28,7 +28,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.form.engine.availability.AvailabilityReport;
 import io.github.carlos_emr.carlos.form.engine.availability.AvailabilityReport.Kind;
 import io.github.carlos_emr.carlos.form.engine.availability.AvailabilityReport.Line;
@@ -44,7 +43,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import org.apache.commons.csv.CSVFormat;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -72,18 +70,13 @@ class AvailabilityPageUnitTest {
         when(security.hasPrivilege(WebFixture.USER, "_admin.eform", "r", null)).thenReturn(true);
     }
 
-    @AfterEach
-    void tearDown() {
-        PageRequests.clear();
-    }
-
     private void lines(Line... lines) {
         when(reports.load(anyBoolean())).thenReturn(new AvailabilityReport("one", CREATED, List.of(lines)));
     }
 
     private String ask(String... parameters) throws Exception {
         exchange = Exchange.get("/form/nativeHandlers", parameters);
-        return new NativeHandlersController(reports, security).execute();
+        return new NativeHandlersController(reports, security).execute(exchange.request, exchange.response);
     }
 
     private AvailabilityPage page(String... parameters) throws Exception {
@@ -127,7 +120,7 @@ class AvailabilityPageUnitTest {
         exchange = Exchange.get("/form/nativeHandlers");
         exchange.request.setMethod(method);
 
-        assertThat(new NativeHandlersController(reports, security).execute()).isEqualTo("none");
+        assertThat(new NativeHandlersController(reports, security).execute(exchange.request, exchange.response)).isEqualTo("none");
         assertThat(exchange.response.getStatus()).isEqualTo(405);
         verifyNoInteractions(reports, security);
     }

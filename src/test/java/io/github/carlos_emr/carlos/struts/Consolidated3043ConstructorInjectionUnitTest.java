@@ -21,7 +21,6 @@
  */
 package io.github.carlos_emr.carlos.struts;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.appt.status.service.AppointmentStatusMgr;
 import io.github.carlos_emr.carlos.appt.status.web.AppointmentStatusController;
@@ -39,12 +38,10 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.mockito.MockedStatic;
 import org.springframework.beans.factory.NoSuchBeanDefinitionException;
 import org.springframework.beans.factory.UnsatisfiedDependencyException;
 import org.springframework.context.support.GenericApplicationContext;
 import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockServletContext;
 
 import java.lang.reflect.Constructor;
@@ -57,7 +54,6 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -87,46 +83,39 @@ class Consolidated3043ConstructorInjectionUnitTest extends CarlosUnitTestBase {
     @Test
     @SuppressWarnings("unchecked")
     void shouldBindExplicitCollaborators_whenConstructedWithArguments() throws Exception {
-        MockHttpServletRequest request = new MockHttpServletRequest();
-        MockHttpServletResponse response = new MockHttpServletResponse();
-        try (MockedStatic<CurrentRequest> servletContext = mockStatic(CurrentRequest.class)) {
-            servletContext.when(CurrentRequest::getRequest).thenReturn(request);
-            servletContext.when(CurrentRequest::getResponse).thenReturn(response);
+        for (String className : Consolidated3043FieldShimRegressionUnitTest.MIGRATED_CLASS_NAMES) {
+            Class<?> clazz = Class.forName(className);
+            Object instance;
+            Class<?>[] paramTypes;
+            Object[] mocks;
 
-            for (String className : Consolidated3043FieldShimRegressionUnitTest.MIGRATED_CLASS_NAMES) {
-                Class<?> clazz = Class.forName(className);
-                Object instance;
-                Class<?>[] paramTypes;
-                Object[] mocks;
-
-                if (Modifier.isAbstract(clazz.getModifiers())) {
-                    assertThat(clazz).isEqualTo(AbstractPreventionGateController.class);
-                    SecurityInfoManager secMock = mock(SecurityInfoManager.class);
-                    paramTypes = new Class<?>[]{SecurityInfoManager.class};
-                    mocks = new Object[]{secMock};
-                    instance = new TestPreventionGate2Action(secMock);
-                } else {
-                    Constructor<?> ctor = Consolidated3043FieldShimRegressionUnitTest.findParameterizedConstructor(clazz);
-                    paramTypes = ctor.getParameterTypes();
-                    mocks = new Object[paramTypes.length];
-                    for (int i = 0; i < paramTypes.length; i++) {
-                        mocks[i] = mock(paramTypes[i]);
-                    }
-                    instance = ctor.newInstance(mocks);
-                }
-
+            if (Modifier.isAbstract(clazz.getModifiers())) {
+                assertThat(clazz).isEqualTo(AbstractPreventionGateController.class);
+                SecurityInfoManager secMock = mock(SecurityInfoManager.class);
+                paramTypes = new Class<?>[]{SecurityInfoManager.class};
+                mocks = new Object[]{secMock};
+                instance = new TestPreventionGate2Action(secMock);
+            } else {
+                Constructor<?> ctor = Consolidated3043FieldShimRegressionUnitTest.findParameterizedConstructor(clazz);
+                paramTypes = ctor.getParameterTypes();
+                mocks = new Object[paramTypes.length];
                 for (int i = 0; i < paramTypes.length; i++) {
-                    Field field = Consolidated3043FieldShimRegressionUnitTest.findDeclaredCollaboratorField(clazz, paramTypes[i]);
-                    assertThat(field).isNotNull();
-                    field.setAccessible(true);
-                    assertThat(field.get(instance))
-                            .as("%s#%s", className, field.getName())
-                            .isSameAs(mocks[i]);
+                    mocks[i] = mock(paramTypes[i]);
                 }
+                instance = ctor.newInstance(mocks);
+            }
 
-                if (instance instanceof AppointmentStatusController apptAction) {
-                    assertThat(apptAction.getApptStatusMgr()).isSameAs(mocks[1]);
-                }
+            for (int i = 0; i < paramTypes.length; i++) {
+                Field field = Consolidated3043FieldShimRegressionUnitTest.findDeclaredCollaboratorField(clazz, paramTypes[i]);
+                assertThat(field).isNotNull();
+                field.setAccessible(true);
+                assertThat(field.get(instance))
+                        .as("%s#%s", className, field.getName())
+                        .isSameAs(mocks[i]);
+            }
+
+            if (instance instanceof AppointmentStatusController apptAction) {
+                assertThat(apptAction.getApptStatusMgr()).isSameAs(mocks[1]);
             }
         }
         springUtilsMock.verifyNoInteractions();
@@ -197,22 +186,16 @@ class Consolidated3043ConstructorInjectionUnitTest extends CarlosUnitTestBase {
         when(secMock.isAllowedAccessToPatientRecord(loggedInInfo, 123)).thenReturn(false);
 
         MockHttpServletRequest request = new MockHttpServletRequest();
-        MockHttpServletResponse response = new MockHttpServletResponse();
         request.setParameter("demographicNo", "123");
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), loggedInInfo);
 
-        try (MockedStatic<CurrentRequest> servletContext = mockStatic(CurrentRequest.class)) {
-            servletContext.when(CurrentRequest::getRequest).thenReturn(request);
-            servletContext.when(CurrentRequest::getResponse).thenReturn(response);
+        EctDisplayPregnancyController action = new EctDisplayPregnancyController(secMock, episodeDao, mock(OscarAppointmentDao.class));
+        NavBarDisplayDAO panel = new NavBarDisplayDAO();
+        boolean result = action.getInfo(new EctSessionBean(), request, panel);
 
-            EctDisplayPregnancyController action = new EctDisplayPregnancyController(secMock, episodeDao, mock(OscarAppointmentDao.class));
-            NavBarDisplayDAO panel = new NavBarDisplayDAO();
-            boolean result = action.getInfo(new EctSessionBean(), request, panel);
-
-            assertThat(result).isTrue();
-            assertThat(panel.numItems()).isZero();
-            verify(secMock).isAllowedAccessToPatientRecord(loggedInInfo, 123);
-        }
+        assertThat(result).isTrue();
+        assertThat(panel.numItems()).isZero();
+        verify(secMock).isAllowedAccessToPatientRecord(loggedInInfo, 123);
         springUtilsMock.verifyNoInteractions();
     }
 }

@@ -15,7 +15,6 @@ package io.github.carlos_emr.carlos.prescript.gate;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.PrescriptionDao;
@@ -53,9 +52,7 @@ public final class ViewAddRxCommentController extends PageSupport {
 
     @RequestMapping(path = {"/carlosrx/ViewAddRxComment", "/rx/ViewAddRxComment"},
             method = {RequestMethod.GET, RequestMethod.POST})
-    public String execute() throws Exception {
-        HttpServletRequest request = CurrentRequest.getRequest();
-        HttpServletResponse response = CurrentRequest.getResponse();
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (loggedInInfo == null) {
             throw new SecurityException("missing required sec object (_rx)");

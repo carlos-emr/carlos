@@ -80,7 +80,8 @@ public class ViewEFormShowDataController extends BaseEFormViewController {
     }
 
     @RequestMapping(path = "/eform/efmshowform_data", method = {RequestMethod.GET, RequestMethod.POST})
-    public String efmshowformData() throws ServletException, IOException {
-        return execute();
+    public String efmshowformData(HttpServletRequest request, HttpServletResponse response)
+            throws ServletException, IOException {
+        return execute(request, response);
     }
 }

@@ -22,7 +22,6 @@
  */
 package io.github.carlos_emr.carlos.encounter.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.encounter.display.EchartPatientDoctorResolver;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
@@ -30,13 +29,9 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.mock.web.MockHttpServletResponse;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
@@ -53,17 +48,6 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 @Tag("encounter")
 @DisplayName("eChart doctor panels and document folders")
 class EctDisplayPatientDoctorControllerUnitTest extends CarlosUnitTestBase {
-
-    /** The panels, like every left-navigation action, read the request when they are built. */
-    @BeforeEach
-    void openPageRequest() {
-        PageRequests.open(new MockHttpServletRequest(), new MockHttpServletResponse());
-    }
-
-    @AfterEach
-    void clearPageRequest() {
-        PageRequests.clear();
-    }
 
     @Test
     @DisplayName("should show the doctor's name as one row that opens the Master Record")

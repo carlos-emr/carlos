@@ -45,7 +45,6 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -64,10 +63,6 @@ import io.github.carlos_emr.carlos.encounter.oscarMeasurements.data.MeasurementM
 
 @PageController
 public class EctRemoveMeasurementMapController extends PageSupport {
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
-
     Logger logger = MiscUtils.getLogger();
     private final SecurityInfoManager securityInfoManager;
 
@@ -84,8 +79,9 @@ public class EctRemoveMeasurementMapController extends PageSupport {
     @Outcome(view = "/WEB-INF/jsp/encounter/oscarMeasurements/removeMeasurementMap.jsp?outcome=success")
     @Outcome(name = "failure",
             view = "/WEB-INF/jsp/encounter/oscarMeasurements/removeMeasurementMap.jsp?outcome=failure")
-    public String removeMeasurementMap() throws ServletException, IOException {
-        return execute();
+    public String removeMeasurementMap(HttpServletRequest request, HttpServletResponse response)
+            throws ServletException, IOException {
+        return execute(request, response);
     }
 
     @RequestMapping(path = "/encounter/oscarMeasurements/RemapMeasurementMap",
@@ -96,11 +92,13 @@ public class EctRemoveMeasurementMapController extends PageSupport {
             view = "/WEB-INF/jsp/encounter/oscarMeasurements/remapMeasurementMap.jsp?outcome=failure")
     @Outcome(name = "failedcheck",
             view = "/WEB-INF/jsp/encounter/oscarMeasurements/remapMeasurementMap.jsp?outcome=failedcheck")
-    public String remapMeasurementMap() throws ServletException, IOException {
-        return execute();
+    public String remapMeasurementMap(HttpServletRequest request, HttpServletResponse response)
+            throws ServletException, IOException {
+        return execute(request, response);
     }
 
-    public String execute() throws ServletException, IOException {
+    public String execute(HttpServletRequest request, HttpServletResponse response)
+            throws ServletException, IOException {
         String id = request.getParameter("id");
 
         // Dual-purpose route. Customize Measurements ▸ Remove/Remap Measurement Mapping and the
@@ -129,7 +127,7 @@ public class EctRemoveMeasurementMapController extends PageSupport {
         }
         // The recycle-bin entry is attributed to the signed-in provider, not to whatever
         // provider number the form carries.
-        return removeOrRemap(id, loggedInInfo.getLoggedInProviderNo());
+        return removeOrRemap(request, id, loggedInInfo.getLoggedInProviderNo());
     }
 
     /**
@@ -139,7 +137,7 @@ public class EctRemoveMeasurementMapController extends PageSupport {
      *
      * @return the Struts result: {@code success}, {@code failedcheck} or {@code failure}
      */
-    private String removeOrRemap(String id, String providerNo) {
+    private String removeOrRemap(HttpServletRequest request, String id, String providerNo) {
         String identifier = request.getParameter("identifier");
         String name = request.getParameter("name");
         String type = request.getParameter("type");

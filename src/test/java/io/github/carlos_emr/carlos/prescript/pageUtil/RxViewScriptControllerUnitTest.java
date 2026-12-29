@@ -21,7 +21,6 @@
  */
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.PrescriptionDao;
 import io.github.carlos_emr.carlos.managers.PrescriptionSignatureStampService;
 import io.github.carlos_emr.carlos.managers.RxSubmissionReceiptService;
@@ -77,7 +76,6 @@ class RxViewScriptControllerUnitTest extends CarlosUnitTestBase {
     private static final String PROVIDER_NO = "999998";
     private static final int DEMOGRAPHIC_NO = 42;
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
@@ -112,14 +110,10 @@ class RxViewScriptControllerUnitTest extends CarlosUnitTestBase {
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
     }
 
     @AfterEach
     void tearDown() {
-        servletActionContextMock.close();
         loggedInInfoMock.close();
     }
 
@@ -136,7 +130,7 @@ class RxViewScriptControllerUnitTest extends CarlosUnitTestBase {
             request.setParameter("demographicNo", String.valueOf(DEMOGRAPHIC_NO));
             concurrentBean.armSizeCheck();
 
-            assertThat(newController(RxViewScriptController.class).execute()).isEqualTo("viewScript");
+            assertThat(newController(RxViewScriptController.class).execute(request, response)).isEqualTo("viewScript");
             concurrentBean.awaitCompletion();
 
             assertThat(request.getAttribute("scriptId")).isEqualTo("77");
@@ -176,7 +170,7 @@ class RxViewScriptControllerUnitTest extends CarlosUnitTestBase {
         try (var data = org.mockito.Mockito.mockConstruction(RxPrescriptionData.class, (mock, context) ->
                 when(mock.getPrescriptionsByScriptNo(123, DEMOGRAPHIC_NO))
                         .thenReturn(java.util.List.of(savedItem(11, "123"), savedItem(12, "123"))))) {
-            assertThat(newAction().execute()).isEqualTo("viewScript");
+            assertThat(newAction().execute(request, response)).isEqualTo("viewScript");
             assertThat(data.constructed()).hasSize(1);
         }
         var snapshot = (RxPreviewSnapshot) request.getAttribute(RxPreviewSnapshot.REQUEST_ATTRIBUTE);
@@ -200,7 +194,7 @@ class RxViewScriptControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("demographicNo", String.valueOf(DEMOGRAPHIC_NO));
         request.setParameter("scriptId", scriptId);
         liveBean.getStashList().add(rePrescribedItem("789"));
-        assertThat(newAction().execute()).isEqualTo(RxViewScriptController.NONE);
+        assertThat(newAction().execute(request, response)).isEqualTo(RxViewScriptController.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(request.getAttribute(RxPreviewSnapshot.REQUEST_ATTRIBUTE)).isNull();
         assertThat(liveBean.getStashItem(0).getDrugId()).isZero();
@@ -227,7 +221,7 @@ class RxViewScriptControllerUnitTest extends CarlosUnitTestBase {
             when(prescriptionDao.find(123)).thenReturn(header);
         }
         try (var data = org.mockito.Mockito.mockConstruction(RxPrescriptionData.class)) {
-            assertThat(newAction().execute()).isEqualTo(RxViewScriptController.NONE);
+            assertThat(newAction().execute(request, response)).isEqualTo(RxViewScriptController.NONE);
             assertThat(data.constructed()).isEmpty();
         }
         assertThat(response.getStatus()).isEqualTo(404);
@@ -243,7 +237,7 @@ class RxViewScriptControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("demographicNo", String.valueOf(DEMOGRAPHIC_NO));
         request.setParameter("scriptId", "null");
         liveBean.getStashList().add(savedItem(22, "456"));
-        assertThat(newAction().execute()).isEqualTo("viewScript");
+        assertThat(newAction().execute(request, response)).isEqualTo("viewScript");
         assertThat(request.getAttribute("scriptId")).isEqualTo("456");
         verify(stampService).applyStampToScript(loggedInInfo, liveBean, "456");
         verifyNoInteractions(prescriptionDao);
@@ -276,7 +270,7 @@ class RxViewScriptControllerUnitTest extends CarlosUnitTestBase {
                 });
         try (var data = org.mockito.Mockito.mockConstruction(RxPrescriptionData.class, (mock, context) ->
                 when(mock.getPrescriptionsByScriptNo(123, DEMOGRAPHIC_NO)).thenReturn(java.util.List.of(acknowledged)))) {
-            assertThat(newAction().execute()).isEqualTo("viewScript");
+            assertThat(newAction().execute(request, response)).isEqualTo("viewScript");
             assertThat(data.constructed()).hasSize(1);
         }
         RxPreviewSnapshot snapshot = (RxPreviewSnapshot) request.getAttribute(RxPreviewSnapshot.REQUEST_ATTRIBUTE);
@@ -299,7 +293,7 @@ class RxViewScriptControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("saveAndPrint", "true");
         if (scriptId != null) request.setParameter("scriptId", scriptId);
         liveBean.getStashList().add(savedItem(33, "789"));
-        assertThat(newAction().execute()).isEqualTo(RxViewScriptController.NONE);
+        assertThat(newAction().execute(request, response)).isEqualTo(RxViewScriptController.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(stampService, prescriptionDao);
     }
@@ -312,7 +306,7 @@ class RxViewScriptControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod(method);
         request.setParameter("scriptId", "123");
         request.setParameter("saveAndPrint", "true");
-        assertThat(newAction().execute()).isEqualTo(RxViewScriptController.NONE);
+        assertThat(newAction().execute(request, response)).isEqualTo(RxViewScriptController.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(stampService, prescriptionDao);
@@ -326,7 +320,7 @@ class RxViewScriptControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("scriptId", "123");
         request.setParameter("saveAndPrint", "true");
         if ("missingPatient".equals(denied)) {
-            assertThat(newAction().execute()).isEqualTo(RxViewScriptController.NONE);
+            assertThat(newAction().execute(request, response)).isEqualTo(RxViewScriptController.NONE);
             assertThat(response.getStatus()).isEqualTo(409);
         } else {
             request.setParameter("demographicNo", String.valueOf(DEMOGRAPHIC_NO));
@@ -335,7 +329,7 @@ class RxViewScriptControllerUnitTest extends CarlosUnitTestBase {
             } else {
                 when(securityInfoManager.hasPrivilege(any(), eq("_rx"), eq("w"), anyInt())).thenReturn(false);
             }
-            assertThatThrownBy(() -> newAction().execute()).isInstanceOf(SecurityException.class);
+            assertThatThrownBy(() -> newAction().execute(request, response)).isInstanceOf(SecurityException.class);
         }
         verifyNoInteractions(stampService, prescriptionDao);
     }
@@ -372,7 +366,7 @@ class RxViewScriptControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("demographicNo", String.valueOf(DEMOGRAPHIC_NO));
         request.setMethod(method);
         liveBean.getStashList().add(saved ? savedItem(5, "789") : rePrescribedItem("123"));
-        String result = newAction().execute();
+        String result = newAction().execute(request, response);
         if (saved) {
             assertThat(result).isEqualTo("viewScript");
             assertThat(request.getAttribute("scriptId")).isEqualTo("789");
@@ -394,7 +388,7 @@ class RxViewScriptControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         liveBean.getStashList().add(saved ? savedItem(5, "789") : rePrescribedItem("123"));
 
-        String result = newAction().execute();
+        String result = newAction().execute(request, response);
 
         assertThat(result).isEqualTo(RxViewScriptController.NONE);
         assertThat(response.getStatus()).isEqualTo(409);
@@ -410,7 +404,7 @@ class RxViewScriptControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("demographicNo", String.valueOf(DEMOGRAPHIC_NO + 1));
         liveBean.getStashList().add(savedItem(5, "789"));
 
-        String result = newAction().execute();
+        String result = newAction().execute(request, response);
 
         // The other patient has no Rx open, so nothing resolves at all.
         assertThat(result).isNull();
@@ -425,7 +419,7 @@ class RxViewScriptControllerUnitTest extends CarlosUnitTestBase {
         liveBean.getStashList().add(savedItem(5, "789"));
 
         RxViewScriptController action = newAction();
-        assertThatThrownBy(action::execute)
+        assertThatThrownBy(() -> action.execute(request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("missing required sec object (_rx)");
         verifyNoInteractions(stampService, prescriptionDao);
@@ -437,7 +431,7 @@ class RxViewScriptControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("demographicNo", String.valueOf(DEMOGRAPHIC_NO));
         request.getSession().removeAttribute(RxSessionBeanResolver.BEANS_ATTRIBUTE);
 
-        assertThat(newAction().execute()).isNull();
+        assertThat(newAction().execute(request, response)).isNull();
         assertThat(response.getRedirectedUrl()).isEqualTo("error.html");
         verifyNoInteractions(stampService, prescriptionDao);
     }
@@ -448,7 +442,7 @@ class RxViewScriptControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("demographicNo", String.valueOf(DEMOGRAPHIC_NO));
         when(securityInfoManager.hasPrivilege(any(), eq("_rx"), eq("w"), isNull())).thenReturn(false);
 
-        assertThat(newAction().execute()).isEqualTo("viewScript");
+        assertThat(newAction().execute(request, response)).isEqualTo("viewScript");
         assertThat(request.getAttribute("scriptId")).isNull();
         assertThat(request.getAttribute(PrescriptionSignatureStampService.RX_STAMP_SIGNATURE_APPLIED)).isNull();
         verifyNoInteractions(prescriptionDao, stampService);
@@ -465,7 +459,7 @@ class RxViewScriptControllerUnitTest extends CarlosUnitTestBase {
         liveBean.getStashList().add(savedItem(6, "789"));
         when(stampService.applyStampToScript(loggedInInfo, liveBean, "789")).thenReturn(77);
 
-        String result = newAction().execute();
+        String result = newAction().execute(request, response);
 
         assertThat(result).isEqualTo("viewScript");
         assertThat(request.getAttribute("scriptId")).isEqualTo("789");
@@ -484,7 +478,7 @@ class RxViewScriptControllerUnitTest extends CarlosUnitTestBase {
         liveBean.getStashList().add(rePrescribedItem("123")); // drugId 0: not yet persisted
 
         RxViewScriptController action = newAction();
-        assertThatThrownBy(action::execute)
+        assertThatThrownBy(() -> action.execute(request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("missing required sec object (_rx)");
         verifyNoInteractions(stampService, prescriptionDao);
@@ -500,7 +494,7 @@ class RxViewScriptControllerUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(any(), eq("_rx"), eq("w"), eq(DEMOGRAPHIC_NO))).thenReturn(false);
         liveBean.getStashList().add(savedItem(5, "789"));
 
-        String result = newAction().execute();
+        String result = newAction().execute(request, response);
 
         assertThat(result).isEqualTo("viewScript");
         assertThat(request.getAttribute(PrescriptionSignatureStampService.RX_STAMP_SIGNATURE_APPLIED)).isNull();
@@ -518,7 +512,7 @@ class RxViewScriptControllerUnitTest extends CarlosUnitTestBase {
         liveBean.getStashList().add(savedItem(5, "789"));
 
         RxViewScriptController action = newAction();
-        assertThatThrownBy(action::execute)
+        assertThatThrownBy(() -> action.execute(request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_rx)");
         verifyNoInteractions(stampService, prescriptionDao);
@@ -534,7 +528,7 @@ class RxViewScriptControllerUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(any(), eq("_rx"), eq("w"), isNull())).thenReturn(false);
         liveBean.getStashList().add(savedItem(5, "789"));
 
-        String result = newAction().execute();
+        String result = newAction().execute(request, response);
 
         assertThat(result).isEqualTo("viewScript");
         assertThat(request.getAttribute("scriptId")).isEqualTo("789");
@@ -555,7 +549,7 @@ class RxViewScriptControllerUnitTest extends CarlosUnitTestBase {
         reprinted.getStashList().add(savedItem(9, "456"));
         RxReprintWorkspace.store(request.getSession(), reprinted, "");
 
-        String result = newAction().execute();
+        String result = newAction().execute(request, response);
 
         assertThat(result).isEqualTo("viewScript");
         // The view is built for the REPRINTED script, and script 123 is left exactly as it was.
@@ -579,7 +573,7 @@ class RxViewScriptControllerUnitTest extends CarlosUnitTestBase {
         otherPatientsReprint.getStashList().add(savedItem(9, "456"));
         RxReprintWorkspace.store(request.getSession(), otherPatientsReprint, "other patient's comment");
 
-        String result = newAction().execute();
+        String result = newAction().execute(request, response);
 
         assertThat(result).isEqualTo("viewScript");
         assertThat(request.getAttribute("scriptId")).isEqualTo("789");
@@ -682,7 +676,7 @@ class RxViewScriptControllerUnitTest extends CarlosUnitTestBase {
         registerMock(io.github.carlos_emr.carlos.managers.RxManager.class,
                 mock(io.github.carlos_emr.carlos.managers.RxManager.class));
         try (var data = org.mockito.Mockito.mockConstruction(RxPrescriptionData.class)) {
-            assertThat(newAction().execute()).isEqualTo(RxViewScriptController.NONE);
+            assertThat(newAction().execute(request, response)).isEqualTo(RxViewScriptController.NONE);
             assertThat(response.getStatus()).isEqualTo(409);
             assertThat(response.getContentAsString()).contains("STALE_RX_STASH");
             assertThat(data.constructed()).isEmpty();
@@ -714,7 +708,7 @@ class RxViewScriptControllerUnitTest extends CarlosUnitTestBase {
         org.mockito.Mockito.doReturn(false).when(card).Save("9001");
         try (var data = org.mockito.Mockito.mockConstruction(RxPrescriptionData.class,
                 (mock, context) -> when(mock.saveScript(loggedInInfo, liveBean)).thenReturn("9001"))) {
-            assertThat(newAction().execute()).isEqualTo(RxViewScriptController.NONE);
+            assertThat(newAction().execute(request, response)).isEqualTo(RxViewScriptController.NONE);
             assertThat(response.getStatus()).isEqualTo(500);
             assertThat(response.getContentAsString()).contains("INCOMPLETE_RX_SAVE");
             verify(card).Save("9001");
@@ -746,7 +740,7 @@ class RxViewScriptControllerUnitTest extends CarlosUnitTestBase {
         registerMock(io.github.carlos_emr.carlos.managers.RxManager.class,
                 mock(io.github.carlos_emr.carlos.managers.RxManager.class));
         try (var data = org.mockito.Mockito.mockConstruction(RxPrescriptionData.class)) {
-            assertThat(newAction().execute()).isEqualTo(RxViewScriptController.NONE);
+            assertThat(newAction().execute(request, response)).isEqualTo(RxViewScriptController.NONE);
             assertThat(response.getStatus()).isEqualTo(400);
             assertThat(response.getContentType()).startsWith("text/html");
             assertThat(response.getContentAsString()).contains("role=\"alert\"").doesNotContain("AMBIGUOUS_RX_DIRECTIONS");

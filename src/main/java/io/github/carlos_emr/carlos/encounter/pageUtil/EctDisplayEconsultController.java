@@ -37,6 +37,7 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.Comparator;
 import java.util.Date;
@@ -232,7 +233,8 @@ public class EctDisplayEconsultController extends EctDisplayController {
     @RequestMapping(path = "/encounter/displayEconsultation", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/encounter/LeftNavBarDisplay.jsp")
     @Outcome(name = "error", view = "/WEB-INF/jsp/encounter/LeftNavBarError.jsp", onFailure = true)
-    public String displayEconsultation() throws IOException, ServletException {
-        return execute();
+    public String displayEconsultation(HttpServletRequest request, HttpServletResponse response)
+            throws IOException, ServletException {
+        return execute(request, response);
     }
 }

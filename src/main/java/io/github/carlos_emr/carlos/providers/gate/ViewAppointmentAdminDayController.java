@@ -19,6 +19,9 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+
 /**
  * View gate for {@code provider/appointmentprovideradminday.jsp}. Enforces
  * {@code _appointment} {@code r} privilege before Struts renders the JSP.
@@ -48,7 +51,7 @@ public final class ViewAppointmentAdminDayController extends BaseProviderViewGat
 
     @RequestMapping(path = "/provider/ViewAppointmentAdminDay", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/provider/appointmentprovideradminday.jsp")
-    public String viewAppointmentAdminDay() throws Exception {
-        return execute();
+    public String viewAppointmentAdminDay(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        return execute(request, response);
     }
 }

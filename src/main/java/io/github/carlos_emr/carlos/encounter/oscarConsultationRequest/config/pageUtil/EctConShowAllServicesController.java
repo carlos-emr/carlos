@@ -31,7 +31,6 @@
 package io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil;
 
 import java.io.IOException;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -51,9 +50,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
 
 @PageController
 public class EctConShowAllServicesController extends PageSupport {
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     private final SecurityInfoManager securityInfoManager;
     private final ConsultationServiceDao consultationServiceDao;
 
@@ -66,7 +62,7 @@ public class EctConShowAllServicesController extends PageSupport {
     @RequestMapping(path = "/encounter/ShowAllServices", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "list", view = "/WEB-INF/jsp/encounter/oscarConsultationRequest/config/ShowAllServices.jsp")
     @Outcome(view = "/WEB-INF/jsp/encounter/oscarConsultationRequest/config/DisplayService.jsp")
-    public String execute()
+    public String execute(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
 
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_con", "r", null)) {

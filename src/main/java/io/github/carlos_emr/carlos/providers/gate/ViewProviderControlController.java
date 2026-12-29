@@ -215,7 +215,7 @@ public final class ViewProviderControlController extends BaseProviderViewGateCon
     @RequestMapping(path = "/provider/providercontrol", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/provider/providercontrol.jsp")
     @Outcome(name = "noScheduleAccess", view = "/WEB-INF/jsp/provider/noScheduleAccess.jsp")
-    public String providercontrol() throws Exception {
-        return execute();
+    public String providercontrol(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        return execute(request, response);
     }
 }

@@ -36,7 +36,6 @@ import java.util.Map;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.model.Tickler;
@@ -74,9 +73,6 @@ public final class DbTicklerMainController extends PageSupport {
 
     private static final long serialVersionUID = 1L;
 
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     private final transient TicklerManager ticklerManager;
     private final transient SecurityInfoManager securityInfoManager;
 
@@ -96,7 +92,7 @@ public final class DbTicklerMainController extends PageSupport {
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
     @RequestMapping(path = "/tickler/DbTicklerMain", method = {RequestMethod.GET, RequestMethod.POST})
     @SuppressFBWarnings(value = {"IMPROPER_UNICODE", "UNVALIDATED_REDIRECT"}, justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
-    public String execute() throws Exception {
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
 
         if (!"POST".equalsIgnoreCase(request.getMethod())) {
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "POST required");
@@ -125,7 +121,7 @@ public final class DbTicklerMainController extends PageSupport {
 
             String redirect = request.getContextPath() + "/tickler/ViewTicklerMain?sort_column="
                     + Encode.forUriComponent(sortColumn) + "&sort_order=" + Encode.forUriComponent(sortOrder);
-            response.sendRedirect(appendScheduleNav(redirect));
+            response.sendRedirect(appendScheduleNav(request, redirect));
             return NONE;
         }
 
@@ -169,7 +165,7 @@ public final class DbTicklerMainController extends PageSupport {
 
         TicklerRenderedStatus.rememberRefused(request.getSession(), refused);
 
-        String redirect = appendScheduleNav(request.getContextPath() + "/tickler/ViewTicklerMain");
+        String redirect = appendScheduleNav(request, request.getContextPath() + "/tickler/ViewTicklerMain");
         if (failCount > 0) {
             redirect += (redirect.contains("?") ? "&" : "?") + "failCount=" + failCount;
         }
@@ -177,7 +173,7 @@ public final class DbTicklerMainController extends PageSupport {
         return NONE;
     }
 
-    private String appendScheduleNav(String redirect) {
+    private String appendScheduleNav(HttpServletRequest request, String redirect) {
         if (!"1".equals(request.getParameter("scheduleNav"))) {
             return redirect;
         }

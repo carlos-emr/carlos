@@ -7,7 +7,6 @@ package io.github.carlos_emr.carlos.eform;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.eform.actions.AddGroupController;
@@ -47,6 +46,7 @@ class EFormLibraryMutatorAuthorizationUnitTest extends CarlosUnitTestBase {
 
     private final SecurityInfoManager security = mock(SecurityInfoManager.class);
     private final LoggedInInfo login = new LoggedInInfo();
+    private MockHttpServletRequest request;
 
     @FunctionalInterface
     private interface ActionFactory {
@@ -75,7 +75,7 @@ class EFormLibraryMutatorAuthorizationUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest(name = "{0}")
     @MethodSource("libraryActions")
     void shouldRefuseMutator_whenOnlyClinicalWriteHeld(String route, ActionFactory factory) {
-        assertRefused(route, () -> PageRequests.call(factory.create(security), "execute"));
+        assertRefused(route, () -> PageRequests.call(factory.create(security), "execute", request, new MockHttpServletResponse()));
     }
 
     @ParameterizedTest
@@ -87,23 +87,21 @@ class EFormLibraryMutatorAuthorizationUnitTest extends CarlosUnitTestBase {
         String groupName = "Synthetic test group";
         request.setParameter("group_name", groupName);
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), login);
-        try (MockedStatic<CurrentRequest> servlet = mockStatic(CurrentRequest.class);
-                MockedStatic<EFormUtil> forms = mockStatic(EFormUtil.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
+        try (MockedStatic<EFormUtil> forms = mockStatic(EFormUtil.class)) {
+            MockHttpServletResponse response = new MockHttpServletResponse();
 
             AddGroupController add = newController(AddGroupController.class);
             add.setGroupName(groupName);
-            assertThat(add.execute()).isEqualTo("redirect:/eform/efmmanageformgroups?group_view=Synthetic+test+group");
+            assertThat(add.execute(request, response)).isEqualTo("redirect:/eform/efmmanageformgroups?group_view=Synthetic+test+group");
             forms.verify(() -> EFormUtil.addEFormToGroup(groupName, "0"));
 
             AddToGroupController addTemplate = newController(AddToGroupController.class);
             addTemplate.setGroupName(groupName);
             addTemplate.setFid("42");
-            assertThat(addTemplate.execute()).isEqualTo("redirect:/eform/efmmanageformgroups?group_view=Synthetic+test+group");
+            assertThat(addTemplate.execute(request, response)).isEqualTo("redirect:/eform/efmmanageformgroups?group_view=Synthetic+test+group");
             forms.verify(() -> EFormUtil.addEFormToGroup(groupName, "42"));
 
-            assertThat(newController(DeleteGroupController.class).execute()).isEqualTo("redirect:/eform/efmmanageformgroups");
+            assertThat(newController(DeleteGroupController.class).execute(request, response)).isEqualTo("redirect:/eform/efmmanageformgroups");
             forms.verify(() -> EFormUtil.delEFormGroup(groupName));
         }
     }
@@ -113,7 +111,7 @@ class EFormLibraryMutatorAuthorizationUnitTest extends CarlosUnitTestBase {
         assertRefused("eform/uploadHtml", () -> {
             HtmlUploadController upload = newController(HtmlUploadController.class);
             upload.setFormName("Synthetic template");
-            upload.validate();
+            upload.validate(request);
         });
     }
 
@@ -124,14 +122,10 @@ class EFormLibraryMutatorAuthorizationUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(login, grant, SecurityInfoManager.WRITE, null)).thenReturn(true);
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/eform/uploadHtml");
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), login);
-        try (MockedStatic<CurrentRequest> servlet = mockStatic(CurrentRequest.class);
-                MockedStatic<EFormUtil> forms = mockStatic(EFormUtil.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
-
+        try (MockedStatic<EFormUtil> forms = mockStatic(EFormUtil.class)) {
             HtmlUploadController upload = newController(HtmlUploadController.class);
             upload.setFormName("Synthetic template");
-            upload.validate();
+            upload.validate(request);
 
             assertThat(upload.getFieldErrors()).containsOnlyKeys("formHtml");
             assertThat(upload.getFieldErrors().get("formHtml")).containsExactly("Form HTML file is required.");
@@ -144,15 +138,11 @@ class EFormLibraryMutatorAuthorizationUnitTest extends CarlosUnitTestBase {
         registerMock(SecurityInfoManager.class, security);
         when(security.hasPrivilege(login, "_eform", "w", null)).thenReturn(true);
         when(security.hasPrivilege(login, "_admin.eform", "r", null)).thenReturn(true);
-        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/" + route);
+        request = new MockHttpServletRequest("POST", "/" + route);
         request.setParameter("method", "importEForm");
         request.setParameter("fid", "1");
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), login);
-        try (MockedStatic<CurrentRequest> servlet = mockStatic(CurrentRequest.class);
-                MockedStatic<EFormUtil> forms = mockStatic(EFormUtil.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
-
+        try (MockedStatic<EFormUtil> forms = mockStatic(EFormUtil.class)) {
             assertThatThrownBy(action).isInstanceOf(SecurityException.class)
                     .hasMessage(EFormLibraryAccess.REFUSAL_MESSAGE);
             forms.verifyNoInteractions();

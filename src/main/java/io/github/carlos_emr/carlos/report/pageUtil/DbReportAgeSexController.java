@@ -34,7 +34,6 @@ import java.time.LocalDate;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -61,9 +60,6 @@ public class DbReportAgeSexController extends PageSupport {
 
     private static final long serialVersionUID = 1L;
 
-    private final HttpServletRequest request = CurrentRequest.getRequest();
-    private final HttpServletResponse response = CurrentRequest.getResponse();
-
     private final SecurityInfoManager securityInfoManager;
     private final ReportAgeSexDao reportAgeSexDao;
 
@@ -82,7 +78,7 @@ public class DbReportAgeSexController extends PageSupport {
     @RequestMapping(path = "/oscarReport/DbReportAgeSex", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/oscarReport/oscarReportAgeSex.jsp")
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public String execute() throws Exception {
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         if (!"POST".equalsIgnoreCase(request.getMethod())) {
             response.setHeader("Allow", "POST");
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "POST required");

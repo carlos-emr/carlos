@@ -39,7 +39,6 @@ import jakarta.servlet.http.HttpServletResponse;
 
 
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -82,18 +81,6 @@ public final class MsgClearMessageController extends PageSupport {
     }
 
     /**
-     * HTTP request object used to access the session containing the message bean.
-     */
-    HttpServletRequest request = CurrentRequest.getRequest();
-    
-    /**
-     * HTTP response object used to redirect when the message session bean is unavailable.
-     */
-    HttpServletResponse response = CurrentRequest.getResponse();
-
-
-
-    /**
      * Drops the attachments of the compose window named by {@code attachmentKey}; the user must
      * attach again for the new message. Other compose windows keep theirs.
      *
@@ -107,7 +94,8 @@ public final class MsgClearMessageController extends PageSupport {
      */
     @RequestMapping(path = "/messenger/ClearMessage", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/messenger/CreateMessage.jsp")
-    public String execute() throws IOException, ServletException {
+    public String execute(HttpServletRequest request, HttpServletResponse response)
+            throws IOException, ServletException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_msg", "w", null)) {
             throw new SecurityException("missing required sec object (_msg)");

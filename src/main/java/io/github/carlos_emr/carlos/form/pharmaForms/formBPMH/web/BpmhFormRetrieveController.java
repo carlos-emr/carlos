@@ -28,7 +28,6 @@
  */
 package io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.web;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -70,10 +69,6 @@ public class BpmhFormRetrieveController extends PageSupport {
     private static final Logger logger = MiscUtils.getLogger();
     private final SecurityInfoManager securityInfoManager;
 
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
-
     private static final Pattern INDEXED_ROW_FIELD = Pattern.compile(
             "form\\.drugs\\[([0-9]{1,3})]\\.(id|reviewedVersion|instruction|patientReportedUse|reportedMedication)");
     /** The page of the refusal shows the text of this key. */
@@ -90,9 +85,9 @@ public class BpmhFormRetrieveController extends PageSupport {
     @RequestMapping(path = "/formBPMH", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/form/pharmaForms/formBPMH.jsp")
     @Outcome(name = "submissionRefused", view = "/WEB-INF/jsp/common/formSubmissionRefused.jsp")
-    public String execute() {
+    public String execute(HttpServletRequest request, HttpServletResponse response) {
         try {
-            return executeForPatient();
+            return executeForPatient(request, response);
         } catch (StaleFormRevisionException _) {
             response.setStatus(HttpServletResponse.SC_CONFLICT);
             request.setAttribute(REFUSAL_KEY, "global.formSubmission.stale");
@@ -112,7 +107,7 @@ public class BpmhFormRetrieveController extends PageSupport {
         }
     }
 
-    private String executeForPatient() throws IOException {
+    private String executeForPatient(HttpServletRequest request, HttpServletResponse response) throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         String patientText = org.apache.commons.lang3.StringUtils.firstNonBlank(request.getParameter("demographic_no"),
                 form == null ? null : form.getDemographicNo());
@@ -146,23 +141,24 @@ public class BpmhFormRetrieveController extends PageSupport {
             return NONE;
         }
         if (reload || "save".equals(method)) {
-            return handleSubmission(loggedInInfo, requestedPatient, reload);
+            return handleSubmission(request, response, loggedInInfo, requestedPatient, reload);
         }
-        return fetch(loggedInInfo);
+        return fetch(request, response, loggedInInfo);
     }
 
-    private String handleSubmission(LoggedInInfo loggedInInfo, int requestedPatient, boolean reload) throws IOException {
+    private String handleSubmission(HttpServletRequest request, HttpServletResponse response,
+            LoggedInInfo loggedInInfo, int requestedPatient, boolean reload) throws IOException {
         // Saved histories are immutable: only a new one, which has the number 0, can be submitted.
         if (form == null || org.apache.commons.lang3.math.NumberUtils.toInt(form.getDemographicNo(), -1) != requestedPatient
                 || !"0".equals(form.getFormId())) {
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
-        List<BpmhDrug> earlierRows = indexedRows();
+        List<BpmhDrug> earlierRows = indexedRows(request);
         if (!earlierRows.isEmpty()) {
             form.setDrugs(earlierRows);
         }
-        if (!readSubmittedRowText()) {
+        if (!readSubmittedRowText(request)) {
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
@@ -170,15 +166,16 @@ public class BpmhFormRetrieveController extends PageSupport {
             requirePatientRead(loggedInInfo, requestedPatient);
             request.setAttribute("bpmhSubmissionToken", FormSubmissionGuard.issue(request.getSession(),
                     FormSubmissionGuard.Scope.BPMH_REVIEW, submissionBinding(loggedInInfo, requestedPatient)));
-            return redisplayDraft(loggedInInfo, requestedPatient, true);
+            return redisplayDraft(request, response, loggedInInfo, requestedPatient, true);
         }
-        return save(loggedInInfo, requestedPatient);
+        return save(request, response, loggedInInfo, requestedPatient);
     }
 
-    private String save(LoggedInInfo loggedInInfo, int requestedPatient) throws IOException {
+    private String save(HttpServletRequest request, HttpServletResponse response,
+            LoggedInInfo loggedInInfo, int requestedPatient) throws IOException {
         String[] stage = {"prepare"};
         try {
-            return submitReviewedForm(loggedInInfo, stage);
+            return submitReviewedForm(request, response, loggedInInfo, stage);
         } catch (ReviewChanged changed) {
             response.setStatus(HttpServletResponse.SC_CONFLICT);
             request.setAttribute("bpmhReviewChanged", true);
@@ -204,14 +201,15 @@ public class BpmhFormRetrieveController extends PageSupport {
         } catch (StaleFormRevisionException conflicting) {
             throw conflicting;
         } catch (IOException | RuntimeException error) {
-            return submissionFailure(loggedInInfo, requestedPatient, stage[0], error);
+            return submissionFailure(request, response, loggedInInfo, requestedPatient, stage[0], error);
         }
     }
 
-    private String submissionFailure(LoggedInInfo loggedInInfo, int requestedPatient, String stage,
+    private String submissionFailure(HttpServletRequest request, HttpServletResponse response,
+            LoggedInInfo loggedInInfo, int requestedPatient, String stage,
                                      Exception error) {
         if (io.github.carlos_emr.carlos.utility.DatabaseWriteConflict.isConflict(error)) {
-            return redisplayDraft(loggedInInfo, requestedPatient, false);
+            return redisplayDraft(request, response, loggedInInfo, requestedPatient, false);
         }
         Throwable cause = error instanceof UncheckedIOException wrapped && wrapped.getCause() != null
                 ? wrapped.getCause() : error;
@@ -229,7 +227,7 @@ public class BpmhFormRetrieveController extends PageSupport {
      * The medications of a draft page opened before they were sent as aligned lists, which names its fields
      * {@code form.drugs[0].id} and so on. A row the page skipped is null.
      */
-    private List<BpmhDrug> indexedRows() {
+    private List<BpmhDrug> indexedRows(HttpServletRequest request) {
         var rows = new ArrayList<BpmhDrug>();
         for (String name : request.getParameterMap().keySet()) {
             Matcher field = INDEXED_ROW_FIELD.matcher(name);
@@ -255,7 +253,7 @@ public class BpmhFormRetrieveController extends PageSupport {
     }
 
     /** Read aligned medication controls. Already-open drafts can still submit the indexed form. */
-    private boolean readSubmittedRowText() {
+    private boolean readSubmittedRowText(HttpServletRequest request) {
         String[] indices = request.getParameterValues("bpmhRowIndex");
         String[] names = request.getParameterValues("bpmhReportedMedication");
         String[] uses = request.getParameterValues("bpmhReportedUse");
@@ -332,7 +330,7 @@ public class BpmhFormRetrieveController extends PageSupport {
         return true;
     }
 
-    public String fetch(LoggedInInfo loggedInInfo) {
+    public String fetch(HttpServletRequest request, HttpServletResponse response, LoggedInInfo loggedInInfo) {
         // Built here as save() and print() build theirs: the field was never set for fetch(), so
         // opening any BPMH form, new or saved, threw NullPointerException (#4731). Opening takes no
         // posted fields: everything shown comes from the patient's record or the saved form.
@@ -448,11 +446,13 @@ public class BpmhFormRetrieveController extends PageSupport {
         }
     }
 
-    public String save(LoggedInInfo loggedInInfo) throws IOException {
-        return submitReviewedForm(loggedInInfo, new String[]{"prepare"});
+    public String save(HttpServletRequest request, HttpServletResponse response,
+            LoggedInInfo loggedInInfo) throws IOException {
+        return submitReviewedForm(request, response, loggedInInfo, new String[]{"prepare"});
     }
 
-    private String submitReviewedForm(LoggedInInfo loggedInInfo, String[] stage) throws IOException {
+    private String submitReviewedForm(HttpServletRequest request, HttpServletResponse response,
+            LoggedInInfo loggedInInfo, String[] stage) throws IOException {
         int patient = Integer.parseInt(form.getDemographicNo());
         if (!"0".equals(form.getFormId())) {
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
@@ -470,9 +470,9 @@ public class BpmhFormRetrieveController extends PageSupport {
                 request.setAttribute("bpmhSavedDraftChanged", true);
                 request.setAttribute("bpmhSubmissionToken", FormSubmissionGuard.issue(request.getSession(),
                         FormSubmissionGuard.Scope.BPMH_REVIEW, submissionBinding(loggedInInfo, patient)));
-                return redisplayDraft(loggedInInfo, patient, true);
+                return redisplayDraft(request, response, loggedInInfo, patient, true);
             }
-            return redirectToHistory(patient, Integer.parseInt(receipt[0]));
+            return redirectToHistory(request, response, patient, Integer.parseInt(receipt[0]));
         }
         if (attempt.verdict() != FormSubmissionGuard.Verdict.PROCEED) {
             return FormSubmissionGuard.refuse(request, response, attempt.verdict());
@@ -480,12 +480,13 @@ public class BpmhFormRetrieveController extends PageSupport {
         try (Claim claim = attempt.claim()) {
             // A chart conflict or a blank reported name re-renders this same reviewable draft.
             request.setAttribute("bpmhSubmissionToken", token);
-            return submitSnapshot(loggedInInfo, patient, claim, stage);
+            return submitSnapshot(request, response, loggedInInfo, patient, claim, stage);
         }
     }
 
     /** Read again after rollback so a failed read cannot publish a partial chart or erase the draft. */
-    private String redisplayDraft(LoggedInInfo info, int patient, boolean requestedReload) {
+    private String redisplayDraft(HttpServletRequest request, HttpServletResponse response,
+            LoggedInInfo info, int patient, boolean requestedReload) {
         if (!requestedReload) {
             response.setStatus(HttpServletResponse.SC_CONFLICT);
             request.setAttribute("bpmhReviewChanged", true);
@@ -514,7 +515,8 @@ public class BpmhFormRetrieveController extends PageSupport {
         }
     }
 
-    private String submitSnapshot(LoggedInInfo loggedInInfo, int patient, Claim claim, String[] stage) throws IOException {
+    private String submitSnapshot(HttpServletRequest request, HttpServletResponse response,
+            LoggedInInfo loggedInInfo, int patient, Claim claim, String[] stage) throws IOException {
         String submittedDigest = submittedContentDigest();
         int historyId = inReviewTransaction(() -> {
             stage[0] = "prepare";
@@ -529,11 +531,12 @@ public class BpmhFormRetrieveController extends PageSupport {
         });
         claim.saved(historyId + "/" + submittedDigest);
         stage[0] = "redirect";
-        return redirectToHistory(patient, historyId);
+        return redirectToHistory(request, response, patient, historyId);
     }
 
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "The target is a local application path with two integer identifiers")
-    private String redirectToHistory(int patient, int formId) throws IOException {
+    private String redirectToHistory(HttpServletRequest request, HttpServletResponse response,
+            int patient, int formId) throws IOException {
         response.sendRedirect(request.getContextPath() + "/formBPMH?method=fetch&demographic_no="
                 + patient + "&formId=" + formId + "&provNo=");
         return NONE;

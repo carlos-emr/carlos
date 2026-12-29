@@ -60,9 +60,7 @@ public final class OneIdCallbackController extends OneIdControllerSupport {
     @RequestMapping(path = "/oneId/callback", method = {RequestMethod.GET, RequestMethod.POST})
     // handleCallback reads the raw body: nothing may ask for a parameter before it.
     @BarePage
-    public String execute() throws Exception {
-        HttpServletRequest req = request();
-        HttpServletResponse resp = response();
+    public String execute(HttpServletRequest req, HttpServletResponse resp) throws Exception {
         String method = req.getMethod();
 
         if (!"GET".equalsIgnoreCase(method) && !"POST".equalsIgnoreCase(method)) {

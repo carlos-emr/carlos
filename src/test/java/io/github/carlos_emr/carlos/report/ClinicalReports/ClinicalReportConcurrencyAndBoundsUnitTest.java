@@ -40,7 +40,6 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.mds.data.ProviderData;
@@ -179,13 +178,8 @@ class ClinicalReportConcurrencyAndBoundsUnitTest extends CarlosUnitTestBase {
         }
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        try (var servlet = mockStatic(CurrentRequest.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            servlet.when(CurrentRequest::getResponse).thenReturn(response);
-
-            assertThat(newController(RunClinicalReportController.class).execute()).isEqualTo(PageSupport.NONE);
-            assertThat(response.getStatus()).isEqualTo(400);
-        }
+        assertThat(newController(RunClinicalReportController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(400);
     }
 
     @Test

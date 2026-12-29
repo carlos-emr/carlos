@@ -22,16 +22,16 @@
  */
 package io.github.carlos_emr.carlos.eform.actions;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManager;
 import io.github.carlos_emr.carlos.managers.EformDataManager;
 import io.github.carlos_emr.carlos.managers.EmailManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 
 import org.junit.jupiter.api.*;
-import org.mockito.MockedStatic;
 import org.mockito.Mockito;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -39,7 +39,6 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import java.lang.reflect.Method;
 
 import static org.assertj.core.api.Assertions.*;
-import static org.mockito.Mockito.mockStatic;
 
 import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 
@@ -60,7 +59,6 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 @Tag("security")
 class AddEFormControllerFaxRedirectTest extends CarlosUnitTestBase {
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockHttpServletRequest mockRequest;
     private MockHttpServletResponse mockResponse;
     private AddEFormController action;
@@ -79,29 +77,17 @@ class AddEFormControllerFaxRedirectTest extends CarlosUnitTestBase {
         mockRequest.setContextPath("/carlos");
         mockResponse = new MockHttpServletResponse();
 
-        // AddEFormController reads request/response from CurrentRequest at field-init time,
-        // so the static mock must be active before the action is constructed.
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
-
         action = newController(AddEFormController.class);
-    }
-
-    @AfterEach
-    void tearDown() {
-        if (servletActionContextMock != null) {
-            servletActionContextMock.close();
-        }
     }
 
     /** Returns the target of the narrow form, not a redirect that replays the saved body. */
     private String redirect(String fdid, String demoNo, String recipient, String faxNo, String letterhead)
             throws Exception {
         Method m = AddEFormController.class.getDeclaredMethod(
-            "prepareFaxHandoff", String.class, String.class, String.class, String.class, String.class);
+            "prepareFaxHandoff", HttpServletRequest.class, HttpServletResponse.class, String.class, String.class,
+            String.class, String.class, String.class);
         m.setAccessible(true);
-        m.invoke(action, fdid, demoNo, recipient, faxNo, letterhead);
+        m.invoke(action, mockRequest, mockResponse, fdid, demoNo, recipient, faxNo, letterhead);
         assertThat(mockResponse.getStatus()).isEqualTo(200);
         assertThat(mockResponse.getHeader("Location")).isNull();
         assertThat(mockResponse.getHeader("Cache-Control")).isEqualTo("no-store");

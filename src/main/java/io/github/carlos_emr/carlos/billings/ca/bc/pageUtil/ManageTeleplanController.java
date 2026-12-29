@@ -49,7 +49,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.logging.log4j.Logger;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -129,10 +128,6 @@ public class ManageTeleplanController extends PageSupport {
 
     private final SecurityInfoManager securityInfoManager;
 
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
-
     private static Logger log = MiscUtils.getLogger();
 
     /**
@@ -186,7 +181,7 @@ public class ManageTeleplanController extends PageSupport {
     @Outcome(name = "submission", view = "/WEB-INF/jsp/billing/CA/BC/TeleplanSubmission.jsp")
     @Outcome(name = "remit", forward = "/billing/CA/BC/ProcessRemittance")
     @Outcome(name = "checkElig", view = "/WEB-INF/jsp/billing/CA/BC/checkEligibility.jsp")
-    public String execute() throws Exception {
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         String method = request.getParameter("method");
         boolean writes = method != null && WRITE_METHODS.contains(method);
         if ((writes || CHECK_ELIG.equals(method)) && !"POST".equals(request.getMethod())) {
@@ -218,34 +213,34 @@ public class ManageTeleplanController extends PageSupport {
 
         //log.debug("UNSPECIFIED ACTION!");
         if (SET_USER_NAME.equals(method)) {
-            return setUserName();
+            return setUserName(request);
         } else if ("updateBillingCodes".equals(method)) {
-            return updateBillingCodes();
+            return updateBillingCodes(request);
         } else if ("updateteleplanICDCodesList".equals(method)) {
-            return updateteleplanICDCodesList();
+            return updateteleplanICDCodesList(request);
         } else if ("updateExplanatoryCodesList".equals(method)) {
-            return updateExplanatoryCodesList();
+            return updateExplanatoryCodesList(request);
         } else if ("commitUpdateBillingCodes".equals(method)) {
-            return commitUpdateBillingCodes();
+            return commitUpdateBillingCodes(request);
         } else if (GET_SEQUENCE_NUMBER.equals(method)) {
-            return getSequenceNumber();
+            return getSequenceNumber(request);
         } else if (SET_SEQUENCE_NUMBER.equals(method)) {
-            return setSequenceNumber();
+            return setSequenceNumber(request);
         } else if ("sendFile".equals(method)) {
-            return sendFile();
+            return sendFile(request);
         } else if (REMIT.equals(method)) {
-            return remit();
+            return remit(request);
         } else if (SET_PASS.equals(method)) {
-            return setPass();
+            return setPass(request);
         } else if (CHANGE_PASS.equals(method)) {
-            return changePass();
+            return changePass(request);
         } else if (CHECK_ELIG.equals(method)) {
-            return checkElig();
+            return checkElig(request);
         } 
         return SUCCESS;
     }
 
-    public String setUserName() {
+    public String setUserName(HttpServletRequest request) {
         log.debug("SET USER NA<E ACTION JACKSON");
         String username = request.getParameter("user");
         String password = request.getParameter("pass");
@@ -273,32 +268,32 @@ public class ManageTeleplanController extends PageSupport {
      *
      * @return the logged on client, or {@code null} when the log on failed
      */
-    private TeleplanAPI logOn(TeleplanService service) {
+    private TeleplanAPI logOn(HttpServletRequest request, TeleplanService service) {
         String[] userpass = new TeleplanUserPassDAO().getUsernamePassword();
         try {
             return service.getTeleplanAPI(userpass[0], userpass[1]);
         } catch (Exception e) {
             log.debug("Failed to log on to Teleplan: {}", LogSafe.exceptionTrace(e));
-            request.setAttribute(ERROR_MESSAGE, logOnFailure(e));
+            request.setAttribute(ERROR_MESSAGE, logOnFailure(request, e));
             return null;
         }
     }
 
-    private String logOnFailure(Exception failure) {
+    private String logOnFailure(HttpServletRequest request, Exception failure) {
         if (!(failure instanceof TeleplanLogOnException logOn) || !logOn.isRefusal()) {
             return "Failed to connect to Teleplan. Please try again or contact support.";
         }
         if (logOn.isPasswordExpired()) {
             return LocaleUtils.getMessage(request, "billing.bc.manageTeleplan.passwordExpired");
         }
-        return teleplanReason(logOn.getMessage(), "billing.bc.manageTeleplan.logOnRefused");
+        return teleplanReason(request, logOn.getMessage(), "billing.bc.manageTeleplan.logOnRefused");
     }
 
     /**
      * Whether Teleplan's reply to a download is a success that brings a file. When it is not, the Teleplan page's
      * message says why and there is no file to open.
      */
-    private boolean bringsFile(TeleplanResponse reply) {
+    private boolean bringsFile(HttpServletRequest request, TeleplanResponse reply) {
         if (reply == null) {
             request.setAttribute(ERROR_MESSAGE, NO_TELEPLAN_ANSWER);
             return false;
@@ -307,26 +302,27 @@ public class ManageTeleplanController extends PageSupport {
         if (reply.isSuccess() && file != null && !file.isBlank()) {
             return true;
         }
-        request.setAttribute(ERROR_MESSAGE, teleplanReason(reply.getMsgs(), "billing.bc.manageTeleplan.noFile"));
+        request.setAttribute(ERROR_MESSAGE, teleplanReason(request,
+                reply.getMsgs(), "billing.bc.manageTeleplan.noFile"));
         return false;
     }
 
     /** Teleplan's own message, which the page encodes, or the text of {@code keyWithoutReason} when it gave none. */
-    private String teleplanReason(String teleplanMessage, String keyWithoutReason) {
+    private String teleplanReason(HttpServletRequest request, String teleplanMessage, String keyWithoutReason) {
         return teleplanMessage == null || teleplanMessage.isBlank()
                 ? LocaleUtils.getMessage(request, keyWithoutReason) : teleplanMessage.trim();
     }
 
-    public String updateBillingCodes()
+    public String updateBillingCodes(HttpServletRequest request)
             throws Exception {
 
-        TeleplanAPI tAPI = logOn(new TeleplanService());
+        TeleplanAPI tAPI = logOn(request, new TeleplanService());
         if (tAPI == null) {
             return SUCCESS;
         }
 
         TeleplanResponse tr = tAPI.getAsciiFile("3");
-        if (!bringsFile(tr)) {
+        if (!bringsFile(request, tr)) {
             return SUCCESS;
         }
 
@@ -339,16 +335,16 @@ public class ManageTeleplanController extends PageSupport {
         return "codelist";
     }
 
-    public String updateteleplanICDCodesList()
+    public String updateteleplanICDCodesList(HttpServletRequest request)
             throws Exception {
 
         log.debug("UPDATE ICD  CODE WITH PARSING");
-        TeleplanAPI tAPI = logOn(new TeleplanService());
+        TeleplanAPI tAPI = logOn(request, new TeleplanService());
         if (tAPI == null) {
             return SUCCESS;
         }
         TeleplanResponse tr = tAPI.getAsciiFile("2");
-        if (!bringsFile(tr)) {
+        if (!bringsFile(request, tr)) {
             return SUCCESS;
         }
 
@@ -414,17 +410,17 @@ public class ManageTeleplanController extends PageSupport {
      *      1 = MSP Explanatory Codes List
      */
 
-    public String updateExplanatoryCodesList()
+    public String updateExplanatoryCodesList(HttpServletRequest request)
             throws Exception {
 
 
-        TeleplanAPI tAPI = logOn(new TeleplanService());
+        TeleplanAPI tAPI = logOn(request, new TeleplanService());
         if (tAPI == null) {
             return SUCCESS;
         }
 
         TeleplanResponse tr = tAPI.getAsciiFile("1");
-        if (!bringsFile(tr)) {
+        if (!bringsFile(request, tr)) {
             return SUCCESS;
         }
 
@@ -471,7 +467,7 @@ public class ManageTeleplanController extends PageSupport {
         return SUCCESS;
     }
 
-    public String commitUpdateBillingCodes() {
+    public String commitUpdateBillingCodes(HttpServletRequest request) {
         String[] codes = request.getParameterValues("codes");
         if (codes != null) {
             for (String code : codes) {
@@ -489,7 +485,7 @@ public class ManageTeleplanController extends PageSupport {
         return SUCCESS;
     }
 
-    public String getSequenceNumber()
+    public String getSequenceNumber(HttpServletRequest request)
             throws Exception {
         log.debug("getSequenceNumber");
         CarlosProperties prop = CarlosProperties.getInstance();
@@ -500,7 +496,7 @@ public class ManageTeleplanController extends PageSupport {
             return SUCCESS;
         }
         TeleplanService tService = new TeleplanService();
-        TeleplanAPI tAPI = logOn(tService);
+        TeleplanAPI tAPI = logOn(request, tService);
         if (tAPI == null) {
             return SUCCESS;
         }
@@ -533,7 +529,7 @@ public class ManageTeleplanController extends PageSupport {
                 && superUser.equals(loggedInInfo.getLoggedInProviderNo());
     }
 
-    public String setSequenceNumber() {
+    public String setSequenceNumber(HttpServletRequest request) {
         log.debug("setSequenceNumber");
         String sequence = request.getParameter("num");
         int sequenceNumber = -1;
@@ -575,14 +571,14 @@ public class ManageTeleplanController extends PageSupport {
      * for any reason but another Send of the batch (the database unavailable, say): the page says nothing was sent,
      * not that another Send is under way.</p>
      */
-    public String sendFile() {
+    public String sendFile(HttpServletRequest request) {
         log.debug("sendFile Start");
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         Integer batchId = parseBatchId(request.getParameter("id"));
         List l = batchId == null ? List.of() : new BillActivityDAO().getBillactivityByID(batchId.toString());
         if (l.isEmpty()) {
-            return sendFinished(loggedInInfo, "billing.bc.manageTeleplan.sendBatchNotFound");
+            return sendFinished(request, loggedInInfo, "billing.bc.manageTeleplan.sendBatchNotFound");
         }
 
         Billactivity b = (Billactivity) l.get(0);
@@ -608,7 +604,7 @@ public class ManageTeleplanController extends PageSupport {
             // and be reported as an upload of unknown outcome, asking the user to check with MSP for claims that
             // were never sent.
             log.warn("Teleplan claim file for the batch is missing or unreadable; nothing was sent");
-            return sendFinished(loggedInInfo, "billing.bc.manageTeleplan.sendFileMissing");
+            return sendFinished(request, loggedInInfo, "billing.bc.manageTeleplan.sendFileMissing");
         }
 
         AtomicReference<Exception> loginFailure = new AtomicReference<>();
@@ -623,7 +619,7 @@ public class ManageTeleplanController extends PageSupport {
             // Another Send holds the batch or another batch naming its claim file (a double click, another window):
             // nothing went to Teleplan, and the other Send's page says what happened to the file.
             log.info("Teleplan send refused: another Send of the batch or its claim file holds it");
-            return sendFinished(loggedInInfo, "billing.bc.manageTeleplan.sendNotStarted");
+            return sendFinished(request, loggedInInfo, "billing.bc.manageTeleplan.sendNotStarted");
         } catch (RuntimeException e) {
             // Thrown before the upload: the send could not start (the database unavailable, say) and nothing went to
             // Teleplan; no other Send is involved, so the page does not tell the user to wait for one. Thrown after
@@ -637,15 +633,15 @@ public class ManageTeleplanController extends PageSupport {
                 settleFailedSend(teleplanBatchSendService, batchId, attempt, uploadStarted.get());
             }
             if (uploadStarted.get()) {
-                return sendFinished(loggedInInfo, "billing.bc.manageTeleplan.sendOutcomeUnknown");
+                return sendFinished(request, loggedInInfo, "billing.bc.manageTeleplan.sendOutcomeUnknown");
             }
-            return sendFinished(loggedInInfo, "billing.bc.manageTeleplan.sendFailedBeforeUpload");
+            return sendFinished(request, loggedInInfo, "billing.bc.manageTeleplan.sendFailedBeforeUpload");
         }
         if (log.isDebugEnabled()) {
             log.debug("sendFile End {}", LogSafe.sanitizeObject(sent.outcome()));
         }
 
-        return sendOutcomePage(loggedInInfo, sent, loginFailure.get());
+        return sendOutcomePage(request, loggedInInfo, sent, loginFailure.get());
     }
 
     /**
@@ -690,15 +686,16 @@ public class ManageTeleplanController extends PageSupport {
     }
 
     /** The submission page for a finished Send, with the message its outcome calls for. */
-    private String sendOutcomePage(LoggedInInfo loggedInInfo, TeleplanBatchSendService.SendResult sent,
+    private String sendOutcomePage(HttpServletRequest request,
+            LoggedInInfo loggedInInfo, TeleplanBatchSendService.SendResult sent,
             Exception loginFailure) {
         switch (sent.outcome()) {
             case SENT:
-                return sendFinished(loggedInInfo, null);
+                return sendFinished(request, loggedInInfo, null);
             case ALREADY_SENT:
-                return sendFinished(loggedInInfo, "billing.bc.manageTeleplan.sendAlreadySent");
+                return sendFinished(request, loggedInInfo, "billing.bc.manageTeleplan.sendAlreadySent");
             case NOT_FOUND:
-                return sendFinished(loggedInInfo, "billing.bc.manageTeleplan.sendBatchNotFound");
+                return sendFinished(request, loggedInInfo, "billing.bc.manageTeleplan.sendBatchNotFound");
             case REFUSED_BY_TELEPLAN:
                 if (sent.teleplanMessages() != null && !sent.teleplanMessages().isBlank()) {
                     // Teleplan's own reason, as before; the page encodes it.
@@ -706,23 +703,23 @@ public class ManageTeleplanController extends PageSupport {
                     TeleplanSubmissionPage.publishScopes(request, securityInfoManager, providerDataDao, loggedInInfo);
                     return "submission";
                 }
-                return sendFinished(loggedInInfo, "billing.bc.manageTeleplan.sendRefused");
+                return sendFinished(request, loggedInInfo, "billing.bc.manageTeleplan.sendRefused");
             case NOT_SENT:
                 if (loginFailure instanceof TeleplanLogOnException logOn && logOn.isRefusal()) {
-                    request.setAttribute(ERROR_MESSAGE, logOnFailure(logOn));
+                    request.setAttribute(ERROR_MESSAGE, logOnFailure(request, logOn));
                     TeleplanSubmissionPage.publishScopes(request, securityInfoManager, providerDataDao, loggedInInfo);
                     return "submission";
                 }
-                return sendFinished(loggedInInfo, loginFailure != null
+                return sendFinished(request, loggedInInfo, loginFailure != null
                         ? "billing.bc.manageTeleplan.sendLoginFailed"
                         : "billing.bc.manageTeleplan.sendNotDelivered");
             case EARLIER_SEND_UNCONFIRMED:
-                return sendFinished(loggedInInfo, "billing.bc.manageTeleplan.sendEarlierUnconfirmed");
+                return sendFinished(request, loggedInInfo, "billing.bc.manageTeleplan.sendEarlierUnconfirmed");
             case UPLOAD_IN_PROGRESS:
-                return sendFinished(loggedInInfo, "billing.bc.manageTeleplan.sendInProgress");
+                return sendFinished(request, loggedInInfo, "billing.bc.manageTeleplan.sendInProgress");
             case OUTCOME_UNKNOWN:
             default:
-                return sendFinished(loggedInInfo, "billing.bc.manageTeleplan.sendOutcomeUnknown");
+                return sendFinished(request, loggedInInfo, "billing.bc.manageTeleplan.sendOutcomeUnknown");
         }
     }
 
@@ -754,7 +751,7 @@ public class ManageTeleplanController extends PageSupport {
     }
 
     /** Returns to the submission page with {@code messageKey}'s text as its error, or none when it is null. */
-    private String sendFinished(LoggedInInfo loggedInInfo, String messageKey) {
+    private String sendFinished(HttpServletRequest request, LoggedInInfo loggedInInfo, String messageKey) {
         if (messageKey != null) {
             request.setAttribute(ERROR_MESSAGE, LocaleUtils.getMessage(request, messageKey));
         }
@@ -780,15 +777,15 @@ public class ManageTeleplanController extends PageSupport {
         }
     }
 
-    public String remit() {
+    public String remit(HttpServletRequest request) {
 
-        TeleplanAPI tAPI = logOn(new TeleplanService());
+        TeleplanAPI tAPI = logOn(request, new TeleplanService());
         if (tAPI == null) {
             return SUCCESS;
         }
 
         TeleplanResponse tr = tAPI.getRemittance(true);
-        if (!bringsFile(tr)) {
+        if (!bringsFile(request, tr)) {
             return SUCCESS;
         }
         log.debug("{}", LogSafe.sanitize(tr.toString()));
@@ -797,10 +794,10 @@ public class ManageTeleplanController extends PageSupport {
         return "remit";
     }
 
-    public String setPass() {
+    public String setPass(HttpServletRequest request) {
         String newpass = request.getParameter("newpass");
         if (isBlank(newpass)) {
-            return askForThePassword();
+            return askForThePassword(request);
         }
         TeleplanUserPassDAO dao = new TeleplanUserPassDAO();
         dao.saveUpdatePasssword(newpass);
@@ -809,7 +806,7 @@ public class ManageTeleplanController extends PageSupport {
     }
 
     /** An empty box must not replace the stored password, which every log on to Teleplan needs. */
-    private String askForThePassword() {
+    private String askForThePassword(HttpServletRequest request) {
         request.setAttribute(ERROR_MESSAGE, LocaleUtils.getMessage(request, "billing.bc.manageTeleplan.enterPassword"));
         return SUCCESS;
     }
@@ -818,13 +815,13 @@ public class ManageTeleplanController extends PageSupport {
         return entered == null || entered.isBlank();
     }
 
-    public String changePass() {
+    public String changePass(HttpServletRequest request) {
 
         String newpass = request.getParameter("newpass");
         String confpass = request.getParameter("confpass");
 
         if (isBlank(newpass)) {
-            return askForThePassword();
+            return askForThePassword(request);
         }
         if (!newpass.equals(confpass)) {
             request.setAttribute(ERROR_MESSAGE,
@@ -854,7 +851,7 @@ public class ManageTeleplanController extends PageSupport {
         }
         if (!loginResponse.isSuccess() && !"EXPIRED.PASSWORD".equals(loginResponse.getResult())) {
             request.setAttribute(ERROR_MESSAGE,
-                    teleplanReason(loginResponse.getMsgs(), "billing.bc.manageTeleplan.logOnRefused"));
+                    teleplanReason(request, loginResponse.getMsgs(), "billing.bc.manageTeleplan.logOnRefused"));
             return SUCCESS;
         }
 
@@ -878,7 +875,7 @@ public class ManageTeleplanController extends PageSupport {
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public String checkElig()
+    public String checkElig(HttpServletRequest request)
             throws Exception {
         log.debug("checkElig");
         String demographicNo = request.getParameter("demographic");
@@ -887,7 +884,7 @@ public class ManageTeleplanController extends PageSupport {
 
         Date billingDate = new Date();
 
-        TeleplanAPI tAPI = logOn(new TeleplanService());
+        TeleplanAPI tAPI = logOn(request, new TeleplanService());
         if (tAPI == null) {
             return "checkElig";
         }

@@ -33,9 +33,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageAttribute;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
@@ -60,44 +58,41 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 @PageController
 public class ResourceController extends PageSupport {
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     private static Logger logger = MiscUtils.getLogger();
 
     @RequestMapping(path = "/mcedt/kaimcedt", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/mcedt/mailbox/index.jsp")
     @Outcome(name = "successUserDownload", view = "/WEB-INF/jsp/mcedt/mailbox/index.jsp?tab=download")
     @Outcome(name = "successUserSent", view = "/WEB-INF/jsp/mcedt/mailbox/index.jsp?tab=sent")
-    public String kaimcedt() throws Exception {
-        return execute();
+    public String kaimcedt(HttpServletRequest request) throws Exception {
+        return execute(request);
     }
 
     @RequestMapping(path = "/mcedt/openAutoUpload", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/mcedt/mailbox/autoUpload.jsp")
-    public String openAutoUpload() throws Exception {
-        return execute();
+    public String openAutoUpload(HttpServletRequest request) throws Exception {
+        return execute(request);
     }
 
-    public String execute() throws Exception {
+    public String execute(HttpServletRequest request) throws Exception {
         McedtSecurity.requireRead(request);
         String method = request.getParameter("method");
         if ("loadDownloadList".equals(method)) {
-            return loadDownloadList();
+            return loadDownloadList(request);
         } else if ("loadSentList".equals(method)) {
-            return loadSentList();
+            return loadSentList(request);
         } else if ("changeDisplay".equals(method)) {
-            return changeDisplay();
+            return changeDisplay(request);
         }
         return SUCCESS;
     }
 
     //----------------------------------
-    public String loadDownloadList() throws Exception {
+    public String loadDownloadList(HttpServletRequest request) throws Exception {
 
         List<DetailDataCustom> resourceList;
         try {
-            resourceList = loadList(ResourceStatus.DOWNLOADABLE);
+            resourceList = loadList(request, ResourceStatus.DOWNLOADABLE);
             request.getSession().setAttribute("resourceListDL", resourceList); // nosemgrep: tainted-session-from-http-request -- MCEDT resource list from EDT service response
         } catch (Exception e) {
             logger.error("Unable to load resource list ", e);
@@ -110,7 +105,7 @@ public class ResourceController extends PageSupport {
         return "successUserDownload";
     }
 
-    public String loadSentList() throws Exception {
+    public String loadSentList(HttpServletRequest request) throws Exception {
         List<DetailDataCustom> resourceList;
         List<DetailDataCustom> resourceListFiltered = new ArrayList<DetailDataCustom>();
 
@@ -120,7 +115,7 @@ public class ResourceController extends PageSupport {
                 this.setTypeListResult(getTypeList(request, delegate));
             }
             this.setStatus("UPLOADED");
-            resourceList = loadList(ResourceStatus.UPLOADED);
+            resourceList = loadList(request, ResourceStatus.UPLOADED);
             request.getSession().setAttribute("resourceListSent", resourceList); // nosemgrep: tainted-session-from-http-request -- MCEDT resource list from EDT service response
             request.getSession().setAttribute("resourceStatus", "UPLOADED"); // nosemgrep: tainted-session-from-http-request -- hardcoded literal
         } catch (Exception e) {
@@ -129,7 +124,7 @@ public class ResourceController extends PageSupport {
         return "successUserSent";
     }
 
-    public List<DetailDataCustom> loadList(ResourceStatus resourceStatus) throws Exception {
+    public List<DetailDataCustom> loadList(HttpServletRequest request, ResourceStatus resourceStatus) throws Exception {
         try {
             EDTDelegate delegate = DelegateFactory.getEDTDelegateInstance();
 
@@ -140,7 +135,7 @@ public class ResourceController extends PageSupport {
                 this.setTypeListResult((TypeListResult) request.getSession().getAttribute("resourceTypeList"));
             }
 
-            return getResourceList(delegate, resourceStatus);
+            return getResourceList(request, delegate, resourceStatus);
         } catch (Exception e) {
             logger.error("Unable to load resource list ", e);
             //saveErrors(request, ActionUtils.addMessage("resourceAction.getResourceList.fault", McedtMessageCreator.exceptionToString(e)));
@@ -151,7 +146,8 @@ public class ResourceController extends PageSupport {
 
     }
 
-    private List<DetailDataCustom> getResourceList(EDTDelegate delegate, ResourceStatus resourceStatus) {
+    private List<DetailDataCustom> getResourceList(HttpServletRequest request,
+            EDTDelegate delegate, ResourceStatus resourceStatus) {
         Detail result = ActionUtils.getDetails(request);
         List<DetailDataCustom> resourceList = new ArrayList<DetailDataCustom>();
 
@@ -192,7 +188,7 @@ public class ResourceController extends PageSupport {
     }
 
 
-    public String changeDisplay() throws Exception {
+    public String changeDisplay(HttpServletRequest request) throws Exception {
         ActionUtils.removeDetails(request);
         return SUCCESS;
     }

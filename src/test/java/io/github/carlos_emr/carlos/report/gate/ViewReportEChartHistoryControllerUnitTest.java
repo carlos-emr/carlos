@@ -21,7 +21,6 @@
  */
 package io.github.carlos_emr.carlos.report.gate;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -65,7 +64,6 @@ class ViewReportEChartHistoryControllerUnitTest extends CarlosUnitTestBase {
     private io.github.carlos_emr.carlos.commn.dao.EChartDao charts;
     private SecurityInfoManager security;
     private LoggedInInfo login;
-    private MockedStatic<CurrentRequest> servletActionContext;
     private MockedStatic<LoggedInInfo> loggedInInfo;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
@@ -82,9 +80,6 @@ class ViewReportEChartHistoryControllerUnitTest extends CarlosUnitTestBase {
         request = new MockHttpServletRequest("GET", "/report/ViewReportecharthistory");
         request.setParameter("demographic_no", PATIENT);
         response = new MockHttpServletResponse();
-        servletActionContext = mockStatic(CurrentRequest.class);
-        servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
-        servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
         loggedInInfo = mockStatic(LoggedInInfo.class);
         loggedInInfo.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class))).thenReturn(login);
     }
@@ -94,35 +89,32 @@ class ViewReportEChartHistoryControllerUnitTest extends CarlosUnitTestBase {
         if (loggedInInfo != null) {
             loggedInInfo.close();
         }
-        if (servletActionContext != null) {
-            servletActionContext.close();
-        }
     }
 
     @Test
     void shouldShowHistory_whenThePatientRecordIsAccessible() throws Exception {
-        assertThat(newController(ViewReportEChartHistoryController.class).execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(ViewReportEChartHistoryController.class).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
     }
 
     @Test
     void shouldRefuseHistory_whenThePatientRecordIsLocked() {
         when(security.isAllowedAccessToPatientRecord(login, 123)).thenReturn(false);
 
-        assertThatThrownBy(() -> newController(ViewReportEChartHistoryController.class).execute()).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> newController(ViewReportEChartHistoryController.class).execute(request, response)).isInstanceOf(SecurityException.class);
     }
 
     @Test
     void shouldRefuseHistory_whenDemographicReadIsDeniedForThePatient() {
         when(security.hasPrivilege(login, "_demographic", "r", PATIENT)).thenReturn(false);
 
-        assertThatThrownBy(() -> newController(ViewReportEChartHistoryController.class).execute()).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> newController(ViewReportEChartHistoryController.class).execute(request, response)).isInstanceOf(SecurityException.class);
     }
 
     @Test
     void shouldRefuseHistory_withoutReportRead() {
         when(security.hasPrivilege(login, "_report", "r", null)).thenReturn(false);
 
-        assertThatThrownBy(() -> newController(ViewReportEChartHistoryController.class).execute()).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> newController(ViewReportEChartHistoryController.class).execute(request, response)).isInstanceOf(SecurityException.class);
     }
 
     @Test
@@ -133,9 +125,8 @@ class ViewReportEChartHistoryControllerUnitTest extends CarlosUnitTestBase {
                 request.setParameter("demographic_no", value);
             }
             response = new MockHttpServletResponse();
-            servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
 
-            assertThat(newController(ViewReportEChartHistoryController.class).execute()).isEqualTo(PageSupport.NONE);
+            assertThat(newController(ViewReportEChartHistoryController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).as("status for %s", value).isEqualTo(400);
         }
     }
@@ -156,7 +147,7 @@ class ViewReportEChartHistoryControllerUnitTest extends CarlosUnitTestBase {
     @org.junit.jupiter.params.provider.CsvSource({"limit1,-1", "limit1,abc", "limit1,2147483647", "limit1,9999999999", "limit2,abc", "limit2,0", "limit2,101"})
     void shouldRefusePaginationBeforeQuery_whenPageParametersAreInvalid(String parameter, String value) throws Exception {
         request.setParameter(parameter, value);
-        assertThat(newController(ViewReportEChartHistoryController.class).execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(ViewReportEChartHistoryController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
         org.mockito.Mockito.verifyNoInteractions(charts);
     }
@@ -170,7 +161,7 @@ class ViewReportEChartHistoryControllerUnitTest extends CarlosUnitTestBase {
         var second = new io.github.carlos_emr.carlos.commn.model.EChart();
         var extra = new io.github.carlos_emr.carlos.commn.model.EChart();
         when(charts.getChartsForDemographic(123, 20, 3)).thenReturn(hasNext ? java.util.List.of(first, second, extra) : java.util.List.of(first, second));
-        assertThat(newController(ViewReportEChartHistoryController.class).execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(ViewReportEChartHistoryController.class).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute("historyRows")).isEqualTo(java.util.List.of(first, second));
         assertThat(request.getAttribute("historyHasNext")).isEqualTo(hasNext);
         assertThat(request.getAttribute("historyOffset")).isEqualTo(20);

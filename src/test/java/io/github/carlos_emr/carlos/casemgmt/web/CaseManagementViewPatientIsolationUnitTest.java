@@ -25,7 +25,6 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
 import io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartSessionKeys;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDAO;
 import io.github.carlos_emr.carlos.casemgmt.dao.IssueDAO;
@@ -49,7 +48,6 @@ import io.github.carlos_emr.carlos.services.security.RolesManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletResponse;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -143,13 +141,7 @@ class CaseManagementViewPatientIsolationUnitTest extends CarlosUnitTestBase {
         authorized.setFirstName("Authorized");
         authorized.setLastName("patient");
         when(patients.getClientByDemographicNo(101)).thenReturn(authorized);
-        PageRequests.open(request, response);
         action = spy(newController(CaseManagementViewController.class, manager, images, security, patients));
-    }
-
-    @AfterEach
-    void closeThePageRequest() {
-        PageRequests.clear();
     }
 
     @Test
@@ -171,13 +163,12 @@ class CaseManagementViewPatientIsolationUnitTest extends CarlosUnitTestBase {
         registerMock(ClientImageManager.class, images);
         registerMock(SecurityInfoManager.class, security);
         when(user.getLoggedInProviderNo()).thenReturn("HAR100");
-        PageRequests.open(request, response);
         try (var eforms = mockStatic(EFormUtil.class); var paperForms = mockStatic(EctFormData.class)) {
             var chart = newController(CaseManagementViewController.class);
             chart.setHideActiveIssue("true");
             chart.setFilter_roles(new String[]{"a"});
-            ReflectionTestUtils.invokeMethod(chart, "viewCurrentIssuesTab_oldCme", user, "101", "0");
-            ReflectionTestUtils.invokeMethod(chart, "viewCurrentIssuesTab_newCme", user, "101", "0");
+            ReflectionTestUtils.invokeMethod(chart, "viewCurrentIssuesTab_oldCme", request, user, "101", "0");
+            ReflectionTestUtils.invokeMethod(chart, "viewCurrentIssuesTab_newCme", request, user, "101", "0");
             verify(manager).getIssues(101, false);
             verify(manager).getIssues(101, null);
             assertThat(request.getAttribute("Issues")).isNotNull();
@@ -186,10 +177,8 @@ class CaseManagementViewPatientIsolationUnitTest extends CarlosUnitTestBase {
             eforms.when(() -> EFormUtil.listPatientEForms(user, EFormUtil.DATE, EFormUtil.CURRENT, "101", null))
                     .thenReturn(new ArrayList<>());
             paperForms.when(() -> EctFormData.getGroupedPatientFormsFromAllTables(any(), eq(101))).thenReturn(new ArrayList<>());
-            ReflectionTestUtils.invokeMethod(chart, "viewCurrentIssuesTab_newCmeNotes", "101", "0");
+            ReflectionTestUtils.invokeMethod(chart, "viewCurrentIssuesTab_newCmeNotes", request, "101", "0");
             eforms.verify(() -> EFormUtil.listPatientEForms(user, EFormUtil.DATE, EFormUtil.CURRENT, "101", null));
-        } finally {
-            PageRequests.clear();
         }
     }
 
@@ -199,7 +188,7 @@ class CaseManagementViewPatientIsolationUnitTest extends CarlosUnitTestBase {
         request.setParameter("demographicNo", "101");
         when(security.hasPrivilege(user, "_dxresearch", SecurityInfoManager.WRITE, "101")).thenReturn(false);
 
-        assertThatThrownBy(action::addToDx).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action.addToDx(request, response)).isInstanceOf(SecurityException.class);
         verify(security).hasPrivilege(user, "_dxresearch", SecurityInfoManager.WRITE, "101");
         verifyNoInteractions(manager);
     }
@@ -211,9 +200,9 @@ class CaseManagementViewPatientIsolationUnitTest extends CarlosUnitTestBase {
         request.setMethod(method);
         request.setParameter("demographicNo", "101");
         String result = switch (operation) {
-            case "save" -> action.save();
-            case "saveAndExit" -> action.saveAndExit();
-            default -> action.patientCPPSave();
+            case "save" -> action.save(request, response);
+            case "saveAndExit" -> action.saveAndExit(request, response);
+            default -> action.patientCPPSave(request, response);
         };
         assertThat(result).isEqualTo("none");
         assertThat(response.getStatus()).isEqualTo(405);
@@ -226,8 +215,8 @@ class CaseManagementViewPatientIsolationUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         request.setParameter("demographicNo", "101");
         when(security.isAllowedAccessToPatientRecord(user, 101)).thenReturn(false);
-        assertThatThrownBy(action::save).isInstanceOf(SecurityException.class);
-        assertThatThrownBy(action::patientCPPSave).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action.save(request, response)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action.patientCPPSave(request, response)).isInstanceOf(SecurityException.class);
         verifyNoInteractions(manager);
     }
 
@@ -243,7 +232,7 @@ class CaseManagementViewPatientIsolationUnitTest extends CarlosUnitTestBase {
         submitted.setId(22L);
         submitted.setDemographic_no("202");
         doReturn(submitted).when(action).getCpp();
-        action.save();
+        action.save(request, response);
         assertThat(submitted.getId()).isEqualTo(11L);
         assertThat(submitted.getDemographic_no()).isEqualTo("101");
         verify(manager).saveCPP(submitted, "4249");
@@ -255,7 +244,7 @@ class CaseManagementViewPatientIsolationUnitTest extends CarlosUnitTestBase {
         request.setParameter("demographicNo", patient);
         String canonical = Integer.toString(Integer.parseInt(patient));
 
-        assertThat(action.view()).isEqualTo("domain-error");
+        assertThat(action.view(request, response)).isEqualTo("domain-error");
 
         verify(manager).isClientInProgramDomain("4249", canonical);
         assertThat(response.getStatus()).isEqualTo(200);
@@ -265,8 +254,8 @@ class CaseManagementViewPatientIsolationUnitTest extends CarlosUnitTestBase {
     void shouldRefuseNoteReads_whenPatientPrivilegeIsDenied() {
         request.setParameter("demographicNo", "101");
         when(security.hasPrivilege(user, "_eChart", "r", "101")).thenReturn(false);
-        assertThatThrownBy(action::listNotes).isInstanceOf(SecurityException.class);
-        assertThatThrownBy(action::viewNotesOpt).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action.listNotes(request, response)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action.viewNotesOpt(request, response)).isInstanceOf(SecurityException.class);
         verifyNoInteractions(manager);
     }
 
@@ -381,28 +370,28 @@ class CaseManagementViewPatientIsolationUnitTest extends CarlosUnitTestBase {
         request.setParameter("tab", "Current Issues");
         session.setAttribute("newCaseManagement", String.valueOf(newCaseManagement));
         when(manager.isClientInProgramDomain("4249", "101")).thenReturn(true);
-        doNothing().when(action).viewCurrentIssuesTab_newCme(any(), anyString(), nullable(String.class));
-        doNothing().when(action).viewCurrentIssuesTab_oldCme(any(), anyString(), nullable(String.class));
+        doNothing().when(action).viewCurrentIssuesTab_newCme(any(), any(), anyString(), nullable(String.class));
+        doNothing().when(action).viewCurrentIssuesTab_oldCme(any(), any(), anyString(), nullable(String.class));
         CarlosProperties properties = mock(CarlosProperties.class);
         when(properties.getProperty(anyString(), anyString())).thenAnswer(call -> call.getArgument(1));
 
         try (var config = mockStatic(CarlosProperties.class)) {
             config.when(CarlosProperties::getInstance).thenReturn(properties);
-            assertThat(action.view()).isEqualTo(newCaseManagement ? "page.newcasemgmt.view" : "page.casemgmt.view");
+            assertThat(action.view(request, response)).isEqualTo(newCaseManagement ? "page.newcasemgmt.view" : "page.casemgmt.view");
         }
 
         // The tab gets the same login view() authorized for patient 101, not a second read of the session.
         if (newCaseManagement) {
-            verify(action).viewCurrentIssuesTab_newCme(same(user), eq("101"), nullable(String.class));
-            verify(action, never()).viewCurrentIssuesTab_oldCme(any(), anyString(), nullable(String.class));
+            verify(action).viewCurrentIssuesTab_newCme(any(), same(user), eq("101"), nullable(String.class));
+            verify(action, never()).viewCurrentIssuesTab_oldCme(any(), any(), anyString(), nullable(String.class));
         } else {
-            verify(action).viewCurrentIssuesTab_oldCme(same(user), eq("101"), nullable(String.class));
-            verify(action, never()).viewCurrentIssuesTab_newCme(any(), anyString(), nullable(String.class));
+            verify(action).viewCurrentIssuesTab_oldCme(any(), same(user), eq("101"), nullable(String.class));
+            verify(action, never()).viewCurrentIssuesTab_newCme(any(), any(), anyString(), nullable(String.class));
         }
     }
 
     private String readChart(String operation) throws Exception {
-        return "viewNotes".equals(operation) ? action.viewNotes() : action.view();
+        return "viewNotes".equals(operation) ? action.viewNotes(request, response) : action.view(request, response);
     }
 
     @Test
@@ -410,7 +399,7 @@ class CaseManagementViewPatientIsolationUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         request.setParameter("issue_code", "73");
 
-        assertThat(action.addToDx()).isEqualTo("none");
+        assertThat(action.addToDx(request, response)).isEqualTo("none");
 
         assertThat(response.getStatus()).isEqualTo(400);
         verify(manager, never()).saveToDx(any(), any(), any(), any(), anyBoolean());
@@ -423,7 +412,7 @@ class CaseManagementViewPatientIsolationUnitTest extends CarlosUnitTestBase {
         request.setParameter("demographicNo", "202abc");
         request.setParameter("issue_code", "73");
 
-        assertThat(action.addToDx()).isEqualTo("none");
+        assertThat(action.addToDx(request, response)).isEqualTo("none");
 
         assertThat(response.getStatus()).isEqualTo(400);
         verify(manager, never()).saveToDx(any(), any(), any(), any(), anyBoolean());
@@ -435,7 +424,7 @@ class CaseManagementViewPatientIsolationUnitTest extends CarlosUnitTestBase {
         request.setParameter("demographicNo", "101");
         request.setParameter("issue_code", "73");
 
-        assertThat(action.addToDx()).isEqualTo("none");
+        assertThat(action.addToDx(request, response)).isEqualTo("none");
 
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
@@ -455,7 +444,7 @@ class CaseManagementViewPatientIsolationUnitTest extends CarlosUnitTestBase {
             when(security.isAllowedAccessToPatientRecord(user, 101)).thenReturn(false);
         }
 
-        assertThatThrownBy(action::addToDx)
+        assertThatThrownBy(() -> action.addToDx(request, response))
                 .isInstanceOf(SecurityException.class).hasMessage("missing required sec object (_dxresearch)");
 
         verify(manager, never()).saveToDx(any(), any(), any(), any(), anyBoolean());
@@ -466,9 +455,9 @@ class CaseManagementViewPatientIsolationUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         request.setParameter("demographicNo", "101");
         request.setParameter("issue_code", "73");
-        doReturn("view").when(action).view();
+        doReturn("view").when(action).view(any(), any());
 
-        assertThat(action.addToDx()).isEqualTo("view");
+        assertThat(action.addToDx(request, response)).isEqualTo("view");
 
         verify(manager).saveToDx(eq(user), eq("101"), eq("73"), nullable(String.class), eq(false));
         verify(manager, never()).saveToDx(any(), eq("202"), any(), any(), anyBoolean());
@@ -478,7 +467,7 @@ class CaseManagementViewPatientIsolationUnitTest extends CarlosUnitTestBase {
     void shouldRefuseWithoutReadingNotes_whenACppNoteListNamesNoPatient() throws Exception {
         request.setParameter("issue_code", "SocHistory");
 
-        assertThat(action.listNotes()).isEqualTo("none");
+        assertThat(action.listNotes(request, response)).isEqualTo("none");
 
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(manager);
@@ -494,7 +483,7 @@ class CaseManagementViewPatientIsolationUnitTest extends CarlosUnitTestBase {
             request.setParameter("issue_code", " ");
         }
 
-        assertThat(action.listNotes()).isEqualTo("none");
+        assertThat(action.listNotes(request, response)).isEqualTo("none");
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         verifyNoInteractions(manager);
     }
@@ -512,7 +501,7 @@ class CaseManagementViewPatientIsolationUnitTest extends CarlosUnitTestBase {
         when(privilegeDao.findByObjectNames(List.of("_SocHistory"))).thenReturn(List.of(overrideRow));
         when(security.hasPrivilege(user, "_SocHistory", "r", "101")).thenReturn(false);
 
-        assertThat(action.listNotes()).isEqualTo("none");
+        assertThat(action.listNotes(request, response)).isEqualTo("none");
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
         verify(security).hasPrivilege(user, "_SocHistory", "r", "101");
         verifyNoInteractions(manager);
@@ -535,7 +524,7 @@ class CaseManagementViewPatientIsolationUnitTest extends CarlosUnitTestBase {
         when(privilegeDao.findByObjectNames(any())).thenReturn(List.of());
         when(security.hasPrivilege(user, privilege, "r", "101")).thenReturn(false);
 
-        assertThat(action.execute()).isEqualTo("none");
+        assertThat(action.execute(request, response)).isEqualTo("none");
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
         assertThat(request.getAttribute("Notes")).isNull();
@@ -555,7 +544,7 @@ class CaseManagementViewPatientIsolationUnitTest extends CarlosUnitTestBase {
         when(manager.getIssueInfoByCode(eq("4249"), any(String[].class))).thenReturn(List.of(issue));
         when(security.hasPrivilege(user, "_newCasemgmt.medicalHistory", "r", "101")).thenReturn(false);
 
-        assertThat(action.listNotes()).isEqualTo("none");
+        assertThat(action.listNotes(request, response)).isEqualTo("none");
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
         assertThat(request.getAttribute("Notes")).isNull();
         verify(manager, never()).getActiveNotes(anyString(), any(String[].class));
@@ -590,7 +579,7 @@ class CaseManagementViewPatientIsolationUnitTest extends CarlosUnitTestBase {
         when(manager.filterNotes(eq(user), eq("4249"), same(candidates), anyString()))
                 .thenReturn(List.of(visible, empty, last));
 
-        assertThat(action.listNotes()).isEqualTo("listNotes");
+        assertThat(action.listNotes(request, response)).isEqualTo("listNotes");
         assertThat(request.getAttribute("NoteExts")).isEqualTo(List.of(newer, older, lastExtension));
         verify(manager, never()).getExtByNote(any());
     }
@@ -624,7 +613,7 @@ class CaseManagementViewPatientIsolationUnitTest extends CarlosUnitTestBase {
         when(manager.getActiveNotes(eq("101"), any(String[].class))).thenReturn(List.of());
 
         when(security.hasPrivilege(user, "_newCasemgmt.medicalHistory", "r", "101")).thenReturn(true);
-        assertThat(action.listNotes()).isEqualTo("listNotes");
+        assertThat(action.listNotes(request, response)).isEqualTo("listNotes");
 
         assertThat(request.getAttribute("cppIssue")).isEqualTo(
                 "73;A%26B%3B%23%2B%C3%A9;%3Cunsafe%3E%3B%20plus%2B%20space;74;normal;plain");
@@ -639,14 +628,14 @@ class CaseManagementViewPatientIsolationUnitTest extends CarlosUnitTestBase {
         LoggedInInfo.setLoggedInInfoIntoSession(session, null);
 
         // An explicit refusal, not a NullPointerException from the provider lookup.
-        assertThatThrownBy(() -> action.search()).isInstanceOf(SecurityException.class).hasMessage("missing session");
+        assertThatThrownBy(() -> action.search(request, response)).isInstanceOf(SecurityException.class).hasMessage("missing session");
 
         verifyNoInteractions(manager);
     }
 
     @Test
     void shouldRefuseWithoutSearching_whenANoteSearchNamesNoPatient() throws Exception {
-        assertThat(action.search()).isEqualTo("none");
+        assertThat(action.search(request, response)).isEqualTo("none");
 
         assertThat(response.getStatus()).isEqualTo(400);
         verify(manager, never()).search(any());
@@ -704,7 +693,7 @@ class CaseManagementViewPatientIsolationUnitTest extends CarlosUnitTestBase {
         request.setParameter("issue_code", "other");
         when(manager.getIssueInfoByCode(eq("4249"), any(String[].class))).thenReturn(List.of());
         when(manager.getActiveNotes(eq("101"), any(String[].class))).thenReturn(List.of());
-        assertThat(action.listNotes()).isEqualTo("listNotes");
+        assertThat(action.listNotes(request, response)).isEqualTo("listNotes");
 
     }
 }

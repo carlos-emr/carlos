@@ -2,7 +2,6 @@
 package io.github.carlos_emr.carlos.casemgmt.web;
 
 import java.util.List;
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.model.Issue;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
@@ -12,7 +11,6 @@ import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -60,17 +58,11 @@ class CaseManagementNoteHistoryAccessUnitTest extends CarlosUnitTestBase {
         note.setDemographic_no("101");
         when(manager.getNote("501")).thenReturn(note);
         when(manager.getHistory("501")).thenReturn(List.of(note));
-        PageRequests.open(request, response);
         action = newController(CaseManagementEntryController.class, manager, security);
     }
 
-    @AfterEach
-    void closeThePageRequest() {
-        PageRequests.clear();
-    }
-
     private void assertRefused() {
-        assertThat(action.notehistory()).isEqualTo("none");
+        assertThat(action.notehistory(request, response)).isEqualTo("none");
         assertThat(response.getStatus()).isEqualTo(403);
         assertThat(request.getAttribute("history")).isNull();
         assertThat(request.getAttribute("showStoredNoteHistory")).isNull();
@@ -79,7 +71,7 @@ class CaseManagementNoteHistoryAccessUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldAuditOnlyThePatientAndNoteIdentity_whenRevisionHistoryIsRead() {
-        assertThat(action.notehistory()).isEqualTo("showHistory");
+        assertThat(action.notehistory(request, response)).isEqualTo("showHistory");
         logActionMock.verify(() -> io.github.carlos_emr.carlos.log.LogAction.addLogStrict(user,
                 "read", "CME note", "501", "101", null));
     }
@@ -88,9 +80,8 @@ class CaseManagementNoteHistoryAccessUnitTest extends CarlosUnitTestBase {
     void shouldAuditTheAuthorizedNoteId_withoutReadingTheRequestParameterAgain() {
         MockHttpServletRequest changingRequest = spy(request);
         when(changingRequest.getParameter("noteId")).thenReturn("501", null);
-        action.request = changingRequest;
 
-        assertThat(action.notehistory()).isEqualTo("showHistory");
+        assertThat(action.notehistory(changingRequest, response)).isEqualTo("showHistory");
 
         verify(changingRequest, times(1)).getParameter("noteId");
         logActionMock.verify(() -> io.github.carlos_emr.carlos.log.LogAction.addLogStrict(user,
@@ -102,7 +93,7 @@ class CaseManagementNoteHistoryAccessUnitTest extends CarlosUnitTestBase {
         RuntimeException failure = new IllegalStateException("audit unavailable");
         logActionMock.when(() -> io.github.carlos_emr.carlos.log.LogAction.addLogStrict(user,
                 "read", "CME note", "501", "101", null)).thenThrow(failure);
-        assertThat(action.notehistory()).isEqualTo("none");
+        assertThat(action.notehistory(request, response)).isEqualTo("none");
         assertThat(response.getStatus()).isEqualTo(500);
         assertThat(request.getAttribute("history")).isNull();
         assertThat(request.getAttribute("demoName")).isNull();
@@ -167,7 +158,7 @@ class CaseManagementNoteHistoryAccessUnitTest extends CarlosUnitTestBase {
     void shouldRenderHistory_whenPatientAndChartFiltersAllowIt(String program) {
         io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.remember(request, program);
         when(manager.filterNotes(user, "4249", List.of(note), "7")).thenReturn(List.of(note));
-        assertThat(action.notehistory()).isEqualTo("showHistory");
+        assertThat(action.notehistory(request, response)).isEqualTo("showHistory");
         assertThat(request.getAttribute("history")).isEqualTo(List.of(note));
         assertThat(request.getAttribute("showStoredNoteHistory")).isEqualTo(true);
         assertThat(response.getStatus()).isEqualTo(200);
@@ -209,7 +200,7 @@ class CaseManagementNoteHistoryAccessUnitTest extends CarlosUnitTestBase {
             default -> throw new IllegalArgumentException("Unknown boundary");
         }
 
-        assertThat(action.history()).isEqualTo("none");
+        assertThat(action.history(request, response)).isEqualTo("none");
         assertThat(response.getStatus()).isEqualTo(403);
         assertThat(request.getAttribute("history")).isNull();
         assertThat(request.getAttribute("demoName")).isNull();
@@ -240,7 +231,7 @@ class CaseManagementNoteHistoryAccessUnitTest extends CarlosUnitTestBase {
         else when(security.hasPrivilege(user, boundary, "r", "101")).thenReturn(false);
         clearInvocations(manager);
 
-        assertThat(action.issuehistory()).isEqualTo("none");
+        assertThat(action.issuehistory(request, response)).isEqualTo("none");
 
         assertThat(response.getStatus()).isEqualTo(403);
         assertThat(request.getAttribute("history")).isNull();
@@ -262,7 +253,7 @@ class CaseManagementNoteHistoryAccessUnitTest extends CarlosUnitTestBase {
         ChartProgramContext.remember(later, "9");
         when(manager.filterNotes(user, "4249", List.of(note), "7")).thenReturn(List.of());
 
-        assertThat(action.issuehistory()).isEqualTo("none");
+        assertThat(action.issuehistory(request, response)).isEqualTo("none");
 
         assertThat(response.getStatus()).isEqualTo(403);
         assertThat(request.getAttribute("history")).isNull();
@@ -294,7 +285,7 @@ class CaseManagementNoteHistoryAccessUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(user, "_demographic", "r", null)).thenReturn(true);
         request.setParameter("method", "issuehistory");
 
-        assertThat(action.execute()).isEqualTo("showHistory");
+        assertThat(action.execute(request, response)).isEqualTo("showHistory");
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(request.getAttribute("history")).isEqualTo(List.of(note));

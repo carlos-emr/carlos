@@ -22,7 +22,6 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.on.dto.FeeScheduleAppliedChange;
 import io.github.carlos_emr.carlos.billings.ca.on.dto.FeeScheduleApplyResult;
@@ -75,7 +74,6 @@ import static org.mockito.Mockito.when;
 @Tag("billing")
 class ScheduleOfBenefitsUpdateControllerUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private AutoCloseable mockitoCloseable;
 
@@ -93,10 +91,6 @@ class ScheduleOfBenefitsUpdateControllerUnitTest extends CarlosUnitTestBase {
         mockResponse = new MockHttpServletResponse();
         mockRequest.setMethod("POST");
 
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
-
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(mockLoggedInInfo);
@@ -105,7 +99,6 @@ class ScheduleOfBenefitsUpdateControllerUnitTest extends CarlosUnitTestBase {
     @AfterEach
     void tearDown() throws Exception {
         if (loggedInInfoMock != null) loggedInInfoMock.close();
-        if (servletActionContextMock != null) servletActionContextMock.close();
         if (mockitoCloseable != null) mockitoCloseable.close();
     }
 
@@ -118,7 +111,7 @@ class ScheduleOfBenefitsUpdateControllerUnitTest extends CarlosUnitTestBase {
         ScheduleOfBenefitsUpdateController action =
                 new ScheduleOfBenefitsUpdateController(mockSecurityInfoManager, mockImportService);
 
-        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
         verify(mockSecurityInfoManager).hasPrivilege(any(LoggedInInfo.class), eq("_admin.billing"), eq("w"), isNull());
     }
 
@@ -130,7 +123,7 @@ class ScheduleOfBenefitsUpdateControllerUnitTest extends CarlosUnitTestBase {
         ScheduleOfBenefitsUpdateController action =
                 new ScheduleOfBenefitsUpdateController(mockSecurityInfoManager, mockImportService);
 
-        assertThatThrownBy(action::execute)
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_admin.billing");
     }
@@ -143,7 +136,7 @@ class ScheduleOfBenefitsUpdateControllerUnitTest extends CarlosUnitTestBase {
         ScheduleOfBenefitsUpdateController action =
                 new ScheduleOfBenefitsUpdateController(mockSecurityInfoManager, mockImportService);
 
-        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse)).isInstanceOf(SecurityException.class);
         verify(mockImportService, never()).applyAll(anyList());
         verify(mockImportService, never()).applySelected(anyList());
     }
@@ -164,7 +157,7 @@ class ScheduleOfBenefitsUpdateControllerUnitTest extends CarlosUnitTestBase {
         ScheduleOfBenefitsUpdateController action =
                 new ScheduleOfBenefitsUpdateController(mockSecurityInfoManager, mockImportService);
 
-        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
         verify(mockImportService).applySelected(anyList());
         verify(mockImportService, never()).applyAll(anyList());
     }
@@ -182,7 +175,7 @@ class ScheduleOfBenefitsUpdateControllerUnitTest extends CarlosUnitTestBase {
         ScheduleOfBenefitsUpdateController action =
                 new ScheduleOfBenefitsUpdateController(mockSecurityInfoManager, mockImportService);
 
-        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
         assertThat(mockRequest.getAttribute("changes")).isEqualTo(List.of());
         assertThat(mockRequest.getAttribute("validationErrors"))
                 .isEqualTo(List.of("Invalid selected fee schedule change at row 2"));
@@ -202,7 +195,7 @@ class ScheduleOfBenefitsUpdateControllerUnitTest extends CarlosUnitTestBase {
         ScheduleOfBenefitsUpdateController action =
                 new ScheduleOfBenefitsUpdateController(mockSecurityInfoManager, mockImportService);
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(jakarta.servlet.http.HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(mockResponse.getHeader("Allow")).isEqualTo("POST");
         verify(mockImportService, never()).applyAll(anyList());
@@ -220,7 +213,7 @@ class ScheduleOfBenefitsUpdateControllerUnitTest extends CarlosUnitTestBase {
         ScheduleOfBenefitsUpdateController action =
                 new ScheduleOfBenefitsUpdateController(mockSecurityInfoManager, mockImportService);
 
-        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
         @SuppressWarnings("unchecked")
         List<Map<String, Object>> changes = (List<Map<String, Object>>) mockRequest.getAttribute("changes");
         assertThat(changes).singleElement()
@@ -238,7 +231,7 @@ class ScheduleOfBenefitsUpdateControllerUnitTest extends CarlosUnitTestBase {
         ScheduleOfBenefitsUpdateController action =
                 new ScheduleOfBenefitsUpdateController(mockSecurityInfoManager, mockImportService);
 
-        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
         @SuppressWarnings("unchecked")
         List<Map<String, Object>> changes = (List<Map<String, Object>>) mockRequest.getAttribute("changes");
         assertThat(changes).singleElement().satisfies(change -> {
@@ -256,13 +249,13 @@ class ScheduleOfBenefitsUpdateControllerUnitTest extends CarlosUnitTestBase {
         when(mockImportService.applySelected(anyList())).thenReturn(new FeeScheduleApplyResult(List.of(), List.of()));
         mockRequest.setParameter("change", "A765A|16.55||20260400|Desc");
         var action = new ScheduleOfBenefitsUpdateController(mockSecurityInfoManager, mockImportService);
-        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
         verify(mockImportService).applySelected(List.of(
                 new FeeScheduleSelectedChange("A765A", new BigDecimal("16.55"), "20260401", "20260400", "Desc")));
 
         // The same blank start would now fall after the supplied termination.
         when(mockImportService.importDate()).thenReturn(LocalDate.of(2026, 4, 2));
-        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
         assertThat(mockRequest.getAttribute("invalidChanges")).isEqualTo(List.of(Map.of("code", "A765A", "position", "1")));
     }
 
@@ -280,7 +273,7 @@ class ScheduleOfBenefitsUpdateControllerUnitTest extends CarlosUnitTestBase {
         ScheduleOfBenefitsUpdateController action =
                 new ScheduleOfBenefitsUpdateController(mockSecurityInfoManager, mockImportService);
 
-        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
         assertThat(mockRequest.getAttribute("changes")).isEqualTo(List.of());
         assertThat(mockRequest.getAttribute("validationErrors"))
                 .isEqualTo(List.of("Invalid selected fee schedule change at row 2"));
@@ -302,7 +295,7 @@ class ScheduleOfBenefitsUpdateControllerUnitTest extends CarlosUnitTestBase {
         ScheduleOfBenefitsUpdateController action =
                 new ScheduleOfBenefitsUpdateController(mockSecurityInfoManager, mockImportService);
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(jakarta.servlet.http.HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(mockResponse.getHeader("Allow")).isEqualTo("POST");
         verify(mockImportService, never()).applyAll(anyList());
@@ -324,7 +317,7 @@ class ScheduleOfBenefitsUpdateControllerUnitTest extends CarlosUnitTestBase {
         ScheduleOfBenefitsUpdateController action =
                 new ScheduleOfBenefitsUpdateController(mockSecurityInfoManager, mockImportService);
 
-        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
         // Text, not an Integer: fmt:param would format 1186 as "1,186" in English.
         assertThat(mockRequest.getAttribute("invalidChanges")).isEqualTo(List.of(
                 Map.of("code", "", "position", "1186"),

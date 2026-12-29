@@ -24,7 +24,6 @@ package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
 import java.util.List;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -37,7 +36,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedConstruction;
-import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
@@ -48,7 +46,6 @@ import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockConstruction;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -72,7 +69,6 @@ class SaveAssocControllerUnitTest extends CarlosUnitTestBase {
 
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
-    private MockedStatic<CurrentRequest> servlet;
     private MockedConstruction<BillingAssociationPersistence> persistence;
     private SaveAssocController action;
 
@@ -83,10 +79,7 @@ class SaveAssocControllerUnitTest extends CarlosUnitTestBase {
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), info);
         SecurityInfoManager security = createAndRegisterMock(SecurityInfoManager.class);
         when(security.hasPrivilege(info, "_billing", "w", null)).thenReturn(true);
-        servlet = mockStatic(CurrentRequest.class);
-        servlet.when(CurrentRequest::getRequest).thenReturn(request);
         response = new MockHttpServletResponse();
-        servlet.when(CurrentRequest::getResponse).thenReturn(response);
         persistence = mockConstruction(BillingAssociationPersistence.class, (mock, context) -> {
             when(mock.serviceCodeExists(CODE)).thenReturn(true);
             when(mock.dxcodeExists(DX)).thenReturn(true);
@@ -106,7 +99,6 @@ class SaveAssocControllerUnitTest extends CarlosUnitTestBase {
     @AfterEach
     void tearDown() {
         persistence.close();
-        servlet.close();
     }
 
     private BillingAssociationPersistence persistence() {
@@ -119,7 +111,7 @@ class SaveAssocControllerUnitTest extends CarlosUnitTestBase {
         action.setXml_other1(CODE);
         action.setXml_diagnostic_detail1(DX);
 
-        assertThat(action.execute()).isEqualTo("success");
+        assertThat(action.execute(request, response)).isEqualTo("success");
 
         verify(persistence()).saveServiceCodeAssociation(argThat(a -> CODE.equals(a.getServiceCode())
                 && a.getDxCodes().equals(List.of(DX))), eq("edit"));
@@ -133,7 +125,7 @@ class SaveAssocControllerUnitTest extends CarlosUnitTestBase {
         action.setXml_other1(serviceCode);
         action.setXml_diagnostic_detail1(DX);
 
-        assertThat(action.execute()).isEqualTo("input");
+        assertThat(action.execute(request, response)).isEqualTo("input");
 
         verify(persistence(), never()).saveServiceCodeAssociation(any(), anyString());
         assertThat(action.getActionErrors()).containsExactly("oscar.billing.CA.BC.billingBC.error.invalidsvccode:");
@@ -149,7 +141,7 @@ class SaveAssocControllerUnitTest extends CarlosUnitTestBase {
         action.setXml_other1(CODE);
         action.setXml_diagnostic_detail1(DX);
 
-        assertThat(action.execute()).isEqualTo("input");
+        assertThat(action.execute(request, response)).isEqualTo("input");
 
         verify(persistence(), never()).saveServiceCodeAssociation(any(), anyString());
         assertThat(action.getActionErrors()).containsExactly("oscar.billing.CA.BC.billingBC.error.assocexists:" + CODE);
@@ -162,7 +154,7 @@ class SaveAssocControllerUnitTest extends CarlosUnitTestBase {
         action.setXml_other1("99999");
         action.setXml_diagnostic_detail1("Z0000");
 
-        assertThat(action.execute()).isEqualTo("input");
+        assertThat(action.execute(request, response)).isEqualTo("input");
 
         verify(persistence(), never()).saveServiceCodeAssociation(any(), anyString());
         assertThat(action.getActionErrors()).containsExactly(
@@ -179,7 +171,7 @@ class SaveAssocControllerUnitTest extends CarlosUnitTestBase {
         action.setXml_other1(CODE);
         action.setXml_diagnostic_detail1(DX);
 
-        assertThat(action.execute()).isEqualTo("none");
+        assertThat(action.execute(request, response)).isEqualTo("none");
 
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
@@ -192,7 +184,7 @@ class SaveAssocControllerUnitTest extends CarlosUnitTestBase {
         action.setXml_other1("<b>1</b>");
         action.setXml_diagnostic_detail1(DX);
 
-        action.execute();
+        action.execute(request, response);
 
         // The editor encodes the message, so a typed code goes in as it is.
         assertThat(action.getActionErrors()).containsExactly("oscar.billing.CA.BC.billingBC.error.invalidsvccode:<b>1</b>");

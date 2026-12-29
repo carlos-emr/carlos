@@ -75,7 +75,6 @@ import org.apache.commons.lang3.time.DateUtils;
 import org.apache.logging.log4j.Logger;
 import org.apache.xmlbeans.XmlOptions;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -218,10 +217,6 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  */
 @PageController
 public class DemographicExportController extends PageSupport {
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
-
     private static final Logger logger = MiscUtils.getLogger();
     private final DemographicArchiveDao demographicArchiveDao;
     private final DemographicContactDao demographicContactDao;
@@ -420,7 +415,7 @@ public class DemographicExportController extends PageSupport {
     @Outcome(view = "/WEB-INF/jsp/demographic/demographicExport.jsp")
     @Outcome(name = "fail", view = "/WEB-INF/jsp/demographic/demographicExport.jsp")
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public String execute() throws Exception {
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         boolean statusEditable = oscarProperties.isAppointmentStatusEditingEnabled();
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
@@ -2921,7 +2916,7 @@ public class DemographicExportController extends PageSupport {
                         PGPEncrypt pgp = new PGPEncrypt();
                         if (pgp.encrypt(zipName, tmpDir)) {
 
-                            Util.Download download = streamArchive(zipName + ".pgp", tmpDir);
+                            Util.Download download = streamArchive(response, zipName + ".pgp", tmpDir);
                             Util.cleanFile(zipName + ".pgp", tmpDir);
                             ffwd = download == Util.Download.COMPLETE ? "success" : "fail";
                             fileStreamed = download != Util.Download.NOT_STARTED;
@@ -2938,7 +2933,7 @@ public class DemographicExportController extends PageSupport {
                         if (!"true".equals(CarlosProperties.getInstance().getProperty("demographic.export.encryptedOnly", "false"))) {
                             logger.info("Warning: PGP Encryption NOT available - unencrypted file exported!");
 
-                            Util.Download download = streamArchive(zipName, tmpDir);
+                            Util.Download download = streamArchive(response, zipName, tmpDir);
                             ffwd = download == Util.Download.COMPLETE ? "success" : "fail";
                             fileStreamed = download != Util.Download.NOT_STARTED;
                             streamOutcome = auditOutcomeOf(download);
@@ -3112,7 +3107,7 @@ public class DemographicExportController extends PageSupport {
      * {@link #EXPORT_STATUS_INCOMPLETE} and the headers name the charts. A download that cannot
      * start is reported as an error instead of an empty "successful" response.
      */
-    private Util.Download streamArchive(String fileName, String tmpDir) {
+    private Util.Download streamArchive(HttpServletResponse response, String fileName, String tmpDir) {
         if (incompleteCharts.isEmpty()) {
             setExportStatusHeader(response, "success");
         } else {
@@ -3330,7 +3325,7 @@ public class DemographicExportController extends PageSupport {
 
     /**
      * Answers 409 with the refusal's own sentence. A method of its own so that its one reviewed
-     * static-analysis exception does not cover the whole of {@link #execute()}.
+     * static-analysis exception does not cover the whole of {@link #execute}.
      */
     // FindSecBugs XSS_SERVLET: Writes the message of CdsLegacyProjectionException, a fixed sentence set in its only constructor with no request or patient value, as text/plain UTF-8; nothing is rendered as HTML.
     @SuppressFBWarnings(value = "XSS_SERVLET", justification = "writes the message of CdsLegacyProjectionException, a fixed sentence set in its only constructor with no request or patient value, as text/plain UTF-8; nothing is rendered as HTML")

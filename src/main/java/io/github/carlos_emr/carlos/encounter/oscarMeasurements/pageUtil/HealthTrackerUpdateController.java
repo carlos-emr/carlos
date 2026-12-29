@@ -22,7 +22,6 @@
 
 package io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -119,10 +118,7 @@ public class HealthTrackerUpdateController extends PageSupport {
     @Outcome(name = "failure", view = "/WEB-INF/jsp/encounter/oscarMeasurements/HealthTracker.jsp")
     @SuppressFBWarnings(value = {"UNVALIDATED_REDIRECT", "IMPROPER_UNICODE"},
             justification = "UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL. IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (the HTTP method name); not a security or authorization decision")
-    public String execute() throws IOException {
-        HttpServletRequest request = CurrentRequest.getRequest();
-        HttpServletResponse response = CurrentRequest.getResponse();
-
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
         if (!"POST".equalsIgnoreCase(request.getMethod())) {
             logger.warn("Rejected Health Tracker save with method {} from {}",
                     LogSafe.sanitize(String.valueOf(request.getMethod())),

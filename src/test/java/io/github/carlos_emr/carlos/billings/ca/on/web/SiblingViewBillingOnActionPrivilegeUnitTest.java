@@ -22,7 +22,6 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -77,7 +76,6 @@ import static org.mockito.Mockito.when;
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)  // Allows non-static @MethodSource that closes over @Mock fields
 class SiblingViewBillingOnActionPrivilegeUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private AutoCloseable mockitoCloseable;
 
@@ -119,17 +117,12 @@ class SiblingViewBillingOnActionPrivilegeUnitTest extends CarlosUnitTestBase {
         registerMock(io.github.carlos_emr.carlos.commn.dao.ProviderBillCenterDao.class,
                 org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.ProviderBillCenterDao.class));
 
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
-
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
     }
 
     @AfterEach
     void tearDown() throws Exception {
         if (loggedInInfoMock != null) loggedInInfoMock.close();
-        if (servletActionContextMock != null) servletActionContextMock.close();
         if (mockitoCloseable != null) mockitoCloseable.close();
     }
 
@@ -138,23 +131,23 @@ class SiblingViewBillingOnActionPrivilegeUnitTest extends CarlosUnitTestBase {
                 org.junit.jupiter.params.provider.Arguments.of(
                         "ViewBillingOnMriController",
                         (Callable<String>) () -> new ViewBillingOnMriController(mockSecurityInfoManager,
-                                org.mockito.Mockito.mock(io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnMriViewModelAssembler.class)).execute()),
+                                org.mockito.Mockito.mock(io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnMriViewModelAssembler.class)).execute(mockRequest, mockResponse)),
                 org.junit.jupiter.params.provider.Arguments.of(
                         "ViewBillingOnNewReportController",
                         (Callable<String>) () -> new ViewBillingOnNewReportController(mockSecurityInfoManager,
-                                org.mockito.Mockito.mock(io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnNewReportViewModelAssembler.class)).execute()),
+                                org.mockito.Mockito.mock(io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnNewReportViewModelAssembler.class)).execute(mockRequest)),
                 org.junit.jupiter.params.provider.Arguments.of(
                         "ViewBillingOnThirdPartyPaymentsController",
-                        (Callable<String>) () -> new ViewBillingOnThirdPartyPaymentsController(mockSecurityInfoManager).execute()),
+                        (Callable<String>) () -> new ViewBillingOnThirdPartyPaymentsController(mockSecurityInfoManager).execute(mockRequest)),
                 org.junit.jupiter.params.provider.Arguments.of(
                         "ViewBillingOhipSimulationController",
                         (Callable<String>) () -> new ViewBillingOhipSimulationController(mockSecurityInfoManager,
-                                org.mockito.Mockito.mock(io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOhipSimulationViewModelAssembler.class)).execute()),
+                                org.mockito.Mockito.mock(io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOhipSimulationViewModelAssembler.class)).execute(mockRequest)),
                 org.junit.jupiter.params.provider.Arguments.of(
                         "ViewOnGenRaController",
                         (Callable<String>) () -> {
                             return new ViewOnGenRaController(mockSecurityInfoManager,
-                                    org.mockito.Mockito.mock(io.github.carlos_emr.carlos.billings.ca.on.assembler.OnRaViewModelAssembler.class)).execute();
+                                    org.mockito.Mockito.mock(io.github.carlos_emr.carlos.billings.ca.on.assembler.OnRaViewModelAssembler.class)).execute(mockRequest);
                         }));
     }
 

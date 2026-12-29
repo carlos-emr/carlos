@@ -25,6 +25,7 @@ import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycle;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal;
 import io.github.carlos_emr.carlos.form.engine.store.AnswerPatch;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.time.LocalDateTime;
@@ -65,7 +66,7 @@ public class NativeFormDraftController extends FormRouteController {
     }
 
     @RequestMapping(path = "/form/nativeDraft", method = {RequestMethod.GET, RequestMethod.POST})
-    public String nativeDraft() throws IOException {
-        return execute();
+    public String nativeDraft(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        return execute(request, response);
     }
 }

@@ -33,7 +33,6 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.OnMohFilesViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.service.OnMohFileTransferService;
@@ -140,15 +139,12 @@ class OnMohFilesWorkflowUnitTest {
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/billing/CA/ON/moveMOHFiles");
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        try (MockedStatic<CurrentRequest> servletMock = mockStatic(CurrentRequest.class);
-             MockedStatic<LoggedInInfo> loginMock = mockStatic(LoggedInInfo.class)) {
-            servletMock.when(CurrentRequest::getRequest).thenReturn(request);
-            servletMock.when(CurrentRequest::getResponse).thenReturn(response);
+        try (MockedStatic<LoggedInInfo> loginMock = mockStatic(LoggedInInfo.class)) {
             loginMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                     .thenReturn(loggedInInfo);
 
             OnMohFilesController action = new OnMohFilesController(security, transferService, assembler);
-            assertThatThrownBy(action::execute)
+            assertThatThrownBy(() -> action.execute(request, response))
                     .isInstanceOf(SecurityException.class)
                     .hasMessage("missing required sec object (_admin.billing)");
         }
@@ -294,11 +290,8 @@ class OnMohFilesWorkflowUnitTest {
         MockHttpServletResponse response = new MockHttpServletResponse();
 
         List<String> events = new ArrayList<>();
-        try (MockedStatic<CurrentRequest> servletMock = mockStatic(CurrentRequest.class);
-             MockedStatic<LoggedInInfo> loginMock = mockStatic(LoggedInInfo.class);
+        try (MockedStatic<LoggedInInfo> loginMock = mockStatic(LoggedInInfo.class);
              MockedStatic<LogAction> logMock = mockStatic(LogAction.class)) {
-            servletMock.when(CurrentRequest::getRequest).thenReturn(request);
-            servletMock.when(CurrentRequest::getResponse).thenReturn(response);
             loginMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                     .thenReturn(loggedInInfo);
             logMock.when(() -> LogAction.addLogSynchronous(eq(loggedInInfo), anyString(), anyString()))
@@ -308,7 +301,7 @@ class OnMohFilesWorkflowUnitTest {
                     });
 
             OnMohFilesController action = new OnMohFilesController(security, transferService, assembler);
-            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+            assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
         }
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
@@ -389,11 +382,8 @@ class OnMohFilesWorkflowUnitTest {
             MockHttpServletResponse dlResp = new MockHttpServletResponse();
 
             List<String> auditEvents = new ArrayList<>();
-            try (MockedStatic<CurrentRequest> servletMock = mockStatic(CurrentRequest.class);
-                 MockedStatic<LoggedInInfo> loginMock = mockStatic(LoggedInInfo.class);
+            try (MockedStatic<LoggedInInfo> loginMock = mockStatic(LoggedInInfo.class);
                  MockedStatic<LogAction> logMock = mockStatic(LogAction.class)) {
-                servletMock.when(CurrentRequest::getRequest).thenReturn(dlReq);
-                servletMock.when(CurrentRequest::getResponse).thenReturn(dlResp);
                 loginMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                         .thenReturn(loggedInInfo);
                 logMock.when(() -> LogAction.addLogSynchronous(any(LoggedInInfo.class), anyString(), anyString()))
@@ -403,7 +393,7 @@ class OnMohFilesWorkflowUnitTest {
                         });
 
                 OnMohFilesController action = new OnMohFilesController(security, transferService, assembler);
-                assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+                assertThat(action.execute(dlReq, dlResp)).isEqualTo(PageSupport.NONE);
             }
 
             assertThat(dlResp.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
@@ -498,18 +488,15 @@ class OnMohFilesWorkflowUnitTest {
 
     private String executeAction(MockHttpServletRequest request, MockHttpServletResponse response)
             throws Exception {
-        try (MockedStatic<CurrentRequest> servletMock = mockStatic(CurrentRequest.class);
-             MockedStatic<LoggedInInfo> loginMock = mockStatic(LoggedInInfo.class);
+        try (MockedStatic<LoggedInInfo> loginMock = mockStatic(LoggedInInfo.class);
              MockedStatic<LogAction> logMock = mockStatic(LogAction.class)) {
-            servletMock.when(CurrentRequest::getRequest).thenReturn(request);
-            servletMock.when(CurrentRequest::getResponse).thenReturn(response);
             loginMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                     .thenReturn(loggedInInfo);
             logMock.when(() -> LogAction.addLogSynchronous(any(LoggedInInfo.class), anyString(), anyString()))
                     .thenAnswer(inv -> null);
 
             OnMohFilesController action = new OnMohFilesController(security, transferService, assembler);
-            return action.execute();
+            return action.execute(request, response);
         }
     }
 

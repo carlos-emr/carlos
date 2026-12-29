@@ -24,7 +24,6 @@ package io.github.carlos_emr.carlos.admin.web;
 import java.io.IOException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -60,8 +59,7 @@ public class DemographicMergeRecordController extends PageSupport {
 
     @RequestMapping(path = "/admin/DemographicMergeRecord", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/admin/demographicmergerecord.jsp")
-    public String execute() throws IOException {
-        HttpServletRequest request = CurrentRequest.getRequest();
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         if (loggedInInfo == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "w", null)) {
@@ -75,7 +73,7 @@ public class DemographicMergeRecordController extends PageSupport {
                     integerParameter(request, "limit2", 10),
                     "demographic_search_merged".equals(request.getParameter("dboperation")));
         } catch (IllegalArgumentException invalidOptions) {
-            CurrentRequest.getResponse().sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid patient search options");
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid patient search options");
             return NONE;
         }
         request.setAttribute("mergeSearch", search);

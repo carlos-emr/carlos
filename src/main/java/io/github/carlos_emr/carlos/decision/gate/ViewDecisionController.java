@@ -31,7 +31,6 @@ import org.apache.logging.log4j.Logger;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -80,49 +79,46 @@ public final class ViewDecisionController extends PageSupport {
     @RequestMapping(path = "/decision/annualreview/annualreviewplanner",
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/decision/annualreview/annualreviewplanner.jsp")
-    public String annualreviewplanner() throws Exception {
-        return execute();
+    public String annualreviewplanner(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        return execute(request, response);
     }
 
     @RequestMapping(path = "/decision/annualreview/annualreviewplannerprint",
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/decision/annualreview/annualreviewplannerprint.jsp")
-    public String annualreviewplannerprint() throws Exception {
-        return execute();
+    public String annualreviewplannerprint(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        return execute(request, response);
     }
 
     @RequestMapping(path = "/decision/antenatal/antenatalplanner", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/decision/antenatal/antenatalplanner.jsp")
-    public String antenatalplanner() throws Exception {
-        return execute();
+    public String antenatalplanner(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        return execute(request, response);
     }
 
     @RequestMapping(path = "/decision/antenatal/antenatalplannerprint",
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/decision/antenatal/antenatalplannerprint.jsp")
-    public String antenatalplannerprint() throws Exception {
-        return execute();
+    public String antenatalplannerprint(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        return execute(request, response);
     }
 
     @RequestMapping(path = "/decision/antenatal/obarchecklistedit_99_12",
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/decision/antenatal/obarchecklistedit_99_12.jsp")
-    public String obarchecklistedit9912() throws Exception {
-        return execute();
+    public String obarchecklistedit9912(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        return execute(request, response);
     }
 
     @RequestMapping(path = "/decision/antenatal/obarriskedit_99_12", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/decision/antenatal/obarriskedit_99_12.jsp")
-    public String obarriskedit9912() throws Exception {
-        return execute();
+    public String obarriskedit9912(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        return execute(request, response);
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public String execute() throws Exception {
-        HttpServletRequest request = CurrentRequest.getRequest();
-        HttpServletResponse response = CurrentRequest.getResponse();
-
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (loggedInInfo == null
                 || !securityInfoManager.hasPrivilege(loggedInInfo, "_form", "r", null)) {

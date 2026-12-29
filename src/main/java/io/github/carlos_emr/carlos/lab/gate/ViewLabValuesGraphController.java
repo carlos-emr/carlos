@@ -15,7 +15,6 @@ package io.github.carlos_emr.carlos.lab.gate;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -50,8 +49,7 @@ public final class ViewLabValuesGraphController extends PageSupport {
 
     @RequestMapping(path = "/lab/CA/ON/ViewLabValuesGraph", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/lab/CA/ON/labValuesGraph.jsp")
-    public String execute() throws Exception {
-        HttpServletRequest request = CurrentRequest.getRequest();
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_lab", "r", null)) {
@@ -63,7 +61,7 @@ public final class ViewLabValuesGraphController extends PageSupport {
         // _eChart$N lock too before any value is read.
         if (!LabPatientAccess.requireRequestedPatient(securityInfoManager, loggedInInfo,
                 request.getParameter("demographic_no"))) {
-            CurrentRequest.getResponse().setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
 

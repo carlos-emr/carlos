@@ -21,7 +21,6 @@
  */
 package io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationServiceDao;
@@ -106,7 +105,6 @@ class EctConConfigurationWritesControllerUnitTest extends CarlosUnitTestBase {
         @Override protected void doCommit(DefaultTransactionStatus status) { }
         @Override protected void doRollback(DefaultTransactionStatus status) { }
     }
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
@@ -123,9 +121,6 @@ class EctConConfigurationWritesControllerUnitTest extends CarlosUnitTestBase {
         request = new MockHttpServletRequest("POST", "/carlos/encounter");
         request.setContextPath("/carlos");
         response = new MockHttpServletResponse();
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
         LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
@@ -136,7 +131,6 @@ class EctConConfigurationWritesControllerUnitTest extends CarlosUnitTestBase {
     @AfterEach
     void tearDown() {
         if (loggedInInfoMock != null) loggedInInfoMock.close();
-        if (servletActionContextMock != null) servletActionContextMock.close();
     }
 
     /**
@@ -144,9 +138,9 @@ class EctConConfigurationWritesControllerUnitTest extends CarlosUnitTestBase {
      * wrote {@code encounter/consult.js}. A failed write left no other trace: it was swallowed at DEBUG and
      * {@code makeFile()} returned null, so asserting the result attribute alone could not see the attempt.
      */
-    private static String executeWithoutFileWrites(PageSupport action) throws Exception {
+    private String executeWithoutFileWrites(PageSupport action) throws Exception {
         try (MockedConstruction<FileWriter> writers = mockConstruction(FileWriter.class)) {
-            String result = PageRequests.call(action, "execute");
+            String result = PageRequests.call(action, "execute", request, response);
             assertThat(writers.constructed())
                     .as("FileWriters opened by %s", action.getClass().getSimpleName())
                     .isEmpty();
@@ -165,7 +159,7 @@ class EctConConfigurationWritesControllerUnitTest extends CarlosUnitTestBase {
             EctConAddServiceController action = newController(EctConAddServiceController.class);
             action.setService("Cardiology FAKE");
 
-            assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+            assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
 
             ArgumentCaptor<ConsultationServices> saved = ArgumentCaptor.forClass(ConsultationServices.class);
             verify(services).persist(saved.capture());
@@ -196,9 +190,9 @@ class EctConConfigurationWritesControllerUnitTest extends CarlosUnitTestBase {
             // The repeat carries an edited name; the confirmation still names what was saved.
             repeat.setService("Cardiology EDITED");
 
-            assertThat(first.execute()).isEqualTo(PageSupport.SUCCESS);
+            assertThat(first.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
             request.removeAttribute("SERVADD");
-            assertThat(repeat.execute()).isEqualTo(PageSupport.SUCCESS);
+            assertThat(repeat.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
 
             verify(services).persist(any(ConsultationServices.class));
             verify(services).find(Integer.valueOf(61));
@@ -218,9 +212,9 @@ class EctConConfigurationWritesControllerUnitTest extends CarlosUnitTestBase {
             EctConAddServiceController repeat = newController(EctConAddServiceController.class);
             repeat.setService("Cardiology EDITED");
 
-            assertThat(first.execute()).isEqualTo(PageSupport.SUCCESS);
+            assertThat(first.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
             request.removeAttribute("SERVADD");
-            assertThat(repeat.execute()).isEqualTo(FormSubmissionGuard.REFUSED_RESULT);
+            assertThat(repeat.execute(request, response)).isEqualTo(FormSubmissionGuard.REFUSED_RESULT);
 
             assertThat(response.getStatus()).isEqualTo(409);
             assertThat(request.getAttribute("formSubmissionMessageKey"))
@@ -239,7 +233,7 @@ class EctConConfigurationWritesControllerUnitTest extends CarlosUnitTestBase {
             EctConAddServiceController action = newController(EctConAddServiceController.class);
             action.setService("Cardiology FAKE");
 
-            assertThat(action.execute()).isEqualTo(FormSubmissionGuard.REFUSED_RESULT);
+            assertThat(action.execute(request, response)).isEqualTo(FormSubmissionGuard.REFUSED_RESULT);
 
             assertThat(response.getStatus()).isEqualTo(409);
             verifyNoMoreInteractions(services);
@@ -254,7 +248,7 @@ class EctConConfigurationWritesControllerUnitTest extends CarlosUnitTestBase {
                 EctConAddServiceController action = newController(EctConAddServiceController.class);
                 action.setService("Cardiology FAKE");
 
-                assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+                assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
                 assertThat(response.getStatus()).isEqualTo(405);
                 assertThat(response.getHeader("Allow")).isEqualTo("POST");
             }
@@ -271,7 +265,7 @@ class EctConConfigurationWritesControllerUnitTest extends CarlosUnitTestBase {
             EctConDeleteServicesController action = newController(EctConDeleteServicesController.class);
             action.setService(new String[] {"53"});
 
-            assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+            assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
 
             assertThat(service.getActive()).isEqualTo(ConsultationServiceDao.INACTIVE);
             verify(services).find(Integer.valueOf(53));
@@ -291,7 +285,7 @@ class EctConConfigurationWritesControllerUnitTest extends CarlosUnitTestBase {
             action.setServiceId("53");
             action.setSpecialists(new String[] {"9001"});
 
-            assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+            assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
 
             ArgumentCaptor<ServiceSpecialists> added = ArgumentCaptor.forClass(ServiceSpecialists.class);
             verify(assignments).findByServiceId(53);
@@ -311,7 +305,7 @@ class EctConConfigurationWritesControllerUnitTest extends CarlosUnitTestBase {
             action.setId("12");
             action.setSpecialists(new String[] {"4"});
 
-            assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+            assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
 
             verify(links).findByInstitutionId(12);
             verify(links).persist(any());
@@ -341,7 +335,7 @@ class EctConConfigurationWritesControllerUnitTest extends CarlosUnitTestBase {
             request.setParameter("phone", posted);
             var action = newForm();
             action.setPhone(posted);
-            assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+            assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
             var specialist = ArgumentCaptor.forClass(ProfessionalSpecialist.class);
             verify(manager).saveProfessionalSpecialist(any(), specialist.capture());
             assertThat(specialist.getValue().phoneNumberAsNumber().stored()).isEqualTo(stored);
@@ -355,7 +349,7 @@ class EctConConfigurationWritesControllerUnitTest extends CarlosUnitTestBase {
             request.setParameter("fax", "604-555-0100 (mom)");
             request.setParameter("firstName", "FAKE-Posted");
             action.setFax(request.getParameter("fax"));
-            assertThat(action.execute()).isEqualTo("phoneError");
+            assertThat(action.execute(request, response)).isEqualTo("phoneError");
             assertThat(request.getAttribute("phoneFormErrors").toString()).contains("fax");
             assertThat(request.getParameter("firstName")).isEqualTo("FAKE-Posted");
             org.mockito.Mockito.verifyNoInteractions(manager, dao);
@@ -380,7 +374,7 @@ class EctConConfigurationWritesControllerUnitTest extends CarlosUnitTestBase {
                 var entry = new org.springframework.beans.BeanWrapperImpl(action);
                 entry.setPropertyValue(field, "1".repeat(width + 1));
 
-                assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+                assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
 
                 assertThat(request.getAttribute("actionErrors")).isEqualTo(List.of(label + " exceeds the maximum length of " + width
                         + " characters. Your entries have been kept; shorten the field and save again."));
@@ -411,7 +405,7 @@ class EctConConfigurationWritesControllerUnitTest extends CarlosUnitTestBase {
             action.setFirstName("FAKE-First");
             action.setReferralNo(referralNo);
 
-            assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+            assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
 
             assertThat(request.getAttribute(reason)).isEqualTo(true);
             assertThat(request.getAttribute("fName")).isEqualTo("FAKE-First");
@@ -436,7 +430,7 @@ class EctConConfigurationWritesControllerUnitTest extends CarlosUnitTestBase {
             action.setFirstName("FAKE-First");
             action.setLastName(lastName);
 
-            assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+            assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
 
             assertThat(request.getAttribute("actionErrors"))
                     .isEqualTo(List.of("Please enter a last name. Nothing was saved."));
@@ -462,7 +456,7 @@ class EctConConfigurationWritesControllerUnitTest extends CarlosUnitTestBase {
             action.setInstitution(institution);
             action.setDepartment(department);
 
-            assertThat(action.execute()).isEqualTo("edited");
+            assertThat(action.execute(request, response)).isEqualTo("edited");
 
             var saved = ArgumentCaptor.forClass(ProfessionalSpecialist.class);
             verify(manager).saveProfessionalSpecialist(any(), saved.capture());
@@ -481,7 +475,7 @@ class EctConConfigurationWritesControllerUnitTest extends CarlosUnitTestBase {
             new org.springframework.beans.BeanWrapperImpl(action)
                     .setPropertyValue(field, "referralNo".equals(field) ? "1".repeat(width) : " " + "1".repeat(width) + " ");
 
-            assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+            assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
 
             assertThat(action.getActionErrors()).isEmpty();
             verify(manager).saveProfessionalSpecialist(any(), any());
@@ -500,7 +494,7 @@ class EctConConfigurationWritesControllerUnitTest extends CarlosUnitTestBase {
             action.setPhone("legacy");
             action.setWhichType(2);
             action.setSpecId("7");
-            assertThat(action.execute()).isEqualTo("edited");
+            assertThat(action.execute(request, response)).isEqualTo("edited");
             assertThat(request.getAttribute("Added")).isEqualTo("FAKE-Last");
             assertThat(existing.getFaxNumber()).isNull();
             verify(existing, never()).setPhoneNumber(any());
@@ -569,7 +563,7 @@ class EctConConfigurationWritesControllerUnitTest extends CarlosUnitTestBase {
             action.setHideFromView(Boolean.FALSE);
 
             // An emptied form that no longer names the consultant would fail on the next Update.
-            assertThat(action.execute()).isEqualTo("edited");
+            assertThat(action.execute(request, response)).isEqualTo("edited");
 
             verify(specialists).find(Integer.valueOf(7));
             verify(specialists).detach(consultant);

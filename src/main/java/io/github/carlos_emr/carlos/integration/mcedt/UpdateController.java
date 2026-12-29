@@ -30,7 +30,6 @@ package io.github.carlos_emr.carlos.integration.mcedt;
 
 import ca.ontario.health.edt.*;
 import org.apache.logging.log4j.Logger;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -46,7 +45,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.util.WebUtils;
 
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import java.io.File;
 import java.math.BigInteger;
@@ -67,9 +65,6 @@ public class UpdateController extends PageSupport implements UploadReceiver {
     /** The EDT result code for an accepted resource. */
     private static final String EDT_SUCCESS = "IEDTS0001";
 
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     private static Logger logger = MiscUtils.getLogger();
 
     @RequestMapping(path = "/mcedt/update", method = {RequestMethod.GET, RequestMethod.POST})
@@ -78,7 +73,7 @@ public class UpdateController extends PageSupport implements UploadReceiver {
     @Outcome(forward = "/mcedt/mcedt")
     @Outcome(name = "initial", view = "/WEB-INF/jsp/mcedt/update.jsp")
     @Outcome(name = Outcome.INPUT, view = "/WEB-INF/jsp/mcedt/update.jsp")
-    public String execute() throws Exception {
+    public String execute(HttpServletRequest request) throws Exception {
         McedtSecurity.requireRead(request);
         String method = request.getParameter("method");
         if ("addUpdateRequest".equals(method) || "sendUpdateRequest".equals(method) || "cancel".equals(method)) {
@@ -86,11 +81,11 @@ public class UpdateController extends PageSupport implements UploadReceiver {
             McedtSecurity.requirePost(request);
         }
         if ("addUpdateRequest".equals(method)) {
-            return addUpdateRequest();
+            return addUpdateRequest(request);
         } else if ("cancel".equals(method)) {
-            return cancel();
+            return cancel(request);
         } else if ("sendUpdateRequest".equals(method)) {
-            return sendUpdateRequest();
+            return sendUpdateRequest(request);
         }
         List<BigInteger> resourceIds = getResourceIds(request);
 
@@ -113,7 +108,7 @@ public class UpdateController extends PageSupport implements UploadReceiver {
         return "initial";
     }
 
-    public String addUpdateRequest() {
+    public String addUpdateRequest(HttpServletRequest request) {
         if (content == null) {
             // No file reached the action: the form was sent without one, or the upload was refused.
             addActionError(getText("updateAction.addUpdateRequest.missingFile"));
@@ -152,7 +147,7 @@ public class UpdateController extends PageSupport implements UploadReceiver {
         d.setModifyTimestamp(new DummyXMLGregorianCalendar());
     }
 
-    public String cancel() {
+    public String cancel(HttpServletRequest request) {
         HttpSession session = request.getSession();
         synchronized (WebUtils.getSessionMutex(session)) {
             clearUpdateList(request);
@@ -161,11 +156,11 @@ public class UpdateController extends PageSupport implements UploadReceiver {
         return "cancel";
     }
 
-    public String sendUpdateRequest() {
-        return sendUpdateRequest(DelegateFactory::getEDTDelegateInstance);
+    public String sendUpdateRequest(HttpServletRequest request) {
+        return sendUpdateRequest(request, DelegateFactory::getEDTDelegateInstance);
     }
 
-    String sendUpdateRequest(Supplier<EDTDelegate> delegate) {
+    String sendUpdateRequest(HttpServletRequest request, Supplier<EDTDelegate> delegate) {
         HttpSession session = request.getSession();
         Object mutex = WebUtils.getSessionMutex(session);
         List<UpdateRequest> snapshot;
@@ -190,7 +185,7 @@ public class UpdateController extends PageSupport implements UploadReceiver {
             // A normal reply can still refuse some resources; only confirmed updates leave the queue.
             List<UpdateRequest> confirmed = confirmedUpdates(snapshot, result);
             synchronized (mutex) {
-                acknowledgeSentUpdates(session, sentDetails, confirmed);
+                acknowledgeSentUpdates(request, session, sentDetails, confirmed);
             }
             String outcome = result == null ? "" : String.join("\n", result.getResponse().stream()
                     .filter(Objects::nonNull).map(McedtMessageCreator::responseResultToString).toList());
@@ -244,7 +239,8 @@ public class UpdateController extends PageSupport implements UploadReceiver {
         return confirmed;
     }
 
-    private void acknowledgeSentUpdates(HttpSession session, Detail sentDetails, List<UpdateRequest> confirmed) {
+    private void acknowledgeSentUpdates(HttpServletRequest request,
+            HttpSession session, Detail sentDetails, List<UpdateRequest> confirmed) {
         List<UpdateRequest> pending = getUpdateList(session);
         // A replacement for the same resource is a new UpdateRequest and stays queued, as does
         // any sent update the reply did not confirm.

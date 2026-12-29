@@ -39,7 +39,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.commons.lang3.time.DateUtils;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -67,10 +66,6 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 @PageController
 public class BatchBillController extends PageSupport {
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
-
     private final BillingOnHeaderCreationService headerCreationService;
     private final SecurityInfoManager securityInfoManager;
     private final BatchBillingViewModelAssembler batchBillingAssembler;
@@ -97,11 +92,11 @@ public class BatchBillController extends PageSupport {
     @Outcome(name = "saved", view = "/WEB-INF/jsp/billing/CA/ON/batchsaved.jsp")
     @Outcome(name = "error", view = "/WEB-INF/jsp/billing/CA/ON/batcherror.jsp")
     @Outcome(view = "/WEB-INF/jsp/billing/CA/ON/batchBilling.jsp")
-    public String execute() throws Exception {
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         BatchCommand command = BatchCommand.from(request.getParameter("method"));
         boolean requestWillMutate = command.requiresPost()
                 || request.getParameterValues("bill") != null;
-        if (requestWillMutate && rejectNonPostMutation()) {
+        if (requestWillMutate && rejectNonPostMutation(request, response)) {
             return NONE;
         }
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_billing", "w", null)) {
@@ -109,11 +104,11 @@ public class BatchBillController extends PageSupport {
         }
         switch (command) {
             case DO_BATCH_BILL:
-                return doBatchBill();
+                return doBatchBill(request, response);
             case REMOVE:
-                return remove();
+                return remove(request, response);
             case ADD:
-                return add();
+                return add(request, response);
             case DEFAULT:
                 break;
             default:
@@ -122,7 +117,7 @@ public class BatchBillController extends PageSupport {
 
         String[] billingInfo = request.getParameterValues("bill");
         if (billingInfo != null) {
-            return doBatchBill();
+            return doBatchBill(request, response);
         }
         // Assemble the JSP view model so batchBilling.jsp can render purely
         // via EL/JSTL. The JSP scriptlet body previously called four
@@ -167,9 +162,9 @@ public class BatchBillController extends PageSupport {
 
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
-    public String doBatchBill() {
+    public String doBatchBill(HttpServletRequest request, HttpServletResponse response) {
 
-        if (rejectNonPostMutation()) {
+        if (rejectNonPostMutation(request, response)) {
             return NONE;
         }
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_billing", "w", null)) {
@@ -227,23 +222,23 @@ public class BatchBillController extends PageSupport {
                     // removed or deleted since the page was shown): nothing was billed.
                     MiscUtils.getLogger().warn("BatchBill doBatchBill: {} selected rows refused before billing",
                             result.failures().size());
-                    return showRowFailures(oscarResource, billingInfo, result.failures());
+                    return showRowFailures(request, oscarResource, billingInfo, result.failures());
                 }
             } catch (BatchBillingSubmissionService.AlreadyBilledException repeat) {
                 // A double click, a reload, or an earlier date's submit sent again from history: nothing was billed.
                 MiscUtils.getLogger().warn("BatchBill doBatchBill: batch refused, {}", repeat.getMessage());
-                return showRefusedBatch(alreadyBilledMessage(oscarResource, repeat), billingInfo,
+                return showRefusedBatch(request, alreadyBilledMessage(oscarResource, repeat), billingInfo,
                         rowsAt(billingInfo, repeat.rowNumbers()), "billing.batchbilling.rowAlreadyBilled");
             } catch (BatchBillingSubmissionService.RowNotBilledException failed) {
                 // Billing one row threw: the batch rolled back, so nothing was billed. The row is named by place.
                 MiscUtils.getLogger().warn("BatchBill doBatchBill: batch rolled back at row {} of {}: {}",
                         failed.failure().rowIndex() + 1, failed.rowCount(), LogSafe.exceptionTrace(failed));
-                return showRowFailures(oscarResource, billingInfo, List.of(failed.failure()));
+                return showRowFailures(request, oscarResource, billingInfo, List.of(failed.failure()));
             } catch (RuntimeException e) {
                 // Usually rolled back, but a commit whose answer was lost may have billed the batch. The message says
                 // only that billing was not confirmed: a retry is safe, since a row billed on this date is refused.
                 MiscUtils.getLogger().error("BatchBill doBatchBill: batch billing not confirmed", e);
-                return showRefusedBatch(oscarResource.getString("billing.batchbilling.notBilled"), billingInfo,
+                return showRefusedBatch(request, oscarResource.getString("billing.batchbilling.notBilled"), billingInfo,
                         Set.of(), null);
             }
 
@@ -267,7 +262,7 @@ public class BatchBillController extends PageSupport {
      * Shows the batch again with the refused rows marked and unticked. The first failure's kind picks the
      * wording; the message and labels name rows by place only, never by patient or fee code.
      */
-    private String showRowFailures(ResourceBundle oscarResource, String[] billingInfo,
+    private String showRowFailures(HttpServletRequest request, ResourceBundle oscarResource, String[] billingInfo,
                                    List<BatchBillingSubmissionService.RowFailure> failures) {
         Set<String> refused = new LinkedHashSet<>();
         for (BatchBillingSubmissionService.RowFailure failure : failures) {
@@ -293,17 +288,17 @@ public class BatchBillController extends PageSupport {
                 first = String.valueOf(failures.size());
                 break;
         }
-        return showRefusedBatch(java.text.MessageFormat.format(oscarResource.getString(messageKey),
+        return showRefusedBatch(request, java.text.MessageFormat.format(oscarResource.getString(messageKey),
                 first, String.valueOf(billingInfo.length)), billingInfo, refused, labelKey);
     }
 
     //Remove demographics from batch billing table
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
-    public String remove() {
+    public String remove(HttpServletRequest request, HttpServletResponse response) {
 
 
-        if (rejectNonPostMutation()) {
+        if (rejectNonPostMutation(request, response)) {
             return NONE;
         }
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_billing", "w", null)) {
@@ -330,7 +325,7 @@ public class BatchBillController extends PageSupport {
                 // again with the explanation and the other ticks kept, not a blank error page.
                 MiscUtils.getLogger().info("BatchBilling remove refused because a selected row is no longer in the batch");
                 ResourceBundle oscarResource = ResourceBundle.getBundle("oscarResources", request.getLocale());
-                return showRefusedBatch(oscarResource.getString("billing.batchbilling.rowNotInBatch"),
+                return showRefusedBatch(request, oscarResource.getString("billing.batchbilling.rowNotInBatch"),
                         billingInfo, Set.of(), null);
             } catch (RuntimeException e) {
                 MiscUtils.getLogger().error("BatchBilling remove rolled back; queue unchanged", e);
@@ -354,9 +349,9 @@ public class BatchBillController extends PageSupport {
     }
 
     //Add demographic to batch billing table and allow update of record if already present
-    public String add() {
+    public String add(HttpServletRequest request, HttpServletResponse response) {
 
-        if (rejectNonPostMutation()) {
+        if (rejectNonPostMutation(request, response)) {
             return NONE;
         }
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_billing", "w", null)) {
@@ -434,7 +429,7 @@ public class BatchBillController extends PageSupport {
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    private boolean rejectNonPostMutation() {
+    private boolean rejectNonPostMutation(HttpServletRequest request, HttpServletResponse response) {
         if ("POST".equalsIgnoreCase(request.getMethod())) {
             return false;
         }
@@ -468,7 +463,8 @@ public class BatchBillController extends PageSupport {
      * in the {@code error} attribute for the plain error page, which is shown instead when the form itself cannot be
      * built (the database unavailable, say).
      */
-    private String showRefusedBatch(String message, String[] billingInfo, Set<String> refused,
+    private String showRefusedBatch(HttpServletRequest request,
+            String message, String[] billingInfo, Set<String> refused,
                                     String refusedRowLabelKey) {
         request.setAttribute("error", message);
         try {

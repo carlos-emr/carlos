@@ -27,7 +27,6 @@ import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.DemographicArchiveDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtArchiveDao;
@@ -56,7 +55,6 @@ class DemographicControllerCountryCodesUnitTest extends CarlosUnitTestBase {
     private DemographicDao demographics;
     private DemographicArchiveDao archives;
     private DemographicExtArchiveDao extensionArchives;
-    private MockedStatic<CurrentRequest> servlet;
     private MockedStatic<LoggedInInfo> sessions;
 
     @BeforeEach
@@ -65,9 +63,6 @@ class DemographicControllerCountryCodesUnitTest extends CarlosUnitTestBase {
         demographics = createAndRegisterMock(DemographicDao.class);
         archives = createAndRegisterMock(DemographicArchiveDao.class);
         extensionArchives = createAndRegisterMock(DemographicExtArchiveDao.class);
-        servlet = mockStatic(CurrentRequest.class);
-        servlet.when(CurrentRequest::getRequest).thenReturn(request);
-        servlet.when(CurrentRequest::getResponse).thenReturn(response);
         sessions = mockStatic(LoggedInInfo.class);
         sessions.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(mock(LoggedInInfo.class));
@@ -76,7 +71,6 @@ class DemographicControllerCountryCodesUnitTest extends CarlosUnitTestBase {
     @AfterEach
     void tearDown() {
         sessions.close();
-        servlet.close();
     }
 
     @ParameterizedTest
@@ -88,7 +82,7 @@ class DemographicControllerCountryCodesUnitTest extends CarlosUnitTestBase {
         // A signed-in caller would be granted; the anonymous request still must not be.
         when(security.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("r"), isNull())).thenReturn(true);
 
-        assertThatThrownBy(() -> newController(DemographicController.class).execute())
+        assertThatThrownBy(() -> newController(DemographicController.class).execute(request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_demographic)");
 
@@ -103,7 +97,7 @@ class DemographicControllerCountryCodesUnitTest extends CarlosUnitTestBase {
     void shouldRefuseCountryLookup_whenDemographicReadIsDenied(String method) {
         request.setParameter("method", method);
 
-        assertThatThrownBy(() -> newController(DemographicController.class).execute())
+        assertThatThrownBy(() -> newController(DemographicController.class).execute(request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_demographic)");
 
@@ -120,7 +114,7 @@ class DemographicControllerCountryCodesUnitTest extends CarlosUnitTestBase {
         request.setParameter("country", "CA");
         when(security.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("r"), isNull())).thenReturn(true);
 
-        newController(DemographicController.class).execute();
+        newController(DemographicController.class).execute(request, response);
 
         assertThat(response.getContentType()).startsWith("application/json");
         assertThat(response.getContentAsString()).contains("\"value\":\"CA-ON\"");

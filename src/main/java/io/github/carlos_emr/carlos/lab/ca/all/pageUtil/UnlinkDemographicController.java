@@ -36,7 +36,6 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.apache.logging.log4j.Logger;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.lab.service.LabAssignmentReviewService;
@@ -73,9 +72,6 @@ import java.io.IOException;
  */
 @PageController
 public class UnlinkDemographicController extends PageSupport {
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     private static final Logger logger = MiscUtils.getLogger();
     private static final ObjectMapper objectMapper = new ObjectMapper();
 
@@ -95,7 +91,7 @@ public class UnlinkDemographicController extends PageSupport {
      * @throws IOException if the response cannot be written
      */
     @RequestMapping(path = "/lab/CA/ALL/UnlinkDemographic", method = {RequestMethod.GET, RequestMethod.POST})
-    public String execute() throws IOException {
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
         // Unlinking rewrites the report's patient routing and archives the readings it filed, so a
         // crafted link must not reach it: CSRFGuard does not protect GET. The only caller posts.
         if (!"POST".equals(request.getMethod())) {

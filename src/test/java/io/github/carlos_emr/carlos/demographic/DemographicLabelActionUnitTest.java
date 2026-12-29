@@ -29,7 +29,6 @@ import java.util.Map;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 import jakarta.servlet.http.HttpServletRequest;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
@@ -79,7 +78,6 @@ class DemographicLabelActionUnitTest extends CarlosUnitTestBase {
     private UserPropertyDAO preferences;
     private ProgramManager2 programs;
     private LoggedInInfo loggedInInfo;
-    private MockedStatic<CurrentRequest> servlet;
     private MockedStatic<LoggedInInfo> session;
     private MockedStatic<DemographicLabelPdf> pdf;
 
@@ -106,9 +104,6 @@ class DemographicLabelActionUnitTest extends CarlosUnitTestBase {
                     String patient = invocation.getArgument(3);
                     return patient == null || PatientRecordAccess.canonicalizePositiveDemographicNo(patient) != null;
                 });
-        servlet = mockStatic(CurrentRequest.class);
-        servlet.when(CurrentRequest::getRequest).thenReturn(request);
-        servlet.when(CurrentRequest::getResponse).thenReturn(response);
         session = mockStatic(LoggedInInfo.class);
         session.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
@@ -119,7 +114,6 @@ class DemographicLabelActionUnitTest extends CarlosUnitTestBase {
     void tearDown() {
         if (pdf != null) pdf.close();
         if (session != null) session.close();
-        if (servlet != null) servlet.close();
     }
 
     @ParameterizedTest @EnumSource(Route.class)
@@ -127,7 +121,7 @@ class DemographicLabelActionUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(loggedInInfo, "_demographic", "r", "12345"))
                 .thenReturn(false);
         PageSupport action = route.action.get();
-        assertThrows(SecurityException.class, () -> PageRequests.call(action, "execute"));
+        assertThrows(SecurityException.class, () -> PageRequests.call(action, "execute", request, response));
         assertNoLabelAccess();
     }
 
@@ -152,7 +146,7 @@ class DemographicLabelActionUnitTest extends CarlosUnitTestBase {
     void shouldReturnBadRequest_whenPatientIdInvalid(Route route, String id) throws Exception {
         if (id == null) request.removeParameter("demographic_no");
         else request.setParameter("demographic_no", id);
-        assertThat(PageRequests.call(route.action.get(), "execute")).isEqualTo(PageSupport.NONE);
+        assertThat(PageRequests.call(route.action.get(), "execute", request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
         // Only the chart-wide check ran: no patient, valid or aliased, was looked up.
         verify(security).hasPrivilege(loggedInInfo, "_demographic", "r", null);
@@ -172,7 +166,7 @@ class DemographicLabelActionUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(eq(loggedInInfo), eq("_demographic"), eq("r"), any()))
                 .thenReturn(false);
         PageSupport action = route.action.get();
-        assertThrows(SecurityException.class, () -> PageRequests.call(action, "execute"));
+        assertThrows(SecurityException.class, () -> PageRequests.call(action, "execute", request, response));
         assertThat(response.getErrorMessage()).isNull();
         assertNoLabelAccess();
     }
@@ -241,7 +235,7 @@ class DemographicLabelActionUnitTest extends CarlosUnitTestBase {
                     }
                     return null;
                 });
-        assertThat(PageRequests.call(route.action.get(), "execute")).isEqualTo(PageSupport.NONE);
+        assertThat(PageRequests.call(route.action.get(), "execute", request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(200);
         pdf.verify(() -> DemographicLabelPdf.write(eq(request), eq(response), anyMap(), any(), any()));
     }

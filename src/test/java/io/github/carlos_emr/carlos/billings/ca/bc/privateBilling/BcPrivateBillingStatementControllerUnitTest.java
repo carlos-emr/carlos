@@ -36,7 +36,6 @@ import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingPreference;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingPreferencesDAO;
@@ -79,7 +78,6 @@ class BcPrivateBillingStatementControllerUnitTest extends CarlosUnitTestBase {
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
     private LoggedInInfo loggedInInfo;
-    private MockedStatic<CurrentRequest> servletContextMock;
     private MockedStatic<CarlosProperties> propsMock;
     private CarlosProperties carlosProperties;
     private BcPrivateBillingStatementController action;
@@ -98,10 +96,6 @@ class BcPrivateBillingStatementControllerUnitTest extends CarlosUnitTestBase {
         response = new MockHttpServletResponse();
         loggedInInfo = new LoggedInInfo();
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), loggedInInfo);
-
-        servletContextMock = mockStatic(CurrentRequest.class);
-        servletContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-        servletContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
         carlosProperties = mock(CarlosProperties.class);
         propsMock = mockStatic(CarlosProperties.class);
@@ -128,14 +122,13 @@ class BcPrivateBillingStatementControllerUnitTest extends CarlosUnitTestBase {
     @AfterEach
     void tearDown() {
         propsMock.close();
-        servletContextMock.close();
     }
 
     @Test
     void shouldThrowSecurityException_whenBillingReadPrivilegeMissing() {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "r", null)).thenReturn(false);
 
-        assertThatThrownBy(() -> action.execute()).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class);
         verifyNoInteractions(statementRepository);
     }
 
@@ -143,7 +136,7 @@ class BcPrivateBillingStatementControllerUnitTest extends CarlosUnitTestBase {
     void shouldReturn404_whenDeploymentProvinceIsNotBc() throws Exception {
         when(carlosProperties.getProperty("billregion", "")).thenReturn("ON");
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(404);
         verifyNoInteractions(statementRepository);
     }
@@ -160,7 +153,7 @@ class BcPrivateBillingStatementControllerUnitTest extends CarlosUnitTestBase {
                         101, "FAKE-DOE, JANE", "999998", "", "", "", "O", 2,
                         new BigDecimal("125.00"), "2026-12-19")));
 
-        assertThat(action.execute()).isEqualTo(BcPrivateBillingStatementController.RESULT_LIST);
+        assertThat(action.execute(request, response)).isEqualTo(BcPrivateBillingStatementController.RESULT_LIST);
         @SuppressWarnings("unchecked")
         List<BcPrivateBillingSummary> bills = (List<BcPrivateBillingSummary>) request.getAttribute("bills");
         assertThat(bills).hasSize(1);
@@ -172,7 +165,7 @@ class BcPrivateBillingStatementControllerUnitTest extends CarlosUnitTestBase {
     void shouldReturn400_whenPreviewBillIdsMissingOrMalformed() throws Exception {
         request.setParameter("billIds", "not-json");
 
-        assertThat(action.preview()).isEqualTo(PageSupport.NONE);
+        assertThat(action.preview(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
     }
 
@@ -184,7 +177,7 @@ class BcPrivateBillingStatementControllerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(new BcPayeeAndClinicDisplayResolver.ClinicDisplayBlock(
                         false, "", "FAKE Clinic", "123 Main, Vancouver, BC V6B 1A1", "604-555-0100", "604-555-0101"));
 
-        assertThatThrownBy(() -> action.preview()).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action.preview(request, response)).isInstanceOf(SecurityException.class);
     }
 
     @Test
@@ -223,7 +216,7 @@ class BcPrivateBillingStatementControllerUnitTest extends CarlosUnitTestBase {
         when(payeeAndClinicResolver.resolvePayeeInfo(pref, "999998", true)).thenReturn("FAKE Payee");
         when(payeeAndClinicResolver.shouldDisplayClinicInfo("999998")).thenReturn(true);
 
-        assertThat(action.preview()).isEqualTo(BcPrivateBillingStatementController.RESULT_PREVIEW);
+        assertThat(action.preview(request, response)).isEqualTo(BcPrivateBillingStatementController.RESULT_PREVIEW);
 
         @SuppressWarnings("unchecked")
         List<BcPrivateBillingPreview> previews = (List<BcPrivateBillingPreview>) request.getAttribute("patientBills");

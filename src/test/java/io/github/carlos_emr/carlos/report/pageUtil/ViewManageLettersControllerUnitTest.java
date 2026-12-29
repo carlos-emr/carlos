@@ -24,7 +24,6 @@ package io.github.carlos_emr.carlos.report.pageUtil;
 
 import jakarta.servlet.http.HttpServletRequest;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.report.letter.PatientLetterTemplateAccess;
@@ -59,7 +58,6 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 @Tag("report")
 class ViewManageLettersControllerUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private SecurityInfoManager securityInfoManager;
     private LoggedInInfo loggedInInfo;
@@ -75,8 +73,6 @@ class ViewManageLettersControllerUnitTest extends CarlosUnitTestBase {
         registerMock(io.github.carlos_emr.carlos.report.letter.PatientLetterTokenLoader.class, tokenLoader);
 
         request = new MockHttpServletRequest("GET", "/carlos/report/ViewManageLetters");
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
 
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
@@ -88,9 +84,6 @@ class ViewManageLettersControllerUnitTest extends CarlosUnitTestBase {
         if (loggedInInfoMock != null) {
             loggedInInfoMock.close();
         }
-        if (servletActionContextMock != null) {
-            servletActionContextMock.close();
-        }
     }
 
     @Test
@@ -98,7 +91,7 @@ class ViewManageLettersControllerUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_admin.reporting"), eq("w"), isNull()))
                 .thenReturn(true);
 
-        assertThat(newController(ViewManageLettersController.class).execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(ViewManageLettersController.class).execute(request)).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute("letterTokens")).isEqualTo(java.util.List.of("clinic_name", "today"));
     }
 
@@ -110,7 +103,7 @@ class ViewManageLettersControllerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(true);
 
         var action = newController(ViewManageLettersController.class);
-        assertThatThrownBy(action::execute)
+        assertThatThrownBy(() -> action.execute(request))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage(PatientLetterTemplateAccess.DENIED_MESSAGE);
     }

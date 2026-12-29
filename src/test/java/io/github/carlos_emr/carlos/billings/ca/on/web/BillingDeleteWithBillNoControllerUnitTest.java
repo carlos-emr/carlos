@@ -23,7 +23,6 @@
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionRecordService;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionRecordService.UnbillOutcome;
@@ -70,7 +69,6 @@ import static org.mockito.Mockito.when;
 @Tag("billing")
 class BillingDeleteWithBillNoControllerUnitTest {
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private AutoCloseable mockitoCloseable;
 
@@ -89,10 +87,6 @@ class BillingDeleteWithBillNoControllerUnitTest {
         mockResponse = new MockHttpServletResponse();
         mockRequest.setMethod("POST");
 
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
-
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(mockLoggedInInfo);
@@ -103,7 +97,6 @@ class BillingDeleteWithBillNoControllerUnitTest {
     @AfterEach
     void tearDown() throws Exception {
         if (loggedInInfoMock != null) loggedInInfoMock.close();
-        if (servletActionContextMock != null) servletActionContextMock.close();
         if (mockitoCloseable != null) mockitoCloseable.close();
     }
 
@@ -116,7 +109,7 @@ class BillingDeleteWithBillNoControllerUnitTest {
         BillingDeleteWithBillNoController action = new BillingDeleteWithBillNoController(
                 mockSecurityInfoManager, mockBillingDao, mockCorrectionPrep);
 
-        assertThatThrownBy(action::execute)
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_billing");
         verify(mockBillingDao, never()).merge(any());
@@ -133,7 +126,7 @@ class BillingDeleteWithBillNoControllerUnitTest {
         BillingDeleteWithBillNoController action = new BillingDeleteWithBillNoController(
                 mockSecurityInfoManager, mockBillingDao, mockCorrectionPrep);
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         verify(mockBillingDao, never()).merge(any());
         verify(mockCorrectionPrep, never()).deleteBilling(any(), any(), any());
@@ -176,7 +169,7 @@ class BillingDeleteWithBillNoControllerUnitTest {
         BillingDeleteWithBillNoController action = new BillingDeleteWithBillNoController(
                 mockSecurityInfoManager, mockBillingDao, mockCorrectionPrep);
 
-        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
         verify(mockBillingDao, never()).merge(any());
         verify(mockCorrectionPrep, never()).deleteBilling(any(), any(), any());
     }
@@ -406,7 +399,7 @@ class BillingDeleteWithBillNoControllerUnitTest {
         try (MockedStatic<CarlosProperties> singleton = mockStatic(CarlosProperties.class)) {
             singleton.when(CarlosProperties::getInstance).thenReturn(props);
             return new BillingDeleteWithBillNoController(
-                    mockSecurityInfoManager, mockBillingDao, mockCorrectionPrep).execute();
+                    mockSecurityInfoManager, mockBillingDao, mockCorrectionPrep).execute(mockRequest, mockResponse);
         }
     }
 

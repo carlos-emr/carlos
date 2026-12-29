@@ -29,7 +29,6 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.model.security.Secuserrole;
@@ -51,7 +50,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 @DisplayName("ViewProviderControlController workspace routing")
 class ViewProviderControlWorkspaceRoutingUnitTest {
 
-    private MockedStatic<CurrentRequest> servletActionContext;
     private MockedStatic<LoggedInInfo> loggedInInfoStatic;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
@@ -75,9 +73,6 @@ class ViewProviderControlWorkspaceRoutingUnitTest {
         when(security.getRoles(viewer)).thenReturn(List.of(role("doctor")));
         when(preferences.resolve("999998")).thenReturn(new ScheduleWorkspacePreferences(true, true, true));
 
-        servletActionContext = mockStatic(CurrentRequest.class);
-        servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
-        servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
         loggedInInfoStatic = mockStatic(LoggedInInfo.class);
         loggedInInfoStatic.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(viewer);
@@ -86,7 +81,6 @@ class ViewProviderControlWorkspaceRoutingUnitTest {
     @AfterEach
     void tearDown() {
         loggedInInfoStatic.close();
-        servletActionContext.close();
     }
 
     private static Secuserrole role(String name) {
@@ -97,7 +91,7 @@ class ViewProviderControlWorkspaceRoutingUnitTest {
     }
 
     private String execute() throws Exception {
-        return new ViewProviderControlController(security, preferences).execute();
+        return new ViewProviderControlController(security, preferences).execute(request, response);
     }
 
     @Test

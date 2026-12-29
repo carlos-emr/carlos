@@ -39,7 +39,6 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -60,9 +59,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
 public class EctImmCreateImmunizationSetConfigController extends PageSupport {
     private final SecurityInfoManager securityInfoManager;
 
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     public EctImmCreateImmunizationSetConfigController(SecurityInfoManager securityInfoManager) {
         this.securityInfoManager = securityInfoManager;
     }
@@ -76,7 +72,7 @@ public class EctImmCreateImmunizationSetConfigController extends PageSupport {
     @RequestMapping(path = "/encounter/immunization/config/CreateImmunizationSetConfig",
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/encounter/immunization/config/AdministrateImmunizationSets.jsp")
-    public String execute()
+    public String execute(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");

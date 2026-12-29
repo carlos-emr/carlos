@@ -37,7 +37,6 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -101,16 +100,6 @@ public class MsgHandleMessagesController extends PageSupport {
     private static final String DELETE_FLAG = "Delete";
 
     /**
-     * HTTP request object for accessing parameters and session.
-     */
-    HttpServletRequest request = CurrentRequest.getRequest();
-    
-    /**
-     * HTTP response object, used to refuse a delete that is not posted.
-     */
-    HttpServletResponse response = CurrentRequest.getResponse();
-
-    /**
      * Security manager for enforcing access control on message operations.
      */
     private final transient SecurityInfoManager securityInfoManager;
@@ -164,7 +153,8 @@ public class MsgHandleMessagesController extends PageSupport {
     @Outcome(view = "/WEB-INF/jsp/messenger/DisplayMessages.jsp")
     @Outcome(name = "reply", view = "/WEB-INF/jsp/messenger/CreateMessage.jsp")
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public String execute() throws IOException, ServletException {
+    public String execute(HttpServletRequest request, HttpServletResponse response)
+            throws IOException, ServletException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         // Verify user has permission to read messages
@@ -267,7 +257,7 @@ public class MsgHandleMessagesController extends PageSupport {
             // send: the subject built here is cut to fit, in the compose box where the user sees it.
             request.setAttribute("ReSubject", MessageTbl.fitSubject(subject.toString()));
             request.setAttribute("archiveMessageId", Integer.parseInt(messageNo));
-            keepForwardedAttachments(message.getId());
+            keepForwardedAttachments(request, message.getId());
 
             return "reply";
 
@@ -295,7 +285,7 @@ public class MsgHandleMessagesController extends PageSupport {
             // As for a reply: "Fwd:" must not make the built subject longer than the column.
             request.setAttribute("ReSubject", MessageTbl.fitSubject(subject.toString()));
             request.setAttribute("archiveMessageId", Integer.parseInt(messageNo));
-            keepForwardedAttachments(forwardMessage.getId());
+            keepForwardedAttachments(request, forwardMessage.getId());
             return "reply";
         }
 
@@ -309,7 +299,7 @@ public class MsgHandleMessagesController extends PageSupport {
      * used to wait on the login-wide messenger bean, where a compose page opened anywhere, for any
      * patient, took them (issue #4673).
      */
-    private void keepForwardedAttachments(Integer messageId) {
+    private void keepForwardedAttachments(HttpServletRequest request, Integer messageId) {
         if (messageId != null && messageId > 0) {
             request.setAttribute(MsgAttachmentStaging.KEY_ATTRIBUTE,
                     MsgAttachmentStaging.isKey(request.getParameter(MsgAttachmentStaging.KEY_PARAMETER))

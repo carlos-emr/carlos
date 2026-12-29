@@ -24,11 +24,9 @@ package io.github.carlos_emr.carlos.chartspace;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -89,16 +87,10 @@ class ChartSpaceLayoutControllerUnitTest {
         LoggedInInfo info = mock(LoggedInInfo.class);
         when(info.getLoggedInProviderNo()).thenReturn("999998");
         session.setAttribute(SESSION_KEY, info);
-        PageRequests.open(request, response);
         securityInfoManager = mock(SecurityInfoManager.class);
         layoutService = mock(ChartSpaceLayoutService.class);
         when(layoutService.resolve("999998")).thenReturn(NOW);
         action = new ChartSpaceLayoutController(securityInfoManager, layoutService);
-    }
-
-    @AfterEach
-    void tearDown() {
-        PageRequests.clear();
     }
 
     private void grant(String object) {
@@ -118,7 +110,7 @@ class ChartSpaceLayoutControllerUnitTest {
         request.setMethod(method);
         ask("save", "provider");
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
@@ -131,7 +123,7 @@ class ChartSpaceLayoutControllerUnitTest {
         session.clearAttributes();
         ask("save", "provider");
 
-        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class);
         verifyNoInteractions(layoutService);
     }
 
@@ -147,7 +139,7 @@ class ChartSpaceLayoutControllerUnitTest {
             request.setParameter("scope", scope);
         }
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(securityInfoManager, layoutService);
@@ -158,7 +150,7 @@ class ChartSpaceLayoutControllerUnitTest {
     void shouldRequirePrefWrite_forProviderScope() {
         ask("save", "provider");
 
-        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class)
+        assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_pref)");
         verifyNoInteractions(layoutService);
     }
@@ -171,7 +163,7 @@ class ChartSpaceLayoutControllerUnitTest {
         ask(method, "clinic");
         request.setParameter("layout", LAYOUT);
 
-        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class)
+        assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_admin)");
         verifyNoInteractions(layoutService);
     }
@@ -191,7 +183,7 @@ class ChartSpaceLayoutControllerUnitTest {
         when(layoutService.saveProviderLayout("999998", LAYOUT, "p-now", "c-now"))
                 .thenReturn(written(ChartSpaceLayoutService.WriteStatus.STORED));
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
 
         verify(layoutService).saveProviderLayout("999998", LAYOUT, "p-now", "c-now");
         verify(layoutService, never()).saveProviderLayout(eq("100"), anyString(), any(), any());
@@ -213,7 +205,7 @@ class ChartSpaceLayoutControllerUnitTest {
         when(layoutService.saveProviderLayout("999998", LAYOUT, "p-now", null))
                 .thenReturn(written(ChartSpaceLayoutService.WriteStatus.STORED));
 
-        action.execute();
+        action.execute(request, response);
 
         JsonNode body = JSON.readTree(response.getContentAsString());
         assertThat(body.get("version").asText()).isEqualTo("p-now");
@@ -231,7 +223,7 @@ class ChartSpaceLayoutControllerUnitTest {
         when(layoutService.saveProviderLayout("999998", LAYOUT, "p-older", null))
                 .thenReturn(written(ChartSpaceLayoutService.WriteStatus.CONFLICT));
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(response.getContentType()).startsWith("application/json");
@@ -249,7 +241,7 @@ class ChartSpaceLayoutControllerUnitTest {
         when(layoutService.saveProviderLayout("999998", LAYOUT, null, null))
                 .thenReturn(written(ChartSpaceLayoutService.WriteStatus.CONFLICT));
 
-        action.execute();
+        action.execute(request, response);
 
         assertThat(response.getStatus()).isEqualTo(409);
         verify(layoutService).saveProviderLayout("999998", LAYOUT, null, null);
@@ -270,7 +262,7 @@ class ChartSpaceLayoutControllerUnitTest {
                 new jakarta.persistence.PersistenceException("could not execute statement",
                         new java.sql.SQLIntegrityConstraintViolationException("Duplicate entry", "23000", 1062)));
 
-        action.execute();
+        action.execute(request, response);
 
         assertThat(response.getStatus()).isEqualTo(409);
         JsonNode body = JSON.readTree(response.getContentAsString());
@@ -296,7 +288,7 @@ class ChartSpaceLayoutControllerUnitTest {
 
         try (io.github.carlos_emr.carlos.test.logging.LogCapture log =
                      io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(ChartSpaceLayoutController.class)) {
-            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+            assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
 
             assertThat(response.getStatus()).isEqualTo(500);
             assertThat(response.getContentType()).as("no layout answer for the page to adopt").isNull();
@@ -345,7 +337,7 @@ class ChartSpaceLayoutControllerUnitTest {
         when(layoutService.saveClinicLayout(LAYOUT, "999998", "c-old"))
                 .thenReturn(written(ChartSpaceLayoutService.WriteStatus.CONFLICT));
 
-        action.execute();
+        action.execute(request, response);
 
         assertThat(response.getStatus()).isEqualTo(409);
         verify(layoutService).saveClinicLayout(LAYOUT, "999998", "c-old");
@@ -360,7 +352,7 @@ class ChartSpaceLayoutControllerUnitTest {
         when(layoutService.saveClinicLayout(LAYOUT, "999998", "c-now"))
                 .thenReturn(written(ChartSpaceLayoutService.WriteStatus.STORED));
 
-        action.execute();
+        action.execute(request, response);
 
         verify(layoutService).saveClinicLayout(LAYOUT, "999998", "c-now");
         assertThat(response.getStatus()).isEqualTo(200);
@@ -376,7 +368,7 @@ class ChartSpaceLayoutControllerUnitTest {
         when(layoutService.saveProviderLayout(eq("999998"), anyString(), any(), any()))
                 .thenReturn(written(ChartSpaceLayoutService.WriteStatus.REFUSED));
 
-        action.execute();
+        action.execute(request, response);
 
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(response.getContentAsString()).doesNotContain("<script>");
@@ -390,7 +382,7 @@ class ChartSpaceLayoutControllerUnitTest {
         request.setParameter("basedOn", "p-now");
         when(layoutService.resetProviderLayout("999998", "p-now")).thenReturn(written(ChartSpaceLayoutService.WriteStatus.STORED));
 
-        action.execute();
+        action.execute(request, response);
 
         verify(layoutService).resetProviderLayout("999998", "p-now");
         verify(layoutService, never()).resetClinicLayout(anyString(), any());
@@ -405,7 +397,7 @@ class ChartSpaceLayoutControllerUnitTest {
         request.setParameter("basedOn", "c-now");
         when(layoutService.resetClinicLayout("999998", "c-now")).thenReturn(written(ChartSpaceLayoutService.WriteStatus.STORED));
 
-        action.execute();
+        action.execute(request, response);
 
         verify(layoutService).resetClinicLayout("999998", "c-now");
         verify(layoutService, never()).resetProviderLayout(anyString(), any());
@@ -425,7 +417,7 @@ class ChartSpaceLayoutControllerUnitTest {
         when(layoutService.applyProviderPreset("999998", ChartSpacePreset.CARDIOLOGY, "old"))
                 .thenReturn(written(ChartSpaceLayoutService.WriteStatus.CONFLICT));
 
-        action.execute();
+        action.execute(request, response);
 
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(JSON.readTree(response.getContentAsString()).get("conflict").asBoolean()).isTrue();
@@ -441,7 +433,7 @@ class ChartSpaceLayoutControllerUnitTest {
         when(layoutService.applyProviderPreset("999998", ChartSpacePreset.CARDIOLOGY, "p-now"))
                 .thenReturn(written(ChartSpaceLayoutService.WriteStatus.STORED));
 
-        action.execute();
+        action.execute(request, response);
 
         verify(layoutService).applyProviderPreset("999998", ChartSpacePreset.CARDIOLOGY, "p-now");
         assertThat(response.getStatus()).isEqualTo(200);
@@ -453,7 +445,7 @@ class ChartSpaceLayoutControllerUnitTest {
         ask("preset", "provider");
         request.setParameter("preset", "cardiology");
 
-        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class)
+        assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_pref)");
         verify(layoutService, never()).applyProviderPreset(anyString(), any(), any());
     }
@@ -466,7 +458,7 @@ class ChartSpaceLayoutControllerUnitTest {
         ask("preset", "provider");
         request.setParameter("preset", preset);
 
-        action.execute();
+        action.execute(request, response);
 
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(response.getContentAsString()).isEmpty();
@@ -480,7 +472,7 @@ class ChartSpaceLayoutControllerUnitTest {
         ask("preset", "clinic");
         request.setParameter("preset", "cardiology");
 
-        action.execute();
+        action.execute(request, response);
 
         assertThat(response.getStatus()).isEqualTo(400);
         verify(layoutService, never()).applyProviderPreset(anyString(), any(), any());
@@ -493,7 +485,7 @@ class ChartSpaceLayoutControllerUnitTest {
         ask("check", "provider");
         when(layoutService.checkLayout(LAYOUT)).thenReturn(Optional.of(ChartSpacePreset.CARDIOLOGY.layout()));
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
 
         JsonNode answer = JSON.readTree(response.getContentAsString());
         assertThat(answer.get("checked").asBoolean()).isTrue();
@@ -512,7 +504,7 @@ class ChartSpaceLayoutControllerUnitTest {
         assertThat(checked.widgets()).as("the preset brings widgets of its own").isNotEmpty();
         when(layoutService.checkLayout(LAYOUT)).thenReturn(Optional.of(checked));
 
-        action.execute();
+        action.execute(request, response);
 
         JsonNode keys = JSON.readTree(response.getContentAsString()).get("widgetKeys");
         assertThat(keys.size()).isEqualTo(checked.widgets().size());
@@ -532,7 +524,7 @@ class ChartSpaceLayoutControllerUnitTest {
         request.setParameter("preset", "eyeCare");
         when(layoutService.presetLayout(ChartSpacePreset.EYE_CARE)).thenReturn(ChartSpacePreset.EYE_CARE.layout());
 
-        action.execute();
+        action.execute(request, response);
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(JSON.readTree(response.getContentAsString()).get("layout").get("preset").asText()).isEqualTo("eyeCare");
@@ -546,20 +538,18 @@ class ChartSpaceLayoutControllerUnitTest {
         grant("_admin");
         ask("check", "provider");
         when(layoutService.checkLayout(LAYOUT)).thenReturn(Optional.empty());
-        action.execute();
+        action.execute(request, response);
         assertThat(response.getStatus()).isEqualTo(400);
 
         response = new MockHttpServletResponse();
-        PageRequests.open(request, response);
         request.setParameter("preset", "cardiology");
-        action.execute();
+        action.execute(request, response);
         assertThat(response.getStatus()).as("a layout and a preset").isEqualTo(400);
 
         response = new MockHttpServletResponse();
-        PageRequests.open(request, response);
         ask("check", "clinic");
         request.removeParameter("preset");
-        action.execute();
+        action.execute(request, response);
         assertThat(response.getStatus()).as("no clinic check").isEqualTo(400);
     }
 
@@ -570,7 +560,7 @@ class ChartSpaceLayoutControllerUnitTest {
         request.setParameter("method", "check");
         request.setParameter("scope", "provider");
 
-        action.execute();
+        action.execute(request, response);
 
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(layoutService);
@@ -581,7 +571,7 @@ class ChartSpaceLayoutControllerUnitTest {
     void shouldRefuseCheck_withoutPrefPrivilege() {
         ask("check", "provider");
 
-        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class)
+        assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_pref)");
         verify(layoutService, never()).checkLayout(anyString());
     }

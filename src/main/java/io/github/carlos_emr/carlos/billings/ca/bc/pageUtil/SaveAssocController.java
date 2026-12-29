@@ -35,7 +35,6 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageAttribute;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
@@ -53,9 +52,6 @@ public class SaveAssocController
         extends PageSupport {
     private final SecurityInfoManager securityInfoManager;
 
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     public SaveAssocController(SecurityInfoManager securityInfoManager) {
         this.securityInfoManager = securityInfoManager;
     }
@@ -63,7 +59,7 @@ public class SaveAssocController
     @RequestMapping(path = "/billing/CA/BC/saveAssocAction", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(forward = "/billing/CA/BC/showServiceCodeAssocs")
     @Outcome(name = "input", view = "/WEB-INF/jsp/billing/CA/BC/dxcode_svccode_assoc.jsp")
-    public String execute() {
+    public String execute(HttpServletRequest request, HttpServletResponse response) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)) {
             throw new SecurityException("missing required sec object (_billing)");

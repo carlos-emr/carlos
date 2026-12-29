@@ -41,7 +41,6 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -64,10 +63,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
 
 @PageController
 public class EctDeleteMeasurementStyleSheetController extends PageSupport {
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
-
     private final SecurityInfoManager securityInfoManager;
     private final MeasurementGroupStyleDao measurementGroupStyleDao;
     private final MeasurementCSSLocationDao measurementCSSLocationDao;
@@ -84,7 +79,8 @@ public class EctDeleteMeasurementStyleSheetController extends PageSupport {
     @Outcome(forward = "/encounter/oscarMeasurements/SetupDisplayMeasurementStyleSheet")
     @Outcome(name = "error",
             forward = "/encounter/oscarMeasurements/SetupDisplayMeasurementStyleSheet", onFailure = true)
-    public String execute() throws ServletException, IOException {
+    public String execute(HttpServletRequest request, HttpServletResponse response)
+            throws ServletException, IOException {
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);

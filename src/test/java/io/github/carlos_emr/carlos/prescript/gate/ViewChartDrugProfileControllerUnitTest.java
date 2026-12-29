@@ -22,7 +22,6 @@
  */
 package io.github.carlos_emr.carlos.prescript.gate;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -62,7 +61,6 @@ class ViewChartDrugProfileControllerUnitTest extends CarlosUnitTestBase {
     private MockHttpServletRequest request;
     private SecurityInfoManager securityInfoManager;
     private LoggedInInfo loggedInInfo;
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
 
     @BeforeEach
@@ -76,8 +74,6 @@ class ViewChartDrugProfileControllerUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_rx", "r", DEMOGRAPHIC_NO)).thenReturn(true);
         when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, DEMOGRAPHIC_NO)).thenReturn(true);
 
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
@@ -86,13 +82,12 @@ class ViewChartDrugProfileControllerUnitTest extends CarlosUnitTestBase {
     @AfterEach
     void tearDown() {
         loggedInInfoMock.close();
-        servletActionContextMock.close();
     }
 
     @Test
     @DisplayName("should forward to the page when the caller is authorised for the named patient")
     void shouldForward_whenNamedPatientIsAuthorised() throws Exception {
-        assertThat(newController(ViewChartDrugProfileController.class).execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(ViewChartDrugProfileController.class).execute(request)).isEqualTo(PageSupport.SUCCESS);
     }
 
     @Test
@@ -101,7 +96,7 @@ class ViewChartDrugProfileControllerUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_rx"), eq("r"), isNull())).thenReturn(false);
 
         ViewChartDrugProfileController action = newController(ViewChartDrugProfileController.class);
-        assertThatThrownBy(action::execute)
+        assertThatThrownBy(() -> action.execute(request))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_rx)");
     }
@@ -112,7 +107,7 @@ class ViewChartDrugProfileControllerUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_rx", "r", DEMOGRAPHIC_NO)).thenReturn(false);
 
         ViewChartDrugProfileController action = newController(ViewChartDrugProfileController.class);
-        assertThatThrownBy(action::execute)
+        assertThatThrownBy(() -> action.execute(request))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_rx)");
     }
@@ -123,7 +118,7 @@ class ViewChartDrugProfileControllerUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, DEMOGRAPHIC_NO)).thenReturn(false);
 
         ViewChartDrugProfileController action = newController(ViewChartDrugProfileController.class);
-        assertThatThrownBy(action::execute)
+        assertThatThrownBy(() -> action.execute(request))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_rx)");
     }

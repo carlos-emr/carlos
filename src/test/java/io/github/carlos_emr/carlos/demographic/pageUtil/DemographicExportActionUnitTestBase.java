@@ -21,7 +21,6 @@
  */
 package io.github.carlos_emr.carlos.demographic.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.DemographicArchiveDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicContactDao;
@@ -54,9 +53,8 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 /**
  * Shared unit-test fixture for {@link DemographicExportController}.
  *
- * <p>The action resolves a dozen collaborators through {@code SpringUtils} and reads the servlet
- * request/response from {@code CurrentRequest} statics, so every unit test of it needs the
- * same substantial setup. Centralising it here keeps the per-behaviour test classes focused and
+ * <p>The action resolves a dozen collaborators through {@code SpringUtils}, so every unit test of it
+ * needs the same substantial setup. Centralising it here keeps the per-behaviour test classes focused and
  * stops the two suites from drifting apart.</p>
  *
  * <p>Both export privileges are granted by default; a test that exercises authorization should
@@ -66,7 +64,6 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
  */
 abstract class DemographicExportActionUnitTestBase extends CarlosUnitTestBase {
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private AutoCloseable mocks;
 
@@ -118,10 +115,6 @@ abstract class DemographicExportActionUnitTestBase extends CarlosUnitTestBase {
         registerMock(DemographicExtDao.class, demographicExtDao);
         registerMock(SecurityInfoManager.class, securityInfoManager);
 
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
-
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
@@ -138,9 +131,6 @@ abstract class DemographicExportActionUnitTestBase extends CarlosUnitTestBase {
     void tearDownExportAction() throws Exception {
         if (loggedInInfoMock != null) {
             loggedInInfoMock.close();
-        }
-        if (servletActionContextMock != null) {
-            servletActionContextMock.close();
         }
         if (mocks != null) {
             mocks.close();

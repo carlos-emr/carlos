@@ -29,7 +29,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingFavoritesDao;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
@@ -78,7 +77,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * (issue #6990).
  *
  * <p>The two Inbox actions run with the real routing code, the real HRM routing service and real
- * commits; only the servlet context, the session lookup and the privilege decisions are stubbed.
+ * commits; only the session lookup and the privilege decisions are stubbed.
  * Each outcome is read back with the query the HRM inbox itself runs
  * ({@code HRMDocumentToProviderDao.findForInbox} for unsigned reports), because the defect was
  * that both actions reported success while that query's answer never changed.</p>
@@ -115,7 +114,6 @@ class HrmInboxBulkActionIntegrationTest extends CarlosTestBase {
     private final LoggedInInfo user = mock(LoggedInInfo.class);
     private final SecurityInfoManager security = mock(SecurityInfoManager.class);
     private final Map<String, Object> originals = new LinkedHashMap<>();
-    private MockedStatic<CurrentRequest> servlet;
     private MockedStatic<LoggedInInfo> sessions;
     private TransactionTemplate tx;
     private Integer reportId;
@@ -150,9 +148,6 @@ class HrmInboxBulkActionIntegrationTest extends CarlosTestBase {
         ReflectionTestUtils.setField(CommonLabResultData.class, "securityInfoManager", security);
         ReflectionTestUtils.setField(CommonLabResultData.class, "providerLabRoutingDao", labRoutes);
 
-        servlet = mockStatic(CurrentRequest.class);
-        servlet.when(CurrentRequest::getRequest).thenReturn(request);
-        servlet.when(CurrentRequest::getResponse).thenReturn(response);
         sessions = mockStatic(LoggedInInfo.class);
         sessions.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(user);
         when(user.getLoggedInProviderNo()).thenReturn(ACTING_PROVIDER);
@@ -165,7 +160,6 @@ class HrmInboxBulkActionIntegrationTest extends CarlosTestBase {
     @AfterEach
     void removeFixtures() {
         if (sessions != null) sessions.close();
-        if (servlet != null) servlet.close();
         originals.forEach((field, value) -> ReflectionTestUtils.setField(CommonLabResultData.class, field, value));
         if (reportId != null) {
             tx.executeWithoutResult(status -> {
@@ -217,7 +211,7 @@ class HrmInboxBulkActionIntegrationTest extends CarlosTestBase {
         request.setParameter("ajax", "yes");
         request.setParameter("flaggedLabs", selected());
         request.setParameter("selectedProviders", "{\"providers\":[\"" + providerNo + "\"]}");
-        new ReportReassignController(security, favoritesDao, patientLinks, providerDao).execute();
+        new ReportReassignController(security, favoritesDao, patientLinks, providerDao).execute(request, response);
     }
 
     /** The Inbox's Send to MRP for the report, naming {@link #PATIENT}, whose MRP is {@link #MRP}. */
@@ -236,7 +230,7 @@ class HrmInboxBulkActionIntegrationTest extends CarlosTestBase {
         request.setParameter("demoId", String.valueOf(PATIENT));
         request.setParameter("docLabId", String.valueOf(reportId));
         request.setParameter("docLabType", "HRM");
-        new SendMostResponProvController(demographics, security, patientLinks, providerDao).execute();
+        new SendMostResponProvController(demographics, security, patientLinks, providerDao).execute(request, response);
     }
 
     /** Lets the user read {@link #OTHER_PATIENT}'s chart, so a relink is a conflict, not a refusal. */
@@ -259,7 +253,7 @@ class HrmInboxBulkActionIntegrationTest extends CarlosTestBase {
     private void file() {
         request.setRequestURI("/carlos/oscarMDS/FileLabs");
         request.setParameter("flaggedLabs", selected());
-        new FileLabsController().execute();
+        new FileLabsController().execute(request, response);
     }
 
     /** Whether the provider's HRM inbox (unsigned reports) lists the report: the inbox's own query. */
@@ -381,7 +375,7 @@ class HrmInboxBulkActionIntegrationTest extends CarlosTestBase {
         request.setParameter("flaggedLabs", "{\"files\":[\"" + missing + ":HRM\"]}");
         request.setParameter("selectedProviders", "{\"providers\":[\"" + RECIPIENT + "\"]}");
 
-        new ReportReassignController(security, favoritesDao, patientLinks, providerDao).execute();
+        new ReportReassignController(security, favoritesDao, patientLinks, providerDao).execute(request, response);
 
         assertThat(response.getStatus()).isEqualTo(500);
         assertThat(routingRowsOf(missing)).isEmpty();
@@ -455,7 +449,7 @@ class HrmInboxBulkActionIntegrationTest extends CarlosTestBase {
         request.setRequestURI("/carlos/oscarMDS/FileLabs");
         request.setParameter("flaggedLabs", "{\"files\":[\"" + missing + ":HRM\"]}");
 
-        new FileLabsController().execute();
+        new FileLabsController().execute(request, response);
 
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(routingRowsOf(missing)).isEmpty();

@@ -1,7 +1,6 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNoteLink;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteLinkDAO;
@@ -105,7 +104,6 @@ class RxDiscontinueTransactionIntegrationTest extends CarlosTestBase {
             return noteId;
         });
         try (var spring = mockStatic(SpringUtils.class);
-             var servlet = mockStatic(CurrentRequest.class);
              var loggedIn = mockStatic(LoggedInInfo.class);
              var programs = mockConstruction(EctProgram.class, (program, construction) -> when(program.getProgram("999998")).thenReturn("1"));
              var documents = mockStatic(EDocUtil.class);
@@ -116,8 +114,6 @@ class RxDiscontinueTransactionIntegrationTest extends CarlosTestBase {
             spring.when(() -> SpringUtils.getBean(SecRoleDao.class)).thenReturn(roles);
             spring.when(() -> SpringUtils.getBean(CaseManagementManager.class)).thenReturn(notes);
             spring.when(() -> SpringUtils.getBean(CaseManagementNoteLinkDAO.class)).thenReturn(productionLinks);
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             loggedIn.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(login);
             documents.when(EDocUtil::getDmsDateTimeAsDate).thenAnswer(invocation -> new Date());
             documents.when(() -> EDocUtil.addCaseMgmtNoteLink(any())).thenAnswer(invocation -> {
@@ -129,7 +125,7 @@ class RxDiscontinueTransactionIntegrationTest extends CarlosTestBase {
                 return null;
             });
 
-            newController(RxDeleteRxController.class).Discontinue();
+            newController(RxDeleteRxController.class).Discontinue(request, response);
             assertThat(response.getStatus()).isEqualTo(500);
             assertThat(drugs.find(id).isArchived()).isFalse();
             assertThat(noteCount(patient)).isZero();
@@ -138,7 +134,7 @@ class RxDiscontinueTransactionIntegrationTest extends CarlosTestBase {
 
             fail.set(false);
             response.reset();
-            newController(RxDeleteRxController.class).Discontinue();
+            newController(RxDeleteRxController.class).Discontinue(request, response);
             assertThat(response.getStatus()).isEqualTo(200);
             assertThat(drugs.find(id).isArchived()).isTrue();
             assertThat(noteCount(patient)).isEqualTo(1);
@@ -148,7 +144,7 @@ class RxDiscontinueTransactionIntegrationTest extends CarlosTestBase {
                     eq(String.valueOf(id)), any(), eq(String.valueOf(patient)), any()));
 
             response.reset();
-            newController(RxDeleteRxController.class).Discontinue();
+            newController(RxDeleteRxController.class).Discontinue(request, response);
             assertThat(response.getStatus()).isEqualTo(409);
             assertThat(noteCount(patient)).isEqualTo(1);
             assertThat(linkCount(id)).isEqualTo(1);

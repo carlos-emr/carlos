@@ -35,7 +35,6 @@ import java.util.List;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -55,9 +54,6 @@ import io.github.carlos_emr.carlos.billings.ca.on.web.BillingRequestGuards;
 public final class BillingAddCodeController extends PageSupport {
     private final SecurityInfoManager securityInfoManager;
 
-    private HttpServletRequest request = CurrentRequest.getRequest();
-    private HttpServletResponse response = CurrentRequest.getResponse();
-
     public BillingAddCodeController(SecurityInfoManager securityInfoManager) {
         this.securityInfoManager = securityInfoManager;
     }
@@ -67,7 +63,7 @@ public final class BillingAddCodeController extends PageSupport {
     @Outcome(name = "normalCodeError", view = "/WEB-INF/jsp/billing/CA/BC/billingAddCode.jsp")
     @Outcome(name = "private", view = "/WEB-INF/jsp/billing/CA/BC/billingPrivateCodeAdjust.jsp")
     @Outcome(name = "privateCodeError", view = "/WEB-INF/jsp/billing/CA/BC/billingAddPrivateCode.jsp")
-    public String execute() {
+    public String execute(HttpServletRequest request, HttpServletResponse response) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)) {
             throw new SecurityException("missing required sec object (_billing)");

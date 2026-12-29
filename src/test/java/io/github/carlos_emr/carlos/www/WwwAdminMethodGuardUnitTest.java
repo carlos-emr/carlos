@@ -4,7 +4,6 @@
  */
 package io.github.carlos_emr.carlos.www;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.casemgmt.model.Issue;
 import io.github.carlos_emr.carlos.commn.dao.SecRoleDao;
@@ -66,7 +65,6 @@ class WwwAdminMethodGuardUnitTest extends CarlosUnitTestBase {
     private LoggedInInfo loggedInInfo;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
-    private MockedStatic<CurrentRequest> servletContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
 
     @BeforeEach
@@ -86,10 +84,6 @@ class WwwAdminMethodGuardUnitTest extends CarlosUnitTestBase {
         request.setContextPath("/carlos");
         response = new MockHttpServletResponse();
 
-        servletContextMock = mockStatic(CurrentRequest.class);
-        servletContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-        servletContextMock.when(CurrentRequest::getResponse).thenReturn(response);
-
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
@@ -100,9 +94,6 @@ class WwwAdminMethodGuardUnitTest extends CarlosUnitTestBase {
         if (loggedInInfoMock != null) {
             loggedInInfoMock.close();
         }
-        if (servletContextMock != null) {
-            servletContextMock.close();
-        }
     }
 
     @ParameterizedTest
@@ -112,20 +103,20 @@ class WwwAdminMethodGuardUnitTest extends CarlosUnitTestBase {
 
         IssueAdminController issueAdmin = newController(IssueAdminController.class);
         request.setParameter("method", "save");
-        assertThat(issueAdmin.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(issueAdmin.execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
 
         response.reset();
         request.setParameter("method", "delete");
-        assertThat(issueAdmin.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(issueAdmin.execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
 
         ClinicMessageController clinicMessage = newController(ClinicMessageController.class);
         for (String verb : List.of("save", "expire", "delete")) {
             response.reset();
             request.setParameter("method", verb);
-            assertThat(clinicMessage.execute()).isEqualTo(PageSupport.NONE);
+            assertThat(clinicMessage.execute(request, response)).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             assertThat(response.getHeader("Allow")).isEqualTo("POST");
         }
@@ -141,7 +132,7 @@ class WwwAdminMethodGuardUnitTest extends CarlosUnitTestBase {
         request.setParameter("method", "save");
 
         ClinicMessageController clinicMessage = newController(ClinicMessageController.class);
-        assertThatThrownBy(clinicMessage::execute).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> clinicMessage.execute(request, response)).isInstanceOf(SecurityException.class);
     }
 
     @Test
@@ -154,11 +145,11 @@ class WwwAdminMethodGuardUnitTest extends CarlosUnitTestBase {
         when(clinicMessageManager.getMessagesForAdmin(loggedInInfo)).thenReturn(List.of());
         when(siteDao.getAllSites()).thenReturn(List.of());
 
-        assertThat(newController(IssueAdminController.class).execute()).isEqualTo("list");
+        assertThat(newController(IssueAdminController.class).execute(request, response)).isEqualTo("list");
         request.setParameter("method", "edit");
-        assertThat(newController(IssueAdminController.class).execute()).isEqualTo("edit");
+        assertThat(newController(IssueAdminController.class).execute(request, response)).isEqualTo("edit");
         request.removeAllParameters();
-        assertThat(newController(ClinicMessageController.class).execute()).isEqualTo("list");
+        assertThat(newController(ClinicMessageController.class).execute(request, response)).isEqualTo("list");
 
         request.setMethod("POST");
         request.removeAllParameters();
@@ -174,7 +165,7 @@ class WwwAdminMethodGuardUnitTest extends CarlosUnitTestBase {
             }
         };
         issueAction.setIssueAdmin(issue);
-        assertThat(issueAction.execute()).isEqualTo("list");
+        assertThat(issueAction.execute(request, response)).isEqualTo("list");
         verify(issueAdminManager).saveIssueAdmin(argThat(saved ->
                 saved != null && "FAKE01".equals(saved.getCode()) && Issue.CUSTOM_ISSUE.equals(saved.getType())
                         && role.getName().equals(saved.getRole())));
@@ -185,7 +176,7 @@ class WwwAdminMethodGuardUnitTest extends CarlosUnitTestBase {
         when(issueAdminManager.getIssueAdmin("12")).thenReturn(deletable);
         request.setParameter("method", "delete");
         request.setParameter("issueAdmin.id", "12");
-        assertThat(issueAction.execute()).isEqualTo("list");
+        assertThat(issueAction.execute(request, response)).isEqualTo("list");
         verify(issueAdminManager).removeIssueAdmin("12");
 
         ClinicMessageFormDto msgForm = new ClinicMessageFormDto();
@@ -205,7 +196,7 @@ class WwwAdminMethodGuardUnitTest extends CarlosUnitTestBase {
         org.springframework.test.util.ReflectionTestUtils.setField(msgAction, "clinicMessage", msgForm);
         request.removeAllParameters();
         request.setParameter("method", "save");
-        assertThat(msgAction.execute()).isEqualTo("list");
+        assertThat(msgAction.execute(request, response)).isEqualTo("list");
         verify(clinicMessageManager).saveMessage(eq(loggedInInfo), isNull(), eq("FAKE clinic banner"), isNull(), any(Date.class));
     }
 }

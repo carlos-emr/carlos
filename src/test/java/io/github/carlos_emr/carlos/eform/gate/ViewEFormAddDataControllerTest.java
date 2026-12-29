@@ -17,7 +17,6 @@ import jakarta.servlet.RequestDispatcher;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -47,7 +46,6 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 @Tag("eform")
 class ViewEFormAddDataControllerTest extends CarlosUnitTestBase {
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private AutoCloseable mocks;
 
@@ -68,10 +66,6 @@ class ViewEFormAddDataControllerTest extends CarlosUnitTestBase {
     void setUp() {
         mocks = MockitoAnnotations.openMocks(this);
         registerMock(SecurityInfoManager.class, mockSecurityInfoManager);
-
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
 
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
@@ -94,9 +88,6 @@ class ViewEFormAddDataControllerTest extends CarlosUnitTestBase {
         if (loggedInInfoMock != null) {
             loggedInInfoMock.close();
         }
-        if (servletActionContextMock != null) {
-            servletActionContextMock.close();
-        }
         if (mocks != null) {
             mocks.close();
         }
@@ -104,7 +95,7 @@ class ViewEFormAddDataControllerTest extends CarlosUnitTestBase {
 
     @Test
     void shouldForwardBlankFormRenderer() throws Exception {
-        String result = action.execute();
+        String result = action.execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         verify(mockDispatcher).forward(mockRequest, mockResponse);
@@ -117,7 +108,7 @@ class ViewEFormAddDataControllerTest extends CarlosUnitTestBase {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_eform"), eq("w"), isNull()))
                 .thenReturn(false);
 
-        assertThatThrownBy(() -> action.execute())
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_eform");
     }
@@ -125,7 +116,7 @@ class ViewEFormAddDataControllerTest extends CarlosUnitTestBase {
     @Test
     void shouldRejectForm_whenPatientIsRestricted() {
         when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, 123)).thenReturn(false);
-        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse)).isInstanceOf(SecurityException.class);
         org.mockito.Mockito.verifyNoInteractions(mockDispatcher);
     }
 }

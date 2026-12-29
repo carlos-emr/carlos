@@ -6,7 +6,6 @@
  */
 package io.github.carlos_emr.carlos.fax.action;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
 import io.github.carlos_emr.carlos.commn.model.EFormData;
 import io.github.carlos_emr.carlos.commn.model.FaxConfig;
@@ -22,7 +21,6 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
@@ -37,7 +35,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -89,15 +86,10 @@ class FaxControllerIncompleteRenderUnitTest extends CarlosUnitTestBase {
         registerMock(EFormRenderApprovalService.class, approvalService);
 
         registerMock(EFormDataDao.class, eFormDataDao);
-        try (MockedStatic<CurrentRequest> servletActionContext =
-                     mockStatic(CurrentRequest.class)) {
-            servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
-            servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
 
-            FaxController action = eFormAction();
+        FaxController action = eFormAction();
 
-            assertThat(action.prepareFax()).isEqualTo("eFormMissingContent");
-        }
+        assertThat(action.prepareFax(request, response)).isEqualTo("eFormMissingContent");
 
         assertThat(request.getAttribute("renderApproval")).isEqualTo("exact-approval-token");
         // The fax page's first line (#6162): no Accept-Language gives the English.
@@ -147,15 +139,10 @@ class FaxControllerIncompleteRenderUnitTest extends CarlosUnitTestBase {
         registerMock(EFormRenderApprovalService.class, approvalService);
 
         registerMock(EFormDataDao.class, eFormDataDao);
-        try (MockedStatic<CurrentRequest> servletActionContext =
-                     mockStatic(CurrentRequest.class)) {
-            servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
-            servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
 
-            FaxController action = eFormAction();
+        FaxController action = eFormAction();
 
-            assertThat(action.prepareFax()).isEqualTo(FaxController.NONE);
-        }
+        assertThat(action.prepareFax(request, response)).isEqualTo(FaxController.NONE);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
         assertThat(response.getErrorMessage()).contains("no longer available");
@@ -192,13 +179,7 @@ class FaxControllerIncompleteRenderUnitTest extends CarlosUnitTestBase {
         registerMock(EFormRenderApprovalService.class, approvalService);
         registerMock(EFormDataDao.class, eFormDataDao);
 
-        try (MockedStatic<CurrentRequest> servletActionContext =
-                     mockStatic(CurrentRequest.class)) {
-            servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
-            servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
-
-            assertThat(eFormAction().prepareFax()).isEqualTo(FaxController.NONE);
-        }
+        assertThat(eFormAction().prepareFax(request, response)).isEqualTo(FaxController.NONE);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
         verify(approvalService).cancelStagedFaxPreview(
@@ -232,13 +213,7 @@ class FaxControllerIncompleteRenderUnitTest extends CarlosUnitTestBase {
         registerMock(EFormRenderApprovalService.class, approvalService);
         registerMock(EFormDataDao.class, eFormDataDao);
 
-        try (MockedStatic<CurrentRequest> servletActionContext =
-                     mockStatic(CurrentRequest.class)) {
-            servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
-            servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
-
-            assertThat(eFormAction().execute()).isEqualTo(FaxController.NONE);
-        }
+        assertThat(eFormAction().execute(request, response)).isEqualTo(FaxController.NONE);
 
         verify(approvalService).cancelStagedFaxPreview(
                 request, loggedInInfo, 42, "123", "cancel-token");
@@ -290,16 +265,10 @@ class FaxControllerIncompleteRenderUnitTest extends CarlosUnitTestBase {
             registerMock(EFormRenderApprovalService.class, approvalService);
             registerMock(EFormDataDao.class, eFormDataDao);
 
-            try (MockedStatic<CurrentRequest> servletActionContext =
-                         mockStatic(CurrentRequest.class)) {
-                servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
-                servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
-
-                FaxController action = eFormAction();
-                assertThatThrownBy(action::prepareFax)
-                        .isInstanceOf(IllegalStateException.class)
-                        .hasMessage("cache unavailable");
-            }
+            FaxController action = eFormAction();
+            assertThatThrownBy(() -> action.prepareFax(request, response))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessage("cache unavailable");
 
             assertThat(Files.exists(stagedPath)).isFalse();
         } finally {
@@ -342,12 +311,9 @@ class FaxControllerIncompleteRenderUnitTest extends CarlosUnitTestBase {
         registerMock(SecurityInfoManager.class, security);
         registerMock(EFormRenderApprovalService.class, approvals);
         registerMock(EFormDataDao.class, dao);
-        try (MockedStatic<CurrentRequest> servlet = mockStatic(CurrentRequest.class);
-             io.github.carlos_emr.carlos.test.logging.LogCapture capture =
+        try (io.github.carlos_emr.carlos.test.logging.LogCapture capture =
                      io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(FaxController.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            assertThat(eFormAction().prepareFax()).isEqualTo("eFormError");
+            assertThat(eFormAction().prepareFax(request, response)).isEqualTo("eFormError");
             assertThat(request.getAttribute("errorMessage")).asString().contains("No fax was queued")
                     .doesNotContain("SensitiveFixturePatient", "/private/", "attachment.pdf", "fixture-secret");
             assertThat(capture.messages().toString()).doesNotContain("SensitiveFixturePatient", "/private/", "attachment.pdf", "fixture-secret");
@@ -380,15 +346,11 @@ class FaxControllerIncompleteRenderUnitTest extends CarlosUnitTestBase {
         registerMock(SecurityInfoManager.class, security);
         registerMock(EFormRenderApprovalService.class, approvals);
         registerMock(EFormDataDao.class, dao);
-        try (MockedStatic<CurrentRequest> servlet = mockStatic(CurrentRequest.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            FaxController action = eFormAction();
-            action.setRecipient("Owned <recipient>");
-            action.setRecipientFaxNumber("5550100");
-            action.setLetterheadFax("5550101");
-            assertThat(action.prepareFax()).isEqualTo("renderBusy");
-        }
+        FaxController action = eFormAction();
+        action.setRecipient("Owned <recipient>");
+        action.setRecipientFaxNumber("5550100");
+        action.setLetterheadFax("5550101");
+        assertThat(action.prepareFax(request, response)).isEqualTo("renderBusy");
         assertThat(response.getStatus()).isEqualTo(503);
         assertThat(response.getHeader("Retry-After")).isEqualTo("2");
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");

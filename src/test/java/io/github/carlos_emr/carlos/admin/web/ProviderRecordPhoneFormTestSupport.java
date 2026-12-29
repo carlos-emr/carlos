@@ -26,7 +26,6 @@ import java.util.List;
 import java.util.Map;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.ProviderArchiveDao;
@@ -40,7 +39,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -78,17 +76,13 @@ abstract class ProviderRecordPhoneFormTestSupport extends CarlosUnitTestBase {
 
     /** The controller's real entry point followed by the JSP's checked save. */
     String submit() throws Exception {
-        try (MockedStatic<CurrentRequest> context = mockStatic(CurrentRequest.class)) {
-            context.when(CurrentRequest::getRequest).thenReturn(request);
-            context.when(CurrentRequest::getResponse).thenReturn(response);
-            String route = PageRequests.call(action(), "execute");
-            if (route.equals(PageSupport.SUCCESS)) {
-                var form = ProviderRecordPhoneForm.check(request, creating());
-                if (creating()) form.provider().setProviderNo("007");
-                form.save();
-            }
-            return route;
+        String route = PageRequests.call(action(), "execute", request, response);
+        if (route.equals(PageSupport.SUCCESS)) {
+            var form = ProviderRecordPhoneForm.check(request, creating());
+            if (creating()) form.provider().setProviderNo("007");
+            form.save();
         }
+        return route;
     }
 
     @ParameterizedTest

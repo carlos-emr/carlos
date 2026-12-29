@@ -21,7 +21,6 @@
  */
 package io.github.carlos_emr.carlos.demographic.gate;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -60,7 +59,6 @@ class ViewPrintDemographicLabelAuditLoggingUnitTest extends CarlosUnitTestBase {
     private static final String DEMOGRAPHIC_NO = "12345";
     private static final String REMOTE_ADDR = "127.0.0.1";
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private MockHttpServletRequest request;
     private SecurityInfoManager securityInfoManager;
@@ -81,10 +79,6 @@ class ViewPrintDemographicLabelAuditLoggingUnitTest extends CarlosUnitTestBase {
                 .thenReturn(true);
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn(PROVIDER_NO);
 
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
-
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
@@ -94,9 +88,6 @@ class ViewPrintDemographicLabelAuditLoggingUnitTest extends CarlosUnitTestBase {
     void tearDown() {
         if (loggedInInfoMock != null) {
             loggedInInfoMock.close();
-        }
-        if (servletActionContextMock != null) {
-            servletActionContextMock.close();
         }
     }
 
@@ -121,7 +112,7 @@ class ViewPrintDemographicLabelAuditLoggingUnitTest extends CarlosUnitTestBase {
     }
 
     private String execute(PageSupport action) throws Exception {
-        String result = PageRequests.call(action, "execute");
+        String result = PageRequests.call(action, "execute", request, new MockHttpServletResponse());
         logActionMock.verify(() -> LogAction.addLog(
                 PROVIDER_NO,
                 LogConst.READ,

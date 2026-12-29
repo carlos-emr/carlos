@@ -38,7 +38,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.commons.lang3.StringUtils;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageAttribute;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
@@ -58,10 +57,6 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 @PageController
 public class RptByExamplesFavoriteController extends PageSupport {
     private final SecurityInfoManager securityInfoManager;
-
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
 
     private final ReportByExamplesFavoriteDao dao;
 
@@ -87,7 +82,8 @@ public class RptByExamplesFavoriteController extends PageSupport {
     @Outcome(name = "edit", view = "/WEB-INF/jsp/oscarReport/RptByExamplesFavorite.jsp")
     @Outcome(view = "/WEB-INF/jsp/oscarReport/RptByExamplesAllFavorites.jsp")
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public String execute() throws ServletException, IOException {
+    public String execute(HttpServletRequest request, HttpServletResponse response)
+            throws ServletException, IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", SecurityInfoManager.READ, null)
                 && !securityInfoManager.hasPrivilege(loggedInInfo, "_report", SecurityInfoManager.READ, null)) {
@@ -133,7 +129,7 @@ public class RptByExamplesFavoriteController extends PageSupport {
     /**
      * Creates a favorite or updates the first exact provider/name/query match.
      * A null or empty query is ignored. Authorization is enforced by the calling
-     * {@link #execute()} workflow.
+     * {@link #execute} workflow.
      *
      * @param providerNo owner of the favorite
      * @param favoriteName display name for the favorite
@@ -165,7 +161,7 @@ public class RptByExamplesFavoriteController extends PageSupport {
 
     /**
      * Deletes a favorite after verifying that it belongs to the supplied provider.
-     * Authorization is enforced by the calling {@link #execute()} workflow.
+     * Authorization is enforced by the calling {@link #execute} workflow.
      *
      * @param providerNo expected owner of the favorite
      * @param id numeric favorite identifier

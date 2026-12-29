@@ -3,7 +3,6 @@
 package io.github.carlos_emr.carlos.mds.pageUtil;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
@@ -65,10 +64,8 @@ class ReportMacroAuditOutcomeUnitTest extends CarlosUnitTestBase {
         when(info.getLoggedInProviderNo()).thenReturn("999998");
         var macro = new ObjectMapper().createObjectNode().put("name", "fixture");
         macro.putObject("acknowledge").put("comment", "PRIVATE_CLINICAL_COMMENT");
-        try (var servlet = mockStatic(CurrentRequest.class);
-             var session = mockStatic(LoggedInInfo.class);
+        try (var session = mockStatic(LoggedInInfo.class);
              var logs = LogCapture.forLogger(ReportMacroController.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
             session.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(info);
             var outcome = newController(ReportMacroController.class).runMacroOutcome(macro, request);
             assertThat(outcome.success()).isFalse();
@@ -133,18 +130,15 @@ class ReportMacroAuditOutcomeUnitTest extends CarlosUnitTestBase {
             saved.setId(77);
             return null;
         }).when(ticklers).persist(any(Tickler.class));
-        try (var servlet = mockStatic(CurrentRequest.class);
-             var session = mockStatic(LoggedInInfo.class);
+        try (var session = mockStatic(LoggedInInfo.class);
              var routing = mockStatic(CommonLabResultData.class);
              var logs = LogCapture.forLogger(ReportMacroController.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             session.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(info);
             routing.when(() -> CommonLabResultData.updateReviewedReportStatus(123, info, 'A', expectedComment, "HL7", false, null))
                     .thenReturn(new CommonLabResultData.ReportChainUpdate(3, java.util.List.of(121,122,123)));
             logActionMock.when(() -> LogAction.addLogSynchronous(any(LoggedInInfo.class), anyString(), anyString(), anyString(), any(), any()))
                     .thenThrow(new IllegalStateException("PRIVATE_AUDIT_MESSAGE", new IllegalArgumentException("PRIVATE_AUDIT_CAUSE")));
-            assertThat(newController(ReportMacroController.class).execute()).isEqualTo(ReportMacroController.NONE);
+            assertThat(newController(ReportMacroController.class).execute(request, response)).isEqualTo(ReportMacroController.NONE);
             var json = mapper.readTree(response.getContentAsString());
             assertThat(json.path("success").asBoolean()).isTrue();
             assertThat(json.path("acknowledged").asBoolean()).isEqualTo(acknowledge);
@@ -184,10 +178,8 @@ class ReportMacroAuditOutcomeUnitTest extends CarlosUnitTestBase {
                 .when(links).requireAttachable(eq(info), eq(1), argThat(map -> map.get(DocumentType.LAB).contains("HL7:PRIVATE_SEGMENT_VALUE")));
         var macro = new ObjectMapper().createObjectNode().put("name", "fixture");
         macro.putObject("tickler").put("taskAssignedTo", "999998").put("message", "fixture tickler");
-        try (var servlet = mockStatic(CurrentRequest.class);
-             var session = mockStatic(LoggedInInfo.class);
+        try (var session = mockStatic(LoggedInInfo.class);
              var logs = LogCapture.forLogger(ReportMacroController.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
             session.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(info);
             var outcome = newController(ReportMacroController.class).runMacroOutcome(macro, request);
             assertThat(outcome.success()).isFalse();
@@ -218,11 +210,9 @@ class ReportMacroAuditOutcomeUnitTest extends CarlosUnitTestBase {
         var macro = new ObjectMapper().createObjectNode().put("name", "fixture");
         macro.putObject("acknowledge").put("comment", "reviewed");
         macro.putObject("tickler").put("taskAssignedTo", "999998").put("message", "fixture tickler");
-        try (var servlet = mockStatic(CurrentRequest.class);
-             var session = mockStatic(LoggedInInfo.class);
+        try (var session = mockStatic(LoggedInInfo.class);
              var routing = mockStatic(CommonLabResultData.class);
              var logs = LogCapture.forLogger(ReportMacroController.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
             session.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(info);
             var outcome = newController(ReportMacroController.class).runMacroOutcome(macro, request);
             assertThat(outcome.success()).isFalse();
@@ -263,10 +253,8 @@ class ReportMacroAuditOutcomeUnitTest extends CarlosUnitTestBase {
             saved.setId(78);
             return null;
         }).when(ticklers).persist(any(Tickler.class));
-        try (var servlet = mockStatic(CurrentRequest.class);
-             var session = mockStatic(LoggedInInfo.class);
+        try (var session = mockStatic(LoggedInInfo.class);
              var routing = mockStatic(CommonLabResultData.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
             session.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(info);
             routing.when(() -> CommonLabResultData.updateReviewedReportStatus(456, info, 'A', "reviewed", "DOC", false, null))
                     .thenReturn(new CommonLabResultData.ReportChainUpdate(1, java.util.List.of(456)));
@@ -304,10 +292,8 @@ class ReportMacroAuditOutcomeUnitTest extends CarlosUnitTestBase {
         var macro = new ObjectMapper().createObjectNode().put("name", "fixture");
         macro.putObject("acknowledge").put("comment", "reviewed");
         macro.putObject("tickler").put("taskAssignedTo", "999998").put("message", "fixture tickler");
-        try (var servlet = mockStatic(CurrentRequest.class);
-             var session = mockStatic(LoggedInInfo.class);
+        try (var session = mockStatic(LoggedInInfo.class);
              var routing = mockStatic(CommonLabResultData.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
             session.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(info);
             var outcome = newController(ReportMacroController.class).runMacroOutcome(macro, request);
             assertThat(outcome.success()).isFalse();
@@ -332,9 +318,7 @@ class ReportMacroAuditOutcomeUnitTest extends CarlosUnitTestBase {
         when(info.getLoggedInProviderNo()).thenReturn("999998");
         var macro = new ObjectMapper().createObjectNode().put("name", "fixture");
         macro.putObject("tickler").put("taskAssignedTo", "999998").put("message", "fixture tickler");
-        try (var servlet = mockStatic(CurrentRequest.class);
-             var session = mockStatic(LoggedInInfo.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+        try (var session = mockStatic(LoggedInInfo.class)) {
             session.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(info);
             var outcome = newController(ReportMacroController.class).runMacroOutcome(macro, request);
             assertThat(outcome.success()).isFalse();
@@ -410,10 +394,8 @@ class ReportMacroAuditOutcomeUnitTest extends CarlosUnitTestBase {
         var info = mock(LoggedInInfo.class);
         when(info.getLoggedInProviderNo()).thenReturn("999998");
         when(info.getIp()).thenReturn("127.0.0.1");
-        try (var servlet = mockStatic(CurrentRequest.class);
-             var session = mockStatic(LoggedInInfo.class);
+        try (var session = mockStatic(LoggedInInfo.class);
              var routing = mockStatic(CommonLabResultData.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
             session.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(info);
             routing.when(() -> CommonLabResultData.updateReviewedReportStatus(eq(123), eq(info), eq('A'), any(), eq(labType), anyBoolean(), any()))
                     .thenReturn(new CommonLabResultData.ReportChainUpdate(1, java.util.List.of(123)));

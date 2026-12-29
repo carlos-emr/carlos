@@ -33,7 +33,6 @@ package io.github.carlos_emr.carlos.report.pageUtil;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -51,15 +50,11 @@ import org.springframework.web.bind.annotation.RequestMethod;
 
 @PageController
 public class DemographicSetEligibilityController extends PageSupport {
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
-
     private final SecurityInfoManager securityInfoManager;
 
     @RequestMapping(path = "/report/SetEligibility", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/oscarReport/demographicSetEdit.jsp")
-    public String execute() throws java.io.IOException {
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws java.io.IOException {
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "POST required");

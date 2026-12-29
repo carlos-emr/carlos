@@ -22,7 +22,6 @@
 package io.github.carlos_emr.carlos.documentManager.actions;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageAttribute;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
@@ -93,8 +92,7 @@ public class AnnotateDocumentController extends PageSupport {
     // constant. String.equalsIgnoreCase is locale-independent, and the detector fires on the
     // call shape regardless of Locale, so it cannot be cleared in code.
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an ASCII protocol/domain constant; equalsIgnoreCase is locale-independent")
-    public String execute() {
-        HttpServletRequest request = CurrentRequest.getRequest();
+    public String execute(HttpServletRequest request, HttpServletResponse response) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_edoc", SecurityInfoManager.WRITE, null)) {
@@ -111,7 +109,6 @@ public class AnnotateDocumentController extends PageSupport {
             return unavailable("That document could not be opened for annotation.");
         }
 
-        HttpServletResponse response = CurrentRequest.getResponse();
         response.setHeader("Cache-Control", "no-store");
         try {
             DocumentPatientLink.requireAccess(loggedInInfo, docId, securityInfoManager, ctlDocumentDao);

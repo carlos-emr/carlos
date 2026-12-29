@@ -22,7 +22,6 @@
  */
 package io.github.carlos_emr.carlos.messenger.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.forms.FormsDao;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -62,8 +61,8 @@ class MsgViewMessageByPositionControllerUnitTest extends CarlosUnitTestBase {
     private FormsDao forms;
     private Query query;
     private MockHttpServletResponse response;
-    private MockedStatic<CurrentRequest> servletContext;
     private MockedStatic<LoggedInInfo> loginContext;
+    private MockHttpServletRequest request;
 
     @BeforeEach
     void prepare() {
@@ -79,15 +78,12 @@ class MsgViewMessageByPositionControllerUnitTest extends CarlosUnitTestBase {
         query = mock(Query.class);
         when(entityManager.createNativeQuery(anyString())).thenReturn(query);
 
-        var request = new MockHttpServletRequest("GET", "/messenger/ViewMessageByPosition");
+        request = new MockHttpServletRequest("GET", "/messenger/ViewMessageByPosition");
         request.addParameter("demographic_no", "42");
         request.addParameter("messagePosition", "1");
         request.getSession().setAttribute("user", "101");
         request.getSession().setAttribute("msgSessionBean", new MsgSessionBean());
         response = new MockHttpServletResponse();
-        servletContext = mockStatic(CurrentRequest.class);
-        servletContext.when(CurrentRequest::getRequest).thenReturn(request);
-        servletContext.when(CurrentRequest::getResponse).thenReturn(response);
         loginContext = mockStatic(LoggedInInfo.class);
         loginContext.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class))).thenReturn(login);
     }
@@ -95,7 +91,6 @@ class MsgViewMessageByPositionControllerUnitTest extends CarlosUnitTestBase {
     @AfterEach
     void closeContexts() {
         loginContext.close();
-        servletContext.close();
     }
 
     @Test
@@ -104,7 +99,7 @@ class MsgViewMessageByPositionControllerUnitTest extends CarlosUnitTestBase {
 
         var action = newController(MsgViewMessageByPositionController.class);
 
-        assertThat(action.execute()).isEqualTo(redirectToMessage("1000000000"));
+        assertThat(action.execute(request, response)).isEqualTo(redirectToMessage("1000000000"));
         assertThat(action.getMessageID()).isEqualTo("1000000000");
         verify(query).setParameter("demographic_no", "42");
         verify(query).setFirstResult(1);
@@ -115,10 +110,10 @@ class MsgViewMessageByPositionControllerUnitTest extends CarlosUnitTestBase {
     void shouldReturnQuiet404WithoutPreviousIdentifier_whenPositionHasNoMessage() throws Exception {
         when(query.getSingleResult()).thenReturn(100L).thenThrow(new NoResultException());
         var action = newController(MsgViewMessageByPositionController.class);
-        assertThat(action.execute()).isEqualTo(redirectToMessage("100"));
+        assertThat(action.execute(request, response)).isEqualTo(redirectToMessage("100"));
 
         try (var logs = LogCapture.forLogger(MsgViewMessageByPositionController.class)) {
-            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+            assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
             assertThat(logs.messages()).isEmpty();
         }
         assertThat(response.getStatus()).isEqualTo(404);
@@ -129,7 +124,7 @@ class MsgViewMessageByPositionControllerUnitTest extends CarlosUnitTestBase {
     void shouldReturn500_whenDatabaseLookupFails() throws Exception {
         when(query.getSingleResult()).thenThrow(new jakarta.persistence.PersistenceException("FAKE database failure"));
 
-        assertThat(newController(MsgViewMessageByPositionController.class).execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(MsgViewMessageByPositionController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(500);
     }
 
@@ -137,7 +132,7 @@ class MsgViewMessageByPositionControllerUnitTest extends CarlosUnitTestBase {
     void shouldAvoidQueryingMessageIdentifiers_whenPatientAccessIsDenied() throws Exception {
         when(security.isAllowedAccessToPatientRecord(login, 42)).thenReturn(false);
 
-        assertThat(newController(MsgViewMessageByPositionController.class).execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(MsgViewMessageByPositionController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(404);
         verifyNoInteractions(forms, query);

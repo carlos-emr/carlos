@@ -45,7 +45,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpServletResponseWrapper;
 
-import io.github.carlos_emr.carlos.app.mvc.PageRequestContext;
 import io.github.carlos_emr.carlos.documentManager.ConvertToEdoc.DocumentType;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.RequestNegotiation;
@@ -78,10 +77,8 @@ public class FormTransportContainer {
      * Includes a form route and captures the rendered HTML without allowing nested response
      * operations to modify the caller's servlet response.
      *
-     * <p>A capturing wrapper is the current response while the include runs; the caller's is back
-     * before this constructor returns or throws. Nested redirects,
-     * errors, headers, cookies, and content length changes are captured locally and do not leak to
-     * the caller response.</p>
+     * <p>The route writes to a capturing wrapper. Nested redirects, errors, headers, cookies, and
+     * content length changes are captured locally and do not leak to the caller response.</p>
      *
      * @param response caller response that must remain uncommitted during nested form rendering
      * @param request caller request used to dispatch the internal form route
@@ -95,10 +92,7 @@ public class FormTransportContainer {
         responseWrapper = new CapturingResponseWrapper(response);
 
         String forwardPath = formPath != null ? formPath : FORM_FORWARD_PATH;
-        // Code behind the route that asks for the current response must get the capturing one.
-        try (PageRequestContext _ = PageRequestContext.openFor(request, responseWrapper)) {
-            request.getRequestDispatcher(forwardPath).include(request, responseWrapper);
-        }
+        request.getRequestDispatcher(forwardPath).include(request, responseWrapper);
         if (responseWrapper.isUnrenderableStatus()) {
             throw new ServletException("Form rendering failed with HTTP status " + responseWrapper.getStatus());
         }

@@ -4,7 +4,6 @@
  */
 package io.github.carlos_emr.carlos.integration.launch;
 
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.dao.DemographicMergedDao;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -252,16 +251,9 @@ class ContextualLaunchPatientContextUnitTest {
         // The server cannot tell which of them has come back; only the window knows its patient.
         request.setMethod("GET");
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), clinician());
-        PageRequests.clear();
-        try {
-            PageRequests.request(request);
-            PageRequests.response(new MockHttpServletResponse());
-            var resume = new EConsultResumeController(securityInfoManager, new SmartFeatureAvailability(() -> "ON"),
-                    providerOf(launchService));
-            assertThat(resume.execute()).isEqualTo("success");
-        } finally {
-            PageRequests.clear();
-        }
+        var resume = new EConsultResumeController(securityInfoManager, new SmartFeatureAvailability(() -> "ON"),
+                providerOf(launchService));
+        assertThat(resume.execute(request, new MockHttpServletResponse())).isEqualTo("success");
 
         assertThat(request.getAttribute("econsultResumeStatus")).isEqualTo("CONNECTED");
         assertThat(contextService.events()).isEmpty();
@@ -330,19 +322,12 @@ class ContextualLaunchPatientContextUnitTest {
         MockHttpServletResponse response = new MockHttpServletResponse();
         request.setMethod("GET");
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), clinician());
-        PageRequests.clear();
-        try {
-            PageRequests.request(request);
-            PageRequests.response(response);
-            CaseManagementManager programs = mock(CaseManagementManager.class);
-            when(programs.isClientInProgramDomain(anyString(), anyString())).thenReturn(true);
-            EConsultController action = new EConsultController(securityInfoManager, new SmartFeatureAvailability(() -> "ON"),
-                    providerOf(launchService), programs, demographicDao);
-            action.setDemographicNo(String.valueOf(demographicNo));
-            action.execute();
-        } finally {
-            PageRequests.clear();
-        }
+        CaseManagementManager programs = mock(CaseManagementManager.class);
+        when(programs.isClientInProgramDomain(anyString(), anyString())).thenReturn(true);
+        EConsultController action = new EConsultController(securityInfoManager, new SmartFeatureAvailability(() -> "ON"),
+                providerOf(launchService), programs, demographicDao);
+        action.setDemographicNo(String.valueOf(demographicNo));
+        action.execute(request, response);
         return response;
     }
 

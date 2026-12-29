@@ -22,7 +22,6 @@
  */
 package io.github.carlos_emr.carlos.waitinglist.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.WaitingListDao;
 import io.github.carlos_emr.carlos.commn.dao.WaitingListNameDao;
@@ -83,7 +82,6 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 @Tag("security")
 class WLMutationControllersTest extends CarlosUnitTestBase {
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private MockedStatic<WLWaitingListUtil> waitingListUtilMock;
     private AutoCloseable mockitoMocks;
@@ -110,10 +108,6 @@ class WLMutationControllersTest extends CarlosUnitTestBase {
             .thenReturn(true);
         registerMock(WaitingListAvailabilityService.class, mockWaitingListAvailability);
 
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
-
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
             .thenReturn(mockLoggedInInfo);
@@ -125,7 +119,6 @@ class WLMutationControllersTest extends CarlosUnitTestBase {
     void tearDown() throws Exception {
         if (waitingListUtilMock != null) waitingListUtilMock.close();
         if (loggedInInfoMock != null) loggedInInfoMock.close();
-        if (servletActionContextMock != null) servletActionContextMock.close();
         if (mockitoMocks != null) mockitoMocks.close();
     }
 
@@ -161,7 +154,7 @@ class WLMutationControllersTest extends CarlosUnitTestBase {
         void shouldRejectGetWith405_beforeAnyPrivilegeCheck() throws Exception {
             mockRequest.setMethod("GET");
 
-            String result = newController(WLAdd2WaitingListController.class).execute();
+            String result = newController(WLAdd2WaitingListController.class).execute(mockRequest, mockResponse);
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(405);
@@ -178,7 +171,7 @@ class WLMutationControllersTest extends CarlosUnitTestBase {
 
             WLAdd2WaitingListController action = newController(WLAdd2WaitingListController.class);
 
-            assertThatThrownBy(action::execute)
+            assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_demographic w");
 
@@ -193,7 +186,7 @@ class WLMutationControllersTest extends CarlosUnitTestBase {
             mockRequest.setParameter("listId", invalidListId);
             mockRequest.setParameter("demographicNo", "123");
 
-            String result = newController(WLAdd2WaitingListController.class).execute();
+            String result = newController(WLAdd2WaitingListController.class).execute(mockRequest, mockResponse);
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(400);
@@ -208,7 +201,7 @@ class WLMutationControllersTest extends CarlosUnitTestBase {
             mockRequest.setParameter("listId", "7");
             mockRequest.setParameter("demographicNo", invalidDemographicNo);
 
-            String result = newController(WLAdd2WaitingListController.class).execute();
+            String result = newController(WLAdd2WaitingListController.class).execute(mockRequest, mockResponse);
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(400);
@@ -229,7 +222,7 @@ class WLMutationControllersTest extends CarlosUnitTestBase {
                 return true;
             });
 
-            String result = newController(WLAdd2WaitingListController.class).execute();
+            String result = newController(WLAdd2WaitingListController.class).execute(mockRequest, mockResponse);
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getRedirectedUrl())
@@ -252,7 +245,7 @@ class WLMutationControllersTest extends CarlosUnitTestBase {
             grantRowWrite(123, true);
             when(mockWaitingListAvailability.mutateIfSelectable(eq(providerPreference), eq(7), any())).thenReturn(false);
 
-            String result = newController(WLAdd2WaitingListController.class).execute();
+            String result = newController(WLAdd2WaitingListController.class).execute(mockRequest, mockResponse);
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(409);
@@ -269,7 +262,7 @@ class WLMutationControllersTest extends CarlosUnitTestBase {
             mockRequest.setParameter("listId", "abc");
             mockRequest.setParameter("demographicNo", "123");
 
-            newController(WLAdd2WaitingListController.class).execute();
+            newController(WLAdd2WaitingListController.class).execute(mockRequest, mockResponse);
 
             assertThat(mockResponse.getStatus()).isEqualTo(400);
             verify(mockWaitingListAvailability, never()).mutateIfSelectable(any(), anyInt(), any());
@@ -285,7 +278,7 @@ class WLMutationControllersTest extends CarlosUnitTestBase {
         void shouldRejectGetWith405_beforeAnyPrivilegeCheck() throws Exception {
             mockRequest.setMethod("GET");
 
-            String result = newController(WLRemoveFromWaitingListController.class).execute();
+            String result = newController(WLRemoveFromWaitingListController.class).execute(mockRequest, mockResponse);
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(405);
@@ -302,7 +295,7 @@ class WLMutationControllersTest extends CarlosUnitTestBase {
 
             WLRemoveFromWaitingListController action = newController(WLRemoveFromWaitingListController.class);
 
-            assertThatThrownBy(action::execute)
+            assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_demographic w");
 
@@ -317,7 +310,7 @@ class WLMutationControllersTest extends CarlosUnitTestBase {
             mockRequest.setParameter("listId", invalidListId);
             mockRequest.setParameter("demographicNo", "123");
 
-            String result = newController(WLRemoveFromWaitingListController.class).execute();
+            String result = newController(WLRemoveFromWaitingListController.class).execute(mockRequest, mockResponse);
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(400);
@@ -332,7 +325,7 @@ class WLMutationControllersTest extends CarlosUnitTestBase {
             mockRequest.setParameter("listId", "7");
             mockRequest.setParameter("demographicNo", invalidDemographicNo);
 
-            String result = newController(WLRemoveFromWaitingListController.class).execute();
+            String result = newController(WLRemoveFromWaitingListController.class).execute(mockRequest, mockResponse);
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(400);
@@ -345,11 +338,10 @@ class WLMutationControllersTest extends CarlosUnitTestBase {
             mockRequest.setParameter("listId", "9");
             mockRequest.setParameter("demographicNo", "42");
             grantRowWrite(42, false);
-            assertThat(newController(WLRemoveFromWaitingListController.class).execute()).isEqualTo(PageSupport.NONE);
+            assertThat(newController(WLRemoveFromWaitingListController.class).execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(403);
             mockResponse = new MockHttpServletResponse();
-            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
-            assertThat(newController(WLAdd2WaitingListController.class).execute()).isEqualTo(PageSupport.NONE);
+            assertThat(newController(WLAdd2WaitingListController.class).execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(403);
             waitingListUtilMock.verifyNoInteractions();
         }
@@ -360,7 +352,7 @@ class WLMutationControllersTest extends CarlosUnitTestBase {
             mockRequest.setParameter("listId", "9");
             mockRequest.setParameter("demographicNo", "42");
             grantRowWrite(42, true);
-            assertThat(newController(WLRemoveFromWaitingListController.class).execute()).isEqualTo(PageSupport.NONE);
+            assertThat(newController(WLRemoveFromWaitingListController.class).execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(409);
             waitingListUtilMock.verifyNoInteractions();
         }
@@ -378,7 +370,7 @@ class WLMutationControllersTest extends CarlosUnitTestBase {
                 return true;
             });
 
-            String result = newController(WLRemoveFromWaitingListController.class).execute();
+            String result = newController(WLRemoveFromWaitingListController.class).execute(mockRequest, mockResponse);
 
             assertThat(result).isEqualTo(PageSupport.SUCCESS);
             waitingListUtilMock.verify(() -> WLWaitingListUtil.removeFromWaitingList("9", "321"));
@@ -405,7 +397,7 @@ class WLMutationControllersTest extends CarlosUnitTestBase {
             waitingListUtilMock.when(() -> WLWaitingListUtil.rePositionWaitingList("7"))
                 .thenThrow(new IllegalStateException("PRIVATE_WAITING_NOTE", new IllegalArgumentException("PRIVATE_WAITING_CAUSE")));
             try (var logs = io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(WLSetupDisplayWaitingListController.class)) {
-                assertThat(newController(WLSetupDisplayWaitingListController.class).execute()).isEqualTo("failure");
+                assertThat(newController(WLSetupDisplayWaitingListController.class).execute(mockRequest, mockResponse)).isEqualTo("failure");
                 waitingListUtilMock.verify(() -> WLWaitingListUtil.rePositionWaitingList("7"));
                 assertThat(logs.messages()).anyMatch(message -> message.contains("IllegalStateException"));
                 assertThat(logs.messages().toString()).doesNotContain("PRIVATE_WAITING");
@@ -423,7 +415,7 @@ class WLMutationControllersTest extends CarlosUnitTestBase {
             mockRequest.setParameter("update", "Y");
             mockRequest.setParameter("waitingListId", "7");
 
-            assertThat(newController(WLSetupDisplayWaitingListController.class).execute()).isEqualTo(PageSupport.NONE);
+            assertThat(newController(WLSetupDisplayWaitingListController.class).execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(405);
             assertThat(mockResponse.getHeader("Allow")).isEqualTo("POST");
             waitingListUtilMock.verifyNoInteractions();
@@ -448,7 +440,7 @@ class WLMutationControllersTest extends CarlosUnitTestBase {
             mockRequest.setParameter("waitingListBean[0].note", "reviewed");
             mockRequest.setParameter("waitingListBean[0].onListSince", "2026-06-01");
 
-            assertThatThrownBy(() -> newController(WLSetupDisplayWaitingListController.class).execute())
+            assertThatThrownBy(() -> newController(WLSetupDisplayWaitingListController.class).execute(mockRequest, mockResponse))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_demographic w");
             waitingListUtilMock.verifyNoInteractions();
@@ -482,7 +474,7 @@ class WLMutationControllersTest extends CarlosUnitTestBase {
             mockRequest.setParameter("onListSinceSelected", "waitingListBean[0].onListSince");
             mockRequest.setParameter("comments-1", "smuggled");
 
-            String result = newController(WLSetupDisplayWaitingListController.class).execute();
+            String result = newController(WLSetupDisplayWaitingListController.class).execute(mockRequest, mockResponse);
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(400);
@@ -538,7 +530,7 @@ class WLMutationControllersTest extends CarlosUnitTestBase {
             mockRequest.setParameter("waitingListBean[0].onListSince", "2026-06-01");
             grantRowWrite(42, false);
 
-            String result = newController(WLSetupDisplayWaitingListController.class).execute();
+            String result = newController(WLSetupDisplayWaitingListController.class).execute(mockRequest, mockResponse);
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(403);
@@ -587,7 +579,7 @@ class WLMutationControllersTest extends CarlosUnitTestBase {
             mockRequest.setParameter("waitingListBean[0].onListSince", "2026-06-01");
             allowWaitingListPatient(false);
 
-            String result = newController(WLSetupDisplayWaitingListController.class).execute();
+            String result = newController(WLSetupDisplayWaitingListController.class).execute(mockRequest, mockResponse);
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(403);
@@ -610,7 +602,7 @@ class WLMutationControllersTest extends CarlosUnitTestBase {
             mockRequest.setParameter("waitingListBean[1].note", "smuggled from another row");
             mockRequest.setParameter("waitingListBean[0].onListSince", "2026-06-01");
 
-            String result = newController(WLSetupDisplayWaitingListController.class).execute();
+            String result = newController(WLSetupDisplayWaitingListController.class).execute(mockRequest, mockResponse);
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(400);
@@ -655,7 +647,7 @@ class WLMutationControllersTest extends CarlosUnitTestBase {
             mockRequest.setParameter("waitingListBean[0].note", "reviewed");
             mockRequest.setParameter("waitingListBean[0].onListSince", "2026-06-01");
 
-            String result = newController(WLSetupDisplayWaitingListController.class).execute();
+            String result = newController(WLSetupDisplayWaitingListController.class).execute(mockRequest, mockResponse);
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(400);
@@ -678,7 +670,7 @@ class WLMutationControllersTest extends CarlosUnitTestBase {
             mockRequest.setParameter("waitingListBean[0].note", "reviewed");
             mockRequest.setParameter("waitingListBean[0].onListSince", "onListSince".equals(blankField) ? " " : "2026-06-01");
 
-            String result = newController(WLSetupDisplayWaitingListController.class).execute();
+            String result = newController(WLSetupDisplayWaitingListController.class).execute(mockRequest, mockResponse);
 
             // Selectors mean a row edit was attempted; it must not quietly become a reposition.
             assertThat(result).isEqualTo(PageSupport.NONE);
@@ -697,7 +689,7 @@ class WLMutationControllersTest extends CarlosUnitTestBase {
             mockRequest.setParameter("wlNoteSelected", "");
             mockRequest.setParameter("onListSinceSelected", "");
 
-            String result = newController(WLSetupDisplayWaitingListController.class).execute();
+            String result = newController(WLSetupDisplayWaitingListController.class).execute(mockRequest, mockResponse);
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(400);
@@ -720,7 +712,7 @@ class WLMutationControllersTest extends CarlosUnitTestBase {
             mockRequest.setParameter("waitingListBean[0].note", "not a patient number");
             mockRequest.setParameter("waitingListBean[0].onListSince", "2026-06-01");
 
-            String result = newController(WLSetupDisplayWaitingListController.class).execute();
+            String result = newController(WLSetupDisplayWaitingListController.class).execute(mockRequest, mockResponse);
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(400);
@@ -813,7 +805,7 @@ class WLMutationControllersTest extends CarlosUnitTestBase {
             action.setSelectedWL("3");
             action.setSelectedWL2("3");
 
-            assertThatThrownBy(action::execute)
+            assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_demographic w");
             waitingListNameUtilMock.verifyNoInteractions();
@@ -856,7 +848,7 @@ class WLMutationControllersTest extends CarlosUnitTestBase {
      */
     private void executeThroughMutation() throws Exception {
         try {
-            newController(WLSetupDisplayWaitingListController.class).execute();
+            newController(WLSetupDisplayWaitingListController.class).execute(mockRequest, mockResponse);
         } catch (NullPointerException renderNeedsSession) {
             StackTraceElement origin = renderNeedsSession.getStackTrace()[0];
             assertThat(origin.getClassName())

@@ -9,13 +9,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
 import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
@@ -122,11 +120,7 @@ class LetterAddresseeSearchControllerUnitTest extends CarlosUnitTestBase {
 
     private JsonNode search(String keyword) throws Exception {
         if (keyword != null) request.setParameter("keyword", keyword);
-        try (var context = mockStatic(CurrentRequest.class)) {
-            context.when(CurrentRequest::getRequest).thenReturn(request);
-            context.when(CurrentRequest::getResponse).thenReturn(response);
-            assertThat(new LetterAddresseeSearchController(security, specialists).execute()).isEqualTo(PageSupport.NONE);
-        }
+        assertThat(new LetterAddresseeSearchController(security, specialists).execute(request, response)).isEqualTo(PageSupport.NONE);
         return new ObjectMapper().readTree(response.getContentAsString());
     }
 

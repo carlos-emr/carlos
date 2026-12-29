@@ -28,7 +28,6 @@
 package io.github.carlos_emr.carlos.provider.web;
 
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -103,10 +102,7 @@ public class ProviderSignatureStampController extends PageSupport implements Upl
     @RequestMapping(path = "/provider/providerSignatureStamp", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "input", status = 400)
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public String execute() {
-        HttpServletRequest request = CurrentRequest.getRequest();
-        HttpServletResponse response = CurrentRequest.getResponse();
-
+    public String execute(HttpServletRequest request, HttpServletResponse response) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (loggedInInfo == null) {
             response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);

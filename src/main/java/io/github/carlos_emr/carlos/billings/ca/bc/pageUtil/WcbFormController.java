@@ -38,7 +38,6 @@ import java.util.regex.Pattern;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -83,8 +82,6 @@ public class WcbFormController extends PageSupport {
 
     private final SecurityInfoManager securityInfoManager;
 
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
     private final OriginalFormTable originalFormTable;
     private final BillingmasterDAO billingmasterDAO;
 
@@ -98,12 +95,14 @@ public class WcbFormController extends PageSupport {
     @RequestMapping(path = "/billing/CA/BC/formwcb", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "newbill", forward = "/billing?newWCBClaim=1")
     @Outcome(name = "saveAndClose", view = "/WEB-INF/jsp/billing/CA/BC/wcbClose.jsp")
-    public String execute() throws Exception {        return save();
+    public String execute(HttpServletRequest request, HttpServletResponse response)
+            throws Exception {
+        return save(request, response);
     }
 
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
-    public String save() throws Exception {
+    public String save(HttpServletRequest request, HttpServletResponse response) throws Exception {
         // A save writes a wcb row, so only the form's own POST may do it (issue #4864 item 8).
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");

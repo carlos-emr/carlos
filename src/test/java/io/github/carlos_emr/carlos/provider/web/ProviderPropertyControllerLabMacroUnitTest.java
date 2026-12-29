@@ -5,7 +5,6 @@
 package io.github.carlos_emr.carlos.provider.web;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.managers.ProviderManager2;
@@ -50,7 +49,6 @@ class ProviderPropertyControllerLabMacroUnitTest extends CarlosUnitTestBase {
 
     private final MockHttpServletRequest request = new MockHttpServletRequest("POST", "/setProviderStaleDate");
     private final UserPropertyDAO properties = mock(UserPropertyDAO.class);
-    private MockedStatic<CurrentRequest> servlet;
     private MockedStatic<LoggedInInfo> loggedIn;
     private ProviderPropertyController action;
 
@@ -65,9 +63,6 @@ class ProviderPropertyControllerLabMacroUnitTest extends CarlosUnitTestBase {
         registerMock(ProviderDao.class, mock(ProviderDao.class));
         registerMock(ProviderManager2.class, mock(ProviderManager2.class));
         registerMock(SecurityInfoManager.class, security);
-        servlet = mockStatic(CurrentRequest.class);
-        servlet.when(CurrentRequest::getRequest).thenReturn(request);
-        servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
         loggedIn = mockStatic(LoggedInInfo.class);
         loggedIn.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(login);
         action = newController(ProviderPropertyController.class);
@@ -76,7 +71,6 @@ class ProviderPropertyControllerLabMacroUnitTest extends CarlosUnitTestBase {
     @AfterEach
     void tearDown() {
         loggedIn.close();
-        servlet.close();
     }
 
     private static String macros(String name) {
@@ -87,7 +81,7 @@ class ProviderPropertyControllerLabMacroUnitTest extends CarlosUnitTestBase {
         UserProperty submitted = new UserProperty();
         submitted.setValue(json);
         action.setLabMacroJSON(submitted);
-        return action.saveLabMacroPrefs();
+        return action.saveLabMacroPrefs(request, new MockHttpServletResponse());
     }
 
     @ParameterizedTest

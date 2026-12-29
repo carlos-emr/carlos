@@ -38,7 +38,6 @@ import static org.mockito.Mockito.when;
 
 import java.util.List;
 
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -53,7 +52,6 @@ import org.springframework.test.util.ReflectionTestUtils;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.model.Program;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.casemgmt.dao.IssueDAO;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementIssue;
 import io.github.carlos_emr.carlos.casemgmt.model.Issue;
@@ -109,13 +107,7 @@ class CaseManagementViewControllerChartPathsUnitTest extends CarlosUnitTestBase 
         when(security.hasPrivilege(any(LoggedInInfo.class), anyString(), anyString(), nullable(String.class)))
                 .thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), anyInt())).thenReturn(true);
-        PageRequests.open(request, response);
         action = spy(newController(CaseManagementViewController.class, manager, images, security));
-    }
-
-    @AfterEach
-    void closeThePageRequest() {
-        PageRequests.clear();
     }
 
     @Test
@@ -124,8 +116,8 @@ class CaseManagementViewControllerChartPathsUnitTest extends CarlosUnitTestBase 
         request.setParameter("demographicNo", "101");
         when(manager.isClientInProgramDomain("4249", "101")).thenReturn(false);
 
-        assertThat(action.viewNotes()).isEqualTo("domain-error");
-        assertThat(action.viewNotesOpt()).isEqualTo("domain-error");
+        assertThat(action.viewNotes(request, response)).isEqualTo("domain-error");
+        assertThat(action.viewNotesOpt(request, response)).isEqualTo("domain-error");
 
         verify(manager, org.mockito.Mockito.times(2)).isClientInProgramDomain("4249", "101");
         verify(manager, never()).getNotesWithLimit(anyString(), anyInt(), anyInt());
@@ -178,7 +170,7 @@ class CaseManagementViewControllerChartPathsUnitTest extends CarlosUnitTestBase 
         when(properties.isProgramsEnabled()).thenReturn(enabled);
         try (var config = mockStatic(CarlosProperties.class)) {
             config.when(CarlosProperties::getInstance).thenReturn(properties);
-            return action.view();
+            return action.view(request, response);
         }
     }
 

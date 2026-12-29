@@ -5,7 +5,6 @@ import java.sql.SQLException;
 import java.util.Properties;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
 import io.github.carlos_emr.carlos.commn.dao.EpisodeDao;
 import io.github.carlos_emr.carlos.commn.dao.forms.FormBCAR2020Dao;
@@ -55,7 +54,6 @@ class FrmBCAR2020LegacySaveUnitTest extends CarlosUnitTestBase {
     private final FormBCAR2020Dao forms = mock(FormBCAR2020Dao.class);
     private final FormBCAR2020DataDao data = mock(FormBCAR2020DataDao.class);
     private final FormBCAR2020TextDao text = mock(FormBCAR2020TextDao.class);
-    private MockedStatic<CurrentRequest> servletContext;
     private MockedStatic<LoggedInInfo> loggedInInfo;
 
     @BeforeEach
@@ -79,9 +77,6 @@ class FrmBCAR2020LegacySaveUnitTest extends CarlosUnitTestBase {
         request.setParameter("demographic_no", "42");
         request.setParameter("form_link", "formbcar2020.jsp");
         request.setParameter(CLINICAL_FIELD, CLINICAL_VALUE);
-        servletContext = mockStatic(CurrentRequest.class);
-        servletContext.when(CurrentRequest::getRequest).thenReturn(request);
-        servletContext.when(CurrentRequest::getResponse).thenReturn(response);
         loggedInInfo = mockStatic(LoggedInInfo.class);
         loggedInInfo.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class))).thenReturn(actor);
     }
@@ -89,7 +84,6 @@ class FrmBCAR2020LegacySaveUnitTest extends CarlosUnitTestBase {
     @AfterEach
     void releaseContexts() {
         loggedInInfo.close();
-        servletContext.close();
     }
 
     @ParameterizedTest
@@ -128,7 +122,7 @@ class FrmBCAR2020LegacySaveUnitTest extends CarlosUnitTestBase {
         request.setParameter("formId", formId);
         request.setParameter("submit", "update".equals(operation) ? "save" : operation);
         if ("update".equals(operation)) request.setParameter("update", "true");
-        assertThat(newController(FrmController.class).execute()).isEqualTo("failure");
+        assertThat(newController(FrmController.class).execute(request, response)).isEqualTo("failure");
         assertThat(request.getAttribute("saveSuccess")).isEqualTo(false);
         assertThat(response.getContentAsByteArray()).isEmpty();
         assertThat(response.getRedirectedUrl()).isNull();
@@ -140,7 +134,7 @@ class FrmBCAR2020LegacySaveUnitTest extends CarlosUnitTestBase {
     @ValueSource(strings = {"0", "7"})
     void shouldReturnErrorWithoutASuccessAudit_throughThePregnancyAction(String formId) throws Exception {
         request.setParameter("formId", formId);
-        assertThat(newController(PregnancyController.class).saveFormAjax()).isNull();
+        assertThat(newController(PregnancyController.class).saveFormAjax(request, response)).isNull();
         assertThat(new ObjectMapper().readTree(response.getContentAsString()).get("value").asText()).isEqualTo("error");
         assertThat(response.getContentType()).startsWith("application/json");
         logActionMock.verifyNoInteractions();

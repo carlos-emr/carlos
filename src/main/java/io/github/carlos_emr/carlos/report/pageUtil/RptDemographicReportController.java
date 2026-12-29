@@ -39,7 +39,6 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -66,23 +65,20 @@ public class RptDemographicReportController extends PageSupport {
 
     private final SecurityInfoManager securityInfoManager;
 
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
-    private RptDemographicReport2Form form = submittedForm(request);
-
     public RptDemographicReportController(SecurityInfoManager securityInfoManager) {
         this.securityInfoManager = securityInfoManager;
     }
 
     @RequestMapping(path = "/report/DemographicReport", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/oscarReport/ReportDemographicReport.jsp")
-    public String execute() throws IOException, ServletException {
+    public String execute(HttpServletRequest request, HttpServletResponse response)
+            throws IOException, ServletException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_report", "r", null)) {
             throw new SecurityException("missing required sec object (_report)");
         }
 
+        RptDemographicReport2Form form = submittedForm(request);
         String query = form.getQuery();
         if (("Save Query".equals(query) || "Run Query And Save to Patient Set".equals(query))
                 && !"POST".equals(request.getMethod())) {
@@ -99,7 +95,7 @@ public class RptDemographicReportController extends PageSupport {
                 return NONE;
             }
         }
-        return executeQuery(loggedInInfo, query);
+        return executeQuery(request, loggedInInfo, form, query);
     }
 
     private static RptDemographicReport2Form submittedForm(HttpServletRequest request) {
@@ -132,7 +128,7 @@ public class RptDemographicReportController extends PageSupport {
         return values == null ? null : String.join(", ", values);
     }
 
-    private String executeQuery(LoggedInInfo loggedInInfo, String query) {
+    private String executeQuery(HttpServletRequest request, LoggedInInfo loggedInInfo, RptDemographicReport2Form form, String query) {
         String[] select = form.getSelect();
         String studyId = form.getStudyId();
 
@@ -143,7 +139,7 @@ public class RptDemographicReportController extends PageSupport {
             MiscUtils.getLogger().debug("run query");
             RptDemographicQuery2Builder demoQ = new RptDemographicQuery2Builder();
             ArrayList searchedArray = demoQ.buildQuery(loggedInInfo, form);
-            auditListing(loggedInInfo, query, searchedArray.size());
+            auditListing(loggedInInfo, form, query, searchedArray.size());
             MiscUtils.getLogger().debug("searchArray size " + searchedArray.size());
             request.setAttribute("searchedArray", searchedArray);
             request.setAttribute("selectArray", select);
@@ -158,7 +154,7 @@ public class RptDemographicReportController extends PageSupport {
         } else if ("Add to Study".equals(query)) {
             RptDemographicQuery2Builder demoQ = new RptDemographicQuery2Builder();
             ArrayList searchedArray = demoQ.buildQuery(loggedInInfo, form);
-            auditListing(loggedInInfo, query, searchedArray.size());
+            auditListing(loggedInInfo, form, query, searchedArray.size());
             request.setAttribute("searchedArray", searchedArray);
             request.setAttribute("selectArray", select);
             request.setAttribute("studyId", studyId);
@@ -167,7 +163,7 @@ public class RptDemographicReportController extends PageSupport {
             MiscUtils.getLogger().debug("run query and save to patient set");
             RptDemographicQuery2Builder demoQ = new RptDemographicQuery2Builder();
             ArrayList searchedArray = demoQ.buildQuery(loggedInInfo, form);
-            auditListing(loggedInInfo, query, searchedArray.size());
+            auditListing(loggedInInfo, form, query, searchedArray.size());
 
             if (select != null && select.length > 0 && select[0].equals("demographic_no")) {
                 DemographicSets demoSet = new DemographicSets();
@@ -204,7 +200,7 @@ public class RptDemographicReportController extends PageSupport {
      * text (a first or last name) are not copied. Best effort, like the sibling export audit of
      * Patient List by Appointment Time: the listing is shown whether or not the row is stored.
      */
-    private void auditListing(LoggedInInfo loggedInInfo, String run, int rows) {
+    private void auditListing(LoggedInInfo loggedInInfo, RptDemographicReport2Form form, String run, int rows) {
         StringBuilder data = new StringBuilder("run=").append(run).append("; columns=");
         String[] select = form.getSelect();
         boolean first = true;

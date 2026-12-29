@@ -5,7 +5,6 @@ package io.github.carlos_emr.carlos.documentManager.actions;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.documentManager.EDoc;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
 import io.github.carlos_emr.carlos.documentManager.annotation.BoundedPdfTask;
@@ -144,11 +143,7 @@ class DocumentTextBoxesConcurrencyIntegrationTest extends CarlosUnitTestBase {
         request.setParameter("page", "1");
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), info);
         MockHttpServletResponse response = new MockHttpServletResponse();
-        try (MockedStatic<CurrentRequest> context = mockStatic(CurrentRequest.class)) {
-            context.when(CurrentRequest::getRequest).thenReturn(request);
-            context.when(CurrentRequest::getResponse).thenReturn(response);
-            new DocumentTextBoxesController(security, mock(CtlDocumentDao.class)).execute();
-        }
+        new DocumentTextBoxesController(security, mock(CtlDocumentDao.class)).execute(request, response);
         return response;
     }
 }

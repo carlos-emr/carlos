@@ -24,9 +24,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import io.github.carlos_emr.CarlosProperties;
 import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.mock.web.MockHttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.FlowsheetDao;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -76,16 +74,12 @@ class EctDisplayMeasurementsControllerPreviewUnitTest extends CarlosUnitTestBase
     void shouldKeepTypeName_whenValueIsLongText() {
         createAndRegisterMock(SecurityInfoManager.class);
         registerMock(FlowsheetDao.class, mock(FlowsheetDao.class));
-        try (var context = mockStatic(CurrentRequest.class)) {
-            context.when(CurrentRequest::getRequest).thenReturn(new MockHttpServletRequest());
-            context.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
-            EctDisplayMeasurementsController action = newController(EctDisplayMeasurementsController.class);
+        EctDisplayMeasurementsController action = newController(EctDisplayMeasurementsController.class);
 
-            // Sized against the whole report, the name used to be replaced by ".".
-            assertThat(action.padd("ECG Report", ECG_REPORT)).isEqualTo(".");
-            assertThat(action.padd("ECG Report", EctDisplayMeasurementsController.preview(ECG_REPORT)))
-                    .isEqualTo("ECG Report");
-        }
+        // Sized against the whole report, the name used to be replaced by ".".
+        assertThat(action.padd("ECG Report", ECG_REPORT)).isEqualTo(".");
+        assertThat(action.padd("ECG Report", EctDisplayMeasurementsController.preview(ECG_REPORT)))
+                .isEqualTo("ECG Report");
     }
 
     @Test
@@ -181,7 +175,6 @@ class EctDisplayMeasurementsControllerPreviewUnitTest extends CarlosUnitTestBase
         org.mockito.Mockito.doReturn(trackerEnabled).when(properties).getBooleanProperty("health_tracker", "true");
 
         try (var settings = mockStatic(CarlosProperties.class);
-             var servlet = mockStatic(CurrentRequest.class);
              var flowsheets = mockStatic(io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig.class);
              var dx = org.mockito.Mockito.mockConstruction(io.github.carlos_emr.carlos.dxresearch.bean.dxResearchBeanHandler.class,
                      (handler, ctx) -> org.mockito.Mockito.when(handler.getActiveCodeListWithCodingSystem())
@@ -191,7 +184,6 @@ class EctDisplayMeasurementsControllerPreviewUnitTest extends CarlosUnitTestBase
                      (handler, ctx) -> org.mockito.Mockito.when(handler.getMeasurementsDataVector())
                              .thenReturn(new java.util.Vector<>(java.util.List.of(bpType, missingType))))) {
             settings.when(CarlosProperties::getInstance).thenReturn(properties);
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
             flowsheets.when(io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig::getInstance)
                     .thenReturn(flowsheetConfig);
             var action = org.mockito.Mockito.spy(newController(EctDisplayMeasurementsController.class, security, flowsheetDao));

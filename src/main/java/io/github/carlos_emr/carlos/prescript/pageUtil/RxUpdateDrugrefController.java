@@ -36,7 +36,6 @@
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.prescript.util.RxDrugRef;
@@ -95,10 +94,6 @@ public class RxUpdateDrugrefController extends PageSupport {
 
     private final SecurityInfoManager securityInfoManager;
 
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
-    
     private static final ObjectMapper objectMapper = new ObjectMapper();
 
     public RxUpdateDrugrefController(SecurityInfoManager securityInfoManager) {
@@ -138,7 +133,7 @@ public class RxUpdateDrugrefController extends PageSupport {
 
     @RequestMapping(path = {"/carlosrx/updateDrugrefDB", "/rx/updateDrugrefDB"},
             method = {RequestMethod.GET, RequestMethod.POST})
-    public String execute() throws Exception {
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         String method = request.getParameter("method");
 
@@ -205,13 +200,13 @@ public class RxUpdateDrugrefController extends PageSupport {
         }
 
         if (mutating) {
-            return updateDB();
+            return updateDB(response);
         } else if ("verify".equals(method)) {
-            return verify();
+            return verify(request, response);
         } else if ("status".equals(method)) {
-            return status();
+            return status(response);
         }
-        return getLastUpdate();
+        return getLastUpdate(response);
     }
 
     /**
@@ -241,12 +236,12 @@ public class RxUpdateDrugrefController extends PageSupport {
         return canTriggerUpdate(securityInfoManager, loggedInInfo);
     }
 
-    public String updateDB() throws IOException, ServletException {
+    public String updateDB(HttpServletResponse response) throws IOException, ServletException {
         Map<String, Object> d = new HashMap<>();
         // A null result means the call itself failed (DrugRef down, unreachable, or a fault):
         // the page shows that as an error rather than the silent nothing it used to render.
         d.put("result", runAndInvalidate("updateDB", () -> createDrugRefClient().updateDB(), null));
-        writeJson(d);
+        writeJson(response, d);
         return NONE;
     }
 
@@ -265,9 +260,10 @@ public class RxUpdateDrugrefController extends PageSupport {
      * and {@code undefined} for the same keys on the outage path — the one path where it is
      * least able to cope with a surprise.</p>
      */
-    private String status() throws IOException, ServletException {
+    private String status(HttpServletResponse response) throws IOException, ServletException {
         Map<String, String> fallback = RxDrugRef.unavailableStatus();
-        writeJson(runAndInvalidate("getUpdateStatus", () -> createDrugRefClient().getUpdateStatus(), fallback));
+        writeJson(response,
+                runAndInvalidate("getUpdateStatus", () -> createDrugRefClient().getUpdateStatus(), fallback));
         return NONE;
     }
 
@@ -280,13 +276,14 @@ public class RxUpdateDrugrefController extends PageSupport {
         }
     }
 
-    private String verify() throws IOException, ServletException {
+    private String verify(HttpServletRequest request, HttpServletResponse response)
+            throws IOException, ServletException {
         String freshParam = request.getParameter("fresh");
         boolean bypassCache = "1".equals(freshParam) || "true".equals(freshParam) || "TRUE".equals(freshParam);
         VerifyCacheEntry cached = bypassCache ? beginRefresh() : VERIFY_CACHE.get();
         if (cached.payload() != null && verifyTimeNanos() - cached.expiresAtNanos() < 0L) {
             response.setHeader("X-DrugRef-Verify-Cache", "HIT");
-            writeJson(cached.payload());
+            writeJson(response, cached.payload());
             return NONE;
         }
 
@@ -312,7 +309,7 @@ public class RxUpdateDrugrefController extends PageSupport {
                 finishOrdinaryProbe(cached, completed);
             }
         }
-        writeJson(result == null ? fallback : result);
+        writeJson(response, result == null ? fallback : result);
         return NONE;
     }
 
@@ -327,10 +324,10 @@ public class RxUpdateDrugrefController extends PageSupport {
         }
     }
 
-    private String getLastUpdate() throws IOException, ServletException {
+    private String getLastUpdate(HttpServletResponse response) throws IOException, ServletException {
         Map<String, String> d = new HashMap<>();
         d.put(LAST_UPDATE, runOrFallback("getLastUpdateTime", () -> createDrugRefClient().getLastUpdateTime(), null));
-        writeJson(d);
+        writeJson(response, d);
         return NONE;
     }
 
@@ -350,7 +347,7 @@ public class RxUpdateDrugrefController extends PageSupport {
 
     // FindSecBugs XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink.
     @SuppressFBWarnings(value = "XSS_SERVLET", justification = "response is JSON/encoded/static/binary/text content, not an HTML XSS sink")
-    private void writeJson(Object payload) throws IOException {
+    private void writeJson(HttpServletResponse response, Object payload) throws IOException {
         response.setContentType(JSON_CONTENT_TYPE);
         ObjectNode json = (ObjectNode) objectMapper.valueToTree(payload);
         response.getWriter().write(json.toString());

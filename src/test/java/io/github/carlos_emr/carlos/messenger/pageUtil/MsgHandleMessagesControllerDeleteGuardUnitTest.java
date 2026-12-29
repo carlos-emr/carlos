@@ -51,7 +51,6 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.form.FormBinder;
 import io.github.carlos_emr.carlos.commn.model.MessageTbl;
@@ -82,7 +81,6 @@ class MsgHandleMessagesControllerDeleteGuardUnitTest extends CarlosUnitTestBase 
     private MessagingManager messagingManager;
     private MessengerDemographicManager messengerDemographicManager;
     private LoggedInInfo loggedInInfo;
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
@@ -114,9 +112,6 @@ class MsgHandleMessagesControllerDeleteGuardUnitTest extends CarlosUnitTestBase 
         request = new MockHttpServletRequest();
         request.setSession(new MockHttpSession());
         response = new MockHttpServletResponse();
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
@@ -125,7 +120,6 @@ class MsgHandleMessagesControllerDeleteGuardUnitTest extends CarlosUnitTestBase 
     @AfterEach
     void tearDown() {
         loggedInInfoMock.close();
-        servletActionContextMock.close();
     }
 
     /** Builds the action as the servlet does: the request in place first, then the form values. */
@@ -133,7 +127,7 @@ class MsgHandleMessagesControllerDeleteGuardUnitTest extends CarlosUnitTestBase 
         request.addParameter("messageNo", String.valueOf(MESSAGE_ID));
         MsgHandleMessagesController action = newController(MsgHandleMessagesController.class);
         assertThat(FormBinder.bind(action, request, Locale.ENGLISH)).isEmpty();
-        return action.execute();
+        return action.execute(request, response);
     }
 
     @ParameterizedTest

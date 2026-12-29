@@ -22,7 +22,6 @@
  */
 package io.github.carlos_emr.carlos.eform.actions;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.email.core.EmailAttachmentSettings;
 import io.github.carlos_emr.carlos.email.core.EmailComposeStaging;
 import io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManager;
@@ -31,6 +30,7 @@ import io.github.carlos_emr.carlos.managers.EmailManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -61,9 +61,7 @@ class AddEFormControllerEmailStagingUnitTest extends CarlosUnitTestBase {
         registerMock(EformDataManager.class, mock(EformDataManager.class));
         registerMock(DocumentAttachmentManager.class, mock(DocumentAttachmentManager.class));
         registerMock(EmailManager.class, mock(EmailManager.class));
-        try (var servlet = org.mockito.Mockito.mockStatic(CurrentRequest.class)) {
-            return newController(AddEFormController.class);
-        }
+        return newController(AddEFormController.class);
     }
 
     /** Stages a draft the way the eForm save does and returns its one-time key. */
@@ -198,13 +196,12 @@ class AddEFormControllerEmailStagingUnitTest extends CarlosUnitTestBase {
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.setContextPath("/carlos");
         org.springframework.mock.web.MockHttpServletResponse response = new org.springframework.mock.web.MockHttpServletResponse();
-        org.springframework.test.util.ReflectionTestUtils.setField(writer, "request", request);
-        org.springframework.test.util.ReflectionTestUtils.setField(writer, "response", response);
         String key = stage(writer, new MockHttpSession(), "40001", settings("10001", "20001", "30001", "A"));
 
-        Method redirect = AddEFormController.class.getDeclaredMethod("redirectToEmailCompose", String.class, String.class);
+        Method redirect = AddEFormController.class.getDeclaredMethod("redirectToEmailCompose",
+                HttpServletRequest.class, HttpServletResponse.class, String.class, String.class);
         redirect.setAccessible(true);
-        redirect.invoke(writer, "40001", key);
+        redirect.invoke(writer, request, response, "40001", key);
 
         assertThat(response.getRedirectedUrl()).isEqualTo(
                 "/carlos/email/emailComposeAction?method=prepareComposeEFormMailer&fid=40001&draft=" + key);

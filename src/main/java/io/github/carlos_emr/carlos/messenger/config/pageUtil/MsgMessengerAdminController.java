@@ -29,7 +29,6 @@
 
 package io.github.carlos_emr.carlos.messenger.config.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -86,9 +85,6 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  */
 @PageController
 public class MsgMessengerAdminController extends PageSupport {
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final String INVALID_REASON = "invalid";
     private static final Logger logger = MiscUtils.getLogger();
@@ -124,7 +120,7 @@ public class MsgMessengerAdminController extends PageSupport {
     @RequestMapping(path = "/messenger", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/messenger/config/MessengerAdmin.jsp")
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public String execute() throws java.io.IOException {
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws java.io.IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         String method = request.getParameter("method");
 
@@ -157,17 +153,17 @@ public class MsgMessengerAdminController extends PageSupport {
         }
 
         if ("add".equals(method)) {
-            return add();
+            return add(request, response);
         } else if ("remove".equals(method)) {
-            return remove();
+            return remove(request, response);
         } else if ("create".equals(method)) {
-            return create();
+            return create(request, response);
         } else if ("delete".equals(method)) {
-            return delete();
+            return delete(request, response);
         } else if ("update".equals(method)) {
-            return update();
+            return update(request, response);
         }
-        return fetch();
+        return fetch(request);
     }
 
     /**
@@ -185,7 +181,7 @@ public class MsgMessengerAdminController extends PageSupport {
      * @return SUCCESS to display the messenger admin page with all group and contact data
      */
     @SuppressWarnings("unused")
-    public String fetch() {
+    public String fetch(HttpServletRequest request) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         // Retrieve all groups with their member lists
         Map<Groups, List<MsgProviderData>> groups = messengerGroupManager.getAllGroupsWithMembers(loggedInInfo);
@@ -220,20 +216,20 @@ public class MsgMessengerAdminController extends PageSupport {
      * @throws java.io.IOException if the JSON response cannot be written
      */
     @SuppressWarnings("unused")
-    public String add() throws java.io.IOException {
+    public String add(HttpServletRequest request, HttpServletResponse response) throws java.io.IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         String memberId = request.getParameter("member");
         Integer groupId = parseGroupId(request.getParameter("group"));
         ContactIdentifier contactIdentifier = parseMemberId(memberId);
         if (contactIdentifier == null || groupId == null) {
-            return writeMutationResult(HttpServletResponse.SC_BAD_REQUEST, INVALID_REASON);
+            return writeMutationResult(response, HttpServletResponse.SC_BAD_REQUEST, INVALID_REASON);
         }
         try {
             var result = messengerGroupManager.addMemberIfAbsent(loggedInInfo, contactIdentifier, groupId);
-            return result.created() ? writeMutationResult(HttpServletResponse.SC_OK, null)
-                    : writeMutationResult(HttpServletResponse.SC_CONFLICT, "duplicate");
+            return result.created() ? writeMutationResult(response, HttpServletResponse.SC_OK, null)
+                    : writeMutationResult(response, HttpServletResponse.SC_CONFLICT, "duplicate");
         } catch (MessengerGroupManager.UnknownGroupException _) {
-            return writeMutationResult(HttpServletResponse.SC_BAD_REQUEST, INVALID_REASON);
+            return writeMutationResult(response, HttpServletResponse.SC_BAD_REQUEST, INVALID_REASON);
         }
     }
 
@@ -271,7 +267,8 @@ public class MsgMessengerAdminController extends PageSupport {
         }
     }
 
-    private String writeMutationResult(int status, String reason) throws java.io.IOException {
+    private String writeMutationResult(HttpServletResponse response,
+            int status, String reason) throws java.io.IOException {
         response.setStatus(status);
         response.setContentType("application/json");
         response.setCharacterEncoding("UTF-8");
@@ -300,16 +297,17 @@ public class MsgMessengerAdminController extends PageSupport {
      * @return NONE as response is set via request attribute
      */
     @SuppressWarnings("unused")
-    public String remove() throws java.io.IOException {
+    public String remove(HttpServletRequest request, HttpServletResponse response) throws java.io.IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         String memberId = request.getParameter("member");
         Integer groupId = parseGroupId(request.getParameter("group"));
-        if (groupId == null) return writeMutationResult(HttpServletResponse.SC_BAD_REQUEST, INVALID_REASON);
+        if (groupId == null) return writeMutationResult(response, HttpServletResponse.SC_BAD_REQUEST, INVALID_REASON);
 
         if (memberId != null && !memberId.isEmpty()) {
             // Parse the composite ID for the member to remove
             ContactIdentifier contactIdentifier = parseMemberId(memberId);
-            if (contactIdentifier == null) return writeMutationResult(HttpServletResponse.SC_BAD_REQUEST, INVALID_REASON);
+            if (contactIdentifier == null) return writeMutationResult(response,
+                    HttpServletResponse.SC_BAD_REQUEST, INVALID_REASON);
 
             if (groupId == 0) {
                 // Remove member from all groups
@@ -323,13 +321,13 @@ public class MsgMessengerAdminController extends PageSupport {
             // No member specified - delete the entire group
             try {
                 if (!messengerGroupManager.removeGroup(loggedInInfo, groupId)) {
-                    return writeMutationResult(HttpServletResponse.SC_BAD_REQUEST, INVALID_REASON);
+                    return writeMutationResult(response, HttpServletResponse.SC_BAD_REQUEST, INVALID_REASON);
                 }
             } catch (MessengerGroupManager.GroupHasChildrenException _) {
-                return writeMutationResult(HttpServletResponse.SC_CONFLICT, "children");
+                return writeMutationResult(response, HttpServletResponse.SC_CONFLICT, "children");
             }
         } else {
-            return writeMutationResult(HttpServletResponse.SC_BAD_REQUEST, INVALID_REASON);
+            return writeMutationResult(response, HttpServletResponse.SC_BAD_REQUEST, INVALID_REASON);
         }
 
         return NONE;
@@ -347,21 +345,21 @@ public class MsgMessengerAdminController extends PageSupport {
      *
      * @return the result of the fetch operation
      */
-    public String create() throws java.io.IOException {
+    public String create(HttpServletRequest request, HttpServletResponse response) throws java.io.IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         String groupName = request.getParameter("groupName");
         Integer parentId = parseGroupId(request.getParameter("parentId"));
         if (parentId == null || groupName == null || groupName.isBlank()) {
-            return writeMutationResult(HttpServletResponse.SC_BAD_REQUEST, INVALID_REASON);
+            return writeMutationResult(response, HttpServletResponse.SC_BAD_REQUEST, INVALID_REASON);
         }
 
         try {
             messengerGroupManager.addGroup(loggedInInfo, groupName, parentId);
         } catch (IllegalArgumentException _) {
-            return writeMutationResult(HttpServletResponse.SC_BAD_REQUEST, INVALID_REASON);
+            return writeMutationResult(response, HttpServletResponse.SC_BAD_REQUEST, INVALID_REASON);
         }
         // Refresh the display after creating the group
-        fetch();
+        fetch(request);
 
         return NONE;
     }
@@ -388,17 +386,18 @@ public class MsgMessengerAdminController extends PageSupport {
      */
     @Deprecated
     @SuppressWarnings("unused")
-    public String delete() throws java.io.IOException {
+    public String delete(HttpServletRequest request, HttpServletResponse response) throws java.io.IOException {
         Integer groupId = parseGroupId(grpNo);
-        if (groupId == null || groupId == 0) return writeMutationResult(HttpServletResponse.SC_BAD_REQUEST, INVALID_REASON);
+        if (groupId == null || groupId == 0) return writeMutationResult(response,
+                HttpServletResponse.SC_BAD_REQUEST, INVALID_REASON);
         Groups group = groupsDao.find(groupId);
-        if (group == null) return writeMutationResult(HttpServletResponse.SC_BAD_REQUEST, INVALID_REASON);
+        if (group == null) return writeMutationResult(response, HttpServletResponse.SC_BAD_REQUEST, INVALID_REASON);
         try {
             if (!messengerGroupManager.removeGroup(LoggedInInfo.getLoggedInInfoFromSession(request), groupId)) {
-                return writeMutationResult(HttpServletResponse.SC_BAD_REQUEST, INVALID_REASON);
+                return writeMutationResult(response, HttpServletResponse.SC_BAD_REQUEST, INVALID_REASON);
             }
         } catch (MessengerGroupManager.GroupHasChildrenException _) {
-            return writeMutationResult(HttpServletResponse.SC_CONFLICT, "children");
+            return writeMutationResult(response, HttpServletResponse.SC_CONFLICT, "children");
         }
         new MsgAddressBookMaker().updateAddressBook();
         request.setAttribute("groupNo", String.valueOf(group.getParentId()));
@@ -424,7 +423,7 @@ public class MsgMessengerAdminController extends PageSupport {
      */
     @Deprecated
     @SuppressWarnings("unused")
-    public String update() throws java.io.IOException {
+    public String update(HttpServletRequest request, HttpServletResponse response) throws java.io.IOException {
         LoggedInInfo info = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(info, "_admin", "w", null)) {
             throw new SecurityException("missing required sec object (_admin)");
@@ -433,18 +432,18 @@ public class MsgMessengerAdminController extends PageSupport {
         boolean updating = bundle.getString("messenger.config.MessengerAdmin.btnUpdateGroupMembers").equals(update);
         boolean deleting = bundle.getString("messenger.config.MessengerAdmin.btnDeleteThisGroup").equals(delete);
         if (updating == deleting) {
-            return writeMutationResult(HttpServletResponse.SC_BAD_REQUEST, INVALID_REASON);
+            return writeMutationResult(response, HttpServletResponse.SC_BAD_REQUEST, INVALID_REASON);
         }
-        if (deleting) return delete();
+        if (deleting) return delete(request, response);
         Integer groupId = parseGroupId(grpNo);
         String[] providers = getProviders();
         if (grpNo == null || grpNo.isEmpty() || groupId == null || !validLegacyProviders(providers)) {
-            return writeMutationResult(HttpServletResponse.SC_BAD_REQUEST, INVALID_REASON);
+            return writeMutationResult(response, HttpServletResponse.SC_BAD_REQUEST, INVALID_REASON);
         }
         try {
             messengerGroupManager.replaceGroupMembers(info, groupId, providers);
         } catch (MessengerGroupManager.UnknownGroupException _) {
-            return writeMutationResult(HttpServletResponse.SC_BAD_REQUEST, INVALID_REASON);
+            return writeMutationResult(response, HttpServletResponse.SC_BAD_REQUEST, INVALID_REASON);
         }
         new MsgAddressBookMaker().updateAddressBook();
         request.setAttribute("groupNo", grpNo);

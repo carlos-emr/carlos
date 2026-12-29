@@ -1,7 +1,6 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.lab.gate;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7LinkDao;
@@ -23,7 +22,6 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -49,24 +47,21 @@ class LabAndReceiptPatientUnitTest extends CarlosUnitTestBase {
         var link = new Hl7Link();
         link.setDemographicNo(42);
         when(createAndRegisterMock(Hl7LinkDao.class).find(16)).thenReturn(link);
-        try (var servlet = mockStatic(CurrentRequest.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
-            PageSupport action = switch (parameter) {
-                case "demographic_no" -> newController(ViewCumulativeLabValuesController.class);
-                case "demographicNo" -> newController(ViewDisplayLabValueController.class);
-                default -> newController(ViewLabBcReportController.class);
-            };
-            assertThat(PageRequests.call(action, "execute")).isEqualTo(PageSupport.SUCCESS);
-            assertThatThrownBy(() -> PageRequests.call(action, "execute")).isInstanceOf(SecurityException.class);
-            if ("pid".equals(parameter)) {
-                link.setDemographicNo(0);
-                assertThat(PageRequests.call(action, "execute")).isEqualTo(PageSupport.SUCCESS);
-            }
-            link.setDemographicNo(43);
-            if (!"pid".equals(parameter)) request.setParameter(parameter, "43");
-            assertThatThrownBy(() -> PageRequests.call(action, "execute")).isInstanceOf(SecurityException.class);
+        var response = new MockHttpServletResponse();
+        PageSupport action = switch (parameter) {
+            case "demographic_no" -> newController(ViewCumulativeLabValuesController.class);
+            case "demographicNo" -> newController(ViewDisplayLabValueController.class);
+            default -> newController(ViewLabBcReportController.class);
+        };
+        assertThat(PageRequests.call(action, "execute", request, response)).isEqualTo(PageSupport.SUCCESS);
+        assertThatThrownBy(() -> PageRequests.call(action, "execute", request, response)).isInstanceOf(SecurityException.class);
+        if ("pid".equals(parameter)) {
+            link.setDemographicNo(0);
+            assertThat(PageRequests.call(action, "execute", request, response)).isEqualTo(PageSupport.SUCCESS);
         }
+        link.setDemographicNo(43);
+        if (!"pid".equals(parameter)) request.setParameter(parameter, "43");
+        assertThatThrownBy(() -> PageRequests.call(action, "execute", request, response)).isInstanceOf(SecurityException.class);
     }
 
     @Test
@@ -82,27 +77,23 @@ class LabAndReceiptPatientUnitTest extends CarlosUnitTestBase {
         var appointment = new Appointment();
         appointment.setDemographicNo(42);
         when(appointments.find(16)).thenReturn(appointment);
-        try (var servlet = mockStatic(CurrentRequest.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            var action = newController(PrintAppointmentReceiptController.class);
-            action.execute();
-            assertThat(response.getStatus()).isEqualTo(400);
-            response.setCommitted(false);
-            response.reset();
-            request.setParameter("appointment_no", "17");
-            action.execute();
-            assertThat(response.getStatus()).isEqualTo(404);
-            response.setCommitted(false);
-            response.reset();
-            request.setParameter("appointment_no", "16");
-            request.setParameter("demographic_no", "33");
-            assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
-            when(security.hasPrivilege(actor, "_appointment", "r", "42")).thenReturn(true);
-            assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
-            verifyNoInteractions(patients);
-            assertThat(response.getContentAsByteArray()).isEmpty();
-        }
+        var action = newController(PrintAppointmentReceiptController.class);
+        action.execute(request, response);
+        assertThat(response.getStatus()).isEqualTo(400);
+        response.setCommitted(false);
+        response.reset();
+        request.setParameter("appointment_no", "17");
+        action.execute(request, response);
+        assertThat(response.getStatus()).isEqualTo(404);
+        response.setCommitted(false);
+        response.reset();
+        request.setParameter("appointment_no", "16");
+        request.setParameter("demographic_no", "33");
+        assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class);
+        when(security.hasPrivilege(actor, "_appointment", "r", "42")).thenReturn(true);
+        assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class);
+        verifyNoInteractions(patients);
+        assertThat(response.getContentAsByteArray()).isEmpty();
     }
 
     @Test
@@ -145,8 +136,7 @@ class LabAndReceiptPatientUnitTest extends CarlosUnitTestBase {
                 .thenReturn(printer);
         var scripts = new java.util.ArrayList<String>();
         String original = System.getProperty("jasper.reports.compile.class.path");
-        try (var servlet = mockStatic(CurrentRequest.class);
-             var creators = org.mockito.Mockito.mockConstruction(io.github.carlos_emr.OscarDocumentCreator.class,
+        try (var creators = org.mockito.Mockito.mockConstruction(io.github.carlos_emr.OscarDocumentCreator.class,
                      (creator, context) -> org.mockito.Mockito.doAnswer(call -> {
                          scripts.add(call.getArgument(5));
                          call.<java.io.OutputStream>getArgument(1).write("%PDF-fixture".getBytes(java.nio.charset.StandardCharsets.US_ASCII));
@@ -155,9 +145,7 @@ class LabAndReceiptPatientUnitTest extends CarlosUnitTestBase {
                              org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.eq("pdf"),
                              org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.isNull(),
                              org.mockito.ArgumentMatchers.anyString()))) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
-            assertThat(newController(PrintAppointmentReceiptController.class).execute()).isEqualTo(PageSupport.NONE);
+            assertThat(newController(PrintAppointmentReceiptController.class).execute(request, new MockHttpServletResponse())).isEqualTo(PageSupport.NONE);
             String encoded = io.github.carlos_emr.carlos.utility.SafeEncode.forJavaScript("Doctor's printer");
             assertThat(scripts).singleElement().asString().contains("params.printerName='" + encoded + "';")
                     .doesNotContain("Doctor's printer");

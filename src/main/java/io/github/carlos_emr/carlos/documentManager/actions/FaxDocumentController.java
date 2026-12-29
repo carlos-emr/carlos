@@ -23,7 +23,6 @@ package io.github.carlos_emr.carlos.documentManager.actions;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -100,10 +99,7 @@ public class FaxDocumentController extends PageSupport {
     @RequestMapping(path = "/documentManager/FaxDocument", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "noFax", view = "/WEB-INF/jsp/documentManager/faxNotAvailable.jsp")
     @Outcome(name = "prepareFax", view = "/WEB-INF/jsp/eform/EFormFaxPreparation.jsp")
-    public String execute() {
-        HttpServletRequest request = CurrentRequest.getRequest();
-        HttpServletResponse response = CurrentRequest.getResponse();
-
+    public String execute(HttpServletRequest request, HttpServletResponse response) {
         if (!"GET".equals(request.getMethod())) {
             // RFC 9110 requires Allow on a 405; without it a client cannot tell what to retry with.
             response.setHeader("Allow", "GET");

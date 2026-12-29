@@ -22,7 +22,6 @@
 package io.github.carlos_emr.carlos.programs.web;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageAttribute;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
@@ -90,9 +89,7 @@ public class ProgramAdminController extends PageSupport {
     @Outcome(name = "list", view = "/WEB-INF/jsp/programs/programAdminList.jsp")
     @Outcome(name = "edit", view = "/WEB-INF/jsp/programs/programAdminForm.jsp")
     @Outcome(name = "input", status = 400)
-    public String execute() throws IOException {
-        HttpServletRequest request = CurrentRequest.getRequest();
-        HttpServletResponse response = CurrentRequest.getResponse();
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         String rawMethod = method != null ? method : request.getParameter("method");

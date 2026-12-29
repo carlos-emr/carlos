@@ -18,6 +18,9 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+
 /**
  * Mutation gate for {@code provider/providersavedemographicaccessory.jsp}. The
  * JSP scriptlet performs {@code demographicAccessoryDao.persist/merge}.
@@ -58,7 +61,7 @@ public final class SaveDemographicAccessoryController extends BaseProviderViewGa
 
     @RequestMapping(path = "/provider/SaveDemographicAccessory", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/provider/providersavedemographicaccessory.jsp")
-    public String saveDemographicAccessory() throws Exception {
-        return execute();
+    public String saveDemographicAccessory(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        return execute(request, response);
     }
 }

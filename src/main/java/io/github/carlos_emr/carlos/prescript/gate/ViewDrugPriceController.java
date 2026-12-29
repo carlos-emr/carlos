@@ -14,7 +14,6 @@ package io.github.carlos_emr.carlos.prescript.gate;
 
 import jakarta.servlet.http.HttpServletRequest;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -43,18 +42,17 @@ public final class ViewDrugPriceController extends PageSupport {
 
     @RequestMapping(path = "/carlosrx/ViewDrugPrice", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/carlosrx/DrugPrice.jsp")
-    public String viewDrugPrice() throws Exception {
-        return execute();
+    public String viewDrugPrice(HttpServletRequest request) throws Exception {
+        return execute(request);
     }
 
     @RequestMapping(path = "/rx/ViewDrugPrice", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/rx/DrugPrice.jsp")
-    public String rxViewDrugPrice() throws Exception {
-        return execute();
+    public String rxViewDrugPrice(HttpServletRequest request) throws Exception {
+        return execute(request);
     }
 
-    public String execute() throws Exception {
-        HttpServletRequest request = CurrentRequest.getRequest();
+    public String execute(HttpServletRequest request) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_rx", "r", null)) {

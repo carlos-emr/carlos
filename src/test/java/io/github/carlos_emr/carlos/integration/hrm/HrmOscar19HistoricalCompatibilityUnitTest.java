@@ -29,14 +29,12 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
@@ -81,7 +79,6 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.mockito.InOrder;
-import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -232,32 +229,25 @@ class HrmOscar19HistoricalCompatibilityUnitTest extends CarlosUnitTestBase {
         req.setParameter("length", "10");
         MockHttpServletResponse resp = new MockHttpServletResponse();
 
-        try (MockedStatic<CurrentRequest> ctxMock = mockStatic(CurrentRequest.class)) {
-            ctxMock.when(CurrentRequest::getRequest).thenReturn(req);
-            ctxMock.when(CurrentRequest::getResponse).thenReturn(resp);
+        new HrmInboxListAndCategoryController(sec, docDao, catDao, toDemoDao, toProvDao, registered(HrmReportMutationService.class)).execute(req, resp);
+        assertThat(resp.getStatus()).isEqualTo(200);
+        JsonNode listJson = JSON.readTree(resp.getContentAsString());
+        assertThat(listJson.path("data")).hasSize(1);
+        assertThat(listJson.path("data").get(0).path("category").asText()).isEqualTo("CTCHEST:FAKE-Imaging");
 
-            new HrmInboxListAndCategoryController(sec, docDao, catDao, toDemoDao, toProvDao, registered(HrmReportMutationService.class)).execute();
-            assertThat(resp.getStatus()).isEqualTo(200);
-            JsonNode listJson = JSON.readTree(resp.getContentAsString());
-            assertThat(listJson.path("data")).hasSize(1);
-            assertThat(listJson.path("data").get(0).path("category").asText()).isEqualTo("CTCHEST:FAKE-Imaging");
+        // 2. Duplicate-hash binary download succeeds deterministically with nosniff + inline PDF
+        MockHttpServletRequest dlReq = new MockHttpServletRequest("GET", "/hospitalReportManager/HRMDownloadFile");
+        dlReq.getSession(true).setAttribute(LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY", loggedInInfo);
+        dlReq.setParameter("hash", pdfDigest.fullReportMd5());
+        dlReq.setParameter("disposition", "inline");
+        MockHttpServletResponse dlResp = new MockHttpServletResponse();
 
-            // 2. Duplicate-hash binary download succeeds deterministically with nosniff + inline PDF
-            MockHttpServletRequest dlReq = new MockHttpServletRequest("GET", "/hospitalReportManager/HRMDownloadFile");
-            dlReq.getSession(true).setAttribute(LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY", loggedInInfo);
-            dlReq.setParameter("hash", pdfDigest.fullReportMd5());
-            dlReq.setParameter("disposition", "inline");
-            MockHttpServletResponse dlResp = new MockHttpServletResponse();
-            ctxMock.when(CurrentRequest::getRequest).thenReturn(dlReq);
-            ctxMock.when(CurrentRequest::getResponse).thenReturn(dlResp);
-
-            new HrmBinaryDownloadController(sec, docDao, toDemoDao).execute();
-            assertThat(dlResp.getStatus()).isEqualTo(200);
-            assertThat(dlResp.getContentType()).isEqualTo("application/pdf");
-            assertThat(dlResp.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
-            assertThat(dlResp.getHeader("Content-Disposition")).startsWith("inline;");
-            assertThat(new String(dlResp.getContentAsByteArray(), StandardCharsets.UTF_8)).startsWith("%PDF-1.4");
-        }
+        new HrmBinaryDownloadController(sec, docDao, toDemoDao).execute(dlReq, dlResp);
+        assertThat(dlResp.getStatus()).isEqualTo(200);
+        assertThat(dlResp.getContentType()).isEqualTo("application/pdf");
+        assertThat(dlResp.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
+        assertThat(dlResp.getHeader("Content-Disposition")).startsWith("inline;");
+        assertThat(new String(dlResp.getContentAsByteArray(), StandardCharsets.UTF_8)).startsWith("%PDF-1.4");
 
         // 3. Version chaining via HrmVersionService on historical initial & amended docs
         HRMDocument v1Doc = new HRMDocument();

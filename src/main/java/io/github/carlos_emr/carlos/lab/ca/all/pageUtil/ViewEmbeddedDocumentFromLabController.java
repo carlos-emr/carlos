@@ -36,6 +36,9 @@ import java.io.IOException;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+
 /**
  * Serves the PDF embedded in an HL7 {@code ED} OBX {@code inline}, for the preview frame on the
  * lab display ({@code lab/ViewEmbeddedDocumentFromLab}). Read-only: GET and HEAD only.
@@ -84,7 +87,8 @@ public class ViewEmbeddedDocumentFromLabController extends AbstractEmbeddedLabDo
     }
 
     @RequestMapping(path = "/lab/ViewEmbeddedDocumentFromLab", method = {RequestMethod.GET, RequestMethod.POST})
-    public String viewEmbeddedDocumentFromLab() throws IOException {
-        return execute();
+    public String viewEmbeddedDocumentFromLab(HttpServletRequest request, HttpServletResponse response)
+            throws IOException {
+        return execute(request, response);
     }
 }

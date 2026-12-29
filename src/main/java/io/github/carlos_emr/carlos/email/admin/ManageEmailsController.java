@@ -22,7 +22,6 @@
  */
 package io.github.carlos_emr.carlos.email.admin;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -75,7 +74,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  *
  * <p>This is a method-based Struts2 action following the 2Action pattern, routing
  * requests via the "method" parameter to different handler methods. The main entry
- * point {@link #execute()} delegates to specialized methods based on the requested operation.</p>
+ * point {@link #execute} delegates to specialized methods based on the requested operation.</p>
  *
  * <p>Security: All operations respect the _email security privilege and maintain
  * audit trails through the LoggedInInfo context.</p>
@@ -97,8 +96,6 @@ public class ManageEmailsController extends PageSupport {
     private static final String STILL_SENDING_KEY = "admin.manageEmails.stillSending";
     private static final String EMAIL_LOG_NOT_FOUND_MESSAGE = "Email log not found";
 
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
     private static final Logger logger = MiscUtils.getLogger();
 
     private final DemographicManager demographicManager;
@@ -130,35 +127,35 @@ public class ManageEmailsController extends PageSupport {
      * "resendEmail" for preparing a previously sent email for resending.
      *
      * If no method parameter is provided or the method is not recognized, defaults to displaying
-     * the email management interface via {@link #showEmailManager()}.
+     * the email management interface via {@link #showEmailManager}.
      *
      * @return String Struts2 result name ("show", "emailstatus", "compose", or null for errors);
      *         {@code NONE} ("none") for a direct Resolve response
      * @throws SecurityException if a required {@code _email} READ or WRITE privilege is missing
-     * @see #fetchEmails()
-     * @see #resendEmail()
-     * @see #showEmailManager()
+     * @see #fetchEmails
+     * @see #resendEmail
+     * @see #showEmailManager
      */
     @RequestMapping(path = "/admin/ManageEmails", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "show", view = "/WEB-INF/jsp/admin/manageEmails.jsp")
     @Outcome(name = "emailstatus", view = "/WEB-INF/jsp/admin/emailStatusResults.jspf")
     @Outcome(name = "compose", view = "/WEB-INF/jsp/email/emailCompose.jsp")
-    public String execute() {
+    public String execute(HttpServletRequest request, HttpServletResponse response) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, EMAIL_SECURITY_OBJECT, SecurityInfoManager.READ, null)) {
             throw new SecurityException(MISSING_EMAIL_PRIVILEGE_MESSAGE);
         }
         String mtd = request.getParameter("method");
         if ("fetchEmails".equals(mtd)) {
-            return fetchEmails();
+            return fetchEmails(request);
         } else if ("resendEmail".equals(mtd)) {
-            return resendEmail();
+            return resendEmail(request, response);
         } else if ("setResolved".equals(mtd)) {
-            setResolved();
+            setResolved(request, response);
             return NONE;
         }
 
-        return showEmailManager();
+        return showEmailManager(request);
     }
 
     /**
@@ -176,7 +173,7 @@ public class ManageEmailsController extends PageSupport {
      * @see EmailStatus
      * @see EmailConfig
      */
-    public String showEmailManager() {
+    public String showEmailManager(HttpServletRequest request) {
         request.setAttribute("emailStatusList", EmailStatus.values());
         request.setAttribute("senderAccountList", emailComposeManager.getAllSenderAccounts());
         return "show";
@@ -205,7 +202,7 @@ public class ManageEmailsController extends PageSupport {
      */
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public String fetchEmails() {
+    public String fetchEmails(HttpServletRequest request) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         String emailStatus = request.getParameter("emailStatus");
         String senderEmailAddress = request.getParameter("senderEmailAddress");
@@ -253,7 +250,7 @@ public class ManageEmailsController extends PageSupport {
      * @see EmailManager#updateEmailStatus
      * @see EmailStatus#RESOLVED
      */
-    public void setResolved() {
+    public void setResolved(HttpServletRequest request, HttpServletResponse response) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, EMAIL_SECURITY_OBJECT, SecurityInfoManager.WRITE, null)) {
             throw new SecurityException(MISSING_EMAIL_PRIVILEGE_MESSAGE);
@@ -317,7 +314,7 @@ public class ManageEmailsController extends PageSupport {
      * @see EmailLog
      * @see TransactionType#DIRECT
      */
-    public String resendEmail() {
+    public String resendEmail(HttpServletRequest request, HttpServletResponse response) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         String emailLogId = request.getParameter("logId");
         if (!StringUtils.isInteger(emailLogId)) {

@@ -44,7 +44,6 @@ import org.apache.commons.io.FileUtils;
 import org.apache.logging.log4j.Logger;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -94,9 +93,6 @@ public class LabUploadController extends PageSupport implements UploadReceiver {
 
     private final SecurityInfoManager securityInfoManager;
 
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     protected static Logger logger = MiscUtils.getLogger();
     private final PublicKeyDao publicKeyDao;
     private final OscarKeyDao oscarKeyDao;
@@ -105,7 +101,7 @@ public class LabUploadController extends PageSupport implements UploadReceiver {
     // Not the page for a finished upload: a refused file was not processed.
     @Outcome(name = "input", view = "/WEB-INF/jsp/common/uploadRejected.jsp")
     @Outcome(view = "/WEB-INF/jsp/lab/CA/ALL/uploadComplete.jsp")
-    public String execute() {
+    public String execute(HttpServletRequest request, HttpServletResponse response) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_lab", "w", null)) {
             throw new SecurityException("missing required sec object (_lab)");

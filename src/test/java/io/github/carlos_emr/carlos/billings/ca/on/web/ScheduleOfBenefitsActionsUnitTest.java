@@ -21,7 +21,6 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
 import io.github.carlos_emr.carlos.billings.ca.on.dto.FeeScheduleApplyResult;
@@ -68,7 +67,6 @@ import static org.mockito.Mockito.when;
 @Tag("billing")
 class ScheduleOfBenefitsActionsUnitTest {
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
@@ -85,10 +83,6 @@ class ScheduleOfBenefitsActionsUnitTest {
         feeScheduleImportService = mock(FeeScheduleImportService.class);
         loggedInInfo = mock(LoggedInInfo.class);
 
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
-
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
@@ -104,7 +98,6 @@ class ScheduleOfBenefitsActionsUnitTest {
     @AfterEach
     void tearDown() throws Exception {
         if (loggedInInfoMock != null) loggedInInfoMock.close();
-        if (servletActionContextMock != null) servletActionContextMock.close();
         if (uploadFile != null) Files.deleteIfExists(uploadFile);
     }
 
@@ -124,7 +117,7 @@ class ScheduleOfBenefitsActionsUnitTest {
                 new ScheduleOfBenefitsUploadController(securityInfoManager, feeScheduleImportService);
         attachUpload(action);
 
-        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(request)).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute("outcome")).isEqualTo("success");
         assertThat((List) request.getAttribute("warnings")).singleElement()
                 .satisfies(warning -> {
@@ -151,7 +144,7 @@ class ScheduleOfBenefitsActionsUnitTest {
         ScheduleOfBenefitsUpdateController action =
                 new ScheduleOfBenefitsUpdateController(securityInfoManager, feeScheduleImportService);
 
-        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
         assertThat((List) request.getAttribute("changes")).singleElement()
                 .satisfies(change -> assertThat((java.util.Map) change).containsEntry("code", "A001A"));
         verify(feeScheduleImportService).applySelected(any());
@@ -167,7 +160,7 @@ class ScheduleOfBenefitsActionsUnitTest {
         ScheduleOfBenefitsUploadController action =
                 new ScheduleOfBenefitsUploadController(securityInfoManager, feeScheduleImportService);
 
-        org.assertj.core.api.Assertions.assertThatThrownBy(action::execute)
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> action.execute(request))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_admin.billing");
     }
@@ -180,7 +173,7 @@ class ScheduleOfBenefitsActionsUnitTest {
         ScheduleOfBenefitsUpdateController action =
                 new ScheduleOfBenefitsUpdateController(securityInfoManager, feeScheduleImportService);
 
-        org.assertj.core.api.Assertions.assertThatThrownBy(action::execute)
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> action.execute(request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_admin.billing");
     }
@@ -200,7 +193,7 @@ class ScheduleOfBenefitsActionsUnitTest {
                 new ScheduleOfBenefitsUploadController(securityInfoManager, feeScheduleImportService);
         attachUpload(action);
 
-        assertThat(action.execute()).isEqualTo("exception");
+        assertThat(action.execute(request)).isEqualTo("exception");
 
         assertThat(request.getAttribute("outcome")).isEqualTo("exception");
     }
@@ -217,7 +210,7 @@ class ScheduleOfBenefitsActionsUnitTest {
                 new ScheduleOfBenefitsUploadController(securityInfoManager, feeScheduleImportService);
         attachUpload(action);
 
-        assertThat(action.execute()).isEqualTo("exception");
+        assertThat(action.execute(request)).isEqualTo("exception");
         assertThat(request.getAttribute("outcome")).isEqualTo("exception");
         assertThat(request.getAttribute("forceUpdate")).isEqualTo(false);
     }
@@ -237,7 +230,7 @@ class ScheduleOfBenefitsActionsUnitTest {
                 new ScheduleOfBenefitsUploadController(securityInfoManager, feeScheduleImportService);
         attachUpload(action);
 
-        assertThat(action.execute()).isEqualTo("exception");
+        assertThat(action.execute(request)).isEqualTo("exception");
         assertThat(request.getAttribute("outcome")).isEqualTo("exception");
     }
 
@@ -251,7 +244,7 @@ class ScheduleOfBenefitsActionsUnitTest {
                 new ScheduleOfBenefitsUploadController(securityInfoManager, new FeeScheduleImportService(billingServiceDao));
         attachUpload(action);
 
-        assertThat(action.execute()).isEqualTo("exception");
+        assertThat(action.execute(request)).isEqualTo("exception");
         assertThat(request.getAttribute("outcome")).isEqualTo("exception");
         assertThat(request.getAttribute("previewLineErrors")).isEqualTo(List.of(
                 Map.of("line", "2", "reason", "The termination date 20261301 is not a yyyyMMdd date")));
@@ -269,7 +262,7 @@ class ScheduleOfBenefitsActionsUnitTest {
                 new ScheduleOfBenefitsUploadController(securityInfoManager, new FeeScheduleImportService(billingServiceDao));
         attachUpload(action);
 
-        assertThat(action.execute()).isEqualTo("exception");
+        assertThat(action.execute(request)).isEqualTo("exception");
         assertThat(request.getAttribute("forceUpdate")).isEqualTo(false);
         assertThat(request.getAttribute("outcome")).isEqualTo("exception");
         assertThat(request.getAttribute("previewLineErrors")).isEqualTo(List.of(
@@ -290,7 +283,7 @@ class ScheduleOfBenefitsActionsUnitTest {
                 new ScheduleOfBenefitsUploadController(securityInfoManager, feeScheduleImportService);
         attachUpload(action);
 
-        assertThat(action.execute()).isEqualTo("forceUpdate");
+        assertThat(action.execute(request)).isEqualTo("forceUpdate");
         assertThat(request.getAttribute("forceUpdate")).isEqualTo(true);
         assertThat(request.getAttribute("previewLineErrors")).isEqualTo(List.of());
     }
@@ -316,7 +309,7 @@ class ScheduleOfBenefitsActionsUnitTest {
         ScheduleOfBenefitsUploadController action =
                 new ScheduleOfBenefitsUploadController(securityInfoManager, feeScheduleImportService);
 
-        assertThat(action.execute()).isEqualTo("view");
+        assertThat(action.execute(request)).isEqualTo("view");
         verify(feeScheduleImportService, org.mockito.Mockito.never()).preview(any(), any());
     }
 
@@ -328,7 +321,7 @@ class ScheduleOfBenefitsActionsUnitTest {
         ScheduleOfBenefitsUpdateController action =
                 new ScheduleOfBenefitsUpdateController(securityInfoManager, feeScheduleImportService);
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(jakarta.servlet.http.HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verify(feeScheduleImportService, org.mockito.Mockito.never()).applySelected(any());
@@ -349,7 +342,7 @@ class ScheduleOfBenefitsActionsUnitTest {
         ScheduleOfBenefitsUpdateController action =
                 new ScheduleOfBenefitsUpdateController(securityInfoManager, feeScheduleImportService);
 
-        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
         assertThat((List) request.getAttribute("changes")).singleElement()
                 .satisfies(applied -> assertThat((java.util.Map) applied).containsEntry("code", "A001A"));
         verify(feeScheduleImportService).applyAll(List.of(change));
@@ -365,7 +358,7 @@ class ScheduleOfBenefitsActionsUnitTest {
         ScheduleOfBenefitsUpdateController action =
                 new ScheduleOfBenefitsUpdateController(securityInfoManager, feeScheduleImportService);
 
-        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute("changes")).isEqualTo(List.of());
         assertThat(request.getAttribute("validationErrors"))
                 .isEqualTo(List.of("Invalid selected fee schedule change at row 1"));
@@ -377,7 +370,7 @@ class ScheduleOfBenefitsActionsUnitTest {
         ScheduleOfBenefitsUpdateController action =
                 new ScheduleOfBenefitsUpdateController(securityInfoManager, feeScheduleImportService);
 
-        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
         verify(feeScheduleImportService, org.mockito.Mockito.never()).applySelected(any());
         verify(feeScheduleImportService, org.mockito.Mockito.never()).applyAll(any());
     }

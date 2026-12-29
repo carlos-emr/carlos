@@ -20,7 +20,6 @@
  */
 package io.github.carlos_emr.carlos.signature.action;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.model.DigitalSignature;
 import io.github.carlos_emr.carlos.commn.model.enumerator.ModuleType;
@@ -65,7 +64,6 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 class SaveSignatureUploadControllerTest extends CarlosUnitTestBase {
 
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private AutoCloseable mockitoCloseable;
 
@@ -89,10 +87,6 @@ class SaveSignatureUploadControllerTest extends CarlosUnitTestBase {
         mockRequest = new MockHttpServletRequest();
         mockResponse = new MockHttpServletResponse();
         mockRequest.setMethod("POST");
-
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
 
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
@@ -122,7 +116,6 @@ class SaveSignatureUploadControllerTest extends CarlosUnitTestBase {
     @AfterEach
     void tearDown() throws Exception {
         if (loggedInInfoMock != null) loggedInInfoMock.close();
-        if (servletActionContextMock != null) servletActionContextMock.close();
         mockRequest.getSession().invalidate();
         // Release the inline mock-maker state from openMocks(this); leaving it open across every
         // test in the class accumulates registrations and corrupts later mockStatic stubbing.
@@ -138,7 +131,7 @@ class SaveSignatureUploadControllerTest extends CarlosUnitTestBase {
         void shouldReturn405_whenMethodIsGet() throws Exception {
             mockRequest.setMethod("GET");
 
-            String result = action.execute();
+            String result = action.execute(mockRequest, mockResponse);
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -149,7 +142,7 @@ class SaveSignatureUploadControllerTest extends CarlosUnitTestBase {
         @DisplayName("should send 405 on DELETE")
         void shouldSend405_onDelete() throws Exception {
             mockRequest.setMethod("DELETE");
-            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+            assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         }
     }
@@ -165,7 +158,7 @@ class SaveSignatureUploadControllerTest extends CarlosUnitTestBase {
             mockRequest.setParameter(DigitalSignatureUtils.SIGNATURE_REQUEST_ID_KEY, signatureKey);
             mockRequest.setParameter("source", source);
             mockRequest.setParameter("signatureImage", "data:image/png;base64,AQID");
-            action.execute();
+            action.execute(mockRequest, mockResponse);
             assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         }
 
@@ -174,7 +167,7 @@ class SaveSignatureUploadControllerTest extends CarlosUnitTestBase {
         void shouldReturn400_whenIpadSourceMissingImage() throws Exception {
             mockRequest.setParameter(DigitalSignatureUtils.SIGNATURE_REQUEST_ID_KEY, signatureKey);
             mockRequest.setParameter("source", "IPAD");
-            action.execute();
+            action.execute(mockRequest, mockResponse);
             assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         }
 
@@ -190,7 +183,7 @@ class SaveSignatureUploadControllerTest extends CarlosUnitTestBase {
             mockRequest.setParameter("source", "IPAD");
             mockRequest.setParameter("signatureImage", sb.toString());
 
-            action.execute();
+            action.execute(mockRequest, mockResponse);
 
             assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE);
             assertNoStoredImage();
@@ -208,7 +201,7 @@ class SaveSignatureUploadControllerTest extends CarlosUnitTestBase {
                     .thenReturn(null);
             mockRequest.setParameter(DigitalSignatureUtils.SIGNATURE_REQUEST_ID_KEY, signatureKey);
 
-            assertThatThrownBy(() -> action.execute())
+            assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
                     .isInstanceOf(SecurityException.class)
                     .hasMessageContaining("authenticated provider");
         }
@@ -220,7 +213,7 @@ class SaveSignatureUploadControllerTest extends CarlosUnitTestBase {
                     .thenReturn(false);
             mockRequest.setParameter(DigitalSignatureUtils.SIGNATURE_REQUEST_ID_KEY, signatureKey);
 
-            action.execute();
+            action.execute(mockRequest, mockResponse);
             assertThat(mockResponse.getStatus()).isEqualTo(403);
         }
     }
@@ -232,7 +225,7 @@ class SaveSignatureUploadControllerTest extends CarlosUnitTestBase {
         @Test
         @DisplayName("should return 400 when signatureKey is missing")
         void shouldReturn400_whenSignatureKeyIsNull() throws Exception {
-            action.execute();
+            action.execute(mockRequest, mockResponse);
             assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         }
 
@@ -241,7 +234,7 @@ class SaveSignatureUploadControllerTest extends CarlosUnitTestBase {
         @DisplayName("should return 400 when signatureKey is empty or contains non-alphanumeric characters")
         void shouldReturn400_whenSignatureKeyIsEmptyOrContainsNonAlphanumeric(String invalidSignatureKey) throws Exception {
             mockRequest.setParameter(DigitalSignatureUtils.SIGNATURE_REQUEST_ID_KEY, invalidSignatureKey);
-            action.execute();
+            action.execute(mockRequest, mockResponse);
             assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         }
 
@@ -251,7 +244,7 @@ class SaveSignatureUploadControllerTest extends CarlosUnitTestBase {
             String token = DigitalSignatureUtils.issue(other, "999998", ModuleType.CONSULTATION, 42);
             try {
                 mockRequest.setParameter(DigitalSignatureUtils.SIGNATURE_REQUEST_ID_KEY, token);
-                action.execute();
+                action.execute(mockRequest, mockResponse);
                 assertThat(mockResponse.getStatus()).isEqualTo(403);
                 verifyNoInteractions(mockDigitalSignatureManager);
             } finally {
@@ -263,7 +256,7 @@ class SaveSignatureUploadControllerTest extends CarlosUnitTestBase {
         void shouldRefuseDifferentModule_evenWithTheSamePatient() throws Exception {
             mockRequest.setParameter(DigitalSignatureUtils.SIGNATURE_REQUEST_ID_KEY, signatureKey);
             mockRequest.setParameter(ModuleType.class.getSimpleName(), ModuleType.PRESCRIPTION.name());
-            action.execute();
+            action.execute(mockRequest, mockResponse);
             assertThat(mockResponse.getStatus()).isEqualTo(403);
             verifyNoInteractions(mockDigitalSignatureManager);
         }
@@ -276,7 +269,7 @@ class SaveSignatureUploadControllerTest extends CarlosUnitTestBase {
         capture.write(new byte[]{1, 2});
         mockRequest.setParameter(DigitalSignatureUtils.SIGNATURE_REQUEST_ID_KEY, signatureKey);
         mockRequest.setParameter("source", "cancel");
-        action.execute();
+        action.execute(mockRequest, mockResponse);
         assertThat(mockResponse.getStatus()).isEqualTo(204);
         assertThat(capture.read()).isNull();
         assertThat(DigitalSignatureUtils.find(session, "999998", signatureKey)).isNull();
@@ -287,7 +280,7 @@ class SaveSignatureUploadControllerTest extends CarlosUnitTestBase {
     void shouldRejectPreviewUpload_whenPatientDiffersFromCapture() throws Exception {
         mockRequest.setParameter(DigitalSignatureUtils.SIGNATURE_REQUEST_ID_KEY, signatureKey);
         mockRequest.setParameter("demographicNo", "43");
-        action.execute();
+        action.execute(mockRequest, mockResponse);
         assertThat(mockResponse.getStatus()).isEqualTo(403);
         assertThat(DigitalSignatureUtils.find(mockRequest.getSession(), "999998", signatureKey)).isNull();
         verifyNoInteractions(mockDigitalSignatureManager);
@@ -306,7 +299,7 @@ class SaveSignatureUploadControllerTest extends CarlosUnitTestBase {
             // chars at all decodes to a zero-length byte[].
             mockRequest.setParameter("signatureImage", "data:image/png;base64,!@#$%^");
 
-            action.execute();
+            action.execute(mockRequest, mockResponse);
 
             assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
             assertNoStoredImage();
@@ -320,7 +313,7 @@ class SaveSignatureUploadControllerTest extends CarlosUnitTestBase {
             mockRequest.setParameter("signatureImage", "data:image/png;base64,garbage");
 
             mockRequest.setParameter("signatureImage", "%%%");
-            action.execute();
+            action.execute(mockRequest, mockResponse);
             assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
             assertNoStoredImage();
         }
@@ -335,7 +328,7 @@ class SaveSignatureUploadControllerTest extends CarlosUnitTestBase {
             mockRequest.setParameter("source", source);
             mockRequest.setParameter("signatureImage", dataUri);
 
-            String result = action.execute();
+            String result = action.execute(mockRequest, mockResponse);
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
@@ -359,7 +352,7 @@ class SaveSignatureUploadControllerTest extends CarlosUnitTestBase {
             byte[] oversized = new byte[(5 * 1024 * 1024) + 1];
             mockRequest.setContent(oversized);
 
-            action.execute();
+            action.execute(mockRequest, mockResponse);
 
             assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE);
             assertNoStoredImage();
@@ -410,9 +403,8 @@ class SaveSignatureUploadControllerTest extends CarlosUnitTestBase {
             failingRequest.setSession(mockRequest.getSession());
             failingRequest.setMethod("POST");
             failingRequest.setParameter(DigitalSignatureUtils.SIGNATURE_REQUEST_ID_KEY, signatureKey);
-            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(failingRequest);
 
-            action.execute();
+            action.execute(failingRequest, mockResponse);
 
             assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
             assertNoStoredImage();
@@ -425,7 +417,7 @@ class SaveSignatureUploadControllerTest extends CarlosUnitTestBase {
             byte[] payload = "hello signature".getBytes(StandardCharsets.US_ASCII);
             mockRequest.setContent(payload);
 
-            action.execute();
+            action.execute(mockRequest, mockResponse);
 
             assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
             assertThat(DigitalSignatureUtils.find(mockRequest.getSession(), "999998", signatureKey).read()).isEqualTo(payload);
@@ -444,20 +436,18 @@ class SaveSignatureUploadControllerTest extends CarlosUnitTestBase {
             when(signed.getId()).thenReturn(711);
             when(mockDigitalSignatureManager.processAndSaveDigitalSignature(mockLoggedInInfo, signatureKey, 42,
                     ModuleType.CONSULTATION)).thenReturn(signed);
-            action.execute();
+            action.execute(mockRequest, mockResponse);
             String nextToken = mockResponse.getHeader("X-Carlos-Next-Signature");
             assertThat(nextToken).matches("[0-9a-f]{32}").isNotEqualTo(signatureKey);
             assertThat(DigitalSignatureUtils.find(mockRequest.getSession(), "999998", nextToken)).isNotNull();
             mockResponse = new MockHttpServletResponse();
-            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
-            action.execute();
+            action.execute(mockRequest, mockResponse);
             assertThat(mockResponse.getContentAsString()).contains("711");
             verify(mockDigitalSignatureManager).processAndSaveDigitalSignature(mockLoggedInInfo, signatureKey, 42,
                     ModuleType.CONSULTATION);
             mockRequest.setParameter("signatureImage", "data:image/png;base64,AAAB");
             mockResponse = new MockHttpServletResponse();
-            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
-            action.execute();
+            action.execute(mockRequest, mockResponse);
             assertThat(mockResponse.getStatus()).isEqualTo(409);
         }
 
@@ -477,7 +467,7 @@ class SaveSignatureUploadControllerTest extends CarlosUnitTestBase {
             capture.write(new byte[]{1, 2});
             mockRequest.setParameter("demographicNo", "not-a-number");
 
-            action.execute();
+            action.execute(mockRequest, mockResponse);
             assertThat(capture.read()).isNull();
 
             assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
@@ -491,14 +481,12 @@ class SaveSignatureUploadControllerTest extends CarlosUnitTestBase {
                 mockRequest = new MockHttpServletRequest();
                 mockResponse = new MockHttpServletResponse();
                 mockRequest.setMethod("POST");
-                servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
-                servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
                 signatureKey = DigitalSignatureUtils.issue(mockRequest.getSession(), "999998", ModuleType.CONSULTATION, 42);
                 primeIpadUpload();
                 if (patient != null) {
                     mockRequest.setParameter("demographicNo", patient);
                 }
-                action.execute();
+                action.execute(mockRequest, mockResponse);
                 assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
                 assertNoStoredImage();
             }
@@ -514,7 +502,7 @@ class SaveSignatureUploadControllerTest extends CarlosUnitTestBase {
                     any(LoggedInInfo.class), anyString(), anyInt(), any()))
                     .thenReturn(null);
 
-            action.execute();
+            action.execute(mockRequest, mockResponse);
 
             assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
             assertNoStoredImage();
@@ -529,7 +517,7 @@ class SaveSignatureUploadControllerTest extends CarlosUnitTestBase {
                     any(LoggedInInfo.class), anyString(), anyInt(), any()))
                     .thenThrow(new RuntimeException("db down"));
 
-            action.execute();
+            action.execute(mockRequest, mockResponse);
 
             assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
             assertNoStoredImage();
@@ -556,7 +544,7 @@ class SaveSignatureUploadControllerTest extends CarlosUnitTestBase {
             try (MockedStatic<Encode> encodeMock = mockStatic(Encode.class, CALLS_REAL_METHODS)) {
                 encodeMock.when(() -> Encode.forHtmlAttribute("777")).thenReturn("encoded-777");
 
-                action.execute();
+                action.execute(mockRequest, mockResponse);
 
                 assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
                 assertThat(mockResponse.getContentType()).startsWith("text/html");

@@ -28,8 +28,8 @@ import io.github.carlos_emr.carlos.admin.web.SecurityAddSecurityController;
 import io.github.carlos_emr.carlos.admin.web.SecurityDeleteController;
 import io.github.carlos_emr.carlos.admin.web.SecurityUpdateController;
 import io.github.carlos_emr.carlos.app.HttpMethodGuardFilter;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageControllers;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ViewBillingCorrectionValidController;
@@ -67,7 +67,6 @@ import org.springframework.transaction.PlatformTransactionManager;
 import java.io.File;
 import java.io.IOException;
 import java.lang.reflect.Constructor;
-import java.lang.reflect.InvocationTargetException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -1817,19 +1816,14 @@ class MutatorActionGetRejectionContractUnitTest {
         request.setContextPath("/carlos");
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        try (MockedStatic<CurrentRequest> servletCtx = mockStatic(CurrentRequest.class)) {
-            servletCtx.when(CurrentRequest::getRequest).thenReturn(request);
-            servletCtx.when(CurrentRequest::getResponse).thenReturn(response);
+        DemographicMergeRecordController action = new DemographicMergeRecordController(
+                securityInfoManager, demographicDao, transactionManager);
+        String result = action.execute(request, response);
 
-            DemographicMergeRecordController action = new DemographicMergeRecordController(
-                    securityInfoManager, demographicDao, transactionManager);
-            String result = action.execute();
-
-            assertThat(result).isEqualTo(PageSupport.NONE);
-            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            assertThat(response.getHeader("Allow")).isEqualTo("POST");
-            verifyNoInteractions(demographicDao, transactionManager);
-        }
+        assertThat(result).isEqualTo(PageSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+        assertThat(response.getHeader("Allow")).isEqualTo("POST");
+        verifyNoInteractions(demographicDao, transactionManager);
     }
 
     /**
@@ -1990,18 +1984,10 @@ class MutatorActionGetRejectionContractUnitTest {
         for (String className : new TreeSet<>(METHOD_MAP_DISPATCHERS)) {
             Class<?> actionClass = Class.forName(className);
             Map<String, ?> methodMap;
-            try (MockedStatic<SpringUtils> springUtils = mockStatic(SpringUtils.class);
-                    MockedStatic<CurrentRequest> servletCtx =
-                            mockStatic(CurrentRequest.class)) {
+            try (MockedStatic<SpringUtils> springUtils = mockStatic(SpringUtils.class)) {
                 springUtils
                         .when(() -> SpringUtils.getBean(any(Class.class)))
                         .thenAnswer(inv -> Mockito.mock((Class<?>) inv.getArgument(0)));
-                servletCtx
-                        .when(CurrentRequest::getRequest)
-                        .thenReturn(new MockHttpServletRequest());
-                servletCtx
-                        .when(CurrentRequest::getResponse)
-                        .thenReturn(new MockHttpServletResponse());
                 Object action = newController(actionClass);
                 actionClass.getMethod("init").invoke(action);
                 java.lang.reflect.Field field = actionClass.getDeclaredField("methodMap");
@@ -2098,14 +2084,9 @@ class MutatorActionGetRejectionContractUnitTest {
         when(methodSecurity.hasAdminWrite()).thenReturn(true);
         when(methodSecurity.hasPrivilege(any(String.class), any(String.class))).thenReturn(true);
 
-        try (MockedStatic<CurrentRequest> servletCtx =
-                        mockStatic(CurrentRequest.class);
-                MockedStatic<LoggedInInfo> loggedInInfo = mockStatic(LoggedInInfo.class);
+        try (MockedStatic<LoggedInInfo> loggedInInfo = mockStatic(LoggedInInfo.class);
                 MockedStatic<SpringUtils> springUtils = mockStatic(SpringUtils.class);
                 MockedStatic<LogAction> logAction = mockStatic(LogAction.class)) {
-
-            servletCtx.when(CurrentRequest::getRequest).thenReturn(request);
-            servletCtx.when(CurrentRequest::getResponse).thenReturn(response);
 
             LoggedInInfo sessionInfo = mock(LoggedInInfo.class);
             when(sessionInfo.getLoggedInProviderNo()).thenReturn("999998");
@@ -2137,9 +2118,9 @@ class MutatorActionGetRejectionContractUnitTest {
             Throwable caught = null;
             Object result = null;
             try {
-                result = actionClass.getMethod("execute").invoke(action);
-            } catch (InvocationTargetException ite) {
-                caught = ite.getTargetException();
+                result = PageRequests.call(action, "execute", request, response);
+            } catch (Exception thrown) {
+                caught = thrown;
             }
 
             if (caught != null) {

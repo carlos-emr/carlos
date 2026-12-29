@@ -22,7 +22,6 @@
  */
 package io.github.carlos_emr.carlos.eform.actions;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManager;
 import io.github.carlos_emr.carlos.eform.EFormLoader;
@@ -51,7 +50,7 @@ import static org.mockito.Mockito.*;
 import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 
 /**
- * Focused unit tests for {@link AddEFormController#execute()} verifying that
+ * Focused unit tests for {@link AddEFormController#execute} verifying that
  * the eform_link validation is properly wired into the action lifecycle.
  *
  * <p>These tests exercise the full {@code execute()} path (with mocked
@@ -69,7 +68,6 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 @Tag("security")
 class AddEFormControllerExecuteEformLinkTest extends CarlosUnitTestBase {
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private MockedStatic<EFormUtil> eFormUtilMock;
     private MockedStatic<EFormLoader> eFormLoaderMock;
@@ -103,11 +101,6 @@ class AddEFormControllerExecuteEformLinkTest extends CarlosUnitTestBase {
         // execute() resolves EmailManager via SpringUtils; register the declared mock here rather
         // than relying on another test in the suite having registered it first (isolation safety).
         registerMock(EmailManager.class, mockEmailManager);
-
-        // Mock static contexts
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
 
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
@@ -162,7 +155,6 @@ class AddEFormControllerExecuteEformLinkTest extends CarlosUnitTestBase {
         if (eFormLoaderMock != null) eFormLoaderMock.close();
         if (eFormUtilMock != null) eFormUtilMock.close();
         if (loggedInInfoMock != null) loggedInInfoMock.close();
-        if (servletActionContextMock != null) servletActionContextMock.close();
         if (mockitoMocks != null) mockitoMocks.close();
     }
 
@@ -175,7 +167,7 @@ class AddEFormControllerExecuteEformLinkTest extends CarlosUnitTestBase {
 
         AddEFormController action = newController(AddEFormController.class);
 
-        assertThatThrownBy(action::execute)
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
             .isInstanceOf(SecurityException.class)
             .hasMessage("missing required sec object (_eform)");
         verify(mockEformDataManager, never()).saveEformData(any(), any());
@@ -188,7 +180,7 @@ class AddEFormControllerExecuteEformLinkTest extends CarlosUnitTestBase {
         mockRequest.setMethod(verb);
 
         AddEFormController action = newController(AddEFormController.class);
-        String result = action.execute();
+        String result = action.execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo("none");
         assertThat(mockResponse.getStatus()).isEqualTo(jakarta.servlet.http.HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -201,9 +193,9 @@ class AddEFormControllerExecuteEformLinkTest extends CarlosUnitTestBase {
         var transactions = (io.github.carlos_emr.carlos.test.unit.RecordingTransactionManager)
                 SpringUtils.getBean(org.springframework.transaction.PlatformTransactionManager.class);
         transactions.failCommit = true;
-        assertThat(submissionAction().execute()).isEqualTo("none");
+        assertThat(submissionAction().execute(mockRequest, mockResponse)).isEqualTo("none");
         assertThat(mockResponse.getStatus()).isEqualTo(409);
-        assertThat(submissionAction().execute()).isEqualTo("none");
+        assertThat(submissionAction().execute(mockRequest, mockResponse)).isEqualTo("none");
         verify(mockEformDataManager, times(1)).saveEformData(any(), any());
         assertThat(transactions.rollbacks).isZero();
     }
@@ -217,10 +209,10 @@ class AddEFormControllerExecuteEformLinkTest extends CarlosUnitTestBase {
                     });
             return 42;
         });
-        assertThat(submissionAction().execute()).isEqualTo("none");
+        assertThat(submissionAction().execute(mockRequest, mockResponse)).isEqualTo("none");
         assertThat(mockResponse.getStatus()).isEqualTo(409);
         assertThat(mockResponse.getContentAsString()).contains("Check").doesNotContain("not saved");
-        assertThat(submissionAction().execute()).isEqualTo("none");
+        assertThat(submissionAction().execute(mockRequest, mockResponse)).isEqualTo("none");
         verify(mockEformDataManager, times(1)).saveEformData(any(), any());
     }
 
@@ -229,9 +221,9 @@ class AddEFormControllerExecuteEformLinkTest extends CarlosUnitTestBase {
         doThrow(new IllegalArgumentException("synthetic attachment rejection")).doNothing()
                 .when(mockDocumentAttachmentManager).attachToEForm(any(),
                         eq(io.github.carlos_emr.carlos.commn.model.enumerator.DocumentType.LAB), any(), any(), any(), any());
-        assertThat(submissionAction().execute()).isEqualTo("error");
+        assertThat(submissionAction().execute(mockRequest, mockResponse)).isEqualTo("error");
         assertThat(mockResponse.getStatus()).isEqualTo(400);
-        assertThat(submissionAction().execute()).isEqualTo("faxPreparation");
+        assertThat(submissionAction().execute(mockRequest, mockResponse)).isEqualTo("faxPreparation");
         verify(mockEformDataManager, times(2)).saveEformData(any(), any());
     }
 
@@ -240,10 +232,10 @@ class AddEFormControllerExecuteEformLinkTest extends CarlosUnitTestBase {
         var transactions = (io.github.carlos_emr.carlos.test.unit.RecordingTransactionManager)
                 SpringUtils.getBean(org.springframework.transaction.PlatformTransactionManager.class);
         transactions.failBegin = true;
-        assertThatThrownBy(() -> submissionAction().execute())
+        assertThatThrownBy(() -> submissionAction().execute(mockRequest, mockResponse))
                 .isInstanceOf(org.springframework.transaction.CannotCreateTransactionException.class);
         transactions.failBegin = false;
-        assertThat(submissionAction().execute()).isEqualTo("faxPreparation");
+        assertThat(submissionAction().execute(mockRequest, mockResponse)).isEqualTo("faxPreparation");
         verify(mockEformDataManager, times(1)).saveEformData(any(), any());
     }
 
@@ -262,9 +254,9 @@ class AddEFormControllerExecuteEformLinkTest extends CarlosUnitTestBase {
                 .when(mockDocumentAttachmentManager).attachToEForm(any(),
                         eq(io.github.carlos_emr.carlos.commn.model.enumerator.DocumentType.LAB), any(), any(), any(), any());
         try (var forms = openerForms()) {
-            assertThat(submissionAction().execute()).isEqualTo("error");
+            assertThat(submissionAction().execute(mockRequest, mockResponse)).isEqualTo("error");
             assertThat(mockRequest.getSession().getAttribute(key)).isEqualTo("synthetic incoming value");
-            assertThat(submissionAction().execute()).isEqualTo("faxPreparation");
+            assertThat(submissionAction().execute(mockRequest, mockResponse)).isEqualTo("faxPreparation");
             assertThat(mockRequest.getSession().getAttribute(key)).isNull();
             verify(forms.constructed().get(1)).setOpenerValues(
                     new java.util.ArrayList<>(java.util.List.of("referral")),
@@ -280,7 +272,7 @@ class AddEFormControllerExecuteEformLinkTest extends CarlosUnitTestBase {
                 .when(mockDocumentAttachmentManager).attachToEForm(any(),
                         eq(io.github.carlos_emr.carlos.commn.model.enumerator.DocumentType.LAB), any(), any(), any(), any());
         try (var forms = openerForms()) {
-            assertThat(submissionAction().execute()).isEqualTo("faxPreparation");
+            assertThat(submissionAction().execute(mockRequest, mockResponse)).isEqualTo("faxPreparation");
             verify(forms.constructed().getFirst()).setOpenerValues(any(),
                     eq(new java.util.ArrayList<>(java.util.List.of("synthetic original"))));
             assertThat(mockRequest.getSession().getAttribute(key)).isEqualTo("synthetic replacement");
@@ -299,7 +291,7 @@ class AddEFormControllerExecuteEformLinkTest extends CarlosUnitTestBase {
             return 42;
         });
         try (var forms = openerForms()) {
-            assertThat(submissionAction().execute()).isEqualTo("none");
+            assertThat(submissionAction().execute(mockRequest, mockResponse)).isEqualTo("none");
             assertThat(mockResponse.getStatus()).isEqualTo(409);
             assertThat(mockRequest.getSession().getAttribute(key)).isNull();
             verify(forms.constructed().getFirst()).setOpenerValues(any(), any());
@@ -323,8 +315,8 @@ class AddEFormControllerExecuteEformLinkTest extends CarlosUnitTestBase {
 
     @Test
     void shouldSaveOnlyOnce_whenSamePostIsReplayed() {
-        assertThat(submissionAction().execute()).isEqualTo("faxPreparation");
-        assertThat(submissionAction().execute()).isEqualTo("none");
+        assertThat(submissionAction().execute(mockRequest, mockResponse)).isEqualTo("faxPreparation");
+        assertThat(submissionAction().execute(mockRequest, mockResponse)).isEqualTo("none");
         assertThat(mockResponse.getStatus()).isEqualTo(409);
         verify(mockEformDataManager, times(1)).saveEformData(any(), any());
         verify(mockDocumentAttachmentManager, times(1)).attachToEForm(any(),
@@ -334,7 +326,7 @@ class AddEFormControllerExecuteEformLinkTest extends CarlosUnitTestBase {
     @Test
     void shouldRejectMissingIdentity_beforeSavingOrAttaching() throws Exception {
         mockRequest.removeParameter(io.github.carlos_emr.carlos.eform.EFormSubmissionGuard.PARAMETER);
-        assertThat(submissionAction().execute()).isEqualTo("none");
+        assertThat(submissionAction().execute(mockRequest, mockResponse)).isEqualTo("none");
         assertThat(mockResponse.getStatus()).isEqualTo(409);
         assertThat(mockResponse.getContentAsString()).contains("This request was not processed", "Copy your changes");
         assertThat(mockResponse.getContentType()).isEqualTo("text/plain;charset=UTF-8");
@@ -356,7 +348,7 @@ class AddEFormControllerExecuteEformLinkTest extends CarlosUnitTestBase {
                 mockRequest.getSession(), mockRequest.getParameter("efmfid"), mockRequest.getParameter("efmdemographic_no")));
         AddEFormController action = submissionAction();
         doReturn("Check the patient and reopen the form.").when(action).getText("eform.submitInvalidIdentity");
-        assertThat(action.execute()).isEqualTo("none");
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo("none");
         assertThat(mockResponse.getStatus()).isEqualTo(400);
         assertThat(mockResponse.getContentAsString()).isEqualTo("Check the patient and reopen the form.");
         eFormUtilMock.verify(() -> EFormUtil.loadEForm(anyString()), never());
@@ -365,7 +357,7 @@ class AddEFormControllerExecuteEformLinkTest extends CarlosUnitTestBase {
         mockRequest.setParameter(name, valid);
         mockRequest.setParameter(token, original);
         mockResponse.reset();
-        assertThat(submissionAction().execute()).isEqualTo("faxPreparation");
+        assertThat(submissionAction().execute(mockRequest, mockResponse)).isEqualTo("faxPreparation");
         assertThat(mockResponse.getStatus()).isEqualTo(200);
         verify(mockEformDataManager).saveEformData(any(), any());
     }
@@ -375,17 +367,17 @@ class AddEFormControllerExecuteEformLinkTest extends CarlosUnitTestBase {
         mockRequest.setParameter("efmdemographic_no", "456");
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_eform"), eq("w"), eq("456"))).thenReturn(true);
         when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(456))).thenReturn(true);
-        assertThat(submissionAction().execute()).isEqualTo("none");
+        assertThat(submissionAction().execute(mockRequest, mockResponse)).isEqualTo("none");
         assertThat(mockResponse.getStatus()).isEqualTo(409);
         verifyNoInteractions(mockEformDataManager, mockDocumentAttachmentManager);
     }
 
     @Test
     void shouldSaveNewRevision_whenPageHasFreshIdentity() {
-        assertThat(submissionAction().execute()).isEqualTo("faxPreparation");
+        assertThat(submissionAction().execute(mockRequest, mockResponse)).isEqualTo("faxPreparation");
         mockRequest.setParameter(io.github.carlos_emr.carlos.eform.EFormSubmissionGuard.PARAMETER,
                 io.github.carlos_emr.carlos.eform.EFormSubmissionGuard.issue(mockRequest.getSession(), "1", "123"));
-        assertThat(submissionAction().execute()).isEqualTo("faxPreparation");
+        assertThat(submissionAction().execute(mockRequest, mockResponse)).isEqualTo("faxPreparation");
         verify(mockEformDataManager, times(2)).saveEformData(any(), any());
     }
 
@@ -394,8 +386,8 @@ class AddEFormControllerExecuteEformLinkTest extends CarlosUnitTestBase {
         mockRequest.setParameter("saveAsEdoc", "true");
         doThrow(new io.github.carlos_emr.carlos.utility.PDFGenerationException("synthetic render failure"))
                 .when(mockDocumentAttachmentManager).saveEFormAsEDoc(any(), any());
-        assertThat(submissionAction().execute()).isEqualTo("error");
-        assertThat(submissionAction().execute()).isEqualTo("none");
+        assertThat(submissionAction().execute(mockRequest, mockResponse)).isEqualTo("error");
+        assertThat(submissionAction().execute(mockRequest, mockResponse)).isEqualTo("none");
         verify(mockEformDataManager, times(1)).saveEformData(any(), any());
         verify(mockDocumentAttachmentManager, times(1)).saveEFormAsEDoc(any(), any());
     }
@@ -405,7 +397,7 @@ class AddEFormControllerExecuteEformLinkTest extends CarlosUnitTestBase {
         doThrow(new IllegalArgumentException("ambiguous lab source"))
                 .when(mockDocumentAttachmentManager).attachToEForm(any(),
                         eq(io.github.carlos_emr.carlos.commn.model.enumerator.DocumentType.LAB), any(), any(), any(), any());
-        assertThat(newController(AddEFormController.class).execute()).isEqualTo(PageSupport.ERROR);
+        assertThat(newController(AddEFormController.class).execute(mockRequest, mockResponse)).isEqualTo(PageSupport.ERROR);
         assertThat(mockResponse.getStatus()).isEqualTo(400);
         var transactions = io.github.carlos_emr.carlos.utility.SpringUtils.getBean(org.springframework.transaction.PlatformTransactionManager.class);
         verify(transactions, atLeastOnce()).rollback(any());
@@ -423,7 +415,7 @@ class AddEFormControllerExecuteEformLinkTest extends CarlosUnitTestBase {
                 .when(mockDocumentAttachmentManager).attachToEForm(any(),
                         eq(io.github.carlos_emr.carlos.commn.model.enumerator.DocumentType.DOC), any(), any(), any(), any());
 
-        assertThat(newController(AddEFormController.class).execute()).isEqualTo(PageSupport.ERROR);
+        assertThat(newController(AddEFormController.class).execute(mockRequest, mockResponse)).isEqualTo(PageSupport.ERROR);
 
         assertThat(mockResponse.getStatus()).isEqualTo(403);
         var transactions = SpringUtils.getBean(org.springframework.transaction.PlatformTransactionManager.class);
@@ -444,7 +436,7 @@ class AddEFormControllerExecuteEformLinkTest extends CarlosUnitTestBase {
                 .when(mockDocumentAttachmentManager).saveEFormAsEDoc(any(), any());
 
         AddEFormController action = newController(AddEFormController.class);
-        String result = action.execute();
+        String result = action.execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo("error");
         assertThat(mockRequest.getAttribute("error")).isEqualTo("true");
@@ -468,7 +460,7 @@ class AddEFormControllerExecuteEformLinkTest extends CarlosUnitTestBase {
         mockRequest.setParameter("eform_link", validLink);
 
         AddEFormController action = newController(AddEFormController.class);
-        assertThat(action.execute()).isEqualTo("faxPreparation");
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo("faxPreparation");
 
         HttpSession session = mockRequest.getSession();
         assertThat(session.getAttribute(validLink))
@@ -482,7 +474,7 @@ class AddEFormControllerExecuteEformLinkTest extends CarlosUnitTestBase {
         String unissued = "doc1_123_1_referralForm";
         mockRequest.setParameter("eform_link", unissued);
 
-        assertThat(newController(AddEFormController.class).execute()).isEqualTo("faxPreparation");
+        assertThat(newController(AddEFormController.class).execute(mockRequest, mockResponse)).isEqualTo("faxPreparation");
 
         assertThat(mockRequest.getSession().getAttribute(unissued)).isNull();
     }
@@ -493,7 +485,7 @@ class AddEFormControllerExecuteEformLinkTest extends CarlosUnitTestBase {
         String otherTarget = issueOpenerLink("99");
         mockRequest.setParameter("eform_link", otherTarget);
 
-        assertThat(newController(AddEFormController.class).execute()).isEqualTo("faxPreparation");
+        assertThat(newController(AddEFormController.class).execute(mockRequest, mockResponse)).isEqualTo("faxPreparation");
 
         assertThat(mockRequest.getSession().getAttribute(otherTarget)).isNull();
     }
@@ -512,7 +504,7 @@ class AddEFormControllerExecuteEformLinkTest extends CarlosUnitTestBase {
                     when(form.getFormFileName()).thenReturn("test.html");
                     when(form.getOpenerNames()).thenReturn(new java.util.ArrayList<>());
                 })) {
-            assertThat(newController(AddEFormController.class).execute()).isEqualTo("faxPreparation");
+            assertThat(newController(AddEFormController.class).execute(mockRequest, mockResponse)).isEqualTo("faxPreparation");
             assertThat(forms.constructed()).hasSize(1);
             verify(forms.constructed().getFirst()).addImagePathPlaceholders(images);
             eFormUtilMock.verify(() -> EFormUtil.addEFormValues(
@@ -535,7 +527,7 @@ class AddEFormControllerExecuteEformLinkTest extends CarlosUnitTestBase {
                     doThrow(failure).when(form).addImagePathPlaceholders(any());
                 });
              var logs = io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(AddEFormController.class)) {
-            assertThat(newController(AddEFormController.class).execute()).isEqualTo("faxPreparation");
+            assertThat(newController(AddEFormController.class).execute(mockRequest, mockResponse)).isEqualTo("faxPreparation");
             assertThat(forms.constructed()).hasSize(1);
             verify(mockEformDataManager).saveEformData(any(), any());
             assertThat(logs.messages()).anyMatch(message -> message.contains("image placeholders (IllegalArgumentException)"));
@@ -553,7 +545,7 @@ class AddEFormControllerExecuteEformLinkTest extends CarlosUnitTestBase {
         mockRequest.setParameter("eform_link", invalidLink);
 
         AddEFormController action = newController(AddEFormController.class);
-        assertThat(action.execute()).isEqualTo("faxPreparation");
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo("faxPreparation");
 
         HttpSession session = mockRequest.getSession();
         assertThat(session.getAttribute(invalidLink))
@@ -575,7 +567,7 @@ class AddEFormControllerExecuteEformLinkTest extends CarlosUnitTestBase {
         }
 
         AddEFormController action = newController(AddEFormController.class);
-        assertThat(action.execute()).isEqualTo("faxPreparation");
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo("faxPreparation");
 
         // Capture session attribute names after execute
         java.util.Set<String> attrsAfter = new java.util.HashSet<>();
@@ -596,7 +588,7 @@ class AddEFormControllerExecuteEformLinkTest extends CarlosUnitTestBase {
         mockRequest.setParameter("eform_link", poisonKey);
 
         AddEFormController action = newController(AddEFormController.class);
-        assertThat(action.execute()).isEqualTo("faxPreparation");
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo("faxPreparation");
 
         HttpSession session = mockRequest.getSession();
         assertThat(session.getAttribute(poisonKey))
@@ -607,7 +599,7 @@ class AddEFormControllerExecuteEformLinkTest extends CarlosUnitTestBase {
     @Test
     void shouldRefuseSubmission_whenTheChartIsRestricted() {
         when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(123))).thenReturn(false);
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> submissionAction().execute()).isInstanceOf(SecurityException.class);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> submissionAction().execute(mockRequest, mockResponse)).isInstanceOf(SecurityException.class);
         verifyNoInteractions(mockEformDataManager, mockDocumentAttachmentManager);
     }
 }

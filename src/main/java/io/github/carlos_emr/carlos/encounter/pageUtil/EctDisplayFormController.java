@@ -52,6 +52,7 @@ import io.github.carlos_emr.carlos.utility.SafeEncode;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.sql.Timestamp;
 import java.time.format.DateTimeFormatter;
@@ -187,7 +188,8 @@ public class EctDisplayFormController extends EctDisplayController {
     @RequestMapping(path = "/encounter/displayForms", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/encounter/LeftNavBarDisplay.jsp")
     @Outcome(name = "error", view = "/WEB-INF/jsp/encounter/LeftNavBarError.jsp", onFailure = true)
-    public String displayForms() throws IOException, ServletException {
-        return execute();
+    public String displayForms(HttpServletRequest request, HttpServletResponse response)
+            throws IOException, ServletException {
+        return execute(request, response);
     }
 }

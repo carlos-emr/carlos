@@ -22,7 +22,6 @@
  */
 package io.github.carlos_emr.carlos.prescript.gate;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -63,7 +62,6 @@ class ViewCompleteMedRecControllerUnitTest extends CarlosUnitTestBase {
     private MockHttpServletRequest request;
     private SecurityInfoManager securityInfoManager;
     private LoggedInInfo loggedInInfo;
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
 
     @BeforeEach
@@ -77,9 +75,6 @@ class ViewCompleteMedRecControllerUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_measurement", "w", DEMOGRAPHIC_NO)).thenReturn(true);
         when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, DEMOGRAPHIC_NO)).thenReturn(true);
 
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
@@ -88,13 +83,12 @@ class ViewCompleteMedRecControllerUnitTest extends CarlosUnitTestBase {
     @AfterEach
     void tearDown() {
         loggedInInfoMock.close();
-        servletActionContextMock.close();
     }
 
     @Test
     @DisplayName("should forward to the page when the caller is authorised for the named patient")
     void shouldForward_whenNamedPatientIsAuthorised() throws Exception {
-        assertThat(newController(ViewCompleteMedRecController.class).execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(ViewCompleteMedRecController.class).execute(request, new MockHttpServletResponse())).isEqualTo(PageSupport.SUCCESS);
     }
 
     @Test
@@ -103,7 +97,7 @@ class ViewCompleteMedRecControllerUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_measurement"), eq("w"), isNull())).thenReturn(false);
 
         ViewCompleteMedRecController action = newController(ViewCompleteMedRecController.class);
-        assertThatThrownBy(action::execute)
+        assertThatThrownBy(() -> action.execute(request, new MockHttpServletResponse()))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_measurement)");
     }
@@ -114,7 +108,7 @@ class ViewCompleteMedRecControllerUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_measurement", "w", DEMOGRAPHIC_NO)).thenReturn(false);
 
         ViewCompleteMedRecController action = newController(ViewCompleteMedRecController.class);
-        assertThatThrownBy(action::execute)
+        assertThatThrownBy(() -> action.execute(request, new MockHttpServletResponse()))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_measurement)");
     }
@@ -125,7 +119,7 @@ class ViewCompleteMedRecControllerUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, DEMOGRAPHIC_NO)).thenReturn(false);
 
         ViewCompleteMedRecController action = newController(ViewCompleteMedRecController.class);
-        assertThatThrownBy(action::execute)
+        assertThatThrownBy(() -> action.execute(request, new MockHttpServletResponse()))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_measurement)");
     }
@@ -138,7 +132,7 @@ class ViewCompleteMedRecControllerUnitTest extends CarlosUnitTestBase {
         request.removeParameter("demographicNo");
         if (patient != null) request.setParameter("demographicNo", patient);
         request.setParameter("demographic_no", String.valueOf(DEMOGRAPHIC_NO));
-        assertThat(newController(ViewCompleteMedRecController.class).execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(ViewCompleteMedRecController.class).execute(request, new MockHttpServletResponse())).isEqualTo(PageSupport.NONE);
     }
 
 }

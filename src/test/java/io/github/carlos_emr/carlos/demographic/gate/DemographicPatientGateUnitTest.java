@@ -1,7 +1,6 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.demographic.gate;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -17,7 +16,6 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
 @Tag("unit")
@@ -41,16 +39,13 @@ class DemographicPatientGateUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(actor, "_demographic", operation, null)).thenReturn(true);
         when(security.hasPrivilege(actor, "_demographic", operation, "42")).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(actor, 42)).thenReturn(true, false);
-        try (var context = mockStatic(CurrentRequest.class)) {
-            context.when(CurrentRequest::getRequest).thenReturn(request);
-            context.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
-            String packageName = type.startsWith("Save") ? "io.github.carlos_emr.carlos.providers.gate" : getClass().getPackageName();
-            PageSupport gate = newController(Class.forName(packageName + "." + type).asSubclass(PageSupport.class));
-            request.setParameter(key, "42");
-            assertThat(PageRequests.call(gate, "execute")).isEqualTo(PageSupport.SUCCESS);
-            assertThatThrownBy(() -> PageRequests.call(gate, "execute")).isInstanceOf(SecurityException.class);
-            request.setParameter(key, "43");
-            assertThatThrownBy(() -> PageRequests.call(gate, "execute")).isInstanceOf(SecurityException.class);
-        }
+        var response = new MockHttpServletResponse();
+        String packageName = type.startsWith("Save") ? "io.github.carlos_emr.carlos.providers.gate" : getClass().getPackageName();
+        PageSupport gate = newController(Class.forName(packageName + "." + type).asSubclass(PageSupport.class));
+        request.setParameter(key, "42");
+        assertThat(PageRequests.call(gate, "execute", request, response)).isEqualTo(PageSupport.SUCCESS);
+        assertThatThrownBy(() -> PageRequests.call(gate, "execute", request, response)).isInstanceOf(SecurityException.class);
+        request.setParameter(key, "43");
+        assertThatThrownBy(() -> PageRequests.call(gate, "execute", request, response)).isInstanceOf(SecurityException.class);
     }
 }

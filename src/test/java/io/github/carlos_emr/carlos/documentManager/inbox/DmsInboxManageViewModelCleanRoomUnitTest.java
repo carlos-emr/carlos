@@ -31,11 +31,9 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockConstruction;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
 import io.github.carlos_emr.carlos.commn.dao.InboxCategoryDao;
 import io.github.carlos_emr.carlos.commn.dao.InboxCategoryDao.Counts;
@@ -63,12 +61,10 @@ import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
@@ -90,7 +86,6 @@ class DmsInboxManageViewModelCleanRoomUnitTest extends CarlosUnitTestBase {
     private InboxCategoryDao inboxCategoryDao;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
-    private MockedStatic<CurrentRequest> servletActionContextMock;
 
     @BeforeEach
     void setUp() throws Exception {
@@ -123,17 +118,6 @@ class DmsInboxManageViewModelCleanRoomUnitTest extends CarlosUnitTestBase {
         request = new MockHttpServletRequest();
         request.setContextPath("/carlos");
         response = new MockHttpServletResponse();
-
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
-    }
-
-    @AfterEach
-    void tearDown() {
-        if (servletActionContextMock != null) {
-            servletActionContextMock.close();
-        }
     }
 
     @Test
@@ -252,7 +236,7 @@ class DmsInboxManageViewModelCleanRoomUnitTest extends CarlosUnitTestBase {
         request.setParameter("status", "-1");
         request.setParameter("abnormalStatus", "bogusValue");
 
-        String result = newController(DmsInboxManageController.class).prepareForIndexPage();
+        String result = newController(DmsInboxManageController.class).prepareForIndexPage(request, response);
 
         assertThat(result).isEqualTo("dms_index");
         assertThat(request.getAttribute("searchProviderNo")).isEqualTo("-1");
@@ -284,7 +268,7 @@ class DmsInboxManageViewModelCleanRoomUnitTest extends CarlosUnitTestBase {
                         nullable(Date.class), nullable(Date.class)))
                         .thenReturn(new ArrayList<>()));
              var hrm = mockConstruction(HRMResultsData.class)) {
-            String result = newController(DmsInboxManageController.class).prepareForContentPage();
+            String result = newController(DmsInboxManageController.class).prepareForContentPage(request, response);
 
             assertThat(result).isEqualTo("dms_page");
             assertThat(request.getAttribute("pageNum")).isEqualTo(2);

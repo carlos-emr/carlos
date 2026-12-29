@@ -29,7 +29,6 @@
 package io.github.carlos_emr.carlos.form;
 
 import org.apache.commons.lang3.StringUtils;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -49,9 +48,6 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 @PageController
 public class FrmBCAR2020Controller extends PageSupport {
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     private final transient FormBCAR2020Dao bcar2020Dao;
     private final transient BCAR2020FormSaveService formSaveService;
     private final transient SecurityInfoManager securityInfoManager;
@@ -66,33 +62,33 @@ public class FrmBCAR2020Controller extends PageSupport {
     @RequestMapping(path = "/form/BCAR2020", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "pg1", view = "/WEB-INF/jsp/form/formBCAR2020pg1.jsp")
     @Outcome(name = "exit", view = "/WEB-INF/jsp/encounter/close.jsp")
-    public String execute() throws Exception {
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         if ("saveAndExit".equals(request.getParameter("method"))) {
-            return saveAndExit();
+            return saveAndExit(request, response);
         }
         if ("save".equals(request.getParameter("method"))) {
-            return save();
+            return save(request, response);
         }
         if ("print".equals(request.getParameter("method"))) {
-            return print();
+            return print(request, response);
         }
         return "pg1";
     }
 
     /**
      * Stores the form and closes its window ({@code exit}, encounter/close.jsp). It does not redirect: a redirect
-     * already sent by {@link #save()} would have committed the response before the close page (issue #4919).
+     * already sent by {@link #save} would have committed the response before the close page (issue #4919).
      */
-    public String saveAndExit() throws Exception {
-        return savePage(true);
+    public String saveAndExit(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        return savePage(request, response, true);
     }
 
     /** Stores the form and shows the page it was asked to go to next ({@code forwardTo}). */
-    public String save() throws Exception {
-        return savePage(false);
+    public String save(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        return savePage(request, response, false);
     }
 
-    private boolean acceptsPost() {
+    private boolean acceptsPost(HttpServletRequest request, HttpServletResponse response) {
         if ("POST".equals(request.getMethod())) return true;
         response.setHeader("Allow", "POST");
         response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -101,10 +97,10 @@ public class FrmBCAR2020Controller extends PageSupport {
 
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT",
             justification = "The target uses a validated BC-AR page and IDs from the committed header.")
-    private String savePage(boolean exit) throws Exception {
-        if (!acceptsPost()) return NONE;
+    private String savePage(HttpServletRequest request, HttpServletResponse response, boolean exit) throws Exception {
+        if (!acceptsPost(request, response)) return NONE;
         try {
-            String next = persistForm();
+            String next = persistForm(request);
             if (exit) return "exit";
             response.sendRedirect(request.getContextPath() + next);
         } catch (StaleFormRevisionException stale) {
@@ -122,7 +118,7 @@ public class FrmBCAR2020Controller extends PageSupport {
     }
 
     /** Stores a new version of the form from the request and returns the application path of the next page. */
-    private String persistForm() throws Exception {
+    private String persistForm(HttpServletRequest request) throws Exception {
         int formId = StringUtils.isNotEmpty(request.getParameter("formId")) ? Integer.parseInt(request.getParameter("formId")) : 0;
         int demographicNo = StringUtils.isNotEmpty(request.getParameter("demographicNo")) ? Integer.parseInt(request.getParameter("demographicNo")) : 0;
         int page = StringUtils.isNotEmpty(request.getParameter("pageNo")) ? Integer.parseInt(request.getParameter("pageNo")) : 1;
@@ -144,8 +140,8 @@ public class FrmBCAR2020Controller extends PageSupport {
      * Says that the paper of this record is not installed. Its six pages are pictures that travel with the form's package,
      * and the package prints them; this action only answers when it is not installed.
      */
-    public String print() {
-        if (!acceptsPost()) return NONE;
+    public String print(HttpServletRequest request, HttpServletResponse response) {
+        if (!acceptsPost(request, response)) return NONE;
         Integer demographicNo = Integer.parseInt(request.getParameter("demographicNo"));
         Integer formId = Integer.parseInt(request.getParameter("formId"));
         requirePatientRights(LoggedInInfo.getLoggedInInfoFromSession(request), demographicNo, "r");

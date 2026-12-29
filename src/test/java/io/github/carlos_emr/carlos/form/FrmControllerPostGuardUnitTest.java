@@ -35,7 +35,7 @@ class FrmControllerPostGuardUnitTest extends CarlosWebTestBase {
     void shouldRefuseWritesBeforeRecordConstructionAndIdentifierParsing(String method, String submit) throws Exception {
         prepare(method, submit); addRequestParameter("demographic_no", "invalid"); addRequestParameter("formId", "invalid");
         try (var factory = mockConstruction(FrmRecordFactory.class)) {
-            assertThat(newController(FrmController.class).execute()).isEqualTo("none");
+            assertThat(newController(FrmController.class).execute(mockRequest, mockResponse)).isEqualTo("none");
             assertThat(mockResponse.getStatus()).isEqualTo(405); assertThat(mockResponse.getHeader("Allow")).isEqualTo("POST");
             assertThat(factory.constructed()).isEmpty();
             verify(mockSecurityInfoManager).hasPrivilege(any(LoggedInInfo.class), eq("_form"), eq("w"), eq(null));
@@ -46,7 +46,7 @@ class FrmControllerPostGuardUnitTest extends CarlosWebTestBase {
     void shouldRefuseDefaultAndUpdateWritesWithoutAnExplicitSaveSubmit() throws Exception {
         prepare("GET", ""); addRequestParameter("update", "true"); addRequestParameter("formId", "invalid");
         try (var factory = mockConstruction(FrmRecordFactory.class)) {
-            assertThat(newController(FrmController.class).execute()).isEqualTo("none"); assertThat(factory.constructed()).isEmpty();
+            assertThat(newController(FrmController.class).execute(mockRequest, mockResponse)).isEqualTo("none"); assertThat(factory.constructed()).isEmpty();
             assertThat(mockResponse.getStatus()).isEqualTo(405);
         }
     }
@@ -57,7 +57,7 @@ class FrmControllerPostGuardUnitTest extends CarlosWebTestBase {
         prepare(method, "save"); addRequestParameter("formId", "invalid");
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_form"), eq("w"), eq(null))).thenReturn(false);
         try (var factory = mockConstruction(FrmRecordFactory.class)) {
-            assertThatThrownBy(() -> newController(FrmController.class).execute()).isInstanceOf(SecurityException.class);
+            assertThatThrownBy(() -> newController(FrmController.class).execute(mockRequest, mockResponse)).isInstanceOf(SecurityException.class);
             assertThat(mockResponse.getHeader("Allow")).isNull(); assertThat(factory.constructed()).isEmpty();
         }
     }
@@ -67,7 +67,7 @@ class FrmControllerPostGuardUnitTest extends CarlosWebTestBase {
     void shouldRefuseWellFormedSaveWithoutConstructingItsRecord(String method) throws Exception {
         prepare(method, "save"); addRequestParameter("weight", "5.5");
         try (var factory = mockConstruction(FrmRecordFactory.class)) {
-            assertThat(newController(FrmController.class).execute()).isEqualTo("none"); assertThat(mockResponse.getStatus()).isEqualTo(405);
+            assertThat(newController(FrmController.class).execute(mockRequest, mockResponse)).isEqualTo("none"); assertThat(mockResponse.getStatus()).isEqualTo(405);
             assertThat(factory.constructed()).isEmpty();
         }
     }
@@ -80,7 +80,7 @@ class FrmControllerPostGuardUnitTest extends CarlosWebTestBase {
         FrmRecord formRecord = mock(FrmRecord.class);
         try (var _ = mockConstruction(FrmRecordFactory.class,
                 (created, context) -> when(created.factory("AnnualV2")).thenReturn(formRecord))) {
-            assertThat(newController(FrmController.class).execute()).isEqualTo(submit);
+            assertThat(newController(FrmController.class).execute(mockRequest, mockResponse)).isEqualTo(submit);
             verifyNoInteractions(formRecord);
         }
     }
@@ -117,7 +117,7 @@ class FrmControllerPostGuardUnitTest extends CarlosWebTestBase {
         try (var audit = mockStatic(LogAction.class);
              var _ = mockConstruction(FrmRecordFactory.class,
                      (factory, _) -> when(factory.factory(formClass)).thenReturn(formRecord))) {
-            assertThat(newController(FrmController.class).execute()).isEqualTo("none");
+            assertThat(newController(FrmController.class).execute(mockRequest, mockResponse)).isEqualTo("none");
             verify(formRecord).saveFormRecord(eq(mockLoggedInInfo), any(Properties.class));
             assertThat(mockResponse.getRedirectedUrl()).isNull();
             assertThat(mockResponse.getContentAsByteArray()).isEmpty();
@@ -201,7 +201,7 @@ class FrmControllerPostGuardUnitTest extends CarlosWebTestBase {
         try (var _ = mockStatic(LogAction.class);
              var _ = mockConstruction(FrmRecordFactory.class,
                      (factory, _) -> when(factory.factory("AnnualV2")).thenReturn(formRecord))) {
-            assertThat(newController(FrmController.class).execute()).isNull();
+            assertThat(newController(FrmController.class).execute(mockRequest, mockResponse)).isNull();
             assertThat(mockResponse.getContentAsString()).contains(
                     "\"newNewUrl\":\"?formname=AnnualV2&demographic_no=123&appointmentNo=21&formId=99\"");
         }
@@ -220,7 +220,7 @@ class FrmControllerPostGuardUnitTest extends CarlosWebTestBase {
         when(formRecord.createActionURL("save", "save", "123", "99")).thenReturn("save?demographic_no=123&formId=99");
         try (var _ = mockStatic(LogAction.class);
              var _ = mockConstruction(FrmRecordFactory.class, (created, context) -> when(created.factory("AnnualV2")).thenReturn(formRecord))) {
-            assertThat(newController(FrmController.class).execute()).isNull();
+            assertThat(newController(FrmController.class).execute(mockRequest, mockResponse)).isNull();
             ArgumentCaptor<Properties> saved = ArgumentCaptor.forClass(Properties.class); verify(formRecord).saveFormRecord(eq(mockLoggedInInfo), saved.capture());
             assertThat(saved.getValue().getProperty("weight")).isEqualTo("5.5");
             assertThat(saved.getValue().getProperty("provider_no")).isEqualTo("999998");

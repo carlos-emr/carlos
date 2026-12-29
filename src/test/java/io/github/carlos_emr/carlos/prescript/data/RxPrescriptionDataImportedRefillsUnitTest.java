@@ -22,7 +22,6 @@
  */
 package io.github.carlos_emr.carlos.prescript.data;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportedDispenseUnitResolver;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -113,13 +112,11 @@ class RxPrescriptionDataImportedRefillsUnitTest extends CarlosUnitTestBase {
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), user);
         var clinic = new Clinic(); clinic.setId(1); clinic.setClinicName("Synthetic clinic");
         when(createAndRegisterMock(ClinicDAO.class).getClinic()).thenReturn(clinic);
-        try (var servlet = mockStatic(CurrentRequest.class);
-                var prescriptions = mockConstruction(RxPrescriptionData.class, (mock, context) ->
+        try (var prescriptions = mockConstruction(RxPrescriptionData.class, (mock, context) ->
                         when(mock.getUniquePrescriptionsByPatient(11)).thenReturn(new RxPrescriptionData.Prescription[]{medication}));
                 var preferences = mockConstruction(CppPreferencesUIBean.class, (mock, context) -> {
                     when(mock.getEnable()).thenReturn("on");
                 })) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
             var action = spy(newController(EctDisplayRxController.class)); doReturn("Medications").when(action).getText(anyString());
             var bean = new EctSessionBean(); bean.setDemographicNo("11"); bean.providerNo = "999998";
             var display = new NavBarDisplayDAO(); assertThat(action.getInfo(bean, request, display)).isTrue();

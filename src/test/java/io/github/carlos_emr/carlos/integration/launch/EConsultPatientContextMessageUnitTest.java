@@ -15,7 +15,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
@@ -39,7 +38,6 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
 import java.util.Properties;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -82,14 +80,6 @@ class EConsultPatientContextMessageUnitTest {
         patient.setFirstName("FAKE-Pat");
         when(demographicDao.getDemographicById(1001)).thenReturn(patient);
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(true), clinician());
-        PageRequests.clear();
-        PageRequests.request(request);
-        PageRequests.response(response);
-    }
-
-    @AfterEach
-    void tearDown() {
-        PageRequests.clear();
     }
 
     @Test
@@ -271,7 +261,7 @@ class EConsultPatientContextMessageUnitTest {
         action.setDemographicNo("1001");
         action.setEncounterId("FAKE-e1");
         action.setServiceRequestId("FAKE-s1");
-        return action.execute();
+        return action.execute(request, response);
     }
 
     private void assertThatThePageNamesThePatient(String status) {

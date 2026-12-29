@@ -36,7 +36,6 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -83,10 +82,6 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  */
 @PageController
 public class PatientMatchController extends PageSupport {
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
-
     private final SecurityInfoManager securityInfoManager;
 
     // transient: ActionSupport implements Serializable; Spring-managed beans are not serializable.
@@ -108,7 +103,7 @@ public class PatientMatchController extends PageSupport {
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
     @RequestMapping(path = "/oscarMDS/PatientMatch", method = {RequestMethod.GET, RequestMethod.POST})
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
-    public String execute()
+    public String execute(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
 
         // Matching rewrites the lab's patient routing (and may route it to the MRP), so a crafted
@@ -151,7 +146,7 @@ public class PatientMatchController extends PageSupport {
             return NONE;
         }
 
-        if (explicitlyAcceptsJson()) {
+        if (explicitlyAcceptsJson(request)) {
             response.setContentType("application/json");
             response.getWriter().write("{\"success\":true}");
         } else {
@@ -162,7 +157,7 @@ public class PatientMatchController extends PageSupport {
 
     /** Recognizes explicit JSON media ranges while preserving ordinary browser/form redirects. */
     @SuppressFBWarnings(value = "SERVLET_HEADER", justification = "Accept selects response format only; POST and _lab write authorization are independently enforced before matching")
-    private boolean explicitlyAcceptsJson() {
+    private boolean explicitlyAcceptsJson(HttpServletRequest request) {
         try {
             // MediaType normalizes both tokens with Locale.ROOT during construction.
             return MediaType.parseMediaTypes(request.getHeader("Accept")).stream()

@@ -37,7 +37,6 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -74,9 +73,6 @@ import io.github.carlos_emr.carlos.encounter.pageUtil.EncounterPatientContext;
 
 @PageController
 public class PregnancyController extends PageSupport {
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     private final EpisodeDao episodeDao;
     private ObjectMapper objectMapper = new ObjectMapper();
     private final SecurityInfoManager securityInfoManager;
@@ -133,21 +129,22 @@ public class PregnancyController extends PageSupport {
     @Outcome(name = "list", view = "/WEB-INF/jsp/pregnancy/list.jsp")
     @Outcome(name = "form", view = "/WEB-INF/jsp/pregnancy/form.jsp")
     @Outcome(name = "submissionRefused", view = "/WEB-INF/jsp/common/formSubmissionRefused.jsp")
-    public String execute() throws Exception {
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         String method = request.getParameter("method");
-        if (method == null || "list".equals(method)) return list();
+        if (method == null || "list".equals(method)) return list(request, response);
         return switch (method) {
-            case "new" -> newPregnancy();
-            case "edit" -> editPregnancy();
-            case "create" -> create();
-            case "complete" -> complete();
-            default -> reject(400, "Unknown pregnancy operation");
+            case "new" -> newPregnancy(request, response);
+            case "edit" -> editPregnancy(request, response);
+            case "create" -> create(request, response);
+            case "complete" -> complete(request, response);
+            default -> reject(response, 400, "Unknown pregnancy operation");
         };
     }
 
     // FindSecBugs XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink.
     @SuppressFBWarnings(value = "XSS_SERVLET", justification = "response is JSON/encoded/static/binary/text content, not an HTML XSS sink")
-    public String getLatestFormIdByPregnancy() throws IOException {
+    public String getLatestFormIdByPregnancy(HttpServletRequest request, HttpServletResponse response)
+            throws IOException {
         String episodeId = request.getParameter("episodeId");
 
         Integer formId = 0;
@@ -166,11 +163,11 @@ public class PregnancyController extends PageSupport {
     }
 
     /** Displays a form; following or reloading the Add link never writes an episode. */
-    public String newPregnancy() throws IOException {
-        Integer patient = authorizePatient("r");
+    public String newPregnancy(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        Integer patient = authorizePatient(request, response, "r");
         if (patient == null) return NONE;
         String code = request.getParameter("code");
-        if (!validType(code)) return reject(400, "Invalid pregnancy type");
+        if (!validType(request, code)) return reject(response, 400, "Invalid pregnancy type");
         request.setAttribute("code", code);
         request.setAttribute("description", PREGNANCY_TYPES.get(code));
         request.setAttribute("startDate", LocalDate.now(ZoneId.systemDefault()).toString());
@@ -180,21 +177,21 @@ public class PregnancyController extends PageSupport {
     }
 
     /** Opens only this patient's pregnancy, including its completed history. */
-    public String editPregnancy() throws IOException {
-        Integer patient = authorizePatient("r");
+    public String editPregnancy(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        Integer patient = authorizePatient(request, response, "r");
         if (patient == null) return NONE;
-        Integer id = episodeId();
-        if (id == null) return reject(400, "Invalid pregnancy identifier");
+        Integer id = episodeId(request);
+        if (id == null) return reject(response, 400, "Invalid pregnancy identifier");
         Episode episode = episodeDao.find(id);
-        if (!ownsPregnancy(episode, patient)) return reject(404, "Pregnancy not found");
+        if (!ownsPregnancy(episode, patient)) return reject(response, 404, "Pregnancy not found");
         request.setAttribute("episode", episode);
         return "form";
     }
 
     /** POST-only creation, serialized with this patient's other pregnancy mutations. */
-    public String create() throws IOException {
-        if (!"POST".equals(request.getMethod())) return postRequired();
-        Integer patient = authorizePatient("w");
+    public String create(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        if (!"POST".equals(request.getMethod())) return postRequired(response);
+        Integer patient = authorizePatient(request, response, "w");
         if (patient == null) return NONE;
         FormSubmissionGuard.Attempt attempt = FormSubmissionGuard.attempt(request.getSession(),
                 request.getParameter(FormSubmissionGuard.PARAMETER), FormSubmissionGuard.Scope.PREGNANCY_CREATE,
@@ -208,8 +205,9 @@ public class PregnancyController extends PageSupport {
             String code = request.getParameter("code");
             LocalDate start = calendarDate(request.getParameter("startDate"));
             String notes = request.getParameter("notes");
-            if (!validType(code) || start == null || start.isAfter(LocalDate.now(ZoneId.systemDefault())) || !validNotes(notes)) {
-                return invalidForm("Check the pregnancy type, start date and notes.");
+            if (!validType(request,
+                    code) || start == null || start.isAfter(LocalDate.now(ZoneId.systemDefault())) || !validNotes(notes)) {
+                return invalidForm(response, "Check the pregnancy type, start date and notes.");
             }
             Mutation result = inPatientTransaction(patient, em -> {
                 if (!em.createQuery("SELECT e FROM Episode e WHERE e.demographicNo=:patient "
@@ -235,21 +233,21 @@ public class PregnancyController extends PageSupport {
             // Record success only after TransactionTemplate has confirmed the commit. The
             // binding and result both name this authorized patient's read-only history.
             if (claim != null && result.status() == 200) claim.saved(patient.toString());
-            return finishMutation(result);
+            return finishMutation(response, result);
         }
     }
 
     /** POST-only completion; invalid or stale submissions never alter managed fields. */
-    public String complete() throws IOException {
-        if (!"POST".equals(request.getMethod())) return postRequired();
-        Integer patient = authorizePatient("w");
+    public String complete(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        if (!"POST".equals(request.getMethod())) return postRequired(response);
+        Integer patient = authorizePatient(request, response, "w");
         if (patient == null) return NONE;
-        Integer id = episodeId();
-        if (id == null) return reject(400, "Invalid pregnancy identifier");
+        Integer id = episodeId(request);
+        if (id == null) return reject(response, 400, "Invalid pregnancy identifier");
         LocalDate end = calendarDate(request.getParameter("endDate"));
         String notes = request.getParameter("notes");
         if (end == null || end.isAfter(LocalDate.now(ZoneId.systemDefault())) || !validNotes(notes)) {
-            return invalidForm("Check the completion date and notes.");
+            return invalidForm(response, "Check the completion date and notes.");
         }
         Mutation result = inPatientTransaction(patient, em -> {
             Episode episode = em.find(Episode.class, id, LockModeType.PESSIMISTIC_WRITE);
@@ -265,11 +263,11 @@ public class PregnancyController extends PageSupport {
             em.flush();
             return new Mutation(200, null);
         });
-        return finishMutation(result);
+        return finishMutation(response, result);
     }
 
-    public String list() throws IOException {
-        Integer patient = authorizePatient("r");
+    public String list(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        Integer patient = authorizePatient(request, response, "r");
         if (patient == null) return NONE;
         List<Episode> episodes = new ArrayList<>(episodeDao.findCurrentByCodeTypeAndCodes(
                 patient, CODING_SYSTEM, PREGNANCY_TYPES.keySet()));
@@ -278,12 +276,13 @@ public class PregnancyController extends PageSupport {
         return "list";
     }
 
-    private Integer authorizePatient(String right) throws IOException {
+    private Integer authorizePatient(HttpServletRequest request, HttpServletResponse response,
+            String right) throws IOException {
         int patient;
         try {
             patient = Integer.parseInt(EncounterPatientContext.requireDemographicNo(request));
         } catch (IllegalArgumentException invalid) {
-            reject(400, "Invalid patient identifier");
+            reject(response, 400, "Invalid patient identifier");
             return null;
         }
         LoggedInInfo info = LoggedInInfo.getLoggedInInfoFromSession(request);
@@ -300,7 +299,7 @@ public class PregnancyController extends PageSupport {
         return patient;
     }
 
-    private boolean validType(String code) {
+    private boolean validType(HttpServletRequest request, String code) {
         String system = request.getParameter("codetype");
         return code != null && PREGNANCY_TYPES.containsKey(code) && (system == null || CODING_SYSTEM.equals(system));
     }
@@ -311,7 +310,7 @@ public class PregnancyController extends PageSupport {
                 && ("Current".equals(episode.getStatus()) || "Complete".equals(episode.getStatus()));
     }
 
-    private Integer episodeId() {
+    private Integer episodeId(HttpServletRequest request) {
         String value = request.getParameter("episodeId");
         try {
             if (value != null && value.matches("[0-9]{1,10}")) {
@@ -357,8 +356,8 @@ public class PregnancyController extends PageSupport {
         });
     }
 
-    private String finishMutation(Mutation result) throws IOException {
-        if (result.status() != 200) return reject(result.status(), result.error());
+    private String finishMutation(HttpServletResponse response, Mutation result) throws IOException {
+        if (result.status() != 200) return reject(response, result.status(), result.error());
         return showSaved();
     }
 
@@ -367,17 +366,18 @@ public class PregnancyController extends PageSupport {
         return REDIRECT + LocalAddress.of("/Pregnancy").with("demographicNo", demographicNo).with("saved", "true");
     }
 
-    private String invalidForm(String message) throws IOException { return reject(400, message); }
-    private String postRequired() throws IOException {
+    private String invalidForm(HttpServletResponse response,
+            String message) throws IOException { return reject(response, 400, message); }
+    private String postRequired(HttpServletResponse response) throws IOException {
         response.setHeader("Allow", "POST");
-        return reject(405, "POST required");
+        return reject(response, 405, "POST required");
     }
-    private String reject(int status, String message) throws IOException {
+    private String reject(HttpServletResponse response, int status, String message) throws IOException {
         response.sendError(status, message);
         return NONE;
     }
 
-    public String createGBSLabReq() throws SQLException {
+    public String createGBSLabReq(HttpServletRequest request) throws SQLException {
         String demoNoParam = request.getParameter("demographicNo");
         if (demoNoParam == null || !demoNoParam.matches("\\d+")) {
             MiscUtils.getLogger().warn("Invalid non-numeric demographicNo in createGBSLabReq: {}", LogSafe.sanitize(demoNoParam)); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
@@ -416,7 +416,7 @@ public class PregnancyController extends PageSupport {
         return null;
     }
 
-    public String createMCVLabReq() throws SQLException {
+    public String createMCVLabReq(HttpServletRequest request) throws SQLException {
         String demoNoParam = request.getParameter("demographicNo");
         if (demoNoParam == null || !demoNoParam.matches("\\d+")) {
             MiscUtils.getLogger().warn("Invalid non-numeric demographicNo in createMCVLabReq: {}", LogSafe.sanitize(demoNoParam)); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
@@ -463,7 +463,7 @@ public class PregnancyController extends PageSupport {
 
     // FindSecBugs XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink.
     @SuppressFBWarnings(value = "XSS_SERVLET", justification = "response is JSON/encoded/static/binary/text content, not an HTML XSS sink")
-    public String getAllergies() throws IOException {
+    public String getAllergies(HttpServletRequest request, HttpServletResponse response) throws IOException {
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_form", "r", null)) {
             throw new SecurityException("missing required sec object (_form)");
         }
@@ -487,7 +487,7 @@ public class PregnancyController extends PageSupport {
 
     // FindSecBugs XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink.
     @SuppressFBWarnings(value = "XSS_SERVLET", justification = "response is JSON/encoded/static/binary/text content, not an HTML XSS sink")
-    public String getMeds() throws IOException {
+    public String getMeds(HttpServletRequest request, HttpServletResponse response) throws IOException {
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_form", "r", null)) {
             throw new SecurityException("missing required sec object (_form)");
         }
@@ -522,7 +522,7 @@ public class PregnancyController extends PageSupport {
 
     // FindSecBugs XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink.
     @SuppressFBWarnings(value = "XSS_SERVLET", justification = "response is JSON/encoded/static/binary/text content, not an HTML XSS sink")
-    public String saveFormAjax() throws IOException {
+    public String saveFormAjax(HttpServletRequest request, HttpServletResponse response) throws IOException {
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_form", "w", null)) {
             throw new SecurityException("missing required sec object (_form write)");
         }
@@ -605,7 +605,7 @@ public class PregnancyController extends PageSupport {
 
     // FindSecBugs XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink.
     @SuppressFBWarnings(value = "XSS_SERVLET", justification = "response is JSON/encoded/static/binary/text content, not an HTML XSS sink")
-    public String getMeasurementsAjax() throws IOException {
+    public String getMeasurementsAjax(HttpServletRequest request, HttpServletResponse response) throws IOException {
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_form", "r", null)) {
             throw new SecurityException("missing required sec object (_form)");
         }
@@ -624,7 +624,7 @@ public class PregnancyController extends PageSupport {
 
     // FindSecBugs XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink.
     @SuppressFBWarnings(value = "XSS_SERVLET", justification = "response is JSON/encoded/static/binary/text content, not an HTML XSS sink")
-    public String saveMeasurementAjax() throws IOException {
+    public String saveMeasurementAjax(HttpServletRequest request, HttpServletResponse response) throws IOException {
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_form", "w", null)) {
             throw new SecurityException("missing required sec object (_form write)");
         }
@@ -675,7 +675,7 @@ public class PregnancyController extends PageSupport {
      */
     // FindSecBugs XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink.
     @SuppressFBWarnings(value = "XSS_SERVLET", justification = "response is JSON/encoded/static/binary/text content, not an HTML XSS sink")
-    public String getAR1Labs() throws IOException {
+    public String getAR1Labs(HttpServletRequest request, HttpServletResponse response) throws IOException {
         String demographicNo = request.getParameter("demographicNo");
 
         ArrayNode json = objectMapper.createArrayNode();
@@ -698,7 +698,7 @@ public class PregnancyController extends PageSupport {
 
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
-    public String loadEformByName() {
+    public String loadEformByName(HttpServletRequest request, HttpServletResponse response) {
         //Prenatal Screening (IPS) Credit Valley
         //Prenatal Screening - North York
         String demographicNo = request.getParameter("demographicNo");
@@ -729,7 +729,7 @@ Urine C&S
 Repeat antibody screen
 1 hour 50 gm glucose screen
      */
-    public String createGCTLabReq() throws SQLException {
+    public String createGCTLabReq(HttpServletRequest request) throws SQLException {
         String demoNoParam = request.getParameter("demographicNo");
         if (demoNoParam == null || !demoNoParam.matches("\\d+")) {
             MiscUtils.getLogger().warn("Invalid non-numeric demographicNo in createGCTLabReq: {}", LogSafe.sanitize(demoNoParam)); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
@@ -787,7 +787,7 @@ Repeat antibody screen
         return null;
     }
 
-    public String createGTTLabReq() throws SQLException {
+    public String createGTTLabReq(HttpServletRequest request) throws SQLException {
         String demoNoParam = request.getParameter("demographicNo");
         if (demoNoParam == null || !demoNoParam.matches("\\d+")) {
             MiscUtils.getLogger().warn("Invalid non-numeric demographicNo in createGTTLabReq: {}", LogSafe.sanitize(demoNoParam)); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
@@ -823,7 +823,7 @@ Repeat antibody screen
 
     // FindSecBugs XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink.
     @SuppressFBWarnings(value = "XSS_SERVLET", justification = "response is JSON/encoded/static/binary/text content, not an HTML XSS sink")
-    public String getEformsByGroupAjax() throws IOException {
+    public String getEformsByGroupAjax(HttpServletRequest request, HttpServletResponse response) throws IOException {
         String name = request.getParameter("name");
         List<LabelValueBean> results = new ArrayList<LabelValueBean>();
 
@@ -863,7 +863,7 @@ Repeat antibody screen
         return results;
     }
 
-    public String recordPrint() {
+    public String recordPrint(HttpServletRequest request) {
         String printLocation = request.getParameter("printLocation");
         String printMethod = request.getParameter("printMethod");
         String resourceName = request.getParameter("resourceName");
@@ -887,7 +887,7 @@ Repeat antibody screen
 
     // FindSecBugs XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink.
     @SuppressFBWarnings(value = "XSS_SERVLET", justification = "response is JSON/encoded/static/binary/text content, not an HTML XSS sink")
-    public String getPrintData() throws IOException {
+    public String getPrintData(HttpServletRequest request, HttpServletResponse response) throws IOException {
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_form", "r", null)) {
             throw new SecurityException("missing required sec object (_form)");
         }

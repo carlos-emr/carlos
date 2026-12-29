@@ -18,6 +18,9 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+
 /**
  * View gate for {@code provider/providerpreference.jsp}. Enforces
  * {@code _pref} {@code r} privilege before forwarding to the JSP — matches
@@ -45,7 +48,7 @@ public final class ViewProviderPreferenceController extends BaseProviderViewGate
 
     @RequestMapping(path = "/provider/ViewProviderPreference", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/provider/providerpreference.jsp")
-    public String viewProviderPreference() throws Exception {
-        return execute();
+    public String viewProviderPreference(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        return execute(request, response);
     }
 }

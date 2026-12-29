@@ -36,7 +36,6 @@ import java.util.List;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -59,10 +58,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 public class ProviderNotificationController extends PageSupport {
     private final SecurityInfoManager securityInfoManager;
 
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
-
     private static Logger logger = MiscUtils.getLogger();
 
     private final UserDSMessagePrefsDao userDsMessagePrefsDao;
@@ -77,7 +72,7 @@ public class ProviderNotificationController extends PageSupport {
     }
 
     @RequestMapping(path = "/notification/create", method = {RequestMethod.GET, RequestMethod.POST})
-    public String execute() throws Exception {
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_pref", "w", null)) {
             throw new SecurityException("missing required sec object (_pref)");

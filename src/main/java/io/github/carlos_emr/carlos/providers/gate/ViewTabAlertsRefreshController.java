@@ -82,7 +82,7 @@ public final class ViewTabAlertsRefreshController extends BaseProviderViewGateCo
 
     @RequestMapping(path = "/provider/ViewTabAlertsRefresh", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/provider/tabAlertsRefresh.jsp")
-    public String viewTabAlertsRefresh() throws Exception {
-        return execute();
+    public String viewTabAlertsRefresh(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        return execute(request, response);
     }
 }

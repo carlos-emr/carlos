@@ -15,7 +15,6 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Provider;
@@ -150,13 +149,9 @@ class OriginalBcFormSaveIntegrationTest {
         var actor = new LoggedInInfo();
         actor.setLoggedInProvider(new Provider("999998"));
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), actor);
-        try (var servlet = mockStatic(CurrentRequest.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            String outcome = newController(FrmController.class).execute();
-            String next = response.getRedirectedUrl() == null ? response.getForwardedUrl() : response.getRedirectedUrl();
-            return next == null ? outcome : next;
-        }
+        String outcome = newController(FrmController.class).execute(request, response);
+        String next = response.getRedirectedUrl() == null ? response.getForwardedUrl() : response.getRedirectedUrl();
+        return next == null ? outcome : next;
     }
 
     /** @return the number of the new version, which the page is opened with next */

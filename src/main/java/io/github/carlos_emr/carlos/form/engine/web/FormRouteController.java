@@ -21,7 +21,6 @@ package io.github.carlos_emr.carlos.form.engine.web;
 
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycle;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal;
@@ -59,9 +58,7 @@ public abstract class FormRouteController extends PageSupport {
     /** Sends the complete answer, or throws before the first byte. */
     abstract void answer(Call call, HttpServletResponse response) throws FormRefusal, RequestRefused, IOException;
 
-    public final String execute() throws IOException {
-        HttpServletRequest request = CurrentRequest.getRequest();
-        HttpServletResponse response = CurrentRequest.getResponse();
+    public final String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
         if (writes ? !"POST".equals(request.getMethod()) : !reads(request)) {
             JsonReply.allowOnly(response, writes ? "POST" : "GET, HEAD");
             return NONE;

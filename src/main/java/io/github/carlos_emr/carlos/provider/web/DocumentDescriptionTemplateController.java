@@ -38,7 +38,6 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.DocumentDescriptionTemplateDao;
@@ -85,8 +84,6 @@ public class DocumentDescriptionTemplateController extends PageSupport {
     private final transient DocumentDescriptionTemplateDao documentDescriptionTemplateDao;
     private final transient UserPropertyDAO userPropertyDAO;
 
-    private transient HttpServletRequest request;
-    private transient HttpServletResponse response;
     private transient LoggedInInfo loggedInInfo;
 
     DocumentDescriptionTemplateController(SecurityInfoManager securityInfoManager,
@@ -100,9 +97,7 @@ public class DocumentDescriptionTemplateController extends PageSupport {
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @RequestMapping(path = "/DocumentDescriptionTemplate", method = {RequestMethod.GET, RequestMethod.POST})
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public String execute() throws IOException {
-        request = CurrentRequest.getRequest();
-        response = CurrentRequest.getResponse();
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
         loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         DocumentDescriptionTemplateAccess.requireAnyTemplateRight(securityInfoManager, loggedInInfo);
 
@@ -114,17 +109,17 @@ public class DocumentDescriptionTemplateController extends PageSupport {
             return NONE;
         }
         if ("getDocumentDescriptionFromDocType".equals(method)) {
-            return getDocumentDescriptionFromDocType();
+            return getDocumentDescriptionFromDocType(request, response);
         } else if ("getDocumentDescriptionFromId".equals(method)) {
-            return getDocumentDescriptionFromId();
+            return getDocumentDescriptionFromId(request, response);
         } else if ("addDocumentDescription".equals(method)) {
-            return addDocumentDescription();
+            return addDocumentDescription(request, response);
         } else if ("updateDocumentDescription".equals(method)) {
-            return updateDocumentDescription();
+            return updateDocumentDescription(request, response);
         } else if ("deleteDocumentDescription".equals(method)) {
-            return deleteDocumentDescription();
+            return deleteDocumentDescription(request, response);
         } else if ("saveDocumentDescriptionTemplatePreference".equals(method)) {
-            return saveDocumentDescriptionTemplatePreference();
+            return saveDocumentDescriptionTemplatePreference(request);
         }
         response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Unknown document description method");
         return NONE;
@@ -142,11 +137,12 @@ public class DocumentDescriptionTemplateController extends PageSupport {
      * {@code useDocumentDescriptionTemplateType=User} the signed-in provider's own entries. A
      * {@code providerNo} naming anyone else is refused rather than silently replaced.
      */
-    private String getDocumentDescriptionFromDocType() throws IOException {
+    private String getDocumentDescriptionFromDocType(HttpServletRequest request, HttpServletResponse response)
+            throws IOException {
         String docType = request.getParameter("doctype");
         String owner = null;
         if (UserProperty.USER.equals(request.getParameter("useDocumentDescriptionTemplateType"))) {
-            String named = postedOwner();
+            String named = postedOwner(request);
             owner = named != null ? named : loggedInInfo.getLoggedInProviderNo();
         }
         DocumentDescriptionTemplateAccess.requireRead(securityInfoManager, loggedInInfo, owner);
@@ -154,11 +150,12 @@ public class DocumentDescriptionTemplateController extends PageSupport {
                 documentDescriptionTemplateDao.findByDocTypeAndProviderNo(docType, owner);
         HashMap<String, Object> hm = new HashMap<String, Object>();
         hm.put("documentDescriptionTemplate", documentDescriptionTemplate);
-        return writeJson(hm);
+        return writeJson(response, hm);
     }
 
-    private String getDocumentDescriptionFromId() throws IOException {
-        DocumentDescriptionTemplate documentDescriptionTemplate = findRequestedTemplate();
+    private String getDocumentDescriptionFromId(HttpServletRequest request, HttpServletResponse response)
+            throws IOException {
+        DocumentDescriptionTemplate documentDescriptionTemplate = findRequestedTemplate(request, response);
         if (documentDescriptionTemplate == null) {
             return NONE;
         }
@@ -166,16 +163,16 @@ public class DocumentDescriptionTemplateController extends PageSupport {
                 documentDescriptionTemplate.getProviderNo());
         HashMap<String, Object> hm = new HashMap<String, Object>();
         hm.put("documentDescriptionTemplate", documentDescriptionTemplate);
-        return writeJson(hm);
+        return writeJson(response, hm);
     }
 
-    private String addDocumentDescription() throws IOException {
-        String providerNo = postedOwner();
+    private String addDocumentDescription(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        String providerNo = postedOwner(request);
         DocumentDescriptionTemplateAccess.requireWrite(securityInfoManager, loggedInInfo, providerNo);
         String docType = request.getParameter("doctype");
         String description = request.getParameter("description");
         String descriptionShortcut = request.getParameter("shortcut");
-        if (!hasValidFields(docType, description, descriptionShortcut)) {
+        if (!hasValidFields(response, docType, description, descriptionShortcut)) {
             return NONE;
         }
         DocumentDescriptionTemplate documentDescriptionTemplate = new DocumentDescriptionTemplate();
@@ -193,20 +190,21 @@ public class DocumentDescriptionTemplateController extends PageSupport {
      * write right is checked against it, and a posted {@code providerNo} that names another list
      * is refused.
      */
-    private String updateDocumentDescription() throws IOException {
-        DocumentDescriptionTemplate documentDescriptionTemplate = findRequestedTemplate();
+    private String updateDocumentDescription(HttpServletRequest request, HttpServletResponse response)
+            throws IOException {
+        DocumentDescriptionTemplate documentDescriptionTemplate = findRequestedTemplate(request, response);
         if (documentDescriptionTemplate == null) {
             return NONE;
         }
         String providerNo = documentDescriptionTemplate.getProviderNo();
         DocumentDescriptionTemplateAccess.requireWrite(securityInfoManager, loggedInInfo, providerNo);
-        if (!Objects.equals(postedOwner(), providerNo)) {
+        if (!Objects.equals(postedOwner(request), providerNo)) {
             throw new SecurityException("a document description template keeps its owner");
         }
         String docType = request.getParameter("doctype");
         String description = request.getParameter("description");
         String descriptionShortcut = request.getParameter("shortcut");
-        if (!hasValidFields(docType, description, descriptionShortcut)) {
+        if (!hasValidFields(response, docType, description, descriptionShortcut)) {
             return NONE;
         }
         documentDescriptionTemplate.setDescription(description);
@@ -218,8 +216,9 @@ public class DocumentDescriptionTemplateController extends PageSupport {
         return NONE;
     }
 
-    private String deleteDocumentDescription() throws IOException {
-        DocumentDescriptionTemplate documentDescriptionTemplate = findRequestedTemplate();
+    private String deleteDocumentDescription(HttpServletRequest request, HttpServletResponse response)
+            throws IOException {
+        DocumentDescriptionTemplate documentDescriptionTemplate = findRequestedTemplate(request, response);
         if (documentDescriptionTemplate == null) {
             return NONE;
         }
@@ -231,7 +230,7 @@ public class DocumentDescriptionTemplateController extends PageSupport {
         return NONE;
     }
 
-    private String saveDocumentDescriptionTemplatePreference() {
+    private String saveDocumentDescriptionTemplatePreference(HttpServletRequest request) {
         DocumentDescriptionTemplateAccess.requireOwnPreferenceWrite(securityInfoManager, loggedInInfo);
         String DocumentDescriptionShorcut = request.getParameter("defaultShortcut");
         if (DocumentDescriptionShorcut == null || !DocumentDescriptionShorcut.equals(UserProperty.USER)) {
@@ -254,7 +253,7 @@ public class DocumentDescriptionTemplateController extends PageSupport {
      * The list a write or read names: {@code null} for the clinic-wide list (the page posts the
      * literal {@code "null"}), otherwise the provider number as posted.
      */
-    private String postedOwner() {
+    private String postedOwner(HttpServletRequest request) {
         String providerNo = request.getParameter("providerNo");
         if (providerNo == null || providerNo.isBlank() || "null".equals(providerNo)) {
             return null;
@@ -268,7 +267,8 @@ public class DocumentDescriptionTemplateController extends PageSupport {
      *
      * @return the entry, or {@code null} when an error response was written
      */
-    private DocumentDescriptionTemplate findRequestedTemplate() throws IOException {
+    private DocumentDescriptionTemplate findRequestedTemplate(HttpServletRequest request, HttpServletResponse response)
+            throws IOException {
         String ids = request.getParameter("id");
         if (ids == null || !ids.matches("\\d{1,9}")) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST, "A document description id is required");
@@ -281,7 +281,8 @@ public class DocumentDescriptionTemplateController extends PageSupport {
         return documentDescriptionTemplate;
     }
 
-    private boolean hasValidFields(String docType, String description, String descriptionShortcut) throws IOException {
+    private boolean hasValidFields(HttpServletResponse response,
+            String docType, String description, String descriptionShortcut) throws IOException {
         if (!fits(docType, MAX_DOC_TYPE) || !fits(description, MAX_DESCRIPTION) || !fits(descriptionShortcut, MAX_SHORTCUT)) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST,
                     "A document type, a shortcut of at most 20 characters and a description of at most 255 are required");
@@ -294,7 +295,7 @@ public class DocumentDescriptionTemplateController extends PageSupport {
         return value != null && !value.isBlank() && value.length() <= maxLength;
     }
 
-    private String writeJson(Object value) throws IOException {
+    private String writeJson(HttpServletResponse response, Object value) throws IOException {
         ObjectNode jsonObject = objectMapper.valueToTree(value);
         response.setContentType("application/json;charset=UTF-8");
         response.getOutputStream().write(jsonObject.toString().getBytes(StandardCharsets.UTF_8));

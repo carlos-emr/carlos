@@ -43,7 +43,6 @@ import jakarta.servlet.http.HttpServletResponse;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 
@@ -63,10 +62,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
 public class SearchProviderAutoCompleteController extends PageSupport {
     private final SecurityInfoManager securityInfoManager;
 
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
-    
     private static final ObjectMapper objectMapper = new ObjectMapper();
     private final ProviderDataDao providerDataDao;
 
@@ -79,14 +74,14 @@ public class SearchProviderAutoCompleteController extends PageSupport {
     // FindSecBugs XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink.
     @RequestMapping(path = "/provider/SearchProvider", method = {RequestMethod.GET, RequestMethod.POST})
     @SuppressFBWarnings(value = "XSS_SERVLET", justification = "response is JSON/encoded/static/binary/text content, not an HTML XSS sink")
-    public String execute() throws Exception {
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "r", null)) {
             throw new SecurityException("missing required sec object (_admin)");
         }
 
         if ("labSearch".equals(request.getParameter("method"))) {
-            return labSearch();
+            return labSearch(request, response);
         }
         String searchStr = request.getParameter("providerKeyword");
         if (searchStr == null) {
@@ -109,7 +104,7 @@ public class SearchProviderAutoCompleteController extends PageSupport {
 
     // FindSecBugs XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink.
     @SuppressFBWarnings(value = "XSS_SERVLET", justification = "response is JSON/encoded/static/binary/text content, not an HTML XSS sink")
-    public String labSearch() throws Exception {
+    public String labSearch(HttpServletRequest request, HttpServletResponse response) throws Exception {
 
         String searchStr = request.getParameter("term");
         String firstName, lastName;

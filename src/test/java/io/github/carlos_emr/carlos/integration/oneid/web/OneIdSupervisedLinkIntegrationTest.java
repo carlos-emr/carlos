@@ -402,7 +402,7 @@ class OneIdSupervisedLinkIntegrationTest extends CarlosTestBase {
             page.signInAs(clinician);
             page.grantOnly("_oneid.use", "w");
             page.request.setSession(cliniciansSession);
-            assertThat(confirmAction(page).execute()).isEqualTo(PageSupport.SUCCESS);
+            assertThat(confirmAction(page).execute(page.request, page.response)).isEqualTo(PageSupport.SUCCESS);
             return page;
         } catch (Exception | AssertionError failure) {
             page.close();
@@ -418,7 +418,7 @@ class OneIdSupervisedLinkIntegrationTest extends CarlosTestBase {
             page.request.setParameter(FormSubmissionGuard.PARAMETER, token);
             OneIdLinkConfirmController action = confirmAction(page);
             action.setDecision("confirm");
-            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+            assertThat(action.execute(page.request, page.response)).isEqualTo(PageSupport.NONE);
             assertThat(page.response.getStatus()).isEqualTo(303);
             return page.response.getHeader("Location");
         }
@@ -463,7 +463,7 @@ class OneIdSupervisedLinkIntegrationTest extends CarlosTestBase {
             assertThat(newController(OneIdAdminRecoveryController.class, OneIdActionScenario.ontario(), page.securityInfoManager, loader,
                     linkDao, linkService, mock(OneIdLifecycleInvalidationService.class), supervisedLinkService,
                     new OneIdAccountNameResolver(securityDao, providerDao))
-                    .execute()).isEqualTo(PageSupport.SUCCESS);
+                    .execute(page.request, page.response)).isEqualTo(PageSupport.SUCCESS);
             return page;
         } catch (Exception | AssertionError failure) {
             // The static mocks left open would fail every later test of the thread.

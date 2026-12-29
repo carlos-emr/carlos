@@ -44,7 +44,6 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -130,9 +129,6 @@ public class BillingReProcessBillController extends PageSupport {
 
     private final SecurityInfoManager securityInfoManager;
 
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     private static final Logger logger = MiscUtils.getLogger();
     private final BillingDao billingDao;
 
@@ -161,7 +157,9 @@ public class BillingReProcessBillController extends PageSupport {
     @Outcome(view = "/WEB-INF/jsp/billing/CA/BC/adjustBill.jsp")
     @Outcome(name = "save", view = "/WEB-INF/jsp/billing/CA/BC/billStatus.jsp")
     @Outcome(name = "list", view = "/WEB-INF/jsp/billing/CA/BC/billStatus.jsp")
-    public String execute() throws IOException, ServletException {        if (request.getSession().getAttribute("user") == null) {
+    public String execute(HttpServletRequest request, HttpServletResponse response)
+            throws IOException, ServletException {
+        if (request.getSession().getAttribute("user") == null) {
             return "Logout";
         }
 
@@ -188,7 +186,7 @@ public class BillingReProcessBillController extends PageSupport {
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             return NONE;
         }
-        if (!saveTargetsAreWellFormed(massEdit)) {
+        if (!saveTargetsAreWellFormed(request, massEdit)) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
@@ -208,7 +206,7 @@ public class BillingReProcessBillController extends PageSupport {
         Map<String, String> notSaved = new LinkedHashMap<>();
         request.setAttribute(NOT_SAVED, notSaved);
         for (BillingReProcessBill2Form frm : billingReProcessBillFormList) {
-            Refusal refusal = saveLine(frm);
+            Refusal refusal = saveLine(request, frm);
             if (refusal != null && refusal.messageKey == null) {
                 response.sendError(refusal.status, refusal.message);
                 return NONE;
@@ -260,7 +258,7 @@ public class BillingReProcessBillController extends PageSupport {
      *
      * @return why nothing was saved, or {@code null} after a save
      */
-    private Refusal saveLine(BillingReProcessBill2Form form) {
+    private Refusal saveLine(HttpServletRequest request, BillingReProcessBill2Form form) {
         return new TransactionTemplate(platformTransactionManager).execute(transaction -> {
             StoredBill stored = storedBill(form.getBillingmasterNo());
             if (stored == null) {
@@ -286,8 +284,8 @@ public class BillingReProcessBillController extends PageSupport {
             }
 
             applyPatient(patient, coverage, claim);
-            applyService(form, claim);
-            applyFee(form, change.claim(), claim);
+            applyService(request, form, claim);
+            applyFee(request, form, change.claim(), claim);
             if (BcBillingDates.compactOrNull(serviceDate) != null) {
                 invoice.setBillingDate(MyDateFormat.getSysDate(serviceDate));
             }
@@ -476,7 +474,7 @@ public class BillingReProcessBillController extends PageSupport {
         claim.setOinPostalcode(local ? "" : patient.getPostal());
     }
 
-    private void applyService(BillingReProcessBill2Form form, Billingmaster claim) {
+    private void applyService(HttpServletRequest request, BillingReProcessBill2Form form, Billingmaster claim) {
         String centre = CarlosProperties.getInstance().getProperty("dataCenterId");
         claim.setDatacenter(centre);
         claim.setDependentNum(form.getDependentNo());
@@ -538,7 +536,8 @@ public class BillingReProcessBillController extends PageSupport {
     }
 
     /** Only a transition to Bill Patient can replace the submitted fee with a private fee. */
-    private void applyFee(BillingReProcessBill2Form form, String status, Billingmaster claim) {
+    private void applyFee(HttpServletRequest request,
+            BillingReProcessBill2Form form, String status, Billingmaster claim) {
         String previous = claim.getBillingstatus().trim();
         String code = form.getService_code();
         String privateFee = null;
@@ -621,7 +620,7 @@ public class BillingReProcessBillController extends PageSupport {
     }
 
     /** Whether every bill named for saving is a number, so a bad post is a 400, not a 500. */
-    private boolean saveTargetsAreWellFormed(boolean massEdit) {
+    private boolean saveTargetsAreWellFormed(HttpServletRequest request, boolean massEdit) {
         if (!massEdit) {
             return BILL_NUMBER.matcher(request.getParameter("billingmasterNo")).matches();
         }

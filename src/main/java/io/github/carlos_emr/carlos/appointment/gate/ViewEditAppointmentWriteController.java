@@ -113,7 +113,7 @@ public final class ViewEditAppointmentWriteController extends ViewAppointmentWri
 
     @RequestMapping(path = "/appointment/editappointment", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/appointment/editappointment.jsp")
-    public String editappointment() throws Exception {
-        return execute();
+    public String editappointment(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        return execute(request, response);
     }
 }

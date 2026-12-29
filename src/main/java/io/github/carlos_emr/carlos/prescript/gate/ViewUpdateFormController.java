@@ -15,7 +15,6 @@ package io.github.carlos_emr.carlos.prescript.gate;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -56,14 +55,14 @@ public final class ViewUpdateFormController extends PageSupport {
 
     @RequestMapping(path = "/carlosrx/ViewUpdateForm", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/carlosrx/updateForm.jsp")
-    public String viewUpdateForm() throws Exception {
-        return execute();
+    public String viewUpdateForm(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        return execute(request, response);
     }
 
     @RequestMapping(path = "/rx/ViewUpdateForm", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/rx/updateForm.jsp")
-    public String rxViewUpdateForm() throws Exception {
-        return execute();
+    public String rxViewUpdateForm(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        return execute(request, response);
     }
 
     /**
@@ -73,9 +72,7 @@ public final class ViewUpdateFormController extends PageSupport {
      *         such drug, 405 a non-POST update)
      * @throws SecurityException when the caller may not read (or, to update, write) the drug's patient
      */
-    public String execute() throws Exception {
-        HttpServletRequest request = CurrentRequest.getRequest();
-        HttpServletResponse response = CurrentRequest.getResponse();
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         boolean update = "update".equals(request.getParameter("action"));
         // CSRFGuard does not check GET: a change must be a POST, refused before anything is read.
         if (update && !"POST".equals(request.getMethod())) {

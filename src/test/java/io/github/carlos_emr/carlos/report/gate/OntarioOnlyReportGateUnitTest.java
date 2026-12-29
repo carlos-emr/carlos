@@ -22,7 +22,6 @@
 package io.github.carlos_emr.carlos.report.gate;
 
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.report.pageUtil.ObecController;
@@ -63,7 +62,6 @@ class OntarioOnlyReportGateUnitTest extends CarlosUnitTestBase {
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
     private SecurityInfoManager securityInfoManager;
-    private MockedStatic<CurrentRequest> servletMock;
     private MockedStatic<LoggedInInfo> loggedInMock;
     private String previousBillRegion;
 
@@ -74,10 +72,6 @@ class OntarioOnlyReportGateUnitTest extends CarlosUnitTestBase {
         response = new MockHttpServletResponse();
         securityInfoManager = mock(SecurityInfoManager.class);
         registerMock(SecurityInfoManager.class, securityInfoManager);
-
-        servletMock = mockStatic(CurrentRequest.class);
-        servletMock.when(CurrentRequest::getRequest).thenReturn(request);
-        servletMock.when(CurrentRequest::getResponse).thenReturn(response);
 
         LoggedInInfo login = mock(LoggedInInfo.class);
         loggedInMock = mockStatic(LoggedInInfo.class);
@@ -94,7 +88,6 @@ class OntarioOnlyReportGateUnitTest extends CarlosUnitTestBase {
             CarlosProperties.getInstance().setProperty("billregion", previousBillRegion);
         }
         loggedInMock.close();
-        servletMock.close();
     }
 
     @Test
@@ -102,7 +95,7 @@ class OntarioOnlyReportGateUnitTest extends CarlosUnitTestBase {
     void shouldReturn404_whenViewReportOntarioOnlyRequestedInBcRegion() throws Exception {
         CarlosProperties.getInstance().setProperty("billregion", "BC");
 
-        String result = newController(ViewReportController.class).ontarioOnly();
+        String result = newController(ViewReportController.class).ontarioOnly(request, response);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
@@ -113,7 +106,7 @@ class OntarioOnlyReportGateUnitTest extends CarlosUnitTestBase {
     void shouldReturnSuccess_whenViewReportOntarioOnlyRequestedInOntarioRegion() throws Exception {
         CarlosProperties.getInstance().setProperty("billregion", "ON");
 
-        String result = newController(ViewReportController.class).ontarioOnly();
+        String result = newController(ViewReportController.class).ontarioOnly(request, response);
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
@@ -124,7 +117,7 @@ class OntarioOnlyReportGateUnitTest extends CarlosUnitTestBase {
     void shouldReturn404_whenRptFluBillingRequestedInBcRegion() throws Exception {
         CarlosProperties.getInstance().setProperty("billregion", "BC");
 
-        String result = newController(RptFluBillingController.class).execute();
+        String result = newController(RptFluBillingController.class).execute(request, response);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
@@ -135,7 +128,7 @@ class OntarioOnlyReportGateUnitTest extends CarlosUnitTestBase {
     void shouldReturn404_whenObecRequestedInBcRegion() throws Exception {
         CarlosProperties.getInstance().setProperty("billregion", "BC");
 
-        String result = newController(ObecController.class).execute();
+        String result = newController(ObecController.class).execute(request, response);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);

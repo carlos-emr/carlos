@@ -23,7 +23,6 @@
  */
 package io.github.carlos_emr.carlos.hospitalReportManager.gate;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -58,7 +57,6 @@ public final class ViewHRMDocListController extends PageSupport {
     /** Request attribute storing the immutable list ViewModel. */
     public static final String VIEW_MODEL_ATTR = "hrmDocListViewModel";
 
-    HttpServletRequest request = CurrentRequest.getRequest();
     private final SecurityInfoManager securityInfoManager;
 
     public ViewHRMDocListController(SecurityInfoManager securityInfoManager) {
@@ -67,7 +65,7 @@ public final class ViewHRMDocListController extends PageSupport {
 
     @RequestMapping(path = "/hospitalReportManager/ViewDocList", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/hospitalReportManager/displayHRMDocList.jsp")
-    public String execute() throws Exception {
+    public String execute(HttpServletRequest request) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (loggedInInfo == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_hrm", "r", null)) {
             throw new SecurityException("missing required sec object (_hrm r)");

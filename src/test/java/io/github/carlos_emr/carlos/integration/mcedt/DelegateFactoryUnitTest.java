@@ -6,7 +6,6 @@ package io.github.carlos_emr.carlos.integration.mcedt;
 
 import ca.ontario.health.edt.EDTDelegate;
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.integration.ebs.client.ng.EdtClientBuilder;
@@ -55,15 +54,13 @@ class DelegateFactoryUnitTest extends CarlosUnitTestBase {
             return null;
         }).when(dao).replaceMcedtPassword(any(String.class));
         var configs = new ArrayList<EdtClientBuilderConfig>();
-        try (var servlet = mockStatic(CurrentRequest.class);
-             var properties = mockStatic(CarlosProperties.class);
+        try (var properties = mockStatic(CarlosProperties.class);
              var clients = mockConstruction(EdtClientBuilder.class, (builder, context) -> {
                  configs.add((EdtClientBuilderConfig) context.arguments().getFirst());
                  if (configs.size() == 1) DelegateFactory.refreshDelegates();
                  when(builder.build(EDTDelegate.class)).thenReturn(mock(EDTDelegate.class));
              })) {
             properties.when(CarlosProperties::getInstance).thenReturn(props);
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
             ReflectionTestUtils.setField(EncryptionUtils.class, "SECRET_KEY_SPEC", KeyGenerator.getInstance("AES").generateKey());
             DelegateFactory.setUserPropertyDAO(dao);
             assertThat(DelegateFactory.accountPassword(null, props)).isEqualTo("synthetic fallback");
@@ -72,7 +69,7 @@ class DelegateFactoryUnitTest extends CarlosUnitTestBase {
             assertThat(configs.getFirst().getUserNameTokenPassword()).isEqualTo("synthetic legacy");
             var action = newController(UserController.class);
             action.setPassword("synthetic replacement");
-            action.changePassword();
+            action.changePassword(request);
             verify(dao).replaceMcedtPassword(row.getValue());
             assertThat(request.getSession().getAttribute("isPassChange")).isEqualTo("true");
             assertThat(row.getValue()).startsWith(UserProperty.MCEDT_PASSWORD_PREFIX + "{ENC}").doesNotContain("synthetic replacement");
@@ -94,14 +91,12 @@ class DelegateFactoryUnitTest extends CarlosUnitTestBase {
     void shouldLeaveStorageAndCacheAlone_whenEncryptionIsUnavailable() throws Exception {
         var dao = createAndRegisterMock(UserPropertyDAO.class);
         var request = new MockHttpServletRequest();
-        try (var servlet = mockStatic(CurrentRequest.class);
-             var encryption = mockStatic(EncryptionUtils.class);
+        try (var encryption = mockStatic(EncryptionUtils.class);
              var factory = mockStatic(DelegateFactory.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
             encryption.when(() -> EncryptionUtils.encrypt("example")).thenThrow(new IllegalStateException());
             var action = newController(UserController.class);
             action.setPassword("example");
-            action.changePassword();
+            action.changePassword(request);
             assertThat(request.getSession().getAttribute("isPassChange")).isEqualTo("false");
             verify(dao, never()).replaceMcedtPassword(any(String.class));
             factory.verifyNoInteractions();

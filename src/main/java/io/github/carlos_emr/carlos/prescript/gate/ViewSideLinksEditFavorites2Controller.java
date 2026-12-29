@@ -14,7 +14,6 @@ package io.github.carlos_emr.carlos.prescript.gate;
 
 import jakarta.servlet.http.HttpServletRequest;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -43,14 +42,14 @@ public final class ViewSideLinksEditFavorites2Controller extends PageSupport {
 
     @RequestMapping(path = "/carlosrx/ViewSideLinksEditFavorites2", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/carlosrx/SideLinksEditFavorites2.jsp")
-    public String viewSideLinksEditFavorites2() throws Exception {
-        return execute();
+    public String viewSideLinksEditFavorites2(HttpServletRequest request) throws Exception {
+        return execute(request);
     }
 
     @RequestMapping(path = "/rx/ViewSideLinksEditFavorites2", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/rx/SideLinksEditFavorites2.jsp")
-    public String rxViewSideLinksEditFavorites2() throws Exception {
-        return execute();
+    public String rxViewSideLinksEditFavorites2(HttpServletRequest request) throws Exception {
+        return execute(request);
     }
 
     /**
@@ -61,8 +60,7 @@ public final class ViewSideLinksEditFavorites2Controller extends PageSupport {
      * @return {@code success} to render the view
      * @throws SecurityException when the caller may not view the module or the named patient
      */
-    public String execute() throws Exception {
-        HttpServletRequest request = CurrentRequest.getRequest();
+    public String execute(HttpServletRequest request) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_rx", "r", null)) {

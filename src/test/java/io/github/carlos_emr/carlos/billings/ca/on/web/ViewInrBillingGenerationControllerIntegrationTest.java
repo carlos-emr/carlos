@@ -28,7 +28,6 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billing.CA.dao.BillingDetailDao;
 import io.github.carlos_emr.carlos.billing.CA.dao.BillingInrDao;
@@ -116,7 +115,6 @@ class ViewInrBillingGenerationControllerIntegrationTest extends CarlosTestBase {
     private final List<Integer> sourceIds = new ArrayList<>();
     private final List<Integer> demographics = new ArrayList<>();
 
-    private MockedStatic<CurrentRequest> servletActionContext;
     private MockedStatic<LoggedInInfo> loggedInInfoLookup;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
@@ -125,9 +123,6 @@ class ViewInrBillingGenerationControllerIntegrationTest extends CarlosTestBase {
     void setUpRequest() {
         request = new MockHttpServletRequest("POST", "/billing/CA/ON/ViewInrGenINRbilling");
         response = new MockHttpServletResponse();
-        servletActionContext = mockStatic(CurrentRequest.class);
-        servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
-        servletActionContext.when(CurrentRequest::getResponse).thenAnswer(invocation -> response);
         loggedInInfoLookup = mockStatic(LoggedInInfo.class);
         loggedInInfoLookup.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
@@ -173,7 +168,6 @@ class ViewInrBillingGenerationControllerIntegrationTest extends CarlosTestBase {
             });
         } finally {
             loggedInInfoLookup.close();
-            servletActionContext.close();
         }
     }
 
@@ -281,9 +275,9 @@ class ViewInrBillingGenerationControllerIntegrationTest extends CarlosTestBase {
         if (ontario) {
             var claimWriter = beans.createBean(BillingOnClaimPersister.class);
             return new ViewOnInrBillingGenerationController(securityInfoManager, billingInrDao, claimWriter,
-                    new InrBatchBillingService(billingInrDao, assembler, transactions)).execute();
+                    new InrBatchBillingService(billingInrDao, assembler, transactions)).execute(request, response);
         }
-        return newAction().execute();
+        return newAction().execute(request, response);
     }
 
     @ParameterizedTest
@@ -390,9 +384,9 @@ class ViewInrBillingGenerationControllerIntegrationTest extends CarlosTestBase {
         int first = committedInrRow("O", null, "33.70");
         int second = committedInrRow("A", "2026-03-26", "33.70");
 
-        assertThat(newAction().execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newAction().execute(request, response)).isEqualTo(PageSupport.NONE);
         response = new MockHttpServletResponse();
-        assertThat(newAction().execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newAction().execute(request, response)).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getContentAsString()).contains("self.close()");
         assertThat(billsForOwnedPatients()).isEqualTo(2);
@@ -409,7 +403,7 @@ class ViewInrBillingGenerationControllerIntegrationTest extends CarlosTestBase {
         int unbilled = committedInrRow("O", null, "33.70");
         committedInrRow("A", "2026-04-26", "33.70");
 
-        String result = newAction().execute();
+        String result = newAction().execute(request, response);
 
         assertThat(result).isEqualTo("refused");
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
@@ -436,7 +430,7 @@ class ViewInrBillingGenerationControllerIntegrationTest extends CarlosTestBase {
         var action = new ViewOnInrBillingGenerationController(securityInfoManager, billingInrDao,
                 failing, new InrBatchBillingService(billingInrDao, assembler, transactions));
 
-        assertThatThrownBy(action::execute).hasMessage("synthetic failure on the second Ontario claim");
+        assertThatThrownBy(() -> action.execute(request, response)).hasMessage("synthetic failure on the second Ontario claim");
         assertOntarioClaims(0);
         assertThat(receipts(first)).isEmpty();
         assertThat(receipts(second)).isEmpty();
@@ -464,7 +458,7 @@ class ViewInrBillingGenerationControllerIntegrationTest extends CarlosTestBase {
         ViewInrBillingGenerationController action = new ViewInrBillingGenerationController(securityInfoManager,
                 billingInrDao, billingDao, failingOnSecondRow, new InrBatchBillingService(billingInrDao, assembler, transactions));
 
-        assertThatThrownBy(action::execute)
+        assertThatThrownBy(() -> action.execute(request, response))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("synthetic failure on the second row");
 
@@ -478,7 +472,7 @@ class ViewInrBillingGenerationControllerIntegrationTest extends CarlosTestBase {
         assertThat(reload(second).getStatus()).isEqualTo("O");
         assertThat(reload(second).getCreateDateTime()).hasSameTimeAs(ConversionUtils.fromDateString(CREATED_DATE));
         // The rollback freed the token, so the same rendering bills both rows on a retry.
-        assertThat(newAction().execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newAction().execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(billsForOwnedPatients()).isEqualTo(2);
         assertThat(detailLinesForOwnedPatients()).isEqualTo(2);
     }

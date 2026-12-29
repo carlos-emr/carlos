@@ -28,7 +28,6 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -38,7 +37,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -46,12 +44,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
 import io.github.carlos_emr.carlos.entities.WCB;
@@ -62,7 +58,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 
 /**
- * A saved BC WCB form opens for viewing only (issue #4947). {@link WcbFormController#save()} always inserts a new
+ * A saved BC WCB form opens for viewing only (issue #4947). {@link WcbFormController#save} always inserts a new
  * {@code wcb} row, so the page offered Save on a saved form and saving it stored a second copy; and a plain Save
  * redirected to the form page without naming the form it saved, which then failed.
  */
@@ -75,7 +71,6 @@ class WcbSavedFormUnitTest extends CarlosUnitTestBase {
 
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
-    private MockedStatic<CurrentRequest> servlet;
     private BillingmasterDAO billingmasterDao;
 
     @BeforeEach
@@ -91,14 +86,6 @@ class WcbSavedFormUnitTest extends CarlosUnitTestBase {
         LoggedInInfo.setLoggedInInfoIntoSession(session, mock(LoggedInInfo.class));
         request.setSession(session);
         response = new MockHttpServletResponse();
-        servlet = mockStatic(CurrentRequest.class);
-        servlet.when(CurrentRequest::getRequest).thenReturn(request);
-        servlet.when(CurrentRequest::getResponse).thenReturn(response);
-    }
-
-    @AfterEach
-    void close() {
-        servlet.close();
     }
 
     private WcbFormController postedForm() {
@@ -114,7 +101,7 @@ class WcbSavedFormUnitTest extends CarlosUnitTestBase {
         request.setParameter("wcbFormId", "7");
         request.setParameter("saveAndClose", "Save and Close");
 
-        assertThat(postedForm().execute()).isEqualTo(PageSupport.NONE);
+        assertThat(postedForm().execute(request, response)).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(response.getContentType()).isEqualTo("text/plain;charset=UTF-8");
@@ -132,7 +119,7 @@ class WcbSavedFormUnitTest extends CarlosUnitTestBase {
         }
         request.setParameter("saveAndClose", "Save and Close");
 
-        assertThat(postedForm().execute()).isEqualTo("saveAndClose");
+        assertThat(postedForm().execute(request, response)).isEqualTo("saveAndClose");
 
         verify(billingmasterDao).save(any(WCB.class));
     }
@@ -145,7 +132,7 @@ class WcbSavedFormUnitTest extends CarlosUnitTestBase {
             return null;
         }).when(billingmasterDao).save(any(WCB.class));
 
-        assertThat(postedForm().execute()).isEqualTo(PageSupport.NONE);
+        assertThat(postedForm().execute(request, response)).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/billing/CA/BC/viewformwcb?demographic_no=42&formId=55");
     }

@@ -33,6 +33,9 @@ import io.github.carlos_emr.carlos.utility.LogSafe;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+
 /**
  * Restores a deleted note-browser document through the POST-only mutation action flow.
  *
@@ -100,7 +103,8 @@ public class NoteBrowserDocumentUndeleteController extends AbstractNoteBrowserDo
 
     @RequestMapping(path = "/casemgmt/NoteBrowserDocumentUndelete", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "methodNotAllowed", status = 405)
-    public String noteBrowserDocumentUndelete() throws Exception {
-        return execute();
+    public String noteBrowserDocumentUndelete(HttpServletRequest request, HttpServletResponse response)
+            throws Exception {
+        return execute(request, response);
     }
 }

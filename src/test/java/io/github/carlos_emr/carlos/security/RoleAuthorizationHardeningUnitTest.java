@@ -23,7 +23,6 @@ package io.github.carlos_emr.carlos.security;
 
 import java.util.List;
 
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -31,11 +30,8 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.mock.web.MockHttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.on.web.ViewBillingReportCenterController;
 import io.github.carlos_emr.carlos.commn.dao.ReportProviderDao;
@@ -50,7 +46,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -70,9 +65,7 @@ class RoleAuthorizationHardeningUnitTest extends CarlosUnitTestBase {
 
     private static final String PROVIDER_NO = "999901";
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockHttpServletRequest request;
-    private MockHttpServletResponse response;
     private SecurityInfoManager securityInfoManager;
     private LoggedInInfo loggedInInfo;
 
@@ -80,7 +73,6 @@ class RoleAuthorizationHardeningUnitTest extends CarlosUnitTestBase {
     void setUp() {
         securityInfoManager = createAndRegisterMock(SecurityInfoManager.class);
         request = new MockHttpServletRequest();
-        response = new MockHttpServletResponse();
 
         loggedInInfo = new LoggedInInfo();
         Provider provider = new Provider();
@@ -88,17 +80,6 @@ class RoleAuthorizationHardeningUnitTest extends CarlosUnitTestBase {
         loggedInInfo.setLoggedInProvider(provider);
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), loggedInInfo);
         request.getSession().setAttribute("user", PROVIDER_NO);
-
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
-    }
-
-    @AfterEach
-    void tearDown() {
-        if (servletActionContextMock != null) {
-            servletActionContextMock.close();
-        }
     }
 
     private static Secuserrole role(String roleName) {
@@ -131,7 +112,7 @@ class RoleAuthorizationHardeningUnitTest extends CarlosUnitTestBase {
             request.getSession().setAttribute("userrole", "admin,doctor");
             when(securityInfoManager.getRoles(loggedInInfo)).thenReturn(List.of(role(customRole)));
 
-            String result = new ViewBillingReportCenterController(securityInfoManager, reportProviderDao).execute();
+            String result = new ViewBillingReportCenterController(securityInfoManager, reportProviderDao).execute(request);
 
             assertThat(result).isEqualTo(PageSupport.SUCCESS);
         }
@@ -143,7 +124,7 @@ class RoleAuthorizationHardeningUnitTest extends CarlosUnitTestBase {
             request.getSession().setAttribute("userrole", "receptionist");
             when(securityInfoManager.getRoles(loggedInInfo)).thenReturn(List.of(role(activeRoleName)));
 
-            String result = new ViewBillingReportCenterController(securityInfoManager, reportProviderDao).execute();
+            String result = new ViewBillingReportCenterController(securityInfoManager, reportProviderDao).execute(request);
 
             assertThat(result).isEqualTo("newReport");
         }

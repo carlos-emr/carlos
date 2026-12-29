@@ -22,7 +22,6 @@
  */
 package io.github.carlos_emr.carlos.integration.launch.web;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.integration.launch.service.ContextualLaunchService;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
@@ -65,9 +64,7 @@ public class EConsultResumeController extends PageSupport {
         this.contextualLaunchService = contextualLaunchService;
     }
 
-    public String execute() throws IOException {
-        HttpServletRequest request = CurrentRequest.getRequest();
-        HttpServletResponse response = CurrentRequest.getResponse();
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         if (loggedInInfo == null

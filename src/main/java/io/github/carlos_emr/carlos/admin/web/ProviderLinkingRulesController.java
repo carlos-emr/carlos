@@ -28,7 +28,6 @@ package io.github.carlos_emr.carlos.admin.web;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -64,11 +63,9 @@ public class ProviderLinkingRulesController extends PageSupport {
 
     @RequestMapping(path = "/admin/providerLinkingRules", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/admin/providerLinkingRules.jsp")
-    public String execute() {
-        HttpServletRequest request = CurrentRequest.getRequest();
+    public String execute(HttpServletRequest request, HttpServletResponse response) {
         String method = request.getMethod();
         if (!"GET".equals(method) && !"HEAD".equals(method)) {
-            HttpServletResponse response = CurrentRequest.getResponse();
             response.setHeader("Allow", "GET, HEAD");
             response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             return NONE;

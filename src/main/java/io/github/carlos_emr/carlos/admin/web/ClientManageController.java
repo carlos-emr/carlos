@@ -33,7 +33,6 @@ import java.util.Date;
 import java.util.List;
 
 import io.github.carlos_emr.carlos.admin.service.OAuthClientRevocationService;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.ServiceAccessTokenDao;
@@ -102,10 +101,7 @@ public class ClientManageController extends PageSupport {
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @RequestMapping(path = "/admin/api/clientManage", method = {RequestMethod.GET, RequestMethod.POST})
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public String execute() throws Exception {
-        HttpServletRequest request = CurrentRequest.getRequest();
-        HttpServletResponse response = CurrentRequest.getResponse();
-
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         String method = request.getParameter("method");
         if (isReadMethod(method)) {
             if (!methodSecurity.hasPrivilege("_admin", "r")) {

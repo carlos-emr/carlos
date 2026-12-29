@@ -28,20 +28,20 @@ class ProEditPrinterControllerUnitTest extends CarlosWebTestBase {
     }
 
     @Test void shouldPreservePrinterSettings_whenOpeningPreferences() throws Exception {
-        assertThat(action("GET", true).execute()).isEqualTo("success");
+        assertThat(action("GET", true).execute(mockRequest, mockResponse)).isEqualTo("success");
         assertThat(mockRequest.getAttribute("status")).isNull();
         verifyNoInteractions(properties);
     }
 
     @Test void shouldRejectWithoutChangingSettings_whenMethodUnsupported() throws Exception {
-        assertThat(action("PUT", true).execute()).isEqualTo("none");
+        assertThat(action("PUT", true).execute(mockRequest, mockResponse)).isEqualTo("none");
         assertThat(mockResponse.getStatus()).isEqualTo(405);
         verifyNoInteractions(properties);
     }
 
     @Test void shouldPreserveSettings_whenSaveDenied() {
         ProEditPrinterController action = action("POST", false);
-        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse)).isInstanceOf(SecurityException.class);
         verifyNoInteractions(properties);
     }
 
@@ -49,7 +49,7 @@ class ProEditPrinterControllerUnitTest extends CarlosWebTestBase {
         ProEditPrinterController action = action("POST", true);
         action.setDefaultPrinterNamePDFLabel("Clinic's Label Printer");
         action.setSilentPrintPDFLabel(true);
-        assertThat(action.execute()).isEqualTo("success");
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo("success");
         ArgumentCaptor<UserProperty> saved = ArgumentCaptor.forClass(UserProperty.class);
         verify(properties, times(12)).saveProp(saved.capture());
         assertThat(saved.getAllValues()).anySatisfy(prop -> {

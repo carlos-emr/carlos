@@ -29,7 +29,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralConfigDao;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralCredentialVaultDao;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralMessageLogDao;
@@ -129,19 +128,12 @@ class SmartPlatformIsolationUnitTest {
         when(security.hasPrivilege(any(), eq(SmartPrivileges.SMART_ADMIN), eq("r"), eq(null))).thenReturn(true);
         when(security.hasPrivilege(any(), eq(SmartPrivileges.EREFERRAL_ADMIN), eq("r"), eq(null))).thenReturn(true);
         when(admin.platformConfig(staff)).thenReturn(config);
-        try {
-            PageRequests.clear();
-            PageRequests.request(request);
-            PageRequests.response(response);
-            assertThat(new ViewSmartClientsController(security, providerOf(admin)).execute()).isEqualTo("success");
-            assertThat(request.getAttribute("smartConfig")).isSameAs(config);
-            assertThat(request.getAttribute("canWriteSmart")).isEqualTo(false);
-            new ViewEReferralSettingsController(security, new SmartFeatureAvailability(() -> "BC"), providerOf(referral), providerOf(messages),
-                    providerOf(org.mockito.Mockito.mock(io.github.carlos_emr.carlos.integration.ereferral.service.EReferralPartnerCredentialService.class))).execute();
-            assertThat(response.getStatus()).isEqualTo(404);
-            verifyNoInteractions(referral, messages);
-        } finally {
-            PageRequests.clear();
-        }
+        assertThat(new ViewSmartClientsController(security, providerOf(admin)).execute(request, response)).isEqualTo("success");
+        assertThat(request.getAttribute("smartConfig")).isSameAs(config);
+        assertThat(request.getAttribute("canWriteSmart")).isEqualTo(false);
+        new ViewEReferralSettingsController(security, new SmartFeatureAvailability(() -> "BC"), providerOf(referral), providerOf(messages),
+                providerOf(org.mockito.Mockito.mock(io.github.carlos_emr.carlos.integration.ereferral.service.EReferralPartnerCredentialService.class))).execute(request, response);
+        assertThat(response.getStatus()).isEqualTo(404);
+        verifyNoInteractions(referral, messages);
     }
 }

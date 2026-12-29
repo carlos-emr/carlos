@@ -55,7 +55,7 @@ class DemographicExportControllerRequestMethodUnitTest extends DemographicExport
     void shouldReturnSuccess_whenRequestMethodIsGet() throws Exception {
         when(request.getMethod()).thenReturn("GET");
 
-        String result = action.execute();
+        String result = action.execute(request, response);
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
         verify(securityInfoManager).hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("r"), isNull());
@@ -70,7 +70,7 @@ class DemographicExportControllerRequestMethodUnitTest extends DemographicExport
         action.setDemographicNo("123");
         action.setTemplate(String.valueOf(DemographicExportController.E2E));
 
-        String result = action.execute();
+        String result = action.execute(request, response);
 
         assertThat(result).isNotEqualTo(PageSupport.SUCCESS);
         ArgumentCaptor<OscarLog> auditLogCaptor = ArgumentCaptor.forClass(OscarLog.class);

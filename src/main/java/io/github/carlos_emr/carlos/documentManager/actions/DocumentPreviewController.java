@@ -24,7 +24,6 @@ package io.github.carlos_emr.carlos.documentManager.actions;
 
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -142,9 +141,6 @@ public class DocumentPreviewController extends PageSupport {
 
     private final transient SecurityInfoManager securityInfoManager;
 
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     private static final Logger logger = MiscUtils.getLogger();
     private final transient DocumentAttachmentManager documentAttachmentManager;
     private final transient EFormRenderApprovalService renderApprovalService;
@@ -208,7 +204,7 @@ public class DocumentPreviewController extends PageSupport {
     @RequestMapping(path = "/previewDocs", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "fetchDocuments", view = "/WEB-INF/jsp/documentManager/attachDocument.jsp")
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public String execute() {
+    public String execute(HttpServletRequest request, HttpServletResponse response) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         String requestMethod = request.getParameter("method");
         String method = StringUtils.isNullOrEmpty(requestMethod)
@@ -217,29 +213,29 @@ public class DocumentPreviewController extends PageSupport {
 
         switch (method.toLowerCase(Locale.ROOT)) {
             case "fetcheformdocuments":
-                return fetchEFormDocuments();
+                return fetchEFormDocuments(request, response);
             case "renderedocpdf":
-                renderEDocPDF();
+                renderEDocPDF(request, response);
                 return NONE;
             case "rendereformpdf":
-                renderEFormPDF();
+                renderEFormPDF(request, response);
                 return NONE;
             case "renderhrmpdf":
-                renderHrmPDF();
+                renderHrmPDF(request, response);
                 return NONE;
             case "renderlabpdf":
-                renderLabPDF();
+                renderLabPDF(request, response);
                 return NONE;
             case "renderformpdf":
-                renderFormPDF();
+                renderFormPDF(request, response);
                 return NONE;
             case "renderpdf":
-                renderPDF();
+                renderPDF(request, response);
                 return NONE;
             case "fetchconsultdocuments":
-                return fetchConsultDocuments();
+                return fetchConsultDocuments(request, response);
             case "fetchticklerdocuments":
-                return fetchTicklerDocuments();
+                return fetchTicklerDocuments(request, response);
             default:
                 logger.warn("Unsupported previewDocs method requested.");
                 response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
@@ -271,13 +267,14 @@ public class DocumentPreviewController extends PageSupport {
      * Response format: JSON object with "base64Data" field containing the PDF data,
      * or "errorMessage" field if PDF generation fails.
      */
-    public void renderEDocPDF() {
+    public void renderEDocPDF(HttpServletRequest request, HttpServletResponse response) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        Integer eDocId = parseIntegerParameterOrRespondBadRequest(request.getParameter("eDocId"), "eDocId");
+        Integer eDocId = parseIntegerParameterOrRespondBadRequest(request, response,
+                request.getParameter("eDocId"), "eDocId");
         if (eDocId == null) {
             return;
         }
-        String demographicNo = parseDemographicNoOrRespondBadRequest();
+        String demographicNo = parseDemographicNoOrRespondBadRequest(request, response);
         if (demographicNo == null) {
             return;
         }
@@ -291,7 +288,7 @@ public class DocumentPreviewController extends PageSupport {
             generateResponse(response, docPDFPath);
         } catch (PDFGenerationException e) {
             logger.error("Error occurred while rendering eDoc {}: {}", LogSafe.sanitizeObject(eDocId), LogSafe.exceptionTrace(e));
-            generateResponse(response, PreviewError.EDOC_RENDER_FAILED);
+            generateResponse(request, response, PreviewError.EDOC_RENDER_FAILED);
         }
     }
 
@@ -309,13 +306,14 @@ public class DocumentPreviewController extends PageSupport {
      * Response format: JSON object with "base64Data" field containing the PDF data,
      * or "errorMessage" field if PDF generation fails.
      */
-    public void renderEFormPDF() {
+    public void renderEFormPDF(HttpServletRequest request, HttpServletResponse response) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        Integer eFormId = parseIntegerParameterOrRespondBadRequest(request.getParameter("eFormId"), "eFormId");
+        Integer eFormId = parseIntegerParameterOrRespondBadRequest(request, response,
+                request.getParameter("eFormId"), "eFormId");
         if (eFormId == null) {
             return;
         }
-        String demographicNo = parseDemographicNoOrRespondBadRequest();
+        String demographicNo = parseDemographicNoOrRespondBadRequest(request, response);
         if (demographicNo == null) {
             return;
         }
@@ -328,7 +326,7 @@ public class DocumentPreviewController extends PageSupport {
                 EFormRenderApprovalService.Operation.PREVIEW, approvalToken);
         if (approvalToken != null && approval == null) {
             response.setStatus(HttpServletResponse.SC_FORBIDDEN);
-            generateResponse(response, PreviewError.EFORM_APPROVAL_INVALID);
+            generateResponse(request, response, PreviewError.EFORM_APPROVAL_INVALID);
             return;
         }
         try {
@@ -344,26 +342,27 @@ public class DocumentPreviewController extends PageSupport {
                     EFormRenderApprovalService.Operation.PREVIEW, e.getReport(),
                     approval, e.getFdid());
             generateMissingContentResponse(
-                    response, PreviewError.EFORM_MISSING_CONTENT, token, e.getReport(),
+                    request, response, PreviewError.EFORM_MISSING_CONTENT, token, e.getReport(),
                     e.getSevereConsoleDetails());
         } catch (PDFGenerationException e) {
             if (e.isRetryable()) {
                 String retryApproval = renderApprovalService.reissueAfterCapacity(
                         request, loggedInInfo, eFormId, demographicNo,
                         EFormRenderApprovalService.Operation.PREVIEW, approval);
-                generateRenderBusyResponse(retryApproval);
+                generateRenderBusyResponse(request, response, retryApproval);
                 return;
             }
             // The renderer writes this message for the administrator, without patient data.
             logger.error("Error occurred while rendering eForm {}. {} {}", LogSafe.sanitizeObject(eFormId),
                     LogSafe.sanitize(e.getMessage(), 500), LogSafe.exceptionTrace(e));
-            generateResponse(response, PreviewError.EFORM_RENDER_FAILED);
+            generateResponse(request, response, PreviewError.EFORM_RENDER_FAILED);
         }
     }
 
     /** Only emitted when the renderer reports that admission failed before any render started. */
     @SuppressFBWarnings(value = "XSS_SERVLET", justification = "JSON encodes fixed text and a server-issued opaque token")
-    private void generateRenderBusyResponse(String retryApproval) {
+    private void generateRenderBusyResponse(HttpServletRequest request, HttpServletResponse response,
+            String retryApproval) {
         ObjectNode json = objectMapper.createObjectNode();
         json.put("errorCode", PreviewError.EFORM_RENDER_BUSY.code);
         json.put("errorMessage", PreviewError.EFORM_RENDER_BUSY.message(request));
@@ -396,13 +395,14 @@ public class DocumentPreviewController extends PageSupport {
      * Response format: JSON object with "base64Data" field containing the PDF data,
      * or "errorMessage" field if PDF generation fails.
      */
-    public void renderHrmPDF() {
+    public void renderHrmPDF(HttpServletRequest request, HttpServletResponse response) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        Integer hrmId = parseIntegerParameterOrRespondBadRequest(request.getParameter("hrmId"), "hrmId");
+        Integer hrmId = parseIntegerParameterOrRespondBadRequest(request, response,
+                request.getParameter("hrmId"), "hrmId");
         if (hrmId == null) {
             return;
         }
-        String demographicNo = parseDemographicNoOrRespondBadRequest();
+        String demographicNo = parseDemographicNoOrRespondBadRequest(request, response);
         if (demographicNo == null) {
             return;
         }
@@ -413,7 +413,7 @@ public class DocumentPreviewController extends PageSupport {
             generateResponse(response, hrmPDFPath);
         } catch (PDFGenerationException e) {
             logger.error("Error occurred while rendering HRM report {}: {}", LogSafe.sanitizeObject(hrmId), LogSafe.exceptionTrace(e));
-            generateResponse(response, PreviewError.HRM_RENDER_FAILED);
+            generateResponse(request, response, PreviewError.HRM_RENDER_FAILED);
         }
     }
 
@@ -430,13 +430,14 @@ public class DocumentPreviewController extends PageSupport {
      * Response format: JSON object with "base64Data" field containing the PDF data,
      * or "errorMessage" field if PDF generation fails.
      */
-    public void renderLabPDF() {
+    public void renderLabPDF(HttpServletRequest request, HttpServletResponse response) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        Integer segmentId = parseIntegerParameterOrRespondBadRequest(request.getParameter("segmentId"), "segmentId");
+        Integer segmentId = parseIntegerParameterOrRespondBadRequest(request, response,
+                request.getParameter("segmentId"), "segmentId");
         if (segmentId == null) {
             return;
         }
-        String demographicNo = parseDemographicNoOrRespondBadRequest();
+        String demographicNo = parseDemographicNoOrRespondBadRequest(request, response);
         if (demographicNo == null) {
             return;
         }
@@ -446,7 +447,7 @@ public class DocumentPreviewController extends PageSupport {
         String labType = request.getParameter("labType");
         if (labType != null && !"HL7".equals(labType)) {
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-            generateResponse(response, PreviewError.LAB_SOURCE_UNSUPPORTED);
+            generateResponse(request, response, PreviewError.LAB_SOURCE_UNSUPPORTED);
             return;
         }
         String storedPatient = resolveLabDemographicNoOrDeny(segmentId, demographicNo);
@@ -458,7 +459,7 @@ public class DocumentPreviewController extends PageSupport {
             generateResponse(response, labPDFPath);
         } catch (PDFGenerationException e) {
             logger.error("Error occurred while rendering Lab {}: {}", LogSafe.sanitizeObject(segmentId), LogSafe.exceptionTrace(e));
-            generateResponse(response, PreviewError.LAB_RENDER_FAILED);
+            generateResponse(request, response, PreviewError.LAB_RENDER_FAILED);
         }
     }
 
@@ -474,18 +475,20 @@ public class DocumentPreviewController extends PageSupport {
      * Response format: JSON object with "base64Data" field containing the PDF data,
      * or "errorMessage" field if PDF generation fails.
      */
-    public void renderFormPDF() {
+    public void renderFormPDF(HttpServletRequest request, HttpServletResponse response) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        Integer formId = parseIntegerParameterOrRespondBadRequest(request.getParameter("formId"), "formId");
+        Integer formId = parseIntegerParameterOrRespondBadRequest(request, response,
+                request.getParameter("formId"), "formId");
         if (formId == null) {
             return;
         }
-        String formName = parseRequiredParameterOrRespondBadRequest(request.getParameter("formName"), "formName");
+        String formName = parseRequiredParameterOrRespondBadRequest(request, response,
+                request.getParameter("formName"), "formName");
         if (formName == null) {
             return;
         }
         Integer demographicId = parseIntegerParameterOrRespondBadRequest(
-                request.getParameter(DEMOGRAPHIC_NO_PARAMETER), DEMOGRAPHIC_NO_PARAMETER);
+                request, response, request.getParameter(DEMOGRAPHIC_NO_PARAMETER), DEMOGRAPHIC_NO_PARAMETER);
         if (demographicId == null) {
             return;
         }
@@ -498,7 +501,7 @@ public class DocumentPreviewController extends PageSupport {
             generateResponse(response, formPDFPath);
         } catch (PDFGenerationException e) {
             logger.error("Error occurred while rendering Form {}: {}", LogSafe.sanitizeObject(formId), LogSafe.exceptionTrace(e));
-            generateResponse(response, PreviewError.FORM_RENDER_FAILED);
+            generateResponse(request, response, PreviewError.FORM_RENDER_FAILED);
         }
     }
 
@@ -507,7 +510,7 @@ public class DocumentPreviewController extends PageSupport {
      * never accepted from the browser; the capability is bound to the exact canonical temp file,
      * authenticated provider, and HTTP session that prepared the email attachment.
      */
-    public void renderPDF() {
+    public void renderPDF(HttpServletRequest request, HttpServletResponse response) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         Path pdfPath = pdfPreviewCapabilityService.resolve(
                 request, loggedInInfo, request.getParameter("previewToken"));
@@ -557,12 +560,12 @@ public class DocumentPreviewController extends PageSupport {
      *
      * @return String "fetchDocuments" result name for Struts2 result mapping
      */
-    public String fetchConsultDocuments() {
+    public String fetchConsultDocuments(HttpServletRequest request, HttpServletResponse response) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
-        Integer demographicId = parsePickerPatientOrRespondBadRequest(false);
+        Integer demographicId = parsePickerPatientOrRespondBadRequest(request, response, false);
         if (demographicId == null) return NONE;
-        if (demographicId == 0) return emptyAttachmentPicker(loggedInInfo, "_con", "0");
+        if (demographicId == 0) return emptyAttachmentPicker(request, loggedInInfo, "_con", "0");
         String sanitizedDemographicNo = String.valueOf(demographicId);
 
         requirePatientRecordAccess(loggedInInfo, demographicId);
@@ -570,7 +573,7 @@ public class DocumentPreviewController extends PageSupport {
         request.setAttribute(DEMOGRAPHIC_NO_PARAMETER, sanitizedDemographicNo);
         request.setAttribute("attachmentSecurityObject", "_con");
         request.setAttribute("canManageAttachments", hasPrivilege(loggedInInfo, "_con", SecurityInfoManager.WRITE, sanitizedDemographicNo));
-        populateCommonDocs(loggedInInfo, sanitizedDemographicNo, demographicId);
+        populateCommonDocs(request, loggedInInfo, sanitizedDemographicNo, demographicId);
 		List<EFormData> allEForms = hasPrivilege(loggedInInfo, EFORM_SECURITY_OBJECT, SecurityInfoManager.READ, sanitizedDemographicNo)
                 ? EFormUtil.listPatientEformsCurrent(demographicId, true)
                 : new ArrayList<>();
@@ -600,12 +603,13 @@ public class DocumentPreviewController extends PageSupport {
      *
      * @return String "fetchDocuments" result name for Struts2 result mapping
      */
-    public String fetchEFormDocuments() {
+    public String fetchEFormDocuments(HttpServletRequest request, HttpServletResponse response) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
-        Integer demographicId = parsePickerPatientOrRespondBadRequest(true);
+        Integer demographicId = parsePickerPatientOrRespondBadRequest(request, response, true);
         if (demographicId == null) return NONE;
-        if (demographicId <= 0) return emptyAttachmentPicker(loggedInInfo, EFORM_SECURITY_OBJECT, demographicId.toString());
+        if (demographicId <= 0) return emptyAttachmentPicker(request,
+                loggedInInfo, EFORM_SECURITY_OBJECT, demographicId.toString());
         String fdid = StringUtils.isNullOrEmpty(request.getParameter("fdid")) ? "0" : request.getParameter("fdid");
         String sanitizedDemographicNo = String.valueOf(demographicId);
         Integer fdidInt = parseIntegerParameterOrDefault(fdid, "fdid", 0);
@@ -615,7 +619,7 @@ public class DocumentPreviewController extends PageSupport {
         request.setAttribute(DEMOGRAPHIC_NO_PARAMETER, sanitizedDemographicNo);
         request.setAttribute("attachmentSecurityObject", EFORM_SECURITY_OBJECT);
         request.setAttribute("canManageAttachments", hasPrivilege(loggedInInfo, EFORM_SECURITY_OBJECT, SecurityInfoManager.WRITE, sanitizedDemographicNo));
-        populateCommonDocs(loggedInInfo, sanitizedDemographicNo, demographicId);
+        populateCommonDocs(request, loggedInInfo, sanitizedDemographicNo, demographicId);
 		List<EFormData> allEForms = documentAttachmentManager.getAllEFormsExpectFdid(loggedInInfo, demographicId, fdidInt);
 		request.setAttribute("allEForms", allEForms);
 
@@ -625,7 +629,7 @@ public class DocumentPreviewController extends PageSupport {
     /**
      * Fetches the documents available for attaching to a tickler.
      *
-     * <p>Tickler counterpart of {@link #fetchConsultDocuments()}, gated by the tickler security
+     * <p>Tickler counterpart of {@link #fetchConsultDocuments}, gated by the tickler security
      * object rather than the consultation one so a user who works ticklers but not consults can
      * still use the picker. {@code demographicNo} must be a positive integer: a tickler always
      * belongs to a patient, and a bad or missing value is a 400 rather than a fall-through to
@@ -639,18 +643,18 @@ public class DocumentPreviewController extends PageSupport {
      *         after a 400 for an invalid demographic number
      * @throws SecurityException if the user lacks the required "_tickler" read privilege
      */
-    public String fetchTicklerDocuments() {
+    public String fetchTicklerDocuments(HttpServletRequest request, HttpServletResponse response) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         Integer demographicId = parseIntegerParameterOrRespondBadRequest(
-                request.getParameter(DEMOGRAPHIC_NO_PARAMETER), DEMOGRAPHIC_NO_PARAMETER);
+                request, response, request.getParameter(DEMOGRAPHIC_NO_PARAMETER), DEMOGRAPHIC_NO_PARAMETER);
         if (demographicId == null) {
             return NONE;
         }
         if (demographicId <= 0) {
             logger.warn("Invalid {} received: not a positive integer", DEMOGRAPHIC_NO_PARAMETER);
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-            generateResponse(response, PreviewError.INVALID_REQUEST);
+            generateResponse(request, response, PreviewError.INVALID_REQUEST);
             return NONE;
         }
         String sanitizedDemographicNo = String.valueOf(demographicId);
@@ -661,7 +665,7 @@ public class DocumentPreviewController extends PageSupport {
         request.setAttribute("attachmentSecurityObject", TICKLER_SECURITY_OBJECT);
         request.setAttribute("canManageAttachments",
                 hasPrivilege(loggedInInfo, TICKLER_SECURITY_OBJECT, SecurityInfoManager.WRITE, sanitizedDemographicNo));
-        populateCommonDocs(loggedInInfo, sanitizedDemographicNo, demographicId);
+        populateCommonDocs(request, loggedInInfo, sanitizedDemographicNo, demographicId);
         // A tickler is not itself an eForm, so unlike fetchEFormDocuments nothing is excluded.
         List<EFormData> allEForms = hasPrivilege(loggedInInfo, EFORM_SECURITY_OBJECT, SecurityInfoManager.READ, sanitizedDemographicNo)
                 ? EFormUtil.listPatientEformsCurrent(demographicId, true)
@@ -722,7 +726,7 @@ public class DocumentPreviewController extends PageSupport {
      */
     // FindSecBugs XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink.
     @SuppressFBWarnings(value = "XSS_SERVLET", justification = "response is JSON/encoded/static/binary/text content, not an HTML XSS sink")
-    private void generateResponse(HttpServletResponse response, PreviewError error) {
+    private void generateResponse(HttpServletRequest request, HttpServletResponse response, PreviewError error) {
         ObjectNode json = objectMapper.createObjectNode();
         json.put("errorCode", error.code);
         json.put("errorMessage", error.message(request));
@@ -743,7 +747,8 @@ public class DocumentPreviewController extends PageSupport {
      */
     // FindSecBugs XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink.
     @SuppressFBWarnings(value = "XSS_SERVLET", justification = "response is JSON/encoded/static/binary/text content, not an HTML XSS sink")
-    private void generateMissingContentResponse(HttpServletResponse response, PreviewError error,
+    private void generateMissingContentResponse(HttpServletRequest request,
+            HttpServletResponse response, PreviewError error,
             String approvalToken, EFormRenderCompletenessReport report,
             List<String> severeConsoleErrorDetails) {
         ObjectNode json = objectMapper.createObjectNode();
@@ -785,7 +790,8 @@ public class DocumentPreviewController extends PageSupport {
      * @param loggedInInfo Information about the logged-in user
      * @param demographicNo Demographic number of the patient
      */
-    private void populateCommonDocs(LoggedInInfo loggedInInfo, String demographicNo, Integer demographicId) {
+    private void populateCommonDocs(HttpServletRequest request,
+            LoggedInInfo loggedInInfo, String demographicNo, Integer demographicId) {
         List<EDoc> allDocuments = hasPrivilege(loggedInInfo, "_edoc", SecurityInfoManager.READ, demographicNo)
                 && hasPrivilege(loggedInInfo, "_edoc", SecurityInfoManager.READ, null)
                 ? io.github.carlos_emr.carlos.documentManager.DocumentListAccess.readableDocuments(
@@ -912,14 +918,15 @@ public class DocumentPreviewController extends PageSupport {
         return resolvedDemographicNoString;
     }
 
-    private String parseDemographicNoOrRespondBadRequest() {
+    private String parseDemographicNoOrRespondBadRequest(HttpServletRequest request, HttpServletResponse response) {
         Integer demographicId = parseIntegerParameterOrRespondBadRequest(
-                request.getParameter(DEMOGRAPHIC_NO_PARAMETER), DEMOGRAPHIC_NO_PARAMETER);
+                request, response, request.getParameter(DEMOGRAPHIC_NO_PARAMETER), DEMOGRAPHIC_NO_PARAMETER);
         return demographicId == null ? null : String.valueOf(demographicId);
     }
 
     /** Unbound consult shells and the eForm manager's -1 preview have no patient data to list. */
-    private String emptyAttachmentPicker(LoggedInInfo info, String containerObject, String patient) {
+    private String emptyAttachmentPicker(HttpServletRequest request,
+            LoggedInInfo info, String containerObject, String patient) {
         if (info == null) throw new SecurityException("Attachment picker access denied");
         requirePrivilege(info, containerObject, SecurityInfoManager.READ);
         request.setAttribute(DEMOGRAPHIC_NO_PARAMETER, patient);
@@ -934,23 +941,25 @@ public class DocumentPreviewController extends PageSupport {
         return "fetchDocuments";
     }
 
-    private Integer parsePickerPatientOrRespondBadRequest(boolean allowAdminPreview) {
+    private Integer parsePickerPatientOrRespondBadRequest(HttpServletRequest request, HttpServletResponse response,
+            boolean allowAdminPreview) {
         String value = request.getParameter(DEMOGRAPHIC_NO_PARAMETER);
         if (StringUtils.isNullOrEmpty(value)) return 0;
-        Integer patient = parseIntegerParameterOrRespondBadRequest(value, DEMOGRAPHIC_NO_PARAMETER);
+        Integer patient = parseIntegerParameterOrRespondBadRequest(request, response, value, DEMOGRAPHIC_NO_PARAMETER);
         if (patient != null && patient < 0 && !(allowAdminPreview && patient == -1)) {
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-            generateResponse(response, PreviewError.INVALID_REQUEST);
+            generateResponse(request, response, PreviewError.INVALID_REQUEST);
             return null;
         }
         return patient;
     }
 
-    private String parseRequiredParameterOrRespondBadRequest(String value, String parameterName) {
+    private String parseRequiredParameterOrRespondBadRequest(HttpServletRequest request, HttpServletResponse response,
+            String value, String parameterName) {
         if (StringUtils.isNullOrEmpty(value)) {
             logger.warn("Invalid {} received: empty value", parameterName);
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-            generateResponse(response, PreviewError.INVALID_REQUEST);
+            generateResponse(request, response, PreviewError.INVALID_REQUEST);
             return null;
         }
 
@@ -966,13 +975,14 @@ public class DocumentPreviewController extends PageSupport {
         }
     }
 
-    private Integer parseIntegerParameterOrRespondBadRequest(String value, String parameterName) {
+    private Integer parseIntegerParameterOrRespondBadRequest(HttpServletRequest request, HttpServletResponse response,
+            String value, String parameterName) {
         try {
             return Integer.parseInt(value);
         } catch (NumberFormatException e) {
             logger.warn("Invalid {} received: {}", parameterName, LogSafe.sanitize(value));
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-            generateResponse(response, PreviewError.INVALID_REQUEST);
+            generateResponse(request, response, PreviewError.INVALID_REQUEST);
             return null;
         }
     }

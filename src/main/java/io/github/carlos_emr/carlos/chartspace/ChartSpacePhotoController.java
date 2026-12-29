@@ -24,7 +24,6 @@ package io.github.carlos_emr.carlos.chartspace;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -121,9 +120,7 @@ public class ChartSpacePhotoController extends PageSupport implements UploadRece
 
     @RequestMapping(path = "/encounter/chartspace/photo", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "input", status = 400)
-    public String execute() throws Exception {
-        HttpServletRequest request = CurrentRequest.getRequest();
-        HttpServletResponse response = CurrentRequest.getResponse();
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         try {
             return save(request, response);
         } finally {

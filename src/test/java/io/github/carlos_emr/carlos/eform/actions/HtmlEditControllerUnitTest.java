@@ -1,7 +1,6 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.eform.actions;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.eform.EFormUtil;
 import io.github.carlos_emr.carlos.eform.data.EFormBase;
@@ -43,16 +42,13 @@ class HtmlEditControllerUnitTest extends CarlosUnitTestBase {
         for (String fid : new String[] {"", "42"}) {
             MockHttpServletRequest request = new MockHttpServletRequest(method, "/eform/editForm");
             MockHttpServletResponse response = new MockHttpServletResponse();
-            try (MockedStatic<CurrentRequest> servlet = mockStatic(CurrentRequest.class);
-                    MockedStatic<EFormUtil> forms = mockStatic(EFormUtil.class)) {
-                servlet.when(CurrentRequest::getRequest).thenReturn(request);
-                servlet.when(CurrentRequest::getResponse).thenReturn(response);
+            try (MockedStatic<EFormUtil> forms = mockStatic(EFormUtil.class)) {
                 HtmlEditController action = newController(HtmlEditController.class);
                 action.setFid(fid);
                 action.setFormName("Synthetic template");
                 action.setFormHtml("Synthetic replacement");
 
-                assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+                assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
                 assertThat(response.getStatus()).isEqualTo(405);
                 assertThat(response.getHeader("Allow")).isEqualTo("POST");
                 forms.verifyNoInteractions();
@@ -66,13 +62,8 @@ class HtmlEditControllerUnitTest extends CarlosUnitTestBase {
     void shouldDenyWrite_forPostWithoutPrivilege() {
         SecurityInfoManager security = mock(SecurityInfoManager.class);
         registerMock(SecurityInfoManager.class, security);
-        try (MockedStatic<CurrentRequest> servlet = mockStatic(CurrentRequest.class);
-                MockedStatic<EFormUtil> forms = mockStatic(EFormUtil.class)) {
-            servlet.when(CurrentRequest::getRequest)
-                    .thenReturn(new MockHttpServletRequest("POST", "/eform/editForm"));
-            servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
-
-            assertThatThrownBy(() -> newController(HtmlEditController.class).execute())
+        try (MockedStatic<EFormUtil> forms = mockStatic(EFormUtil.class)) {
+            assertThatThrownBy(() -> newController(HtmlEditController.class).execute(new MockHttpServletRequest("POST", "/eform/editForm"), new MockHttpServletResponse()))
                     .isInstanceOf(SecurityException.class)
                     .hasMessage("missing required sec object (_admin.eform or _admin)");
             forms.verifyNoInteractions();
@@ -88,11 +79,8 @@ class HtmlEditControllerUnitTest extends CarlosUnitTestBase {
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/eform/editForm");
         MockHttpServletResponse response = new MockHttpServletResponse();
         String html = "<html><body>Synthetic edited template</body></html>";
-        try (MockedStatic<CurrentRequest> servlet = mockStatic(CurrentRequest.class);
-                MockedStatic<LoggedInInfo> login = mockStatic(LoggedInInfo.class);
+        try (MockedStatic<LoggedInInfo> login = mockStatic(LoggedInInfo.class);
                 MockedStatic<EFormUtil> forms = mockStatic(EFormUtil.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(mock(LoggedInInfo.class));
             forms.when(() -> EFormUtil.saveEForm("Synthetic template", "Subject", "template.html",
                     html, false, false, "")).thenReturn("43");
@@ -103,7 +91,7 @@ class HtmlEditControllerUnitTest extends CarlosUnitTestBase {
             action.setFormFileName("template.html");
             action.setFormHtml(html);
 
-            assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+            assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
             assertThat(response.getStatus()).isEqualTo(200);
             assertThat(request.getAttribute("success")).isEqualTo("true");
             if (fid.isEmpty()) {

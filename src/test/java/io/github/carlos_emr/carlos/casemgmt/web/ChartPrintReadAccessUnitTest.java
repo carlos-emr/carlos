@@ -30,7 +30,6 @@ import io.github.carlos_emr.carlos.PMmodule.model.ProgramAccess;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
 import io.github.carlos_emr.carlos.PMmodule.utility.ProgramAccessCache;
 import io.github.carlos_emr.carlos.PMmodule.utility.RoleCache;
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementIssueDAO;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDAO;
@@ -76,7 +75,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Stream;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -137,7 +135,7 @@ class ChartPrintReadAccessUnitTest extends CarlosUnitTestBase {
                 }).when(mock).doPrint(eq(login), eq(101), anyBoolean(), any(String[].class),
                         anyBoolean(), anyBoolean(), anyBoolean(), anyBoolean(), anyBoolean(),
                         anyBoolean(), any(), any(), eq(request), any()))) {
-            entry.print();
+            entry.print(request, response);
             assertThat(renderer.constructed()).hasSize(1);
         }
         assertThat(response.getContentAsString()).isEqualTo("PDF");
@@ -158,7 +156,7 @@ class ChartPrintReadAccessUnitTest extends CarlosUnitTestBase {
                 }).when(mock).doPrint(eq(login), eq(101), anyBoolean(), any(String[].class),
                         anyBoolean(), anyBoolean(), anyBoolean(), anyBoolean(), anyBoolean(),
                         anyBoolean(), any(), any(), eq(request), any()))) {
-            entry.print();
+            entry.print(request, response);
             assertThat(renderer.constructed()).hasSize(1);
         }
         assertThat(response.getStatus()).isEqualTo(500);
@@ -170,7 +168,7 @@ class ChartPrintReadAccessUnitTest extends CarlosUnitTestBase {
     void shouldRefusePdfBeforeWritingBytes_whenStructuredChartCannotBeProjected() throws Exception {
         org.mockito.Mockito.doThrow(new io.github.carlos_emr.carlos.commn.model.CdsLegacyProjectionException())
                 .when(projections).requireWholeChartSupported(101);
-        fullChart.print();
+        fullChart.print(request, response);
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(response.getContentAsString()).contains("cannot represent");
         assertThat(response.getContentType()).startsWith("text/plain");
@@ -196,13 +194,8 @@ class ChartPrintReadAccessUnitTest extends CarlosUnitTestBase {
         allergies = createAndRegisterMock(AllergyDao.class);
         request = new MockHttpServletRequest("POST", "/CaseManagementEntry");
         response = new MockHttpServletResponse();
-        PageRequests.open(request, response);
         entry = newController(CaseManagementEntryController.class);
         fullChart = newController(EChartPrintController.class);
-        entry.request = request;
-        entry.response = response;
-        fullChart.request = request;
-        fullChart.response = response;
         request.setParameter("demographicNo", "101");
         request.setParameter("notes2print", "501");
         request.setParameter("printCPP", "false");
@@ -224,11 +217,6 @@ class ChartPrintReadAccessUnitTest extends CarlosUnitTestBase {
         when(security.isAllowedAccessToPatientRecord(login, 101)).thenReturn(true);
         when(manager.isClientInProgramDomain("4249", "101")).thenReturn(true);
         when(manager.getNote("501")).thenReturn(note(501L, "101", "Own <literal> & note"));
-    }
-
-    @AfterEach
-    void leaveThePageRequest() {
-        PageRequests.clear();
     }
 
     static Stream<Arguments> deniedReads() {
@@ -292,7 +280,7 @@ class ChartPrintReadAccessUnitTest extends CarlosUnitTestBase {
     void shouldKeepThePublicHtmlRendererGuarded_whenInvokedWithoutTheDispatchMethod() {
         when(security.isAllowedAccessToPatientRecord(login, 101)).thenReturn(false);
         StringWriter output = new StringWriter();
-        assertThatThrownBy(() -> entry.doDisplayNotes(request, new PrintWriter(output)))
+        assertThatThrownBy(() -> entry.doDisplayNotes(request, response, new PrintWriter(output)))
                 .isInstanceOf(SecurityException.class);
         assertThat(output.toString()).isEmpty();
         verifyNoInteractions(manager);
@@ -312,7 +300,7 @@ class ChartPrintReadAccessUnitTest extends CarlosUnitTestBase {
         String key = ChartProgramContext.formKey(request, "101");
         request.getSession().setAttribute(key, form);
 
-        assertThatThrownBy(entry::execute).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> entry.execute(request, response)).isInstanceOf(SecurityException.class);
 
         assertThat(request.getSession().getAttribute(key)).isSameAs(form);
         assertThat(form.getCaseNote()).isSameAs(draft);
@@ -336,7 +324,7 @@ class ChartPrintReadAccessUnitTest extends CarlosUnitTestBase {
             });
         }
         if ("outside domain".equals(boundary)) when(manager.isClientInProgramDomain("4249", "101")).thenReturn(false);
-        entry.displayNotes();
+        entry.displayNotes(request, response);
         assertThat(response.getStatus()).isEqualTo(403);
         assertThat(response.getContentAsString()).isEmpty();
         assertThat(response.getContentType()).isNull();
@@ -348,7 +336,7 @@ class ChartPrintReadAccessUnitTest extends CarlosUnitTestBase {
     @ValueSource(strings = {"501,invalid", "-1", "0", "9223372036854775808", "501,"})
     void shouldRejectTheWholeHtmlSelectionBeforeNoteReads_whenAnyIdentifierIsInvalid(String selection) throws Exception {
         request.setParameter("notes2print", selection);
-        entry.displayNotes();
+        entry.displayNotes(request, response);
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(response.getContentAsString()).isEmpty();
         verifyNoInteractions(manager);
@@ -364,7 +352,7 @@ class ChartPrintReadAccessUnitTest extends CarlosUnitTestBase {
         imported.setProvider(null);
         when(manager.getNote("501")).thenReturn(imported);
 
-        entry.displayNotes();
+        entry.displayNotes(request, response);
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getContentAsString()).contains("Unknown", "UNKNOWN")
@@ -375,7 +363,7 @@ class ChartPrintReadAccessUnitTest extends CarlosUnitTestBase {
     void shouldRenderOnlyEscapedOwnText_whenCanonicalPatientAndNoteAccessAreGranted() throws Exception {
         useCanonicalAliases();
         when(manager.getNote("501")).thenReturn(note(501L, "101", "Own <literal> & note café 中文"));
-        entry.displayNotes();
+        entry.displayNotes(request, response);
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getContentType()).startsWith("text/html");
         assertThat(response.getContentAsString()).contains("Own &lt;literal&gt; &amp; note café 中文").doesNotContain("Own <literal>");
@@ -399,7 +387,7 @@ class ChartPrintReadAccessUnitTest extends CarlosUnitTestBase {
         when(manager.getNote("501")).thenReturn(own);
         when(manager.filterNotes(login, "4249", List.of(own), "7")).thenReturn(List.of(own));
 
-        entry.displayNotes();
+        entry.displayNotes(request, response);
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getContentAsString()).contains("Visible original-program note");
@@ -421,7 +409,7 @@ class ChartPrintReadAccessUnitTest extends CarlosUnitTestBase {
         when(manager.filterNotes(login, "4249", List.of(hidden), "7")).thenReturn(List.of());
         when(manager.filterNotes(login, "4249", List.of(hidden), "8")).thenReturn(List.of(hidden));
 
-        entry.displayNotes();
+        entry.displayNotes(request, response);
 
         assertThat(response.getStatus()).isEqualTo(403);
         assertThat(response.getContentAsString()).isEmpty();
@@ -433,7 +421,7 @@ class ChartPrintReadAccessUnitTest extends CarlosUnitTestBase {
     void shouldPassOnlyTheCanonicalAuthorizedPatientToPdfAssembly_whenSelectedChartReadIsGranted() throws Exception {
         useCanonicalAliases();
         try (var renderer = mockConstruction(CaseManagementPrint.class)) {
-            entry.print();
+            entry.print(request, response);
             assertThat(renderer.constructed()).hasSize(1);
             verify(renderer.constructed().getFirst()).doPrint(eq(login), eq(101), eq(false), aryEq(new String[]{"501"}),
                     eq(false), eq(false), eq(false), eq(false), eq(false), eq(false), isNull(), isNull(), eq(request), any());
@@ -453,7 +441,7 @@ class ChartPrintReadAccessUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(login, object, "r", "101")).thenReturn(false);
         request.setParameter(section, "true");
         try (var renderer = mockConstruction(CaseManagementPrint.class)) {
-            entry.print();
+            entry.print(request, response);
             assertThat(renderer.constructed()).isEmpty();
         }
         assertThat(response.getStatus()).isEqualTo(403);
@@ -468,7 +456,7 @@ class ChartPrintReadAccessUnitTest extends CarlosUnitTestBase {
     void shouldRefusePrintBeforeCreatingAPdf_whenPatientIsOutsideProgramDomain() throws Exception {
         when(manager.isClientInProgramDomain("4249", "101")).thenReturn(false);
         try (var renderer = mockConstruction(CaseManagementPrint.class)) {
-            entry.print();
+            entry.print(request, response);
             assertThat(response.getStatus()).isEqualTo(403);
             assertThat(renderer.constructed()).isEmpty();
         }
@@ -478,7 +466,7 @@ class ChartPrintReadAccessUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldReturnNotFoundBeforePdfHeaders_whenPatientIsAbsent() throws Exception {
-        fullChart.print();
+        fullChart.print(request, response);
         assertThat(response.getStatus()).isEqualTo(404);
         assertThat(response.getHeader("Content-Disposition")).isNull();
         assertThat(response.getContentAsByteArray()).isEmpty();
@@ -493,7 +481,7 @@ class ChartPrintReadAccessUnitTest extends CarlosUnitTestBase {
             when(security.hasPrivilege(login, object, "r", "101")).thenReturn(true);
         }
         try (var renderer = mockConstruction(CaseManagementPrint.class)) {
-            entry.print();
+            entry.print(request, response);
             assertThat(renderer.constructed()).hasSize(1);
         }
         for (String object : List.of("_rx", "_lab", "_prevention", "_allergy")) {
@@ -510,7 +498,7 @@ class ChartPrintReadAccessUnitTest extends CarlosUnitTestBase {
         request.setParameter("printLabs", "true");
         when(security.hasPrivilege(login, "_lab", "r", "101")).thenReturn(true);
         try (var renderer = mockConstruction(CaseManagementPrint.class)) {
-            entry.print();
+            entry.print(request, response);
             assertThat(renderer.constructed()).hasSize(1);
         }
         // Without the CPP sections, history entries among the selected notes print in the notes body.
@@ -526,7 +514,7 @@ class ChartPrintReadAccessUnitTest extends CarlosUnitTestBase {
         patient.setDemographicNo(101);
         when(demographics.getClientByDemographicNo(101)).thenReturn(patient);
         try (var renderer = mockConstruction(OscarChartPrinter.class)) {
-            fullChart.print();
+            fullChart.print(request, response);
             assertThat(renderer.constructed()).hasSize(1);
             verify(renderer.constructed().getFirst()).setDemographic(patient);
             verify(renderer.constructed().getFirst()).printMasterRecord();
@@ -567,7 +555,7 @@ class ChartPrintReadAccessUnitTest extends CarlosUnitTestBase {
     void shouldRefuseInvalidContext_beforeStandaloneCppReadsOrRendering(String invalid) {
         invalidContext(invalid);
         OscarChartPrinter printer = mock(OscarChartPrinter.class);
-        assertThatThrownBy(() -> fullChart.printCppItem(printer, "Medical History", "MedHistory", 101))
+        assertThatThrownBy(() -> fullChart.printCppItem(request, printer, "Medical History", "MedHistory", 101))
                 .isInstanceOf(SecurityException.class);
         verifyNoInteractions(manager, notes, demographics, allergies, printer);
         assertThat(response.getContentAsByteArray()).isEmpty();
@@ -587,7 +575,7 @@ class ChartPrintReadAccessUnitTest extends CarlosUnitTestBase {
                 doThrow(new CaseManagementPrint.NoteAccessDeniedException()).when(mock).doPrint(
                         eq(login), eq(101), anyBoolean(), any(String[].class), anyBoolean(), anyBoolean(),
                         anyBoolean(), anyBoolean(), anyBoolean(), anyBoolean(), any(), any(), eq(request), any()))) {
-            entry.print();
+            entry.print(request, response);
             assertThat(renderer.constructed()).hasSize(1);
         }
         assertThat(response.getStatus()).isEqualTo(403);
@@ -638,9 +626,8 @@ class ChartPrintReadAccessUnitTest extends CarlosUnitTestBase {
                         anyBoolean(), anyBoolean(), anyBoolean(), anyBoolean(), anyBoolean(), anyBoolean(),
                         any(), any(), eq(request), any()))) {
             filter.doFilter(request, response, (filteredRequest, filteredResponse) -> {
-                entry.response = (HttpServletResponse) filteredResponse;
                 try {
-                    entry.print();
+                    entry.print(request, (HttpServletResponse) filteredResponse);
                 } catch (Exception failure) {
                     throw new ServletException(failure);
                 }
@@ -703,7 +690,7 @@ class ChartPrintReadAccessUnitTest extends CarlosUnitTestBase {
                  // A second same-patient chart changes compatibility state after capture.
                  rememberOtherWindow("101", "8");
              })) {
-            fullChart.print();
+            fullChart.print(request, response);
             OscarChartPrinter printer = renderer.constructed().getFirst();
             verify(printer).printNotes(List.of(visible), true);
             for (String header : List.of("Social History", "Medical History", "Ongoing Concerns", "Reminders",
@@ -744,7 +731,7 @@ class ChartPrintReadAccessUnitTest extends CarlosUnitTestBase {
             if ("full".equals(mode)) {
                 try (var renderer = mockConstruction(OscarChartPrinter.class, (mock, construction) ->
                         rememberOtherWindow("101", "8"))) {
-                    fullChart.print();
+                    fullChart.print(request, response);
                     OscarChartPrinter printer = renderer.constructed().getFirst();
                     verify(printer).printNotes(List.of(visible), true);
                     verify(printer, times(7)).printCPPItem(anyString(), eq(List.of(visibleCpp)));
@@ -752,7 +739,7 @@ class ChartPrintReadAccessUnitTest extends CarlosUnitTestBase {
                 }
             } else {
                 OscarChartPrinter printer = mock(OscarChartPrinter.class);
-                fullChart.printCppItem(printer, "Medical History", "MedHistory", 101);
+                fullChart.printCppItem(request, printer, "Medical History", "MedHistory", 101);
                 verify(printer).printCPPItem("Medical History", List.of(visibleCpp));
                 verify(manager).filterNotes(eq(login), eq("4249"), anyCollection(), eq("7"));
                 assertThat(ChartProgramContext.resolve(request)).isNull();
@@ -779,7 +766,7 @@ class ChartPrintReadAccessUnitTest extends CarlosUnitTestBase {
         try (var contexts = mockStatic(ChartProgramContext.class, CALLS_REAL_METHODS);
              var renderer = mockConstruction(OscarChartPrinter.class, (mock, construction) ->
                      rememberOtherWindow("101", "8"))) {
-            fullChart.print();
+            fullChart.print(request, response);
             OscarChartPrinter printer = renderer.constructed().getFirst();
             verify(printer).printNotes(all, true);
             verify(printer, times(7)).printCPPItem(anyString(), eq(all));
@@ -894,9 +881,9 @@ class ChartPrintReadAccessUnitTest extends CarlosUnitTestBase {
 
     private String read(String operation) throws Exception {
         return switch (operation) {
-            case "selectedPdf" -> entry.print();
-            case "html" -> entry.displayNotes();
-            case "fullPdf" -> fullChart.print();
+            case "selectedPdf" -> entry.print(request, response);
+            case "html" -> entry.displayNotes(request, response);
+            case "fullPdf" -> fullChart.print(request, response);
             default -> throw new IllegalArgumentException(operation);
         };
     }

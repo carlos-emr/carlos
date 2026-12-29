@@ -2,7 +2,6 @@
 package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.billings.ca.pageUtil.BillingController;
@@ -24,6 +23,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.mockingDetails;
 import static org.mockito.Mockito.when;
+
+import static org.mockito.ArgumentMatchers.any;
 
 /** Who may open the BC billing pages: only a server of that province, whose database has their tables. */
 @Tag("unit")
@@ -70,7 +71,7 @@ class BcBillingProvinceInterceptorUnitTest {
     @Test
     void shouldRetainTheGenericProvinceRouter_onOntario() throws Exception {
         BillingController router = mock(BillingController.class);
-        when(router.execute()).thenReturn("ON");
+        when(router.execute(any())).thenReturn("ON");
 
         MockHttpServletResponse response = send("ON", BillingController.class, router, "/billing");
 
@@ -87,8 +88,6 @@ class BcBillingProvinceInterceptorUnitTest {
             MockHttpServletRequest request = pages.signedIn("POST", address);
             request.setParameter("demographicNo", "3459");
             return pages.send(request);
-        } finally {
-            PageRequests.clear();
         }
     }
 

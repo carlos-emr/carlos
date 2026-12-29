@@ -21,13 +21,11 @@
  */
 package io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -60,8 +58,6 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 @Tag("clinical")
 class MeasurementGraphControllerUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
-
     @Mock
     private SecurityInfoManager securityInfoManager;
 
@@ -80,18 +76,7 @@ class MeasurementGraphControllerUnitTest extends CarlosUnitTestBase {
         request.setContextPath("/carlos");
         response = new MockHttpServletResponse();
 
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
-
         registerMock(SecurityInfoManager.class, securityInfoManager);
-    }
-
-    @AfterEach
-    void tearDown() {
-        if (servletActionContextMock != null) {
-            servletActionContextMock.close();
-        }
     }
 
     @Test
@@ -99,7 +84,7 @@ class MeasurementGraphControllerUnitTest extends CarlosUnitTestBase {
     void shouldReturnNone_whenGraphSessionUnauthenticated() throws Exception {
         MeasurementGraphController action = newController(MeasurementGraphController.class);
 
-        String result = action.execute();
+        String result = action.execute(request, response);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/logoutPage");
@@ -122,7 +107,7 @@ class MeasurementGraphControllerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(false);
         try (MockedStatic<io.github.carlos_emr.carlos.demographic.data.DemographicNameAgeString> names =
                      mockStatic(io.github.carlos_emr.carlos.demographic.data.DemographicNameAgeString.class)) {
-            org.assertj.core.api.Assertions.assertThatThrownBy(() -> newController(MeasurementGraphController.class).execute())
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> newController(MeasurementGraphController.class).execute(request, response))
                     .isInstanceOf(SecurityException.class);
             names.verifyNoInteractions();
         }
@@ -152,7 +137,7 @@ class MeasurementGraphControllerUnitTest extends CarlosUnitTestBase {
                      mockStatic(io.github.carlos_emr.carlos.demographic.data.DemographicNameAgeString.class)) {
             names.when(io.github.carlos_emr.carlos.demographic.data.DemographicNameAgeString::getInstance)
                     .thenThrow(new IllegalStateException("past the gate"));
-            return org.assertj.core.api.Assertions.catchThrowable(() -> newController(MeasurementGraphController.class).execute());
+            return org.assertj.core.api.Assertions.catchThrowable(() -> newController(MeasurementGraphController.class).execute(request, response));
         }
     }
 

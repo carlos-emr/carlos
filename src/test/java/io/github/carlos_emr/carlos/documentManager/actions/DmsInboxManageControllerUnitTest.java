@@ -22,7 +22,6 @@
 package io.github.carlos_emr.carlos.documentManager.actions;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.ProviderInboxRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.QueueDao;
@@ -42,7 +41,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import jakarta.servlet.http.HttpServletResponse;
 
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -110,8 +108,6 @@ class DmsInboxManageControllerUnitTest extends CarlosUnitTestBase {
     }
 
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
-
     @Mock
     private SecurityInfoManager securityInfoManager;
 
@@ -146,10 +142,6 @@ class DmsInboxManageControllerUnitTest extends CarlosUnitTestBase {
         request.setContextPath("/carlos");
         response = new MockHttpServletResponse();
 
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
-
         registerMock(SecurityInfoManager.class, securityInfoManager);
         registerMock(ProviderInboxRoutingDao.class, providerInboxRoutingDao);
         registerMock(QueueDocumentLinkDao.class, queueDocumentLinkDao);
@@ -165,13 +157,6 @@ class DmsInboxManageControllerUnitTest extends CarlosUnitTestBase {
                 mock(io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao.class), mock(io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao.class), securityInfoManager));
     }
 
-    @AfterEach
-    void tearDown() {
-        if (servletActionContextMock != null) {
-            servletActionContextMock.close();
-        }
-    }
-
     @ParameterizedTest
     @ValueSource(strings = {"GET", "HEAD", "PUT", "DELETE"})
     @DisplayName("should reject non-POST addNewQueue with 405 before any privilege check or write")
@@ -180,7 +165,7 @@ class DmsInboxManageControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("method", "addNewQueue");
         request.setParameter("newQueueName", "Reject Probe");
 
-        String result = newController(DmsInboxManageController.class).execute();
+        String result = newController(DmsInboxManageController.class).execute(request, response);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
@@ -197,7 +182,7 @@ class DmsInboxManageControllerUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(nullable(LoggedInInfo.class), eq("_edoc"), eq("w"), isNull()))
                 .thenReturn(false);
 
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> newController(DmsInboxManageController.class).execute())
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> newController(DmsInboxManageController.class).execute(request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_edoc)");
         verifyNoInteractions(queueDao, secObjectNameDao);
@@ -213,7 +198,7 @@ class DmsInboxManageControllerUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(nullable(LoggedInInfo.class), eq("_edoc"), eq("w"), isNull()))
                 .thenReturn(true);
 
-        String result = newController(DmsInboxManageController.class).execute();
+        String result = newController(DmsInboxManageController.class).execute(request, response);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
@@ -228,7 +213,7 @@ class DmsInboxManageControllerUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(nullable(LoggedInInfo.class), eq("_edoc"), eq("w"), isNull()))
                 .thenReturn(true);
 
-        String result = newController(DmsInboxManageController.class).execute();
+        String result = newController(DmsInboxManageController.class).execute(request, response);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
@@ -250,7 +235,7 @@ class DmsInboxManageControllerUnitTest extends CarlosUnitTestBase {
         });
         when(queueDao.addNewQueueAndGetId("Other Queue")).thenReturn(99);
 
-        String result = newController(DmsInboxManageController.class).execute();
+        String result = newController(DmsInboxManageController.class).execute(request, response);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(200);
@@ -271,7 +256,7 @@ class DmsInboxManageControllerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(true);
         when(queueDao.addNewQueueAndGetId("Dup")).thenThrow(new jakarta.persistence.PersistenceException("insert failed"));
 
-        newController(DmsInboxManageController.class).execute();
+        newController(DmsInboxManageController.class).execute(request, response);
 
         assertThat(response.getContentAsString()).isEqualTo("{\"addNewQueue\":false}");
         verifyNoInteractions(secObjectNameDao);
@@ -289,7 +274,7 @@ class DmsInboxManageControllerUnitTest extends CarlosUnitTestBase {
         when(queueDao.addNewQueueAndGetId("Lab Queue")).thenReturn(42);
         doThrow(new IllegalStateException("security insert failed")).when(secObjectNameDao).saveOrUpdate(any());
 
-        newController(DmsInboxManageController.class).execute();
+        newController(DmsInboxManageController.class).execute(request, response);
 
         assertThat(response.getContentAsString()).isEqualTo("{\"addNewQueue\":false}");
         assertThat(transactions.commits).isZero();
@@ -305,7 +290,7 @@ class DmsInboxManageControllerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(true);
         when(queueDao.addNewQueueAndGetId("Lab Queue")).thenReturn(null);
 
-        newController(DmsInboxManageController.class).execute();
+        newController(DmsInboxManageController.class).execute(request, response);
 
         assertThat(response.getContentAsString()).isEqualTo("{\"addNewQueue\":false}");
         verifyNoInteractions(secObjectNameDao);
@@ -322,7 +307,7 @@ class DmsInboxManageControllerUnitTest extends CarlosUnitTestBase {
         when(queueDao.addNewQueueAndGetId("Lab Queue")).thenReturn(42);
         transactions.failCommit = true;
 
-        newController(DmsInboxManageController.class).execute();
+        newController(DmsInboxManageController.class).execute(request, response);
 
         assertThat(response.getContentAsString()).isEqualTo("{\"addNewQueue\":false}");
     }
@@ -332,7 +317,7 @@ class DmsInboxManageControllerUnitTest extends CarlosUnitTestBase {
     void shouldReturnNone_whenIndexSessionUnauthenticated() {
         DmsInboxManageController action = newController(DmsInboxManageController.class);
 
-        String result = action.prepareForIndexPage();
+        String result = action.prepareForIndexPage(request, response);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/logoutPage");
@@ -350,7 +335,7 @@ class DmsInboxManageControllerUnitTest extends CarlosUnitTestBase {
                      mockConstruction(io.github.carlos_emr.carlos.mds.data.CategoryData.class)) {
             login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(user);
 
-            String result = newController(DmsInboxManageController.class).prepareForIndexPage();
+            String result = newController(DmsInboxManageController.class).prepareForIndexPage(request, response);
 
             assertThat(result).isEqualTo("dms_index");
             assertThat(built.constructed()).hasSize(1);
@@ -375,7 +360,7 @@ class DmsInboxManageControllerUnitTest extends CarlosUnitTestBase {
                      mockConstruction(io.github.carlos_emr.carlos.mds.data.CategoryData.class)) {
             login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(null);
 
-            String result = newController(DmsInboxManageController.class).prepareForIndexPage();
+            String result = newController(DmsInboxManageController.class).prepareForIndexPage(request, response);
 
             assertThat(result).isEqualTo("dms_index");
             io.github.carlos_emr.carlos.mds.data.CategoryData counts = built.constructed().get(0);
@@ -397,7 +382,7 @@ class DmsInboxManageControllerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(true);
         DmsInboxManageController action = newController(DmsInboxManageController.class);
 
-        String result = action.execute();
+        String result = action.execute(request, response);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/logoutPage");
@@ -409,7 +394,7 @@ class DmsInboxManageControllerUnitTest extends CarlosUnitTestBase {
     void shouldReturnNone_whenContentSessionUnauthenticated() {
         DmsInboxManageController action = newController(DmsInboxManageController.class);
 
-        String result = action.prepareForContentPage();
+        String result = action.prepareForContentPage(request, response);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/logoutPage");
@@ -421,7 +406,7 @@ class DmsInboxManageControllerUnitTest extends CarlosUnitTestBase {
     void shouldReturnNone_whenQueueSessionUnauthenticated() {
         DmsInboxManageController action = newController(DmsInboxManageController.class);
 
-        String result = action.getDocumentsInQueues();
+        String result = action.getDocumentsInQueues(request, response);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/logoutPage");
@@ -433,10 +418,9 @@ class DmsInboxManageControllerUnitTest extends CarlosUnitTestBase {
     void shouldReturnNone_whenRedirectFails() throws Exception {
         HttpServletResponse failingResponse = mock(HttpServletResponse.class);
         doThrow(new IOException("already committed")).when(failingResponse).sendRedirect("/carlos/logoutPage");
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(failingResponse);
         DmsInboxManageController action = newController(DmsInboxManageController.class);
 
-        String result = action.prepareForIndexPage();
+        String result = action.prepareForIndexPage(request, failingResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         verifyNoInteractions(secUserRoleDao, queueDocumentLinkDao, queueDao);
@@ -458,8 +442,8 @@ class DmsInboxManageControllerUnitTest extends CarlosUnitTestBase {
         var inbox = mock(InboxResultsDao.class);
         registerMock(InboxResultsDao.class, inbox);
         var action = newController(DmsInboxManageController.class);
-        assertThat(action.prepareForIndexPage()).isEqualTo("error");
-        assertThat(action.prepareForContentPage()).isEqualTo("error");
+        assertThat(action.prepareForIndexPage(request, response)).isEqualTo("error");
+        assertThat(action.prepareForContentPage(request, response)).isEqualTo("error");
         verifyNoInteractions(dateSearchTypes, counts, inbox);
     }
 
@@ -488,7 +472,7 @@ class DmsInboxManageControllerUnitTest extends CarlosUnitTestBase {
                     nullable(String.class), nullable(String.class), nullable(String.class), anyString(),
                     eq(true), eq(0), eq(20), eq(false), isNull(), isNull(), any(Date.class), isNull());
             org.assertj.core.api.Assertions.assertThatThrownBy(
-                    () -> newController(DmsInboxManageController.class).prepareForContentPage()).isSameAs(queryReached);
+                    () -> newController(DmsInboxManageController.class).prepareForContentPage(request, response)).isSameAs(queryReached);
             assertThat(capturedEnd.get().toInstant()).isEqualTo(Instant.parse(expectedInstant));
         } finally {
             TimeZone.setDefault(original);
@@ -513,7 +497,7 @@ class DmsInboxManageControllerUnitTest extends CarlosUnitTestBase {
         when(counts.count(any(), any(), isNull(), any())).thenThrow(failure);
 
         try (LogCapture log = LogCapture.forLogger(DmsInboxManageController.class)) {
-            assertThat(newController(DmsInboxManageController.class).prepareForIndexPage()).isEqualTo("error");
+            assertThat(newController(DmsInboxManageController.class).prepareForIndexPage(request, response)).isEqualTo("error");
             assertThat(log.messages()).singleElement().asString()
                     .contains(failure.getClass().getName()).doesNotContain("synthetic");
             assertThat(log.events()).extracting(LogEvent::getThrown).containsOnlyNulls();
@@ -537,7 +521,7 @@ class DmsInboxManageControllerUnitTest extends CarlosUnitTestBase {
                 eq(false), isNull(), nullable(Date.class), isNull(), isNull()))
                 .thenReturn(new io.github.carlos_emr.carlos.commn.dao.InboxDocumentResults(List.of(), omitted));
         try (var hrm = mockConstruction(io.github.carlos_emr.carlos.lab.ca.on.HRMResultsData.class)) {
-            assertThat(newController(DmsInboxManageController.class).prepareForContentPage()).isEqualTo("dms_page");
+            assertThat(newController(DmsInboxManageController.class).prepareForContentPage(request, response)).isEqualTo("dms_page");
             assertThat(request.getAttribute("inboxDocumentsIncomplete")).isEqualTo(omitted != 0);
             assertThat((List<?>) request.getAttribute("labdocs")).isEmpty();
             // An omitted row held a place on this page; a truly empty page ends the inbox.
@@ -561,7 +545,7 @@ class DmsInboxManageControllerUnitTest extends CarlosUnitTestBase {
         registerMock(ProviderLabRoutingDao.class, mock(ProviderLabRoutingDao.class));
 
         try (var hrm = mockConstruction(io.github.carlos_emr.carlos.lab.ca.on.HRMResultsData.class)) {
-            assertThat(newController(DmsInboxManageController.class).prepareForContentPage()).isEqualTo("dms_page");
+            assertThat(newController(DmsInboxManageController.class).prepareForContentPage(request, response)).isEqualTo("dms_page");
 
             var newest = org.mockito.ArgumentCaptor.forClass(Date.class);
             verify(hrm.constructed().get(0)).populateHRMdocumentsResultsData(any(), any(), any(), any(), any(), any(),
@@ -593,7 +577,7 @@ class DmsInboxManageControllerUnitTest extends CarlosUnitTestBase {
             access.when(() -> io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse
                             .requireStoredDocumentListReadAccess(any(), any(), eq(77)))
                     .thenThrow(new SecurityException("synthetic"));
-            assertThat(newController(DmsInboxManageController.class).prepareForContentPage()).isEqualTo("dms_page");
+            assertThat(newController(DmsInboxManageController.class).prepareForContentPage(request, response)).isEqualTo("dms_page");
             assertThat((List<?>) request.getAttribute("labdocs")).isEmpty();
             assertThat(request.getAttribute("inboxPageFiltered")).isEqualTo(Boolean.TRUE);
         }
@@ -674,7 +658,7 @@ class DmsInboxManageControllerUnitTest extends CarlosUnitTestBase {
     }
 
     private InboxPageViewModel contentPage() {
-        assertThat(newController(DmsInboxManageController.class).prepareForContentPage()).isEqualTo("dms_page");
+        assertThat(newController(DmsInboxManageController.class).prepareForContentPage(request, response)).isEqualTo("dms_page");
         return (InboxPageViewModel) request.getAttribute("inboxPageViewModel");
     }
 
@@ -699,7 +683,7 @@ class DmsInboxManageControllerUnitTest extends CarlosUnitTestBase {
 
     private void fileQueue(boolean dispatch) {
         DmsInboxManageController action = newController(DmsInboxManageController.class);
-        if (dispatch) action.execute(); else action.updateDocStatusInQueue();
+        if (dispatch) action.execute(request, response); else action.updateDocStatusInQueue(request, response);
     }
 
     private com.fasterxml.jackson.databind.JsonNode json() throws Exception {
@@ -863,7 +847,7 @@ class DmsInboxManageControllerUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(login, "_queue.8", "r", (String) null)).thenReturn(true);
         when(securityInfoManager.hasPrivilege(login, "_queue.7", "r", (String) null)).thenReturn(false);
         DmsInboxManageController action = newController(DmsInboxManageController.class);
-        assertThat(action.getDocumentsInQueues()).isEqualTo("document_in_queues");
+        assertThat(action.getDocumentsInQueues(request, response)).isEqualTo("document_in_queues");
         verify(securityInfoManager).hasPrivilege(login, "_queue.7", "r", (String) null);
         verify(securityInfoManager).hasPrivilege(login, "_queue.8", "r", (String) null);
 
@@ -890,7 +874,7 @@ class DmsInboxManageControllerUnitTest extends CarlosUnitTestBase {
                 (mockLabs, ctx) -> when(mockLabs.populateLabResultsData(any(), any(), any(), any(), any(), any(),
                         any(), eq(true), eq(0), eq(20), eq(false), isNull(), isNull(), isNull()))
                         .thenReturn(occupiedButSkipped))) {
-            assertThat(newController(DmsInboxManageController.class).prepareForContentPage()).isEqualTo("dms_page");
+            assertThat(newController(DmsInboxManageController.class).prepareForContentPage(request, response)).isEqualTo("dms_page");
             assertThat((List<?>) request.getAttribute("labdocs")).isEmpty();
             assertThat(request.getAttribute("inboxPageFiltered")).isEqualTo(Boolean.TRUE);
         }

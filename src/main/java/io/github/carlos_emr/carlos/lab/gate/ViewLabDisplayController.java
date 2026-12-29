@@ -15,7 +15,6 @@ package io.github.carlos_emr.carlos.lab.gate;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.LinkedHashSet;
 import java.util.Set;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -55,8 +54,7 @@ public final class ViewLabDisplayController extends PageSupport {
     @Outcome(view = "/WEB-INF/jsp/lab/CA/ALL/labDisplay.jsp")
     // FindSecBugs IMPROPER_UNICODE: "null".equalsIgnoreCase(all) matches the page's legacy literal sentinel, not an authorization decision.
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive match of the page's legacy 'null' sentinel; not a security or authorization decision")
-    public String execute() throws Exception {
-        HttpServletRequest request = CurrentRequest.getRequest();
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_lab", "r", null)) {
@@ -66,7 +64,7 @@ public final class ViewLabDisplayController extends PageSupport {
         String segment = request.getParameter("segmentID");
         Integer labNo = LabPatientAccess.positiveIdentity(segment);
         if (labNo == null) {
-            CurrentRequest.getResponse().setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
         LabPatientAccess.requireLab(securityInfoManager, patientLabRoutingDao, loggedInInfo, labNo, "HL7");
@@ -83,7 +81,7 @@ public final class ViewLabDisplayController extends PageSupport {
             request.setAttribute("cmlVersionChainUnavailable", !display.reliable());
         }
         if (versions == null || versions.isEmpty()) {
-            CurrentRequest.getResponse().setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
         Set<Integer> checked = new LinkedHashSet<>();
@@ -91,7 +89,7 @@ public final class ViewLabDisplayController extends PageSupport {
         for (String version : versions.split(",", -1)) {
             Integer versionNo = LabPatientAccess.positiveIdentity(version);
             if (versionNo == null) {
-                CurrentRequest.getResponse().setStatus(HttpServletResponse.SC_BAD_REQUEST);
+                response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
                 return NONE;
             }
             if (checked.add(versionNo)) {

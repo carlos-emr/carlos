@@ -21,7 +21,6 @@
  */
 package io.github.carlos_emr.carlos.casemgmt.web;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao;
 import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
@@ -62,7 +61,6 @@ class NoteBrowserDocumentMutationUnitTest extends CarlosUnitTestBase {
     /** Where the browser is sent after a change; NoteBrowserDocumentMutationRoutesUnitTest follows it to the response. */
     private static final String BROWSER = "redirect:/casemgmt/ViewNoteBrowser?demographic_no=1001";
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
 
     @Mock private SecurityInfoManager mockSecurityInfoManager;
@@ -125,10 +123,6 @@ class NoteBrowserDocumentMutationUnitTest extends CarlosUnitTestBase {
         mockRequest.setMethod("POST");
         mockRequest.setParameter("demographicNo", "1001");
 
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
-
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(jakarta.servlet.http.HttpServletRequest.class)))
                 .thenReturn(mockLoggedInInfo);
@@ -162,7 +156,6 @@ class NoteBrowserDocumentMutationUnitTest extends CarlosUnitTestBase {
     @AfterEach
     void tearDown() {
         if (loggedInInfoMock != null) loggedInInfoMock.close();
-        if (servletActionContextMock != null) servletActionContextMock.close();
     }
 
     @Test
@@ -172,7 +165,7 @@ class NoteBrowserDocumentMutationUnitTest extends CarlosUnitTestBase {
         mockRequest.setMethod("GET");
         action.setDelDocumentNo("42");
 
-        assertThat(action.execute()).isEqualTo("methodNotAllowed");
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo("methodNotAllowed");
         assertThat(action.deleted).isEmpty();
     }
 
@@ -184,7 +177,7 @@ class NoteBrowserDocumentMutationUnitTest extends CarlosUnitTestBase {
                 .thenReturn(null);
         action.setDelDocumentNo("42");
 
-        assertThatThrownBy(action::execute)
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_eChart w");
         assertThat(action.deleted).isEmpty();
@@ -198,7 +191,7 @@ class NoteBrowserDocumentMutationUnitTest extends CarlosUnitTestBase {
                 .thenReturn(false);
         action.setDelDocumentNo("42");
 
-        assertThatThrownBy(action::execute)
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_eChart w");
         assertThat(action.deleted).isEmpty();
@@ -210,7 +203,7 @@ class NoteBrowserDocumentMutationUnitTest extends CarlosUnitTestBase {
         TestDeleteAction action = new TestDeleteAction();
         action.setDelDocumentNo("0");
 
-        assertThat(action.execute()).isEqualTo("none");
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo("none");
         assertThat(mockResponse.getStatus()).isEqualTo(400);
         assertThat(action.deleted).isEmpty();
     }
@@ -220,7 +213,7 @@ class NoteBrowserDocumentMutationUnitTest extends CarlosUnitTestBase {
     void shouldRejectDelete_whenDocumentNoIsMissing() throws Exception {
         TestDeleteAction action = new TestDeleteAction();
 
-        assertThat(action.execute()).isEqualTo("none");
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo("none");
         assertThat(mockResponse.getStatus()).isEqualTo(400);
         assertThat(action.deleted).isEmpty();
     }
@@ -231,7 +224,7 @@ class NoteBrowserDocumentMutationUnitTest extends CarlosUnitTestBase {
         TestDeleteAction action = new TestDeleteAction();
         action.setDelDocumentNo("");
 
-        assertThat(action.execute()).isEqualTo("none");
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo("none");
         assertThat(mockResponse.getStatus()).isEqualTo(400);
         assertThat(action.deleted).isEmpty();
     }
@@ -246,7 +239,7 @@ class NoteBrowserDocumentMutationUnitTest extends CarlosUnitTestBase {
         action.setViewstatus("active");
         action.setSortorder("Content");
 
-        String result = action.execute();
+        String result = action.execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(BROWSER + "&view=all&viewstatus=active&sortorder=Content");
         assertThat(action.deleted).containsExactly("42");
@@ -266,7 +259,7 @@ class NoteBrowserDocumentMutationUnitTest extends CarlosUnitTestBase {
         action.fail = true;
         action.setDelDocumentNo("42");
 
-        assertThat(action.execute()).isEqualTo(BROWSER + "&errorMessage=Document+update+failed.");
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(BROWSER + "&errorMessage=Document+update+failed.");
 
         assertThat(action.deleted).isEmpty();
     }
@@ -277,7 +270,7 @@ class NoteBrowserDocumentMutationUnitTest extends CarlosUnitTestBase {
         TestUndeleteAction action = new TestUndeleteAction();
         action.setUndelDocumentNo("42x");
 
-        assertThat(action.execute()).isEqualTo("none");
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo("none");
         assertThat(mockResponse.getStatus()).isEqualTo(400);
         assertThat(action.undeleted).isEmpty();
     }
@@ -287,7 +280,7 @@ class NoteBrowserDocumentMutationUnitTest extends CarlosUnitTestBase {
     void shouldRejectUndelete_whenDocumentNoIsMissing() throws Exception {
         TestUndeleteAction action = new TestUndeleteAction();
 
-        assertThat(action.execute()).isEqualTo("none");
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo("none");
         assertThat(mockResponse.getStatus()).isEqualTo(400);
         assertThat(action.undeleted).isEmpty();
     }
@@ -298,7 +291,7 @@ class NoteBrowserDocumentMutationUnitTest extends CarlosUnitTestBase {
         TestUndeleteAction action = new TestUndeleteAction();
         action.setUndelDocumentNo("");
 
-        assertThat(action.execute()).isEqualTo("none");
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo("none");
         assertThat(mockResponse.getStatus()).isEqualTo(400);
         assertThat(action.undeleted).isEmpty();
     }
@@ -309,7 +302,7 @@ class NoteBrowserDocumentMutationUnitTest extends CarlosUnitTestBase {
         TestUndeleteAction action = new TestUndeleteAction();
         action.setUndelDocumentNo("42");
 
-        assertThat(action.execute()).isEqualTo(BROWSER);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(BROWSER);
         assertThat(action.undeleted).containsExactly("42");
         assertThat(mockResponse.getRedirectedUrl()).isNull();
     }
@@ -321,7 +314,7 @@ class NoteBrowserDocumentMutationUnitTest extends CarlosUnitTestBase {
         action.fail = true;
         action.setUndelDocumentNo("42");
 
-        assertThat(action.execute()).isEqualTo(BROWSER + "&errorMessage=Document+update+failed.");
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(BROWSER + "&errorMessage=Document+update+failed.");
 
         assertThat(action.undeleted).isEmpty();
     }
@@ -340,7 +333,7 @@ class NoteBrowserDocumentMutationUnitTest extends CarlosUnitTestBase {
         action.setRefileDocumentNo(documentNo);
         action.setQueueId(queueId);
 
-        assertThat(action.execute()).isEqualTo("none");
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo("none");
 
         assertThat(mockResponse.getStatus()).isEqualTo(400);
         assertThat(action.refiles).isEmpty();
@@ -352,7 +345,7 @@ class NoteBrowserDocumentMutationUnitTest extends CarlosUnitTestBase {
         TestRefileAction action = new TestRefileAction();
         action.setQueueId("7");
 
-        assertThat(action.execute()).isEqualTo("none");
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo("none");
 
         assertThat(mockResponse.getStatus()).isEqualTo(400);
         assertThat(action.refiles).isEmpty();
@@ -364,7 +357,7 @@ class NoteBrowserDocumentMutationUnitTest extends CarlosUnitTestBase {
         TestRefileAction action = new TestRefileAction();
         action.setRefileDocumentNo("42");
 
-        assertThat(action.execute()).isEqualTo("none");
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo("none");
 
         assertThat(mockResponse.getStatus()).isEqualTo(400);
         assertThat(action.refiles).isEmpty();
@@ -377,7 +370,7 @@ class NoteBrowserDocumentMutationUnitTest extends CarlosUnitTestBase {
         action.setRefileDocumentNo("42");
         action.setQueueId("7");
 
-        assertThat(action.execute()).isEqualTo(BROWSER);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(BROWSER);
 
         assertThat(action.refiles).hasSize(1);
         assertThat(action.refiles.get(0)).containsExactly("42", "7");
@@ -392,7 +385,7 @@ class NoteBrowserDocumentMutationUnitTest extends CarlosUnitTestBase {
         action.setRefileDocumentNo("42");
         action.setQueueId("7");
 
-        assertThat(action.execute()).isEqualTo(BROWSER + "&errorMessage=Document+update+failed.");
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(BROWSER + "&errorMessage=Document+update+failed.");
 
         assertThat(action.refiles).isEmpty();
     }
@@ -439,7 +432,7 @@ class NoteBrowserDocumentMutationUnitTest extends CarlosUnitTestBase {
 
         String outcome;
         try (MockedStatic<EDocUtil> documents = mockStatic(EDocUtil.class)) {
-            outcome = action.execute();
+            outcome = action.execute(mockRequest, mockResponse);
             verifyMutation(documents, operation);
         }
 
@@ -461,7 +454,7 @@ class NoteBrowserDocumentMutationUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("demographicNo", "1001");
         String outcome;
         try (MockedStatic<EDocUtil> documents = mockStatic(EDocUtil.class)) {
-            outcome = action.execute();
+            outcome = action.execute(mockRequest, mockResponse);
             verifyMutation(documents, operation);
         }
         MockHttpServletRequest returned = returnedBrowser(outcome, new MockHttpSession());
@@ -489,7 +482,7 @@ class NoteBrowserDocumentMutationUnitTest extends CarlosUnitTestBase {
         });
         AbstractNoteBrowserDocumentMutationController action = nativeAction(operation);
         try (MockedStatic<EDocUtil> documents = mockStatic(EDocUtil.class)) {
-            assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
+            assertThatThrownBy(() -> action.execute(mockRequest, mockResponse)).isInstanceOf(SecurityException.class);
             documents.verifyNoInteractions();
         }
         assertThat(mockResponse.getRedirectedUrl()).isNull();

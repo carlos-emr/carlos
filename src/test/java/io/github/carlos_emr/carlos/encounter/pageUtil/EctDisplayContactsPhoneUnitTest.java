@@ -2,7 +2,6 @@
 package io.github.carlos_emr.carlos.encounter.pageUtil;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.ContactDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicContactDao;
 import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
@@ -17,7 +16,6 @@ import org.springframework.mock.web.MockHttpServletRequest;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
 import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
@@ -49,11 +47,8 @@ class EctDisplayContactsPhoneUnitTest extends CarlosUnitTestBase {
         bean.demographicNo = "42";
         var panel = new NavBarDisplayDAO();
         var request = new MockHttpServletRequest();
-        try (var context = mockStatic(CurrentRequest.class)) {
-            context.when(CurrentRequest::getRequest).thenReturn(request);
-            var action = newController(EctDisplayContactsController.class);
-            assertThat(action.getInfo(bean, request, panel)).isTrue();
-        }
+        var action = newController(EctDisplayContactsController.class);
+        assertThat(action.getInfo(bean, request, panel)).isTrue();
         assertThat(panel.getItem(0).getTitle()).endsWith(display);
         assertThat(panel.getItem(0).getLinkTitle()).contains(display + " Ok to contact");
     }

@@ -32,7 +32,6 @@ package io.github.carlos_emr.carlos.commn.web;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.demographic.PatientReadAccess;
@@ -59,10 +58,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
 
 @PageController
 public class BillingONReviewController extends PageSupport {
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
-
     private final ClinicDAO clinicDao;
     private final DemographicDao demographicDao;
     private final SecurityInfoManager securityInfoManager;
@@ -82,14 +77,14 @@ public class BillingONReviewController extends PageSupport {
     }
 
     @RequestMapping(path = "/BillingONReview", method = {RequestMethod.GET, RequestMethod.POST})
-    public String execute() throws Exception {
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         if ("getClinic".equals(request.getParameter("method"))) {
-            return getClinic();
+            return getClinic(request, response);
         }
-        return getDemographic();
+        return getDemographic(request, response);
     }
 
-    public String getDemographic() throws IOException {
+    public String getDemographic(HttpServletRequest request, HttpServletResponse response) throws IOException {
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_demographic", "r", null)) {
             throw new SecurityException("missing required sec object (_demographic)");
         }
@@ -98,7 +93,7 @@ public class BillingONReviewController extends PageSupport {
         try {
             patient = PatientReadAccess.requestedPatient(request, true);
         } catch (IllegalArgumentException invalid) {
-            CurrentRequest.getResponse().setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
         PatientReadAccess.requirePatient(securityInfoManager, LoggedInInfo.getLoggedInInfoFromSession(request),
@@ -112,7 +107,7 @@ public class BillingONReviewController extends PageSupport {
         return NONE;
     }
 
-    public String getClinic() throws IOException {
+    public String getClinic(HttpServletRequest request, HttpServletResponse response) throws IOException {
         // The clinic row is billing metadata (billing numbers, addresses): billing read, checked before the lookup.
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_billing", "r", null)) {
             throw new SecurityException("missing required sec object (_billing)");

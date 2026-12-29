@@ -85,7 +85,7 @@ class OneIdConnectControllerUnitTest {
             OneIdConnectController action = action(scenario);
             action.setReturnDestination("DHDR_RESUME");
 
-            action.execute();
+            action.execute(scenario.request, scenario.response);
 
             verify(flowService).launchAuthorization(
                     eq(scenario.request), eq(scenario.response),
@@ -109,7 +109,7 @@ class OneIdConnectControllerUnitTest {
             OneIdConnectController action = action(scenario);
             action.setUao(ORG_B);
 
-            action.execute();
+            action.execute(scenario.request, scenario.response);
 
             verify(flowService).launchAuthorization(
                     any(), any(), eq(OneIdAuthorizationFlowService.FLOW_UAO_SWITCH),
@@ -125,7 +125,7 @@ class OneIdConnectControllerUnitTest {
             OneIdConnectController action = action(scenario);
             action.setUao("  ");
 
-            action.execute();
+            action.execute(scenario.request, scenario.response);
 
             verify(flowService).launchAuthorization(
                     any(), any(), eq(OneIdAuthorizationFlowService.FLOW_STEP_UP),
@@ -142,7 +142,7 @@ class OneIdConnectControllerUnitTest {
                     .thenReturn(new OneIdAuthorizationFlowService.LaunchOutcome(
                             false, null, "UAO_NOT_AUTHORIZED", "fake-ref"));
 
-            action(scenario).execute();
+            action(scenario).execute(scenario.request, scenario.response);
 
             assertThat(scenario.response.getHeader("Location"))
                     .isEqualTo("/carlos/oneId/status?reason=UAO_NOT_AUTHORIZED&ref=fake-ref");
@@ -153,7 +153,7 @@ class OneIdConnectControllerUnitTest {
     @DisplayName("should refuse a GET before anything is launched")
     void shouldRefuseGet_beforeAnythingIsLaunched() throws Exception {
         try (OneIdActionScenario scenario = new OneIdActionScenario("GET")) {
-            action(scenario).execute();
+            action(scenario).execute(scenario.request, scenario.response);
 
             assertThat(scenario.response.getStatus()).isEqualTo(405);
             verifyNoInteractions(flowService, enforcementService);

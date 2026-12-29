@@ -37,7 +37,6 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -96,16 +95,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
 @PageController
 public class MsgDisplayDemographicMessagesController extends PageSupport {
     /**
-     * HTTP request object for accessing session and parameters.
-     */
-    HttpServletRequest request = CurrentRequest.getRequest();
-    
-    /**
-     * HTTP response object, maintained for consistency but not actively used.
-     */
-    HttpServletResponse response = CurrentRequest.getResponse();
-
-    /**
      * Security manager for enforcing access control on message operations.
      */
     private final transient SecurityInfoManager securityInfoManager;
@@ -149,7 +138,7 @@ public class MsgDisplayDemographicMessagesController extends PageSupport {
      */
     @RequestMapping(path = "/messenger/DisplayDemographicMessages", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "demoMsg", view = "/WEB-INF/jsp/messenger/DisplayDemographicMessages.jsp")
-    public String execute()
+    public String execute(HttpServletRequest request, HttpServletResponse response)
             throws IOException, ServletException {
 
         // Verify user has permission to read messages

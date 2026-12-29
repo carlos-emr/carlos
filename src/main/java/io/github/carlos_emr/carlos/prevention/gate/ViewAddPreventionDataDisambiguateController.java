@@ -18,6 +18,9 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+
 /**
  * View gate for {@code prevention/AddPreventionDataDisambiguate.jsp}. Enforces
  * {@code _prevention r} before forwarding to the JSP at its
@@ -41,7 +44,8 @@ public final class ViewAddPreventionDataDisambiguateController extends AbstractP
     @RequestMapping(path = "/prevention/ViewAddPreventionDataDisambiguate",
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/prevention/AddPreventionDataDisambiguate.jsp")
-    public String viewAddPreventionDataDisambiguate() throws Exception {
-        return execute();
+    public String viewAddPreventionDataDisambiguate(HttpServletRequest request, HttpServletResponse response)
+            throws Exception {
+        return execute(request, response);
     }
 }

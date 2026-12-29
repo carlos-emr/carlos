@@ -29,7 +29,6 @@
 
 package io.github.carlos_emr.carlos.billings.ca.bc.administration;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -95,9 +94,6 @@ public class TeleplanCorrectionWcbController extends PageSupport {
 
     private final SecurityInfoManager securityInfoManager;
 
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     static Logger log = MiscUtils.getLogger();
 
     private final BillingDao billingDao;
@@ -123,7 +119,7 @@ public class TeleplanCorrectionWcbController extends PageSupport {
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/billing/CA/BC/billingTeleplanCorrectionWCB.jsp")
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
-    public String execute()
+    public String execute(HttpServletRequest request, HttpServletResponse response)
             throws IOException, ServletException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin.billing", "w", null)) {
@@ -224,8 +220,8 @@ public class TeleplanCorrectionWcbController extends PageSupport {
             }
         }
         // Older clients can omit a field. A posted blank must not clear a claim's fee.
-        String fee = postedFee("w_feeitem", getW_feeitem());
-        String extra = postedFee("w_extrafeeitem", getW_extrafeeitem());
+        String fee = postedFee(request, "w_feeitem", getW_feeitem());
+        String extra = postedFee(request, "w_extrafeeitem", getW_extrafeeitem());
         if ((fee != null && !FEE_ITEM.matcher(fee).matches()) || (extra != null && !FEE_ITEM.matcher(extra).matches())) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Check the five-digit WorkSafeBC fee item.");
             return NONE;
@@ -237,7 +233,8 @@ public class TeleplanCorrectionWcbController extends PageSupport {
             // The claim, invoice, history and form must all commit before a successful redirect.
             new TransactionTemplate(platformTransactionManager)
                     .executeWithoutResult(transaction ->
-                            saveCorrection(serviceDate, icd9, fee, extra, validatedAdjustment, validatedDuration));
+                            saveCorrection(request,
+                                    serviceDate, icd9, fee, extra, validatedAdjustment, validatedDuration));
         } catch (FormChanged ex) {
             response.sendError(HttpServletResponse.SC_CONFLICT,
                     "Check the WorkSafeBC form and reopen the claim for the fee item you want to correct.");
@@ -256,12 +253,13 @@ public class TeleplanCorrectionWcbController extends PageSupport {
         private static final long serialVersionUID = 1L;
     }
 
-    private String postedFee(String field, String value) {
+    private String postedFee(HttpServletRequest request, String field, String value) {
         String code = value == null ? "" : value.strip();
         return code.isEmpty() && request.getParameter(field) == null ? null : code;
     }
 
-    private void saveCorrection(LocalDate serviceDate, String icd9, String fee, String extra,
+    private void saveCorrection(HttpServletRequest request,
+            LocalDate serviceDate, String icd9, String fee, String extra,
                                 Double validatedAdjustment, Integer validatedDuration) {
         // The generic status writer commits independently. Change the managed claim under
         // the same row lock used by remittances, so a failed form save rolls it back too.

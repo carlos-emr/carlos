@@ -24,8 +24,6 @@ package io.github.carlos_emr.carlos.billings.ca.on.web;
 
 import java.util.Date;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.PatientEndYearStatementSummary;
 import io.github.carlos_emr.carlos.billings.ca.on.service.PatientEndYearStatementService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -72,7 +70,6 @@ import static org.mockito.Mockito.when;
 @Tag("billing")
 class PrintEndYearStatementPdfControllerUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private AutoCloseable mockitoCloseable;
 
@@ -90,25 +87,17 @@ class PrintEndYearStatementPdfControllerUnitTest extends CarlosUnitTestBase {
         mockResponse = new MockHttpServletResponse();
         mockRequest.setMethod("POST");
 
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
-
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(mockLoggedInInfo);
 
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_billing"), eq("r"), isNull()))
                 .thenReturn(true);
-
-        PageRequests.clear();
     }
 
     @AfterEach
     void tearDown() throws Exception {
-        PageRequests.clear();
         if (loggedInInfoMock != null) loggedInInfoMock.close();
-        if (servletActionContextMock != null) servletActionContextMock.close();
         if (mockitoCloseable != null) mockitoCloseable.close();
     }
 
@@ -140,7 +129,7 @@ class PrintEndYearStatementPdfControllerUnitTest extends CarlosUnitTestBase {
         PrintEndYearStatementPdfController action = formAction(
                 new PrintEndYearStatementPdfController(mockSecurityInfoManager, mockService), "101");
         // NONE terminates direct-response processing after the binary write
-        assertThat(action.execute()).isEqualTo("none");
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo("none");
 
         verify(mockService, times(1)).writePdfResponse(any(), any(), org.mockito.ArgumentMatchers.argThat(value -> value.summary() == thisPatient), eq("2025-01-01"), eq("2025-12-31"));
     }
@@ -159,7 +148,7 @@ class PrintEndYearStatementPdfControllerUnitTest extends CarlosUnitTestBase {
         action.setFromDateParam("2024-01-01");
         action.setToDateParam("2024-12-31");
 
-        assertThat(action.execute()).isEqualTo("none");
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo("none");
 
         verify(mockService).findUniquePatient(any(), eq("101"), isNull(), isNull());
         verify(mockService, times(1)).writePdfResponse(any(), any(), org.mockito.ArgumentMatchers.argThat(value -> value.summary() == onScreen), eq("2025-01-01"), eq("2025-12-31"));
@@ -171,7 +160,7 @@ class PrintEndYearStatementPdfControllerUnitTest extends CarlosUnitTestBase {
                 new PrintEndYearStatementPdfController(mockSecurityInfoManager, mockService), "101");
         action.setStatementDemographicNo("101 OR 1=1");
 
-        assertThat(action.execute()).isEqualTo("none");
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo("none");
 
         assertThat(mockResponse.getStatus()).isEqualTo(400);
         verifyNoInteractions(mockService);
@@ -189,7 +178,7 @@ class PrintEndYearStatementPdfControllerUnitTest extends CarlosUnitTestBase {
                 new PrintEndYearStatementPdfController(mockSecurityInfoManager, mockService), "101"));
         doReturn("errors.billing.ca.on.database").when(action).getText(any(String.class));
 
-        assertThat(action.execute()).isEqualTo("none");
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo("none");
 
         // The server's failure, not a bad request.
         assertThat(mockResponse.getStatus()).isEqualTo(500);
@@ -207,7 +196,7 @@ class PrintEndYearStatementPdfControllerUnitTest extends CarlosUnitTestBase {
                 new PrintEndYearStatementPdfController(mockSecurityInfoManager, mockService), ""));
         doReturn("error.billingReport.invalidPatientName").when(action).getText(any(String.class));
 
-        assertThat(action.execute()).isEqualTo("none");
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo("none");
         assertThat(mockResponse.getStatus()).isEqualTo(400);
         verify(mockService, never()).writePdfResponse(any(), any(), any(), any(), any());
     }
@@ -218,7 +207,7 @@ class PrintEndYearStatementPdfControllerUnitTest extends CarlosUnitTestBase {
                 new PrintEndYearStatementPdfController(mockSecurityInfoManager, mockService), "101");
         action.setToDateParam("31/12/2025");
 
-        assertThat(action.execute()).isEqualTo("none");
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo("none");
         assertThat(mockResponse.getStatus()).isEqualTo(400);
         verifyNoInteractions(mockService);
     }
@@ -237,7 +226,7 @@ class PrintEndYearStatementPdfControllerUnitTest extends CarlosUnitTestBase {
 
         mockResponse.setContentType("application/pdf");
         mockResponse.setHeader("Content-Disposition", "attachment");
-        assertThat(action.execute()).isEqualTo("none");
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo("none");
         assertThat(mockResponse.getStatus()).isEqualTo(500);
         assertThat(mockResponse.getHeader("Content-Disposition")).isNull();
         assertThat(mockResponse.getContentType()).isNull();
@@ -253,7 +242,7 @@ class PrintEndYearStatementPdfControllerUnitTest extends CarlosUnitTestBase {
                 .when(mockService).writePdfResponse(any(), any(), any(), any(), any());
 
         var action = formAction(new PrintEndYearStatementPdfController(mockSecurityInfoManager, mockService), "101");
-        assertThat(action.execute()).isEqualTo("none");
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo("none");
         assertThat(mockResponse.getContentAsString()).isEqualTo("%PDF-partial");
         assertThat(mockResponse.getStatus()).isEqualTo(200);
     }
@@ -265,7 +254,7 @@ class PrintEndYearStatementPdfControllerUnitTest extends CarlosUnitTestBase {
 
         PrintEndYearStatementPdfController action =
                 new PrintEndYearStatementPdfController(mockSecurityInfoManager, mockService);
-        assertThatThrownBy(action::execute)
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_billing");
     }

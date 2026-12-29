@@ -32,7 +32,6 @@ import java.util.List;
 import java.util.Properties;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
@@ -89,7 +88,6 @@ class ProviderPropertyControllerLabRecallUnitTest extends CarlosUnitTestBase {
     private final MockHttpServletRequest request = new MockHttpServletRequest("POST", "/setProviderStaleDate");
     private final UserPropertyDAO properties = mock(UserPropertyDAO.class);
     private final ProviderDao providers = mock(ProviderDao.class);
-    private MockedStatic<CurrentRequest> servlet;
     private MockedStatic<LoggedInInfo> loggedIn;
     private ProviderPropertyController action;
 
@@ -109,9 +107,6 @@ class ProviderPropertyControllerLabRecallUnitTest extends CarlosUnitTestBase {
         active.setLastName("FAKE-PW");
         active.setFirstName("Provider");
         when(providers.getProviders(true)).thenAnswer(call -> new ArrayList<>(List.of(active)));
-        servlet = mockStatic(CurrentRequest.class);
-        servlet.when(CurrentRequest::getRequest).thenReturn(request);
-        servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
         loggedIn = mockStatic(LoggedInInfo.class);
         loggedIn.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(login);
         action = newController(ProviderPropertyController.class);
@@ -120,7 +115,6 @@ class ProviderPropertyControllerLabRecallUnitTest extends CarlosUnitTestBase {
     @AfterEach
     void tearDown() {
         loggedIn.close();
-        servlet.close();
     }
 
     private static UserProperty property(int id, String name, String value) {
@@ -158,7 +152,7 @@ class ProviderPropertyControllerLabRecallUnitTest extends CarlosUnitTestBase {
             request.setParameter("labRecallTicklerAssignee.checked", "on");
         }
 
-        assertThat(action.saveLabRecallPrefs()).isEqualTo("genLabRecallPrefs");
+        assertThat(action.saveLabRecallPrefs(request, new MockHttpServletResponse())).isEqualTo("genLabRecallPrefs");
 
         ArgumentCaptor<UserProperty> saved = ArgumentCaptor.forClass(UserProperty.class);
         verify(properties, times(4)).saveProp(saved.capture());
@@ -171,7 +165,7 @@ class ProviderPropertyControllerLabRecallUnitTest extends CarlosUnitTestBase {
             when(properties.getProp(OWNER, value.getName())).thenReturn(value);
         }
 
-        action.viewLabRecall();
+        action.viewLabRecall(request);
 
         assertThat(action.getLabRecallDelegate().getValue()).isEqualTo(DELEGATE);
         assertThat(action.getLabRecallTicklerAssignee().isChecked()).isEqualTo(checked);
@@ -182,7 +176,7 @@ class ProviderPropertyControllerLabRecallUnitTest extends CarlosUnitTestBase {
     void shouldSaveSubject_underMessengerName() {
         submit(OWNER);
 
-        assertThat(action.saveLabRecallPrefs()).isEqualTo("genLabRecallPrefs");
+        assertThat(action.saveLabRecallPrefs(request, new MockHttpServletResponse())).isEqualTo("genLabRecallPrefs");
 
         ArgumentCaptor<UserProperty> saved = ArgumentCaptor.forClass(UserProperty.class);
         verify(properties, atLeastOnce()).saveProp(saved.capture());
@@ -201,7 +195,7 @@ class ProviderPropertyControllerLabRecallUnitTest extends CarlosUnitTestBase {
         when(properties.getProp(OWNER, UserProperty.LAB_RECALL_MSG_SUBJECT_LEGACY)).thenReturn(legacy);
         submit(OWNER);
 
-        action.saveLabRecallPrefs();
+        action.saveLabRecallPrefs(request, new MockHttpServletResponse());
 
         verify(properties).delete(legacy);
     }
@@ -212,7 +206,7 @@ class ProviderPropertyControllerLabRecallUnitTest extends CarlosUnitTestBase {
         when(properties.getProp(OWNER, UserProperty.LAB_RECALL_MSG_SUBJECT_LEGACY))
                 .thenReturn(property(7, UserProperty.LAB_RECALL_MSG_SUBJECT_LEGACY, "FAKE-PW old subject"));
 
-        action.viewLabRecall();
+        action.viewLabRecall(request);
 
         assertThat(((UserProperty) request.getAttribute("subject")).getValue()).isEqualTo("FAKE-PW old subject");
     }
@@ -222,7 +216,7 @@ class ProviderPropertyControllerLabRecallUnitTest extends CarlosUnitTestBase {
     void shouldRefuseInactiveDelegate_asError() {
         submit("FAKE-PW-none");
 
-        action.saveLabRecallPrefs();
+        action.saveLabRecallPrefs(request, new MockHttpServletResponse());
 
         assertThat(request.getAttribute("status")).isEqualTo("error");
         assertThat(request.getAttribute("providermsgSuccess")).isEqualTo("provider.setLabRecall.msgInvalidDelegate");

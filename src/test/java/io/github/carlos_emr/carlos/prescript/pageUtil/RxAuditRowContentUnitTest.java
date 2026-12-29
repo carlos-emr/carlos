@@ -21,7 +21,6 @@
  */
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.dao.DrugReasonDao;
 import io.github.carlos_emr.carlos.commn.dao.Icd9Dao;
@@ -85,7 +84,6 @@ class RxAuditRowContentUnitTest {
 
     private MockedStatic<SpringUtils> springUtilsMock;
     private MockedStatic<LogAction> logActionMock;
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private final Map<Class<?>, Object> dependencies = new HashMap<>();
 
@@ -115,9 +113,6 @@ class RxAuditRowContentUnitTest {
         request.setRemoteAddr("192.0.2.7");
         request.setParameter("demographicNo", PATIENT);
         response = new MockHttpServletResponse();
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
@@ -131,7 +126,6 @@ class RxAuditRowContentUnitTest {
     @AfterEach
     void tearDown() {
         loggedInInfoMock.close();
-        servletActionContextMock.close();
         logActionMock.close();
         springUtilsMock.close();
     }
@@ -167,7 +161,7 @@ class RxAuditRowContentUnitTest {
         RxDeleteRxController action = newController(RxDeleteRxController.class);
         action.setDrugList("77");
 
-        action.execute();
+        action.execute(request, response);
 
         logActionMock.verify(() -> LogAction.addLog(PROVIDER_NO, LogConst.DELETE, LogConst.CON_PRESCRIPTION, "77",
                 "192.0.2.7", PATIENT, null));
@@ -180,7 +174,7 @@ class RxAuditRowContentUnitTest {
         Drug drug = storedDrug(77);
         request.setParameter("deleteRxId", "rxRow_77");
 
-        newController(RxDeleteRxController.class).Delete2();
+        newController(RxDeleteRxController.class).Delete2(request, response);
 
         logActionMock.verify(() -> LogAction.addLog(PROVIDER_NO, LogConst.DELETE, LogConst.CON_PRESCRIPTION, "77",
                 "192.0.2.7", PATIENT, null));
@@ -200,7 +194,7 @@ class RxAuditRowContentUnitTest {
         request.setParameter("jsonDxSearch", "250");
         request.setParameter("comments", "FAKE-COMMENT poorly controlled");
 
-        String result = newController(RxReasonController.class).execute();
+        String result = newController(RxReasonController.class).execute(request, response);
 
         assertThat(result).isEqualTo("close");
         // The diagnostic code (250) and the comment are clinical content: the row names the medication row.
@@ -225,7 +219,7 @@ class RxAuditRowContentUnitTest {
 
         // The action ends by looking up a localized message, which needs a Struts container this
         // unit test does not start; the audit row under test is written before that lookup.
-        org.assertj.core.api.Assertions.catchThrowable(() -> newController(RxReasonController.class).execute());
+        org.assertj.core.api.Assertions.catchThrowable(() -> newController(RxReasonController.class).execute(request, response));
 
         Mockito.verify(dependency(DrugReasonDao.class)).merge(reason);
         logActionMock.verify(() -> LogAction.addLog(PROVIDER_NO, LogConst.ARCHIVE, LogConst.CON_DRUGREASON, "3",
@@ -249,7 +243,7 @@ class RxAuditRowContentUnitTest {
         try (MockedConstruction<RxPrescriptionData> ignored = mockConstruction(RxPrescriptionData.class,
                 (mock, context) -> when(mock.getPrescriptionsByScriptNo(9, DEMOGRAPHIC_NO))
                         .thenReturn(List.of(first, second)))) {
-            result = action.reprint();
+            result = action.reprint(request, response);
         }
 
         assertThat(result).isEqualTo("reprint");
@@ -269,7 +263,7 @@ class RxAuditRowContentUnitTest {
 
         try (MockedConstruction<RxPrescriptionData> ignored = mockConstruction(RxPrescriptionData.class,
                 (mock, context) -> when(mock.getPrescriptionsByScriptNo(9, DEMOGRAPHIC_NO)).thenReturn(List.of(only)))) {
-            newController(RxRePrescribeController.class).reprint2();
+            newController(RxRePrescribeController.class).reprint2(request, response);
         }
 
         logActionMock.verify(() -> LogAction.addLog(PROVIDER_NO, LogConst.REPRINT, LogConst.CON_PRESCRIPTION, "9",
@@ -284,7 +278,7 @@ class RxAuditRowContentUnitTest {
         request.setParameter("scriptNo", "9");
         try (MockedConstruction<RxPrescriptionData> ignored = mockConstruction(RxPrescriptionData.class,
                 (mock, context) -> when(mock.getPrescriptionsByScriptNo(9, DEMOGRAPHIC_NO)).thenReturn(List.of(line)))) {
-            org.assertj.core.api.Assertions.assertThatThrownBy(() -> newController(RxRePrescribeController.class).reprint2())
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> newController(RxRePrescribeController.class).reprint2(request, response))
                     .isInstanceOf(IllegalStateException.class)
                     .hasMessage("Could not record prescription reprint");
         }
@@ -299,7 +293,7 @@ class RxAuditRowContentUnitTest {
         RxDeleteRxController action = newController(RxDeleteRxController.class);
         action.setDrugList("78");
 
-        action.execute();
+        action.execute(request, response);
 
         assertThat(response.getStatus()).isEqualTo(403);
         logActionMock.verify(() -> LogAction.addLog(any(String.class), anyString(), anyString(), anyString(),

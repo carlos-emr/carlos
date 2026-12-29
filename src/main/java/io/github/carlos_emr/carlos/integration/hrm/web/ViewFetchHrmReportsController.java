@@ -4,7 +4,6 @@
  */
 package io.github.carlos_emr.carlos.integration.hrm.web;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -63,10 +62,7 @@ public class ViewFetchHrmReportsController extends PageSupport {
 
     @RequestMapping(path = "/hospitalReportManager/ViewFetchReports", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/hospitalReportManager/fetchReports.jsp")
-    public String execute() throws IOException {
-        HttpServletRequest request = CurrentRequest.getRequest();
-        HttpServletResponse response = CurrentRequest.getResponse();
-
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
         if (!HrmAdminSupport.requireGet(request, response)) {
             return NONE;
         }

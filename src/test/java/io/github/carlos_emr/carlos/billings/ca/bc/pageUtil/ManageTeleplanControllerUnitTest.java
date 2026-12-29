@@ -6,7 +6,6 @@
 package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanAPI;
 import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanLogOnException;
@@ -82,7 +81,6 @@ class ManageTeleplanControllerUnitTest extends CarlosUnitTestBase {
             "Failed to connect to Teleplan. Please try again or contact support.";
 
     private AutoCloseable mockitoCloseable;
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
 
     @Mock private SecurityInfoManager securityInfoManager;
@@ -104,9 +102,6 @@ class ManageTeleplanControllerUnitTest extends CarlosUnitTestBase {
         registerMock(DemographicManager.class, demographicManager);
         request = new MockHttpServletRequest("GET", "/billing/CA/BC/ManageTeleplan");
         response = new MockHttpServletResponse();
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
@@ -116,7 +111,6 @@ class ManageTeleplanControllerUnitTest extends CarlosUnitTestBase {
     @AfterEach
     void tearDown() throws Exception {
         if (loggedInInfoMock != null) loggedInInfoMock.close();
-        if (servletActionContextMock != null) servletActionContextMock.close();
         if (mockitoCloseable != null) mockitoCloseable.close();
     }
 
@@ -153,7 +147,7 @@ class ManageTeleplanControllerUnitTest extends CarlosUnitTestBase {
              var _ = mockConstruction(
                      TeleplanService.class,
                      (mock, context) -> when(mock.getTeleplanAPI("u", "p")).thenReturn(teleplanApi))) {
-            assertThat(newController(ManageTeleplanController.class).execute()).isEqualTo("checkElig");
+            assertThat(newController(ManageTeleplanController.class).execute(request, response)).isEqualTo("checkElig");
             assertThat(response.getStatus()).isEqualTo(200);
             assertThat(response.getHeader("Allow")).isNull();
         } finally {
@@ -192,7 +186,7 @@ class ManageTeleplanControllerUnitTest extends CarlosUnitTestBase {
 
         try (MockedConstruction<TeleplanUserPassDAO> teleplanUserPassDao =
                      mockConstruction(TeleplanUserPassDAO.class)) {
-            String result = newController(ManageTeleplanController.class).execute();
+            String result = newController(ManageTeleplanController.class).execute(request, response);
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(405);
@@ -212,7 +206,7 @@ class ManageTeleplanControllerUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "r", null)).thenReturn(true);
 
         try (MockedConstruction<TeleplanUserPassDAO> userPassDao = mockConstruction(TeleplanUserPassDAO.class)) {
-            assertThat(newController(ManageTeleplanController.class).execute()).isEqualTo(PageSupport.SUCCESS);
+            assertThat(newController(ManageTeleplanController.class).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
             assertThat(userPassDao.constructed()).isEmpty();
             verify(securityInfoManager).hasPrivilege(loggedInInfo, "_billing", "r", null);
         }
@@ -723,7 +717,7 @@ class ManageTeleplanControllerUnitTest extends CarlosUnitTestBase {
         if (superUser == null) CarlosProperties.getInstance().remove("BILLING_SUPERUSER");
         else CarlosProperties.getInstance().setProperty("BILLING_SUPERUSER", superUser);
         try {
-            return newController(ManageTeleplanController.class).execute();
+            return newController(ManageTeleplanController.class).execute(request, response);
         } finally {
             if (previous == null) CarlosProperties.getInstance().remove("BILLING_SUPERUSER");
             else CarlosProperties.getInstance().setProperty("BILLING_SUPERUSER", previous);
@@ -1042,7 +1036,7 @@ class ManageTeleplanControllerUnitTest extends CarlosUnitTestBase {
                 (dao, context) -> when(dao.getUsernamePassword()).thenReturn(new String[] {"fake-user", "fake-pass"}));
              var _ = mockConstruction(TeleplanService.class,
                      (service, context) -> when(service.getTeleplanAPI("fake-user", "fake-pass")).thenReturn(teleplanApi))) {
-            assertThat(newController(ManageTeleplanController.class).execute()).isEqualTo("checkElig");
+            assertThat(newController(ManageTeleplanController.class).execute(request, response)).isEqualTo("checkElig");
         }
 
         assertThat(request.getAttribute("error")).isEqualTo(ManageTeleplanController.NO_TELEPLAN_ANSWER);
@@ -1117,7 +1111,7 @@ class ManageTeleplanControllerUnitTest extends CarlosUnitTestBase {
              var _ = mockConstruction(TeleplanService.class,
                      (service, context) -> when(service.getTeleplanAPI("fake-user", "fake-pass"))
                              .thenThrow(new TeleplanLogOnException("synthetic log on refusal")))) {
-            assertThat(newController(ManageTeleplanController.class).execute()).isEqualTo("checkElig");
+            assertThat(newController(ManageTeleplanController.class).execute(request, response)).isEqualTo("checkElig");
         }
 
         assertThat(request.getAttribute("error")).isEqualTo(CANNOT_REACH_TELEPLAN);
@@ -1139,7 +1133,7 @@ class ManageTeleplanControllerUnitTest extends CarlosUnitTestBase {
              var _ = mockConstruction(TeleplanService.class,
                      (service, context) -> when(service.getTeleplanAPI("fake-user", "fake-pass"))
                              .thenThrow(new TeleplanLogOnException("FAILURE", "Synthetic bad Teleplan password")))) {
-            assertThat(newController(ManageTeleplanController.class).execute()).isEqualTo("checkElig");
+            assertThat(newController(ManageTeleplanController.class).execute(request, response)).isEqualTo("checkElig");
         }
 
         assertThat(request.getAttribute("error")).isEqualTo("Synthetic bad Teleplan password");
@@ -1421,13 +1415,13 @@ class ManageTeleplanControllerUnitTest extends CarlosUnitTestBase {
     void shouldOpenThePage_forEitherBillingRight(String heldObject) throws Exception {
         when(securityInfoManager.hasPrivilege(loggedInInfo, heldObject, "r", null)).thenReturn(true);
 
-        assertThat(newController(ManageTeleplanController.class).execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(ManageTeleplanController.class).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
     }
 
     @Test
     @DisplayName("should refuse the page to an account without a billing right")
     void shouldRefuseThePage_withoutABillingRight() {
-        assertThatThrownBy(() -> newController(ManageTeleplanController.class).execute())
+        assertThatThrownBy(() -> newController(ManageTeleplanController.class).execute(request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_admin.billing or _billing)");
     }
@@ -1446,7 +1440,7 @@ class ManageTeleplanControllerUnitTest extends CarlosUnitTestBase {
              MockedConstruction<TeleplanService> service = mockConstruction(TeleplanService.class,
                      (teleplan, context) -> when(teleplan.getTeleplanAPI("fake-user", "fake-pass"))
                              .thenReturn(teleplanApi))) {
-            assertThat(newController(ManageTeleplanController.class).execute()).isEqualTo(PageSupport.SUCCESS);
+            assertThat(newController(ManageTeleplanController.class).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
             verify(service.constructed().getFirst()).getTeleplanAPI("fake-user", "fake-pass");
         }
         assertThat(request.getAttribute("error")).isEqualTo(ManageTeleplanController.NO_TELEPLAN_ANSWER);
@@ -1461,7 +1455,7 @@ class ManageTeleplanControllerUnitTest extends CarlosUnitTestBase {
         request.addParameter("method", "checkElig");
         request.addParameter("demographic", "42");
         try (MockedConstruction<TeleplanService> service = mockConstruction(TeleplanService.class)) {
-            assertThatThrownBy(() -> newController(ManageTeleplanController.class).execute())
+            assertThatThrownBy(() -> newController(ManageTeleplanController.class).execute(request, response))
                     .isInstanceOf(SecurityException.class)
                     .hasMessage("missing required sec object (_billing)");
             assertThat(service.constructed()).isEmpty();

@@ -23,7 +23,6 @@
  */
 package io.github.carlos_emr.carlos.mds.gate;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -75,15 +74,13 @@ public final class ViewSplitController extends PageSupport {
 
     @RequestMapping(path = "/oscarMDS/ViewSplit", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/oscarMDS/Split.jsp")
-    public String execute() {
-        HttpServletRequest request = CurrentRequest.getRequest();
+    public String execute(HttpServletRequest request, HttpServletResponse response) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_lab", "r", null)) {
             throw new SecurityException("missing required sec object (_lab)");
         }
 
-        HttpServletResponse response = CurrentRequest.getResponse();
         response.setHeader("Cache-Control", "no-store");
         int documentNo;
         try {

@@ -30,14 +30,12 @@
 
 package io.github.carlos_emr.carlos.dxresearch.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -54,9 +52,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
 
 @PageController
 public final class DxSetupResearchController extends PageSupport {
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     private final SecurityInfoManager securityInfoManager;
     private final QuickListDao quickListDao;
 
@@ -69,7 +64,7 @@ public final class DxSetupResearchController extends PageSupport {
             "/oscarResearch/dxresearch/setupDxResearch"}, method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/oscarResearch/oscarDxResearch/dxResearch.jsp")
     @Outcome(name = "error", view = "/WEB-INF/jsp/error/errorpage.jsp")
-    public String execute()
+    public String execute(HttpServletRequest request)
             throws Exception {
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);

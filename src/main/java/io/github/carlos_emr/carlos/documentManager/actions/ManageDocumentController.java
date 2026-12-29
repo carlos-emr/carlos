@@ -44,7 +44,6 @@ import org.apache.pdfbox.rendering.ImageType;
 import org.apache.pdfbox.rendering.PDFRenderer;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
 import io.github.carlos_emr.carlos.PMmodule.utility.DateTimeFormatUtils;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -141,9 +140,6 @@ public class ManageDocumentController extends PageSupport {
     private static final String HEADER_ALLOW = "Allow";
     private static final ObjectMapper objectMapper = new ObjectMapper();
 
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     private final Logger log = MiscUtils.getLogger();
 
     private final transient DocumentDao documentDao;
@@ -218,35 +214,48 @@ public class ManageDocumentController extends PageSupport {
     // Method-based dispatch consolidates all document operations (view, update, refile,
     // add, etc.) under a single action class, keeping struts.xml minimal.
     static {
-        ACTIONS.put("refileDocumentAjax", ctx -> ctx.refileDocumentAjax());
-        ACTIONS.put("viewDocPage", ctx -> ctx.directResponse("viewDocPage", ctx::viewDocPage));
-        ACTIONS.put("display", ctx -> ctx.directResponse("display", ctx::display));
-        ACTIONS.put("viewAnnotationAcknowledgementTickler", ctx -> ctx.directResponse("viewAnnotationAcknowledgementTickler", ctx::viewAnnotationAcknowledgementTickler));
-        ACTIONS.put("viewDocumentDescription", ctx -> ctx.directResponse("viewDocumentDescription", ctx::viewDocumentDescription));
-        ACTIONS.put("viewIncomingDocPageAsPdf", ctx -> ctx.directResponse("viewIncomingDocPageAsPdf", ctx::viewIncomingDocPageAsPdf));
-        ACTIONS.put("viewIncomingDocPageAsImage", ctx -> ctx.directResponse("viewIncomingDocPageAsImage", ctx::viewIncomingDocPageAsImage));
-        ACTIONS.put("displayIncomingDocs", ctx -> ctx.directResponse("displayIncomingDocs", ctx::displayIncomingDocs));
-        ACTIONS.put("documentUpdate", ctx -> ctx.documentUpdate());
-        ACTIONS.put("documentUpdateAjax", ctx -> ctx.directResponse("documentUpdateAjax", ctx::documentUpdateAjax));
-        ACTIONS.put("getDemoNameAjax", ctx -> ctx.directResponse("getDemoNameAjax", ctx::getDemoNameAjax));
-        ACTIONS.put("showPage", ctx -> ctx.directResponse("showPage", ctx::showPage));
-        ACTIONS.put("view", ctx -> ctx.directResponse("view", ctx::view));
-        ACTIONS.put("addIncomingDocument", ctx -> ctx.addIncomingDocument());
+        ACTIONS.put("refileDocumentAjax", (ctx, request, response) -> ctx.refileDocumentAjax(request, response));
+        ACTIONS.put("viewDocPage", (ctx, request, response) -> ctx.directResponse(response, "viewDocPage",
+                () -> ctx.viewDocPage(request, response)));
+        ACTIONS.put("display", (ctx, request, response) -> ctx.directResponse(response, "display",
+                () -> ctx.display(request, response)));
+        ACTIONS.put("viewAnnotationAcknowledgementTickler", (ctx, request, response) -> ctx.directResponse(response, "viewAnnotationAcknowledgementTickler",
+                () -> ctx.viewAnnotationAcknowledgementTickler(request, response)));
+        ACTIONS.put("viewDocumentDescription", (ctx, request, response) -> ctx.directResponse(response, "viewDocumentDescription",
+                () -> ctx.viewDocumentDescription(request, response)));
+        ACTIONS.put("viewIncomingDocPageAsPdf", (ctx, request, response) -> ctx.directResponse(response, "viewIncomingDocPageAsPdf",
+                () -> ctx.viewIncomingDocPageAsPdf(request, response)));
+        ACTIONS.put("viewIncomingDocPageAsImage", (ctx, request, response) -> ctx.directResponse(response, "viewIncomingDocPageAsImage",
+                () -> ctx.viewIncomingDocPageAsImage(request, response)));
+        ACTIONS.put("displayIncomingDocs", (ctx, request, response) -> ctx.directResponse(response, "displayIncomingDocs",
+                () -> ctx.displayIncomingDocs(request, response)));
+        ACTIONS.put("documentUpdate", (ctx, request, response) -> ctx.documentUpdate(request, response));
+        ACTIONS.put("documentUpdateAjax", (ctx, request, response) -> ctx.directResponse(response, "documentUpdateAjax",
+                () -> ctx.documentUpdateAjax(request, response)));
+        ACTIONS.put("getDemoNameAjax", (ctx, request, response) -> ctx.directResponse(response, "getDemoNameAjax",
+                () -> ctx.getDemoNameAjax(request, response)));
+        ACTIONS.put("showPage", (ctx, request, response) -> ctx.directResponse(response, "showPage",
+                () -> ctx.showPage(request, response)));
+        ACTIONS.put("view", (ctx, request, response) -> ctx.directResponse(response, "view",
+                () -> ctx.view(request, response)));
+        ACTIONS.put("addIncomingDocument", (ctx, request, response) -> ctx.addIncomingDocument(request, response));
         //  Enable calling the method to remove providers
         ACTIONS.put("removeLinkFromDocument", new ActionHandler() {
-            public String handle(ManageDocumentController action) {
-                action.removeLinkFromDocument();
+            public String handle(ManageDocumentController action, HttpServletRequest request, HttpServletResponse response) {
+                action.removeLinkFromDocument(request, response);
                 return NONE;
             }
         });
-        ACTIONS.put("viewDocumentInfo", ctx -> ctx.directResponse("viewDocumentInfo", ctx::viewDocumentInfo));
-        ACTIONS.put("searchDocumentDescriptions", ctx -> ctx.directResponse("searchDocumentDescriptions", ctx::searchDocumentDescriptions));
+        ACTIONS.put("viewDocumentInfo", (ctx, request, response) -> ctx.directResponse(response, "viewDocumentInfo",
+                () -> ctx.viewDocumentInfo(request, response)));
+        ACTIONS.put("searchDocumentDescriptions", (ctx, request, response) -> ctx.directResponse(response, "searchDocumentDescriptions",
+                () -> ctx.searchDocumentDescriptions(request, response)));
     }
 
     /**
      * Main Struts2 entry point. Dispatches to the appropriate handler method based on the
      * "method" request parameter using the static {@code ACTIONS} map. Falls back to
-     * {@link #documentUpdate()} if no method is specified and document parameters are present.
+     * {@link #documentUpdate(HttpServletRequest, HttpServletResponse)} if no method is specified and document parameters are present.
      *
      * @return String the Struts2 result name, or "error" if no valid handler is found
      */
@@ -254,13 +263,13 @@ public class ManageDocumentController extends PageSupport {
     @Outcome(name = "displaySingleDoc", view = "/WEB-INF/jsp/documentManager/MultiPageDocDisplay.jsp")
     @Outcome(name = "nextIncomingDoc", view = "/WEB-INF/jsp/documentManager/incomingDocs.jsp")
     @Outcome(name = "error", view = "/WEB-INF/jsp/error/failure.jsp", onFailure = true)
-    public String execute() {
+    public String execute(HttpServletRequest request, HttpServletResponse response) {
         String method = request.getParameter("method");
         ActionHandler handler = ACTIONS.get(method);
 
         if (handler != null) {
             try {
-                return handler.handle(this);
+                return handler.handle(this, request, response);
             } catch (SecurityException e) {
                 log.warn("Authorization denied in {}(): method={}: {}", LogSafe.sanitize(method), LogSafe.exceptionTrace(e));
                 if (response.isCommitted()) {
@@ -289,7 +298,7 @@ public class ManageDocumentController extends PageSupport {
 
             // Check if this looks like a documentUpdate request
             if (documentId != null || documentDescription != null) {
-                return documentUpdate();
+                return documentUpdate(request, response);
             }
         }
 
@@ -301,7 +310,7 @@ public class ManageDocumentController extends PageSupport {
     /** Functional interface for method-based action dispatch handlers. */
     @FunctionalInterface
     private interface ActionHandler {
-        String handle(ManageDocumentController ctx) throws Exception;
+        String handle(ManageDocumentController ctx, HttpServletRequest request, HttpServletResponse response) throws Exception;
     }
 
     @FunctionalInterface
@@ -309,7 +318,8 @@ public class ManageDocumentController extends PageSupport {
         void handle() throws Exception;
     }
 
-    private String directResponse(String method, DirectResponseHandler handler) throws Exception {
+    private String directResponse(HttpServletResponse response,
+            String method, DirectResponseHandler handler) throws Exception {
         try {
             handler.handle();
         } catch (SecurityException e) {
@@ -333,11 +343,12 @@ public class ManageDocumentController extends PageSupport {
      *
      * @throws SecurityException if the user lacks _edoc write privilege
      */
-    public void documentUpdateAjax() {
-        if (!requireMetadataPost()) return;
+    public void documentUpdateAjax(HttpServletRequest request, HttpServletResponse response) {
+        if (!requireMetadataPost(request, response)) return;
         MetadataUpdate result;
-        try { result = updateStoredMetadata(true); }
-        catch (RuntimeException failure) { writeMetadataFailure(failure, request.getParameter("documentId")); return; }
+        try { result = updateStoredMetadata(request, true); }
+        catch (RuntimeException failure) { writeMetadataFailure(request, response,
+                failure, request.getParameter("documentId")); return; }
         ObjectNode jsonObject = objectMapper.createObjectNode().put("success", true).put("accepted", true)
                 .put("document", Integer.parseInt(result.documentId()));
         if (result.patient() == null) jsonObject.putNull("patientId");
@@ -353,13 +364,13 @@ public class ManageDocumentController extends PageSupport {
     }
 
     /** Both metadata entry points authorize the actual source and serialize routing on its row. */
-    private MetadataUpdate updateStoredMetadata(boolean ajax) {
-        String documentId = singleMetadataParameter("documentId");
-        String alias = singleMetadataParameter("doc_no");
+    private MetadataUpdate updateStoredMetadata(HttpServletRequest request, boolean ajax) {
+        String documentId = singleMetadataParameter(request, "documentId");
+        String alias = singleMetadataParameter(request, "doc_no");
         if (documentId == null || documentId.isEmpty()) documentId = alias;
         else if (alias != null && !alias.equals(documentId)) throw new SecurityException("Conflicting document selection");
         if (!IncomingDocumentCapacityResponse.positiveId(documentId)) throw new SecurityException("Invalid document selection");
-        String destination = singleMetadataParameter("demog");
+        String destination = singleMetadataParameter(request, "demog");
         if (destination != null && destination.isEmpty()) destination = null;
         if (destination != null && !"0".equals(destination) && !"-1".equals(destination)
                 && !IncomingDocumentCapacityResponse.positiveId(destination)) throw new SecurityException("Invalid patient selection");
@@ -376,7 +387,7 @@ public class ManageDocumentController extends PageSupport {
         if (observation == null) throw new ObservationDateInvalidException();
         String sourceId = documentId;
         String requestedPatient = destination;
-        String filedPatient = singleMetadataParameter("filedPatient");
+        String filedPatient = singleMetadataParameter(request, "filedPatient");
         if (filedPatient != null && !"0".equals(filedPatient)
                 && !IncomingDocumentCapacityResponse.positiveId(filedPatient)) {
             throw new SecurityException("Invalid source chart");
@@ -398,7 +409,7 @@ public class ManageDocumentController extends PageSupport {
                 }
             }
             String patient = authorizedMetadataPatient(info, primary, requestedPatient);
-            String[] providers = validatedMetadataProviders();
+            String[] providers = validatedMetadataProviders(request);
             // No audit, metadata, routing or note write precedes all authorization checks.
             LogAction.addLogStrict(info, LogConst.UPDATE, LogConst.CON_DOCUMENT, sourceId, patient, "Document metadata updated");
             if (providers.length > 0) {
@@ -443,7 +454,7 @@ public class ManageDocumentController extends PageSupport {
         return patient;
     }
 
-    private String[] validatedMetadataProviders() {
+    private String[] validatedMetadataProviders(HttpServletRequest request) {
         String[] providers = request.getParameterValues("flagproviders");
         if (providers == null) return new String[0];
         for (String provider : providers) {
@@ -509,7 +520,7 @@ public class ManageDocumentController extends PageSupport {
         }
     }
 
-    private String singleMetadataParameter(String name) {
+    private String singleMetadataParameter(HttpServletRequest request, String name) {
         String[] values = request.getParameterValues(name);
         if (values == null) return null;
         if (values.length != 1) throw new SecurityException("Ambiguous document update selection");
@@ -575,7 +586,8 @@ public class ManageDocumentController extends PageSupport {
         }
     }
 
-    private void writeMetadataFailure(RuntimeException failure, String documentId) {
+    private void writeMetadataFailure(HttpServletRequest request, HttpServletResponse response,
+            RuntimeException failure, String documentId) {
         boolean accepted = failure instanceof MetadataWriteFailure write && write.accepted;
         Throwable cause = failure instanceof MetadataWriteFailure ? failure.getCause() : failure;
         int status = metadataFailureStatus(accepted, cause);
@@ -606,7 +618,7 @@ public class ManageDocumentController extends PageSupport {
         return HttpServletResponse.SC_INTERNAL_SERVER_ERROR;
     }
 
-    private boolean requireMetadataPost() {
+    private boolean requireMetadataPost(HttpServletRequest request, HttpServletResponse response) {
         if ("POST".equals(request.getMethod())) return true;
         response.setHeader(HEADER_ALLOW, "POST");
         response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -619,7 +631,7 @@ public class ManageDocumentController extends PageSupport {
      *
      * @throws SecurityException if the user lacks _demographic read privilege
      */
-    public void getDemoNameAjax() {
+    public void getDemoNameAjax(HttpServletRequest request, HttpServletResponse response) {
         String dn = request.getParameter("demo_no");
 
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_demographic", "r", dn)) {
@@ -651,14 +663,14 @@ public class ManageDocumentController extends PageSupport {
      *
      * @throws SecurityException if the user lacks _edoc write privilege
      */
-    public void removeLinkFromDocument() {
-        if (!requireMetadataPost()) return;
+    public void removeLinkFromDocument(HttpServletRequest request, HttpServletResponse response) {
+        if (!requireMetadataPost(request, response)) return;
         String docId = request.getParameter("docId");
         ObjectNode jsonObject;
         try {
-            String docType = singleMetadataParameter("docType");
-            String selectedId = singleMetadataParameter("docId");
-            String providerNo = singleMetadataParameter("providerNo");
+            String docType = singleMetadataParameter(request, "docType");
+            String selectedId = singleMetadataParameter(request, "docId");
+            String providerNo = singleMetadataParameter(request, "providerNo");
             if (!"DOC".equals(docType) || !IncomingDocumentCapacityResponse.positiveId(selectedId)
                     || providerNo == null || !providerNo.matches("[a-zA-Z0-9_-]+")) {
                 throw new SecurityException("Invalid document provider selection");
@@ -680,7 +692,7 @@ public class ManageDocumentController extends PageSupport {
                 return data;
             });
         } catch (RuntimeException failure) {
-            writeMetadataFailure(failure, docId);
+            writeMetadataFailure(request, response, failure, docId);
             return;
         }
         try {
@@ -698,7 +710,7 @@ public class ManageDocumentController extends PageSupport {
      * @return String null (no Struts2 result forwarding)
      * @throws SecurityException if the user lacks _edoc write privilege
      */
-    public String refileDocumentAjax() {
+    public String refileDocumentAjax(HttpServletRequest request, HttpServletResponse response) {
 
         String documentId = request.getParameter("documentId");
         String queueId = request.getParameter("queueId");
@@ -786,13 +798,14 @@ public class ManageDocumentController extends PageSupport {
      * @return String the Struts2 result name ("displaySingleDoc" or "error")
      * @throws SecurityException if the user lacks _edoc write privilege
      */
-    public String documentUpdate() {
-        if (!requireMetadataPost()) return NONE;
+    public String documentUpdate(HttpServletRequest request, HttpServletResponse response) {
+        if (!requireMetadataPost(request, response)) return NONE;
         MetadataUpdate result;
-        try { result = updateStoredMetadata(false); }
+        try { result = updateStoredMetadata(request, false); }
         catch (RuntimeException failure) {
             String documentId = request.getParameter("documentId");
-            writeMetadataFailure(failure, documentId == null ? request.getParameter("doc_no") : documentId);
+            writeMetadataFailure(request, response,
+                    failure, documentId == null ? request.getParameter("doc_no") : documentId);
             return NONE;
         }
         String demoName = result.patient() == null ? "" : getDemoName(LoggedInInfo.getLoggedInInfoFromSession(request), result.patient());
@@ -989,7 +1002,7 @@ public class ManageDocumentController extends PageSupport {
      * Anything absent, unparseable or outside the allowlist falls back to the default rather
      * than failing, so an old link without the parameter still works.
      */
-    private int resolveRequestedDpi() {
+    private int resolveRequestedDpi(HttpServletRequest request) {
         String raw = request.getParameter("dpi");
         if (raw == null || raw.isBlank()) {
             return DEFAULT_RENDER_DPI;
@@ -1010,7 +1023,7 @@ public class ManageDocumentController extends PageSupport {
      * error response: returning a Struts result here would let an HTML error page be written
      * where an image was requested.
      */
-    private void sendRenderFailure() {
+    private void sendRenderFailure(HttpServletResponse response) {
         try {
             response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
         } catch (IOException e) {
@@ -1018,7 +1031,7 @@ public class ManageDocumentController extends PageSupport {
         }
     }
 
-    private void sendRenderBusy(BoundedPdfTask.BusyException busy) {
+    private void sendRenderBusy(HttpServletResponse response, BoundedPdfTask.BusyException busy) {
         response.setHeader("Retry-After", String.valueOf(BoundedPdfTask.RETRY_AFTER_SECONDS));
         response.setHeader("Cache-Control", "no-store");
         try {
@@ -1029,14 +1042,15 @@ public class ManageDocumentController extends PageSupport {
     }
 
     /** The same stored-source gate protects both the viewer and its direct metadata/image requests. */
-    private void requireDocumentPatientAccess(HttpServletRequest currentRequest, String docNo) {
+    private void requireDocumentPatientAccess(HttpServletRequest currentRequest, HttpServletResponse response,
+            String docNo) {
         response.setHeader("Cache-Control", "no-store");
         LoggedInInfo info = LoggedInInfo.getLoggedInInfoFromSession(currentRequest);
         IncomingDocumentCapacityResponse.requireStoredDocumentReadAccess(securityInfoManager, info, Integer.parseInt(docNo));
     }
 
     /** Writes the audit row of one view, filed under the patient the document belongs to. */
-    private void logDocumentRead(String docNo) {
+    private void logDocumentRead(HttpServletRequest request, String docNo) {
         String provider = LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo(); // NOSONAR javabugs:S2259 - every caller has refused a request without a login
         CtlDocument link = ctlDocumentDao.getCtrlDocument(Integer.parseInt(docNo));
         if (link != null && link.isDemographicDocument()) {
@@ -1065,7 +1079,7 @@ public class ManageDocumentController extends PageSupport {
      * @param d Document the document to render
      * @param pageNum Integer the 1-based page number to render
      * @param dpi one of {@link #ALLOWED_RENDER_DPI}; callers must resolve it through
-     *            {@link #resolveRequestedDpi()} rather than passing request data
+     *            {@link #resolveRequestedDpi} rather than passing request data
      * @return the PNG bytes, or an empty array if rendering fails or the page is out of
      *         bounds. Callers must treat an empty array as a failure and send an error
      *         status; writing it would serve a zero-byte image under a 200.
@@ -1155,15 +1169,15 @@ public class ManageDocumentController extends PageSupport {
      *
      * @throws Exception if page rendering fails
      */
-    public void showPage() throws Exception {
-        getPage(Integer.parseInt(request.getParameter("page")));
+    public void showPage(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        getPage(request, response, Integer.parseInt(request.getParameter("page")));
     }
 
     /**
      * Renders the first page of a document as a PNG image.
      */
-    public void view() {
-        getPage(1);
+    public void view(HttpServletRequest request, HttpServletResponse response) {
+        getPage(request, response, 1);
     }
 
     /**
@@ -1172,15 +1186,15 @@ public class ManageDocumentController extends PageSupport {
      *
      * @param pageNum int the 1-based page number to render
      */
-    public void getPage(int pageNum) {
+    public void getPage(HttpServletRequest request, HttpServletResponse response, int pageNum) {
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_edoc", "r", null)) {
             throw new SecurityException("missing required sec object (_edoc)");
         }
 
         String doc_no = request.getParameter("doc_no");
-        requireDocumentPatientAccess(request, doc_no);
+        requireDocumentPatientAccess(request, response, doc_no);
         log.debug("Document No :{}", LogSafe.sanitize(doc_no));
-        logDocumentRead(doc_no);
+        logDocumentRead(request, doc_no);
         Document d = documentDao.getDocument(doc_no);
         if (d == null) {
             response.setStatus(HttpServletResponse.SC_NOT_FOUND);
@@ -1189,7 +1203,7 @@ public class ManageDocumentController extends PageSupport {
 
         log.debug("Rendering selected document"); // nosemgrep: crlf-injection-logs-deepsemgrep, crlf-injection-logs
 
-        int dpi = resolveRequestedDpi();
+        int dpi = resolveRequestedDpi(request);
         File outfile = hasCacheVersion2(d, pageNum, dpi);
 
         byte[] pdfBytes = null;
@@ -1197,14 +1211,14 @@ public class ManageDocumentController extends PageSupport {
             try {
                 pdfBytes = createCacheVersion2(d, pageNum, dpi);
             } catch (BoundedPdfTask.BusyException busy) {
-                sendRenderBusy(busy);
+                sendRenderBusy(response, busy);
                 return;
             }
             if (pdfBytes.length == 0) {
                 // Rendering failed or the page is out of range. Writing the empty array would
                 // serve a zero-byte PNG under a 200, which reaches an <img> tag as a broken
                 // image with nothing in the network log to explain it.
-                sendRenderFailure();
+                sendRenderFailure(response);
                 return;
             }
         }
@@ -1230,11 +1244,11 @@ public class ManageDocumentController extends PageSupport {
 
     /**
      * Views a specific page of a document as a PNG image. For non-PDF documents,
-     * delegates to {@link #display()}. Uses caching for PDF page rendering.
+     * delegates to {@link #display}. Uses caching for PDF page rendering.
      *
      * @throws SecurityException if the user lacks _edoc read privilege
      */
-    public void viewDocPage() {
+    public void viewDocPage(HttpServletRequest request, HttpServletResponse response) {
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_edoc", "r", null)) {
             throw new SecurityException("missing required sec object (_edoc)");
         }
@@ -1242,7 +1256,7 @@ public class ManageDocumentController extends PageSupport {
         log.debug("in viewDocPage");
 
         String doc_no = request.getParameter("doc_no");
-        requireDocumentPatientAccess(request, doc_no);
+        requireDocumentPatientAccess(request, response, doc_no);
         String pageNum = request.getParameter("curPage");
         if (pageNum == null) {
             pageNum = "1";
@@ -1254,13 +1268,13 @@ public class ManageDocumentController extends PageSupport {
         //if the file is not a pdf, use display function, which also writes the audit row
         if (d != null && !(d.getContenttype().equals("application/pdf") || d.getDocfilename().endsWith(".pdf"))) {
             try {
-                display();
+                display(request, response);
             } catch (Exception e) {
                 log.error("Error while displaying document: {}", LogSafe.exceptionTrace(e));
             }
             return;
         }
-        logDocumentRead(doc_no);
+        logDocumentRead(request, doc_no);
         if (d == null) {
             log.error("Document not found for ID: {}", LogSafe.sanitize(doc_no)); // nosemgrep: crlf-injection-logs-deepsemgrep, crlf-injection-logs
             try {
@@ -1287,11 +1301,11 @@ public class ManageDocumentController extends PageSupport {
             try {
                 pdfBytes = createCacheVersion2(d, pn);
             } catch (BoundedPdfTask.BusyException busy) {
-                sendRenderBusy(busy);
+                sendRenderBusy(response, busy);
                 return;
             }
             if (pdfBytes.length == 0) {
-                sendRenderFailure();
+                sendRenderFailure(response);
                 return;
             }
             setResponse(response, pdfBytes);
@@ -1305,14 +1319,14 @@ public class ManageDocumentController extends PageSupport {
      *
      * @throws SecurityException if the user lacks _edoc read privilege
      */
-    public void getDocPageNumber() {
+    public void getDocPageNumber(HttpServletRequest request, HttpServletResponse response) {
 
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_edoc", "r", null)) {
             throw new SecurityException("missing required sec object (_edoc)");
         }
 
         String doc_no = request.getParameter("doc_no");
-        requireDocumentPatientAccess(request, doc_no);
+        requireDocumentPatientAccess(request, response, doc_no);
         String docdownload = CarlosProperties.getInstance().getProperty("DOCUMENT_DIR");
         // File documentDir = new File(docdownload);
         Document d = documentDao.getDocument(doc_no);
@@ -1345,13 +1359,13 @@ public class ManageDocumentController extends PageSupport {
      */
     // FindSecBugs PATH_TRAVERSAL_IN: path validated for directory containment via PathValidationUtils before use
     @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "path validated for directory containment via PathValidationUtils before use")
-    public void display() throws Exception {
+    public void display(HttpServletRequest request, HttpServletResponse response) throws Exception {
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_edoc", "r", null)) {
             throw new SecurityException("missing required sec object (_edoc)");
         }
 
         String doc_no = request.getParameter("doc_no");
-        requireDocumentPatientAccess(request, doc_no);
+        requireDocumentPatientAccess(request, response, doc_no);
         log.debug("Document No :{}", LogSafe.sanitize(doc_no)); // nosemgrep: crlf-injection-logs-deepsemgrep, crlf-injection-logs
 
         String docxml = null;
@@ -1359,7 +1373,7 @@ public class ManageDocumentController extends PageSupport {
         byte[] contentBytes = null;
         String filename = null;
 
-        logDocumentRead(doc_no);
+        logDocumentRead(request, doc_no);
 
         Document d = documentDao.getDocument(doc_no);
         if (d == null) {
@@ -1398,7 +1412,7 @@ public class ManageDocumentController extends PageSupport {
                 // A former link page's script cannot run in the sandboxed viewer, so one whose
                 // address cannot be made a redirect would open blank: show its address instead.
                 docxml = upgraded.isPresent() ? upgraded.get()
-                        : DocumentLink.legacyLinkNoticeHtml(docxml, legacyLinkNotice()).orElse(docxml);
+                        : DocumentLink.legacyLinkNoticeHtml(docxml, legacyLinkNotice(request)).orElse(docxml);
                 if (DocumentLink.isGeneratedRedirectHtml(docxml)) {
                     response.setHeader("Content-Security-Policy", DocumentLink.LINK_REDIRECT_CSP);
                     request.setAttribute(EFormRendererRequestAuthorization.SKIP_HTML_INJECTION_ATTRIBUTE, Boolean.TRUE);
@@ -1455,7 +1469,7 @@ public class ManageDocumentController extends PageSupport {
      * browser asked for: {@link LocaleUtils#getMessage(jakarta.servlet.ServletRequest, String)} tries
      * each preference that has a bundle, then English, never the server's own locale.
      */
-    private String legacyLinkNotice() {
+    private String legacyLinkNotice(HttpServletRequest request) {
         return LocaleUtils.getMessage(request, "dms.link.legacyUnopenable");
     }
 
@@ -1546,9 +1560,9 @@ public class ManageDocumentController extends PageSupport {
      *
      * @throws Exception if response writing fails
      */
-    public void viewDocumentInfo() throws Exception {
+    public void viewDocumentInfo(HttpServletRequest request, HttpServletResponse response) throws Exception {
         response.setContentType("text/html;charset=UTF-8");
-        doViewDocumentInfo(request, response.getWriter(), true, true);
+        doViewDocumentInfo(request, response, response.getWriter(), true, true);
 
     }
 
@@ -1558,9 +1572,9 @@ public class ManageDocumentController extends PageSupport {
      *
      * @throws Exception if response writing fails
      */
-    public void viewDocumentDescription() throws Exception {
+    public void viewDocumentDescription(HttpServletRequest request, HttpServletResponse response) throws Exception {
         response.setContentType("text/html;charset=UTF-8");
-        doViewDocumentInfo(request, response.getWriter(), false, true);
+        doViewDocumentInfo(request, response, response.getWriter(), false, true);
     }
 
     /**
@@ -1569,9 +1583,10 @@ public class ManageDocumentController extends PageSupport {
      *
      * @throws Exception if response writing fails
      */
-    public void viewAnnotationAcknowledgementTickler() throws Exception {
+    public void viewAnnotationAcknowledgementTickler(HttpServletRequest request, HttpServletResponse response)
+            throws Exception {
         response.setContentType("text/html;charset=UTF-8");
-        doViewDocumentInfo(request, response.getWriter(), true, false);
+        doViewDocumentInfo(request, response, response.getWriter(), true, false);
     }
 
     /**
@@ -1586,7 +1601,8 @@ public class ManageDocumentController extends PageSupport {
      */
     // FindSecBugs XSS_SERVLET: renders helper-generated HTML fragments whose dynamic values are HTML-encoded.
     @SuppressFBWarnings(value = "XSS_SERVLET", justification = "renders helper-generated HTML fragments whose dynamic values are HTML-encoded")
-    public void doViewDocumentInfo(HttpServletRequest request, PrintWriter out, boolean viewAnnotationAcknowledgementTicklerFlag, boolean viewDocumentDescriptionFlag) {
+    public void doViewDocumentInfo(HttpServletRequest request, HttpServletResponse response,
+            PrintWriter out, boolean viewAnnotationAcknowledgementTicklerFlag, boolean viewDocumentDescriptionFlag) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_edoc", "r", null)) {
@@ -1594,7 +1610,7 @@ public class ManageDocumentController extends PageSupport {
         }
 
         String doc_no = request.getParameter("doc_no");
-        requireDocumentPatientAccess(request, doc_no);
+        requireDocumentPatientAccess(request, response, doc_no);
         Locale locale = request.getLocale();
 
         String annotation = "", acknowledgement = "", tickler = "";
@@ -1652,7 +1668,7 @@ public class ManageDocumentController extends PageSupport {
      * @throws Exception if parameter validation or file operations fail
      * @throws SecurityException if the user lacks _edoc write privilege or path traversal is detected
      */
-    public String addIncomingDocument() throws Exception {
+    public String addIncomingDocument(HttpServletRequest request, HttpServletResponse response) throws Exception {
 
         if (!"POST".equals(request.getMethod())) {
             response.setHeader(HEADER_ALLOW, "POST");
@@ -1990,7 +2006,7 @@ public class ManageDocumentController extends PageSupport {
     // FindSecBugs PATH_TRAVERSAL_IN: path validated for directory containment via PathValidationUtils before use
     // FindSecBugs XSS_SERVLET: serves PDF bytes; error HTML uses resource strings and an encoded filename.
     @SuppressFBWarnings(value = {"XSS_SERVLET", "PATH_TRAVERSAL_IN"}, justification = "XSS_SERVLET: serves PDF bytes; error HTML uses resource strings and an encoded filename. PATH_TRAVERSAL_IN: path validated for directory containment via PathValidationUtils before use")
-    public void viewIncomingDocPageAsPdf() throws Exception {
+    public void viewIncomingDocPageAsPdf(HttpServletRequest request, HttpServletResponse response) throws Exception {
 
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_edoc", "r", null)) {
             throw new SecurityException("missing required sec object (_edoc)");
@@ -2080,7 +2096,7 @@ public class ManageDocumentController extends PageSupport {
                 input.transferTo(response.getOutputStream());
             }
         } catch (BoundedPdfTask.BusyException busy) {
-            sendIncomingPreviewBusy(busy);
+            sendIncomingPreviewBusy(request, response, busy);
         } catch (IOException | RuntimeException ex) {
             if (!response.isCommitted()) {
                 // Streaming may have selected the binary channel before an I/O failure.
@@ -2127,9 +2143,10 @@ public class ManageDocumentController extends PageSupport {
     /** Only an explicit unaccepted GET receives automatic iframe retry; mutations never reload. */
     // FindSecBugs cannot model the context-specific OWASP encoders at this HTML sink.
     @SuppressFBWarnings(value = "XSS_SERVLET", justification = "Only the resource message and context-relative script URL are dynamic; OWASP Encode escapes them for HTML text and quoted HTML attribute contexts respectively")
-    private void sendIncomingPreviewBusy(BoundedPdfTask.BusyException busy) throws IOException {
+    private void sendIncomingPreviewBusy(HttpServletRequest request, HttpServletResponse response,
+            BoundedPdfTask.BusyException busy) throws IOException {
         if (!"GET".equals(request.getMethod())) {
-            sendRenderBusy(busy);
+            sendRenderBusy(response, busy);
             return;
         }
         response.setStatus(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
@@ -2182,7 +2199,7 @@ public class ManageDocumentController extends PageSupport {
      */
     // FindSecBugs PATH_TRAVERSAL_IN: path validated for directory containment via PathValidationUtils before use
     @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "path validated for directory containment via PathValidationUtils before use")
-    public void displayIncomingDocs() throws Exception {
+    public void displayIncomingDocs(HttpServletRequest request, HttpServletResponse response) throws Exception {
 
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_edoc", "r", null)) {
             throw new SecurityException("missing required sec object (_edoc)");
@@ -2259,7 +2276,7 @@ public class ManageDocumentController extends PageSupport {
      */
     // FindSecBugs IMPROPER_UNICODE: case-insensitive file-extension comparison for content-type routing; Locale.ROOT is deterministic; not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive file-extension comparison for content-type routing; Locale.ROOT is deterministic; not a security or authorization decision")
-    public void viewIncomingDocPageAsImage() throws Exception {
+    public void viewIncomingDocPageAsImage(HttpServletRequest request, HttpServletResponse response) throws Exception {
 
 
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_edoc", "r", null)) {
@@ -2374,7 +2391,7 @@ public class ManageDocumentController extends PageSupport {
                 }
             }
         } catch (BoundedPdfTask.BusyException busy) {
-            sendIncomingPreviewBusy(busy);
+            sendIncomingPreviewBusy(request, response, busy);
         } catch (Exception e) {
             MiscUtils.getLogger().error("Error", e);
             // Fail loud: a blank iframe hides the failure from the clinician. Emit a
@@ -2596,7 +2613,8 @@ public class ManageDocumentController extends PageSupport {
      */
     // FindSecBugs XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink.
     @SuppressFBWarnings(value = "XSS_SERVLET", justification = "response is JSON/encoded/static/binary/text content, not an HTML XSS sink")
-    public void searchDocumentDescriptions() throws IOException {
+    public void searchDocumentDescriptions(HttpServletRequest request, HttpServletResponse response)
+            throws IOException {
         LoggedInInfo info = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (info == null || !securityInfoManager.hasPrivilege(info, "_edoc", "w", null)) {
             throw new SecurityException("missing required sec object (_edoc)");

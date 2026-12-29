@@ -30,7 +30,6 @@
 
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -64,9 +63,6 @@ public final class RxReasonController extends PageSupport {
     /** The shape of every id this action parses: 1-9 digits, so parseInt cannot overflow. */
     private static final String ID_PATTERN = "\\d{1,9}";
 
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     private final SecurityInfoManager securityInfoManager;
     private final DrugDao drugDao;
     private final DrugReasonDao drugReasonDao;
@@ -83,15 +79,15 @@ public final class RxReasonController extends PageSupport {
     @RequestMapping(path = "/carlosrx/RxReason", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "close", view = "/carlosrx/close.html")
     @Outcome(view = "/WEB-INF/jsp/carlosrx/SelectReason.jsp")
-    public String rxReason() throws IOException {
-        return execute();
+    public String rxReason(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        return execute(request, response);
     }
 
     @RequestMapping(path = "/rx/RxReason", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "close", view = "/rx/close.html")
     @Outcome(view = "/WEB-INF/jsp/rx/SelectReason.jsp")
-    public String rxRxReason() throws IOException {
-        return execute();
+    public String rxRxReason(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        return execute(request, response);
     }
 
     /**
@@ -107,7 +103,7 @@ public final class RxReasonController extends PageSupport {
      *         added, or {@code NONE} after a 405
      * @throws java.io.IOException when the 405 cannot be sent
      */
-    public String execute() throws java.io.IOException {
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws java.io.IOException {
         String method = request.getParameter("method");
         boolean write = METHOD_ARCHIVE_REASON.equals(method) || "addDrugReason".equals(method);
         if (!"POST".equals(request.getMethod())) {
@@ -116,20 +112,20 @@ public final class RxReasonController extends PageSupport {
                 response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "POST required");
                 return NONE;
             }
-            return view();
+            return view(request);
         }
         if (METHOD_ARCHIVE_REASON.equals(method)) {
-            return archiveReason();
+            return archiveReason(request, response);
         }
-        return addDrugReason();
+        return addDrugReason(request, response);
     }
 
     /** The popup for one of the patient's drugs; reads only. */
-    private String view() {
+    private String view(HttpServletRequest request) {
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_rx", "r", null)) {
             throw new SecurityException("missing required sec object (_rx)");
         }
-        int[] drugAndPatient = requireDrugOfPatient("r");
+        int[] drugAndPatient = requireDrugOfPatient(request, "r");
         request.setAttribute(PARAM_DRUG_ID, drugAndPatient[0]);
         request.setAttribute(ATTR_DEMO_NO, drugAndPatient[1]);
         return SUCCESS;
@@ -144,7 +140,7 @@ public final class RxReasonController extends PageSupport {
      * @throws SecurityException when the ids are malformed, the caller may not access the patient,
      *                           or the drug is missing or another patient's
      */
-    private int[] requireDrugOfPatient(String privilege) {
+    private int[] requireDrugOfPatient(HttpServletRequest request, String privilege) {
         String drugIdStr = request.getParameter(PARAM_DRUG_ID);
         String demographicNo = request.getParameter("demographicNo");
         if (drugIdStr == null || !drugIdStr.matches(ID_PATTERN)
@@ -162,7 +158,7 @@ public final class RxReasonController extends PageSupport {
         return new int[] {drugId, demographic};
     }
 
-    private boolean refuseUnlessPost() {
+    private boolean refuseUnlessPost(HttpServletRequest request, HttpServletResponse response) {
         if ("POST".equals(request.getMethod())) {
             return false;
         }
@@ -186,8 +182,8 @@ public final class RxReasonController extends PageSupport {
     private String providerNo = null;
     private Integer demographicNo = null;
      */
-    public String addDrugReason() {
-        if (refuseUnlessPost()) {
+    public String addDrugReason(HttpServletRequest request, HttpServletResponse response) {
+        if (refuseUnlessPost(request, response)) {
             return NONE;
         }
         // Files a reason on the patient's drug: _rx write, globally and for the patient (#3908).
@@ -207,7 +203,7 @@ public final class RxReasonController extends PageSupport {
 
         // The reason is filed on this patient's drug: patient-level _rx write and record access,
         // and the drug must be that patient's (#3908).
-        requireDrugOfPatient("w");
+        requireDrugOfPatient(request, "w");
 
         request.setAttribute(PARAM_DRUG_ID, Integer.parseInt(drugIdStr));
         request.setAttribute(ATTR_DEMO_NO, Integer.parseInt(demographicNo));
@@ -264,8 +260,8 @@ public final class RxReasonController extends PageSupport {
      * And will show a success message to the user
      * @return "success" which will redirect back to the "SelectReason.jsp" page
      */
-    public String archiveReason() {
-        if (refuseUnlessPost()) {
+    public String archiveReason(HttpServletRequest request, HttpServletResponse response) {
+        if (refuseUnlessPost(request, response)) {
             return NONE;
         }
         // Archiving changes the reason's patient's chart: _rx write, globally and for the patient (#3908).

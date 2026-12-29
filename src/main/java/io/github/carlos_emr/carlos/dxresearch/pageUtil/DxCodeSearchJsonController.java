@@ -35,7 +35,6 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -61,9 +60,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 public class DxCodeSearchJsonController extends PageSupport {
     private final SecurityInfoManager securityInfoManager;
 
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     private static final ObjectMapper objectMapper = new ObjectMapper();
     private static Logger logger = MiscUtils.getLogger();
     private final Icd9Dao icd9Dao;
@@ -81,24 +77,24 @@ public class DxCodeSearchJsonController extends PageSupport {
     }
 
     @RequestMapping(path = "/dxCodeSearchJSON", method = {RequestMethod.GET, RequestMethod.POST})
-    public String execute() {
+    public String execute(HttpServletRequest request, HttpServletResponse response) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!hasCodeSearchPrivilege(loggedInInfo)) {
             throw new SecurityException("missing required sec object (_dxresearch/_rx/_billing/_report r)");
         }
         String method = request.getParameter("method");
         if ("searchICD9".equals(method)) {
-            return searchICD9();
+            return searchICD9(request, response);
         } else if ("searchICD10".equals(method)) {
-            return searchICD10();
+            return searchICD10(request, response);
         } else if ("searchMSP".equals(method)) {
-            return searchMSP();
+            return searchMSP(request, response);
         } else if ("validateCode".equals(method)) {
-            return validateCode();
+            return validateCode(request, response);
         } else if ("getDescription".equals(method)) {
-            return getDescription();
+            return getDescription(request, response);
         } 
-        return getDescription();
+        return getDescription(request, response);
         
     }
 
@@ -120,7 +116,7 @@ public class DxCodeSearchJsonController extends PageSupport {
     }
 
     @SuppressWarnings("unused")
-    public String searchICD9() {
+    public String searchICD9(HttpServletRequest request, HttpServletResponse response) {
 
         String keyword = request.getParameter("keyword");
         keyword = StringUtils.trimToEmpty(keyword);
@@ -138,7 +134,7 @@ public class DxCodeSearchJsonController extends PageSupport {
     }
 
     @SuppressWarnings("unused")
-    public String searchICD10() {
+    public String searchICD10(HttpServletRequest request, HttpServletResponse response) {
 
         String keyword = request.getParameter("keyword");
         keyword = StringUtils.trimToEmpty(keyword);
@@ -162,7 +158,7 @@ public class DxCodeSearchJsonController extends PageSupport {
      * @return JSON result string
      */
     @SuppressWarnings("unused")
-    public String searchMSP() {
+    public String searchMSP(HttpServletRequest request, HttpServletResponse response) {
 
         String keyword = request.getParameter("keyword");
         keyword = StringUtils.trimToEmpty(keyword);
@@ -180,7 +176,7 @@ public class DxCodeSearchJsonController extends PageSupport {
     }
 
     @SuppressWarnings("unused")
-    public String validateCode() {
+    public String validateCode(HttpServletRequest request, HttpServletResponse response) {
 
         String code = request.getParameter("keyword");
         code = StringUtils.trimToEmpty(code);
@@ -200,7 +196,7 @@ public class DxCodeSearchJsonController extends PageSupport {
     }
 
     @SuppressWarnings("unused")
-    public String getDescription() {
+    public String getDescription(HttpServletRequest request, HttpServletResponse response) {
 
         String code = request.getParameter("keyword");
         code = StringUtils.trimToEmpty(code);

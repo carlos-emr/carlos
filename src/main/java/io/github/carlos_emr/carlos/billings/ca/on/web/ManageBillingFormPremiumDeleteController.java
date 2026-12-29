@@ -24,7 +24,6 @@ package io.github.carlos_emr.carlos.billings.ca.on.web;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingFormConfigurationService;
@@ -55,9 +54,6 @@ public class ManageBillingFormPremiumDeleteController extends PageSupport {
 
     private static final long serialVersionUID = 1L;
 
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     private final transient SecurityInfoManager securityInfoManager;
     private final transient BillingFormConfigurationService billingFormConfigurationService;
 
@@ -77,7 +73,7 @@ public class ManageBillingFormPremiumDeleteController extends PageSupport {
     @RequestMapping(path = "/billing/CA/ON/DbManageBillingformPremiumDelete",
             method = {RequestMethod.GET, RequestMethod.POST})
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
-    public String execute() throws Exception {
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         if (!BillingRequestGuards.requirePost(request, response)) {
             return NONE;
         }

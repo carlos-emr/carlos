@@ -1,7 +1,6 @@
 /** Copyright (c) 2026 CARLOS Contributors. GPL version 3 or later. */
 package io.github.carlos_emr.carlos.fax.action;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
 import io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao;
@@ -56,7 +55,6 @@ class FaxControllerPreviewOwnershipUnitTest extends CarlosUnitTestBase {
     private LoggedInInfo user;
     private Path directory;
     private Path pdf;
-    private MockedStatic<CurrentRequest> context;
     private Map<String, FaxController.FaxPreviewClaim> claims;
 
     @BeforeEach
@@ -95,23 +93,19 @@ class FaxControllerPreviewOwnershipUnitTest extends CarlosUnitTestBase {
         claims = new ConcurrentHashMap<>();
         claims.put(pdf.toString(), new FaxController.FaxPreviewClaim(77, 10, "999998"));
         request.getSession().setAttribute(FaxController.CLAIMED_FAX_FILE_PATHS_SESSION_KEY, claims);
-        context = mockStatic(CurrentRequest.class);
-        context.when(CurrentRequest::getRequest).thenReturn(request);
-        context.when(CurrentRequest::getResponse).thenReturn(response);
     }
 
     @AfterEach
     void tearDown() throws Exception {
-        if (context != null) context.close();
         if (pdf != null) Files.deleteIfExists(pdf);
         if (directory != null) Files.deleteIfExists(directory);
     }
 
     private void read(String operation) {
-        if ("count".equals(operation)) newController(FaxController.class).getPageCount();
+        if ("count".equals(operation)) newController(FaxController.class).getPageCount(request, response);
         else {
             if ("image".equals(operation)) request.setParameter("showAs", "image");
-            newController(FaxController.class).getPreview();
+            newController(FaxController.class).getPreview(request, response);
         }
     }
 
@@ -132,7 +126,6 @@ class FaxControllerPreviewOwnershipUnitTest extends CarlosUnitTestBase {
             when(links.findByDocumentNoAndModule(77, "demographic"))
                     .thenReturn(List.of(patientLink(10), patientLink(20)));
             response = new MockHttpServletResponse();
-            context.when(CurrentRequest::getResponse).thenReturn(response);
             clearInvocations(fax);
             metadata.clearInvocations();
 
@@ -161,7 +154,7 @@ class FaxControllerPreviewOwnershipUnitTest extends CarlosUnitTestBase {
             action.setTransactionType("DOCUMENT");
             action.setTransactionId(77);
             action.setDemographicNo(10);
-            assertThat(action.prepareFax()).isEqualTo(PageSupport.NONE);
+            assertThat(action.prepareFax(request, response)).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(403);
             metadata.verifyNoInteractions();
             verifyNoInteractions(files);
@@ -194,7 +187,7 @@ class FaxControllerPreviewOwnershipUnitTest extends CarlosUnitTestBase {
             action.setTransactionType("DOCUMENT");
             action.setTransactionId(77);
             action.setDemographicNo(10);
-            assertThat(action.prepareFax()).isEqualTo(PageSupport.NONE);
+            assertThat(action.prepareFax(request, response)).isEqualTo(PageSupport.NONE);
         } finally {
             if (previousDocumentDir == null) {
                 properties.remove("DOCUMENT_DIR");
@@ -239,7 +232,6 @@ class FaxControllerPreviewOwnershipUnitTest extends CarlosUnitTestBase {
                 default -> throw new AssertionError(reason);
             }
             response = new MockHttpServletResponse();
-            context.when(CurrentRequest::getResponse).thenReturn(response);
             clearInvocations(fax);
             read(operation);
             assertThat(response.getStatus()).as(reason).isEqualTo(403);
@@ -253,7 +245,6 @@ class FaxControllerPreviewOwnershipUnitTest extends CarlosUnitTestBase {
     void shouldAllowRepeatedOwnedReadsWithoutConsumingTheClaim(String operation) throws Exception {
         for (int i = 0; i < 2; i++) {
             response = new MockHttpServletResponse();
-            context.when(CurrentRequest::getResponse).thenReturn(response);
             read(operation);
             assertThat(response.getStatus()).isEqualTo(200);
             if ("count".equals(operation)) assertThat(response.getContentAsString()).contains("\"pageCount\":1");
@@ -278,7 +269,7 @@ class FaxControllerPreviewOwnershipUnitTest extends CarlosUnitTestBase {
         FaxJob job = new FaxJob();
         job.setDemographicNo(11);
         when(fax.getFaxJob(user, 123)).thenReturn(job);
-        newController(FaxController.class).getPageCount();
+        newController(FaxController.class).getPageCount(request, response);
         assertThat(response.getStatus()).isEqualTo(403);
         verify(fax, never()).getPageCount(any(), anyInt());
     }
@@ -293,7 +284,7 @@ class FaxControllerPreviewOwnershipUnitTest extends CarlosUnitTestBase {
         when(fax.getFaxJob(user, 124)).thenReturn(job);
         when(fax.getPageCount(user, 124)).thenReturn(3);
 
-        newController(FaxController.class).getPageCount();
+        newController(FaxController.class).getPageCount(request, response);
 
         assertThat(response.getStatus()).isEqualTo(200);
         verify(fax).getPageCount(user, 124);
@@ -308,7 +299,7 @@ class FaxControllerPreviewOwnershipUnitTest extends CarlosUnitTestBase {
         job.setFile_name(pdf.toString());
         when(fax.getFaxJob(user, 125)).thenReturn(job);
 
-        newController(FaxController.class).getPreview();
+        newController(FaxController.class).getPreview(request, response);
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getContentType()).startsWith("application/pdf");
@@ -325,7 +316,7 @@ class FaxControllerPreviewOwnershipUnitTest extends CarlosUnitTestBase {
         job.setFile_name(pdf.toString());
         when(fax.getFaxJob(user, 126)).thenReturn(job);
 
-        newController(FaxController.class).getPreview();
+        newController(FaxController.class).getPreview(request, response);
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getContentType()).startsWith("application/pdf");
@@ -340,7 +331,7 @@ class FaxControllerPreviewOwnershipUnitTest extends CarlosUnitTestBase {
         when(fax.getFaxJob(user, 127)).thenReturn(new FaxJob());
         when(fax.getPageCount(user, 127)).thenReturn(2);
 
-        newController(FaxController.class).getPageCount();
+        newController(FaxController.class).getPageCount(request, response);
 
         assertThat(response.getStatus()).isEqualTo(200);
         verify(fax).getPageCount(user, 127);
@@ -355,7 +346,7 @@ class FaxControllerPreviewOwnershipUnitTest extends CarlosUnitTestBase {
         when(fax.getFaxJob(user, 128)).thenReturn(job);
         when(fax.getPageCount(user, 128)).thenReturn(4);
 
-        newController(FaxController.class).getPageCount();
+        newController(FaxController.class).getPageCount(request, response);
 
         assertThat(response.getStatus()).isEqualTo(200);
         verify(security).isAllowedAccessToPatientRecord(user, 10);

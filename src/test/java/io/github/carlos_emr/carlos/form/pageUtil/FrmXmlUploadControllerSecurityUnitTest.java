@@ -34,7 +34,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.io.IOException;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
@@ -50,7 +49,6 @@ import java.util.concurrent.atomic.AtomicReference;
 import jakarta.servlet.ServletContext;
 import jakarta.servlet.http.HttpServletResponse;
 
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -84,7 +82,6 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 @Tag("security")
 class FrmXmlUploadControllerSecurityUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
     private ServletContext servletContext;
@@ -97,16 +94,11 @@ class FrmXmlUploadControllerSecurityUnitTest extends CarlosUnitTestBase {
 
     @BeforeEach
     void setUp() {
-        request = new MockHttpServletRequest();
-        response = new MockHttpServletResponse();
-        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), new LoggedInInfo());
-
-        servletActionContextMock = org.mockito.Mockito.mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
         servletContext = mock(ServletContext.class);
         when(servletContext.getAttribute("jakarta.servlet.context.tempdir")).thenReturn(tempDir.toFile());
-        servletActionContextMock.when(CurrentRequest::getServletContext).thenReturn(servletContext);
+        request = new MockHttpServletRequest(servletContext);
+        response = new MockHttpServletResponse();
+        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), new LoggedInInfo());
 
         securityInfoManager = mock(SecurityInfoManager.class);
         registerMock(SecurityInfoManager.class, securityInfoManager);
@@ -122,20 +114,13 @@ class FrmXmlUploadControllerSecurityUnitTest extends CarlosUnitTestBase {
         }).when(eformDao).persist(any(EForm.class));
     }
 
-    @AfterEach
-    void tearDown() {
-        if (servletActionContextMock != null) {
-            servletActionContextMock.close();
-        }
-    }
-
     @ParameterizedTest
     @ValueSource(strings = {"GET", "HEAD", "post"})
     @DisplayName("should reject non-POST requests before privilege or upload processing")
     void shouldRejectRequest_whenMethodIsNotPost(String httpMethod) throws Exception {
         request.setMethod(httpMethod);
 
-        String result = newController(FrmXmlUploadController.class).execute();
+        String result = newController(FrmXmlUploadController.class).execute(request, response);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -153,7 +138,7 @@ class FrmXmlUploadControllerSecurityUnitTest extends CarlosUnitTestBase {
 
         FrmXmlUploadController action = newController(FrmXmlUploadController.class);
 
-        assertThatThrownBy(action::execute)
+        assertThatThrownBy(() -> action.execute(request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_admin.eform or _admin");
 
@@ -174,7 +159,7 @@ class FrmXmlUploadControllerSecurityUnitTest extends CarlosUnitTestBase {
         FrmXmlUploadController action = newController(FrmXmlUploadController.class);
         action.withUploadedFiles(List.of(uploadedFile));
 
-        assertThat(action.execute()).isEqualTo(PageSupport.ERROR);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.ERROR);
         assertThat(action.getActionErrors()).contains(PathValidationUtils.INVALID_FILENAME_MESSAGE);
         assertThat(request.getAttribute("actionErrors")).isEqualTo(action.getActionErrors());
         verify(securityInfoManager).hasPrivilege(any(LoggedInInfo.class), eq("_admin.eform"), eq("w"), isNull());
@@ -195,7 +180,7 @@ class FrmXmlUploadControllerSecurityUnitTest extends CarlosUnitTestBase {
         FrmXmlUploadController action = newController(FrmXmlUploadController.class);
         action.withUploadedFiles(List.of(uploadedFile));
 
-        assertThat(action.execute()).isEqualTo(PageSupport.ERROR);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.ERROR);
         assertThat(action.getActionErrors()).contains(PathValidationUtils.INVALID_FILENAME_MESSAGE);
         verify(securityInfoManager).hasPrivilege(any(LoggedInInfo.class), eq("_admin.eform"), eq("w"), isNull());
         verify(securityInfoManager).hasPrivilege(any(LoggedInInfo.class), eq("_admin"), eq("w"), isNull());
@@ -215,7 +200,7 @@ class FrmXmlUploadControllerSecurityUnitTest extends CarlosUnitTestBase {
         try (MockedStatic<ImageUploadController> imageUploadActionMock = org.mockito.Mockito.mockStatic(ImageUploadController.class)) {
             imageUploadActionMock.when(ImageUploadController::getImageFolder).thenReturn(tempDir.toFile());
 
-            assertThat(action.execute()).as("archive errors: %s", action.getActionErrors())
+            assertThat(action.execute(request, response)).as("archive errors: %s", action.getActionErrors())
                     .isEqualTo(PageSupport.SUCCESS);
         }
 
@@ -245,7 +230,7 @@ class FrmXmlUploadControllerSecurityUnitTest extends CarlosUnitTestBase {
         FrmXmlUploadController action = newController(FrmXmlUploadController.class);
         action.setFile1(archive.toFile());
 
-        assertThat(action.execute()).isEqualTo(PageSupport.ERROR);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.ERROR);
         assertThat(action.getActionErrors()).hasSize(1);
         assertThat(action.getActionErrors()).contains(invalidEntry
                 ? "Unable to import form data. Check the archive and retry."
@@ -268,7 +253,7 @@ class FrmXmlUploadControllerSecurityUnitTest extends CarlosUnitTestBase {
         try (MockedStatic<ImageUploadController> imageUploadActionMock = org.mockito.Mockito.mockStatic(ImageUploadController.class)) {
             imageUploadActionMock.when(ImageUploadController::getImageFolder).thenReturn(tempDir.toFile());
 
-            assertThat(action.execute()).as("archive errors: %s", action.getActionErrors())
+            assertThat(action.execute(request, response)).as("archive errors: %s", action.getActionErrors())
                     .isEqualTo(PageSupport.SUCCESS);
         }
 
@@ -290,7 +275,7 @@ class FrmXmlUploadControllerSecurityUnitTest extends CarlosUnitTestBase {
         try (MockedStatic<ImageUploadController> imageUploadActionMock = org.mockito.Mockito.mockStatic(ImageUploadController.class)) {
             imageUploadActionMock.when(ImageUploadController::getImageFolder).thenThrow(new IOException("boom"));
 
-            result = action.execute();
+            result = action.execute(request, response);
         }
 
         assertThat(result).isEqualTo(PageSupport.ERROR);
@@ -321,7 +306,7 @@ class FrmXmlUploadControllerSecurityUnitTest extends CarlosUnitTestBase {
         try (MockedStatic<ImageUploadController> imageUploadActionMock = org.mockito.Mockito.mockStatic(ImageUploadController.class)) {
             imageUploadActionMock.when(ImageUploadController::getImageFolder).thenReturn(tempDir.toFile());
 
-            assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
+            assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class);
         }
 
         verify(eformDao, never()).persist(any(EForm.class));
@@ -354,9 +339,9 @@ class FrmXmlUploadControllerSecurityUnitTest extends CarlosUnitTestBase {
         action.setFile1(upload.toFile());
         try {
             if (outcome == -1) {
-                assertThatThrownBy(action::execute).isInstanceOf(IOException.class).hasMessage("synthetic import IO failure");
+                assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(IOException.class).hasMessage("synthetic import IO failure");
             } else {
-                assertThat(action.execute()).isEqualTo(outcome == 1 ? PageSupport.SUCCESS : PageSupport.ERROR);
+                assertThat(action.execute(request, response)).isEqualTo(outcome == 1 ? PageSupport.SUCCESS : PageSupport.ERROR);
             }
             assertThat(staged.get()).isNotNull().doesNotExist();
             assertThat(upload).exists();
@@ -392,15 +377,15 @@ class FrmXmlUploadControllerSecurityUnitTest extends CarlosUnitTestBase {
             var action = newController(FrmXmlUploadController.class);
             action.setFile1(upload.toFile());
             if (outcome.equals("staging")) {
-                assertThatThrownBy(action::execute).isInstanceOf(IllegalStateException.class)
+                assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(IllegalStateException.class)
                         .hasMessage("Temporary directory attribute is not set.");
             } else if (outcome.equals("malformed")) {
-                assertThatThrownBy(action::execute).isInstanceOf(java.util.zip.ZipException.class);
+                assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(java.util.zip.ZipException.class);
             } else if (outcome.equals("security")) {
-                assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class)
+                assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class)
                         .hasMessage("FAKE import security refusal");
             } else {
-                assertThat(action.execute()).isEqualTo(outcome.equals("success") ? PageSupport.SUCCESS : PageSupport.ERROR);
+                assertThat(action.execute(request, response)).isEqualTo(outcome.equals("success") ? PageSupport.SUCCESS : PageSupport.ERROR);
             }
             temporaryFiles.verify(() -> PathValidationUtils.createSecureTempFile("tmp", ".zip"));
             assertThat(staged.get()).isNotNull().doesNotExist();
@@ -443,7 +428,7 @@ class FrmXmlUploadControllerSecurityUnitTest extends CarlosUnitTestBase {
         var action = newController(FrmXmlUploadController.class);
         action.setFile1(upload.toFile());
         try (var capture = LogCapture.forLogger(FrmXmlUploadController.class)) {
-            assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+            assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
             assertThat(capture.events()).filteredOn(event -> event.getLevel() == org.apache.logging.log4j.Level.WARN)
                     .singleElement().satisfies(event -> {
                         assertThat(event.getThrown()).isNull();
@@ -476,7 +461,7 @@ class FrmXmlUploadControllerSecurityUnitTest extends CarlosUnitTestBase {
         var action = newController(FrmXmlUploadController.class);
         action.setFile1(upload.toFile());
 
-        assertThat(action.execute()).isEqualTo(PageSupport.ERROR);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.ERROR);
 
         assertThat(action.getActionErrors()).singleElement().asString().startsWith("Nothing was imported. The archive has records of formFAKE.").contains("administrator");
     }

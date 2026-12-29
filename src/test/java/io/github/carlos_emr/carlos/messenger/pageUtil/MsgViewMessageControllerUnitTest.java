@@ -47,7 +47,6 @@ import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.MessagingManager;
 import io.github.carlos_emr.carlos.managers.MessengerDemographicManager;
@@ -73,7 +72,6 @@ class MsgViewMessageControllerUnitTest extends CarlosUnitTestBase {
 
     private static final String PROVIDER = "999998";
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private SecurityInfoManager securityInfoManager;
     private MessagingManager messagingManager;
@@ -100,9 +98,6 @@ class MsgViewMessageControllerUnitTest extends CarlosUnitTestBase {
         request = new MockHttpServletRequest();
         request.setRequestURI("/carlos/messenger/ViewMessage");
         response = new MockHttpServletResponse();
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
@@ -111,7 +106,6 @@ class MsgViewMessageControllerUnitTest extends CarlosUnitTestBase {
     @AfterEach
     void tearDown() {
         loggedInInfoMock.close();
-        servletActionContextMock.close();
     }
 
     @ParameterizedTest(name = "{0}")
@@ -123,9 +117,9 @@ class MsgViewMessageControllerUnitTest extends CarlosUnitTestBase {
         request.addParameter("linkMsgDemo", "true");
         request.addParameter("demographic_no", "42");
 
-        // Constructed after the static mocks: the action captures the request and its managers
-        // in field initializers.
-        String result = newController(MsgViewMessageController.class).execute();
+        // Constructed after the static mocks: the action reads its managers in field
+        // initializers.
+        String result = newController(MsgViewMessageController.class).execute(request, response);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -150,7 +144,7 @@ class MsgViewMessageControllerUnitTest extends CarlosUnitTestBase {
         when(messengerDemographicManager.getAttachedDemographicNameMap(any(), eq(100)))
                 .thenReturn(java.util.Map.of(42, "FAKE-Doe, Pat"));
 
-        assertThat(newController(MsgViewMessageController.class).execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(MsgViewMessageController.class).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
 
         // Issue #4673: in the session, a second window opening another message at the same time
         // could replace these between the action and the page it forwards to.
@@ -174,7 +168,7 @@ class MsgViewMessageControllerUnitTest extends CarlosUnitTestBase {
         shown.setMessageId("100");
         when(messagingManager.getInboxMessage(any(), eq(100))).thenReturn(shown);
 
-        assertThat(newController(MsgViewMessageController.class).execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(MsgViewMessageController.class).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
 
         // ViewMessage.jsp offers Write to Encounter for the linked patient equal to demographic_no.
         assertThat(request.getAttribute("demographic_no")).isEqualTo("42");
@@ -194,7 +188,7 @@ class MsgViewMessageControllerUnitTest extends CarlosUnitTestBase {
         shown.setMessageId("100");
         when(messagingManager.getInboxMessage(any(), eq(100))).thenReturn(shown);
 
-        assertThat(newController(MsgViewMessageController.class).execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(MsgViewMessageController.class).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(request.getAttribute("demographic_no")).isNull();
         assertThat(request.getAttribute("from")).isEqualTo(from);

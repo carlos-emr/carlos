@@ -1,7 +1,6 @@
 /* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 package io.github.carlos_emr.carlos.encounter.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementIssue;
 import io.github.carlos_emr.carlos.casemgmt.model.Issue;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
@@ -56,7 +55,6 @@ import java.util.Optional;
 import java.util.Vector;
 import java.util.stream.Stream;
 import org.jsoup.Jsoup;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -66,7 +64,6 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -84,7 +81,6 @@ class EctDisplayStoredTitleEncodingUnitTest extends CarlosUnitTestBase {
     private MockHttpServletRequest request;
     private LoggedInInfo user;
     private EctSessionBean bean;
-    private MockedStatic<CurrentRequest> servlet;
 
     @BeforeEach
     void prepare() {
@@ -98,13 +94,6 @@ class EctDisplayStoredTitleEncodingUnitTest extends CarlosUnitTestBase {
         bean = mock(EctSessionBean.class);
         bean.demographicNo = "101";
         bean.appointmentNo = "0";
-        servlet = mockStatic(CurrentRequest.class);
-        servlet.when(CurrentRequest::getRequest).thenReturn(request);
-    }
-
-    @AfterEach
-    void closeServletContext() {
-        servlet.close();
     }
 
     @Test

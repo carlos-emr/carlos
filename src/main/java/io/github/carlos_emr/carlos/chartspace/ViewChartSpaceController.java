@@ -21,7 +21,6 @@
  */
 package io.github.carlos_emr.carlos.chartspace;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -83,10 +82,7 @@ public class ViewChartSpaceController extends PageSupport {
 
     @RequestMapping(path = "/encounter/chartspace", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/chartspace/chartSpace.jsp")
-    public String execute() throws Exception {
-        HttpServletRequest request = CurrentRequest.getRequest();
-        HttpServletResponse response = CurrentRequest.getResponse();
-
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         Optional<ChartSpaceRequestValidator.Validated> validated = validator.validate(request, response);
         if (validated.isEmpty()) {
             return NONE;

@@ -14,7 +14,6 @@ package io.github.carlos_emr.carlos.prescript.gate;
 
 import jakarta.servlet.http.HttpServletRequest;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -43,18 +42,17 @@ public final class ViewTopLinksController extends PageSupport {
 
     @RequestMapping(path = "/carlosrx/ViewTopLinks", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/carlosrx/TopLinks.jsp")
-    public String viewTopLinks() throws Exception {
-        return execute();
+    public String viewTopLinks(HttpServletRequest request) throws Exception {
+        return execute(request);
     }
 
     @RequestMapping(path = "/rx/ViewTopLinks", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/rx/TopLinks.jsp")
-    public String rxViewTopLinks() throws Exception {
-        return execute();
+    public String rxViewTopLinks(HttpServletRequest request) throws Exception {
+        return execute(request);
     }
 
-    public String execute() throws Exception {
-        HttpServletRequest request = CurrentRequest.getRequest();
+    public String execute(HttpServletRequest request) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_newCasemgmt.doctorName", "r", null)) {

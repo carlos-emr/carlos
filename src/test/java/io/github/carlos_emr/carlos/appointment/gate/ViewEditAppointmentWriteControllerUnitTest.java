@@ -13,7 +13,6 @@
  */
 package io.github.carlos_emr.carlos.appointment.gate;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
@@ -46,7 +45,6 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 @Tag("gate")
 class ViewEditAppointmentWriteControllerUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private AutoCloseable mocks;
     @Mock private SecurityInfoManager mockSecurityInfoManager;
@@ -62,9 +60,6 @@ class ViewEditAppointmentWriteControllerUnitTest extends CarlosUnitTestBase {
         mockRequest = new MockHttpServletRequest();
         mockResponse = new MockHttpServletResponse();
         mockRequest.setMethod("GET");
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(mockLoggedInInfo);
@@ -78,7 +73,6 @@ class ViewEditAppointmentWriteControllerUnitTest extends CarlosUnitTestBase {
     @AfterEach
     void tearDown() throws Exception {
         if (loggedInInfoMock != null) loggedInInfoMock.close();
-        if (servletActionContextMock != null) servletActionContextMock.close();
         if (mocks != null) mocks.close();
     }
 
@@ -89,7 +83,7 @@ class ViewEditAppointmentWriteControllerUnitTest extends CarlosUnitTestBase {
         stored.setDemographicNo(42);
         when(mockAppointmentDao.find(11)).thenReturn(stored);
         when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_appointment", "w", "42")).thenReturn(true);
-        org.junit.jupiter.api.Assertions.assertEquals("none", action.execute());
+        org.junit.jupiter.api.Assertions.assertEquals("none", action.execute(mockRequest, mockResponse));
         org.junit.jupiter.api.Assertions.assertEquals(403, mockResponse.getStatus());
     }
 
@@ -99,14 +93,14 @@ class ViewEditAppointmentWriteControllerUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("appointment_no", "11");
         when(mockAppointmentDao.find(11)).thenReturn(new Appointment());
 
-        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
         assertThat(mockResponse.getStatus()).isEqualTo(200);
     }
 
     @Test
     @DisplayName("should answer 400 when appointment_no is absent")
     void shouldAnswerBadRequest_whenAppointmentNoAbsent() throws Exception {
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(400);
         verifyNoInteractions(mockAppointmentDao);
     }
@@ -116,7 +110,7 @@ class ViewEditAppointmentWriteControllerUnitTest extends CarlosUnitTestBase {
     void shouldAnswerBadRequest_whenAppointmentNoNonNumeric() throws Exception {
         mockRequest.setParameter("appointment_no", "abc");
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(400);
         verifyNoInteractions(mockAppointmentDao);
     }
@@ -132,7 +126,7 @@ class ViewEditAppointmentWriteControllerUnitTest extends CarlosUnitTestBase {
     void shouldAnswerBadRequest_whenAppointmentNoWhitespacePadded() throws Exception {
         mockRequest.setParameter("appointment_no", " 11 ");
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(400);
         verifyNoInteractions(mockAppointmentDao);
     }
@@ -142,7 +136,7 @@ class ViewEditAppointmentWriteControllerUnitTest extends CarlosUnitTestBase {
     void shouldAnswerBadRequest_whenAppointmentNoNotPositive() throws Exception {
         mockRequest.setParameter("appointment_no", "0");
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(400);
         verifyNoInteractions(mockAppointmentDao);
     }
@@ -153,7 +147,7 @@ class ViewEditAppointmentWriteControllerUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("appointment_no", "999999");
         when(mockAppointmentDao.find(999999)).thenReturn(null);
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(404);
     }
 
@@ -167,7 +161,7 @@ class ViewEditAppointmentWriteControllerUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("appointment_no", "999999");
         when(mockAppointmentDao.find(999999)).thenReturn(null);
 
-        action.execute();
+        action.execute(mockRequest, mockResponse);
 
         assertThat(mockResponse.getErrorMessage()).doesNotContain("999999");
     }
@@ -179,7 +173,7 @@ class ViewEditAppointmentWriteControllerUnitTest extends CarlosUnitTestBase {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_appointment"), eq("w"), isNull()))
                 .thenReturn(false);
 
-        assertThatThrownBy(() -> action.execute())
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_appointment");
 

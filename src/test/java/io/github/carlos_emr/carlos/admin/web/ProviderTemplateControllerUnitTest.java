@@ -21,7 +21,6 @@
  */
 package io.github.carlos_emr.carlos.admin.web;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.EncounterTemplateDao;
 import io.github.carlos_emr.carlos.commn.model.EncounterTemplate;
@@ -36,7 +35,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.*;
 import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.mock.web.MockHttpServletResponse;
 
 import java.util.Collections;
 import java.util.List;
@@ -58,7 +56,6 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 @Tag("admin")
 class ProviderTemplateControllerUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
 
     @Mock private SecurityInfoManager mockSecurityInfoManager;
@@ -66,21 +63,15 @@ class ProviderTemplateControllerUnitTest extends CarlosUnitTestBase {
     @Mock private LoggedInInfo mockLoggedInInfo;
 
     private MockHttpServletRequest mockRequest;
-    private MockHttpServletResponse mockResponse;
 
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
 
         mockRequest = new MockHttpServletRequest();
-        mockResponse = new MockHttpServletResponse();
 
         registerMock(SecurityInfoManager.class, mockSecurityInfoManager);
         registerMock(EncounterTemplateDao.class, mockEncounterTemplateDao);
-
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
 
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
@@ -93,7 +84,6 @@ class ProviderTemplateControllerUnitTest extends CarlosUnitTestBase {
     @AfterEach
     void tearDown() {
         if (loggedInInfoMock != null) loggedInInfoMock.close();
-        if (servletActionContextMock != null) servletActionContextMock.close();
     }
 
     private ProviderTemplateController createActionWithPrivilege() {
@@ -113,7 +103,7 @@ class ProviderTemplateControllerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(false);
 
             ProviderTemplateController action = newController(ProviderTemplateController.class);
-            assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
+            assertThatThrownBy(() -> action.execute(mockRequest)).isInstanceOf(SecurityException.class);
             verifyNoInteractions(mockEncounterTemplateDao);
         }
     }
@@ -132,7 +122,7 @@ class ProviderTemplateControllerUnitTest extends CarlosUnitTestBase {
             mockRequest.setParameter("value", "template content");
             when(mockEncounterTemplateDao.find("NewTemplate")).thenReturn(null);
 
-            String result = action.execute();
+            String result = action.execute(mockRequest);
 
             assertThat(result).isEqualTo(PageSupport.SUCCESS);
             verify(mockEncounterTemplateDao).persist(any(EncounterTemplate.class));
@@ -152,7 +142,7 @@ class ProviderTemplateControllerUnitTest extends CarlosUnitTestBase {
             EncounterTemplate existing = mock(EncounterTemplate.class);
             when(mockEncounterTemplateDao.find("ExistingTemplate")).thenReturn(existing);
 
-            String result = action.execute();
+            String result = action.execute(mockRequest);
 
             assertThat(result).isEqualTo(PageSupport.SUCCESS);
             verify(existing).setEncounterTemplateValue("updated content");
@@ -169,7 +159,7 @@ class ProviderTemplateControllerUnitTest extends CarlosUnitTestBase {
             mockRequest.setParameter("dboperation", "Save");
             mockRequest.setParameter("name", "  ");
 
-            action.execute();
+            action.execute(mockRequest);
 
             assertThat((String) mockRequest.getAttribute("resultMsg"))
                 .isEqualTo("Template name is required.");
@@ -188,7 +178,7 @@ class ProviderTemplateControllerUnitTest extends CarlosUnitTestBase {
             when(mockEncounterTemplateDao.find("FailTemplate")).thenReturn(null);
             doThrow(new RuntimeException("DB error")).when(mockEncounterTemplateDao).persist(any());
 
-            action.execute();
+            action.execute(mockRequest);
 
             assertThat((String) mockRequest.getAttribute("resultMsg"))
                 .isEqualTo("Failed to save template.");
@@ -209,7 +199,7 @@ class ProviderTemplateControllerUnitTest extends CarlosUnitTestBase {
 
             when(mockEncounterTemplateDao.remove("ToDelete")).thenReturn(true);
 
-            action.execute();
+            action.execute(mockRequest);
 
             verify(mockEncounterTemplateDao).remove("ToDelete");
             verify(mockEncounterTemplateDao, never()).remove(any(EncounterTemplate.class));
@@ -226,7 +216,7 @@ class ProviderTemplateControllerUnitTest extends CarlosUnitTestBase {
             mockRequest.setParameter("name", "NonExistent");
             when(mockEncounterTemplateDao.remove("NonExistent")).thenReturn(false);
 
-            action.execute();
+            action.execute(mockRequest);
 
             verify(mockEncounterTemplateDao).remove("NonExistent");
             verify(mockEncounterTemplateDao, never()).remove(any(EncounterTemplate.class));
@@ -244,7 +234,7 @@ class ProviderTemplateControllerUnitTest extends CarlosUnitTestBase {
 
             when(mockEncounterTemplateDao.remove("FailDelete")).thenThrow(new RuntimeException("DB error"));
 
-            action.execute();
+            action.execute(mockRequest);
 
             assertThat((String) mockRequest.getAttribute("resultMsg"))
                 .isEqualTo("Failed to delete template.");
@@ -265,7 +255,7 @@ class ProviderTemplateControllerUnitTest extends CarlosUnitTestBase {
             EncounterTemplate editTemplate = mock(EncounterTemplate.class);
             when(mockEncounterTemplateDao.find("EditMe")).thenReturn(editTemplate);
 
-            action.execute();
+            action.execute(mockRequest);
 
             assertThat(mockRequest.getAttribute("editTemplate")).isSameAs(editTemplate);
         }
@@ -280,7 +270,7 @@ class ProviderTemplateControllerUnitTest extends CarlosUnitTestBase {
 
             when(mockEncounterTemplateDao.find("EditMe")).thenReturn(null);
 
-            String result = action.execute();
+            String result = action.execute(mockRequest);
 
             assertThat(result).isEqualTo(PageSupport.SUCCESS);
         }
@@ -299,7 +289,7 @@ class ProviderTemplateControllerUnitTest extends CarlosUnitTestBase {
             mockRequest.setParameter("name", "MyTemplate");
             mockRequest.setParameter("value", "content");
 
-            action.execute();
+            action.execute(mockRequest);
 
             verify(mockEncounterTemplateDao, never()).persist(any());
             verify(mockEncounterTemplateDao, never()).merge(any());
@@ -314,7 +304,7 @@ class ProviderTemplateControllerUnitTest extends CarlosUnitTestBase {
             mockRequest.setParameter("dboperation", "Delete");
             mockRequest.setParameter("name", "MyTemplate");
 
-            action.execute();
+            action.execute(mockRequest);
 
             verify(mockEncounterTemplateDao, never()).remove(any());
             verify(mockEncounterTemplateDao, never()).remove(anyString());
@@ -332,7 +322,7 @@ class ProviderTemplateControllerUnitTest extends CarlosUnitTestBase {
             List<EncounterTemplate> templates = List.of(mock(EncounterTemplate.class));
             when(mockEncounterTemplateDao.findAll()).thenReturn(templates);
 
-            action.execute();
+            action.execute(mockRequest);
 
             assertThat(mockRequest.getAttribute("allTemplates")).isSameAs(templates);
             assertThat(mockRequest.getAttribute("curUser_no")).isEqualTo("doc1");

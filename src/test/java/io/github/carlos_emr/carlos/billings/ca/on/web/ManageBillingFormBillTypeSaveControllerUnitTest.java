@@ -22,7 +22,6 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingFormConfigurationService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -59,7 +58,6 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 @Tag("billing")
 class ManageBillingFormBillTypeSaveControllerUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private AutoCloseable mockitoCloseable;
 
@@ -80,10 +78,6 @@ class ManageBillingFormBillTypeSaveControllerUnitTest extends CarlosUnitTestBase
         registerMock(SecurityInfoManager.class, mockSecurityInfoManager);
         registerMock(BillingFormConfigurationService.class, billingFormConfigurationService);
 
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
-
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(mockLoggedInInfo);
@@ -92,7 +86,6 @@ class ManageBillingFormBillTypeSaveControllerUnitTest extends CarlosUnitTestBase
     @AfterEach
     void tearDown() throws Exception {
         if (loggedInInfoMock != null) loggedInInfoMock.close();
-        if (servletActionContextMock != null) servletActionContextMock.close();
         if (mockitoCloseable != null) mockitoCloseable.close();
     }
 
@@ -101,7 +94,7 @@ class ManageBillingFormBillTypeSaveControllerUnitTest extends CarlosUnitTestBase
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_admin.billing"), eq("w"), isNull()))
                 .thenReturn(false);
 
-        assertThatThrownBy(() -> newController(ManageBillingFormBillTypeSaveController.class).execute())
+        assertThatThrownBy(() -> newController(ManageBillingFormBillTypeSaveController.class).execute(mockRequest, mockResponse))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_admin.billing");
     }
@@ -111,7 +104,7 @@ class ManageBillingFormBillTypeSaveControllerUnitTest extends CarlosUnitTestBase
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_admin.billing"), eq("w"), isNull()))
                 .thenReturn(true);
 
-        String result = newController(ManageBillingFormBillTypeSaveController.class).execute();
+        String result = newController(ManageBillingFormBillTypeSaveController.class).execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -129,7 +122,7 @@ class ManageBillingFormBillTypeSaveControllerUnitTest extends CarlosUnitTestBase
         when(billingFormConfigurationService.updateBillingTypeAssociation("ABC", "private", "no"))
                 .thenReturn(true);
 
-        String result = newController(ManageBillingFormBillTypeSaveController.class).execute();
+        String result = newController(ManageBillingFormBillTypeSaveController.class).execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
         verify(billingFormConfigurationService).updateBillingTypeAssociation("ABC", "private", "no");
@@ -146,7 +139,7 @@ class ManageBillingFormBillTypeSaveControllerUnitTest extends CarlosUnitTestBase
         when(billingFormConfigurationService.updateBillingTypeAssociation("ABC", "private", "old"))
                 .thenReturn(false);
 
-        String result = newController(ManageBillingFormBillTypeSaveController.class).execute();
+        String result = newController(ManageBillingFormBillTypeSaveController.class).execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
@@ -163,7 +156,7 @@ class ManageBillingFormBillTypeSaveControllerUnitTest extends CarlosUnitTestBase
         doThrow(new RuntimeException("boom")).when(billingFormConfigurationService)
                 .updateBillingTypeAssociation("ABC", "private", "old");
 
-        String result = newController(ManageBillingFormBillTypeSaveController.class).execute();
+        String result = newController(ManageBillingFormBillTypeSaveController.class).execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);

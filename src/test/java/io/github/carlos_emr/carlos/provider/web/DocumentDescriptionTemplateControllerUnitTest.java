@@ -5,7 +5,6 @@
  */
 package io.github.carlos_emr.carlos.provider.web;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.DocumentDescriptionTemplateDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
@@ -72,7 +71,6 @@ class DocumentDescriptionTemplateControllerUnitTest {
     private DocumentDescriptionTemplateDao dao;
     private UserPropertyDAO userPropertyDAO;
     private LoggedInInfo user;
-    private MockedStatic<CurrentRequest> servletContext;
     private MockedStatic<LoggedInInfo> loggedInInfoStatic;
     private MockedStatic<LogAction> logAction;
 
@@ -86,9 +84,6 @@ class DocumentDescriptionTemplateControllerUnitTest {
         user = mock(LoggedInInfo.class);
         when(user.getLoggedInProviderNo()).thenReturn(SELF);
 
-        servletContext = mockStatic(CurrentRequest.class);
-        servletContext.when(CurrentRequest::getRequest).thenReturn(request);
-        servletContext.when(CurrentRequest::getResponse).thenReturn(response);
         loggedInInfoStatic = mockStatic(LoggedInInfo.class);
         loggedInInfoStatic.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(user);
@@ -99,7 +94,6 @@ class DocumentDescriptionTemplateControllerUnitTest {
     void tearDown() {
         logAction.close();
         loggedInInfoStatic.close();
-        servletContext.close();
     }
 
     /** Grants a right the way SecurityInfoManagerImpl reads it: write includes read. */
@@ -128,7 +122,7 @@ class DocumentDescriptionTemplateControllerUnitTest {
         for (int i = 0; i < params.length; i += 2) {
             request.addParameter(params[i], params[i + 1]);
         }
-        return new DocumentDescriptionTemplateController(security, dao, userPropertyDAO).execute();
+        return new DocumentDescriptionTemplateController(security, dao, userPropertyDAO).execute(request, response);
     }
 
     private DocumentDescriptionTemplate stored(int id, String owner) {

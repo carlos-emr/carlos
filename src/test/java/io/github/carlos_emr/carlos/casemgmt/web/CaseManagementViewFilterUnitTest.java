@@ -4,7 +4,6 @@ package io.github.carlos_emr.carlos.casemgmt.web;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
 import io.github.carlos_emr.carlos.casemgmt.common.ChartSessionKeys;
@@ -32,7 +31,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -85,13 +83,7 @@ class CaseManagementViewFilterUnitTest extends CarlosUnitTestBase {
         when(manager.isClientInProgramDomain("4249", "101")).thenReturn(true);
         noteService = mock(NoteService.class);
         when(noteService.findNotes(eq(user), any(NoteSelectionCriteria.class))).thenReturn(new NoteSelectionResult());
-        PageRequests.open(request, response);
         action = spy(newController(CaseManagementViewController.class, manager, security, noteService));
-    }
-
-    @AfterEach
-    void closeThePageRequest() {
-        PageRequests.clear();
     }
 
     @Test
@@ -123,7 +115,7 @@ class CaseManagementViewFilterUnitTest extends CarlosUnitTestBase {
 
     private NoteSelectionCriteria loadNotes() {
         clearInvocations(noteService);
-        assertThat(action.viewNotesOpt()).isEqualTo("ajaxDisplayNotes");
+        assertThat(action.viewNotesOpt(request, response)).isEqualTo("ajaxDisplayNotes");
         ArgumentCaptor<NoteSelectionCriteria> criteria = ArgumentCaptor.forClass(NoteSelectionCriteria.class);
         verify(noteService).findNotes(eq(user), criteria.capture());
         return criteria.getValue();
@@ -293,7 +285,7 @@ class CaseManagementViewFilterUnitTest extends CarlosUnitTestBase {
         when(properties.getProperty(any(), any())).thenAnswer(call -> call.getArgument(1));
         try (var config = mockStatic(CarlosProperties.class)) {
             config.when(CarlosProperties::getInstance).thenReturn(properties);
-            assertThat(action.viewNotes()).isEqualTo("ajaxDisplayNotes");
+            assertThat(action.viewNotes(request, response)).isEqualTo("ajaxDisplayNotes");
         }
         assertThat((List<NoteDisplay>) request.getAttribute("notesToDisplay"))
                 .extracting(NoteDisplay::getNoteId).containsExactly(11);
@@ -321,7 +313,7 @@ class CaseManagementViewFilterUnitTest extends CarlosUnitTestBase {
         when(noteDao.findNotesByDemographicAndIssueCode(eq(101), any())).thenReturn(stored);
         when(manager.filterNotes(eq(user), eq("4249"), any(), any()))
                 .thenAnswer(call -> new ArrayList<>(call.<java.util.Collection<CaseManagementNote>>getArgument(2)));
-        doReturn("the chart").when(action).view();
+        doReturn("the chart").when(action).view(any(), any());
         CarlosProperties properties = mock(CarlosProperties.class);
         when(properties.getProperty(any(), any())).thenAnswer(call -> call.getArgument(1));
         when(properties.isProgramsEnabled()).thenReturn(programs);
@@ -333,22 +325,22 @@ class CaseManagementViewFilterUnitTest extends CarlosUnitTestBase {
             request.setParameter("offset", "20");
             request.setParameter("numToReturn", "20");
             action.setFilter_roles(new String[]{"2"});
-            assertThat(action.viewNotes()).isEqualTo("ajaxDisplayNotes");
+            assertThat(action.viewNotes(request, response)).isEqualTo("ajaxDisplayNotes");
             assertThat((List<NoteDisplay>) request.getAttribute("notesToDisplay"))
                     .extracting(NoteDisplay::getNoteId).containsExactlyInAnyOrder(listed);
 
             action.setFilter_roles(new String[]{"doctor"}); // this list compares the role's name
-            action.viewCurrentIssuesTab_oldCme(user, "101", "0");
+            action.viewCurrentIssuesTab_oldCme(request, user, "101", "0");
             assertThat((List<NoteDisplay>) request.getAttribute("Notes"))
                     .extracting(NoteDisplay::getNoteId).containsExactlyInAnyOrder(listed);
             // The pages offer the filter only when the action hands them roles to choose from.
             assertThat(request.getAttribute("roles") != null).isEqualTo(programs);
             request.removeAttribute("roles");
-            action.viewCurrentIssuesTab_newCme(user, "101", "0");
+            action.viewCurrentIssuesTab_newCme(request, user, "101", "0");
             assertThat(request.getAttribute("roles") != null).isEqualTo(programs);
 
             action.setSearchRoleId(2);
-            assertThat(action.search()).isEqualTo("the chart");
+            assertThat(action.search(request, response)).isEqualTo("the chart");
             ArgumentCaptor<CaseManagementSearchBean> search = ArgumentCaptor.forClass(CaseManagementSearchBean.class);
             verify(manager).search(search.capture());
             assertThat(search.getValue().getSearchRoleId()).isEqualTo(programs ? 2 : 0);
@@ -372,7 +364,7 @@ class CaseManagementViewFilterUnitTest extends CarlosUnitTestBase {
 
         try (var config = mockStatic(CarlosProperties.class)) {
             config.when(CarlosProperties::getInstance).thenReturn(properties);
-            action.view();
+            action.view(request, response);
         }
 
         assertThat(request.getAttribute("program_domain")).as("the Search tab was prepared").isNotNull();
@@ -385,7 +377,7 @@ class CaseManagementViewFilterUnitTest extends CarlosUnitTestBase {
         // What the action used to fall back to: the chart opened last in any window.
         request.getSession().setAttribute("casemgmt_DemoNo", "202");
 
-        assertThat(action.viewNotesOpt()).isEqualTo("none");
+        assertThat(action.viewNotesOpt(request, response)).isEqualTo("none");
 
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(noteService);
@@ -395,7 +387,7 @@ class CaseManagementViewFilterUnitTest extends CarlosUnitTestBase {
     void shouldRefuseWithoutReadingNotes_whenTheRequestNamesTwoPatients() {
         request.setParameter("demographic_no", "202");
 
-        assertThat(action.viewNotesOpt()).isEqualTo("none");
+        assertThat(action.viewNotesOpt(request, response)).isEqualTo("none");
 
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(noteService);

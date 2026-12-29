@@ -31,7 +31,6 @@
 package io.github.carlos_emr.carlos.lab.ca.bc.PathNet.pageUtil;
 
 import org.apache.logging.log4j.Logger;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -49,7 +48,6 @@ import io.github.carlos_emr.carlos.lab.ca.bc.PathNet.HL7.Message;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 import java.io.*;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
@@ -69,20 +67,17 @@ public class LabUploadController extends PageSupport implements UploadReceiver {
     private static final String REQUEST_ATTRIBUTE_OUTCOME = "outcome";
     private static final String OUTCOME_EXCEPTION = "exception";
 
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     private final SecurityInfoManager securityInfoManager;
     Logger _logger = MiscUtils.getLogger();
 
     @RequestMapping(path = "/lab/labUpload", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "input", view = "/WEB-INF/jsp/lab/CA/BC/LabUpload.jsp")
     @Outcome(view = "/WEB-INF/jsp/lab/CA/BC/LabUpload.jsp")
-    public String execute() {
+    public String execute(HttpServletRequest request) {
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_lab", "w", null)) {
             throw new SecurityException("missing required sec object (_lab)");
         }
-        if (isInitialFormRequest()) {
+        if (isInitialFormRequest(request)) {
             return SUCCESS;
         }
         if (uploadValidationError != null) {
@@ -172,7 +167,7 @@ public class LabUploadController extends PageSupport implements UploadReceiver {
         return SUCCESS;
     }
 
-    private boolean isInitialFormRequest() {
+    private boolean isInitialFormRequest(HttpServletRequest request) {
         return "GET".equals(request.getMethod()) && importFile == null && uploadValidationError == null;
     }
 

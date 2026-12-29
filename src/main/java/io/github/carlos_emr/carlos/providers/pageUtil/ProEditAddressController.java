@@ -31,7 +31,6 @@ package io.github.carlos_emr.carlos.providers.pageUtil;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -49,9 +48,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
 public class ProEditAddressController extends PageSupport {
     private final SecurityInfoManager securityInfoManager;
 
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     private final UserPropertyDAO propertyDao;
 
     public ProEditAddressController(SecurityInfoManager securityInfoManager, UserPropertyDAO propertyDao) {
@@ -62,7 +58,7 @@ public class ProEditAddressController extends PageSupport {
     @RequestMapping(path = "/EditAddress", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/provider/providerAddress.jsp")
     @Outcome(name = "eject", view = "/WEB-INF/jsp/login/index.jsp")
-    public String execute() throws Exception {
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         String method = request.getMethod();
         boolean isPost = "POST".equals(request.getMethod());
         if (!isPost) {

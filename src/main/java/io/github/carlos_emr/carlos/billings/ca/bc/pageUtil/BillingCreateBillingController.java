@@ -30,7 +30,6 @@
 
 package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -79,9 +78,6 @@ public class BillingCreateBillingController extends PageSupport {
     /** A billing form (service type) code as the bill form posts it. */
     private static final Pattern BILL_FORM_CODE = Pattern.compile("[A-Za-z0-9_-]{1,20}");
 
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     private static final Logger log = MiscUtils.getLogger();
 
     private ServiceCodeValidationLogic vldt = new ServiceCodeValidationLogic();
@@ -98,7 +94,8 @@ public class BillingCreateBillingController extends PageSupport {
 
     @RequestMapping(path = "/billing/CA/BC/CreateBilling", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/billing/CA/BC/billingCreated.jsp")
-    public String execute() throws IOException, ServletException {
+    public String execute(HttpServletRequest request, HttpServletResponse response)
+            throws IOException, ServletException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)) {
             throw new SecurityException("missing required sec object (_billing)");
@@ -216,7 +213,7 @@ public class BillingCreateBillingController extends PageSupport {
         if (codeWithoutPrice != null) {
             // Not a warning that ignoreWarn may override: the bill has no amount.
             addActionError(getText("oscar.billing.CA.BC.billingBC.error.codeWithoutPrice", new String[]{codeWithoutPrice}));
-            return refuse(bean, null);
+            return refuse(request, response, bean, null);
         }
         log.debug("Ignore warnings ? {}", LogSafe.sanitize(request.getParameter("ignoreWarn")));
         // Database availability is never a business warning that ignoreWarn may override.
@@ -227,7 +224,7 @@ public class BillingCreateBillingController extends PageSupport {
         } catch (jakarta.persistence.PersistenceException | org.springframework.dao.DataAccessException
                 | org.springframework.transaction.TransactionException failure) {
             addActionError(getText("oscarMDS.patientSearch.errorDatabase"));
-            return refuse(bean, null);
+            return refuse(request, response, bean, null);
         }
         if (request.getParameter("ignoreWarn") == null) {
             validateServiceCodeList(billItem, demo, errors);
@@ -242,18 +239,18 @@ public class BillingCreateBillingController extends PageSupport {
 
             if (!errors.isEmpty()) {
                 validateCodeLastBilled(request, errors, demo.getDemographicNo().toString());
-                return refuse(bean, null);
+                return refuse(request, response, bean, null);
             }
             validate00120(errors, demo, billItem, bean.getServiceDate());
             if (!errors.isEmpty()) {
                 validateCodeLastBilled(request, errors, demo.getDemographicNo().toString());
-                return refuse(bean, null);
+                return refuse(request, response, bean, null);
             }
             this.validatePatientManagementCodes(errors, demo, billItem,
                     bean.getServiceDate());
             if (!errors.isEmpty()) {
                 validateCodeLastBilled(request, errors, demo.getDemographicNo().toString());
-                return refuse(bean, null);
+                return refuse(request, response, bean, null);
             }
         }
 
@@ -261,7 +258,7 @@ public class BillingCreateBillingController extends PageSupport {
         // forms, so its own rule never runs. Save refuses the bill too, but cannot say that the form is missing.
         if ("WCB".equals(bean.getBillingType()) && StringUtils.isBlank(request.getParameter("WCBid"))) {
             addActionError(getText("oscar.billing.CA.BC.billingBC.wcb.error.formRequired"));
-            return refuse(bean, null);
+            return refuse(request, response, bean, null);
         }
 
         if (request.getParameter("WCBid") != null) {
@@ -288,7 +285,7 @@ public class BillingCreateBillingController extends PageSupport {
                     MiscUtils.getLogger().debug("Setting form needed 1");
                     errs = wcbForm.verifyEverythingOnForm();
                     if (errs != null && errs.size() > 0) {
-                        return refuse(bean, errs);
+                        return refuse(request, response, bean, errs);
                     }
                 } else {
                     errs = wcbForm.verifyFormNotNeeded();
@@ -296,7 +293,7 @@ public class BillingCreateBillingController extends PageSupport {
             }
             if (errs != null && errs.size() > 0) {
                 MiscUtils.getLogger().debug("Setting form needed 2");
-                return refuse(bean, errs);
+                return refuse(request, response, bean, errs);
             }
         }
 
@@ -363,14 +360,15 @@ public class BillingCreateBillingController extends PageSupport {
      */
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
-    String refuse(BillingSessionBean bean, List<String> wcbFormNeeds) throws IOException {
+    String refuse(HttpServletRequest request, HttpServletResponse response,
+            BillingSessionBean bean, List<String> wcbFormNeeds) throws IOException {
         bean.holdRefusal(getActionErrors(), wcbFormNeeds);
         BcBillStaging.save(request, bean);
-        response.sendRedirect(billingRedirect());
+        response.sendRedirect(billingRedirect(request));
         return NONE;
     }
 
-    private String billingRedirect() {
+    private String billingRedirect(HttpServletRequest request) {
         return request.getContextPath() + BILLING_REDIRECT + "?" + BcBillStaging.KEY_PARAMETER + "="
                 + request.getAttribute(BcBillStaging.KEY_ATTRIBUTE);
     }

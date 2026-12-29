@@ -22,6 +22,8 @@ import static org.mockito.Mockito.*;
 import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 import static io.github.carlos_emr.carlos.test.support.ControllerFactory.registered;
 
+import jakarta.servlet.http.HttpServletRequest;
+
 @Tag("unit")
 @Tag("web")
 class BcCsvDownloadUnitTest extends CarlosWebTestBase {
@@ -110,7 +112,7 @@ class BcCsvDownloadUnitTest extends CarlosWebTestBase {
     @Test
     void shouldDiscardPartialFile_whenGenerationFails() throws Exception {
         var action = new CreateBillingReportController(registered(SecurityInfoManager.class)) {
-            @Override protected void writeCsv(OutputStream output) throws Exception {
+            @Override protected void writeCsv(HttpServletRequest request, OutputStream output) throws Exception {
                 output.write("partial synthetic data".getBytes(java.nio.charset.StandardCharsets.UTF_8));
                 throw new java.io.IOException("synthetic sensitive error");
             }
@@ -157,7 +159,7 @@ class BcCsvDownloadUnitTest extends CarlosWebTestBase {
     @Test
     void shouldSendCompleteFile_whenGenerationSucceeds() throws Exception {
         var action = new CreateBillingReportController(registered(SecurityInfoManager.class)) {
-            @Override protected void writeCsv(OutputStream output) throws Exception {
+            @Override protected void writeCsv(HttpServletRequest request, OutputStream output) throws Exception {
                 assertThat(getMockResponse().getHeader("Content-Disposition")).isNull();
                 output.write("\"Header\"\n\"Synthetic\"\n".getBytes(java.nio.charset.StandardCharsets.UTF_8));
             }
@@ -174,7 +176,7 @@ class BcCsvDownloadUnitTest extends CarlosWebTestBase {
     @ValueSource(strings = {" ", "00000000", "20260230", "not a date"})
     void shouldDownloadUnagedClaim_whenServiceDateIsUnavailable(String serviceDate) throws Exception {
         var action = new CreateBillingReportController(registered(SecurityInfoManager.class)) {
-            @Override protected void writeCsv(OutputStream output) throws Exception {
+            @Override protected void writeCsv(HttpServletRequest request, OutputStream output) throws Exception {
                 var bill = new io.github.carlos_emr.carlos.entities.MSPBill();
                 bill.setServiceDate(serviceDate);
                 bill.setAmount("23.45");
@@ -200,7 +202,7 @@ class BcCsvDownloadUnitTest extends CarlosWebTestBase {
     @Test
     void shouldDiscardPartialPdf_whenRenderingFails() throws Exception {
         var action = new CreateBillingReportController(registered(SecurityInfoManager.class)) {
-            @Override protected void renderPdf(OutputStream output) throws java.io.IOException {
+            @Override protected void renderPdf(HttpServletRequest request, OutputStream output) throws java.io.IOException {
                 output.write("%PDF-partial synthetic content".getBytes(java.nio.charset.StandardCharsets.US_ASCII));
                 throw new java.io.IOException("synthetic sensitive failure");
             }
@@ -219,7 +221,7 @@ class BcCsvDownloadUnitTest extends CarlosWebTestBase {
     @Test
     void shouldRefuseNonPdfOutput_whenRendererReturnsNormally() throws Exception {
         var action = new CreateBillingReportController(registered(SecurityInfoManager.class)) {
-            @Override protected void renderPdf(OutputStream output) throws java.io.IOException {
+            @Override protected void renderPdf(HttpServletRequest request, OutputStream output) throws java.io.IOException {
                 output.write("not a PDF".getBytes(java.nio.charset.StandardCharsets.US_ASCII));
             }
         };
@@ -233,7 +235,7 @@ class BcCsvDownloadUnitTest extends CarlosWebTestBase {
     @Test
     void shouldRefuseTruncatedPdf_whenItsSignatureIsPresentButTrailerIsMissing() throws Exception {
         var action = new CreateBillingReportController(registered(SecurityInfoManager.class)) {
-            @Override protected void renderPdf(OutputStream output) throws java.io.IOException {
+            @Override protected void renderPdf(HttpServletRequest request, OutputStream output) throws java.io.IOException {
                 output.write("%PDF-1.7\ntruncated document".getBytes(java.nio.charset.StandardCharsets.US_ASCII));
             }
         };
@@ -248,7 +250,7 @@ class BcCsvDownloadUnitTest extends CarlosWebTestBase {
     void shouldSendCompletePdf_whenGenerationSucceeds() throws Exception {
         byte[] expected = "%PDF-1.7\nsynthetic complete document\n%%EOF\n".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
         var action = new CreateBillingReportController(registered(SecurityInfoManager.class)) {
-            @Override protected void renderPdf(OutputStream output) throws java.io.IOException {
+            @Override protected void renderPdf(HttpServletRequest request, OutputStream output) throws java.io.IOException {
                 assertThat(getMockResponse().getHeader("Content-Disposition")).isNull();
                 output.write(expected);
             }
@@ -264,7 +266,7 @@ class BcCsvDownloadUnitTest extends CarlosWebTestBase {
     @Test
     void shouldReturnBadRequest_whenProviderHasNoPractitionerNumber() throws Exception {
         var action = new CreateBillingReportController(registered(SecurityInfoManager.class)) {
-            @Override protected void renderPdf(OutputStream output) {
+            @Override protected void renderPdf(HttpServletRequest request, OutputStream output) {
                 throw new io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO.MissingBcPaymentProviderException();
             }
         };

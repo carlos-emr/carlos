@@ -16,7 +16,6 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestDao;
 import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
@@ -227,12 +226,9 @@ class OceanEReferralAttachmentEditIntegrationTest extends CarlosTestBase {
         var access = new AttachmentSelectionAccess(security, applicationContext.getBean(DocumentDao.class),
                 applicationContext.getBean(EFormDataDao.class),
                 applicationContext.getBean(HRMDocumentToDemographicDao.class), mock(FormsManager.class));
-        try (var beans = mockStatic(SpringUtils.class, CALLS_REAL_METHODS);
-             var current = mockStatic(CurrentRequest.class)) {
+        try (var beans = mockStatic(SpringUtils.class, CALLS_REAL_METHODS)) {
             beans.when(() -> SpringUtils.getBean(AttachmentSelectionAccess.class)).thenReturn(access);
-            current.when(CurrentRequest::getRequest).thenReturn(request);
-            current.when(CurrentRequest::getResponse).thenReturn(response);
-            new OceanEReferralAttachmentController(security, manager, batches, ownership, transactions).execute();
+            new OceanEReferralAttachmentController(security, manager, batches, ownership, transactions).execute(request, response);
         }
         return response;
     }

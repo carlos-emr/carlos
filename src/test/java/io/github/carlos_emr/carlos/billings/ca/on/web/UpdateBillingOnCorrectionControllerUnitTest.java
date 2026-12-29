@@ -22,7 +22,6 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOnCorrectionViewModel;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -77,7 +76,6 @@ import io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationExc
 @Tag("billing")
 class UpdateBillingOnCorrectionControllerUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private AutoCloseable mockitoCloseable;
 
@@ -104,10 +102,6 @@ class UpdateBillingOnCorrectionControllerUnitTest extends CarlosUnitTestBase {
         mockResponse = new MockHttpServletResponse();
         mockRequest.setMethod("POST");
 
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
-
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(mockLoggedInInfo);
@@ -121,7 +115,6 @@ class UpdateBillingOnCorrectionControllerUnitTest extends CarlosUnitTestBase {
     @AfterEach
     void tearDown() throws Exception {
         if (loggedInInfoMock != null) loggedInInfoMock.close();
-        if (servletActionContextMock != null) servletActionContextMock.close();
         if (mockitoCloseable != null) mockitoCloseable.close();
     }
 
@@ -135,7 +128,7 @@ class UpdateBillingOnCorrectionControllerUnitTest extends CarlosUnitTestBase {
         when(mockService.updateInvoice(any(LoggedInInfo.class), any(HttpServletRequest.class)))
                 .thenReturn("submitClose");
 
-        String result = newAction().execute();
+        String result = newAction().execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo("submitClose");
         var committed = org.mockito.Mockito.inOrder(mockService, mockAssembler);
@@ -149,7 +142,7 @@ class UpdateBillingOnCorrectionControllerUnitTest extends CarlosUnitTestBase {
         when(mockService.updateInvoice(any(LoggedInInfo.class), any(HttpServletRequest.class)))
                 .thenReturn("loadOnly");
 
-        String result = newAction().execute();
+        String result = newAction().execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo("loadOnly");
     }
@@ -159,7 +152,7 @@ class UpdateBillingOnCorrectionControllerUnitTest extends CarlosUnitTestBase {
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(null);
 
-        assertThatThrownBy(() -> newAction().execute())
+        assertThatThrownBy(() -> newAction().execute(mockRequest, mockResponse))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("missing session");
 
@@ -171,7 +164,7 @@ class UpdateBillingOnCorrectionControllerUnitTest extends CarlosUnitTestBase {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_billing"), eq("w"), isNull()))
                 .thenReturn(false);
 
-        assertThatThrownBy(() -> newAction().execute())
+        assertThatThrownBy(() -> newAction().execute(mockRequest, mockResponse))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_billing");
 
@@ -182,7 +175,7 @@ class UpdateBillingOnCorrectionControllerUnitTest extends CarlosUnitTestBase {
     void shouldReturn405WithAllowHeader_whenNotPost() {
         mockRequest.setMethod("GET");
 
-        String result = newAction().execute();
+        String result = newAction().execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -198,7 +191,7 @@ class UpdateBillingOnCorrectionControllerUnitTest extends CarlosUnitTestBase {
         when(mockService.updateInvoice(any(LoggedInInfo.class), any(HttpServletRequest.class)))
                 .thenThrow(new BillingCorrectionRefusedException(reason, argument));
 
-        String result = newAction().execute();
+        String result = newAction().execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo("correctionRefused");
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
@@ -216,7 +209,7 @@ class UpdateBillingOnCorrectionControllerUnitTest extends CarlosUnitTestBase {
         when(mockService.updateInvoice(any(LoggedInInfo.class), any(HttpServletRequest.class)))
                 .thenThrow(new BillingCorrectionRefusedException(Reason.PAID_EXCEEDS_TOTAL, null));
 
-        assertThat(newAction().execute()).isEqualTo("correctionRefused");
+        assertThat(newAction().execute(mockRequest, mockResponse)).isEqualTo("correctionRefused");
 
         assertThat(mockRequest.getAttribute("correctionRefusalKey"))
                 .isEqualTo("billing.billingCorrection.refused.paidExceedsTotal");
@@ -233,8 +226,8 @@ class UpdateBillingOnCorrectionControllerUnitTest extends CarlosUnitTestBase {
                 .thenReturn("submitClose")
                 .thenThrow(new BillingCorrectionRefusedException(Reason.STALE, null));
 
-        assertThat(newAction().execute()).isEqualTo("submitClose");
-        String second = newAction().execute();
+        assertThat(newAction().execute(mockRequest, mockResponse)).isEqualTo("submitClose");
+        String second = newAction().execute(mockRequest, mockResponse);
 
         assertThat(second).isEqualTo("correctionRefused");
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
@@ -250,7 +243,7 @@ class UpdateBillingOnCorrectionControllerUnitTest extends CarlosUnitTestBase {
         when(mockService.updateInvoice(any(LoggedInInfo.class), any(HttpServletRequest.class)))
                 .thenThrow(new BillingValidationException("x"));
 
-        assertThatThrownBy(() -> newAction().execute())
+        assertThatThrownBy(() -> newAction().execute(mockRequest, mockResponse))
                 .isExactlyInstanceOf(BillingValidationException.class)
                 .hasMessage("x");
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
@@ -262,7 +255,7 @@ class UpdateBillingOnCorrectionControllerUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("xml_billing_no", "4242");
         when(mockService.updateInvoice(mockLoggedInInfo, mockRequest)).thenReturn("submitClose");
         when(mockAssembler.assemble(mockRequest, mockLoggedInInfo)).thenThrow(new IllegalStateException("read failed"));
-        assertThat(newAction().execute()).isEqualTo("correctionSaved");
+        assertThat(newAction().execute(mockRequest, mockResponse)).isEqualTo("correctionSaved");
         assertThat(mockResponse.getStatus()).isEqualTo(200);
         assertThat(mockResponse.getHeader("Cache-Control")).isEqualTo("no-store");
         assertThat(mockRequest.getAttribute("correctionBillingNo")).isEqualTo(4242);
@@ -273,6 +266,6 @@ class UpdateBillingOnCorrectionControllerUnitTest extends CarlosUnitTestBase {
     void shouldNeverConfirmASave_whenTheRequestOnlyLoadsAnInvoice() {
         when(mockService.updateInvoice(mockLoggedInInfo, mockRequest)).thenReturn("loadOnly");
         when(mockAssembler.assemble(mockRequest, mockLoggedInInfo)).thenThrow(new IllegalStateException("read failed"));
-        assertThatThrownBy(() -> newAction().execute()).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> newAction().execute(mockRequest, mockResponse)).isInstanceOf(IllegalStateException.class);
     }
 }

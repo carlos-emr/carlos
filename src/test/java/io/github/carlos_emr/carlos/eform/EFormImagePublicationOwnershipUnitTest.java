@@ -4,7 +4,6 @@
  */
 package io.github.carlos_emr.carlos.eform;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.eform.data.EForm;
 import io.github.carlos_emr.carlos.eform.upload.ImageUploadController;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -425,15 +424,12 @@ class EFormImagePublicationOwnershipUnitTest {
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), new LoggedInInfo());
         var security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(), eq("_admin.eform"), eq("w"), isNull())).thenReturn(true);
-        try (MockedStatic<CurrentRequest> servlet = mockStatic(CurrentRequest.class);
-             MockedStatic<SpringUtils> spring = mockStatic(SpringUtils.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            servlet.when(CurrentRequest::getResponse).thenReturn(response);
+        try (MockedStatic<SpringUtils> spring = mockStatic(SpringUtils.class)) {
             spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
             var action = newController(ImageUploadController.class);
             action.setImage(source.toFile());
             action.setImageFileName(shared.getFileName().toString());
-            assertThat(action.execute()).isEqualTo(expectedOutcome);
+            assertThat(action.execute(request, response)).isEqualTo(expectedOutcome);
             assertThat(request.getAttribute("status")).isEqualTo(expectedOutcome.equals("success") ? "uploaded" : null);
         }
         return Files.readString(shared);

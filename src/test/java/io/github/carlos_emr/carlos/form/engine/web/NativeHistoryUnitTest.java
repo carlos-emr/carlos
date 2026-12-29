@@ -32,7 +32,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.form.engine.history.FakeForms;
 import io.github.carlos_emr.carlos.form.engine.plan.Registration;
 import io.github.carlos_emr.carlos.form.engine.store.RecordDirectory.SavedRelease;
@@ -41,7 +40,6 @@ import io.github.carlos_emr.carlos.form.engine.web.WebFixture.Exchange;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Stream;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -68,15 +66,10 @@ class NativeHistoryUnitTest {
         when(providers.getProviderName("102")).thenReturn("");
     }
 
-    @AfterEach
-    void tearDown() {
-        PageRequests.clear();
-    }
-
     private String ask(String... parameters) throws Exception {
         exchange = Exchange.get("/form/nativeHistory", parameters);
         var pages = new HistoryPageAssembler(site.history(), site, site, site.access(), providers);
-        return new NativeHistoryController(pages, site.security, audit).execute();
+        return new NativeHistoryController(pages, site.security, audit).execute(exchange.request, exchange.response);
     }
 
     private HistoryPage page(String form, String... more) throws Exception {
@@ -249,7 +242,7 @@ class NativeHistoryUnitTest {
         exchange = Exchange.get("/form/nativeHistory", "form", "one", "demographic_no", "7");
         exchange.request.setMethod(method);
 
-        assertThat(new NativeHistoryController(null, site.security, audit).execute()).isEqualTo("none");
+        assertThat(new NativeHistoryController(null, site.security, audit).execute(exchange.request, exchange.response)).isEqualTo("none");
         assertThat(exchange.response.getStatus()).isEqualTo(405);
     }
 }

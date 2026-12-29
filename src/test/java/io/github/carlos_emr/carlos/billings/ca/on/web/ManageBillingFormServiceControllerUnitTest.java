@@ -21,8 +21,6 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingFormConfigurationService;
 import io.github.carlos_emr.carlos.commn.model.CtlBillingService;
@@ -72,7 +70,6 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 @Tag("billing")
 class ManageBillingFormServiceControllerUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
 
     private SecurityInfoManager securityInfoManager;
@@ -96,12 +93,7 @@ class ManageBillingFormServiceControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("typeid", "42");
         request.setParameter("type", "Family Medicine");
 
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
-
         // The page's messages are written in the language of its request.
-        PageRequests.open(request, response);
 
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
@@ -114,7 +106,6 @@ class ManageBillingFormServiceControllerUnitTest extends CarlosUnitTestBase {
     @AfterEach
     void tearDown() {
         if (loggedInInfoMock != null) loggedInInfoMock.close();
-        if (servletActionContextMock != null) servletActionContextMock.close();
     }
 
     @Test
@@ -130,7 +121,7 @@ class ManageBillingFormServiceControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("group1_service1_order", "1,2");  // non-numeric
 
         ManageBillingFormServiceController action = newController(ManageBillingFormServiceController.class);
-        String result = action.execute();
+        String result = action.execute(request, response);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
@@ -150,7 +141,7 @@ class ManageBillingFormServiceControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("group1_service1_order", "2");
 
         ManageBillingFormServiceController action = newController(ManageBillingFormServiceController.class);
-        String result = action.execute();
+        String result = action.execute(request, response);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(action.getActionErrors()).isEmpty();
@@ -174,7 +165,7 @@ class ManageBillingFormServiceControllerUnitTest extends CarlosUnitTestBase {
         org.mockito.Mockito.doReturn("Order parse failed")
                 .when(action).getText(org.mockito.ArgumentMatchers.anyString(),
                         org.mockito.ArgumentMatchers.any(String[].class));
-        action.execute();
+        action.execute(request, response);
 
         verify(billingFormConfigurationService, never())
                 .replaceServiceCodes(any(), any());
@@ -188,7 +179,7 @@ class ManageBillingFormServiceControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("group3_service19", serviceCode);
         request.setParameter("group3_service19_order", "7");
 
-        newController(ManageBillingFormServiceController.class).execute();
+        newController(ManageBillingFormServiceController.class).execute(request, response);
 
         ArgumentCaptor<List<CtlBillingService>> rows = ArgumentCaptor.captor();
         verify(billingFormConfigurationService).replaceServiceCodes(eq("42"), rows.capture());
@@ -211,7 +202,7 @@ class ManageBillingFormServiceControllerUnitTest extends CarlosUnitTestBase {
         }
         request.setParameter("group1_service0_order", "invalid");
 
-        newController(ManageBillingFormServiceController.class).execute();
+        newController(ManageBillingFormServiceController.class).execute(request, response);
 
         ArgumentCaptor<List<CtlBillingService>> rows = ArgumentCaptor.captor();
         verify(billingFormConfigurationService).replaceServiceCodes(eq("42"), rows.capture());

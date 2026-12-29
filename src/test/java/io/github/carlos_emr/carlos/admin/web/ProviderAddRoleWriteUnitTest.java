@@ -1,7 +1,6 @@
 /* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 package io.github.carlos_emr.carlos.admin.web;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -32,7 +31,6 @@ class ProviderAddRoleWriteUnitTest {
     private final LoggedInInfo viewer = mock(LoggedInInfo.class);
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
-    private MockedStatic<CurrentRequest> servlet;
     private MockedStatic<LoggedInInfo> loggedIn;
     private MockedStatic<SpringUtils> spring;
 
@@ -40,9 +38,6 @@ class ProviderAddRoleWriteUnitTest {
     void setUp() {
         request = new MockHttpServletRequest();
         response = new MockHttpServletResponse();
-        servlet = mockStatic(CurrentRequest.class);
-        servlet.when(CurrentRequest::getRequest).thenReturn(request);
-        servlet.when(CurrentRequest::getResponse).thenReturn(response);
         loggedIn = mockStatic(LoggedInInfo.class);
         loggedIn.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(viewer);
         spring = mockStatic(SpringUtils.class);
@@ -53,7 +48,6 @@ class ProviderAddRoleWriteUnitTest {
     void tearDown() {
         spring.close();
         loggedIn.close();
-        servlet.close();
     }
 
     @ParameterizedTest
@@ -61,12 +55,12 @@ class ProviderAddRoleWriteUnitTest {
     void shouldAllowDisplayAndSearch_withoutOfferingSave_whenViewerHasReadOnly(String object) throws Exception {
         when(security.hasPrivilege(viewer, object, "r", null)).thenReturn(true);
         request.setMethod("GET");
-        assertThat(newController(ProviderAddRoleController.class).execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(ProviderAddRoleController.class).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute("canSaveRole")).isEqualTo(false);
         request.addParameter("submit", "Search");
         for (String method : new String[]{"GET", "POST"}) {
             request.setMethod(method);
-            assertThat(newController(ProviderAddRoleController.class).execute()).isEqualTo(PageSupport.SUCCESS);
+            assertThat(newController(ProviderAddRoleController.class).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
             assertThat(request.getAttribute("canSaveRole")).isEqualTo(false);
         }
     }
@@ -78,7 +72,7 @@ class ProviderAddRoleWriteUnitTest {
         request.setMethod("POST");
         request.addParameter("submit", "Save");
         request.addParameter("action", "addFAKE-ROLE");
-        assertThatThrownBy(() -> newController(ProviderAddRoleController.class).execute())
+        assertThatThrownBy(() -> newController(ProviderAddRoleController.class).execute(request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_admin or _admin.userAdmin)");
     }
@@ -90,7 +84,7 @@ class ProviderAddRoleWriteUnitTest {
         when(security.hasPrivilege(viewer, object, "w", null)).thenReturn(true);
         request.setMethod("POST");
         request.addParameter("submit", "Save");
-        assertThat(newController(ProviderAddRoleController.class).execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(ProviderAddRoleController.class).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute("canSaveRole")).isEqualTo(true);
     }
 
@@ -101,7 +95,7 @@ class ProviderAddRoleWriteUnitTest {
         when(security.hasPrivilege(viewer, object, "w", null)).thenReturn(true);
         request.setMethod(method);
         request.addParameter("submit", "Save");
-        assertThat(newController(ProviderAddRoleController.class).execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(ProviderAddRoleController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
     }
@@ -109,6 +103,6 @@ class ProviderAddRoleWriteUnitTest {
     @Test
     void shouldRefuseDisplay_whenViewerHasNoReadAccess() {
         request.setMethod("GET");
-        assertThatThrownBy(() -> newController(ProviderAddRoleController.class).execute()).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> newController(ProviderAddRoleController.class).execute(request, response)).isInstanceOf(SecurityException.class);
     }
 }

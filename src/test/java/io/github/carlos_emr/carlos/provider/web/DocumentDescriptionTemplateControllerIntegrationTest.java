@@ -21,7 +21,6 @@
  */
 package io.github.carlos_emr.carlos.provider.web;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.DocumentDescriptionTemplateDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.DocumentDescriptionTemplate;
@@ -88,7 +87,6 @@ class DocumentDescriptionTemplateControllerIntegrationTest extends CarlosTestBas
     private LoggedInInfo user;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
-    private MockedStatic<CurrentRequest> servletContext;
     private MockedStatic<LoggedInInfo> loggedInInfoStatic;
     private MockedStatic<LogAction> logAction;
 
@@ -97,7 +95,6 @@ class DocumentDescriptionTemplateControllerIntegrationTest extends CarlosTestBas
         security = mock(SecurityInfoManager.class);
         user = mock(LoggedInInfo.class);
         when(user.getLoggedInProviderNo()).thenReturn(SELF);
-        servletContext = mockStatic(CurrentRequest.class);
         loggedInInfoStatic = mockStatic(LoggedInInfo.class);
         loggedInInfoStatic.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(user);
@@ -108,7 +105,6 @@ class DocumentDescriptionTemplateControllerIntegrationTest extends CarlosTestBas
     void tearDown() {
         logAction.close();
         loggedInInfoStatic.close();
-        servletContext.close();
     }
 
     /** Grants a right the way SecurityInfoManagerImpl reads it: write includes read. */
@@ -128,13 +124,11 @@ class DocumentDescriptionTemplateControllerIntegrationTest extends CarlosTestBas
     private void post(String method, String... params) throws Exception {
         request = new MockHttpServletRequest("POST", "/carlos/DocumentDescriptionTemplate");
         response = new MockHttpServletResponse();
-        servletContext.when(CurrentRequest::getRequest).thenReturn(request);
-        servletContext.when(CurrentRequest::getResponse).thenReturn(response);
         request.addParameter("method", method);
         for (int i = 0; i < params.length; i += 2) {
             request.addParameter(params[i], params[i + 1]);
         }
-        new DocumentDescriptionTemplateController(security, templateDao, userPropertyDAO).execute();
+        new DocumentDescriptionTemplateController(security, templateDao, userPropertyDAO).execute(request, response);
         entityManager.flush();
         entityManager.clear();
     }

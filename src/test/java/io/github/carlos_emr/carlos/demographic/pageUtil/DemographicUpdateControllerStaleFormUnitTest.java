@@ -19,7 +19,6 @@ import org.assertj.core.groups.Tuple;
 import org.assertj.core.api.InstanceOfAssertFactories;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.test.util.ReflectionTestUtils;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.model.DemographicArchive;
 import io.github.carlos_emr.carlos.phone.archive.PhoneOriginalRow;
 import io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao;
@@ -117,7 +116,6 @@ class DemographicUpdateControllerStaleFormUnitTest extends CarlosUnitTestBase {
     private final MockHttpServletRequest request = new MockHttpServletRequest();
     private final MockHttpServletResponse response = new MockHttpServletResponse();
 
-    private MockedStatic<CurrentRequest> servlet;
     private MockedStatic<LoggedInInfo> sessions;
     private MockedStatic<OtherIdManager> otherIds;
     private MockedStatic<WaitingList> waitingLists;
@@ -150,9 +148,6 @@ class DemographicUpdateControllerStaleFormUnitTest extends CarlosUnitTestBase {
         registerMock(PreventionManager.class, preventions);
         registerMock(PlatformTransactionManager.class, transactions);
 
-        servlet = mockStatic(CurrentRequest.class);
-        servlet.when(CurrentRequest::getRequest).thenReturn(request);
-        servlet.when(CurrentRequest::getResponse).thenReturn(response);
         sessions = mockStatic(LoggedInInfo.class);
         sessions.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class))).thenReturn(info);
         // OtherIdManager resolves its DAO when the class is first loaded.
@@ -184,7 +179,7 @@ class DemographicUpdateControllerStaleFormUnitTest extends CarlosUnitTestBase {
 
     @AfterEach
     void tearDownAction() {
-        for (MockedStatic<?> mocked : new MockedStatic<?>[]{waitingLists, otherIds, sessions, servlet}) {
+        for (MockedStatic<?> mocked : new MockedStatic<?>[]{waitingLists, otherIds, sessions}) {
             if (mocked != null) mocked.close();
         }
     }
@@ -206,11 +201,10 @@ class DemographicUpdateControllerStaleFormUnitTest extends CarlosUnitTestBase {
         Demographic patient = stored("555-0100");
         patient.setConsentToUseEmailForCare(Boolean.FALSE);
         var action = newController(DemographicUpdateController.class);
-        ReflectionTestUtils.setField(action, "request", request);
-        ReflectionTestUtils.invokeMethod(action, "applyForm", patient, "999998");
+        ReflectionTestUtils.invokeMethod(action, "applyForm", request, patient, "999998");
         assertThat(patient.getConsentToUseEmailForCare()).isFalse();
         request.setParameter("consentToUseEmailForCare", "unset");
-        ReflectionTestUtils.invokeMethod(action, "applyForm", patient, "999998");
+        ReflectionTestUtils.invokeMethod(action, "applyForm", request, patient, "999998");
         assertThat(patient.getConsentToUseEmailForCare()).isNull();
     }
 
@@ -247,7 +241,7 @@ class DemographicUpdateControllerStaleFormUnitTest extends CarlosUnitTestBase {
         }
         request.setParameter("demographic_no", number);
         var action = newController(DemographicUpdateController.class);
-        assertThat(action.execute()).isEqualTo("error");
+        assertThat(action.execute(request, response)).isEqualTo("error");
         assertThat(action.getActionErrors()).hasSize(1).noneMatch(message -> message.contains(number));
         verify(demographics, never()).save(any(Demographic.class));
     }
@@ -257,7 +251,7 @@ class DemographicUpdateControllerStaleFormUnitTest extends CarlosUnitTestBase {
         databaseAfterAnotherSave();
         request.removeParameter("phone");
         request.setParameter(DemographicEditVersion.PARAMETER, "a".repeat(64));
-        assertThat(newController(DemographicUpdateController.class).execute()).isEqualTo("conflict");
+        assertThat(newController(DemographicUpdateController.class).execute(request, response)).isEqualTo("conflict");
         verify(demographics, never()).save(any(Demographic.class));
     }
 
@@ -267,7 +261,7 @@ class DemographicUpdateControllerStaleFormUnitTest extends CarlosUnitTestBase {
         databaseAfterAnotherSave();
         request.setParameter(DemographicEditVersion.PARAMETER, renderedVersion);
 
-        String result = newController(DemographicUpdateController.class).execute();
+        String result = newController(DemographicUpdateController.class).execute(request, response);
 
         assertThat(result).isEqualTo("conflict");
         assertThat(response.getStatus()).isEqualTo(409);
@@ -292,14 +286,14 @@ class DemographicUpdateControllerStaleFormUnitTest extends CarlosUnitTestBase {
         request.setParameter("phonePreferenceControls", "true");
         request.setParameter("homePreferred", "on");
 
-        assertThat(newController(DemographicUpdateController.class).execute()).isEqualTo("conflict");
+        assertThat(newController(DemographicUpdateController.class).execute(request, response)).isEqualTo("conflict");
         @SuppressWarnings("unchecked")
         List<Difference> differences = (List<Difference>) request.getAttribute("conflictDifferences");
         assertThat(differences).extracting(Difference::name, Difference::yours, Difference::current)
                 .contains(Tuple.tuple("phone_preference", "home", "work"));
 
         request.removeParameter("homePreferred");
-        assertThat(newController(DemographicUpdateController.class).execute()).isEqualTo("conflict");
+        assertThat(newController(DemographicUpdateController.class).execute(request, response)).isEqualTo("conflict");
         @SuppressWarnings("unchecked")
         List<Difference> clearing = (List<Difference>) request.getAttribute("conflictDifferences");
         assertThat(clearing).extracting(Difference::name, Difference::yours, Difference::current)
@@ -313,7 +307,7 @@ class DemographicUpdateControllerStaleFormUnitTest extends CarlosUnitTestBase {
         databaseAfterAnotherSave();
         request.setParameter(DemographicEditVersion.PARAMETER, renderedVersion);
 
-        newController(DemographicUpdateController.class).execute();
+        newController(DemographicUpdateController.class).execute(request, response);
 
         @SuppressWarnings("unchecked")
         List<Difference> differences = (List<Difference>) request.getAttribute("conflictDifferences");
@@ -337,7 +331,7 @@ class DemographicUpdateControllerStaleFormUnitTest extends CarlosUnitTestBase {
         request.setParameter(DemographicEditVersion.PARAMETER,
                 DemographicEditVersion.of(stored("555-0187"), storedExtensions(), storedCust()));
 
-        String result = newController(DemographicUpdateController.class).execute();
+        String result = newController(DemographicUpdateController.class).execute(request, response);
 
         assertThat(result).isNull();
         assertThat(response.getRedirectedUrl()).endsWith("/demographic/DemographicEdit?demographic_no=" + PATIENT);
@@ -359,7 +353,7 @@ class DemographicUpdateControllerStaleFormUnitTest extends CarlosUnitTestBase {
             when(merges.findHead(PATIENT)).thenReturn(null);
         }
 
-        String result = newController(DemographicUpdateController.class).execute();
+        String result = newController(DemographicUpdateController.class).execute(request, response);
 
         assertThat(result).isEqualTo("success");
         assertThat(response.getRedirectedUrl()).isNull();
@@ -379,7 +373,7 @@ class DemographicUpdateControllerStaleFormUnitTest extends CarlosUnitTestBase {
         request.setParameter("waiting_list_referral_date", "2026-01-02");
 
         try (var lists = mockStatic(WLWaitingListUtil.class)) {
-            assertThat(newController(DemographicUpdateController.class).execute()).isEqualTo("success");
+            assertThat(newController(DemographicUpdateController.class).execute(request, response)).isEqualTo("success");
             lists.verify(() -> WLWaitingListUtil.updateWaitingListRecord("12", "Follow up",
                     Integer.toString(PATIENT), "2026-01-02"));
         }
@@ -401,7 +395,7 @@ class DemographicUpdateControllerStaleFormUnitTest extends CarlosUnitTestBase {
         request.setParameter("list_id", "12");
         request.setParameter("waiting_list_referral_date", date);
 
-        assertThat(newController(DemographicUpdateController.class).execute()).isEqualTo("validationError");
+        assertThat(newController(DemographicUpdateController.class).execute(request, response)).isEqualTo("validationError");
 
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(request.getAttribute("invalidWaitingListDate")).isEqualTo(true);
@@ -430,7 +424,7 @@ class DemographicUpdateControllerStaleFormUnitTest extends CarlosUnitTestBase {
         when(config.getBooleanProperty("USE_NEW_PATIENT_CONSENT_MODULE", "true")).thenReturn(true);
         try (var properties = mockStatic(CarlosProperties.class)) {
             properties.when(CarlosProperties::getInstance).thenReturn(config);
-            assertThat(newController(DemographicUpdateController.class).execute()).isEqualTo("validationError");
+            assertThat(newController(DemographicUpdateController.class).execute(request, response)).isEqualTo("validationError");
         }
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(request.getAttribute("invalidConsent")).isEqualTo(Boolean.TRUE);
@@ -455,7 +449,7 @@ class DemographicUpdateControllerStaleFormUnitTest extends CarlosUnitTestBase {
         try (var properties = mockStatic(CarlosProperties.class)) {
             properties.when(CarlosProperties::getInstance).thenReturn(config);
             var update = newController(DemographicUpdateController.class);
-            org.assertj.core.api.Assertions.assertThatThrownBy(update::execute)
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> update.execute(request, response))
                     .isInstanceOf(IllegalStateException.class).hasMessageContaining("Consent");
         }
         assertThat(transactions.commits).isZero();
@@ -487,7 +481,7 @@ class DemographicUpdateControllerStaleFormUnitTest extends CarlosUnitTestBase {
         when(config.getBooleanProperty("USE_NEW_PATIENT_CONSENT_MODULE", "true")).thenReturn(true);
         try (var properties = mockStatic(CarlosProperties.class)) {
             properties.when(CarlosProperties::getInstance).thenReturn(config);
-            assertThat(newController(DemographicUpdateController.class).execute()).isEqualTo("success");
+            assertThat(newController(DemographicUpdateController.class).execute(request, response)).isEqualTo("success");
         }
         verify(consents).addEditConsentRecord(info, PATIENT, 1, true, false);
         verify(consents).addEditConsentRecord(info, PATIENT, 2, true, true);
@@ -503,7 +497,7 @@ class DemographicUpdateControllerStaleFormUnitTest extends CarlosUnitTestBase {
         databaseAfterAnotherSave();
         request.setParameter("ethnicity", "");
 
-        newController(DemographicUpdateController.class).execute();
+        newController(DemographicUpdateController.class).execute(request, response);
 
         ArgumentCaptor<DemographicExt> saved = ArgumentCaptor.forClass(DemographicExt.class);
         verify(extensions, atLeastOnce()).saveEntity(saved.capture());
@@ -520,7 +514,7 @@ class DemographicUpdateControllerStaleFormUnitTest extends CarlosUnitTestBase {
                 new DemographicExt(81, "999998", PATIENT, "HasPrimaryCarePhysician", "Yes"),
                 new DemographicExt(82, "999998", PATIENT, "EmploymentStatus", "FAKE-EMPLOYED"))));
 
-        newController(DemographicUpdateController.class).execute();
+        newController(DemographicUpdateController.class).execute(request, response);
 
         ArgumentCaptor<DemographicExt> saved = ArgumentCaptor.forClass(DemographicExt.class);
         verify(extensions, atLeastOnce()).saveEntity(saved.capture());
@@ -546,7 +540,7 @@ class DemographicUpdateControllerStaleFormUnitTest extends CarlosUnitTestBase {
         unshown.forEach((key, value) -> rows.add(new DemographicExt(90 + rows.size(), "999998", PATIENT, key, value)));
         when(extensions.getDemographicExtByDemographicNo(PATIENT)).thenReturn(rows);
 
-        newController(DemographicUpdateController.class).execute();
+        newController(DemographicUpdateController.class).execute(request, response);
 
         ArgumentCaptor<DemographicExt> saved = ArgumentCaptor.forClass(DemographicExt.class);
         verify(extensions, atLeastOnce()).saveEntity(saved.capture());
@@ -568,7 +562,7 @@ class DemographicUpdateControllerStaleFormUnitTest extends CarlosUnitTestBase {
                 new DemographicExt(90, "999998", PATIENT, "PHU", "2226"))));
         request.setParameter("PHU", chosen);
 
-        newController(DemographicUpdateController.class).execute();
+        newController(DemographicUpdateController.class).execute(request, response);
 
         ArgumentCaptor<DemographicExt> saved = ArgumentCaptor.forClass(DemographicExt.class);
         verify(extensions, atLeastOnce()).saveEntity(saved.capture());
@@ -582,7 +576,7 @@ class DemographicUpdateControllerStaleFormUnitTest extends CarlosUnitTestBase {
         request.setParameter("HasPrimaryCarePhysician", "Yes");
         request.setParameter("EmploymentStatus", "N/A");
 
-        newController(DemographicUpdateController.class).execute();
+        newController(DemographicUpdateController.class).execute(request, response);
 
         ArgumentCaptor<DemographicExt> saved = ArgumentCaptor.forClass(DemographicExt.class);
         verify(extensions, atLeastOnce()).saveEntity(saved.capture());
@@ -597,7 +591,7 @@ class DemographicUpdateControllerStaleFormUnitTest extends CarlosUnitTestBase {
     void shouldSaveTheStoredForm_forEachUsualStyle(String phone) throws Exception {
         databaseAfterAnotherSave();
         request.setParameter("phone", phone);
-        newController(DemographicUpdateController.class).execute();
+        newController(DemographicUpdateController.class).execute(request, response);
         ArgumentCaptor<Demographic> saved = ArgumentCaptor.forClass(Demographic.class);
         verify(demographics).save(saved.capture());
         assertThat(ReflectionTestUtils.getField(saved.getValue(), "phone"))
@@ -608,7 +602,7 @@ class DemographicUpdateControllerStaleFormUnitTest extends CarlosUnitTestBase {
     void shouldRefuseAndSaveNothing_whenAChangedValueIsNotANumber() throws Exception {
         databaseAfterAnotherSave();
         request.setParameter("demo_cell", "604-555-0123 (mom)");
-        assertThat(newController(DemographicUpdateController.class).execute()).isEqualTo("phoneError");
+        assertThat(newController(DemographicUpdateController.class).execute(request, response)).isEqualTo("phoneError");
         assertThat(request.getParameter("demo_cell")).isEqualTo("604-555-0123 (mom)");
         assertThat(request.getAttribute("phoneFormErrors")).isEqualTo(Map.of("demo_cell", "phone.error.noteBesideNumber"));
         verify(demographics).findForUpdate(PATIENT);
@@ -629,7 +623,7 @@ class DemographicUpdateControllerStaleFormUnitTest extends CarlosUnitTestBase {
         request.setParameter("hPhoneExt", "");
         request.setParameter("wPhoneExt", "");
         when(extensions.getDemographicExtByDemographicNo(PATIENT)).thenReturn(List.of());
-        newController(DemographicUpdateController.class).execute();
+        newController(DemographicUpdateController.class).execute(request, response);
         verify(demographics).save(current);
         verify(current, never()).setPhone(any());
         verify(current, never()).setPhone2(any());
@@ -645,7 +639,7 @@ class DemographicUpdateControllerStaleFormUnitTest extends CarlosUnitTestBase {
     void shouldPreserveTheDisabledHomeBox_whenItWasOmitted() throws Exception {
         databaseAfterAnotherSave();
         request.removeParameter("phone");
-        newController(DemographicUpdateController.class).execute();
+        newController(DemographicUpdateController.class).execute(request, response);
         ArgumentCaptor<Demographic> saved = ArgumentCaptor.forClass(Demographic.class);
         verify(demographics).save(saved.capture());
         assertThat(saved.getValue().getPhone()).isEqualTo("555-0187");
@@ -662,7 +656,7 @@ class DemographicUpdateControllerStaleFormUnitTest extends CarlosUnitTestBase {
         request.setParameter("homePreferred", "on");
         request.setParameter("phonePreferenceControls", "true");
 
-        assertThat(newController(DemographicUpdateController.class).execute()).isEqualTo("phoneError");
+        assertThat(newController(DemographicUpdateController.class).execute(request, response)).isEqualTo("phoneError");
         assertThat(request.getAttribute("phoneFormErrors"))
                 .isEqualTo(Map.of("phone_preference", "phone.error.preferenceKeyConflict"));
         assertThat(legacy.getKey()).isEqualTo("PHONE_PREFERENCE");
@@ -681,7 +675,7 @@ class DemographicUpdateControllerStaleFormUnitTest extends CarlosUnitTestBase {
         request.setParameter("phone2", "");
         request.removeParameter("demo_cell");
 
-        newController(DemographicUpdateController.class).execute();
+        newController(DemographicUpdateController.class).execute(request, response);
 
         assertThat(selected.getValue()).isEmpty();
         verify(extensions).saveEntity(selected);
@@ -700,7 +694,7 @@ class DemographicUpdateControllerStaleFormUnitTest extends CarlosUnitTestBase {
         request.setParameter("phone", "555-0187");
         request.setParameter("demo_cell", clear ? "" : "none");
 
-        newController(DemographicUpdateController.class).execute();
+        newController(DemographicUpdateController.class).execute(request, response);
         verify(extensions, org.mockito.Mockito.times(clear ? 1 : 0)).saveEntity(selected);
         assertThat(selected.getValue()).isEqualTo(clear ? "" : "cell");
     }
@@ -715,7 +709,7 @@ class DemographicUpdateControllerStaleFormUnitTest extends CarlosUnitTestBase {
         request.setParameter("phone2", "");
         request.removeParameter("demo_cell");
 
-        newController(DemographicUpdateController.class).execute();
+        newController(DemographicUpdateController.class).execute(request, response);
 
         assertThat(selected.getValue()).isEqualTo("cell");
         verify(extensions, never()).saveEntity(selected);
@@ -730,7 +724,7 @@ class DemographicUpdateControllerStaleFormUnitTest extends CarlosUnitTestBase {
         request.setParameter("phone", "555-0187");
         request.setParameter("demo_cell", "416-555-0100");
 
-        assertThat(newController(DemographicUpdateController.class).execute()).isEqualTo("phoneError");
+        assertThat(newController(DemographicUpdateController.class).execute(request, response)).isEqualTo("phoneError");
         assertThat(request.getAttribute("phoneFormErrors"))
                 .isEqualTo(Map.of("demo_cell", "phone.error.contactKeyConflict"));
         verify(extensions, never()).saveEntity(any());
@@ -747,7 +741,7 @@ class DemographicUpdateControllerStaleFormUnitTest extends CarlosUnitTestBase {
         when(extensions.getDemographicExtByDemographicNo(PATIENT)).thenReturn(List.of(ext, cell));
         request.removeParameter("phone");
         request.setParameter("demo_cell", "legacy cell");
-        newController(DemographicUpdateController.class).execute();
+        newController(DemographicUpdateController.class).execute(request, response);
         ArgumentCaptor<Demographic> snapshot = ArgumentCaptor.forClass(Demographic.class);
         verify(archives).archiveRecord(snapshot.capture());
         var history = new DemographicArchive(snapshot.getValue());
@@ -778,7 +772,7 @@ class DemographicUpdateControllerStaleFormUnitTest extends CarlosUnitTestBase {
             });
             return null;
         }).when(originals).save(any(), ArgumentMatchers.eq("77"));
-        newController(DemographicUpdateController.class).execute();
+        newController(DemographicUpdateController.class).execute(request, response);
         verify(originals).save(any(), ArgumentMatchers.eq("77"));
     }
 
@@ -788,7 +782,7 @@ class DemographicUpdateControllerStaleFormUnitTest extends CarlosUnitTestBase {
         request.setParameter("demo_cell", "6045550199");
         request.setParameter("hPhoneExt", "33");
 
-        newController(DemographicUpdateController.class).execute();
+        newController(DemographicUpdateController.class).execute(request, response);
 
         ArgumentCaptor<DemographicExt> saved = ArgumentCaptor.forClass(DemographicExt.class);
         verify(extensions, atLeastOnce()).saveEntity(saved.capture());
@@ -852,7 +846,7 @@ class DemographicUpdateControllerStaleFormUnitTest extends CarlosUnitTestBase {
 
         try (MockedStatic<CarlosProperties> properties = mockStatic(CarlosProperties.class)) {
             properties.when(CarlosProperties::getInstance).thenReturn(configuration);
-            newController(DemographicUpdateController.class).execute();
+            newController(DemographicUpdateController.class).execute(request, response);
         }
 
         ArgumentCaptor<Demographic> saved = ArgumentCaptor.forClass(Demographic.class);
@@ -919,7 +913,7 @@ class DemographicUpdateControllerStaleFormUnitTest extends CarlosUnitTestBase {
         when(demographics.findForUpdate(PATIENT)).thenAnswer(inv -> storedWithSectionValues());
         when(customs.find(PATIENT)).thenAnswer(inv -> storedCareTeam());
 
-        newController(DemographicUpdateController.class).execute();
+        newController(DemographicUpdateController.class).execute(request, response);
 
         ArgumentCaptor<Demographic> saved = ArgumentCaptor.forClass(Demographic.class);
         verify(demographics).save(saved.capture());
@@ -953,7 +947,7 @@ class DemographicUpdateControllerStaleFormUnitTest extends CarlosUnitTestBase {
             request.setParameter(control, "");
         }
 
-        newController(DemographicUpdateController.class).execute();
+        newController(DemographicUpdateController.class).execute(request, response);
 
         ArgumentCaptor<Demographic> saved = ArgumentCaptor.forClass(Demographic.class);
         verify(demographics).save(saved.capture());
@@ -983,7 +977,7 @@ class DemographicUpdateControllerStaleFormUnitTest extends CarlosUnitTestBase {
 
         try (MockedStatic<CarlosProperties> properties = mockStatic(CarlosProperties.class)) {
             properties.when(CarlosProperties::getInstance).thenReturn(configuration);
-            newController(DemographicUpdateController.class).execute();
+            newController(DemographicUpdateController.class).execute(request, response);
         }
 
         ArgumentCaptor<Demographic> saved = ArgumentCaptor.forClass(Demographic.class);
@@ -1000,7 +994,7 @@ class DemographicUpdateControllerStaleFormUnitTest extends CarlosUnitTestBase {
 
         try (MockedStatic<CarlosProperties> properties = mockStatic(CarlosProperties.class)) {
             properties.when(CarlosProperties::getInstance).thenReturn(configuration);
-            newController(DemographicUpdateController.class).execute();
+            newController(DemographicUpdateController.class).execute(request, response);
         }
 
         // The locked number is kept; the editable name part takes the posted value.
@@ -1018,7 +1012,7 @@ class DemographicUpdateControllerStaleFormUnitTest extends CarlosUnitTestBase {
         request.setParameter("hc_renew_date_month", "05");
         request.setParameter("hc_renew_date_date", "06");
 
-        newController(DemographicUpdateController.class).execute();
+        newController(DemographicUpdateController.class).execute(request, response);
 
         ArgumentCaptor<Demographic> saved = ArgumentCaptor.forClass(Demographic.class);
         verify(demographics).save(saved.capture());
@@ -1043,7 +1037,7 @@ class DemographicUpdateControllerStaleFormUnitTest extends CarlosUnitTestBase {
 
         try (MockedStatic<CarlosProperties> properties = mockStatic(CarlosProperties.class)) {
             properties.when(CarlosProperties::getInstance).thenReturn(configuration);
-            newController(DemographicUpdateController.class).execute();
+            newController(DemographicUpdateController.class).execute(request, response);
         }
 
         ArgumentCaptor<Demographic> saved = ArgumentCaptor.forClass(Demographic.class);
@@ -1067,7 +1061,7 @@ class DemographicUpdateControllerStaleFormUnitTest extends CarlosUnitTestBase {
             request.setParameter(part, part.equals(blankPart) ? " " : part.endsWith("year") ? "2030" : "01");
         }
 
-        newController(DemographicUpdateController.class).execute();
+        newController(DemographicUpdateController.class).execute(request, response);
 
         ArgumentCaptor<Demographic> saved = ArgumentCaptor.forClass(Demographic.class);
         verify(demographics).save(saved.capture());
@@ -1087,7 +1081,7 @@ class DemographicUpdateControllerStaleFormUnitTest extends CarlosUnitTestBase {
         request.setParameter("alert", "FAKE alert");
         request.setParameter("notes", "FAKE note");
 
-        newController(DemographicUpdateController.class).execute();
+        newController(DemographicUpdateController.class).execute(request, response);
 
         ArgumentCaptor<DemographicCust> created = ArgumentCaptor.forClass(DemographicCust.class);
         verify(customs).persist(created.capture());
@@ -1129,7 +1123,7 @@ class DemographicUpdateControllerStaleFormUnitTest extends CarlosUnitTestBase {
         request.setParameter("r_doctor_ohip", "654321");
         request.setParameter("r_doctor", "FAKE-REFER,Pats");
 
-        newController(DemographicUpdateController.class).execute();
+        newController(DemographicUpdateController.class).execute(request, response);
 
         String column = savedFamilyDoctor();
         assertThat(column).isEqualTo("<rdohip>654321</rdohip><rd>FAKE-REFER,Pats</rd><family_doc>FAKE,Doc</family_doc>");
@@ -1144,7 +1138,7 @@ class DemographicUpdateControllerStaleFormUnitTest extends CarlosUnitTestBase {
         request.setParameter("r_doctor_ohip", "654321");
         request.setParameter("r_doctor", "FAKE-REFER,Patsy");
 
-        String result = newController(DemographicUpdateController.class).execute();
+        String result = newController(DemographicUpdateController.class).execute(request, response);
 
         assertThat(result).isNotEqualTo("validationError");
         assertThat(savedFamilyDoctor()).isEqualTo("<rdohip>654321</rdohip><rd>FAKE-REFER,Patsy</rd>");
@@ -1158,7 +1152,7 @@ class DemographicUpdateControllerStaleFormUnitTest extends CarlosUnitTestBase {
 
         try (MockedStatic<CarlosProperties> properties = mockStatic(CarlosProperties.class)) {
             properties.when(CarlosProperties::getInstance).thenReturn(configuration);
-            newController(DemographicUpdateController.class).execute();
+            newController(DemographicUpdateController.class).execute(request, response);
         }
 
         assertThat(savedFamilyDoctor()).isEqualTo("<rdohip>654321</rdohip><rd>FAKE,Pat</rd><family_doc>FAKE,Doc</family_doc>");
@@ -1171,7 +1165,7 @@ class DemographicUpdateControllerStaleFormUnitTest extends CarlosUnitTestBase {
         request.setParameter("r_doctor", "FAKE,Pat");
         request.setParameter("family_doc", "FAKE,New");
 
-        newController(DemographicUpdateController.class).execute();
+        newController(DemographicUpdateController.class).execute(request, response);
 
         assertThat(savedFamilyDoctor()).isEqualTo("<rdohip>123456</rdohip><rd>FAKE,Pat</rd><family_doc>FAKE,New</family_doc>");
     }
@@ -1185,7 +1179,7 @@ class DemographicUpdateControllerStaleFormUnitTest extends CarlosUnitTestBase {
 
         try (MockedStatic<CarlosProperties> properties = mockStatic(CarlosProperties.class)) {
             properties.when(CarlosProperties::getInstance).thenReturn(configuration);
-            newController(DemographicUpdateController.class).execute();
+            newController(DemographicUpdateController.class).execute(request, response);
         }
 
         // Both referral doctor parts keep their stored text; the posted family doctor replaces the stored one.
@@ -1212,7 +1206,7 @@ class DemographicUpdateControllerStaleFormUnitTest extends CarlosUnitTestBase {
         String result;
         try (MockedStatic<CarlosProperties> properties = mockStatic(CarlosProperties.class)) {
             properties.when(CarlosProperties::getInstance).thenReturn(configuration);
-            result = newController(DemographicUpdateController.class).execute();
+            result = newController(DemographicUpdateController.class).execute(request, response);
         }
 
         assertThat(result).isEqualTo("validationError");
@@ -1236,7 +1230,7 @@ class DemographicUpdateControllerStaleFormUnitTest extends CarlosUnitTestBase {
         request.setParameter("r_doctor_ohip", "654321");
         request.setParameter("r_doctor", "FAKE-OTHER,Ref");
 
-        newController(DemographicUpdateController.class).execute();
+        newController(DemographicUpdateController.class).execute(request, response);
 
         assertThat(savedFamilyDoctor()).isEqualTo("<rdohip>654321</rdohip><rd>FAKE-OTHER,Ref</rd>");
     }
@@ -1251,7 +1245,7 @@ class DemographicUpdateControllerStaleFormUnitTest extends CarlosUnitTestBase {
 
         try (MockedStatic<CarlosProperties> properties = mockStatic(CarlosProperties.class)) {
             properties.when(CarlosProperties::getInstance).thenReturn(configuration);
-            newController(DemographicUpdateController.class).execute();
+            newController(DemographicUpdateController.class).execute(request, response);
         }
 
         ArgumentCaptor<Demographic> saved = ArgumentCaptor.forClass(Demographic.class);
@@ -1264,7 +1258,7 @@ class DemographicUpdateControllerStaleFormUnitTest extends CarlosUnitTestBase {
         databaseAfterAnotherSave();
         when(demographics.findForUpdate(PATIENT)).thenAnswer(inv -> storedWithLockableValues());
 
-        newController(DemographicUpdateController.class).execute();
+        newController(DemographicUpdateController.class).execute(request, response);
 
         ArgumentCaptor<Demographic> saved = ArgumentCaptor.forClass(Demographic.class);
         verify(demographics).save(saved.capture());
@@ -1304,7 +1298,7 @@ class DemographicUpdateControllerStaleFormUnitTest extends CarlosUnitTestBase {
         request.setParameter("hin", "FAKE567890");
         request.setParameter("ver", "");
 
-        assertThat(newController(DemographicUpdateController.class).execute()).isEqualTo("duplicate");
+        assertThat(newController(DemographicUpdateController.class).execute(request, response)).isEqualTo("duplicate");
 
         assertThat(request.getAttribute("hinDuplicateDemo")).isSameAs(holder);
         verify(demographics, never()).save(any(Demographic.class));
@@ -1315,7 +1309,7 @@ class DemographicUpdateControllerStaleFormUnitTest extends CarlosUnitTestBase {
         healthNumbersOnFile(holder(PATIENT, "FAKE567890", "AB"), holder(456, "FAKE567890", "66"));
         request.setParameter("hin", "FAKE567890");
 
-        newController(DemographicUpdateController.class).execute();
+        newController(DemographicUpdateController.class).execute(request, response);
 
         verify(demographics).save(any(Demographic.class));
     }
@@ -1325,7 +1319,7 @@ class DemographicUpdateControllerStaleFormUnitTest extends CarlosUnitTestBase {
         healthNumbersOnFile(holder(456, "FAKE567890", "AB"));
         request.setParameter("hin", "FAKE5678");
 
-        newController(DemographicUpdateController.class).execute();
+        newController(DemographicUpdateController.class).execute(request, response);
 
         verify(demographics).save(any(Demographic.class));
     }
@@ -1340,7 +1334,7 @@ class DemographicUpdateControllerStaleFormUnitTest extends CarlosUnitTestBase {
         when(merges.findHead(456)).thenReturn(PATIENT);
         request.setParameter("hin", "FAKE567890");
 
-        newController(DemographicUpdateController.class).execute();
+        newController(DemographicUpdateController.class).execute(request, response);
 
         verify(demographics).save(any(Demographic.class));
     }
@@ -1354,10 +1348,10 @@ class DemographicUpdateControllerStaleFormUnitTest extends CarlosUnitTestBase {
             return patient;
         });
 
-        newController(DemographicUpdateController.class).execute();
+        newController(DemographicUpdateController.class).execute(request, response);
         response.setCommitted(false);
         request.setParameter("pcn_indicator", "");
-        newController(DemographicUpdateController.class).execute();
+        newController(DemographicUpdateController.class).execute(request, response);
 
         ArgumentCaptor<Demographic> saved = ArgumentCaptor.forClass(Demographic.class);
         verify(demographics, times(2)).save(saved.capture());
@@ -1402,7 +1396,7 @@ class DemographicUpdateControllerStaleFormUnitTest extends CarlosUnitTestBase {
     void shouldKeepTheStoredValues_whenTheClinicTookTheirSectionOffTheForm() throws Exception {
         storeSectionValuesAndCareTeam();
 
-        newController(DemographicUpdateController.class).execute();
+        newController(DemographicUpdateController.class).execute(request, response);
 
         assertThat(savedSectionValues()).containsExactly("TE", "999005", "44",
                 new Date(1_600_000_000_000L), new Date(1_650_000_000_000L),
@@ -1419,7 +1413,7 @@ class DemographicUpdateControllerStaleFormUnitTest extends CarlosUnitTestBase {
         }
         request.setParameter("roster_date_year", "2020");
 
-        newController(DemographicUpdateController.class).execute();
+        newController(DemographicUpdateController.class).execute(request, response);
 
         assertThat(savedSectionValues()).containsExactly("", "", "", null, null, "", "<rdohip></rdohip><rd></rd>", "", "", "");
     }
@@ -1431,7 +1425,7 @@ class DemographicUpdateControllerStaleFormUnitTest extends CarlosUnitTestBase {
         request.setParameter("hc_type", "");
         request.setParameter("official_lang", "");
 
-        newController(DemographicUpdateController.class).execute();
+        newController(DemographicUpdateController.class).execute(request, response);
         response.setCommitted(false);
         when(demographics.findForUpdate(PATIENT)).thenAnswer(inv -> {
             Demographic patient = stored("555-0187");
@@ -1439,7 +1433,7 @@ class DemographicUpdateControllerStaleFormUnitTest extends CarlosUnitTestBase {
             patient.setOfficialLanguage("French");
             return patient;
         });
-        newController(DemographicUpdateController.class).execute();
+        newController(DemographicUpdateController.class).execute(request, response);
 
         ArgumentCaptor<Demographic> saved = ArgumentCaptor.forClass(Demographic.class);
         verify(demographics, times(2)).save(saved.capture());
@@ -1468,7 +1462,7 @@ class DemographicUpdateControllerStaleFormUnitTest extends CarlosUnitTestBase {
 
         try (MockedStatic<CarlosProperties> properties = mockStatic(CarlosProperties.class)) {
             properties.when(CarlosProperties::getInstance).thenReturn(configuration);
-            newController(DemographicUpdateController.class).execute();
+            newController(DemographicUpdateController.class).execute(request, response);
         }
 
         ArgumentCaptor<DemographicExt> saved = ArgumentCaptor.forClass(DemographicExt.class);
@@ -1498,7 +1492,7 @@ class DemographicUpdateControllerStaleFormUnitTest extends CarlosUnitTestBase {
         locked.setPatientType("NEWER");
         when(demographics.findForUpdate(PATIENT)).thenReturn(locked);
 
-        newController(DemographicUpdateController.class).execute();
+        newController(DemographicUpdateController.class).execute(request, response);
 
         ArgumentCaptor<Demographic> saved = ArgumentCaptor.forClass(Demographic.class);
         verify(demographics).save(saved.capture());
@@ -1514,7 +1508,7 @@ class DemographicUpdateControllerStaleFormUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("w"), eq(String.valueOf(PATIENT))))
                 .thenReturn(false);
 
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> newController(DemographicUpdateController.class).execute())
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> newController(DemographicUpdateController.class).execute(request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_demographic)");
         verify(demographics, never()).getDemographic(anyString());
@@ -1525,7 +1519,7 @@ class DemographicUpdateControllerStaleFormUnitTest extends CarlosUnitTestBase {
     void shouldSaveWithoutTheCheck_whenTheFormCarriesNoVersion() throws Exception {
         databaseAfterAnotherSave();
 
-        String result = newController(DemographicUpdateController.class).execute();
+        String result = newController(DemographicUpdateController.class).execute(request, response);
 
         assertThat(result).isNull();
         verify(demographics).save(any(Demographic.class));
@@ -1537,7 +1531,7 @@ class DemographicUpdateControllerStaleFormUnitTest extends CarlosUnitTestBase {
         databaseAfterAnotherSave();
         when(demographics.findForUpdate(PATIENT)).thenReturn(null);
 
-        String result = newController(DemographicUpdateController.class).execute();
+        String result = newController(DemographicUpdateController.class).execute(request, response);
 
         assertThat(result).isEqualTo("error");
         verify(demographics, never()).save(any(Demographic.class));
@@ -1550,7 +1544,7 @@ class DemographicUpdateControllerStaleFormUnitTest extends CarlosUnitTestBase {
         databaseAfterAnotherSave();
         request.setParameter("hin", "  12345  ");
 
-        String result = newController(DemographicUpdateController.class).execute();
+        String result = newController(DemographicUpdateController.class).execute(request, response);
 
         assertThat(result).isNull();
         verify(demographics, never()).searchByHealthCard(anyString());

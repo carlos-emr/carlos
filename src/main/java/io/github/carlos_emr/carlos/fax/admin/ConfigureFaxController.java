@@ -25,7 +25,6 @@
  */
 package io.github.carlos_emr.carlos.fax.admin;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.fax.provider.FaxDestination;
@@ -70,9 +69,6 @@ import java.io.IOException;
  */
 @PageController
 public class ConfigureFaxController extends PageSupport {
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     private final SecurityInfoManager securityInfoManager;
     private final FaxManager faxManager;
     /** Sentinel value sent by the UI to indicate a stored password should not be overwritten. */
@@ -105,7 +101,7 @@ public class ConfigureFaxController extends PageSupport {
      * Dispatches request methods for configure/scheduler endpoints.
      */
     @RequestMapping(path = "/admin/ManageFax", method = {RequestMethod.GET, RequestMethod.POST})
-    public String execute() {
+    public String execute(HttpServletRequest request, HttpServletResponse response) {
         String method = request.getParameter("method");
 
         // configure() rewrites fax_config rows (credentials included) and restartFaxScheduler()
@@ -121,25 +117,25 @@ public class ConfigureFaxController extends PageSupport {
         String httpMethod = request.getMethod();
         if (mutator && !"POST".equals(httpMethod)) {
             response.setHeader("Allow", "POST");
-            sendErrorQuietly(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "Method not allowed");
+            sendErrorQuietly(response, HttpServletResponse.SC_METHOD_NOT_ALLOWED, "Method not allowed");
             // Direct-response contract: NONE stops Struts result resolution after the
             // error response has been written.
             return NONE;
         }
 
         if ("getFaxSchedularStatus".equals(method)) {
-            getFaxSchedularStatus();
+            getFaxSchedularStatus(request, response);
             return null;
         } else if ("restartFaxScheduler".equals(method)) {
-            restartFaxScheduler();
+            restartFaxScheduler(request, response);
             return null;
         } else if ("getPendingIncomingFaxes".equals(method)) {
-            getPendingIncomingFaxes();
+            getPendingIncomingFaxes(request, response);
             return null;
         } else if ("configure".equals(method)) {
-            return configure();
+            return configure(request, response);
         } else if ("testConnection".equals(method)) {
-            return testConnection();
+            return testConnection(request, response);
         }
 
         // Default case: action called without a method parameter
@@ -157,7 +153,7 @@ public class ConfigureFaxController extends PageSupport {
      * <p>Only the posted accounts are written. A stored account the form did not post is never
      * removed, and a request that posts no account at all is refused.</p>
      */
-    public String configure() {
+    public String configure(HttpServletRequest request, HttpServletResponse response) {
         ObjectNode jsonObject;
 
         // Fax configuration is admin-fax write protected.
@@ -174,7 +170,7 @@ public class ConfigureFaxController extends PageSupport {
             List<FaxConfig> faxConfigList = new ArrayList<FaxConfig>();
             List<Integer> failedBackoffResets = new ArrayList<>();
 
-            requireSrfaxRequest();
+            requireSrfaxRequest(request);
             var blockedLines = FaxRouting.blockedLines(savedFaxConfigList);
             var submittedLines = new java.util.HashSet<String>();
             var submittedInboxes = new java.util.HashSet<String>();
@@ -223,7 +219,7 @@ public class ConfigureFaxController extends PageSupport {
                     } catch (NumberFormatException e) {
                         throw new ConfigurationValidationException("Invalid fax configuration id.");
                     }
-                    validateConfigRow(faxUsers, faxPasswds, faxNumbers, senderEmails, inboxQueues, idx, id);
+                    validateConfigRow(request, faxUsers, faxPasswds, faxNumbers, senderEmails, inboxQueues, idx, id);
                     FaxConfig stored = null;
                     if (id > 0) {
                         int storedId = id;
@@ -371,8 +367,8 @@ public class ConfigureFaxController extends PageSupport {
      *         and are left as-is)
      * @throws SecurityException when the session lacks {@code _admin.fax} write rights
      */
-    public String testConnection() {
-        requireLoggedInWithPrivilege("_admin.fax", "w");
+    public String testConnection(HttpServletRequest request, HttpServletResponse response) {
+        requireLoggedInWithPrivilege(request, "_admin.fax", "w");
 
         Integer configId = parseConfigId(request.getParameter("id"));
         try (var backoffProbe = beginPollingBackoffProbe(configId)) {
@@ -380,25 +376,27 @@ public class ConfigureFaxController extends PageSupport {
             String faxPassword = request.getParameter("faxPassword");
 
             if (faxUser.isEmpty()) {
-                sendJsonError(text("admin.configureFax.test.missingAccountNumber",
+                sendJsonError(response, text(request, "admin.configureFax.test.missingAccountNumber",
                         "Enter the SRFax account number to test the connection."));
                 return NONE;
             }
 
             FaxConfig probe = new FaxConfig();
-            requireSrfaxRequest();
+            requireSrfaxRequest(request);
             probe.setProviderType(FaxConfig.ProviderType.SRFAX);
             probe.setFaxUser(faxUser);
 
             // The classic mistake is the login email in the account-number field: say so
             // immediately instead of forwarding it to SRFax for a bare HTTP 403.
             if (!isSrfaxAccountNumber(faxUser)) {
-                sendJsonError(text("admin.configureFax.test.accountNumberNotNumeric", ACCOUNT_NUMBER_NOT_NUMERIC_DEFAULT));
+                sendJsonError(response,
+                        text(request,
+                        "admin.configureFax.test.accountNumberNotNumeric", ACCOUNT_NUMBER_NOT_NUMERIC_DEFAULT));
                 return NONE;
             }
 
             if (faxPassword == null || StringUtils.isBlank(faxPassword)) {
-                sendJsonError(text("admin.configureFax.test.missingCredential",
+                sendJsonError(response, text(request, "admin.configureFax.test.missingCredential",
                         "Enter the SRFax password to test the connection."));
                 return NONE;
             }
@@ -413,7 +411,7 @@ public class ConfigureFaxController extends PageSupport {
                 if (stored == null
                         || !StringUtils.equals(StringUtils.trim(stored.getFaxUser()), faxUser)
                         || StringUtils.isBlank(stored.getFaxPasswd())) {
-                    sendJsonError(text("admin.configureFax.test.missingCredential",
+                    sendJsonError(response, text(request, "admin.configureFax.test.missingCredential",
                             "Enter the SRFax password to test the connection."));
                     return NONE;
                 }
@@ -427,21 +425,21 @@ public class ConfigureFaxController extends PageSupport {
             FaxProviderClient client = faxProviderClientFactory.getClient(probe);
             client.verifyConnection(probe);
             resetVerifiedAccountBackoff(configId, probe, backoffProbe);
-            sendJsonSuccess(text("admin.configureFax.test.success",
+            sendJsonSuccess(response, text(request, "admin.configureFax.test.success",
                     "Connection successful. SRFax accepted the account number and password."));
         } catch (ConfigurationValidationException e) {
             MiscUtils.getLogger().warn("Fax connection validation failed ({})", e.getClass().getSimpleName());
-            sendJsonError(text("admin.configureFax.test.failed", "Connection failed: {0}",
+            sendJsonError(response, text(request, "admin.configureFax.test.failed", "Connection failed: {0}",
                     e.getMessage()));
         } catch (FaxProviderException e) {
             MiscUtils.getLogger().warn("Fax connection test failed (HTTP {}, type={})",
                     e.getHttpStatus(), e.getClass().getSimpleName());
             String diagnostic = e.getHttpStatus() > 0 ? "Provider HTTP " + e.getHttpStatus()
                     : "Unable to verify the provider connection; check the account configuration";
-            sendJsonError(text("admin.configureFax.test.failed", "Connection failed: {0}", diagnostic));
+            sendJsonError(response, text(request, "admin.configureFax.test.failed", "Connection failed: {0}", diagnostic));
         } catch (RuntimeException e) {
             MiscUtils.getLogger().error("Fax connection test failed unexpectedly ({})", e.getClass().getSimpleName());
-            sendJsonError(text("admin.configureFax.test.unexpected",
+            sendJsonError(response, text(request, "admin.configureFax.test.unexpected",
                     "Connection test failed unexpectedly. Check the logs for details."));
         }
         // Direct-response contract: the JSON body is written; stop Struts result resolution.
@@ -468,8 +466,8 @@ public class ConfigureFaxController extends PageSupport {
      * {@link MessageFormat}. Falls back to the English default when the key is missing so a
      * bundle gap can never blank out a response.
      */
-    private String text(String key, String defaultText, Object... args) {
-        Locale locale = resolveBundleLocale();
+    private String text(HttpServletRequest request, String key, String defaultText, Object... args) {
+        Locale locale = resolveBundleLocale(request);
         String pattern = defaultText;
         try {
             pattern = ResourceBundle.getBundle("oscarResources", locale, NO_FALLBACK_CONTROL).getString(key);
@@ -490,7 +488,7 @@ public class ConfigureFaxController extends PageSupport {
      * would instead fall back to the JVM default locale for an unsupported first choice (say
      * {@code de-DE,fr}), answering in a different language than the page the admin is looking at.
      */
-    private Locale resolveBundleLocale() {
+    private Locale resolveBundleLocale(HttpServletRequest request) {
         Enumeration<Locale> preferred = request.getLocales();
         while (preferred != null && preferred.hasMoreElements()) {
             Locale candidate = preferred.nextElement();
@@ -540,7 +538,7 @@ public class ConfigureFaxController extends PageSupport {
     /**
      * Sends an HTTP error response, quietly logging (rather than propagating) any IO failure.
      */
-    private void sendErrorQuietly(int statusCode, String message) {
+    private void sendErrorQuietly(HttpServletResponse response, int statusCode, String message) {
         try {
             response.sendError(statusCode, message);
         } catch (IOException ex) {
@@ -574,7 +572,7 @@ public class ConfigureFaxController extends PageSupport {
         return (storedPassword != null && !storedPassword.isEmpty()) ? PASSWORD_MASK_SENTINEL : "";
     }
 
-    private void requireSrfaxRequest() {
+    private void requireSrfaxRequest(HttpServletRequest request) {
         String[] types = request.getParameterValues("providerType");
         if (types != null) {
             for (String type : types) {
@@ -590,7 +588,8 @@ public class ConfigureFaxController extends PageSupport {
         }
     }
 
-    private void validateConfigRow(String[] faxUsers, String[] faxPasswds, String[] faxNumbers, String[] senderEmails,
+    private void validateConfigRow(HttpServletRequest request,
+            String[] faxUsers, String[] faxPasswds, String[] faxNumbers, String[] senderEmails,
                                    String[] inboxQueues, int idx, int faxConfigId) {
         if (faxUsers == null || idx >= faxUsers.length || StringUtils.isBlank(faxUsers[idx])) {
             throw new ConfigurationValidationException("SRFax account number is required.");
@@ -598,7 +597,8 @@ public class ConfigureFaxController extends PageSupport {
         if (!isSrfaxAccountNumber(faxUsers[idx])) {
             // Same localized message the connection test shows, so save and test agree.
             throw new ConfigurationValidationException(
-                    text("admin.configureFax.test.accountNumberNotNumeric", ACCOUNT_NUMBER_NOT_NUMERIC_DEFAULT));
+                    text(request,
+                            "admin.configureFax.test.accountNumberNotNumeric", ACCOUNT_NUMBER_NOT_NUMERIC_DEFAULT));
         }
         if (faxNumbers == null || idx >= faxNumbers.length || StringUtils.isBlank(faxNumbers[idx])) {
             throw new ConfigurationValidationException("Your SRFax fax number is required.");
@@ -630,17 +630,17 @@ public class ConfigureFaxController extends PageSupport {
     /**
      * Restarts fax scheduler thread/task via manager layer.
      */
-    public void restartFaxScheduler() {
+    public void restartFaxScheduler(HttpServletRequest request, HttpServletResponse response) {
         try {
-            LoggedInInfo loggedInInfo = requireLoggedInWithPrivilege("_admin.fax.restart", "w");
+            LoggedInInfo loggedInInfo = requireLoggedInWithPrivilege(request, "_admin.fax.restart", "w");
             faxManager.restartFaxScheduler(loggedInInfo);
-            sendJsonSuccess(null);
+            sendJsonSuccess(response, null);
         } catch (SecurityException e) {
             MiscUtils.getLogger().warn("Fax scheduler restart denied ({})", e.getClass().getSimpleName());
-            sendJsonError("Insufficient privileges to restart fax scheduler.");
+            sendJsonError(response, "Insufficient privileges to restart fax scheduler.");
         } catch (RuntimeException e) {
             MiscUtils.getLogger().error("Fax scheduler restart failed ({})", e.getClass().getSimpleName());
-            sendJsonError("Fax scheduler restart failed unexpectedly.");
+            sendJsonError(response, "Fax scheduler restart failed unexpectedly.");
         }
     }
 
@@ -648,9 +648,9 @@ public class ConfigureFaxController extends PageSupport {
      * Returns a JSON list of fax files in the incoming directory that have not been imported yet.
      * Provides admin visibility into pending/failed fax imports.
      */
-    public void getPendingIncomingFaxes() {
+    public void getPendingIncomingFaxes(HttpServletRequest request, HttpServletResponse response) {
         try {
-            requireLoggedInWithPrivilege("_admin.fax", "r");
+            requireLoggedInWithPrivilege(request, "_admin.fax", "r");
 
             FaxImporter.PendingInbox inbox = faxImporter.listPendingIncomingFaxes();
 
@@ -661,26 +661,26 @@ public class ConfigureFaxController extends PageSupport {
             JSONUtil.jsonResponse(response, jsonObject);
         } catch (SecurityException e) {
             MiscUtils.getLogger().warn("Pending faxes check denied ({})", e.getClass().getSimpleName());
-            sendJsonError("Insufficient privileges.");
+            sendJsonError(response, "Insufficient privileges.");
         } catch (RuntimeException e) {
             MiscUtils.getLogger().error("Failed to list pending incoming faxes ({})", e.getClass().getSimpleName());
-            sendJsonError("Failed to list pending faxes.");
+            sendJsonError(response, "Failed to list pending faxes.");
         }
     }
 
     /**
      * Returns scheduler health/status payload for admin UI polling.
      */
-    public void getFaxSchedularStatus() {
+    public void getFaxSchedularStatus(HttpServletRequest request, HttpServletResponse response) {
         try {
-            LoggedInInfo loggedInInfo = requireLoggedInWithPrivilege("_admin.fax.restart", "r");
+            LoggedInInfo loggedInInfo = requireLoggedInWithPrivilege(request, "_admin.fax.restart", "r");
             JSONUtil.jsonResponse(response, faxManager.getFaxSchedularStatus(loggedInInfo));
         } catch (SecurityException e) {
             MiscUtils.getLogger().warn("Fax scheduler status check denied ({})", e.getClass().getSimpleName());
-            sendJsonError("Insufficient privileges to view fax scheduler status.");
+            sendJsonError(response, "Insufficient privileges to view fax scheduler status.");
         } catch (RuntimeException e) {
             MiscUtils.getLogger().error("Fax scheduler status check failed ({})", e.getClass().getSimpleName());
-            sendJsonError("Fax scheduler status check failed unexpectedly.");
+            sendJsonError(response, "Fax scheduler status check failed unexpectedly.");
         }
     }
 
@@ -692,7 +692,8 @@ public class ConfigureFaxController extends PageSupport {
      * @return LoggedInInfo the authenticated session info
      * @throws SecurityException if session is missing or privilege check fails
      */
-    private LoggedInInfo requireLoggedInWithPrivilege(String secObject, String accessLevel) {
+    private LoggedInInfo requireLoggedInWithPrivilege(HttpServletRequest request,
+            String secObject, String accessLevel) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (loggedInInfo == null) {
             throw new SecurityException("No valid session found");
@@ -708,7 +709,7 @@ public class ConfigureFaxController extends PageSupport {
      *
      * @param message optional message to include (null for no message field)
      */
-    private void sendJsonSuccess(String message) {
+    private void sendJsonSuccess(HttpServletResponse response, String message) {
         ObjectNode jsonObject = objectMapper.createObjectNode();
         jsonObject.put("success", true);
         if (message != null) {
@@ -722,7 +723,7 @@ public class ConfigureFaxController extends PageSupport {
      *
      * @param message error message safe to display to admin users
      */
-    private void sendJsonError(String message) {
+    private void sendJsonError(HttpServletResponse response, String message) {
         ObjectNode jsonObject = objectMapper.createObjectNode();
         jsonObject.put("success", false);
         jsonObject.put("message", message);

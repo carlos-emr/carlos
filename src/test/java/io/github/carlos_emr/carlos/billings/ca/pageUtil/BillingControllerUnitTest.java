@@ -35,7 +35,6 @@ import org.mockito.MockitoAnnotations;
 import org.springframework.mock.web.MockHttpServletRequest;
 
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -83,7 +82,6 @@ class BillingControllerUnitTest extends CarlosUnitTestBase {
     private LoggedInInfo mockLoggedInInfo;
 
     private MockHttpServletRequest mockRequest;
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private MockedStatic<CarlosProperties> carlosPropertiesMock;
     private AutoCloseable mockitoCloseable;
@@ -100,9 +98,6 @@ class BillingControllerUnitTest extends CarlosUnitTestBase {
 
         mockRequest = new MockHttpServletRequest();
         mockRequest.setMethod("GET");
-
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
 
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
@@ -142,7 +137,6 @@ class BillingControllerUnitTest extends CarlosUnitTestBase {
         }
         if (carlosPropertiesMock != null) carlosPropertiesMock.close();
         if (loggedInInfoMock != null) loggedInInfoMock.close();
-        if (servletActionContextMock != null) servletActionContextMock.close();
         if (mockitoCloseable != null) mockitoCloseable.close();
     }
 
@@ -151,7 +145,7 @@ class BillingControllerUnitTest extends CarlosUnitTestBase {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_billing"), eq("r"), isNull()))
                 .thenReturn(false);
 
-        assertThatThrownBy(() -> newController(BillingController.class).execute())
+        assertThatThrownBy(() -> newController(BillingController.class).execute(mockRequest))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_billing");
     }
@@ -160,14 +154,14 @@ class BillingControllerUnitTest extends CarlosUnitTestBase {
     void shouldReturnON_whenBillRegionParamIsON() {
         mockRequest.setParameter("billRegion", "ON");
 
-        assertThat(newController(BillingController.class).execute()).isEqualTo("ON");
+        assertThat(newController(BillingController.class).execute(mockRequest)).isEqualTo("ON");
     }
 
     @Test
     void shouldReturnBC_whenBillRegionParamIsBC() {
         mockRequest.setParameter("billRegion", "BC");
 
-        assertThat(newController(BillingController.class).execute()).isEqualTo("BC");
+        assertThat(newController(BillingController.class).execute(mockRequest)).isEqualTo("BC");
     }
 
     /**
@@ -180,7 +174,7 @@ class BillingControllerUnitTest extends CarlosUnitTestBase {
     void shouldFallBackToProperty_whenBillRegionParamIsAbsent() {
         withBillRegion("ON");
 
-        assertThat(newController(BillingController.class).execute()).isEqualTo("ON");
+        assertThat(newController(BillingController.class).execute(mockRequest)).isEqualTo("ON");
     }
 
     @Test
@@ -188,7 +182,7 @@ class BillingControllerUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("billRegion", "");
         withBillRegion("ON");
 
-        assertThat(newController(BillingController.class).execute()).isEqualTo("ON");
+        assertThat(newController(BillingController.class).execute(mockRequest)).isEqualTo("ON");
     }
 
     @Test
@@ -196,7 +190,7 @@ class BillingControllerUnitTest extends CarlosUnitTestBase {
         // Properties present but billregion key absent.
         withoutBillRegion();
 
-        assertThat(newController(BillingController.class).execute()).isEqualTo("BC");
+        assertThat(newController(BillingController.class).execute(mockRequest)).isEqualTo("BC");
     }
 
     @Test
@@ -207,14 +201,14 @@ class BillingControllerUnitTest extends CarlosUnitTestBase {
         // lazy-init change.
         carlosPropertiesMock.when(CarlosProperties::getInstance).thenReturn(null);
 
-        assertThat(newController(BillingController.class).execute()).isEqualTo("BC");
+        assertThat(newController(BillingController.class).execute(mockRequest)).isEqualTo("BC");
     }
 
     @Test
     void shouldTreatUnknownRegion_asBC() {
         mockRequest.setParameter("billRegion", "AB");
 
-        assertThat(newController(BillingController.class).execute()).isEqualTo("BC");
+        assertThat(newController(BillingController.class).execute(mockRequest)).isEqualTo("BC");
     }
 
     private void withBillRegion(String value) {

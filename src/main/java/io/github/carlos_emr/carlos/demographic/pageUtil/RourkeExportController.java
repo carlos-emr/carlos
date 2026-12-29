@@ -30,7 +30,6 @@
 
 package io.github.carlos_emr.carlos.demographic.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -92,9 +91,6 @@ public class RourkeExportController extends PageSupport {
     // Spring services belong to this request-scoped action, not its serializable form.
     private final SecurityInfoManager securityInfoManager;
 
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     private static final String TABLE = FormRourke2009.class.getAnnotation(jakarta.persistence.Table.class).name();
 
     private final ClinicDAO clinicDAO;
@@ -123,7 +119,7 @@ public class RourkeExportController extends PageSupport {
      * @throws IOException if the response or export cannot be streamed
      */
     @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "The recorded export filename must equal a strict basename allowlist input, and PathValidationUtils enforces canonical containment including symlinks under the configured document root")
-    public String getFile() throws IOException {
+    public String getFile(HttpServletRequest request, HttpServletResponse response) throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (loggedInInfo == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", null)) {
             throw new SecurityException("missing required sec object (_demographic)");
@@ -222,7 +218,7 @@ public class RourkeExportController extends PageSupport {
     @RequestMapping(path = "/demographic/eRourkeExport", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "display", view = "/WEB-INF/jsp/demographic/rourkeExport.jsp")
     @SuppressWarnings("rawtypes")
-    public String execute() throws Exception {
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (loggedInInfo == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", null)) {
             throw new SecurityException("missing required sec object (_demographic)");
@@ -232,7 +228,7 @@ public class RourkeExportController extends PageSupport {
         }
 
         if ("getFile".equals(request.getParameter("method"))) {
-            return getFile();
+            return getFile(request, response);
         }
 
         String patientSet = this.getPatientSet();

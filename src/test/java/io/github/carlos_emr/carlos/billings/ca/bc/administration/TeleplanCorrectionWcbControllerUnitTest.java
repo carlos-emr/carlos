@@ -44,7 +44,6 @@ import java.util.TreeSet;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.form.FormBinder;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.BillRecipientsDao;
@@ -101,7 +100,6 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 @Tag("security")
 class TeleplanCorrectionWcbControllerUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private AutoCloseable mockitoCloseable;
     private MockedConstruction<BillingHistoryDAO> billingHistoryConstruction;
@@ -128,10 +126,6 @@ class TeleplanCorrectionWcbControllerUnitTest extends CarlosUnitTestBase {
         request = new MockHttpServletRequest();
         request.setContextPath("/carlos");
         response = new MockHttpServletResponse();
-
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
         registerMock(PlatformTransactionManager.class, transactions);
         when(transactions.getTransaction(any())).thenReturn(transaction);
@@ -171,7 +165,6 @@ class TeleplanCorrectionWcbControllerUnitTest extends CarlosUnitTestBase {
         if (providerConstruction != null) providerConstruction.close();
         if (billingHistoryConstruction != null) billingHistoryConstruction.close();
         if (loggedInInfoMock != null) loggedInInfoMock.close();
-        if (servletActionContextMock != null) servletActionContextMock.close();
         if (mockitoCloseable != null) mockitoCloseable.close();
     }
 
@@ -199,7 +192,7 @@ class TeleplanCorrectionWcbControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod("GET");
         request.addParameter("billing_no", "41");
 
-        assertThat(newController(TeleplanCorrectionWcbController.class).execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(TeleplanCorrectionWcbController.class).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
         verifyNoInteractions(mockBillingDao, mockWcbDao, mockBillingmasterDao, mockBillingHistoryDao, mockDemographicManager);
     }
 
@@ -210,7 +203,7 @@ class TeleplanCorrectionWcbControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod("GET");
         request.addParameter("billing_no", value);
 
-        assertThat(newController(TeleplanCorrectionWcbController.class).execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(TeleplanCorrectionWcbController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         verifyNoInteractions(mockBillingDao, mockWcbDao, mockBillingmasterDao, mockBillingHistoryDao, mockDemographicManager);
     }
@@ -220,7 +213,7 @@ class TeleplanCorrectionWcbControllerUnitTest extends CarlosUnitTestBase {
     void shouldRefuseToOpen_whenNoBillIsNamed() throws Exception {
         request.setMethod("GET");
 
-        assertThat(newController(TeleplanCorrectionWcbController.class).execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(TeleplanCorrectionWcbController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         verifyNoInteractions(mockBillingDao, mockWcbDao, mockBillingmasterDao, mockBillingHistoryDao, mockDemographicManager);
     }
@@ -234,7 +227,7 @@ class TeleplanCorrectionWcbControllerUnitTest extends CarlosUnitTestBase {
         request.addParameter("billing_no", "41");
         request.addParameter(parameter, value);
 
-        assertThat(newController(TeleplanCorrectionWcbController.class).execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(TeleplanCorrectionWcbController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(mockBillingDao, mockWcbDao, mockBillingmasterDao, mockBillingHistoryDao, mockDemographicManager);
@@ -249,7 +242,7 @@ class TeleplanCorrectionWcbControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod(method);
         request.addParameter(parameter, value);
 
-        assertThatThrownBy(newController(TeleplanCorrectionWcbController.class)::execute)
+        assertThatThrownBy(() -> newController(TeleplanCorrectionWcbController.class).execute(request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_admin.billing)");
         verifyNoInteractions(mockBillingDao, mockWcbDao, mockBillingmasterDao, mockBillingHistoryDao, mockDemographicManager);
@@ -264,7 +257,7 @@ class TeleplanCorrectionWcbControllerUnitTest extends CarlosUnitTestBase {
         request.addParameter("billingNo", billingNo);
         request.addParameter("submit", "Submit");
 
-        assertThat(newController(TeleplanCorrectionWcbController.class).execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(TeleplanCorrectionWcbController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         verifyNoInteractions(mockBillingDao, mockWcbDao, mockBillingmasterDao, mockBillingHistoryDao, mockDemographicManager);
     }
@@ -273,7 +266,7 @@ class TeleplanCorrectionWcbControllerUnitTest extends CarlosUnitTestBase {
     @DisplayName("should settle the bill when Settle Bill is posted, then reopen its correction page")
     void shouldSettleBill_whenSettleBillButtonPosted() throws Exception {
 
-        assertThat(postedSave(TeleplanCorrectionWcbController.SUBMIT_SETTLE).execute()).isEqualTo(PageSupport.NONE);
+        assertThat(postedSave(TeleplanCorrectionWcbController.SUBMIT_SETTLE).execute(request, response)).isEqualTo(PageSupport.NONE);
 
         assertThat(lockedClaim.getBillingstatus()).isEqualTo("S");
         verify(mockBillingmasterDao, never()).update(any(Billingmaster.class));
@@ -287,7 +280,7 @@ class TeleplanCorrectionWcbControllerUnitTest extends CarlosUnitTestBase {
         TeleplanCorrectionWcbController action = postedSave("Submit");
         request.addParameter(parameter, "999");
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         verifyNoInteractions(mockBillingDao, mockWcbDao, mockBillingmasterDao, mockBillingHistoryDao);
     }
@@ -298,7 +291,7 @@ class TeleplanCorrectionWcbControllerUnitTest extends CarlosUnitTestBase {
         action.setId("999");
         action.setBillingNo("998");
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
         verify(mockBillingDao).findForUpdate(40);
         verify(mockBillingmasterDao).updateWcbCorrectionUnits("", 40);
         assertThat(action.getId()).isEqualTo("41");
@@ -323,7 +316,7 @@ class TeleplanCorrectionWcbControllerUnitTest extends CarlosUnitTestBase {
         chart.setCity(blank);
         chart.setPostal(blank);
 
-        postedSave("Settle Bill").execute();
+        postedSave("Settle Bill").execute(request, response);
 
         verify(transactions).commit(transaction);
         assertThat(form.getfName()).isEqualTo("Alex");
@@ -346,7 +339,7 @@ class TeleplanCorrectionWcbControllerUnitTest extends CarlosUnitTestBase {
         action.setW_icd9("724");
         action.setStatus("O");
 
-        action.execute();
+        action.execute(request, response);
 
         verify(transactions).commit(transaction);
         assertThat(response.getStatus()).isEqualTo(302);
@@ -378,7 +371,7 @@ class TeleplanCorrectionWcbControllerUnitTest extends CarlosUnitTestBase {
         action.setW_feeitem(replacement);
         action.setW_extrafeeitem(newExtra);
 
-        action.execute();
+        action.execute(request, response);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
         verify(transactions).rollback(transaction);
@@ -401,7 +394,7 @@ class TeleplanCorrectionWcbControllerUnitTest extends CarlosUnitTestBase {
         action.setW_feeitem("19950");
         action.setW_extrafeeitem("19937");
 
-        action.execute();
+        action.execute(request, response);
 
         verify(transactions).commit(transaction);
         assertThat(lockedClaim.getBillingCode()).isEqualTo("19937");
@@ -413,7 +406,7 @@ class TeleplanCorrectionWcbControllerUnitTest extends CarlosUnitTestBase {
     void shouldRefuseToClearTheAdditionalFee_whenPostedBlank() throws Exception {
         var action = postedSave("Submit");
         request.setParameter("w_extrafeeitem", "");
-        action.execute();
+        action.execute(request, response);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         verifyNoInteractions(transactions, mockBillingmasterDao, mockWcbDao);
     }
@@ -424,7 +417,7 @@ class TeleplanCorrectionWcbControllerUnitTest extends CarlosUnitTestBase {
         var action = postedSave("Submit");
         request.setParameter("w_feeitem", fee);
         action.setW_feeitem(fee);
-        action.execute();
+        action.execute(request, response);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         verifyNoInteractions(transactions, mockBillingmasterDao, mockWcbDao);
     }
@@ -444,7 +437,7 @@ class TeleplanCorrectionWcbControllerUnitTest extends CarlosUnitTestBase {
         var action = postedSave("Settle Bill");
         action.setW_servicedate("");
         action.setW_icd9(diagnosis);
-        action.execute();
+        action.execute(request, response);
 
         verify(transactions).commit(transaction);
         assertThat(form.getServiceDate()).isEqualTo("2026-01-03");
@@ -460,7 +453,7 @@ class TeleplanCorrectionWcbControllerUnitTest extends CarlosUnitTestBase {
         var action = postedSave("Submit");
         action.setW_servicedate(date);
         action.setW_icd9(code);
-        action.execute();
+        action.execute(request, response);
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(transactions, mockBillingmasterDao, mockWcbDao);
     }
@@ -473,7 +466,7 @@ class TeleplanCorrectionWcbControllerUnitTest extends CarlosUnitTestBase {
         header.setBillingtype(MSPReconcile.BILLTYPE_WCB);
         when(mockBillingDao.findForUpdate(40)).thenReturn(header);
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(lockedClaim.getBillingstatus()).isEqualTo("S");
         assertThat(header.getStatus()).isEqualTo("S");
         assertThat(header.getBillingtype()).isEqualTo("WCB");
@@ -486,7 +479,7 @@ class TeleplanCorrectionWcbControllerUnitTest extends CarlosUnitTestBase {
     void shouldRollBackBeforeWritingHistory_whenClaimIsMissingOrMoved(boolean missing) throws Exception {
         lockedClaim.setBillingNo(42);
         if (missing) when(mockBillingmasterDao.lockForRemittance(41)).thenReturn(null);
-        assertThat(postedSave("Settle Bill").execute()).isEqualTo(PageSupport.NONE);
+        assertThat(postedSave("Settle Bill").execute(request, response)).isEqualTo(PageSupport.NONE);
         verify(transactions).rollback(transaction);
         verify(mockBillingDao, never()).merge(any(Billing.class));
         verifyNoInteractions(mockWcbDao);
@@ -505,7 +498,7 @@ class TeleplanCorrectionWcbControllerUnitTest extends CarlosUnitTestBase {
         header.setBillingtype(MSPReconcile.BILLTYPE_WCB);
         when(mockBillingDao.findForUpdate(40)).thenReturn(header);
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(lockedClaim.getBillingstatus()).isEqualTo("W");
         assertThat(header.getStatus()).isEqualTo("W");
         assertThat(header.getBillingtype()).isEqualTo("WCB");
@@ -543,7 +536,7 @@ class TeleplanCorrectionWcbControllerUnitTest extends CarlosUnitTestBase {
         action.setW_capreason("R".repeat(reason));
         action.setW_ftreatment("T".repeat(treatment));
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         verifyNoInteractions(transactions, mockBillingDao, mockBillingmasterDao, mockWcbDao);
     }
@@ -560,7 +553,7 @@ class TeleplanCorrectionWcbControllerUnitTest extends CarlosUnitTestBase {
         action.setW_ftreatment("FAKE\r\nclinic");
         action.setW_clinicinfo("FAKE fracture seen.\r\nNo numbness.");
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
 
         verify(transactions).commit(transaction);
         assertThat(form.getProblem()).isEqualTo("P".repeat(80) + " " + "Q".repeat(79));
@@ -577,7 +570,7 @@ class TeleplanCorrectionWcbControllerUnitTest extends CarlosUnitTestBase {
         request.addParameter("correctionFormId", "44");
         if (ambiguous) when(mockBillingmasterDao.lockWcbCorrectionFormId(41)).thenReturn(null);
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
         assertThat(lockedClaim.getBillingstatus()).isEqualTo("O");
         assertThat(billingHistoryConstruction.constructed()).isEmpty();
@@ -595,7 +588,7 @@ class TeleplanCorrectionWcbControllerUnitTest extends CarlosUnitTestBase {
         when(mockBillingDao.findForUpdate(40)).thenReturn(new Billing());
         org.mockito.Mockito.doThrow(new IllegalStateException("Cannot save form")).when(mockWcbDao).merge(any(Wcb.class));
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(billingHistoryConstruction.constructed()).anySatisfy(history ->
                 verify(history).createBillingHistoryArchive("41"));
         verify(mockBillingDao).merge(any(Billing.class));
@@ -611,7 +604,7 @@ class TeleplanCorrectionWcbControllerUnitTest extends CarlosUnitTestBase {
         org.mockito.Mockito.doThrow(new IllegalStateException("Database unavailable"))
                 .when(mockBillingmasterDao).updateWcbCorrectionUnits("", 40);
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
         assertThat(response.getRedirectedUrl()).isNull();
     }
@@ -624,7 +617,7 @@ class TeleplanCorrectionWcbControllerUnitTest extends CarlosUnitTestBase {
 
         var action = postedSave("Submit");
         action.setAdjAmount("");
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(billingHistoryConstruction.constructed()).anySatisfy(history ->
                 verify(history).createBillingHistoryArchive("41"));
         assertThat(header.getStatus()).isEqualTo("O");
@@ -719,7 +712,7 @@ class TeleplanCorrectionWcbControllerUnitTest extends CarlosUnitTestBase {
         action.setW_rehab(rehab);
         action.setW_rehabtype(type);
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         assertThat(response.getErrorMessage()).contains(missing);
@@ -762,7 +755,7 @@ class TeleplanCorrectionWcbControllerUnitTest extends CarlosUnitTestBase {
         claim.setExtraFeeItem("12345");
         when(mockWcbDao.find(43)).thenReturn(claim);
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getRedirectedUrl()).endsWith("?billing_no=41");
         verify(mockWcbDao).find(43);
         verify(mockWcbDao).merge(claim);
@@ -810,7 +803,7 @@ class TeleplanCorrectionWcbControllerUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should keep the bill's status when Submit is posted without one, then reopen its correction page")
     void shouldKeepStatus_whenSubmitPostedWithoutStatus() throws Exception {
-        assertThat(postedSave("Submit").execute()).isEqualTo(PageSupport.NONE);
+        assertThat(postedSave("Submit").execute(request, response)).isEqualTo(PageSupport.NONE);
 
         verify(mockBillingmasterDao, never()).update(any(Billingmaster.class));
         assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/billing/CA/BC/billingTeleplanCorrectionWCB?billing_no=41");
@@ -858,7 +851,7 @@ class TeleplanCorrectionWcbControllerUnitTest extends CarlosUnitTestBase {
         claim.setPostal("V1V1V1");
         when(mockWcbDao.find(43)).thenReturn(claim);
 
-        action.execute();
+        action.execute(request, response);
 
         assertThat(response.getRedirectedUrl()).endsWith("billing_no=41");
         assertThat(claim.getReportType()).isEqualTo("F");
@@ -902,7 +895,7 @@ class TeleplanCorrectionWcbControllerUnitTest extends CarlosUnitTestBase {
         action.setServiceLocation(" E ");
         action.setProviderNo("202");
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
 
         assertThat(lockedClaim.getServiceLocation()).isEqualTo("E");
         assertThat(lockedClaim.getPayeeNo()).isEqualTo("G4321");
@@ -934,7 +927,7 @@ class TeleplanCorrectionWcbControllerUnitTest extends CarlosUnitTestBase {
         var action = postedSave("Submit");
         action.setProviderNo("202");
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
 
         assertThat(lockedClaim.getPayeeNo()).isEqualTo("54321");
         assertThat(lockedClaim.getPractitionerNo()).isEqualTo("54321");
@@ -961,7 +954,7 @@ class TeleplanCorrectionWcbControllerUnitTest extends CarlosUnitTestBase {
                     setter.accept(MSPReconcile.SETTLED);
                     return null;
                 }).when(mock).settleIfBalanced(eq("41"), any()))) {
-            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+            assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
         }
 
         assertThat(lockedClaim.getBillingstatus()).isEqualTo("S");
@@ -993,7 +986,7 @@ class TeleplanCorrectionWcbControllerUnitTest extends CarlosUnitTestBase {
         action.setServiceLocation(null);
         action.setProviderNo(null);
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
 
         assertThat(form.getProviderNo()).isEqualTo("101");
         assertThat(header.getProviderNo()).isEqualTo("101");
@@ -1027,7 +1020,7 @@ class TeleplanCorrectionWcbControllerUnitTest extends CarlosUnitTestBase {
                     setter.accept("");
                     return null;
                 }).when(mock).settleIfBalanced(eq("41"), any()))) {
-            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+            assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
         }
 
         assertThat(header.getStatus()).isEqualTo("W");
@@ -1043,7 +1036,7 @@ class TeleplanCorrectionWcbControllerUnitTest extends CarlosUnitTestBase {
         action.setAdjAmount(badAmount);
         action.setAdjType("1");
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
         verify(transactions, never()).getTransaction(any());
     }
@@ -1055,7 +1048,7 @@ class TeleplanCorrectionWcbControllerUnitTest extends CarlosUnitTestBase {
         action.setW_rphysician("Y");
         action.setW_duration("not-a-number");
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
         verify(transactions, never()).getTransaction(any());
     }
@@ -1071,7 +1064,7 @@ class TeleplanCorrectionWcbControllerUnitTest extends CarlosUnitTestBase {
         action.setW_rphysician("N");
         action.setW_duration("9");
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(form.getDuration()).isZero();
         assertThat(org.springframework.test.util.ReflectionTestUtils.getField(form, "duration")).isNull();
         verify(mockWcbDao).merge(form);

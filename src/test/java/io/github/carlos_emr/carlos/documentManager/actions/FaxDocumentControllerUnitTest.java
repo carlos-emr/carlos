@@ -3,7 +3,6 @@
 package io.github.carlos_emr.carlos.documentManager.actions;
 
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao;
 import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
@@ -279,11 +278,7 @@ class FaxDocumentControllerUnitTest extends CarlosUnitTestBase {
     }
 
     private String execute() {
-        try (MockedStatic<CurrentRequest> context = mockStatic(CurrentRequest.class)) {
-            context.when(CurrentRequest::getRequest).thenReturn(request);
-            context.when(CurrentRequest::getResponse).thenReturn(response);
-            return newController(FaxDocumentController.class).execute();
-        }
+        return newController(FaxDocumentController.class).execute(request, response);
     }
 
     private static EDoc document(String contentType, String filePath) {

@@ -18,6 +18,9 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+
 /**
  * View gate for {@code provider/providernewgroup.jsp}. Enforces
  * {@code _admin} {@code w} privilege before forwarding to the JSP.
@@ -43,7 +46,7 @@ public final class ViewProviderNewGroupController extends BaseProviderViewGateCo
 
     @RequestMapping(path = "/provider/ViewProviderNewGroup", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/provider/providernewgroup.jsp")
-    public String viewProviderNewGroup() throws Exception {
-        return execute();
+    public String viewProviderNewGroup(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        return execute(request, response);
     }
 }

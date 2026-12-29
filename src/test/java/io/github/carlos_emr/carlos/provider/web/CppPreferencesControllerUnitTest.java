@@ -8,12 +8,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.OscarLog;
 import io.github.carlos_emr.carlos.commn.model.Provider;
@@ -22,13 +20,10 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.util.Map;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.mock.web.MockHttpServletResponse;
 
 import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 
@@ -37,7 +32,6 @@ class CppPreferencesControllerUnitTest extends CarlosUnitTestBase {
     private static final String OWNER = "999991";
     private final MockHttpServletRequest request = new MockHttpServletRequest();
     private final LoggedInInfo login = new LoggedInInfo();
-    private MockedStatic<CurrentRequest> servlet;
     private UserPropertyDAO properties;
     private SecurityInfoManager security;
     private CppPreferencesController action;
@@ -48,21 +42,13 @@ class CppPreferencesControllerUnitTest extends CarlosUnitTestBase {
         security = createAndRegisterMock(SecurityInfoManager.class);
         login.setLoggedInProvider(new Provider(OWNER));
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), login);
-        servlet = mockStatic(CurrentRequest.class);
-        servlet.when(CurrentRequest::getRequest).thenReturn(request);
-        servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
         action = newController(CppPreferencesController.class);
-    }
-
-    @AfterEach
-    void closeSession() {
-        servlet.close();
     }
 
     @Test
     void shouldRefusePreferenceAccess_whenTheProviderLacksWritePermission() {
         request.setParameter("method", "save");
-        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action.execute(request)).isInstanceOf(SecurityException.class);
         verifyNoInteractions(properties);
     }
 
@@ -70,7 +56,7 @@ class CppPreferencesControllerUnitTest extends CarlosUnitTestBase {
     void shouldReadCurrentPreferences_whenOpeningTheForm() throws Exception {
         when(security.hasPrivilege(login, "_pref", "w", null)).thenReturn(true);
         when(properties.getProviderPropertiesAsMap(OWNER)).thenReturn(Map.of(CppPreferencesUIBean.ENABLE, "on"));
-        assertThat(action.execute()).isEqualTo("form");
+        assertThat(action.execute(request)).isEqualTo("form");
         assertThat(((CppPreferencesUIBean) request.getAttribute("bean")).getEnable()).isEqualTo("on");
         verify(properties).getProviderPropertiesAsMap(OWNER);
     }
@@ -84,7 +70,7 @@ class CppPreferencesControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("providerNo", "999992");
         request.setParameter(CppPreferencesUIBean.ENABLE, "on");
         when(properties.getProviderPropertiesAsMap(OWNER)).thenReturn(Map.of(CppPreferencesUIBean.ENABLE, "on"));
-        assertThat(action.execute()).isEqualTo("exit");
+        assertThat(action.execute(request)).isEqualTo("exit");
         verify(properties).saveProperties(eq(OWNER), argThat(values -> "on".equals(values.get(CppPreferencesUIBean.ENABLE))));
         verify(properties).getProviderPropertiesAsMap(OWNER);
         logActionMock.verify(() -> LogAction.addLogSynchronous(argThat((OscarLog item) ->

@@ -25,13 +25,11 @@ import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.form.engine.history.FakeForms;
 import io.github.carlos_emr.carlos.form.engine.web.WebFixture.Exchange;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
@@ -49,11 +47,6 @@ class RemovedFormsUnitTest {
     private final FormAudit audit = WebFixture.audit();
     private final RemovedForms removed = new RemovedForms(site.registry, site, site.access(), audit);
     private final Exchange exchange = Exchange.get("/form/fakegone", "demographic_no", "7");
-
-    @AfterEach
-    void tearDown() {
-        PageRequests.clear();
-    }
 
     private FormExplanation explanation() {
         assertThat(exchange.response.getStatus()).isEqualTo(503);

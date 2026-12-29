@@ -6,7 +6,6 @@ package io.github.carlos_emr.carlos.eform.actions;
 
 import java.util.function.Consumer;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.EFormDao;
 import io.github.carlos_emr.carlos.commn.model.EForm;
@@ -23,14 +22,12 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -68,12 +65,7 @@ class OpenEFormByNameControllerUnitTest extends CarlosUnitTestBase {
 
     /** Runs the action against the request and response it reads statically, then hands over its result. */
     private void execute(Consumer<String> assertions) throws Exception {
-        try (MockedStatic<CurrentRequest> servlet = mockStatic(CurrentRequest.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            servlet.when(CurrentRequest::getResponse).thenReturn(response);
-
-            assertions.accept(newController(OpenEFormByNameController.class).execute());
-        }
+        assertions.accept(newController(OpenEFormByNameController.class).execute(request, response));
     }
 
     private void installForm(String name, int fid) {

@@ -38,7 +38,6 @@ import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.MessageTblDao;
 import io.github.carlos_emr.carlos.commn.dao.MessageListDao;
@@ -73,7 +72,6 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 @DisplayName("Messenger PDF attachment download")
 class MsgViewPDFControllerUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private SecurityInfoManager securityInfoManager;
     private MessageTblDao messageTblDao;
@@ -92,9 +90,6 @@ class MsgViewPDFControllerUnitTest extends CarlosUnitTestBase {
 
         request = new MockHttpServletRequest("POST", "/carlos/messenger/ViewPDFFile");
         response = new MockHttpServletResponse();
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
@@ -105,7 +100,6 @@ class MsgViewPDFControllerUnitTest extends CarlosUnitTestBase {
     @AfterEach
     void tearDown() {
         loggedInInfoMock.close();
-        servletActionContextMock.close();
     }
 
     @Test
@@ -220,7 +214,7 @@ class MsgViewPDFControllerUnitTest extends CarlosUnitTestBase {
         MsgViewPDFController action = newController(MsgViewPDFController.class);
         action.setAttId(messageId);
         action.setFile_id(fileId);
-        return action.execute();
+        return action.execute(request, response);
     }
 
     private static String pdf(String text) {

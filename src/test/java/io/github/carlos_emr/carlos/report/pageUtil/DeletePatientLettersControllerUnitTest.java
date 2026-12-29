@@ -23,7 +23,6 @@ package io.github.carlos_emr.carlos.report.pageUtil;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.LogLettersDao;
 import io.github.carlos_emr.carlos.commn.dao.ReportLettersDao;
@@ -66,7 +65,6 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 @Tag("report")
 class DeletePatientLettersControllerUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private SecurityInfoManager securityInfoManager;
     private ReportLettersDao reportLettersDao;
@@ -89,9 +87,6 @@ class DeletePatientLettersControllerUnitTest extends CarlosUnitTestBase {
         request = new MockHttpServletRequest("POST", "/carlos/report/DeleteLetter");
         request.addParameter("reportID", "7");
         response = new MockHttpServletResponse();
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
@@ -102,9 +97,6 @@ class DeletePatientLettersControllerUnitTest extends CarlosUnitTestBase {
     void tearDown() {
         if (loggedInInfoMock != null) {
             loggedInInfoMock.close();
-        }
-        if (servletActionContextMock != null) {
-            servletActionContextMock.close();
         }
     }
 
@@ -120,7 +112,7 @@ class DeletePatientLettersControllerUnitTest extends CarlosUnitTestBase {
         ReportLetters letter = template("0");
         when(reportLettersDao.find(7)).thenReturn(letter);
 
-        assertThat(newController(DeletePatientLettersController.class).execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(DeletePatientLettersController.class).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(letter.getArchive()).isEqualTo("1");
         verify(reportLettersDao).merge(letter);
@@ -134,7 +126,7 @@ class DeletePatientLettersControllerUnitTest extends CarlosUnitTestBase {
     void shouldReturn405_whenMethodIsNotPost(String method) {
         request.setMethod(method);
 
-        assertThat(newController(DeletePatientLettersController.class).execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(DeletePatientLettersController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
@@ -150,7 +142,7 @@ class DeletePatientLettersControllerUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_report"), eq("w"), isNull())).thenReturn(true);
 
         var action = newController(DeletePatientLettersController.class);
-        assertThatThrownBy(action::execute)
+        assertThatThrownBy(() -> action.execute(request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage(io.github.carlos_emr.carlos.report.letter.PatientLetterTemplateAccess.DENIED_MESSAGE);
 
@@ -165,7 +157,7 @@ class DeletePatientLettersControllerUnitTest extends CarlosUnitTestBase {
         request.removeParameter("reportID");
         request.addParameter("reportID", reportId);
 
-        assertThat(newController(DeletePatientLettersController.class).execute()).isEqualTo(PageSupport.INPUT);
+        assertThat(newController(DeletePatientLettersController.class).execute(request, response)).isEqualTo(PageSupport.INPUT);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         assertThat(request.getAttribute("letterDeleteFailed")).isEqualTo(Boolean.TRUE);
@@ -177,7 +169,7 @@ class DeletePatientLettersControllerUnitTest extends CarlosUnitTestBase {
     void shouldShowFailure_whenTemplateIdIsAbsent() {
         request.removeParameter("reportID");
 
-        assertThat(newController(DeletePatientLettersController.class).execute()).isEqualTo(PageSupport.INPUT);
+        assertThat(newController(DeletePatientLettersController.class).execute(request, response)).isEqualTo(PageSupport.INPUT);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         assertThat(request.getAttribute("letterDeleteFailed")).isEqualTo(Boolean.TRUE);
@@ -189,7 +181,7 @@ class DeletePatientLettersControllerUnitTest extends CarlosUnitTestBase {
     void shouldShowFailure_whenTemplateIsUnknown() {
         when(reportLettersDao.find(7)).thenReturn(null);
 
-        assertThat(newController(DeletePatientLettersController.class).execute()).isEqualTo(PageSupport.INPUT);
+        assertThat(newController(DeletePatientLettersController.class).execute(request, response)).isEqualTo(PageSupport.INPUT);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
         assertThat(request.getAttribute("letterDeleteFailed")).isEqualTo(Boolean.TRUE);
@@ -203,7 +195,7 @@ class DeletePatientLettersControllerUnitTest extends CarlosUnitTestBase {
         when(reportLettersDao.find(7)).thenReturn(letter);
         doThrow(new IllegalStateException("FAKE database failure")).when(reportLettersDao).merge(letter);
 
-        assertThat(newController(DeletePatientLettersController.class).execute()).isEqualTo(PageSupport.INPUT);
+        assertThat(newController(DeletePatientLettersController.class).execute(request, response)).isEqualTo(PageSupport.INPUT);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
         assertThat(request.getAttribute("letterDeleteFailed")).isEqualTo(Boolean.TRUE);

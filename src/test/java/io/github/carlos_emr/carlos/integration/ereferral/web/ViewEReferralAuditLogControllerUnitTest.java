@@ -35,7 +35,6 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.smart.dao.SmartAuditLogDao;
@@ -87,16 +86,12 @@ class ViewEReferralAuditLogControllerUnitTest {
         administrator.setLoggedInProvider(provider);
         when(providers.getProviders(any())).thenReturn(List.of(provider));
         request.getSession(true).setAttribute(administrator.LOGGED_IN_INFO_KEY, administrator);
-        PageRequests.clear();
-        PageRequests.request(request);
-        PageRequests.response(response);
         log = mockStatic(LogAction.class);
     }
 
     @AfterEach
     void clear() {
         log.close();
-        PageRequests.clear();
     }
 
     @ParameterizedTest
@@ -105,21 +100,21 @@ class ViewEReferralAuditLogControllerUnitTest {
         when(security.hasPrivilege(administrator, "_admin.ereferral", "r", null)).thenReturn(false);
         when(security.hasPrivilege(administrator, right, "r", null)).thenReturn(true);
 
-        assertThat(action("ON").execute()).isEqualTo("success");
+        assertThat(action("ON").execute(request, response)).isEqualTo("success");
     }
 
     @Test
     void shouldRefuse_withoutEitherRight() {
         when(security.hasPrivilege(administrator, "_admin.ereferral", "r", null)).thenReturn(false);
 
-        assertThatThrownBy(() -> action("ON").execute()).isInstanceOf(SecurityException.class)
+        assertThatThrownBy(() -> action("ON").execute(request, response)).isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_admin.ereferral)");
         verifyNoInteractions(dao);
     }
 
     @Test
     void shouldNotExist_outsideOntario() throws Exception {
-        assertThat(action("BC").execute()).isEqualTo("none");
+        assertThat(action("BC").execute(request, response)).isEqualTo("none");
         assertThat(response.getStatus()).isEqualTo(404);
         verifyNoInteractions(dao);
     }
@@ -127,7 +122,7 @@ class ViewEReferralAuditLogControllerUnitTest {
     @Test
     void shouldAnswerGetOnly_forTheList() throws Exception {
         request.setMethod("POST");
-        assertThat(action("ON").execute()).isEqualTo("none");
+        assertThat(action("ON").execute(request, response)).isEqualTo("none");
         assertThat(response.getStatus()).isEqualTo(405);
         verifyNoInteractions(dao);
     }
@@ -141,7 +136,7 @@ class ViewEReferralAuditLogControllerUnitTest {
         ViewEReferralAuditLogController action = action("ON");
         action.setDemographicNo(" 7 ");
 
-        assertThat(action.execute()).isEqualTo("success");
+        assertThat(action.execute(request, response)).isEqualTo("success");
 
         assertThat(request.getAttribute("auditEntries")).asInstanceOf(list(EReferralAuditEntryDto.class)).containsExactly(
                 new EReferralAuditEntryDto("2026-12-24 07:05:09", "FAKE-Admin, Ada (999998)", 7, "FAKE-client",
@@ -162,7 +157,7 @@ class ViewEReferralAuditLogControllerUnitTest {
         ViewEReferralAuditLogController action = action("ON");
         action.setAfter("200");
 
-        assertThat(action.execute()).isEqualTo("success");
+        assertThat(action.execute(request, response)).isEqualTo("success");
 
         assertThat(request.getAttribute("auditEntries")).asInstanceOf(list(EReferralAuditEntryDto.class)).hasSize(50);
         assertThat(request.getAttribute("auditNextAfter")).as("the last row on this page").isEqualTo(150L);
@@ -175,7 +170,7 @@ class ViewEReferralAuditLogControllerUnitTest {
         ViewEReferralAuditLogController action = action("ON");
         action.setDemographicNo(entered);
 
-        assertThat(action.execute()).isEqualTo("success");
+        assertThat(action.execute(request, response)).isEqualTo("success");
 
         assertThat(request.getAttribute("auditFilterInvalid")).isEqualTo(true);
         assertThat(request.getAttribute("auditDemographicNo")).isEqualTo(entered);
@@ -187,7 +182,7 @@ class ViewEReferralAuditLogControllerUnitTest {
         ViewEReferralAuditLogController action = action("ON");
         action.setAfter("first");
 
-        assertThat(action.execute()).isEqualTo("none");
+        assertThat(action.execute(request, response)).isEqualTo("none");
         assertThat(response.getStatus()).isEqualTo(400);
     }
 

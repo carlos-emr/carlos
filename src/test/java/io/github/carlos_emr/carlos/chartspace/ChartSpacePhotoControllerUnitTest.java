@@ -36,7 +36,6 @@ import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.chartspace.ChartSpacePhotoPersister.SavedPhotoDto;
@@ -47,7 +46,6 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Optional;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -91,7 +89,6 @@ class ChartSpacePhotoControllerUnitTest {
         request.setParameter("demographicNo", "2");
         info = mock(LoggedInInfo.class);
         session.setAttribute(SESSION_KEY, info);
-        PageRequests.open(request, response);
         security = mock(SecurityInfoManager.class);
         CaseManagementManager caseManagement = mock(CaseManagementManager.class);
         when(info.getLoggedInProviderNo()).thenReturn("999998");
@@ -109,18 +106,13 @@ class ChartSpacePhotoControllerUnitTest {
         action.setPhoto(upload);
     }
 
-    @AfterEach
-    void tearDown() {
-        PageRequests.clear();
-    }
-
     @Test
     @DisplayName("should file the photo and answer its document id as JSON, deleting the upload")
     void shouldFilePhoto_whenAuthorized() throws Exception {
         var document = new SavedPhotoDto(77, "Photo 2026-12-07 10:00");
         when(persister.save(info, 2, ChartSpacePhotoPersisterUnitTest.JPEG)).thenReturn(Optional.of(document));
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(200);
         JsonNode body = JSON.readTree(response.getContentAsString());
@@ -135,10 +127,9 @@ class ChartSpacePhotoControllerUnitTest {
         request.removeHeader("X-ChartSpace-Upload");
         request.addHeader("X-ChartSpace-Upload", uploadId);
         response = new MockHttpServletResponse();
-        PageRequests.open(request, response);
         Files.write(upload.toPath(), ChartSpacePhotoPersisterUnitTest.JPEG);
         action.setPhoto(upload);
-        action.execute();
+        action.execute(request, response);
         assertThat(upload).doesNotExist();
     }
 
@@ -204,7 +195,7 @@ class ChartSpacePhotoControllerUnitTest {
     void shouldRefuseMethod_whenNotPost(String method) throws Exception {
         request.setMethod(method);
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(405);
         verifyNoInteractions(persister);
@@ -216,7 +207,7 @@ class ChartSpacePhotoControllerUnitTest {
     void shouldRefuse_whenDocumentWriteMissing() throws Exception {
         when(security.hasPrivilege(any(), eq("_edoc"), eq("w"), eq("2"))).thenReturn(false);
 
-        assertThatThrownBy(() -> action.execute()).isInstanceOf(SecurityException.class)
+        assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_edoc)");
         verifyNoInteractions(persister);
         assertThat(upload).doesNotExist();
@@ -227,7 +218,7 @@ class ChartSpacePhotoControllerUnitTest {
     void shouldRefuse_whenChartAccessMissing() {
         when(security.hasPrivilege(any(), eq("_eChart"), eq("r"), eq("2"))).thenReturn(false);
 
-        assertThatThrownBy(() -> action.execute()).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class);
         verifyNoInteractions(persister);
     }
 
@@ -236,7 +227,7 @@ class ChartSpacePhotoControllerUnitTest {
     void shouldAnswerBadRequest_whenNoPhoto() throws Exception {
         action.setPhoto(null);
 
-        action.execute();
+        action.execute(request, response);
 
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(persister);
@@ -247,7 +238,7 @@ class ChartSpacePhotoControllerUnitTest {
     void shouldAnswerUnsupported_whenNotAnImage() throws Exception {
         when(persister.save(any(), anyInt(), any())).thenReturn(Optional.empty());
 
-        action.execute();
+        action.execute(request, response);
 
         assertThat(response.getStatus()).isEqualTo(415);
         assertThat(response.getContentAsString()).isEmpty();
@@ -260,7 +251,7 @@ class ChartSpacePhotoControllerUnitTest {
         when(persister.save(any(), anyInt(), any())).thenThrow(new ChartSpacePhotoPersister.MetadataNotRemovedException(
                 ChartSpacePhotoPersister.ImageKind.JPEG, new IllegalStateException("FAKE")));
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(422);
         assertThat(response.getContentAsString()).isEmpty();
@@ -273,7 +264,7 @@ class ChartSpacePhotoControllerUnitTest {
         when(security.isAllowedAccessToPatientRecord(any(), eq(2))).thenReturn(false);
         when(persister.patientExists(any(), anyInt())).thenReturn(false);
 
-        assertThatThrownBy(() -> action.execute()).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class);
         verifyNoInteractions(persister);
         assertThat(upload).doesNotExist();
     }
@@ -283,7 +274,7 @@ class ChartSpacePhotoControllerUnitTest {
     void shouldAnswerNotFound_whenThePatientDoesNotExist() throws Exception {
         when(persister.patientExists(info, 2)).thenReturn(false);
 
-        action.execute();
+        action.execute(request, response);
 
         assertThat(response.getStatus()).isEqualTo(404);
         verify(persister, never()).save(any(), anyInt(), any());
@@ -295,7 +286,7 @@ class ChartSpacePhotoControllerUnitTest {
     void shouldAnswerTooLarge_whenThePhotoIsOverTheLimit() throws Exception {
         Files.write(upload.toPath(), new byte[ChartSpacePhotoPersister.MAX_BYTES + 1]);
 
-        action.execute();
+        action.execute(request, response);
 
         assertThat(response.getStatus()).isEqualTo(413);
         verifyNoInteractions(persister);

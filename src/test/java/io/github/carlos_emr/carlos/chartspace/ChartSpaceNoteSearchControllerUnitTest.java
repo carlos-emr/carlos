@@ -35,7 +35,6 @@ import static org.mockito.Mockito.when;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -91,7 +90,6 @@ class ChartSpaceNoteSearchControllerUnitTest {
         session.setAttribute(SESSION_KEY, info);
         session.setAttribute("userrole", "doctor");
         session.setAttribute("user", "carlosdoc");
-        PageRequests.open(request, response);
         securityInfoManager = mock(SecurityInfoManager.class);
         caseManagementManager = mock(CaseManagementManager.class);
         // Hashtable read: getProperty(String) would log a missing-key warning and apply defaults.
@@ -121,7 +119,6 @@ class ChartSpaceNoteSearchControllerUnitTest {
 
     @AfterEach
     void tearDown() {
-        PageRequests.clear();
         if (originalDomainValue == null) {
             CarlosProperties.getInstance().remove(DOMAIN_KEY);
         } else {
@@ -136,7 +133,7 @@ class ChartSpaceNoteSearchControllerUnitTest {
                 new ChartSpaceNoteSearchLoader.Result(1, List.of(
                         new ChartSpaceNoteSearchLoader.Hit("11", "2025-06-09", "FAKE-doctor, FAKE", "FAKE <b>chest pain</b>"))));
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getContentType()).startsWith("application/json");
@@ -153,7 +150,7 @@ class ChartSpaceNoteSearchControllerUnitTest {
     void shouldRefuseMethod_whenNotPost(String method) throws Exception {
         request.setMethod(method);
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
@@ -165,7 +162,7 @@ class ChartSpaceNoteSearchControllerUnitTest {
     void shouldRefuse_whenNotesPrivilegeMissing() {
         when(securityInfoManager.hasPrivilege(any(), eq("_casemgmt.notes"), eq("r"), eq("2"))).thenReturn(false);
 
-        assertThatThrownBy(() -> action.execute()).isInstanceOf(SecurityException.class)
+        assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_casemgmt.notes)");
         verifyNoInteractions(loader);
     }
@@ -176,7 +173,7 @@ class ChartSpaceNoteSearchControllerUnitTest {
         CarlosProperties.getInstance().setProperty(DOMAIN_KEY, "true");
         when(caseManagementManager.isClientInProgramDomain("999998", "2")).thenReturn(false);
 
-        assertThatThrownBy(() -> action.execute()).isInstanceOf(SecurityException.class)
+        assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class)
                 .hasMessage("patient outside program domain");
         verifyNoInteractions(loader);
     }
@@ -186,7 +183,7 @@ class ChartSpaceNoteSearchControllerUnitTest {
     void shouldRefuse_whenEChartPrivilegeMissing() {
         when(securityInfoManager.hasPrivilege(any(), eq("_eChart"), eq("r"), eq("2"))).thenReturn(false);
 
-        assertThatThrownBy(() -> action.execute()).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class);
         verifyNoInteractions(loader);
     }
 
@@ -196,7 +193,7 @@ class ChartSpaceNoteSearchControllerUnitTest {
     void shouldRefuseQuery_whenTooShort(String query) throws Exception {
         request.setParameter("q", query);
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(loader);
@@ -207,7 +204,7 @@ class ChartSpaceNoteSearchControllerUnitTest {
     void shouldRefuse_whenSessionHasNoRole() throws Exception {
         request.getSession().removeAttribute("userrole");
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(401);
         verifyNoInteractions(loader);
@@ -218,7 +215,7 @@ class ChartSpaceNoteSearchControllerUnitTest {
     void shouldNotEchoQuery_inError() throws Exception {
         request.setParameter("q", "c");
 
-        action.execute();
+        action.execute(request, response);
 
         assertThat(response.getContentAsString()).doesNotContain("c\"").isEmpty();
         assertThat(response.getErrorMessage()).isNull();
@@ -230,7 +227,7 @@ class ChartSpaceNoteSearchControllerUnitTest {
         when(loader.search(any(), anyInt(), anyString(), anyString(), any(), anyString()))
                 .thenReturn(new ChartSpaceNoteSearchLoader.Result(0, List.of()));
 
-        action.execute();
+        action.execute(request, response);
 
         verify(loader).search(info, 2, "doctor", "999998", "10016", "chest pain");
     }
@@ -242,7 +239,7 @@ class ChartSpaceNoteSearchControllerUnitTest {
         when(loader.search(any(), anyInt(), anyString(), anyString(), any(), anyString()))
                 .thenReturn(new ChartSpaceNoteSearchLoader.Result(0, List.of()));
 
-        action.execute();
+        action.execute(request, response);
 
         verify(loader).search(info, 2, "doctor", "999998", "10016", "chest pain");
     }
@@ -253,11 +250,11 @@ class ChartSpaceNoteSearchControllerUnitTest {
         when(loader.search(any(), anyInt(), anyString(), anyString(), any(), anyString()))
                 .thenReturn(new ChartSpaceNoteSearchLoader.Result(0, List.of()));
 
-        action.execute();
+        action.execute(request, response);
         org.mockito.Mockito.verify(loader, org.mockito.Mockito.never()).forget(anyInt());
 
         request.setParameter("fresh", "1");
-        action.execute();
+        action.execute(request, response);
         org.mockito.Mockito.verify(loader).forget(2);
     }
 }

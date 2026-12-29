@@ -51,7 +51,6 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingFavoritesDao;
@@ -105,9 +104,6 @@ import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
  */
 @PageController
 public class ReportReassignController extends PageSupport {
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     /** Lab types whose version chain {@link CommonLabResultData#getMatchingLabs} resolves. */
     private static final Set<String> FORWARDABLE_TYPES = Set.of(LabResultData.HL7TEXT, LabResultData.MDS,
             LabResultData.CML, LabResultData.EXCELLERIS, LabResultData.DOCUMENT, LabResultData.HRM);
@@ -150,21 +146,21 @@ public class ReportReassignController extends PageSupport {
     @RequestMapping(path = {"/oscarMDS/ReportReassign", "/lab/CA/ALL/Forward", "/lab/CA/BC/Forward",
             "/lab/CA/ON/Forward", "/oscarMDS/Forward"}, method = {RequestMethod.GET, RequestMethod.POST})
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "the redirect path comes from a fixed route table and every appended value is URI-component encoded")
-    public String execute() {
+    public String execute(HttpServletRequest request, HttpServletResponse response) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         boolean ajax = "yes".equals(request.getParameter("ajax"));
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_lab", "w", null)) {
             if (ajax) {
                 // The Inbox tells a missing right apart from an ended session by this JSON.
                 logger.warn("Lab forward refused: the user has no lab write access");
-                return refuse(true, HttpServletResponse.SC_FORBIDDEN);
+                return refuse(response, true, HttpServletResponse.SC_FORBIDDEN);
             }
             throw new SecurityException("missing required sec object (_lab)");
         }
 
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
-            return refuse(ajax, HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            return refuse(response, ajax, HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         }
 
         String providerNo = loggedInInfo.getLoggedInProviderNo();
@@ -173,15 +169,15 @@ public class ReportReassignController extends PageSupport {
         String[] providers;
         List<String> newFavorites;
         try {
-            files = requiredList("flaggedLabs", "files");
+            files = requiredList(request, "flaggedLabs", "files");
             labs = labSelection(files);
-            providers = providerNumbers(requiredList("selectedProviders", "providers")).toArray(new String[0]);
+            providers = providerNumbers(requiredList(request, "selectedProviders", "providers")).toArray(new String[0]);
             requireKnownRecipients(providers);
-            ArrayNode favoritesList = optionalList("selectedFavorites", "favorites");
+            ArrayNode favoritesList = optionalList(request, "selectedFavorites", "favorites");
             newFavorites = favoritesList == null ? null : providerNumbers(favoritesList);
         } catch (InvalidSelection invalid) {
             logger.warn("Lab forward refused: {}", invalid.getMessage());
-            return refuse(ajax, HttpServletResponse.SC_BAD_REQUEST);
+            return refuse(response, ajax, HttpServletResponse.SC_BAD_REQUEST);
         }
         // A hospital report is forwarded under the HRM viewer's rules, decided for the whole
         // selection before anything is routed (issue #6990): _hrm write, and read access to every
@@ -195,7 +191,7 @@ public class ReportReassignController extends PageSupport {
             }
         } catch (SecurityException denied) {
             logger.warn("Lab forward refused: a hospital report in the selection is not this user's to forward");
-            return refuse(ajax, HttpServletResponse.SC_FORBIDDEN);
+            return refuse(response, ajax, HttpServletResponse.SC_FORBIDDEN);
         }
         logger.debug("Forwarding {} lab(s) to {} provider(s)", labs.size(), providers.length);
 
@@ -206,22 +202,22 @@ public class ReportReassignController extends PageSupport {
             // A hospital report was matched to another patient after the check above; access was
             // decided again with the report held, and nothing was routed.
             logger.warn("Lab forward refused: a hospital report in the selection is no longer this user's to forward");
-            return refuse(ajax, HttpServletResponse.SC_FORBIDDEN);
+            return refuse(response, ajax, HttpServletResponse.SC_FORBIDDEN);
         } catch (CommonLabResultData.RoutingNotConfirmedException unconfirmed) {
             // The commit failed after every write was made: the selection may have been routed.
             // The Inbox says so ("accepted") and asks for a refresh rather than "not forwarded".
             logger.error("Lab forward outcome is unconfirmed", unconfirmed);
             if (ajax) {
-                writeJson(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, false, true, null);
+                writeJson(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, false, true, null);
                 return NONE;
             }
-            return refuse(false, HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+            return refuse(response, false, HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
         } catch (RuntimeException e) {
             logger.error("exception in ReportReassignController", e);
-            return refuse(ajax, HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+            return refuse(response, ajax, HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
         }
         if (!success) {
-            return refuse(ajax, HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+            return refuse(response, ajax, HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
         }
         // Routing has committed by now. The favourites are the sender's own preference, saved on their
         // own: a failure to save them must not report a forward that happened as one that did not.
@@ -234,14 +230,15 @@ public class ReportReassignController extends PageSupport {
         }
 
         if (ajax) {
-            writeJson(HttpServletResponse.SC_OK, true, false, files);
+            writeJson(response, HttpServletResponse.SC_OK, true, false, files);
             return NONE;
         }
         try {
             // FP for open-redirect scanners (CodeQL java/unvalidated-url-redirection, Semgrep
             // javasecurity:S5146): the path comes from a fixed route table and every appended
             // value is URI-component encoded, so the target is always this application's path.
-            response.sendRedirect(returnUrl(labs.get(0)[0], providerNo)); // nosemgrep: javasecurity.S5146, java.lang.security.audit.servlets.unvalidated-redirect.unvalidated-redirect-java -- see comment above
+            response.sendRedirect(returnUrl(request,
+                    labs.get(0)[0], providerNo)); // nosemgrep: javasecurity.S5146, java.lang.security.audit.servlets.unvalidated-redirect.unvalidated-redirect-java -- see comment above
         } catch (IOException e) {
             logger.error("Could not send the lab forward redirect", e);
         }
@@ -249,8 +246,8 @@ public class ReportReassignController extends PageSupport {
     }
 
     /** The one value of a JSON-object field, and its named array (refused when absent or empty). */
-    private ArrayNode requiredList(String parameter, String key) throws InvalidSelection {
-        ArrayNode list = optionalList(parameter, key);
+    private ArrayNode requiredList(HttpServletRequest request, String parameter, String key) throws InvalidSelection {
+        ArrayNode list = optionalList(request, parameter, key);
         if (list == null || list.isEmpty()) {
             throw new InvalidSelection(parameter + " is missing or empty");
         }
@@ -258,7 +255,7 @@ public class ReportReassignController extends PageSupport {
     }
 
     /** As {@link #requiredList}, but null when the field was not posted at all. */
-    private ArrayNode optionalList(String parameter, String key) throws InvalidSelection {
+    private ArrayNode optionalList(HttpServletRequest request, String parameter, String key) throws InvalidSelection {
         String[] values = request.getParameterValues(parameter);
         if (values == null) {
             return null;
@@ -345,8 +342,8 @@ public class ReportReassignController extends PageSupport {
      * the (first) routed lab; {@code oscarMDS/ReportReassign}, and any path this table does not
      * know, return to the patient lab list with the filters it posted.
      */
-    private String returnUrl(String segmentId, String providerNo) {
-        String display = LAB_DISPLAYS.get(route());
+    private String returnUrl(HttpServletRequest request, String segmentId, String providerNo) {
+        String display = LAB_DISPLAYS.get(route(request));
         Map<String, String> query = new LinkedHashMap<>();
         if (display != null) {
             query.put("segmentID", segmentId);
@@ -372,7 +369,7 @@ public class ReportReassignController extends PageSupport {
     }
 
     /** The request's route, relative to the context, without path parameters. */
-    private String route() {
+    private String route(HttpServletRequest request) {
         String uri = request.getRequestURI();
         String context = request.getContextPath();
         if (uri == null) {
@@ -386,9 +383,9 @@ public class ReportReassignController extends PageSupport {
     }
 
     /** Answer a refused or failed forward: JSON for the Inbox, an HTTP error for a page post. */
-    private String refuse(boolean ajax, int status) {
+    private String refuse(HttpServletResponse response, boolean ajax, int status) {
         if (ajax) {
-            writeJson(status, false, false, null);
+            writeJson(response, status, false, false, null);
             return NONE;
         }
         try {
@@ -402,7 +399,8 @@ public class ReportReassignController extends PageSupport {
 
     // FindSecBugs XSS_SERVLET: the body is Jackson-serialized JSON (a boolean and validated "<id>:<TYPE>" strings), sent as application/json, never HTML.
     @SuppressFBWarnings(value = "XSS_SERVLET", justification = "the body is Jackson-serialized JSON of a boolean and validated <id>:<TYPE> strings, sent as application/json, never HTML")
-    private void writeJson(int status, boolean success, boolean accepted, ArrayNode files) {
+    private void writeJson(HttpServletResponse response,
+            int status, boolean success, boolean accepted, ArrayNode files) {
         ObjectNode result = objectMapper.createObjectNode();
         result.put("success", success);
         if (accepted) {

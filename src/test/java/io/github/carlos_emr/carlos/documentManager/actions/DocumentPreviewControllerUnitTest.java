@@ -21,7 +21,6 @@
  */
 package io.github.carlos_emr.carlos.documentManager.actions;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
@@ -99,7 +98,6 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 @Tag("documentManager")
 class DocumentPreviewControllerUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private MockedStatic<EDocUtil> eDocUtilMock;
     private MockedStatic<EFormUtil> eFormUtilMock;
@@ -147,10 +145,6 @@ class DocumentPreviewControllerUnitTest extends CarlosUnitTestBase {
         request = new MockHttpServletRequest();
         response = new MockHttpServletResponse();
 
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
-
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(mockLoggedInInfo);
@@ -183,9 +177,6 @@ class DocumentPreviewControllerUnitTest extends CarlosUnitTestBase {
         if (loggedInInfoMock != null) {
             loggedInInfoMock.close();
         }
-        if (servletActionContextMock != null) {
-            servletActionContextMock.close();
-        }
         if (eDocUtilMock != null) {
             eDocUtilMock.close();
         }
@@ -201,12 +192,12 @@ class DocumentPreviewControllerUnitTest extends CarlosUnitTestBase {
     @DisplayName("should defer consult privilege check to fetch consult documents")
     void shouldDeferConsultPrivilegeCheck_whenFetchingConsultDocuments() {
         request.setParameter("method", "fetchConsultDocuments");
-        doReturn("fetchDocuments").when(action).fetchConsultDocuments();
+        doReturn("fetchDocuments").when(action).fetchConsultDocuments(any(), any());
 
-        String result = action.execute();
+        String result = action.execute(request, response);
 
         assertThat(result).isEqualTo("fetchDocuments");
-        verify(action).fetchConsultDocuments();
+        verify(action).fetchConsultDocuments(any(), any());
         verifyNoInteractions(mockSecurityInfoManager);
     }
 
@@ -223,7 +214,7 @@ class DocumentPreviewControllerUnitTest extends CarlosUnitTestBase {
         hrmUtilMock.when(() -> HRMUtil.listHRMDocuments(mockLoggedInInfo, "report_date", false, "123", true))
                 .thenReturn(reports);
 
-        assertThat(action.execute()).isEqualTo("fetchDocuments");
+        assertThat(action.execute(request, response)).isEqualTo("fetchDocuments");
         assertThat(request.getAttribute("allHRMDocuments")).isEqualTo(reports);
         hrmUtilMock.verify(() -> HRMUtil.listHRMDocuments(mockLoggedInInfo, "report_date", false, "123", true));
         hrmUtilMock.verifyNoMoreInteractions();
@@ -232,12 +223,12 @@ class DocumentPreviewControllerUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should default to fetch consult documents when method is missing")
     void shouldDefaultToFetchConsultDocuments_whenMethodIsMissing() {
-        doReturn("fetchDocuments").when(action).fetchConsultDocuments();
+        doReturn("fetchDocuments").when(action).fetchConsultDocuments(any(), any());
 
-        String result = action.execute();
+        String result = action.execute(request, response);
 
         assertThat(result).isEqualTo("fetchDocuments");
-        verify(action).fetchConsultDocuments();
+        verify(action).fetchConsultDocuments(any(), any());
         verifyNoInteractions(mockSecurityInfoManager);
     }
 
@@ -258,7 +249,7 @@ class DocumentPreviewControllerUnitTest extends CarlosUnitTestBase {
         eFormUtilMock = mockStatic(EFormUtil.class);
         hrmUtilMock = mockStatic(HRMUtil.class);
 
-        String result = action.execute();
+        String result = action.execute(request, response);
 
         assertThat(result).isEqualTo("fetchDocuments");
         assertThat(request.getAttribute("attachmentSecurityObject")).isEqualTo("_con");
@@ -285,7 +276,7 @@ class DocumentPreviewControllerUnitTest extends CarlosUnitTestBase {
         eFormUtilMock = mockStatic(EFormUtil.class);
         hrmUtilMock = mockStatic(HRMUtil.class);
 
-        assertThatThrownBy(() -> action.execute())
+        assertThatThrownBy(() -> action.execute(request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_con");
 
@@ -316,7 +307,7 @@ class DocumentPreviewControllerUnitTest extends CarlosUnitTestBase {
         eFormUtilMock = mockStatic(EFormUtil.class);
         hrmUtilMock = mockStatic(HRMUtil.class);
 
-        String result = action.execute();
+        String result = action.execute(request, response);
 
         assertThat(result).isEqualTo("fetchDocuments");
         assertThat(request.getAttribute("attachmentSecurityObject")).isEqualTo("_tickler");
@@ -341,7 +332,7 @@ class DocumentPreviewControllerUnitTest extends CarlosUnitTestBase {
 
         eDocUtilMock = mockStatic(EDocUtil.class);
 
-        assertThatThrownBy(() -> action.execute())
+        assertThatThrownBy(() -> action.execute(request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_tickler)");
         eDocUtilMock.verifyNoInteractions();
@@ -353,15 +344,14 @@ class DocumentPreviewControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("method", "fetchTicklerDocuments");
         request.setParameter("demographicNo", "not-a-number");
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(mockSecurityInfoManager);
 
         response = new MockHttpServletResponse();
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
         request.setParameter("demographicNo", "0");
 
-        assertThat(spy(newController(DocumentPreviewController.class)).execute()).isEqualTo(PageSupport.NONE);
+        assertThat(spy(newController(DocumentPreviewController.class)).execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(mockSecurityInfoManager);
     }
@@ -371,7 +361,7 @@ class DocumentPreviewControllerUnitTest extends CarlosUnitTestBase {
     void shouldReturnBadRequest_whenMethodIsUnsupported() {
         request.setParameter("method", "notARealMethod");
 
-        String result = action.execute();
+        String result = action.execute(request, response);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
@@ -383,7 +373,7 @@ class DocumentPreviewControllerUnitTest extends CarlosUnitTestBase {
         observeFallbackReadersWithoutTouchingDatabase();
         request.setParameter("method", "fetchConsultDocuments");
         request.setParameter("demographicNo", "not-a-number");
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(request.getAttribute("allDocuments")).isNull();
         assertThat(request.getAttribute("allEForms")).isNull();
@@ -410,7 +400,7 @@ class DocumentPreviewControllerUnitTest extends CarlosUnitTestBase {
         eFormUtilMock = mockStatic(EFormUtil.class);
         hrmUtilMock = mockStatic(HRMUtil.class);
 
-        String result = action.execute();
+        String result = action.execute(request, response);
 
         assertThat(result).isEqualTo("fetchDocuments");
         assertThat(request.getAttribute("attachmentSecurityObject")).isEqualTo("_con");
@@ -451,7 +441,7 @@ class DocumentPreviewControllerUnitTest extends CarlosUnitTestBase {
         eDocUtilMock.when(() -> EDocUtil.listDocs(mockLoggedInInfo, "demographic", "123", null, EDocUtil.PRIVATE, EDocUtil.EDocSort.OBSERVATIONDATE))
                 .thenReturn(new ArrayList<>(expectedDocuments));
 
-        String result = action.execute();
+        String result = action.execute(request, response);
 
         assertThat(result).isEqualTo("fetchDocuments");
         assertThat(request.getAttribute("allDocuments")).isEqualTo(expectedDocuments);
@@ -464,9 +454,9 @@ class DocumentPreviewControllerUnitTest extends CarlosUnitTestBase {
     @DisplayName("should defer eForm privilege check to fetch eForm documents")
     void shouldDeferEformPrivilegeCheck_whenFetchingEformDocuments() {
         request.setParameter("method", "fetchEFormDocuments");
-        doReturn("fetchDocuments").when(action).fetchEFormDocuments();
+        doReturn("fetchDocuments").when(action).fetchEFormDocuments(any(), any());
 
-        String result = action.execute();
+        String result = action.execute(request, response);
 
         assertThat(result).isEqualTo("fetchDocuments");
         verifyNoInteractions(mockSecurityInfoManager);
@@ -481,7 +471,7 @@ class DocumentPreviewControllerUnitTest extends CarlosUnitTestBase {
         when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_lab", SecurityInfoManager.READ, "123"))
                 .thenReturn(canReadLabs);
 
-        assertThat(action.execute()).isEqualTo("fetchDocuments");
+        assertThat(action.execute(request, response)).isEqualTo("fetchDocuments");
         assertThat(request.getAttribute("canReadLabs")).isEqualTo(canReadLabs);
         assertThat((java.util.Collection<?>) request.getAttribute("allLabsSortedByVersions")).isEmpty();
         verify(mockDocumentAttachmentManager, org.mockito.Mockito.times(canReadLabs ? 1 : 0))
@@ -499,7 +489,7 @@ class DocumentPreviewControllerUnitTest extends CarlosUnitTestBase {
         eFormUtilMock = mockStatic(EFormUtil.class);
         hrmUtilMock = mockStatic(HRMUtil.class);
 
-        assertThatThrownBy(() -> action.execute())
+        assertThatThrownBy(() -> action.execute(request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_eform");
 
@@ -518,7 +508,7 @@ class DocumentPreviewControllerUnitTest extends CarlosUnitTestBase {
         observeFallbackReadersWithoutTouchingDatabase();
         request.setParameter("method", "fetchEFormDocuments");
         request.setParameter("demographicNo", "abc");
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(request.getAttribute("allDocuments")).isNull();
         assertThat(request.getAttribute("allEForms")).isNull();
@@ -530,9 +520,9 @@ class DocumentPreviewControllerUnitTest extends CarlosUnitTestBase {
     @DisplayName("should defer eDoc render privilege check to render eDoc pdf")
     void shouldDeferEdocRenderPrivilegeCheck_whenRenderingEdocPdf() {
         request.setParameter("method", "renderEDocPDF");
-        doNothing().when(action).renderEDocPDF();
+        doNothing().when(action).renderEDocPDF(any(), any());
 
-        String result = action.execute();
+        String result = action.execute(request, response);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         verifyNoInteractions(mockSecurityInfoManager);
@@ -542,9 +532,9 @@ class DocumentPreviewControllerUnitTest extends CarlosUnitTestBase {
     @DisplayName("should defer eForm render privilege check to render eForm pdf")
     void shouldDeferEformRenderPrivilegeCheck_whenRenderingEformPdf() {
         request.setParameter("method", "renderEFormPDF");
-        doNothing().when(action).renderEFormPDF();
+        doNothing().when(action).renderEFormPDF(any(), any());
 
-        String result = action.execute();
+        String result = action.execute(request, response);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         verifyNoInteractions(mockSecurityInfoManager);
@@ -554,9 +544,9 @@ class DocumentPreviewControllerUnitTest extends CarlosUnitTestBase {
     @DisplayName("should defer HRM render privilege check to render HRM pdf")
     void shouldDeferHrmRenderPrivilegeCheck_whenRenderingHrmPdf() {
         request.setParameter("method", "renderHrmPDF");
-        doNothing().when(action).renderHrmPDF();
+        doNothing().when(action).renderHrmPDF(any(), any());
 
-        String result = action.execute();
+        String result = action.execute(request, response);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         verifyNoInteractions(mockSecurityInfoManager);
@@ -575,7 +565,7 @@ class DocumentPreviewControllerUnitTest extends CarlosUnitTestBase {
                 new PDFGenerationException("FAKE Jane", new IllegalStateException("FAKE diagnosis")));
 
         try (LogCapture log = LogCapture.forLogger(DocumentPreviewController.class)) {
-            action.execute();
+            action.execute(request, response);
 
             assertThat(log.messages()).singleElement().asString().doesNotContain("FAKE")
                     .contains("4711", "PDFGenerationException", "IllegalStateException", getClass().getName());
@@ -593,7 +583,7 @@ class DocumentPreviewControllerUnitTest extends CarlosUnitTestBase {
                 new PDFGenerationException("The configured browser is missing", new IllegalStateException("FAKE Jane")));
 
         try (LogCapture log = LogCapture.forLogger(DocumentPreviewController.class)) {
-            action.execute();
+            action.execute(request, response);
 
             assertThat(log.messages()).singleElement().asString()
                     .contains("The configured browser is missing", "IllegalStateException").doesNotContain("FAKE");
@@ -605,9 +595,9 @@ class DocumentPreviewControllerUnitTest extends CarlosUnitTestBase {
     @DisplayName("should defer lab render privilege check to render lab pdf")
     void shouldDeferLabRenderPrivilegeCheck_whenRenderingLabPdf() {
         request.setParameter("method", "renderLabPDF");
-        doNothing().when(action).renderLabPDF();
+        doNothing().when(action).renderLabPDF(any(), any());
 
-        String result = action.execute();
+        String result = action.execute(request, response);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         verifyNoInteractions(mockSecurityInfoManager);
@@ -617,9 +607,9 @@ class DocumentPreviewControllerUnitTest extends CarlosUnitTestBase {
     @DisplayName("should defer form render privilege check to render form pdf")
     void shouldDeferFormRenderPrivilegeCheck_whenRenderingFormPdf() {
         request.setParameter("method", "renderFormPDF");
-        doNothing().when(action).renderFormPDF();
+        doNothing().when(action).renderFormPDF(any(), any());
 
-        String result = action.execute();
+        String result = action.execute(request, response);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         verifyNoInteractions(mockSecurityInfoManager);
@@ -631,7 +621,7 @@ class DocumentPreviewControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("method", "renderEDocPDF");
         request.setParameter("eDocId", "invalid");
 
-        String result = action.execute();
+        String result = action.execute(request, response);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
@@ -647,7 +637,7 @@ class DocumentPreviewControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("method", "renderEDocPDF");
         request.setParameter("eDocId", "42");
 
-        String result = action.execute();
+        String result = action.execute(request, response);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
@@ -668,7 +658,7 @@ class DocumentPreviewControllerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(false);
         eDocUtilMock = mockStatic(EDocUtil.class);
 
-        assertThatThrownBy(() -> action.execute())
+        assertThatThrownBy(() -> action.execute(request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("missing required sec object (_edoc)");
 
@@ -686,7 +676,7 @@ class DocumentPreviewControllerUnitTest extends CarlosUnitTestBase {
         when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_eform", SecurityInfoManager.READ, "123"))
                 .thenReturn(false);
 
-        assertThatThrownBy(() -> action.execute())
+        assertThatThrownBy(() -> action.execute(request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("missing required sec object (_eform)");
 
@@ -704,7 +694,7 @@ class DocumentPreviewControllerUnitTest extends CarlosUnitTestBase {
         when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_hrm", SecurityInfoManager.READ, "123"))
                 .thenReturn(false);
 
-        assertThatThrownBy(() -> action.execute())
+        assertThatThrownBy(() -> action.execute(request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("missing required sec object (_hrm)");
 
@@ -722,7 +712,7 @@ class DocumentPreviewControllerUnitTest extends CarlosUnitTestBase {
         when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_lab", SecurityInfoManager.READ, "123"))
                 .thenReturn(false);
 
-        assertThatThrownBy(() -> action.execute())
+        assertThatThrownBy(() -> action.execute(request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("missing required sec object (_lab)");
 
@@ -743,7 +733,7 @@ class DocumentPreviewControllerUnitTest extends CarlosUnitTestBase {
         when(mockDocumentAttachmentManager.renderEform(mockLoggedInInfo, 42, (EFormRenderApproval) null))
                 .thenThrow(new io.github.carlos_emr.carlos.utility.PDFGenerationException("render failed"));
 
-        String result = action.execute();
+        String result = action.execute(request, response);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getContentAsString())
@@ -765,7 +755,7 @@ class DocumentPreviewControllerUnitTest extends CarlosUnitTestBase {
         when(mockDocumentAttachmentManager.renderEform(mockLoggedInInfo, 42, (EFormRenderApproval) null))
                 .thenThrow(new io.github.carlos_emr.carlos.utility.PDFGenerationException("render failed"));
 
-        String result = action.execute();
+        String result = action.execute(request, response);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getContentAsString())
@@ -789,7 +779,7 @@ class DocumentPreviewControllerUnitTest extends CarlosUnitTestBase {
                 EFormRenderApprovalService.Operation.PREVIEW, report, null, 42))
                 .thenReturn("approval-token");
 
-        String result = action.execute();
+        String result = action.execute(request, response);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getContentAsString())
@@ -807,7 +797,7 @@ class DocumentPreviewControllerUnitTest extends CarlosUnitTestBase {
         prepareCapacityRequest();
         when(mockDocumentAttachmentManager.renderEform(mockLoggedInInfo, 42, null))
                 .thenThrow(new io.github.carlos_emr.carlos.utility.PDFGenerationException("private renderer details", true));
-        action.execute();
+        action.execute(request, response);
         var json = new com.fasterxml.jackson.databind.ObjectMapper().readTree(response.getContentAsString());
         assertThat(response.getStatus()).isEqualTo(503);
         assertThat(response.getHeader("Retry-After")).isEqualTo("2");
@@ -830,7 +820,7 @@ class DocumentPreviewControllerUnitTest extends CarlosUnitTestBase {
                 .thenThrow(new io.github.carlos_emr.carlos.utility.PDFGenerationException("busy", true));
         when(mockEFormRenderApprovalService.reissueAfterCapacity(request, mockLoggedInInfo, 42, "123",
                 EFormRenderApprovalService.Operation.PREVIEW, consumed)).thenReturn("replacement");
-        action.execute();
+        action.execute(request, response);
         assertThat(response.getStatus()).isEqualTo(503);
         assertThat(response.getContentAsString()).contains("\"renderApproval\":\"replacement\"").doesNotContain("spent");
         verify(mockEFormRenderApprovalService).reissueAfterCapacity(request, mockLoggedInInfo, 42, "123",
@@ -846,7 +836,7 @@ class DocumentPreviewControllerUnitTest extends CarlosUnitTestBase {
                 EFormRenderApprovalService.Operation.PREVIEW, "spent")).thenReturn(consumed);
         when(mockDocumentAttachmentManager.renderEform(mockLoggedInInfo, 42, consumed))
                 .thenThrow(new io.github.carlos_emr.carlos.utility.PDFGenerationException("busy", true));
-        action.execute();
+        action.execute(request, response);
         assertThat(response.getStatus()).isEqualTo(503);
         assertThat(response.getContentAsString()).contains("\"renderApproval\":null").doesNotContain("spent");
     }
@@ -860,7 +850,7 @@ class DocumentPreviewControllerUnitTest extends CarlosUnitTestBase {
                 EFormRenderApprovalService.Operation.PREVIEW, "spent")).thenReturn(consumed);
         when(mockDocumentAttachmentManager.renderEform(mockLoggedInInfo, 42, consumed))
                 .thenThrow(new io.github.carlos_emr.carlos.utility.PDFGenerationException("bad PDF"));
-        action.execute();
+        action.execute(request, response);
         assertThat(response.getContentAsString()).contains("eform_render_failed").doesNotContain("retryable", "renderApproval");
         verify(mockEFormRenderApprovalService, never()).reissueAfterCapacity(any(), any(), org.mockito.ArgumentMatchers.anyInt(), any(), any(), any());
     }
@@ -869,7 +859,7 @@ class DocumentPreviewControllerUnitTest extends CarlosUnitTestBase {
     void invalidConsentRemainsForbiddenWithoutRenderingOrRetry() throws Exception {
         prepareCapacityRequest();
         request.setParameter("renderApproval", "invalid");
-        action.execute();
+        action.execute(request, response);
         assertThat(response.getStatus()).isEqualTo(403);
         assertThat(response.getContentAsString()).contains("eform_approval_invalid").doesNotContain("retryable");
         verifyNoInteractions(mockDocumentAttachmentManager);
@@ -900,7 +890,7 @@ class DocumentPreviewControllerUnitTest extends CarlosUnitTestBase {
                         java.nio.file.Path.of("eform-browser-render-1.pdf"), advisoryOnly));
         when(mockDocumentAttachmentManager.convertPDFToBase64(any())).thenReturn("QUJD");
 
-        String result = action.execute();
+        String result = action.execute(request, response);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getContentAsString())
@@ -922,7 +912,7 @@ class DocumentPreviewControllerUnitTest extends CarlosUnitTestBase {
                         EFormRenderCompletenessReport.complete()));
         when(mockDocumentAttachmentManager.convertPDFToBase64(any())).thenReturn("QUJD");
 
-        String result = action.execute();
+        String result = action.execute(request, response);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getContentAsString())
@@ -942,7 +932,7 @@ class DocumentPreviewControllerUnitTest extends CarlosUnitTestBase {
         when(mockDocumentAttachmentManager.renderDocument(mockLoggedInInfo, DocumentType.DOC, 42))
                 .thenThrow(new io.github.carlos_emr.carlos.utility.PDFGenerationException("edoc failed"));
 
-        String result = action.execute();
+        String result = action.execute(request, response);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getContentAsString())
@@ -964,7 +954,7 @@ class DocumentPreviewControllerUnitTest extends CarlosUnitTestBase {
         when(mockDocumentAttachmentManager.renderDocument(mockLoggedInInfo, DocumentType.HRM, 43))
                 .thenThrow(new io.github.carlos_emr.carlos.utility.PDFGenerationException("hrm failed"));
 
-        String result = action.execute();
+        String result = action.execute(request, response);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getContentAsString())
@@ -986,7 +976,7 @@ class DocumentPreviewControllerUnitTest extends CarlosUnitTestBase {
         when(mockDocumentAttachmentManager.renderDocument(mockLoggedInInfo, DocumentType.LAB, 44))
                 .thenThrow(new io.github.carlos_emr.carlos.utility.PDFGenerationException("lab failed"));
 
-        String result = action.execute();
+        String result = action.execute(request, response);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getContentAsString())
@@ -1010,7 +1000,7 @@ class DocumentPreviewControllerUnitTest extends CarlosUnitTestBase {
         when(mockDocumentAttachmentManager.renderDocument(request, response, DocumentType.FORM))
                 .thenThrow(new io.github.carlos_emr.carlos.utility.PDFGenerationException("form failed"));
 
-        String result = action.execute();
+        String result = action.execute(request, response);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getContentAsString())
@@ -1029,7 +1019,7 @@ class DocumentPreviewControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("demographicNo", "123");
         stubEDocDemographic(42, "456");
 
-        assertThatThrownBy(() -> action.execute())
+        assertThatThrownBy(() -> action.execute(request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("document does not match demographic");
 
@@ -1045,7 +1035,7 @@ class DocumentPreviewControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("demographicNo", "123");
         when(mockEFormDataDao.find(42)).thenReturn(eFormData(456));
 
-        assertThatThrownBy(() -> action.execute())
+        assertThatThrownBy(() -> action.execute(request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("eForm does not match demographic");
 
@@ -1061,7 +1051,7 @@ class DocumentPreviewControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("demographicNo", "123");
         when(mockHrmDocumentToDemographicDao.findByHrmDocumentId(43)).thenReturn(List.of(hrmDemographic(43, 456)));
 
-        assertThatThrownBy(() -> action.execute())
+        assertThatThrownBy(() -> action.execute(request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("HRM document does not match demographic");
 
@@ -1077,7 +1067,7 @@ class DocumentPreviewControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("demographicNo", "123");
         when(mockPatientLabRoutingDao.findByLabNoAndLabType(44, "HL7")).thenReturn(List.of(new PatientLabRouting(44, "HL7", 456)));
 
-        assertThatThrownBy(() -> action.execute())
+        assertThatThrownBy(() -> action.execute(request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("lab does not match demographic");
 
@@ -1093,7 +1083,7 @@ class DocumentPreviewControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("demographicNo", "123");
         request.setParameter("labType", "MDS");
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(response.getContentAsString()).contains("lab_source_unsupported");
         verifyNoInteractions(mockPatientLabRoutingDao, mockDocumentAttachmentManager);
@@ -1108,7 +1098,7 @@ class DocumentPreviewControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("labType", "HL7");
         when(mockPatientLabRoutingDao.findByLabNoAndLabType(44, "HL7")).thenReturn(List.of());
 
-        assertThatThrownBy(() -> action.execute()).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class);
         verifyNoInteractions(mockDocumentAttachmentManager);
     }
 
@@ -1122,7 +1112,7 @@ class DocumentPreviewControllerUnitTest extends CarlosUnitTestBase {
         when(mockFormsManager.getEncounterFormsbyDemographicNumber(mockLoggedInInfo, 123, true, true))
                 .thenReturn(List.of(new EctFormData.PatientForm("formAnnual", "Annual", 45, 456)));
 
-        assertThatThrownBy(() -> action.execute())
+        assertThatThrownBy(() -> action.execute(request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("form does not match demographic");
 
@@ -1137,7 +1127,7 @@ class DocumentPreviewControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("formId", "45");
         request.setParameter("demographicNo", "123");
 
-        String result = action.execute();
+        String result = action.execute(request, response);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
@@ -1162,7 +1152,7 @@ class DocumentPreviewControllerUnitTest extends CarlosUnitTestBase {
             when(mockPdfPreviewCapabilityService.resolve(request, mockLoggedInInfo, "opaque-token"))
                     .thenReturn(pdf.toRealPath());
 
-            String result = action.execute();
+            String result = action.execute(request, response);
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(200);
@@ -1182,7 +1172,7 @@ class DocumentPreviewControllerUnitTest extends CarlosUnitTestBase {
                 java.nio.file.Path.of(System.getProperty("java.io.tmpdir"),
                         "carlos-eform-browser-pdf-temp", "eform-browser-render-existing.pdf").toString());
 
-        String result = action.execute();
+        String result = action.execute(request, response);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(403);
@@ -1217,7 +1207,7 @@ class DocumentPreviewControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("method", method);
         request.setParameter("demographicNo", "123");
         when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, 123)).thenReturn(false);
-        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class);
         assertThat(request.getAttribute("allDocuments")).isNull();
         assertThat(request.getAttribute("allEForms")).isNull();
         assertThat(request.getAttribute("demographicNo")).isNull();
@@ -1232,7 +1222,7 @@ class DocumentPreviewControllerUnitTest extends CarlosUnitTestBase {
         observeFallbackReadersWithoutTouchingDatabase();
         request.setParameter("method", method);
         if (patient != null) request.setParameter("demographicNo", patient);
-        assertThat(action.execute()).isEqualTo("fetchDocuments");
+        assertThat(action.execute(request, response)).isEqualTo("fetchDocuments");
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(request.getAttribute("canManageAttachments")).isEqualTo(false);
         assertThat(request.getAttribute("canReadLabs")).isEqualTo(false);
@@ -1250,7 +1240,7 @@ class DocumentPreviewControllerUnitTest extends CarlosUnitTestBase {
         observeFallbackReadersWithoutTouchingDatabase();
         request.setParameter("method", "fetchEFormDocuments"); request.setParameter("demographicNo", "-1");
         when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_eform", "r", null)).thenReturn(false);
-        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class);
         assertThat(request.getAttribute("allDocuments")).isNull();
         verifyNoInteractions(mockDocumentAttachmentManager, mockFormsManager);
     }
@@ -1263,7 +1253,7 @@ class DocumentPreviewControllerUnitTest extends CarlosUnitTestBase {
         eDocUtilMock = mockStatic(EDocUtil.class); hrmUtilMock = mockStatic(HRMUtil.class);
         when(mockDocumentAttachmentManager.getAllEFormsExpectFdid(mockLoggedInInfo, 123, expectedFdid))
                 .thenReturn(List.of());
-        assertThat(action.execute()).isEqualTo("fetchDocuments");
+        assertThat(action.execute(request, response)).isEqualTo("fetchDocuments");
         assertThat(request.getAttribute("demographicNo")).isEqualTo("123");
         verify(mockSecurityInfoManager).isAllowedAccessToPatientRecord(mockLoggedInInfo, 123);
         verify(mockDocumentAttachmentManager).getAllEFormsExpectFdid(mockLoggedInInfo, 123, expectedFdid);
@@ -1273,7 +1263,7 @@ class DocumentPreviewControllerUnitTest extends CarlosUnitTestBase {
     void emptyPickerDoesNotBecomeAnonymousReadAccess() {
         request.setParameter("method", "fetchEFormDocuments"); request.setParameter("demographicNo", "-1");
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class))).thenReturn(null);
-        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class);
         assertThat(request.getAttribute("allDocuments")).isNull();
         verifyNoInteractions(mockDocumentAttachmentManager, mockFormsManager, mockSecurityInfoManager);
     }
@@ -1310,7 +1300,7 @@ class DocumentPreviewControllerUnitTest extends CarlosUnitTestBase {
     void openPickerCannotExposeDocumentWithAnotherLockedStoredOwner(String method) {
         prepareSharedPicker(method);
         when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, 456)).thenReturn(false);
-        assertThat(action.execute()).isEqualTo("fetchDocuments");
+        assertThat(action.execute(request, response)).isEqualTo("fetchDocuments");
         assertThat((java.util.Collection<?>) request.getAttribute("allDocuments")).isEmpty();
         verify(mockSecurityInfoManager).isAllowedAccessToPatientRecord(mockLoggedInInfo, 456);
         assertThat(request.getAttribute("attachmentSecurityObject")).isNotNull();
@@ -1320,7 +1310,7 @@ class DocumentPreviewControllerUnitTest extends CarlosUnitTestBase {
     @org.junit.jupiter.params.provider.ValueSource(strings={"fetchConsultDocuments","fetchEFormDocuments","fetchTicklerDocuments"})
     void sharedDocumentsRemainVisibleWhenEveryActualOwnerAllowsRead(String method) {
         prepareSharedPicker(method);
-        assertThat(action.execute()).isEqualTo("fetchDocuments");
+        assertThat(action.execute(request, response)).isEqualTo("fetchDocuments");
         assertThat(request.getAttribute("allDocuments")).isEqualTo(List.of(mockEDoc));
         verify(mockSecurityInfoManager).isAllowedAccessToPatientRecord(mockLoggedInInfo, 456);
     }
@@ -1331,7 +1321,7 @@ class DocumentPreviewControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("method", method); request.setParameter("demographicNo", "123");
         when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_edoc", "r", null)).thenReturn(false);
         observeFallbackReadersWithoutTouchingDatabase();
-        assertThat(action.execute()).isEqualTo("fetchDocuments");
+        assertThat(action.execute(request, response)).isEqualTo("fetchDocuments");
         assertThat((java.util.Collection<?>) request.getAttribute("allDocuments")).isEmpty();
         eDocUtilMock.verifyNoInteractions();
         verifyNoInteractions(mockStoredDocumentDao,mockStoredDocumentLinks);
@@ -1387,7 +1377,7 @@ class DocumentPreviewControllerUnitTest extends CarlosUnitTestBase {
     void directPreviewRefusesActualLockedPatientBeforeApprovalOrRendering(String method) {
         prepareDirectPreview(method,false);
         when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo,123)).thenReturn(false);
-        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class);
         verifyNoInteractions(mockDocumentAttachmentManager,mockEFormRenderApprovalService);
         assertThat(response.getContentAsByteArray()).isEmpty();
     }
@@ -1397,7 +1387,7 @@ class DocumentPreviewControllerUnitTest extends CarlosUnitTestBase {
     void directSharedPreviewCannotNameOpenOwnerToBypassAnotherLockedOwner(String method) {
         prepareDirectPreview(method,true);
         when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo,456)).thenReturn(false);
-        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class);
         verifyNoInteractions(mockDocumentAttachmentManager,mockEFormRenderApprovalService);
         assertThat(response.getContentAsByteArray()).isEmpty();
     }
@@ -1410,7 +1400,7 @@ class DocumentPreviewControllerUnitTest extends CarlosUnitTestBase {
         java.nio.file.Path rendered = java.nio.file.Path.of("authorized-direct-preview.pdf");
         when(mockDocumentAttachmentManager.renderDocument(mockLoggedInInfo,type,42)).thenReturn(rendered);
         when(mockDocumentAttachmentManager.convertPDFToBase64(rendered)).thenReturn("QUJD");
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getContentAsString()).contains("\"base64Data\":\"QUJD\"");
         verify(mockSecurityInfoManager).isAllowedAccessToPatientRecord(mockLoggedInInfo,456);
     }
@@ -1439,7 +1429,7 @@ class DocumentPreviewControllerUnitTest extends CarlosUnitTestBase {
         when(mockFormsManager.getEncounterFormsbyDemographicNumber(mockLoggedInInfo, 123, false, true))
                 .thenThrow(new io.github.carlos_emr.carlos.form.engine.history.HistoryUnavailable(problem));
 
-        assertThat(action.execute()).isEqualTo("fetchDocuments");
+        assertThat(action.execute(request, response)).isEqualTo("fetchDocuments");
         assertThat((java.util.Collection<?>) request.getAttribute("allForms")).isEmpty();
         assertThat(request.getAttribute("formsUnavailableWarning")).isEqualTo(problem.clinical());
         assertThat(request.getAttribute("allDocuments")).isNotNull();
@@ -1465,7 +1455,7 @@ class DocumentPreviewControllerUnitTest extends CarlosUnitTestBase {
         when(mockFormsManager.getEncounterFormsbyDemographicNumber(mockLoggedInInfo, 123, false, true))
                 .thenReturn(List.of(healthy, damaged));
 
-        assertThat(action.execute()).isEqualTo("fetchDocuments");
+        assertThat(action.execute(request, response)).isEqualTo("fetchDocuments");
         assertThat(request.getAttribute("allForms")).isEqualTo(List.of(healthy));
         assertThat(request.getAttribute("formsUnavailableWarning")).isEqualTo("Rourke form package is unavailable.");
     }

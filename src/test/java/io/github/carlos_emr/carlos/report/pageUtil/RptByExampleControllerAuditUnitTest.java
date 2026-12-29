@@ -32,7 +32,6 @@ import java.util.Properties;
 import java.util.regex.Pattern;
 
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.ReportByExamplesDao;
 import io.github.carlos_emr.carlos.commn.dao.ReportByExamplesFavoriteDao;
@@ -58,7 +57,6 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockedConstruction;
-import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
@@ -69,7 +67,6 @@ import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockConstruction;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -89,7 +86,6 @@ class RptByExampleControllerAuditUnitTest extends CarlosUnitTestBase {
     private static final String SQL = "select demographic_no from demographic where last_name = 'FAKE-QBE-MARKER'";
     private static final String HASH = sha256(SQL);
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockHttpServletRequest request;
     private SecurityInfoManager securityInfoManager;
     private LoggedInInfo loggedInInfo;
@@ -108,9 +104,6 @@ class RptByExampleControllerAuditUnitTest extends CarlosUnitTestBase {
         request = new MockHttpServletRequest();
         request.setContextPath("/carlos");
         request.setMethod("POST");
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
 
         loggedInInfo = mock(LoggedInInfo.class);
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
@@ -128,9 +121,6 @@ class RptByExampleControllerAuditUnitTest extends CarlosUnitTestBase {
             CarlosProperties.getInstance().remove(RptByExampleController.ENABLED_PROPERTY);
         } else {
             CarlosProperties.getInstance().setProperty(RptByExampleController.ENABLED_PROPERTY, previousEnabled);
-        }
-        if (servletActionContextMock != null) {
-            servletActionContextMock.close();
         }
     }
 
@@ -213,7 +203,7 @@ class RptByExampleControllerAuditUnitTest extends CarlosUnitTestBase {
         RptByExampleController action = new RptByExampleController(securityInfoManager, registered(ReportByExamplesDao.class));
         action.setSql("   ");
 
-        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(request, new MockHttpServletResponse())).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(request.getAttribute("queryValidationError")).isEqualTo(true);
         assertThat(theOneAuditRow()).isEqualTo(
@@ -227,7 +217,7 @@ class RptByExampleControllerAuditUnitTest extends CarlosUnitTestBase {
         action.setSql(SQL);
 
         try (MockedConstruction<RptByExampleData> reportData = mockConstruction(RptByExampleData.class)) {
-            assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+            assertThat(action.execute(request, new MockHttpServletResponse())).isEqualTo(PageSupport.SUCCESS);
             assertThat(reportData.constructed()).isEmpty();
         }
 
@@ -257,7 +247,7 @@ class RptByExampleControllerAuditUnitTest extends CarlosUnitTestBase {
         RptByExampleController action = new RptByExampleController(securityInfoManager, registered(ReportByExamplesDao.class));
 
         try (MockedConstruction<RptByExampleData> reportData = mockConstruction(RptByExampleData.class)) {
-            assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+            assertThat(action.execute(request, new MockHttpServletResponse())).isEqualTo(PageSupport.SUCCESS);
         }
 
         logActionMock.verifyNoInteractions();
@@ -270,7 +260,7 @@ class RptByExampleControllerAuditUnitTest extends CarlosUnitTestBase {
         RptByExampleController action = new RptByExampleController(securityInfoManager, registered(ReportByExamplesDao.class));
         action.setSql(SQL);
 
-        org.assertj.core.api.Assertions.assertThatThrownBy(action::execute)
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> action.execute(request, new MockHttpServletResponse()))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_admin or _admin.reporting)");
     }
@@ -280,7 +270,7 @@ class RptByExampleControllerAuditUnitTest extends CarlosUnitTestBase {
         action.setSql(SQL);
         try (MockedConstruction<RptByExampleData> reportData = mockConstruction(RptByExampleData.class,
                 (mock, context) -> when(mock.execute(eq(SQL), any(Properties.class), eq("999998"))).thenReturn(queryResult))) {
-            String result = action.execute();
+            String result = action.execute(request, new MockHttpServletResponse());
             assertThat(reportData.constructed()).hasSize(1);
             return result;
         }
@@ -291,7 +281,7 @@ class RptByExampleControllerAuditUnitTest extends CarlosUnitTestBase {
         action.setSql(SQL);
         try (MockedConstruction<RptByExampleData> reportData = mockConstruction(RptByExampleData.class,
                 (mock, context) -> when(mock.execute(eq(SQL), any(Properties.class), eq("999998"))).thenThrow(failure))) {
-            return action.execute();
+            return action.execute(request, new MockHttpServletResponse());
         }
     }
 

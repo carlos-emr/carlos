@@ -30,7 +30,6 @@ package io.github.carlos_emr.carlos.encounter.immunization.config.pageUtil;
 
 import jakarta.servlet.http.HttpServletRequest;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -43,7 +42,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
 
 @PageController
 public class EctImmCreateImmunizationSetInitController extends PageSupport {
-    private HttpServletRequest request = CurrentRequest.getRequest();
     @FormField
     private String setName;
     @FormField
@@ -56,7 +54,7 @@ public class EctImmCreateImmunizationSetInitController extends PageSupport {
     @RequiresPrivilege(value = "_prevention", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/encounter/immunization/config/CreateImmunizationSetConfig.jsp")
     @Outcome(name = Outcome.INPUT, view = "/WEB-INF/jsp/encounter/immunization/config/CreateImmunizationSetInit.jsp")
-    public String execute() {
+    public String execute(HttpServletRequest request) {
         validate();
         if (hasErrors()) {
             return INPUT;

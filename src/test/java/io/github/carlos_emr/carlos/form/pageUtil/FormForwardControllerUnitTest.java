@@ -6,7 +6,6 @@
  */
 package io.github.carlos_emr.carlos.form.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.form.data.FrmData;
 import io.github.carlos_emr.carlos.form.engine.web.RemovedForms;
@@ -19,7 +18,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedConstruction;
-import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
@@ -28,7 +26,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockConstruction;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
 import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
@@ -52,14 +49,10 @@ class FormForwardControllerUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(any(), eq("_form"), eq(SecurityInfoManager.READ), eq("123")))
                 .thenReturn(true);
 
-        try (MockedStatic<CurrentRequest> servletActionContext = mockStatic(CurrentRequest.class);
-             MockedConstruction<FrmData> frmDataConstruction = mockConstruction(FrmData.class)) {
-            servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
-            servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
-
+        try (MockedConstruction<FrmData> frmDataConstruction = mockConstruction(FrmData.class)) {
             FormForwardController action = newController(FormForwardController.class);
 
-            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+            assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(400);
             assertThat(frmDataConstruction.constructed()).isEmpty();
         }
@@ -80,14 +73,10 @@ class FormForwardControllerUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(any(), eq("_form"), eq(SecurityInfoManager.READ), eq("123")))
                 .thenReturn(true);
 
-        try (MockedStatic<CurrentRequest> servletActionContext = mockStatic(CurrentRequest.class);
-             MockedConstruction<FrmData> frmDataConstruction = mockConstruction(FrmData.class)) {
-            servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
-            servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
-
+        try (MockedConstruction<FrmData> frmDataConstruction = mockConstruction(FrmData.class)) {
             FormForwardController action = newController(FormForwardController.class);
 
-            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+            assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(400);
             assertThat(frmDataConstruction.constructed()).isEmpty();
         }
@@ -108,17 +97,13 @@ class FormForwardControllerUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(any(), eq("_form"), eq(SecurityInfoManager.READ), eq("123")))
                 .thenReturn(true);
 
-        try (MockedStatic<CurrentRequest> servletActionContext = mockStatic(CurrentRequest.class);
-             MockedConstruction<FrmData> frmDataConstruction = mockConstruction(FrmData.class,
+        try (MockedConstruction<FrmData> frmDataConstruction = mockConstruction(FrmData.class,
                      (frmData, context) -> when(frmData.getShortcutFormValue("123", "bad\r\nform"))
                              .thenReturn(new String[]{"/unknown-form"}));
              LogCapture capture = LogCapture.forLogger(FormForwardController.class)) {
-            servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
-            servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
-
             FormForwardController action = newController(FormForwardController.class);
 
-            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+            assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(400);
             assertThat(frmDataConstruction.constructed()).hasSize(1);
             String logged = capture.messages().stream()
@@ -148,13 +133,9 @@ class FormForwardControllerUnitTest extends CarlosUnitTestBase {
             return true;
         });
 
-        try (MockedStatic<CurrentRequest> servletActionContext = mockStatic(CurrentRequest.class);
-             MockedConstruction<FrmData> frmDataConstruction = mockConstruction(FrmData.class,
+        try (MockedConstruction<FrmData> frmDataConstruction = mockConstruction(FrmData.class,
                      (frmData, context) -> when(frmData.getShortcutFormValue("123", "FAKE old form")).thenReturn(new String[] {"", "0"}))) {
-            servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
-            servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
-
-            assertThat(newController(FormForwardController.class).execute()).isEqualTo(PageSupport.NONE);
+            assertThat(newController(FormForwardController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
 
             assertThat(frmDataConstruction.constructed()).hasSize(1);
             assertThat(response.getStatus()).isEqualTo(503);

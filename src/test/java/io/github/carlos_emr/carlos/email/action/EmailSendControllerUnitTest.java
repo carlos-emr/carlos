@@ -20,7 +20,6 @@ package io.github.carlos_emr.carlos.email.action;
 
 import java.util.List;
 
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -28,11 +27,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
-import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.model.EmailAttachment;
 import io.github.carlos_emr.carlos.commn.model.EmailLog;
 import io.github.carlos_emr.carlos.email.core.EmailData;
@@ -56,7 +53,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import org.mockito.ArgumentMatchers;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -74,7 +70,6 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 @DisplayName("EmailSendController")
 class EmailSendControllerUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private EmailManager emailManager;
     private EformDataManager eformDataManager;
     private EmailComposeManager emailComposeManager;
@@ -100,17 +95,6 @@ class EmailSendControllerUnitTest extends CarlosUnitTestBase {
         registerMock(EmailComposeManager.class, emailComposeManager);
         registerMock(DemographicManager.class, demographicManager);
         when(emailComposeManager.getEmailConsentStatus(any(), any())).thenReturn(new String[]{"", "Unknown"});
-        // EmailSendController reads request/response from CurrentRequest in field initializers
-        // (evaluated at construction), so mock the static to keep `new EmailSendController()` from
-        // NPEing before each test assigns action.request/response explicitly.
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-    }
-
-    @AfterEach
-    void tearDown() {
-        if (servletActionContextMock != null) {
-            servletActionContextMock.close();
-        }
     }
 
     @Test
@@ -124,10 +108,8 @@ class EmailSendControllerUnitTest extends CarlosUnitTestBase {
 
         MockHttpServletResponse response = new MockHttpServletResponse();
         EmailSendController action = newController(EmailSendController.class);
-        action.request = request;
-        action.response = response;
 
-        String result = action.cancel();
+        String result = action.cancel(request, response);
 
         assertThat(result).isEqualTo("EFORM");
         assertThat(response.getRedirectedUrl()).isEqualTo(
@@ -152,8 +134,6 @@ class EmailSendControllerUnitTest extends CarlosUnitTestBase {
         List<EmailFieldLengthValidator.Violation> violations = EmailFieldLengthValidator.validate(overLengthSubject());
         when(emailManager.sendEmail(any(), any())).thenThrow(new EmailFieldLengthException(violations));
         EmailSendController action = newController(EmailSendController.class);
-        action.request = request;
-        action.response = new MockHttpServletResponse();
         return action;
     }
 
@@ -173,7 +153,7 @@ class EmailSendControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("openEFormAfterEmail", "true");
         EmailSendController action = overLengthAction(request);
 
-        String result = action.sendEFormEmail();
+        String result = action.sendEFormEmail(request);
 
         assertThat(result).isEqualTo("success");
         // Unset, so the page renders the editable form rather than the sent/failed result panel.
@@ -194,7 +174,7 @@ class EmailSendControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("transactionType", "DIRECT");
         EmailSendController action = overLengthAction(request);
 
-        String result = action.sendDirectEmail();
+        String result = action.sendDirectEmail(request);
 
         assertThat(result).isEqualTo("success");
         assertThat(request.getAttribute("isEmailSuccessful")).isNull();
@@ -226,7 +206,7 @@ class EmailSendControllerUnitTest extends CarlosUnitTestBase {
                 List.of(new EmailAttachment("OTHER.pdf", "/tmp/OTHER.pdf", DocumentType.EFORM, 99, 10L))).key();
         EmailSendController action = overLengthAction(request);
 
-        assertThat(action.sendEFormEmail()).isEqualTo("success");
+        assertThat(action.sendEFormEmail(request)).isEqualTo("success");
 
         String retryKey = (String) request.getAttribute(EmailAttachmentStaging.KEY_ATTRIBUTE);
         assertThat(EmailAttachmentStaging.isKey(retryKey)).isTrue();
@@ -245,8 +225,7 @@ class EmailSendControllerUnitTest extends CarlosUnitTestBase {
         retry.setParameter("subjectEmail", "Corrected subject");
         retry.setParameter("receiverEmailAddress", "a@example.com");
         retry.setParameter(EmailAttachmentStaging.KEY_PARAMETER, retryKey);
-        action.request = retry;
-        assertThat(action.sendEFormEmail()).isEqualTo("success");
+        assertThat(action.sendEFormEmail(retry)).isEqualTo("success");
         assertThat(retry.getAttribute("isEmailSuccessful")).isEqualTo(true);
         ArgumentCaptor<EmailData> emails = ArgumentCaptor.forClass(EmailData.class);
         verify(emailManager, org.mockito.Mockito.times(2)).sendEmail(any(), emails.capture());
@@ -282,7 +261,7 @@ class EmailSendControllerUnitTest extends CarlosUnitTestBase {
         when(emailComposeManager.getEmailConsentStatus(any(), eq(7))).thenReturn(new String[]{"Email", "Explicit Opt-In"});
         EmailSendController action = overLengthAction(request);
 
-        action.sendEFormEmail();
+        action.sendEFormEmail(request);
 
         assertThat(request.getAttribute("transactionType")).isEqualTo(TransactionType.EFORM);
         assertThat(request.getAttribute("demographicId")).isEqualTo("7");
@@ -320,10 +299,8 @@ class EmailSendControllerUnitTest extends CarlosUnitTestBase {
             MockHttpServletResponse response = new MockHttpServletResponse();
             EmailSendController action = new EmailSendController(securityInfoManager, emailManager, eformDataManager,
                     emailComposeManager, demographicManager, ownership);
-            action.request = request;
-            action.response = response;
 
-            String result = action.execute();
+            String result = action.execute(request, response);
 
             assertThat(result).as(demographicId).isEqualTo(EmailSendController.NONE);
             assertThat(response.getStatus()).as(demographicId).isEqualTo(400);
@@ -350,10 +327,8 @@ class EmailSendControllerUnitTest extends CarlosUnitTestBase {
                 MockHttpServletResponse response = new MockHttpServletResponse();
                 EmailSendController action = new EmailSendController(securityInfoManager, emailManager, eformDataManager,
                         emailComposeManager, demographicManager, ownership);
-                action.request = request;
-                action.response = response;
 
-                String result = action.execute();
+                String result = action.execute(request, response);
 
                 String label = httpMethod + " method=" + dispatch;
                 assertThat(result).as(label).isEqualTo(EmailSendController.NONE);
@@ -387,10 +362,8 @@ class EmailSendControllerUnitTest extends CarlosUnitTestBase {
         MockHttpServletResponse response = new MockHttpServletResponse();
         EmailSendController action = new EmailSendController(securityInfoManager, emailManager, eformDataManager,
                 emailComposeManager, demographicManager, ownership);
-        action.request = request;
-        action.response = response;
 
-        String result = action.execute();
+        String result = action.execute(request, response);
 
         assertThat(result).isEqualTo(EmailSendController.SUCCESS);
         assertThat(response.getStatus()).isEqualTo(200);
@@ -429,7 +402,7 @@ class EmailSendControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("patientChartOption", "bogus");
         EmailSendController action = overLengthAction(request);
 
-        action.sendEFormEmail();
+        action.sendEFormEmail(request);
 
         assertThat(request.getAttribute("transactionType")).isNull();
         assertThat(request.getAttribute("fdid")).isNull();
@@ -450,7 +423,7 @@ class EmailSendControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("isEmailAttachmentEncrypted", "true");
         EmailSendController action = overLengthAction(request);
 
-        action.sendDirectEmail();
+        action.sendDirectEmail(request);
 
         assertThat(request.getAttribute("isEmailEncrypted")).isEqualTo(true);
         assertThat(request.getAttribute("isEmailAttachmentEncrypted")).isEqualTo(true);
@@ -470,7 +443,7 @@ class EmailSendControllerUnitTest extends CarlosUnitTestBase {
         }
         EmailSendController action = overLengthAction(request);
 
-        action.sendDirectEmail();
+        action.sendDirectEmail(request);
 
         assertThat(request.getAttribute("emailPDFPassword")).isEqualTo("FAKE-password");
         assertThat(request.getAttribute("emailPasswordProposed")).isEqualTo(proposed);

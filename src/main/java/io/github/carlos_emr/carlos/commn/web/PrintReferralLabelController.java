@@ -45,7 +45,6 @@ import java.util.List;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.commons.lang3.StringUtils;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
@@ -70,9 +69,6 @@ public class PrintReferralLabelController extends PageSupport {
     /** Maximum label count per request, including duplicates, to bound rendering work. */
     public static final int MAX_LABELS_PER_BATCH = 200;
     private final SecurityInfoManager securityInfoManager;
-
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
 
     public PrintReferralLabelController(SecurityInfoManager securityInfoManager) {
         this.securityInfoManager = securityInfoManager;
@@ -112,7 +108,7 @@ public class PrintReferralLabelController extends PageSupport {
     private static final class MissingReferralException extends Exception { }
 
     @RequestMapping(path = "/printReferralLabelAction", method = {RequestMethod.GET, RequestMethod.POST})
-    public String execute() throws IOException {
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", null)) {
             throw new SecurityException("missing required sec object (_demographic)");

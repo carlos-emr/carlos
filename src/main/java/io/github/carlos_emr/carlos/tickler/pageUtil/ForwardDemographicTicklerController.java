@@ -33,9 +33,7 @@ package io.github.carlos_emr.carlos.tickler.pageUtil;
 import java.util.Map;
 
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -63,9 +61,6 @@ import io.github.carlos_emr.carlos.demographic.data.DemographicNameAgeString;
 
 @PageController
 public class ForwardDemographicTicklerController extends PageSupport {
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     /**
      * Request attribute set to {@link Boolean#TRUE} when the forwarded {@code demographic_no} was
      * dropped because the forwarding document is not that patient's. {@code ticklerAdd.jsp} then
@@ -84,7 +79,7 @@ public class ForwardDemographicTicklerController extends PageSupport {
 
     @RequestMapping(path = "/tickler/ForwardDemographicTickler", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/tickler/ticklerAdd.jsp")
-    public String execute() {
+    public String execute(HttpServletRequest request) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_tickler", "u", null)) {
             throw new SecurityException("missing required sec object (_tickler)");
@@ -97,7 +92,7 @@ public class ForwardDemographicTicklerController extends PageSupport {
         // to send the provider number there, which opened the form for whichever patient shared
         // that number (#4839). Keep the patient only when the document is theirs, by the same
         // rule the save uses to attach it; HRM, lab and plain forwards are unchanged.
-        if (demoNo != null && !demoNo.trim().isEmpty() && !keepsForwardedPatient(loggedInInfo, demoNo)) {
+        if (demoNo != null && !demoNo.trim().isEmpty() && !keepsForwardedPatient(request, loggedInInfo, demoNo)) {
             request.setAttribute(PATIENT_DROPPED_FOR_DOCUMENT, Boolean.TRUE);
             return SUCCESS;
         }
@@ -137,7 +132,7 @@ public class ForwardDemographicTicklerController extends PageSupport {
      * a document, and for a document forward only when the document is a live document of that
      * patient. A missing or unparseable document id, or a non-numeric patient, does not qualify.
      */
-    private boolean keepsForwardedPatient(LoggedInInfo loggedInInfo, String demoNo) {
+    private boolean keepsForwardedPatient(HttpServletRequest request, LoggedInInfo loggedInInfo, String demoNo) {
         if (TicklerAttachmentParameters.fromLegacyDocType(request.getParameter("docType")) != DocumentType.DOC) {
             return true;
         }

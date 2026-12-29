@@ -23,7 +23,6 @@
  */
 package io.github.carlos_emr.carlos.hospitalReportManager.view;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -90,9 +89,7 @@ public class HrmReportDisplayController extends PageSupport {
 
     @RequestMapping(path = "/hospitalReportManager/Display", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "display", view = "/WEB-INF/jsp/hospitalReportManager/displayHRMReport.jsp")
-    public String execute() throws IOException {
-        HttpServletRequest request = CurrentRequest.getRequest();
-        HttpServletResponse response = CurrentRequest.getResponse();
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
         boolean serverSideInclude = request.getAttribute(RequestDispatcher.INCLUDE_REQUEST_URI) != null;
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);

@@ -40,7 +40,6 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -76,9 +75,6 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 public class ReportMacroController extends PageSupport {
     private static final String JSON_CONTENT_TYPE = "application/json; charset=UTF-8";
 
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     private static Logger logger = MiscUtils.getLogger();
 
     private final SecurityInfoManager securityInfoManager;
@@ -105,7 +101,8 @@ public class ReportMacroController extends PageSupport {
     // FindSecBugs XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink.
     @RequestMapping(path = "/oscarMDS/RunMacro", method = {RequestMethod.GET, RequestMethod.POST})
     @SuppressFBWarnings(value = "XSS_SERVLET", justification = "response is JSON/encoded/static/binary/text content, not an HTML XSS sink")
-    public String execute() throws ServletException, IOException {
+    public String execute(HttpServletRequest request, HttpServletResponse response)
+            throws ServletException, IOException {
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
             response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);

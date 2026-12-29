@@ -29,7 +29,6 @@
 
 package io.github.carlos_emr.carlos.report.oscarMeasurements.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -56,8 +55,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
 @PageController
 public class RptInitializePatientsInAbnormalRangeCDMReportController extends PageSupport {
     private static final String INVALID_VALUE_MESSAGE = "oscarReport.CDMReport.msgInvalidValue";
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
 
 
     private final SecurityInfoManager securityInfoManager;
@@ -74,7 +71,8 @@ public class RptInitializePatientsInAbnormalRangeCDMReportController extends Pag
     @Outcome(name = "input",
             view = "/WEB-INF/jsp/oscarReport/oscarMeasurements/InitializePatientsInAbnormalRangeCDMReport.jsp")
     @Outcome(view = "/WEB-INF/jsp/oscarReport/oscarMeasurements/CDMReport.jsp")
-    public String execute() throws ServletException, IOException {
+    public String execute(HttpServletRequest request, HttpServletResponse response)
+            throws ServletException, IOException {
 
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_report", "r", null)) {
             throw new SecurityException("missing required sec object (_report)");
@@ -93,7 +91,7 @@ public class RptInitializePatientsInAbnormalRangeCDMReportController extends Pag
 
         ArrayList<String> reportMsg = new ArrayList<String>();
 
-        if (!validateForm()) {
+        if (!validateForm(request)) {
             MiscUtils.getLogger().debug("the form is invalid");
             request.setAttribute("actionErrors", new ArrayList<>(getActionErrors()));
             return INPUT;
@@ -107,7 +105,7 @@ public class RptInitializePatientsInAbnormalRangeCDMReportController extends Pag
             reportMsg.add("");
         }
 
-        getInAbnormalRangePercentage(reportMsg);
+        getInAbnormalRangePercentage(request, reportMsg);
         String title = getText("oscarReport.CDMReport.msgPercentageOfPatientInAbnormalRange");
         request.setAttribute("title", title);
         request.setAttribute("messages", reportMsg);
@@ -120,7 +118,7 @@ public class RptInitializePatientsInAbnormalRangeCDMReportController extends Pag
      *
      * @return boolean
      ******************************************************************************************/
-    private boolean validateForm() {
+    private boolean validateForm(HttpServletRequest request) {
         EctValidation ectValidation = new EctValidation();
 
         String[] startDateC = this.getStartDateC();
@@ -147,7 +145,8 @@ public class RptInitializePatientsInAbnormalRangeCDMReportController extends Pag
                 String endDate = endDateC[ctr];
                 String upper = upperBound[ctr];
                 String lower = lowerBound[ctr];
-                String measurementType = selection.acceptedMeasurementType(ctr, (String) this.getValue("measurementTypeC" + ctr));
+                String measurementType = selection.acceptedMeasurementType(ctr, (String) this.getValue(request,
+                        "measurementTypeC" + ctr));
                 if (measurementType == null) {
                     continue;
                 }
@@ -176,7 +175,8 @@ public class RptInitializePatientsInAbnormalRangeCDMReportController extends Pag
                 }
                 for (int j = 0; j < iNumMInstrc; j++) {
 
-                    String mInstrc = selection.acceptedMeasuringInstruction(ctr, (String) this.getValue("mInstrcsCheckboxC" + ctr + j));
+                    String mInstrc = selection.acceptedMeasuringInstruction(ctr, (String) this.getValue(request,
+                            "mInstrcsCheckboxC" + ctr + j));
                     if (mInstrc != null) {
                         List<Validations> vs = ectValidation.getValidationType(measurementType, mInstrc);
                         String regExp = null;
@@ -233,7 +233,8 @@ public class RptInitializePatientsInAbnormalRangeCDMReportController extends Pag
      *
      * @return ArrayList which contain the result in String format
      */
-    private ArrayList<String> getInAbnormalRangePercentage(ArrayList<String> metGLPercentageMsg) {
+    private ArrayList<String> getInAbnormalRangePercentage(HttpServletRequest request,
+            ArrayList<String> metGLPercentageMsg) {
         String[] startDateC = this.getStartDateC();
         String[] endDateC = this.getEndDateC();
         String[] upperBound = this.getUpperBound();
@@ -260,7 +261,8 @@ public class RptInitializePatientsInAbnormalRangeCDMReportController extends Pag
                     String upper = upperBound[ctr];
                     String lower = lowerBound[ctr];
                     // Only a type the server rendered for this row may drive the patient-wide queries.
-                    String measurementType = selection.acceptedMeasurementType(ctr, (String) this.getValue("measurementTypeC" + ctr));
+                    String measurementType = selection.acceptedMeasurementType(ctr, (String) this.getValue(request,
+                            "measurementTypeC" + ctr));
                     if (measurementType == null) {
                         continue;
                     }
@@ -273,7 +275,8 @@ public class RptInitializePatientsInAbnormalRangeCDMReportController extends Pag
                         metGLPercentage = 0;
                         nbMetGL = 0;
 
-                        String mInstrc = selection.acceptedMeasuringInstruction(ctr, (String) this.getValue("mInstrcsCheckboxC" + ctr + j));
+                        String mInstrc = selection.acceptedMeasuringInstruction(ctr, (String) this.getValue(request,
+                                "mInstrcsCheckboxC" + ctr + j));
                         if (mInstrc != null) {
                             List<Object[]> os = measurementDao.findLastEntered(ConversionUtils.fromDateString(startDate),
                                     ConversionUtils.fromDateString(endDate), measurementType, mInstrc);
@@ -434,7 +437,7 @@ public class RptInitializePatientsInAbnormalRangeCDMReportController extends Pag
      * {@link #setValue}, so the posted request parameter is the source; see
      * {@link MappedFormValues}.
      */
-    public Object getValue(String key) {
+    public Object getValue(HttpServletRequest request, String key) {
         Object value = values.get(key);
         return value != null ? value : MappedFormValues.get(request, key);
     }

@@ -37,7 +37,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.logging.log4j.Logger;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -70,9 +69,6 @@ public class DeletePatientLettersController extends PageSupport {
     /** A report_letters id: a positive int, no sign or spaces. */
     private static final Pattern TEMPLATE_ID = Pattern.compile("[1-9][0-9]{0,8}");
 
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     private static Logger log = MiscUtils.getLogger();
     private final SecurityInfoManager securityInfoManager;
     private final PatientLetterTokenLoader patientLetterTokenLoader;
@@ -86,7 +82,7 @@ public class DeletePatientLettersController extends PageSupport {
     @RequestMapping(path = "/report/DeleteLetter", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "input", view = "/WEB-INF/jsp/report/ManageLetters.jsp")
     @Outcome(view = "/WEB-INF/jsp/report/ManageLetters.jsp")
-    public String execute() {
+    public String execute(HttpServletRequest request, HttpServletResponse response) {
         PatientLetterTemplateAccess.requireManage(
                 securityInfoManager, LoggedInInfo.getLoggedInInfoFromSession(request));
 
@@ -103,29 +99,29 @@ public class DeletePatientLettersController extends PageSupport {
 
         String reportId = request.getParameter("reportID");
         if (reportId == null || !TEMPLATE_ID.matcher(reportId).matches()) {
-            return deleteFailure(HttpServletResponse.SC_BAD_REQUEST);
+            return deleteFailure(request, response, HttpServletResponse.SC_BAD_REQUEST);
         }
         int id = Integer.parseInt(reportId);
         try {
             if (!new ManageLetters().archiveReport(id)) {
-                return deleteFailure(HttpServletResponse.SC_NOT_FOUND);
+                return deleteFailure(request, response, HttpServletResponse.SC_NOT_FOUND);
             }
         } catch (RuntimeException e) {
             log.error("Letter template {} was not archived", LogSafe.sanitize(String.valueOf(id)), e);
-            return deleteFailure(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+            return deleteFailure(request, response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
         }
-        populateLetterTokens();
+        populateLetterTokens(request);
         return SUCCESS;
     }
 
-    private String deleteFailure(int status) {
+    private String deleteFailure(HttpServletRequest request, HttpServletResponse response, int status) {
         response.setStatus(status);
         request.setAttribute("letterDeleteFailed", Boolean.TRUE);
-        populateLetterTokens();
+        populateLetterTokens(request);
         return INPUT;
     }
 
-    private void populateLetterTokens() {
+    private void populateLetterTokens(HttpServletRequest request) {
         request.setAttribute("letterTokens", patientLetterTokenLoader
                 .knownTokens()
                 .stream()

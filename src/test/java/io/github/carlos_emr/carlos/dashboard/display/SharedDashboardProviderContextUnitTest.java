@@ -2,7 +2,6 @@
 package io.github.carlos_emr.carlos.dashboard.display;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
 import io.github.carlos_emr.carlos.commn.model.IndicatorTemplate;
@@ -88,14 +87,11 @@ class SharedDashboardProviderContextUnitTest extends CarlosUnitTestBase {
         PageRequests.open(request, new MockHttpServletResponse());
         return request;
     }
-    private DisplayDrilldownController shared(MockHttpServletRequest request) {
-        try (var servlet = mockStatic(CurrentRequest.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            return new DisplayDrilldownController(registered(SecurityInfoManager.class), registered(DashboardManager.class), registered(ProviderManager2.class), registered(ProviderDao.class)) {
-                @Override protected IndicatorTemplate findIndicatorTemplateBySharedMetricSetName(LoggedInInfo actor, List<IndicatorTemplate> templates, String name) { return indicator; }
-                @Override protected IndicatorTemplate findIndicatorTemplateBySharedMetricSetNameAndMatricLabel(LoggedInInfo actor, List<IndicatorTemplate> templates, String name, String label) { return indicator; }
-            };
-        }
+    private DisplayDrilldownController shared() {
+        return new DisplayDrilldownController(registered(SecurityInfoManager.class), registered(DashboardManager.class), registered(ProviderManager2.class), registered(ProviderDao.class)) {
+            @Override protected IndicatorTemplate findIndicatorTemplateBySharedMetricSetName(LoggedInInfo actor, List<IndicatorTemplate> templates, String name) { return indicator; }
+            @Override protected IndicatorTemplate findIndicatorTemplateBySharedMetricSetNameAndMatricLabel(LoggedInInfo actor, List<IndicatorTemplate> templates, String name, String label) { return indicator; }
+        };
     }
 
     private IndicatorTemplateXML template(String xml) throws Exception {
@@ -117,7 +113,7 @@ class SharedDashboardProviderContextUnitTest extends CarlosUnitTestBase {
     private MockHttpServletResponse export(MockHttpServletRequest request) throws Exception {
         var response = new MockHttpServletResponse();
         PageRequests.open(request, response);
-        assertEquals("none", newController(ExportResultsController.class).execute());
+        assertEquals("none", newController(ExportResultsController.class).execute(request, response));
         return response;
     }
 
@@ -127,7 +123,7 @@ class SharedDashboardProviderContextUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest @MethodSource("scopes")
     void shouldExportDisplayedProvider_fromSharedWholeMetricAndSlice(String alias, boolean slice) throws Exception {
         var request = request(SELECTED_PROVIDER); if (slice) request.setParameter("sharedMetricSetLable", "FAKE-slice");
-        assertEquals("success", shared(request).execute());
+        assertEquals("success", shared().execute(request, new MockHttpServletResponse()));
         var selected = (String) request.getAttribute("dashboardProviderNo");
         String xml = "<indicatorTemplateXML><heading/><indicatorQuery><params><parameter id='provider' name='Provider' value='" + alias + "'/></params></indicatorQuery><drillDownQuery><params><parameter id='provider' name='Provider' value='" + alias + "'/></params></drillDownQuery></indicatorTemplateXML>";
         var template = template(xml);
@@ -149,7 +145,7 @@ class SharedDashboardProviderContextUnitTest extends CarlosUnitTestBase {
     void shouldExportOnlyRowsForTheSelectedProviderAndMetricSlice() throws Exception {
         var drilldown = request(SELECTED_PROVIDER);
         drilldown.setParameter("sharedMetricSetLable", "FAKE-group-a");
-        assertEquals("success", shared(drilldown).execute());
+        assertEquals("success", shared().execute(drilldown, new MockHttpServletResponse()));
 
         var template = template("""
                 <indicatorTemplateXML>
@@ -226,7 +222,7 @@ class SharedDashboardProviderContextUnitTest extends CarlosUnitTestBase {
     @Test void shouldRefuseSharedSelection_beforeQueryWhenSwitchPermissionIsMissing() {
         when(security.hasPrivilege(actor, "_dashboardChgUser", SecurityInfoManager.READ, null)).thenReturn(false);
         var request = request(SELECTED_PROVIDER);
-        assertThrows(SecurityException.class, () -> shared(request).execute());
+        assertThrows(SecurityException.class, () -> shared().execute(request, new MockHttpServletResponse()));
         verify(manager, never()).getIndicatorLibrary(any(), anyBoolean());
     }
     @Test
@@ -234,7 +230,7 @@ class SharedDashboardProviderContextUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(actor, "_dashboardChgUser", SecurityInfoManager.READ, null)).thenReturn(false);
         when(actor.getLoggedInProvider()).thenReturn(heading);
         var drilldown = request(LOGIN_PROVIDER);
-        assertEquals("success", shared(drilldown).execute());
+        assertEquals("success", shared().execute(drilldown, new MockHttpServletResponse()));
         assertEquals(LOGIN_PROVIDER, drilldown.getAttribute("dashboardProviderNo"));
 
         var dashboard = new MockHttpServletRequest();
@@ -246,7 +242,7 @@ class SharedDashboardProviderContextUnitTest extends CarlosUnitTestBase {
             return new DashboardBean();
         }).when(manager).getDashboard(actor, 0);
 
-        assertEquals("success", newController(DisplayDashboardController.class).execute());
+        assertEquals("success", newController(DisplayDashboardController.class).execute(dashboard, new MockHttpServletResponse()));
         assertEquals(LOGIN_PROVIDER, dashboard.getAttribute("dashboardProviderNo"));
         assertSame(heading, dashboard.getAttribute("preferredProvider"));
         verify(providers, never()).getProviders(any(), anyBoolean());
@@ -254,7 +250,7 @@ class SharedDashboardProviderContextUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest @NullAndEmptySource @ValueSource(strings = {" ", "777777", "999991' OR 1=1"})
     void shouldRefuseMissingSharedProvider_withoutAnExportModel(String selected) {
         var request = request(selected);
-        assertEquals("error", shared(request).execute());
+        assertEquals("error", shared().execute(request, new MockHttpServletResponse()));
         assertNull(request.getAttribute("dashboardProviderNo"));
         verify(manager, never()).getDrilldownData(any(), anyInt(), anyString(), anyString());
     }

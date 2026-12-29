@@ -31,7 +31,6 @@
 package io.github.carlos_emr.carlos.form.pageUtil;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -72,10 +71,6 @@ public class FrmXmlUploadController extends PageSupport implements UploadReceive
     private static final String WRITE_PRIVILEGE = "w";
     private static final String EFORM_IMPORT_FAILURE_KEY = "form.xmlUpload.failure";
 
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
-
     private final SecurityInfoManager securityInfoManager;
     private final FormXmlImportService formXmlImportService;
 
@@ -107,7 +102,7 @@ public class FrmXmlUploadController extends PageSupport implements UploadReceive
     @Outcome(name = "input", view = "/WEB-INF/jsp/form/formXmlUpload.jsp")
     @Outcome(view = "/WEB-INF/jsp/form/formXmlUploadSuccess.jsp")
     @Outcome(name = "error", view = "/WEB-INF/jsp/form/formXmlUpload.jsp")
-    public String execute()
+    public String execute(HttpServletRequest request, HttpServletResponse response)
             throws Exception {
         response.setHeader("Cache-Control", "no-store");
         if (!"POST".equals(request.getMethod())) {
@@ -123,7 +118,7 @@ public class FrmXmlUploadController extends PageSupport implements UploadReceive
         }
         if (uploadValidationError != null) {
             addActionError(uploadValidationError);
-            return forwardActionErrors();
+            return forwardActionErrors(request);
         }
 
         File tmpFile = PathValidationUtils.createSecureTempFile("tmp", ".zip");
@@ -137,9 +132,11 @@ public class FrmXmlUploadController extends PageSupport implements UploadReceive
                         LogSafe.exceptionTrace(cleanupFailure));
             }
         }) {
-            stageUploadedArchive(tmpFile);
+            stageUploadedArchive(request, tmpFile);
             try (ZipFile zf = new ZipFile(tmpFile)) {
-                String importResult = isEFormArchive(zf) ? importEFormArchive(tmpFile) : importLegacyArchive(zf);
+                String importResult = isEFormArchive(zf) ? importEFormArchive(request,
+                        tmpFile) : importLegacyArchive(request,
+                        zf);
                 if (importResult != null) {
                     return importResult;
                 }
@@ -152,13 +149,13 @@ public class FrmXmlUploadController extends PageSupport implements UploadReceive
     /**
      * Copies the validated upload into a fresh temp file for zip processing.
      *
-     * @param tmpFile File destination owned and removed by {@link #execute()}
+     * @param tmpFile File destination owned and removed by {@link #execute}
      * @throws IllegalStateException if the servlet container's temp directory is unavailable
      * @throws IllegalArgumentException if the uploaded file path fails validation
      * @throws IOException if the upload cannot be copied to the temp file
      */
-    private void stageUploadedArchive(File tmpFile) throws IOException {
-        ServletContext servletContext = CurrentRequest.getServletContext();
+    private void stageUploadedArchive(HttpServletRequest request, File tmpFile) throws IOException {
+        ServletContext servletContext = request.getServletContext();
         File safeDir = (File) servletContext.getAttribute("jakarta.servlet.context.tempdir"); // Use a safe directory
         if (safeDir == null) {
             throw new IllegalStateException("Temporary directory attribute is not set.");
@@ -181,12 +178,12 @@ public class FrmXmlUploadController extends PageSupport implements UploadReceive
      * Imports an eForm export ZIP through the eForm service so the template is
      * persisted to the Manage eForms library.
      *
-     * @return the result to return from {@link #execute()} on failure, or {@code null}
+     * @return the result to return from {@link #execute} on failure, or {@code null}
      *         to continue on to {@link #SUCCESS}
      * @throws SecurityException propagated unchanged, so it is answered with
      *         the security error page instead of the retryable upload form
      */
-    private String importEFormArchive(File tmpFile) throws IOException {
+    private String importEFormArchive(HttpServletRequest request, File tmpFile) throws IOException {
         List<String> errors;
         try (InputStream is = new FileInputStream(tmpFile)) {
             errors = new EFormExportZip().importForm(is);
@@ -194,12 +191,12 @@ public class FrmXmlUploadController extends PageSupport implements UploadReceive
             throw e;
         } catch (Exception e) {
             LOGGER.error("Unable to import eForm archive.", e);
-            addActionError(getEformImportFailureMessage());
-            return forwardActionErrors();
+            addActionError(getEformImportFailureMessage(request));
+            return forwardActionErrors(request);
         }
         if (!errors.isEmpty()) {
             errors.forEach(this::addActionError);
-            return forwardActionErrors();
+            return forwardActionErrors(request);
         }
         return null;
     }
@@ -209,7 +206,7 @@ public class FrmXmlUploadController extends PageSupport implements UploadReceive
      *
      * @return {@code null} after all entries were processed, or {@link #ERROR} on failure
      */
-    private String importLegacyArchive(ZipFile zf) throws IOException {
+    private String importLegacyArchive(HttpServletRequest request, ZipFile zf) throws IOException {
         int processed;
         try {
             processed = formXmlImportService.importArchive(zf);
@@ -217,16 +214,16 @@ public class FrmXmlUploadController extends PageSupport implements UploadReceive
             LOGGER.warn("Legacy form archive refused: it has records of an installed form");
             addActionError(MessageFormat.format(ResourceBundle.getBundle("oscarResources", request.getLocale())
                     .getString("form.xmlUpload.notImportable"), refused.table()));
-            return forwardActionErrors();
+            return forwardActionErrors(request);
         } catch (JDBCUtil.XmlImportException | RuntimeException e) {
             LOGGER.error("Legacy form archive rolled back (causeType={})", e.getClass().getName());
             addActionError(ResourceBundle.getBundle("oscarResources", request.getLocale()).getString("form.xmlUpload.legacyFailure"));
-            return forwardActionErrors();
+            return forwardActionErrors(request);
         }
         if (processed == 0) {
             addActionError(ResourceBundle.getBundle("oscarResources", request.getLocale())
                     .getString("form.xmlUpload.legacyEmpty"));
-            return forwardActionErrors();
+            return forwardActionErrors(request);
         }
         return null;
     }
@@ -236,7 +233,7 @@ public class FrmXmlUploadController extends PageSupport implements UploadReceive
      *
      * @return {@link #ERROR}
      */
-    private String forwardActionErrors() {
+    private String forwardActionErrors(HttpServletRequest request) {
         request.setAttribute("actionErrors", getActionErrors());
         return ERROR;
     }
@@ -247,7 +244,7 @@ public class FrmXmlUploadController extends PageSupport implements UploadReceive
      * success page uses. Falls back to the English default if the key or bundle is
      * unavailable so a resource-loading gap never blocks the retry flow.
      */
-    private String getEformImportFailureMessage() {
+    private String getEformImportFailureMessage(HttpServletRequest request) {
         try {
             return ResourceBundle.getBundle("oscarResources", request.getLocale())
                     .getString(EFORM_IMPORT_FAILURE_KEY);

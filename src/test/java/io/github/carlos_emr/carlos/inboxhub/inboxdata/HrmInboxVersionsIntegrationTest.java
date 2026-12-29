@@ -16,7 +16,6 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.InboxCategoryDao;
 import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
@@ -186,13 +185,11 @@ class HrmInboxVersionsIntegrationTest extends CarlosTestBase {
 
         List<Integer> listed = new ArrayList<>();
         List<Object> onlyHidden = new ArrayList<>();
-        try (var beans = mockStatic(SpringUtils.class, CALLS_REAL_METHODS);
-             var struts = mockStatic(CurrentRequest.class)) {
+        try (var beans = mockStatic(SpringUtils.class, CALLS_REAL_METHODS)) {
             beans.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
             for (int number = 1; number <= 3; number++) {
                 MockHttpServletRequest request = new MockHttpServletRequest();
-                struts.when(CurrentRequest::getRequest).thenReturn(request);
-                page(PROVIDER, NEW, number, 2).forEach(row -> listed.add(Integer.valueOf(row.getSegmentID())));
+                page(request, PROVIDER, NEW, number, 2).forEach(row -> listed.add(Integer.valueOf(row.getSegmentID())));
                 onlyHidden.add(request.getAttribute("inboxPageFiltered"));
             }
         }
@@ -386,7 +383,7 @@ class HrmInboxVersionsIntegrationTest extends CarlosTestBase {
         query.setStartDate(start);
         query.setEndDate(end);
 
-        List<LabResultData> rows = new LabDataController().getLabData(new LoggedInInfo(), query);
+        List<LabResultData> rows = new LabDataController().getLabData(new MockHttpServletRequest(), new LoggedInInfo(), query);
 
         assertThat(rows).extracting(row -> row.getSegmentID() + " " + row.getDateTime())
                 .as("list from %s to %s", start, end).containsExactly(expected);
@@ -463,10 +460,15 @@ class HrmInboxVersionsIntegrationTest extends CarlosTestBase {
     }
 
     private List<LabResultData> page(String provider, String status, int number, int pageSize) {
+        return page(new MockHttpServletRequest(), provider, status, number, pageSize);
+    }
+
+    private List<LabResultData> page(MockHttpServletRequest request, String provider, String status, int number,
+                                     int pageSize) {
         InboxhubQuery query = query(provider, status);
         query.setPage(number);
         query.setPageSize(pageSize);
-        return new LabDataController().getLabData(new LoggedInInfo(), query);
+        return new LabDataController().getLabData(request, new LoggedInInfo(), query);
     }
 
     private int count(String provider, String status) {

@@ -27,6 +27,7 @@ import io.github.carlos_emr.carlos.form.engine.lifecycle.ReportCommand;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.plan.Reports;
 import io.github.carlos_emr.carlos.form.engine.store.AnswerPatch;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -99,7 +100,7 @@ public class NativeFormReportController extends FormRouteController {
     }
 
     @RequestMapping(path = "/form/nativeReport", method = {RequestMethod.GET, RequestMethod.POST})
-    public String nativeReport() throws IOException {
-        return execute();
+    public String nativeReport(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        return execute(request, response);
     }
 }

@@ -33,7 +33,6 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.printing.PrivacyStatementAppendingFilter;
 import io.github.carlos_emr.carlos.form.engine.status.HandlerProblem;
 import io.github.carlos_emr.carlos.form.engine.status.HandlerState;
@@ -58,7 +57,6 @@ import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -91,15 +89,10 @@ class NativeFormPageUnitTest {
                 .thenAnswer(call -> !site.locked.contains(call.getArgument(1)));
     }
 
-    @AfterEach
-    void tearDown() {
-        PageRequests.clear();
-    }
-
     private String open(String... parameters) throws Exception {
         exchange = Exchange.get("/form/native", parameters);
         var pages = new FormPageAssembler(mock(FactSource.class), mock(OperationCatalogue.class));
-        return new NativeFormController(forms, pages, history, site, site.access(), site.security, audit).execute();
+        return new NativeFormController(forms, pages, history, site, site.access(), site.security, audit).execute(exchange.request, exchange.response);
     }
 
     private void refuse(FormRefusal.Code code, String message) throws Exception {
@@ -425,7 +418,7 @@ class NativeFormPageUnitTest {
         exchange = Exchange.get("/form/native", "form", "fake-visit", "demographic_no", "7");
         exchange.request.setMethod(method);
 
-        assertThat(new NativeFormController(forms, null, history, site, site.access(), site.security, audit).execute()).isEqualTo("none");
+        assertThat(new NativeFormController(forms, null, history, site, site.access(), site.security, audit).execute(exchange.request, exchange.response)).isEqualTo("none");
 
         assertThat(exchange.response.getStatus()).isEqualTo(405);
         verifyNoInteractions(forms, history, audit);

@@ -40,7 +40,6 @@ import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.lab.service.ProviderLinkingRulesService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -56,7 +55,6 @@ class ProviderLinkingRulesControllerUnitTest {
     private SecurityInfoManager security;
     private ProviderLinkingRulesService rules;
     private LoggedInInfo loggedInInfo;
-    private MockedStatic<CurrentRequest> servlet;
     private MockedStatic<LoggedInInfo> login;
 
     @BeforeEach
@@ -67,17 +65,13 @@ class ProviderLinkingRulesControllerUnitTest {
         security = mock(SecurityInfoManager.class);
         rules = mock(ProviderLinkingRulesService.class);
         loggedInInfo = mock(LoggedInInfo.class);
-        servlet = mockStatic(CurrentRequest.class);
         login = mockStatic(LoggedInInfo.class);
-        servlet.when(CurrentRequest::getRequest).thenReturn(request);
-        servlet.when(CurrentRequest::getResponse).thenReturn(response);
         login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(loggedInInfo);
     }
 
     @AfterEach
     void tearDown() {
         login.close();
-        servlet.close();
     }
 
     private ProviderLinkingRulesController view() {
@@ -93,7 +87,7 @@ class ProviderLinkingRulesControllerUnitTest {
     @DisplayName("view should require _admin read before reading the setting")
     void shouldThrowSecurityException_whenViewerLacksAdminRead(String method) {
         request.setMethod(method);
-        assertThatThrownBy(() -> view().execute())
+        assertThatThrownBy(() -> view().execute(request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_admin)");
         verifyNoInteractions(rules);
@@ -108,7 +102,7 @@ class ProviderLinkingRulesControllerUnitTest {
         when(security.hasPrivilege(loggedInInfo, "_admin", "w", null)).thenReturn(false);
         when(rules.isEnabled()).thenReturn(true);
 
-        assertThat(view().execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(view().execute(request, response)).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(request.getAttribute("providerLinkingRulesEnabled")).isEqualTo(true);
         assertThat(request.getAttribute("providerLinkingRulesCanWrite")).isEqualTo(false);
@@ -120,7 +114,7 @@ class ProviderLinkingRulesControllerUnitTest {
     @DisplayName("view should answer 405 to anything but GET and HEAD")
     void shouldRejectUnsafeMethod_onViewRoute(String method) {
         request.setMethod(method);
-        assertThat(view().execute()).isEqualTo(PageSupport.NONE);
+        assertThat(view().execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("GET, HEAD");
         verifyNoInteractions(security, rules);
@@ -133,7 +127,7 @@ class ProviderLinkingRulesControllerUnitTest {
         request.setMethod(method);
         request.setParameter("enabled", "true");
 
-        assertThat(save().execute()).isEqualTo(PageSupport.NONE);
+        assertThat(save().execute(request, response)).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
@@ -147,7 +141,7 @@ class ProviderLinkingRulesControllerUnitTest {
         request.setParameter("enabled", "true");
         when(security.hasPrivilege(loggedInInfo, "_lab", "w", null)).thenReturn(true);
 
-        assertThatThrownBy(() -> save().execute())
+        assertThatThrownBy(() -> save().execute(request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_admin)");
         verifyNoInteractions(rules);
@@ -163,7 +157,7 @@ class ProviderLinkingRulesControllerUnitTest {
         }
         when(security.hasPrivilege(loggedInInfo, "_admin", "w", null)).thenReturn(true);
 
-        assertThat(save().execute()).isEqualTo(PageSupport.NONE);
+        assertThat(save().execute(request, response)).isEqualTo(PageSupport.NONE);
 
         verify(rules).setEnabled(loggedInInfo, enabled);
         assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/admin/providerLinkingRules?saved=true");
@@ -176,7 +170,7 @@ class ProviderLinkingRulesControllerUnitTest {
         request.setParameter("enabled", "on");
         when(security.hasPrivilege(loggedInInfo, "_admin", "w", null)).thenReturn(true);
 
-        save().execute();
+        save().execute(request, response);
 
         verify(rules).setEnabled(loggedInInfo, false);
     }
@@ -188,7 +182,7 @@ class ProviderLinkingRulesControllerUnitTest {
         request.setParameter("returnUrl", target);
         request.setParameter("enabled", "true");
         when(security.hasPrivilege(loggedInInfo, "_admin", "w", null)).thenReturn(true);
-        save().execute();
+        save().execute(request, response);
         assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/admin/providerLinkingRules?saved=true");
     }
 

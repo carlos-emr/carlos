@@ -8,7 +8,6 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingNote;
 import io.github.carlos_emr.carlos.billings.ca.bc.privateBilling.BcPrivateBillingStatementRepository;
@@ -200,10 +199,7 @@ class BillingUpdateBillingControllerIntegrationTest extends CarlosTestBase {
         var request = new MockHttpServletRequest("POST", "/billing/CA/BC/UpdateBilling");
         request.getSession().setAttribute("user", "999998");
         if (provider != null) request.setParameter("billingProvider", provider);
-        try (var context = Mockito.mockStatic(CurrentRequest.class);
-             var session = Mockito.mockStatic(LoggedInInfo.class)) {
-            context.when(CurrentRequest::getRequest).thenReturn(request);
-            context.when(CurrentRequest::getResponse).thenReturn(response);
+        try (var session = Mockito.mockStatic(LoggedInInfo.class)) {
             session.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(mock(LoggedInInfo.class));
             var action = newController(BillingUpdateBillingController.class);
             ReflectionTestUtils.setField(action, "securityInfoManager", access);
@@ -215,7 +211,7 @@ class BillingUpdateBillingControllerIntegrationTest extends CarlosTestBase {
             action.setRecipientProvince("BC");
             action.setRecipientPostal("V0V 0V0");
             action.setMessageNotes("FAKE receipt note");
-            return action.execute();
+            return action.execute(request, response);
         }
     }
 

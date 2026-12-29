@@ -88,7 +88,7 @@ public final class ViewDocumentBrowserReadController extends ViewDocumentReadCon
 
     @RequestMapping(path = "/documentManager/ViewDocumentBrowser", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/documentManager/documentBrowser.jsp")
-    public String viewDocumentBrowser() throws Exception {
-        return execute();
+    public String viewDocumentBrowser(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        return execute(request, response);
     }
 }

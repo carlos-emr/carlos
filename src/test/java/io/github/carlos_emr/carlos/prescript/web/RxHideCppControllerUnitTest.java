@@ -21,7 +21,6 @@
  */
 package io.github.carlos_emr.carlos.prescript.web;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.model.Drug;
@@ -74,7 +73,6 @@ class RxHideCppControllerUnitTest extends CarlosUnitTestBase {
     private static final int DEMOGRAPHIC_NO = 1001;
     private static final int DRUG_ID = 77;
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private AutoCloseable mocks;
 
@@ -107,9 +105,6 @@ class RxHideCppControllerUnitTest extends CarlosUnitTestBase {
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(mockLoggedInInfo);
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
         drug = new Drug();
         drug.setId(DRUG_ID);
@@ -119,7 +114,6 @@ class RxHideCppControllerUnitTest extends CarlosUnitTestBase {
 
     @AfterEach
     void tearDown() throws Exception {
-        servletActionContextMock.close();
         loggedInInfoMock.close();
         mocks.close();
     }
@@ -130,7 +124,7 @@ class RxHideCppControllerUnitTest extends CarlosUnitTestBase {
     void shouldRefuseNonPost_beforeAnySideEffect(String httpMethod) throws Exception {
         request.setMethod(httpMethod);
 
-        String result = newController(RxHideCppController.class).execute();
+        String result = newController(RxHideCppController.class).execute(request, response);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
@@ -144,7 +138,7 @@ class RxHideCppControllerUnitTest extends CarlosUnitTestBase {
     void shouldAnswerBadRequest_whenDrugIdMalformed(String prescriptId) throws Exception {
         request.setParameter("prescriptId", prescriptId);
 
-        String result = newController(RxHideCppController.class).execute();
+        String result = newController(RxHideCppController.class).execute(request, response);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
@@ -156,7 +150,7 @@ class RxHideCppControllerUnitTest extends CarlosUnitTestBase {
     void shouldAnswerNotFound_whenDrugUnknown() throws Exception {
         when(mockDrugDao.find(DRUG_ID)).thenReturn(null);
 
-        String result = newController(RxHideCppController.class).execute();
+        String result = newController(RxHideCppController.class).execute(request, response);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(404);
@@ -169,7 +163,7 @@ class RxHideCppControllerUnitTest extends CarlosUnitTestBase {
         when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(), eq(DEMOGRAPHIC_NO))).thenReturn(false);
 
         RxHideCppController action = newController(RxHideCppController.class);
-        assertThatThrownBy(action::execute)
+        assertThatThrownBy(() -> action.execute(request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_rx)");
         verify(mockDrugDao, never()).merge(any(Drug.class));
@@ -181,7 +175,7 @@ class RxHideCppControllerUnitTest extends CarlosUnitTestBase {
         when(mockSecurityInfoManager.hasPrivilege(any(), eq("_rx"), eq("u"), eq(DEMOGRAPHIC_NO))).thenReturn(false);
 
         RxHideCppController action = newController(RxHideCppController.class);
-        assertThatThrownBy(action::execute)
+        assertThatThrownBy(() -> action.execute(request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_rx)");
         verify(mockDrugDao, never()).merge(any(Drug.class));
@@ -202,7 +196,7 @@ class RxHideCppControllerUnitTest extends CarlosUnitTestBase {
         draft.getStashList().add(renewal);
         RxSessionBeanResolver.register(request.getSession(), draft);
 
-        assertThat(newController(RxHideCppController.class).execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(RxHideCppController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(status);
         assertThat(draft.getStashItem(0)).isSameAs(renewal);
@@ -225,7 +219,7 @@ class RxHideCppControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("value", value);
         drug.setHideFromCpp(!Boolean.parseBoolean(value));
 
-        String result = newController(RxHideCppController.class).execute();
+        String result = newController(RxHideCppController.class).execute(request, response);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(200);

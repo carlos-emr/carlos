@@ -21,7 +21,6 @@
  */
 package io.github.carlos_emr.carlos.fax.action;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManager;
 import io.github.carlos_emr.carlos.managers.FaxManager;
 import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
@@ -37,7 +36,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
@@ -55,7 +53,6 @@ import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -191,10 +188,8 @@ class FaxControllerDocumentClaimUnitTest extends CarlosUnitTestBase {
                 new FaxController.FaxPreviewClaim(FaxManager.TransactionType.DOCUMENT, DOCUMENT_NO,
                         DEMOGRAPHIC_NO, "999998", false)));
         request.getSession().setAttribute(FaxController.CLAIMED_FAX_FILE_PATHS_SESSION_KEY, claims);
-        try (MockedStatic<CurrentRequest> context = mockStatic(CurrentRequest.class)) {
-            context.when(CurrentRequest::getRequest).thenReturn(request);
-            context.when(CurrentRequest::getResponse).thenReturn(response);
-            assertThatThrownBy(() -> documentFaxAction(staged.toString()).queue()).isInstanceOf(SecurityException.class);
+        try {
+            assertThatThrownBy(() -> documentFaxAction(staged.toString()).queue(request, response)).isInstanceOf(SecurityException.class);
             assertThat(Files.exists(staged)).isFalse();
             assertThat(claims).isEmpty();
             org.mockito.Mockito.verifyNoInteractions(metadata);
@@ -212,13 +207,10 @@ class FaxControllerDocumentClaimUnitTest extends CarlosUnitTestBase {
         Path unclaimed = Files.createTempFile(Paths.get(APP_TEMP_ROOT), "not-staged-", ".pdf");
 
         // The session holds no claim at all: this is the "client named its own path" case.
-        try (MockedStatic<CurrentRequest> servletActionContext = mockStatic(CurrentRequest.class)) {
-            servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
-            servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
-
+        try {
             FaxController action = documentFaxAction(unclaimed.toString());
 
-            assertThatThrownBy(action::queue)
+            assertThatThrownBy(() -> action.queue(request, response))
                     .isInstanceOf(SecurityException.class)
                     .hasMessageContaining("Unclaimed fax file path");
         } finally {
@@ -242,13 +234,10 @@ class FaxControllerDocumentClaimUnitTest extends CarlosUnitTestBase {
                         new FaxController.FaxPreviewClaim(FaxManager.TransactionType.DOCUMENT, DOCUMENT_NO,
                                 DEMOGRAPHIC_NO, "999998", false))));
 
-        try (MockedStatic<CurrentRequest> servletActionContext = mockStatic(CurrentRequest.class)) {
-            servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
-            servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
-
+        try {
             FaxController action = documentFaxAction(substituted.toString());
 
-            assertThatThrownBy(action::queue).isInstanceOf(SecurityException.class);
+            assertThatThrownBy(() -> action.queue(request, response)).isInstanceOf(SecurityException.class);
         } finally {
             Files.deleteIfExists(staged);
             Files.deleteIfExists(substituted);
@@ -271,11 +260,8 @@ class FaxControllerDocumentClaimUnitTest extends CarlosUnitTestBase {
                         new FaxController.FaxPreviewClaim(FaxManager.TransactionType.DOCUMENT, DOCUMENT_NO,
                                 DEMOGRAPHIC_NO, "999998", false))));
 
-        try (MockedStatic<CurrentRequest> servletActionContext = mockStatic(CurrentRequest.class)) {
-            servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
-            servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
-
-            documentFaxAction(staged.toString()).queue();
+        try {
+            documentFaxAction(staged.toString()).queue(request, response);
         } finally {
             Files.deleteIfExists(staged);
         }
@@ -306,13 +292,10 @@ class FaxControllerDocumentClaimUnitTest extends CarlosUnitTestBase {
                         new FaxController.FaxPreviewClaim(FaxManager.TransactionType.DOCUMENT, DOCUMENT_NO,
                                 DEMOGRAPHIC_NO, "999998", false))));
 
-        try (MockedStatic<CurrentRequest> servletActionContext = mockStatic(CurrentRequest.class)) {
-            servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
-            servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
-
+        try {
             FaxController action = documentFaxAction(staged.toString(), DEMOGRAPHIC_NO + 1);
 
-            assertThatThrownBy(action::queue)
+            assertThatThrownBy(() -> action.queue(request, response))
                     .isInstanceOf(SecurityException.class)
                     .hasMessageContaining("Unclaimed fax file path");
         } finally {
@@ -338,10 +321,7 @@ class FaxControllerDocumentClaimUnitTest extends CarlosUnitTestBase {
                         new FaxController.FaxPreviewClaim(FaxManager.TransactionType.DOCUMENT, DOCUMENT_NO,
                                 DEMOGRAPHIC_NO, "999998", false))));
 
-        try (MockedStatic<CurrentRequest> servletActionContext = mockStatic(CurrentRequest.class)) {
-            servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
-            servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
-
+        try {
             FaxController action = newController(FaxController.class);
             action.setTransactionType("DOCUMENT");
             action.setTransactionId(DOCUMENT_NO + 9999);
@@ -349,7 +329,7 @@ class FaxControllerDocumentClaimUnitTest extends CarlosUnitTestBase {
             action.setRecipientFaxNumber("6045550101");
             action.setFaxFilePath(staged.toString());
 
-            assertThatThrownBy(action::queue).isInstanceOf(SecurityException.class);
+            assertThatThrownBy(() -> action.queue(request, response)).isInstanceOf(SecurityException.class);
         } finally {
             Files.deleteIfExists(staged);
         }
@@ -371,17 +351,14 @@ class FaxControllerDocumentClaimUnitTest extends CarlosUnitTestBase {
                         new FaxController.FaxPreviewClaim(FaxManager.TransactionType.DOCUMENT, DOCUMENT_NO,
                                 DEMOGRAPHIC_NO, "999998", false))));
 
-        try (MockedStatic<CurrentRequest> servletActionContext = mockStatic(CurrentRequest.class)) {
-            servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
-            servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
-
+        try {
             FaxController action = newController(FaxController.class);
             action.setTransactionType("DOCUMENT");
             action.setDemographicNo(DEMOGRAPHIC_NO);
             action.setRecipientFaxNumber("6045550101");
             action.setFaxFilePath(staged.toString());
 
-            assertThatThrownBy(action::queue).isInstanceOf(SecurityException.class);
+            assertThatThrownBy(() -> action.queue(request, response)).isInstanceOf(SecurityException.class);
         } finally {
             Files.deleteIfExists(staged);
         }
@@ -396,17 +373,14 @@ class FaxControllerDocumentClaimUnitTest extends CarlosUnitTestBase {
         Files.createDirectories(Paths.get(APP_TEMP_ROOT));
         Path staged = Files.createTempFile(Paths.get(APP_TEMP_ROOT), "staged-swap-", ".pdf");
 
-        try (MockedStatic<CurrentRequest> servletActionContext = mockStatic(CurrentRequest.class)) {
-            servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
-            servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
-
+        try {
             // Seed through the PRODUCTION recorder, so the stored form is whatever the code
             // actually writes. Hand-building it would make this test agree with itself.
             FaxController staging = newController(FaxController.class);
             staging.setTransactionType("DOCUMENT");
             staging.setTransactionId(DOCUMENT_NO);
             staging.setDemographicNo(DEMOGRAPHIC_NO);
-            staging.recordClaimedFaxFilePathInSession(staged);
+            staging.recordClaimedFaxFilePathInSession(request, staged);
 
             // The claim is real: this session staged this file for DOCUMENT_NO. What is forged is
             // the transaction it is promoted under. DOCUMENT_NO + 1 is a real document filed
@@ -420,7 +394,7 @@ class FaxControllerDocumentClaimUnitTest extends CarlosUnitTestBase {
             action.setRecipientFaxNumber("6045550101");
             action.setFaxFilePath(staged.toString());
 
-            assertThatThrownBy(action::queue)
+            assertThatThrownBy(() -> action.queue(request, response))
                     .isInstanceOf(SecurityException.class)
                     .hasMessageContaining("Unclaimed fax file path");
         } finally {
@@ -440,10 +414,7 @@ class FaxControllerDocumentClaimUnitTest extends CarlosUnitTestBase {
         // CONSULTATION, FORM and RX reached queue() with no claim check at all, while
         // FaxManagerImpl.validateFilePath still accepted any existing file under DOCUMENT_DIR.
         // Naming another patient's stored document under one of those types faxed it.
-        try (MockedStatic<CurrentRequest> servletActionContext = mockStatic(CurrentRequest.class)) {
-            servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
-            servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
-
+        try {
             FaxController action = newController(FaxController.class);
             action.setTransactionType("CONSULTATION");
             action.setTransactionId(1);
@@ -451,7 +422,7 @@ class FaxControllerDocumentClaimUnitTest extends CarlosUnitTestBase {
             action.setRecipientFaxNumber("6045550101");
             action.setFaxFilePath(stored.toString());
 
-            assertThatThrownBy(action::queue).isInstanceOf(SecurityException.class);
+            assertThatThrownBy(() -> action.queue(request, response)).isInstanceOf(SecurityException.class);
         } finally {
             Files.deleteIfExists(stored);
             Files.deleteIfExists(documentDir);

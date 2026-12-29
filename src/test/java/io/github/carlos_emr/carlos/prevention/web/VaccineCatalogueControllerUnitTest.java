@@ -3,7 +3,6 @@ package io.github.carlos_emr.carlos.prevention.web;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.model.CVCImmunization;
 import io.github.carlos_emr.carlos.commn.model.CVCMedication;
 import io.github.carlos_emr.carlos.commn.model.CVCMedicationLotNumber;
@@ -40,7 +39,6 @@ class VaccineCatalogueControllerUnitTest extends CarlosUnitTestBase {
     private final LoggedInInfo user = mock(LoggedInInfo.class);
     private final MockHttpServletRequest request = new MockHttpServletRequest("POST", "/cvc");
     private final MockHttpServletResponse response = new MockHttpServletResponse();
-    private MockedStatic<CurrentRequest> servlet;
     private MockedStatic<LoggedInInfo> session;
     private VaccineCatalogueController action;
 
@@ -48,9 +46,6 @@ class VaccineCatalogueControllerUnitTest extends CarlosUnitTestBase {
     void setUp() {
         registerMock(CanadianVaccineCatalogueManager.class, catalogue);
         registerMock(SecurityInfoManager.class, security);
-        servlet = mockStatic(CurrentRequest.class);
-        servlet.when(CurrentRequest::getRequest).thenReturn(request);
-        servlet.when(CurrentRequest::getResponse).thenReturn(response);
         session = mockStatic(LoggedInInfo.class);
         session.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(user);
         when(security.hasPrivilege(user, "_prevention", SecurityInfoManager.READ, null)).thenReturn(true);
@@ -60,7 +55,6 @@ class VaccineCatalogueControllerUnitTest extends CarlosUnitTestBase {
     @AfterEach
     void tearDown() {
         session.close();
-        servlet.close();
     }
 
     @Test
@@ -81,7 +75,7 @@ class VaccineCatalogueControllerUnitTest extends CarlosUnitTestBase {
             ((StringBuilder) call.getArgument(5)).append("DEMO123");
             return List.of(vaccine);
         });
-        action.execute();
+        action.execute(request, response);
         JsonNode result = new ObjectMapper().readTree(response.getContentAsString()).get("results").get(0);
         assertThat(result.get("name").asText()).isEqualTo("Synthetic vaccine");
         assertThat(result.get("lotNumber").asText()).isEqualTo("DEMO123");
@@ -113,7 +107,7 @@ class VaccineCatalogueControllerUnitTest extends CarlosUnitTestBase {
             ((StringBuilder) call.getArgument(5)).append("DEMO123");
             return List.of(brand, generic);
         });
-        action.execute();
+        action.execute(request, response);
         JsonNode results = new ObjectMapper().readTree(response.getContentAsString()).get("results");
         assertThat(results.size()).isEqualTo(2);
         assertThat(results.get(0).get("name").asText()).isEqualTo("DEMO brand");
@@ -134,7 +128,7 @@ class VaccineCatalogueControllerUnitTest extends CarlosUnitTestBase {
         when(undated.getLotNumber()).thenReturn("B-UNDATED");
         when(medication.getLotNumberList()).thenReturn(Set.of(undated, dated));
         when(catalogue.getMedicationBySnomedConceptId("123456")).thenReturn(medication);
-        action.execute();
+        action.execute(request, response);
         JsonNode lots = new ObjectMapper().readTree(response.getContentAsString());
         assertThat(lots.size()).isEqualTo(2);
         assertThat(lots.get(0).get("expiryDate").get("time").asLong()).isEqualTo(1798761600000L);
@@ -145,7 +139,7 @@ class VaccineCatalogueControllerUnitTest extends CarlosUnitTestBase {
     void shouldReturnEmptyLots_whenVaccineIsNotInCatalogue() throws Exception {
         request.setParameter("method", "getLotNumberAndExpiryDates");
         request.setParameter("snomedConceptId", "123456");
-        action.execute();
+        action.execute(request, response);
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getContentAsString()).isEqualTo("[]");
     }
@@ -153,7 +147,7 @@ class VaccineCatalogueControllerUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldRejectLookup_whenSessionIsMissing() throws Exception {
         session.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(null);
-        action.execute();
+        action.execute(request, response);
         assertThat(response.getStatus()).isEqualTo(401);
         verifyNoInteractions(catalogue);
     }
@@ -161,7 +155,7 @@ class VaccineCatalogueControllerUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldRejectLookup_whenPreventionAccessIsMissing() throws Exception {
         when(security.hasPrivilege(user, "_prevention", SecurityInfoManager.READ, null)).thenReturn(false);
-        action.execute();
+        action.execute(request, response);
         assertThat(response.getStatus()).isEqualTo(403);
         verifyNoInteractions(catalogue);
     }
@@ -169,7 +163,7 @@ class VaccineCatalogueControllerUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldRejectLookup_whenRequestUsesGet() throws Exception {
         request.setMethod("GET");
-        action.execute();
+        action.execute(request, response);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(catalogue);
@@ -178,7 +172,7 @@ class VaccineCatalogueControllerUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldRejectUnknownOperation_whenUpdateRequested() throws Exception {
         request.setParameter("method", "update");
-        action.execute();
+        action.execute(request, response);
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(catalogue);
     }
@@ -187,7 +181,7 @@ class VaccineCatalogueControllerUnitTest extends CarlosUnitTestBase {
     void shouldRejectUnboundedSearch_whenQueryIsTooShort() throws Exception {
         request.setParameter("method", "query");
         request.setParameter("query", "a");
-        action.execute();
+        action.execute(request, response);
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(catalogue);
     }

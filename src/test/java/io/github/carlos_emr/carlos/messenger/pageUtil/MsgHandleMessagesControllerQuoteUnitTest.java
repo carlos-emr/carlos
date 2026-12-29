@@ -24,7 +24,6 @@ package io.github.carlos_emr.carlos.messenger.pageUtil;
 
 import java.util.Date;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.model.MessageTbl;
 import io.github.carlos_emr.carlos.managers.MessagingManager;
 import io.github.carlos_emr.carlos.managers.MessengerDemographicManager;
@@ -68,7 +67,6 @@ class MsgHandleMessagesControllerQuoteUnitTest extends CarlosUnitTestBase {
 
     private final MockHttpServletRequest request = new MockHttpServletRequest("POST", "/messenger/HandleMessages");
     private MessagingManager messagingManager;
-    private MockedStatic<CurrentRequest> servletActionContext;
     private MockedStatic<LoggedInInfo> loggedInInfoStatic;
 
     @BeforeEach
@@ -78,10 +76,7 @@ class MsgHandleMessagesControllerQuoteUnitTest extends CarlosUnitTestBase {
         messagingManager = createAndRegisterMock(MessagingManager.class);
         createAndRegisterMock(MessengerDemographicManager.class);
 
-        // The action reads the request and its managers when it is constructed.
-        servletActionContext = mockStatic(CurrentRequest.class);
-        servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
-        servletActionContext.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
+        // The action reads its managers when it is constructed.
         loggedInInfoStatic = mockStatic(LoggedInInfo.class);
         LoggedInInfo login = mock(LoggedInInfo.class);
         when(login.getLoggedInProviderNo()).thenReturn("101");
@@ -93,7 +88,6 @@ class MsgHandleMessagesControllerQuoteUnitTest extends CarlosUnitTestBase {
     @AfterEach
     void tearDown() {
         loggedInInfoStatic.close();
-        servletActionContext.close();
     }
 
     /** Presses {@code button} on a stored message with the given text and returns the draft the compose page gets. */
@@ -112,7 +106,7 @@ class MsgHandleMessagesControllerQuoteUnitTest extends CarlosUnitTestBase {
 
         MsgHandleMessagesController action = newController(MsgHandleMessagesController.class);
         action.setMessageNo(String.valueOf(MESSAGE_NO));
-        assertThat(action.execute()).isEqualTo("reply");
+        assertThat(action.execute(request, new MockHttpServletResponse())).isEqualTo("reply");
         return (String) request.getAttribute("ReText");
     }
 

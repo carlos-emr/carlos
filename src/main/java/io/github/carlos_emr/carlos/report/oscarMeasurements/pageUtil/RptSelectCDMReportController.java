@@ -33,10 +33,8 @@ package io.github.carlos_emr.carlos.report.oscarMeasurements.pageUtil;
 import java.util.*;
 
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -52,10 +50,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
 
 @PageController
 public final class RptSelectCDMReportController extends PageSupport {
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
-
     private final SecurityInfoManager securityInfoManager;
 
     public RptSelectCDMReportController(SecurityInfoManager securityInfoManager) {
@@ -70,7 +64,7 @@ public final class RptSelectCDMReportController extends PageSupport {
             view = "/WEB-INF/jsp/oscarReport/oscarMeasurements/InitializePatientsInAbnormalRangeCDMReport.jsp")
     @Outcome(name = "freqencyOfReleventTests",
             view = "/WEB-INF/jsp/oscarReport/oscarMeasurements/InitializeFrequencyOfRelevantTestsCDMReport.jsp")
-    public String execute()
+    public String execute(HttpServletRequest request)
             throws Exception {
 
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_report", "r", null)) {
@@ -78,7 +72,7 @@ public final class RptSelectCDMReportController extends PageSupport {
         }
 
         HttpSession session = request.getSession();
-        String CDMgroup = (String) this.getValue("CDMgroup");
+        String CDMgroup = (String) this.getValue(request, "CDMgroup");
 
         // CWE-501: validate CDMgroup at trust boundary -- reject control chars and excessive length
         if (CDMgroup != null && (CDMgroup.length() > 100 || !CDMgroup.matches("[^\\p{Cntrl}]+"))) {
@@ -137,7 +131,7 @@ public final class RptSelectCDMReportController extends PageSupport {
      * {@link #setValue}, so the posted request parameter is the source; see
      * {@link MappedFormValues}.
      */
-    public Object getValue(String key) {
+    public Object getValue(HttpServletRequest request, String key) {
         Object value = values.get(key);
         return value != null ? value : MappedFormValues.get(request, key);
     }

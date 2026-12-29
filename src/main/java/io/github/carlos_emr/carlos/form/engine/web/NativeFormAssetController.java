@@ -85,7 +85,7 @@ public class NativeFormAssetController extends FormRouteController {
     }
 
     @RequestMapping(path = "/form/nativeAsset", method = {RequestMethod.GET, RequestMethod.POST})
-    public String nativeAsset() throws IOException {
-        return execute();
+    public String nativeAsset(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        return execute(request, response);
     }
 }

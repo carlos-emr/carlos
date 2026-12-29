@@ -4,7 +4,6 @@ package io.github.carlos_emr.carlos.integration.mchcv;
 import java.util.stream.Stream;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -35,7 +34,6 @@ class ValidateSwipeCardControllerUnitTest extends CarlosUnitTestBase {
     private final SecurityInfoManager security = mock(SecurityInfoManager.class);
     private final LoggedInInfo user = mock(LoggedInInfo.class);
     private final HCValidator validator = mock(HCValidator.class);
-    private MockedStatic<CurrentRequest> servlet;
     private MockedStatic<LoggedInInfo> login;
     private MockedStatic<HCValidationFactory> factory;
     private ValidateSwipeCardController action;
@@ -43,9 +41,6 @@ class ValidateSwipeCardControllerUnitTest extends CarlosUnitTestBase {
     @BeforeEach
     void setUp() {
         registerMock(SecurityInfoManager.class, security);
-        servlet = mockStatic(CurrentRequest.class);
-        servlet.when(CurrentRequest::getRequest).thenReturn(request);
-        servlet.when(CurrentRequest::getResponse).thenReturn(response);
         login = mockStatic(LoggedInInfo.class);
         login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(user);
         factory = mockStatic(HCValidationFactory.class);
@@ -59,7 +54,6 @@ class ValidateSwipeCardControllerUnitTest extends CarlosUnitTestBase {
     void tearDown() {
         factory.close();
         login.close();
-        servlet.close();
     }
 
     static Stream<String> malformedTracks() {
@@ -70,7 +64,7 @@ class ValidateSwipeCardControllerUnitTest extends CarlosUnitTestBase {
     @MethodSource("malformedTracks")
     void malformedTrackReturnsBadRequestWithoutValidationOrDisclosure(String track) throws Exception {
         action.setMagneticStripe(track);
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
         verify(response).sendError(HttpServletResponse.SC_BAD_REQUEST);
         verify(request, never()).setAttribute(anyString(), any());
         factory.verifyNoInteractions();
@@ -83,7 +77,7 @@ class ValidateSwipeCardControllerUnitTest extends CarlosUnitTestBase {
         when(request.getMethod()).thenReturn(method);
         action.setMagneticStripe(TRACK);
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
         verify(response).setHeader("Allow", "POST");
         verify(response).sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         verify(request, never()).setAttribute(anyString(), any());
@@ -96,7 +90,7 @@ class ValidateSwipeCardControllerUnitTest extends CarlosUnitTestBase {
     void shouldRefuseUrlCarriedTracks_beforeValidation(String query) throws Exception {
         when(request.getQueryString()).thenReturn(query);
         action.setMagneticStripe(TRACK);
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
         verify(response).sendError(HttpServletResponse.SC_BAD_REQUEST);
         factory.verifyNoInteractions();
         verifyNoInteractions(validator);
@@ -109,7 +103,7 @@ class ValidateSwipeCardControllerUnitTest extends CarlosUnitTestBase {
         result.setResponseCode("51");
         when(validator.validate("9267294685", "DK")).thenReturn(result);
         action.setMagneticStripe(TRACK);
-        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
         ArgumentCaptor<HCMagneticStripe> card = ArgumentCaptor.forClass(HCMagneticStripe.class);
         verify(request).setAttribute(eq("hcMagneticStripe"), card.capture());
         verify(request).setAttribute("localCardCheck", false);
@@ -124,7 +118,7 @@ class ValidateSwipeCardControllerUnitTest extends CarlosUnitTestBase {
     void localValidationIdentifiesFormatOnlyCheck() throws Exception {
         factory.when(HCValidationFactory::getHCValidator).thenReturn(new SimpleHCValidator());
         action.setMagneticStripe(TRACK);
-        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
         verify(request).setAttribute("localCardCheck", true);
         verifyNoInteractions(response);
     }
@@ -135,7 +129,7 @@ class ValidateSwipeCardControllerUnitTest extends CarlosUnitTestBase {
         result.setResponseCode("05");
         when(validator.validate("92672X4685", "DK")).thenReturn(result);
         action.setMagneticStripe(TRACK.replace("9267294685", "92672X4685"));
-        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
         verify(request).setAttribute("validationResult", result);
         verifyNoInteractions(response);
     }
@@ -143,7 +137,7 @@ class ValidateSwipeCardControllerUnitTest extends CarlosUnitTestBase {
     @Test
     void deniedPrivilegeIsCheckedBeforeMalformedInput() {
         when(security.hasPrivilege(user, "_demographic", "r", null)).thenReturn(false);
-        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class);
         factory.verifyNoInteractions();
         verifyNoInteractions(response);
     }
@@ -153,7 +147,7 @@ class ValidateSwipeCardControllerUnitTest extends CarlosUnitTestBase {
         action.setMagneticStripe(TRACK);
         IllegalArgumentException failure = new IllegalArgumentException("Validator configuration failure");
         when(validator.validate("9267294685", "DK")).thenThrow(failure);
-        assertThatThrownBy(action::execute).isSameAs(failure);
+        assertThatThrownBy(() -> action.execute(request, response)).isSameAs(failure);
         verifyNoInteractions(response);
     }
 }

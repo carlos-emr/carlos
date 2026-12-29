@@ -8,7 +8,6 @@ import java.util.List;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
 import io.github.carlos_emr.carlos.commn.model.MeasurementType;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.data.MeasurementTypes;
@@ -70,7 +69,6 @@ class EctAddMeasurementTypeControllerFieldLengthUnitTest extends CarlosUnitTestB
     private SecurityInfoManager security;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
-    private MockedStatic<CurrentRequest> servletContext;
     private MockedStatic<LoggedInInfo> loginContext;
     private MockedStatic<MeasurementTypes> catalog;
     private EctAddMeasurementTypeController action;
@@ -105,9 +103,6 @@ class EctAddMeasurementTypeControllerFieldLengthUnitTest extends CarlosUnitTestB
         registerMock(SecurityInfoManager.class, security);
         request = new MockHttpServletRequest("POST", "/encounter/oscarMeasurements/AddMeasurementType");
         response = new MockHttpServletResponse();
-        servletContext = mockStatic(CurrentRequest.class);
-        servletContext.when(CurrentRequest::getRequest).thenReturn(request);
-        servletContext.when(CurrentRequest::getResponse).thenReturn(response);
         loginContext = mockStatic(LoggedInInfo.class);
         loginContext.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(login);
         catalog = mockStatic(MeasurementTypes.class);
@@ -131,7 +126,6 @@ class EctAddMeasurementTypeControllerFieldLengthUnitTest extends CarlosUnitTestB
     void tearDown() {
         catalog.close();
         loginContext.close();
-        servletContext.close();
     }
 
     @ParameterizedTest
@@ -140,7 +134,7 @@ class EctAddMeasurementTypeControllerFieldLengthUnitTest extends CarlosUnitTestB
         String value = permittedText(COLUMN_WIDTH);
         field.submit.accept(action, value);
 
-        assertThat(action.execute()).isEqualTo(EctAddMeasurementTypeController.SUCCESS);
+        assertThat(action.execute(request, response)).isEqualTo(EctAddMeasurementTypeController.SUCCESS);
 
         assertThat(request.getAttribute("actionErrors")).isNull();
         ArgumentCaptor<MeasurementType> saved = ArgumentCaptor.forClass(MeasurementType.class);
@@ -155,7 +149,7 @@ class EctAddMeasurementTypeControllerFieldLengthUnitTest extends CarlosUnitTestB
         String value = permittedText(COLUMN_WIDTH + 1);
         field.submit.accept(action, value);
 
-        assertThat(action.execute()).isEqualTo("failure");
+        assertThat(action.execute(request, response)).isEqualTo("failure");
 
         // Only the length error: every character is one the form accepts.
         assertThat(request.getAttribute("actionErrors")).isEqualTo(List.of(lengthError(field.label + value)));
@@ -169,7 +163,7 @@ class EctAddMeasurementTypeControllerFieldLengthUnitTest extends CarlosUnitTestB
             field.submit.accept(action, value);
         }
 
-        assertThat(action.execute()).isEqualTo("failure");
+        assertThat(action.execute(request, response)).isEqualTo("failure");
 
         assertThat(request.getAttribute("actionErrors")).isEqualTo(List.of(
                 lengthError(TextField.DESCRIPTION.label + value),
@@ -183,7 +177,7 @@ class EctAddMeasurementTypeControllerFieldLengthUnitTest extends CarlosUnitTestB
         String tail = permittedText(COLUMN_WIDTH - 2);
         action.setTypeDesc("<b>" + tail);
 
-        assertThat(action.execute()).isEqualTo("failure");
+        assertThat(action.execute(request, response)).isEqualTo("failure");
 
         // The form encodes each action error, so the submitted text must not arrive encoded already.
         assertThat(request.getAttribute("actionErrors")).isEqualTo(List.of(
@@ -198,7 +192,7 @@ class EctAddMeasurementTypeControllerFieldLengthUnitTest extends CarlosUnitTestB
         action.setMeasuringInstrc(null);
         action.setTypeDisplayName(value);
 
-        assertThat(action.execute()).isEqualTo("failure");
+        assertThat(action.execute(request, response)).isEqualTo("failure");
 
         assertThat(request.getAttribute("actionErrors"))
                 .isEqualTo(List.of(lengthError(TextField.DISPLAY_NAME.label + value)));
@@ -212,7 +206,7 @@ class EctAddMeasurementTypeControllerFieldLengthUnitTest extends CarlosUnitTestB
         action.setTypeDesc(value);
         action.setTypeDisplayName(value);
 
-        assertThat(action.execute()).isEqualTo("failure");
+        assertThat(action.execute(request, response)).isEqualTo("failure");
 
         assertThat(request.getAttribute("actionErrors")).isEqualTo(List.of(
                 rendered("errors.required", new String[]{"The type description"}),
@@ -226,7 +220,7 @@ class EctAddMeasurementTypeControllerFieldLengthUnitTest extends CarlosUnitTestB
     void shouldRejectBlankTypeWithoutQueryingOrWriting_whenTypeIsMissingOrWhitespace(String value) throws Exception {
         action.setType(value);
 
-        assertThat(action.execute()).isEqualTo("failure");
+        assertThat(action.execute(request, response)).isEqualTo("failure");
 
         assertThat(request.getAttribute("actionErrors")).isEqualTo(List.of(
                 rendered("errors.invalid", new String[]{"Measurement type is required"})));
@@ -239,7 +233,7 @@ class EctAddMeasurementTypeControllerFieldLengthUnitTest extends CarlosUnitTestB
         doAnswer(invocation -> invocation.getArgument(0)).when(action).getText("error.encounter.Measurements.duplicateTypeName");
         action.setType("  syNlEn  ");
 
-        assertThat(action.execute()).isEqualTo("failure");
+        assertThat(action.execute(request, response)).isEqualTo("failure");
 
         assertThat(request.getAttribute("actionErrors"))
                 .isEqualTo(List.of("error.encounter.Measurements.duplicateTypeName"));
@@ -252,7 +246,7 @@ class EctAddMeasurementTypeControllerFieldLengthUnitTest extends CarlosUnitTestB
     void shouldReportRequiredValidationWithoutWriting_whenValidationIsBlank(String value) throws Exception {
         action.setValidation(value);
 
-        assertThat(action.execute()).isEqualTo("failure");
+        assertThat(action.execute(request, response)).isEqualTo("failure");
 
         assertThat(request.getAttribute("actionErrors")).isEqualTo(List.of(
                 rendered("errors.required", new String[]{"The validation"})));
@@ -264,7 +258,7 @@ class EctAddMeasurementTypeControllerFieldLengthUnitTest extends CarlosUnitTestB
         String overlong = "1".repeat(100) + "<";
         action.setValidation(overlong);
 
-        assertThat(action.execute()).isEqualTo("failure");
+        assertThat(action.execute(request, response)).isEqualTo("failure");
 
         String field = "The validation " + overlong;
         assertThat(request.getAttribute("actionErrors")).isEqualTo(List.of(
@@ -279,7 +273,7 @@ class EctAddMeasurementTypeControllerFieldLengthUnitTest extends CarlosUnitTestB
         request.setMethod(method);
         action.setTypeDesc(permittedText(COLUMN_WIDTH + 1));
 
-        assertThat(action.execute()).isEqualTo(EctAddMeasurementTypeController.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(EctAddMeasurementTypeController.NONE);
 
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");

@@ -24,7 +24,6 @@
 
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageAttribute;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
@@ -54,9 +53,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
  */
 @PageController
 public class ManageCssController extends PageSupport {
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     private final transient CSSStylesDAO cssStylesDao;
     private final transient SecurityInfoManager securityInfoManager;
     private final CssStyleDeletionService cssStyleDeletionService;
@@ -71,7 +67,7 @@ public class ManageCssController extends PageSupport {
     /** Dispatch the legacy style-management screen to render, save, or delete flows. */
     @RequestMapping(path = "/admin/manageCSSStyles", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "init", view = "/WEB-INF/jsp/admin/manageCSSStyles.jsp")
-    public String execute() throws Exception {
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (loggedInInfo == null) {
             throw new SecurityException("missing session");
@@ -79,9 +75,9 @@ public class ManageCssController extends PageSupport {
 
         String method = request.getParameter("method");
         if ("save".equals(method)) {
-            return save();
+            return save(request, response);
         } else if ("delete".equals(method)) {
-            return delete();
+            return delete(request, response);
         }
         // Default render path: gate on _admin/r before any DAO read. The
         // per-method save()/delete() paths still gate independently on
@@ -94,7 +90,7 @@ public class ManageCssController extends PageSupport {
     }
 
     /** Persist a new or edited CSS style after privilege and POST checks succeed. */
-    public String save() {
+    public String save(HttpServletRequest request, HttpServletResponse response) {
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_admin", "w", null)) {
             throw new SecurityException("missing required sec object (_admin)");
         }
@@ -159,7 +155,7 @@ public class ManageCssController extends PageSupport {
 
 
     /** Soft-delete a CSS style and clear any billing-service rows still pointing at it. */
-    public String delete() {
+    public String delete(HttpServletRequest request, HttpServletResponse response) {
 
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_admin", "w", null)) {
             throw new SecurityException("missing required sec object (_admin)");

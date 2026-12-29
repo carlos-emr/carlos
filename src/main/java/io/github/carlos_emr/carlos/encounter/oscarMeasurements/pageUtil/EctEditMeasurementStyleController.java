@@ -37,7 +37,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -55,10 +54,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
 
 @PageController
 public class EctEditMeasurementStyleController extends PageSupport {
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
-
     private final MeasurementGroupStyleDao dao;
     private final SecurityInfoManager securityInfoManager;
 
@@ -70,7 +65,7 @@ public class EctEditMeasurementStyleController extends PageSupport {
     @RequestMapping(path = "/encounter/oscarMeasurements/EditMeasurementStyle",
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "continue", forward = "/encounter/oscarMeasurements/SetupGroupList")
-    public String execute()
+    public String execute(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
         // Writes only from the form's POST: a link, image tag or prefetch must never change the
         // measurement configuration (issue #3335).

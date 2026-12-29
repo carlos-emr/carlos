@@ -45,6 +45,7 @@ import io.github.carlos_emr.carlos.utility.SafeEncode;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.text.DateFormat;
 import java.text.ParseException;
@@ -148,7 +149,8 @@ public class EctDisplayDxController extends EctDisplayController {
     @RequestMapping(path = "/encounter/displayDisease", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/encounter/LeftNavBarDisplay.jsp")
     @Outcome(name = "error", view = "/WEB-INF/jsp/encounter/LeftNavBarError.jsp", onFailure = true)
-    public String displayDisease() throws IOException, ServletException {
-        return execute();
+    public String displayDisease(HttpServletRequest request, HttpServletResponse response)
+            throws IOException, ServletException {
+        return execute(request, response);
     }
 }

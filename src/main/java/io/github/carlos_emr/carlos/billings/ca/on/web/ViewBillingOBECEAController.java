@@ -20,6 +20,9 @@ import io.github.carlos_emr.carlos.providers.gate.BaseProviderViewGateController
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+
 /**
  * View gate for {@code billing/CA/ON/billingOBECEA.jsp}. Enforces
  * {@code _admin.billing} {@code w} privilege before forwarding to the JSP.
@@ -45,7 +48,7 @@ public class ViewBillingOBECEAController extends BaseProviderViewGateController 
 
     @RequestMapping(path = "/billing/CA/ON/ViewBillingOBECEA", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/billing/CA/ON/billingOBECEA.jsp")
-    public String viewBillingOBECEA() throws Exception {
-        return execute();
+    public String viewBillingOBECEA(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        return execute(request, response);
     }
 }

@@ -29,7 +29,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.logging.log4j.Logger;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageAttribute;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
@@ -70,15 +69,12 @@ public class AppointmentStatusController extends PageSupport {
         this.appointmentStatusMgr = appointmentStatusMgr;
     }
 
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     private static final Logger logger = MiscUtils.getLogger();
 
     @RequestMapping(path = "/appointment/apptStatusSetting", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/appointment/appointmentstatussetting.jsp")
     @Outcome(name = "edit", view = "/WEB-INF/jsp/appointment/appointmentstatusedit.jsp")
-    public String execute() {
+    public String execute(HttpServletRequest request, HttpServletResponse response) {
         String dispatch = request.getParameter("dispatch");
         boolean mutation = isMutation(dispatch);
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
@@ -95,26 +91,26 @@ public class AppointmentStatusController extends PageSupport {
         }
 
         if ("view".equals(dispatch)) {
-            return view();
+            return view(request);
         } else if ("reset".equals(dispatch)) {
-            return reset();
+            return reset(request);
         } else if ("changestatus".equals(dispatch)) {
-            return changestatus();
+            return changestatus(request);
         } else if ("modify".equals(dispatch)) {
-            return modify();
+            return modify(request);
         } else if ("update".equals(dispatch)) {
-            return update();
+            return update(request);
         }
-        return view();
+        return view(request);
     }
 
-    public String view() {
+    public String view(HttpServletRequest request) {
         logger.warn("view");
         populateAllStatus(request);
         return SUCCESS;
     }
 
-    public String reset() {
+    public String reset(HttpServletRequest request) {
         logger.warn("reset");
         AppointmentStatusMgr apptStatusMgr = getApptStatusMgr();
         apptStatusMgr.reset();
@@ -124,7 +120,7 @@ public class AppointmentStatusController extends PageSupport {
     }
 
     @SuppressWarnings("java:S3516") // Struts actions must return a configured result name on every branch.
-    public String changestatus() {
+    public String changestatus(HttpServletRequest request) {
         logger.warn("changestatus");
         AppointmentStatusMgr apptStatusMgr = getApptStatusMgr();
         AppointmentStatus appointmentStatus = getExistingStatus(apptStatusMgr);
@@ -145,7 +141,7 @@ public class AppointmentStatusController extends PageSupport {
         return SUCCESS;
     }
 
-    public String modify() {
+    public String modify(HttpServletRequest request) {
         logger.warn("modify");
         AppointmentStatusMgr apptStatusMgr = getApptStatusMgr();
         AppointmentStatus appt = getExistingStatus(apptStatusMgr);
@@ -159,7 +155,7 @@ public class AppointmentStatusController extends PageSupport {
         return EDIT;
     }
 
-    public String update() {
+    public String update(HttpServletRequest request) {
         logger.warn("update");
         AppointmentStatusMgr apptStatusMgr = getApptStatusMgr();
         AppointmentStatus appointmentStatus = getExistingStatus(apptStatusMgr);

@@ -21,7 +21,6 @@
  */
 package io.github.carlos_emr.carlos.programs.web;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageAttribute;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
@@ -78,9 +77,7 @@ public class ProgramReferralController extends PageSupport {
     @Outcome(name = "form", view = "/WEB-INF/jsp/programs/programReferralForm.jsp")
     @Outcome(view = "/WEB-INF/jsp/programs/programReferralForm.jsp")
     @Outcome(name = "input", status = 400)
-    public String execute() throws IOException {
-        HttpServletRequest request = CurrentRequest.getRequest();
-        HttpServletResponse response = CurrentRequest.getResponse();
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         String rawMethod = method != null ? method : request.getParameter("method");

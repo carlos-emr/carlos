@@ -43,7 +43,6 @@ import org.springframework.mock.web.MockHttpSession;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.appointment.pageUtil.AppointmentGroupSubmission;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -73,7 +72,6 @@ class ViewAppointmentSelfPostControllerGroupSubmissionUnitTest extends CarlosUni
     private final MockHttpSession session = new MockHttpSession();
     private final LoggedInInfo user = mock(LoggedInInfo.class);
     private final List<String> pageRuns = Collections.synchronizedList(new ArrayList<>());
-    private MockedStatic<CurrentRequest> servletActionContext;
     private MockedStatic<LoggedInInfo> loggedInInfo;
     private ViewAppointmentSelfPostController action;
     private Page page;
@@ -86,7 +84,6 @@ class ViewAppointmentSelfPostControllerGroupSubmissionUnitTest extends CarlosUni
         SecurityInfoManager security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(LoggedInInfo.class), eq("_appointment"), eq("w"), isNull())).thenReturn(true);
         registerMock(SecurityInfoManager.class, security);
-        servletActionContext = mockStatic(CurrentRequest.class);
         loggedInInfo = mockStatic(LoggedInInfo.class);
         loggedInInfo.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class))).thenReturn(user);
         action = newController(ViewAppointmentSelfPostController.class);
@@ -95,7 +92,6 @@ class ViewAppointmentSelfPostControllerGroupSubmissionUnitTest extends CarlosUni
     @AfterEach
     void tearDown() {
         loggedInInfo.close();
-        servletActionContext.close();
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
             TransactionSynchronizationManager.clearSynchronization();
         }
@@ -151,9 +147,7 @@ class ViewAppointmentSelfPostControllerGroupSubmissionUnitTest extends CarlosUni
     }
 
     private String execute(Page request) throws Exception {
-        servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
-        servletActionContext.when(CurrentRequest::getResponse).thenReturn(request.response);
-        return action.execute();
+        return action.execute(request, request.response);
     }
 
     private String issue() {
@@ -238,12 +232,9 @@ class ViewAppointmentSelfPostControllerGroupSubmissionUnitTest extends CarlosUni
 
     /** Static mocks are per thread: a submission run off the test thread mocks them for its own thread. */
     private String executeOnThisThread(Page request) throws Exception {
-        try (MockedStatic<CurrentRequest> context = mockStatic(CurrentRequest.class);
-             MockedStatic<LoggedInInfo> info = mockStatic(LoggedInInfo.class)) {
-            context.when(CurrentRequest::getRequest).thenReturn(request);
-            context.when(CurrentRequest::getResponse).thenReturn(request.response);
+        try (MockedStatic<LoggedInInfo> info = mockStatic(LoggedInInfo.class)) {
             info.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class))).thenReturn(user);
-            return action.execute();
+            return action.execute(request, request.response);
         }
     }
 

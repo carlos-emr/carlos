@@ -31,7 +31,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
@@ -53,7 +52,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -108,6 +106,7 @@ class EReferralRequestDaoWorkqueueIntegrationTest {
     private final Set<Integer> refusedConPatients = new HashSet<>();
     private final Set<Integer> lockedPatients = new HashSet<>();
     private final LoggedInInfo clinician = new LoggedInInfo();
+    private MockHttpServletRequest request;
 
     @BeforeEach
     void signInClinician() {
@@ -131,11 +130,6 @@ class EReferralRequestDaoWorkqueueIntegrationTest {
         when(security.isAllowedAccessToPatientRecord(any(), any()))
                 .thenAnswer(call -> !lockedPatients.contains(call.<Integer>getArgument(1)));
         when(security.readOnlySnapshot(any(), any())).thenCallRealMethod();
-    }
-
-    @AfterEach
-    void clearActionContext() {
-        PageRequests.clear();
     }
 
     @Test
@@ -277,9 +271,9 @@ class EReferralRequestDaoWorkqueueIntegrationTest {
         ViewEReferralWorkqueueController action = queue();
         action.setAfter(position);
         MockHttpServletResponse response = new MockHttpServletResponse();
-        bind(response);
+        bind();
 
-        assertThat(action.execute()).isEqualTo("none");
+        assertThat(action.execute(request, response)).isEqualTo("none");
         assertThat(response.getStatus()).isEqualTo(400);
     }
 
@@ -294,8 +288,8 @@ class EReferralRequestDaoWorkqueueIntegrationTest {
 
         ViewEReferralWorkqueueController single = queue();
         single.setDemographicNo("2");
-        bind(new MockHttpServletResponse());
-        org.assertj.core.api.Assertions.assertThatThrownBy(single::execute)
+        bind();
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> single.execute(request, new MockHttpServletResponse()))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_con)");
     }
@@ -317,9 +311,9 @@ class EReferralRequestDaoWorkqueueIntegrationTest {
         ViewEReferralWorkqueueController action = queue();
         action.setDemographicNo(badDemographicNo);
         MockHttpServletResponse response = new MockHttpServletResponse();
-        bind(response);
+        bind();
 
-        assertThat(action.execute()).isEqualTo("none");
+        assertThat(action.execute(request, response)).isEqualTo("none");
         assertThat(response.getStatus()).isEqualTo(400);
     }
 
@@ -336,17 +330,14 @@ class EReferralRequestDaoWorkqueueIntegrationTest {
     }
 
     private MockHttpServletRequest open(ViewEReferralWorkqueueController action) throws Exception {
-        MockHttpServletRequest request = bind(new MockHttpServletResponse());
-        assertThat(action.execute()).isEqualTo("success");
+        MockHttpServletRequest request = bind();
+        assertThat(action.execute(request, new MockHttpServletResponse())).isEqualTo("success");
         return request;
     }
 
-    private MockHttpServletRequest bind(MockHttpServletResponse response) {
-        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/carlos/ereferral/viewWorkqueue");
+    private MockHttpServletRequest bind() {
+        request = new MockHttpServletRequest("GET", "/carlos/ereferral/viewWorkqueue");
         request.getSession(true).setAttribute(clinician.LOGGED_IN_INFO_KEY, clinician);
-        PageRequests.clear();
-        PageRequests.request(request);
-        PageRequests.response(response);
         return request;
     }
 

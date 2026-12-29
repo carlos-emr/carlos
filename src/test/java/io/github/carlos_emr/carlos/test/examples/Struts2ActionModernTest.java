@@ -39,8 +39,8 @@ import static org.mockito.Mockito.*;
 import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 
 /**
- * Example test for Struts2 2Actions showing how to handle
- * ServletActionContext and SpringUtils.getBean() patterns.
+ * Example test for page controllers showing how to hand them the request
+ * and how to handle SpringUtils.getBean() patterns.
  */
 @Tag("integration")
 @DisplayName("Struts2 2Action Modern Test")
@@ -132,13 +132,11 @@ class Struts2ActionModernTest extends CarlosWebTestBase {
     }
 
     @Test
-    @DisplayName("Should handle ServletActionContext correctly")
-    void testServletActionContext() throws Exception {
-        // This verifies that our mock servlet context is properly injected
+    @DisplayName("Should hand the mock request to the action")
+    void shouldHandTheMockRequest_toTheAction() throws Exception {
         allowPrivilege("_tickler", "w");
         addRequestParameter("test", "value");
 
-        // The action should be able to access request/response via ServletActionContext
         String result = executeAction(action);
 
         // Verify the action could access the request

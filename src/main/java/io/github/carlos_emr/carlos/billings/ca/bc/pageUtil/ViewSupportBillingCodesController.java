@@ -13,8 +13,8 @@
 package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -52,8 +52,7 @@ public final class ViewSupportBillingCodesController extends PageSupport {
      */
     @RequestMapping(path = "/billing/CA/BC/support/BillingCodes", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/billing/CA/BC/support/billingcodes.jsp")
-    public String execute() throws Exception {
-        HttpServletRequest request = CurrentRequest.getRequest();
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "r", null)) {
@@ -64,7 +63,7 @@ public final class ViewSupportBillingCodesController extends PageSupport {
         String field = request.getParameter("field");
         if (form == null || field == null || !form.matches("[A-Za-z_][A-Za-z0-9_]*")
                 || !field.matches("[A-Za-z_][A-Za-z0-9_]*")) {
-            CurrentRequest.getResponse().sendError(jakarta.servlet.http.HttpServletResponse.SC_BAD_REQUEST,
+            response.sendError(jakarta.servlet.http.HttpServletResponse.SC_BAD_REQUEST,
                     "A valid opener form and field are required.");
             return NONE;
         }

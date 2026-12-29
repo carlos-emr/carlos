@@ -1,7 +1,6 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.form;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.forms.FormBCAR2020Dao;
 import io.github.carlos_emr.carlos.commn.dao.forms.FormBCAR2020DataDao;
 import io.github.carlos_emr.carlos.commn.dao.forms.FormBCAR2020TextDao;
@@ -216,15 +215,13 @@ class BCAR2020FormSaveTransactionIntegrationTest extends CarlosTestBase {
 
         MockHttpServletRequest request = request();
         MockHttpServletResponse response = new MockHttpServletResponse();
-        try (var servlet = mockStatic(CurrentRequest.class); var login = mockStatic(LoggedInInfo.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            servlet.when(CurrentRequest::getResponse).thenReturn(response);
+        try (var login = mockStatic(LoggedInInfo.class)) {
             login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(actor);
             FrmBCAR2020Controller action = newController(FrmBCAR2020Controller.class);
-            assertThatThrownBy(action::save).isInstanceOf(IllegalStateException.class);
+            assertThatThrownBy(() -> action.save(request, response)).isInstanceOf(IllegalStateException.class);
             assertThat(response.isCommitted()).isFalse();
             assertThat(response.getRedirectedUrl()).isNull();
-            assertThatThrownBy(action::saveAndExit).isInstanceOf(IllegalStateException.class);
+            assertThatThrownBy(() -> action.saveAndExit(request, response)).isInstanceOf(IllegalStateException.class);
         }
         tx.executeWithoutResult(status -> {
             assertThat(em.createQuery("SELECT COUNT(f) FROM FormBCAR2020 f WHERE f.demographicNo = 5299", Long.class).getSingleResult()).isEqualTo(1);
@@ -259,17 +256,15 @@ class BCAR2020FormSaveTransactionIntegrationTest extends CarlosTestBase {
             return null;
         }).when(observing).batchPersistAtomically(anyList(), eq(50));
         ReflectionTestUtils.setField(target, "bcar2020TextDao", observing);
-        try (var servlet = mockStatic(CurrentRequest.class); var login = mockStatic(LoggedInInfo.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            servlet.when(CurrentRequest::getResponse).thenReturn(response);
+        try (var login = mockStatic(LoggedInInfo.class)) {
             login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(actor);
             FrmBCAR2020Controller action = newController(FrmBCAR2020Controller.class);
-            assertThat(action.saveAndExit()).isEqualTo("exit");
+            assertThat(action.saveAndExit(request, response)).isEqualTo("exit");
             assertThat(committed[0]).isTrue();
             committed[0] = false;
             Integer latest = tx.execute(status -> forms.getLatestActiveFormIdByDemographic(5299));
             request.setParameter("formId", latest.toString());
-            assertThat(action.save()).isEqualTo("none");
+            assertThat(action.save(request, response)).isEqualTo("none");
             assertThat(committed[0]).isTrue();
             assertThat(response.getRedirectedUrl()).startsWith("/form/formBCAR2020Attachments?demographic_no=5299&formId=");
         }

@@ -14,7 +14,6 @@ package io.github.carlos_emr.carlos.prescript.gate;
 
 import jakarta.servlet.http.HttpServletRequest;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -46,14 +45,14 @@ public final class ViewStaticScriptController extends PageSupport {
 
     @RequestMapping(path = "/carlosrx/ViewStaticScript2", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/carlosrx/StaticScript2.jsp")
-    public String viewStaticScript2() throws Exception {
-        return execute();
+    public String viewStaticScript2(HttpServletRequest request) throws Exception {
+        return execute(request);
     }
 
     @RequestMapping(path = "/rx/ViewStaticScript2", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/rx/StaticScript2.jsp")
-    public String rxViewStaticScript2() throws Exception {
-        return execute();
+    public String rxViewStaticScript2(HttpServletRequest request) throws Exception {
+        return execute(request);
     }
 
     /**
@@ -63,8 +62,7 @@ public final class ViewStaticScriptController extends PageSupport {
      * @return {@code success} to render StaticScript2.jsp
      * @throws SecurityException when the caller may not view the named patient
      */
-    public String execute() throws Exception {
-        HttpServletRequest request = CurrentRequest.getRequest();
+    public String execute(HttpServletRequest request) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_rx", "r", null)) {

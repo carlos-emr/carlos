@@ -46,7 +46,6 @@ package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 import java.util.ArrayList;
 import java.util.List;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.form.FormField;
@@ -56,6 +55,9 @@ import io.github.carlos_emr.carlos.billings.ca.on.web.BillingRequestGuards;
 
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
+
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 
 /** Compatibility writer for typed legacy clients and the supported association editor. */
 @PageController
@@ -74,8 +76,7 @@ public class AssociateCodesController extends SaveAssocController {
     @Outcome(name = "input", view = "/WEB-INF/jsp/billing/CA/BC/dxcode_svccode_assoc.jsp")
     @edu.umd.cs.findbugs.annotations.SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "Redirect uses only the deployment context path and a fixed same-origin route; no request parameter enters the destination")
     @Override
-    public String execute() {
-        var request = CurrentRequest.getRequest();
+    public String execute(HttpServletRequest request, HttpServletResponse response) {
         // Typed clients repeat this field for each diagnosis. Without it the association would look empty
         // below, and nothing would be saved.
         String[] diagnoses = request.getParameterValues("svcAssoc.dxCodes");
@@ -84,7 +85,6 @@ public class AssociateCodesController extends SaveAssocController {
         }
         // Preserve the old no-diagnosis no-op, after checking the same privilege and verb as the live writer.
         if (svcAssoc != null && !svcAssoc.hasDXCodes()) {
-            var response = CurrentRequest.getResponse();
             var login = LoggedInInfo.getLoggedInInfoFromSession(request);
             if (!securityInfoManager.hasPrivilege(login, "_billing", "w", null)) {
                 throw new SecurityException("missing required sec object (_billing)");
@@ -94,7 +94,7 @@ public class AssociateCodesController extends SaveAssocController {
             catch (java.io.IOException failure) { throw new IllegalStateException("Association response failed", failure); }
             return NONE;
         }
-        return super.execute();
+        return super.execute(request, response);
     }
 
     @Override

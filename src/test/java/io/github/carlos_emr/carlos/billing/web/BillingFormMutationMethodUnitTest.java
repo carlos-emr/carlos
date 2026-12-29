@@ -2,7 +2,6 @@
 /* Copyright (c) 2026 CARLOS Contributors */
 package io.github.carlos_emr.carlos.billing.web;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingFormConfigurationService;
@@ -23,7 +22,6 @@ import java.util.stream.Stream;
 
 import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verifyNoInteractions;
 
 @Tag("unit")
@@ -48,13 +46,9 @@ class BillingFormMutationMethodUnitTest extends CarlosUnitTestBase {
         var configuration = createAndRegisterMock(BillingFormConfigurationService.class);
         var request = new MockHttpServletRequest(method, "/billing/mutation");
         var response = new MockHttpServletResponse();
-        try (var servlet = mockStatic(CurrentRequest.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            assertThat(PageRequests.call(newController(type), "execute")).isEqualTo(PageSupport.NONE);
-            assertThat(response.getStatus()).isEqualTo(405);
-            assertThat(response.getHeader("Allow")).isEqualTo("POST");
-            verifyNoInteractions(security, services, diagnoses, premiums, configuration);
-        }
+        assertThat(PageRequests.call(newController(type), "execute", request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(405);
+        assertThat(response.getHeader("Allow")).isEqualTo("POST");
+        verifyNoInteractions(security, services, diagnoses, premiums, configuration);
     }
 }

@@ -12,7 +12,6 @@
  */
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.carlosrx.CarlosRxAllergyWrite;
 import io.github.carlos_emr.carlos.commn.dao.AllergyDao;
@@ -72,7 +71,6 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 @Tag("rx")
 class RxShowAllergyControllerTest extends CarlosUnitTestBase {
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private AutoCloseable mocks;
 
@@ -121,18 +119,11 @@ class RxShowAllergyControllerTest extends CarlosUnitTestBase {
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(mockLoggedInInfo);
 
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
-
         action = newController(RxShowAllergyController.class);
     }
 
     @AfterEach
     void tearDown() throws Exception {
-        if (servletActionContextMock != null) {
-            servletActionContextMock.close();
-        }
         if (loggedInInfoMock != null) {
             loggedInInfoMock.close();
         }
@@ -155,8 +146,7 @@ class RxShowAllergyControllerTest extends CarlosUnitTestBase {
                     .thenReturn(true);
             var chain = new org.springframework.mock.web.MockFilterChain();
             new io.github.carlos_emr.carlos.carlosrx.CarlosRxFilter().doFilter(mockRequest, mockResponse, chain);
-            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn((HttpServletRequest) chain.getRequest());
-            assertThat(newController(RxShowAllergyController.class).execute()).isEqualTo(PageSupport.NONE);
+            assertThat(newController(RxShowAllergyController.class).execute((HttpServletRequest) chain.getRequest(), mockResponse)).isEqualTo(PageSupport.NONE);
         }
         assertThat(mockResponse.getRedirectedUrl()).isEqualTo("/carlosrx/allergies?demographicNo=123");
     }
@@ -170,7 +160,7 @@ class RxShowAllergyControllerTest extends CarlosUnitTestBase {
         mockRequest.setParameter("allergyId", "456");
         mockRequest.setParameter("direction", "up");
 
-        assertThatThrownBy(() -> action.execute())
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_allergy");
 
@@ -191,7 +181,7 @@ class RxShowAllergyControllerTest extends CarlosUnitTestBase {
         mockRequest.setParameter("allergyId", "456");
         mockRequest.setParameter("direction", "up");
 
-        String result = action.execute();
+        String result = action.execute(mockRequest, mockResponse);
 
         org.assertj.core.api.Assertions.assertThat(result).isEqualTo(PageSupport.NONE);
         org.assertj.core.api.Assertions.assertThat(mockResponse.getStatus()).isEqualTo(405);
@@ -206,7 +196,7 @@ class RxShowAllergyControllerTest extends CarlosUnitTestBase {
     void shouldRejectAllergyPage_whenRequestedPatientIsMalformed(String demographicNo) throws Exception {
         mockRequest.setParameter("demographicNo", demographicNo);
 
-        String result = action.execute();
+        String result = action.execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(400);
@@ -219,7 +209,7 @@ class RxShowAllergyControllerTest extends CarlosUnitTestBase {
         mockRequest.setParameter("demographicNo", "1");
         mockRequest.setParameter("demographic_no", "2");
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(400);
         assertThat(mockRequest.getSession().getAttribute(RxSessionBeanResolver.BEANS_ATTRIBUTE)).isNull();
     }
@@ -227,7 +217,7 @@ class RxShowAllergyControllerTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should keep the failure page when no patient is named")
     void shouldReturnFailure_whenNoPatientNamed() throws Exception {
-        assertThat(action.execute()).isEqualTo("failure");
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo("failure");
     }
 
     @org.junit.jupiter.params.ParameterizedTest
@@ -464,7 +454,7 @@ class RxShowAllergyControllerTest extends CarlosUnitTestBase {
              })) {
             propertyMock.when(CarlosProperties::getInstance).thenReturn(properties);
             patients.when(() -> RxPatientData.getPatient(mockLoggedInInfo, 2)).thenReturn(patient);
-            action.execute();
+            action.execute(mockRequest, mockResponse);
             return new ObjectMapper().readTree(mockResponse.getContentAsByteArray());
         }
     }

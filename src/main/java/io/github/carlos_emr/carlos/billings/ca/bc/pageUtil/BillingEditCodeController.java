@@ -42,7 +42,6 @@ import jakarta.servlet.http.HttpServletResponse;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -64,9 +63,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
 public final class BillingEditCodeController extends PageSupport {
     private final SecurityInfoManager securityInfoManager;
 
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     private static final ObjectMapper objectMapper = new ObjectMapper();
     private final BillingServiceDao billingServiceDao;
 
@@ -75,14 +71,14 @@ public final class BillingEditCodeController extends PageSupport {
         this.billingServiceDao = billingServiceDao;
     }
 
-    public String ajaxCodeUpdate() throws IOException {
+    public String ajaxCodeUpdate(HttpServletRequest request, HttpServletResponse response) throws IOException {
         String id = request.getParameter("id");
         String val = StringUtils.trimToEmpty(request.getParameter("val"));
         String billingServiceDate = request.getParameter("billService");
         String termDate = request.getParameter("termDate");
         String codeId = request.getParameter("codeId");
         if (!BillingCodeData.isPrice(val)) {
-            return refusePrice();
+            return refusePrice(response);
         }
 
         BillingService itemCode = billingServiceDao.find(Integer.parseInt(codeId));
@@ -106,7 +102,7 @@ public final class BillingEditCodeController extends PageSupport {
     }
 
     /** Answers that nothing was saved, with the reason for the page to show. */
-    private String refusePrice() throws IOException {
+    private String refusePrice(HttpServletResponse response) throws IOException {
         response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
         response.setContentType("application/json;charset=UTF-8");
         ObjectNode refusal = objectMapper.createObjectNode().put("error", getText("billing.bc.fee.invalidPrice"));
@@ -114,7 +110,7 @@ public final class BillingEditCodeController extends PageSupport {
         return NONE;
     }
 
-    public String returnToSearch() {
+    public String returnToSearch(HttpServletRequest request) {
         String whereTo = request.getParameter("whereTo");
         String retval;
         if (whereTo == null || whereTo.equals("") || whereTo.equals("null")) {
@@ -129,7 +125,8 @@ public final class BillingEditCodeController extends PageSupport {
     @RequestMapping(path = "/billing/CA/BC/billingEditCode", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/billing/CA/BC/billingCodeAdjust.jsp")
     @Outcome(name = "private", view = "/WEB-INF/jsp/billing/CA/BC/billingPrivateCodeAdjust.jsp")
-    public String execute() throws IOException, ServletException {
+    public String execute(HttpServletRequest request, HttpServletResponse response)
+            throws IOException, ServletException {
         // Every form and request on the code edit page posts.
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
@@ -149,9 +146,9 @@ public final class BillingEditCodeController extends PageSupport {
         // Each branch runs only after the checks above.
         String method = request.getParameter("method");
         if ("ajaxCodeUpdate".equals(method)) {
-            return ajaxCodeUpdate();
+            return ajaxCodeUpdate(request, response);
         } else if ("returnToSearch".equals(method)) {
-            return returnToSearch();
+            return returnToSearch(request);
         }
 
         MiscUtils.getLogger().debug(submitButton);
@@ -159,7 +156,7 @@ public final class BillingEditCodeController extends PageSupport {
             MiscUtils.getLogger().debug("here with codeid " + codeId);
             value = StringUtils.trimToEmpty(value);
             if (!BillingCodeData.isPrice(value)) {
-                return refusePrice();
+                return refusePrice(response);
             }
             BillingCodeData bcd = new BillingCodeData();
             bcd.editBillingCode(code, desc, value, codeId);

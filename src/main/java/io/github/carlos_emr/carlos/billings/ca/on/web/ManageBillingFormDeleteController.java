@@ -24,7 +24,6 @@ package io.github.carlos_emr.carlos.billings.ca.on.web;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -54,9 +53,6 @@ public class ManageBillingFormDeleteController extends PageSupport {
 
     private static final long serialVersionUID = 1L;
 
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     private final transient SecurityInfoManager securityInfoManager;
     private final transient BillingFormConfigurationService billingFormConfigurationService;
 
@@ -76,7 +72,7 @@ public class ManageBillingFormDeleteController extends PageSupport {
      */
     @RequestMapping(path = "/billing/CA/ON/DbManageBillingformDelete", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/billing/CA/ON/dbManageBillingform_delete.jsp")
-    public String execute() throws Exception {
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         if (!BillingRequestGuards.requirePost(request, response)) {
             return NONE;
         }

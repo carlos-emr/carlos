@@ -28,7 +28,6 @@ import java.util.List;
 import java.util.Map;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.GenerateRaDescriptionViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.service.RaHeaderTotalsPersister;
@@ -40,14 +39,12 @@ import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -58,7 +55,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -78,7 +74,6 @@ class ApplyPractitionerPremiumControllerUnitTest extends CarlosUnitTestBase {
     private static final String PROVIDER = "123456";
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
-    private MockedStatic<CurrentRequest> servlet;
     private SecurityInfoManager security;
     private LoggedInInfo login;
     private BillingONPremiumDao premiums;
@@ -126,21 +121,13 @@ class ApplyPractitionerPremiumControllerUnitTest extends CarlosUnitTestBase {
             persisted.put(row.getId(), new State(row.getStatus(), row.getProviderNo(), row.getAmountPay()));
             return null;
         }).when(premiums).merge(any(BillingONPremium.class));
-        servlet = mockStatic(CurrentRequest.class);
-        servlet.when(CurrentRequest::getRequest).thenReturn(request);
-        servlet.when(CurrentRequest::getResponse).thenReturn(response);
-    }
-
-    @AfterEach
-    void cleanup() {
-        servlet.close();
     }
 
     private String executeWithActualSuccessChain() throws Exception {
-        String result = newController(ApplyPractitionerPremiumController.class).execute();
+        String result = newController(ApplyPractitionerPremiumController.class).execute(request, response);
         if (PageSupport.SUCCESS.equals(result)) {
             // SUCCESS is forwarded to this real controller (/billing/CA/ON/ViewGenRADesc); same request method.
-            return new ViewGenRaDescController(security, assembler, totals).execute();
+            return new ViewGenRaDescController(security, assembler, totals).execute(request, response);
         }
         return result;
     }
@@ -168,7 +155,7 @@ class ApplyPractitionerPremiumControllerUnitTest extends CarlosUnitTestBase {
     void shouldRefuseReadVerbsWithoutParsingMissingRaOrTouchingDao(String method) throws Exception {
         request.setMethod(method);
         request.removeParameter("rano");
-        assertThat(newController(ApplyPractitionerPremiumController.class).execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(ApplyPractitionerPremiumController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(premiums, providers);
@@ -179,7 +166,7 @@ class ApplyPractitionerPremiumControllerUnitTest extends CarlosUnitTestBase {
     void shouldRetainAuthorizationBeforeRefusalOrMutation(String method) {
         request.setMethod(method);
         when(security.hasPrivilege(login, "_billing", "w", null)).thenReturn(false);
-        assertThatThrownBy(() -> newController(ApplyPractitionerPremiumController.class).execute())
+        assertThatThrownBy(() -> newController(ApplyPractitionerPremiumController.class).execute(request, response))
                 .isInstanceOf(SecurityException.class).hasMessageContaining("_billing");
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getHeader("Allow")).isNull();
@@ -190,7 +177,7 @@ class ApplyPractitionerPremiumControllerUnitTest extends CarlosUnitTestBase {
     void shouldKeepAuthorizationFirstEvenWithoutAnRaParameter() {
         request.setMethod("GET");request.removeParameter("rano");
         when(security.hasPrivilege(login, "_billing", "w", null)).thenReturn(false);
-        assertThatThrownBy(() -> newController(ApplyPractitionerPremiumController.class).execute())
+        assertThatThrownBy(() -> newController(ApplyPractitionerPremiumController.class).execute(request, response))
                 .isInstanceOf(SecurityException.class).hasMessageContaining("_billing");
         verifyNoInteractions(premiums, providers);
     }
@@ -200,7 +187,7 @@ class ApplyPractitionerPremiumControllerUnitTest extends CarlosUnitTestBase {
     void shouldAnswerBadRequest_whenPostedRaIsMalformed(String rano) {
         request.setMethod("POST");
         request.setParameter("rano", rano);
-        assertThat(newController(ApplyPractitionerPremiumController.class).execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(ApplyPractitionerPremiumController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(premiums, providers);
     }
@@ -209,7 +196,7 @@ class ApplyPractitionerPremiumControllerUnitTest extends CarlosUnitTestBase {
     void shouldAnswerBadRequest_whenPostedRaIsMissing() {
         request.setMethod("POST");
         request.removeParameter("rano");
-        assertThat(newController(ApplyPractitionerPremiumController.class).execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(ApplyPractitionerPremiumController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(premiums, providers);
     }
@@ -218,7 +205,7 @@ class ApplyPractitionerPremiumControllerUnitTest extends CarlosUnitTestBase {
     void shouldApplySelectedPremiumByAuthorizedPostAndPreserveOtherRows() {
         request.setMethod("POST");request.setParameter("providerNo" + UNAPPLIED, PROVIDER);
         request.setParameter("choosePremium" + UNAPPLIED, "Y");
-        assertThat(newController(ApplyPractitionerPremiumController.class).execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(ApplyPractitionerPremiumController.class).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
         assertThat(persisted.get(UNAPPLIED)).isEqualTo(new State(true, PROVIDER, "555.55"));
         assertThat(persisted.get(APPLIED)).isEqualTo(new State(true, PROVIDER, "777.77"));
         assertThat(writes).containsExactly(UNAPPLIED);
@@ -228,7 +215,7 @@ class ApplyPractitionerPremiumControllerUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldUnapplyUntickedPremiumByAuthorizedPostAndClearProviderOnlyOnThatRow() {
         request.setMethod("POST");request.setParameter("providerNo" + APPLIED, PROVIDER);
-        assertThat(newController(ApplyPractitionerPremiumController.class).execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(ApplyPractitionerPremiumController.class).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
         assertThat(persisted.get(APPLIED)).isEqualTo(new State(false, null, "777.77"));
         assertThat(persisted.get(UNAPPLIED)).isEqualTo(new State(false, null, "555.55"));
         assertThat(writes).containsExactly(APPLIED);
@@ -251,7 +238,7 @@ class ApplyPractitionerPremiumControllerUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldKeepUnselectedPostRowsUntouched() {
         request.setMethod("POST");Map<Integer, State> before = new LinkedHashMap<>(persisted);
-        assertThat(newController(ApplyPractitionerPremiumController.class).execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(ApplyPractitionerPremiumController.class).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
         assertThat(persisted).isEqualTo(before);assertThat(writes).isEmpty();
         verify(providers, never()).getProvider(any());
     }
@@ -260,7 +247,7 @@ class ApplyPractitionerPremiumControllerUnitTest extends CarlosUnitTestBase {
     void shouldPreserveInvalidProviderFailureWithoutDaoMerge() {
         request.setMethod("POST");request.setParameter("providerNo" + APPLIED, "654321");
         Map<Integer, State> before = new LinkedHashMap<>(persisted);
-        assertThat(newController(ApplyPractitionerPremiumController.class).execute()).isEqualTo("failure");
+        assertThat(newController(ApplyPractitionerPremiumController.class).execute(request, response)).isEqualTo("failure");
         assertThat(persisted).isEqualTo(before);assertThat(writes).isEmpty();
         verify(premiums, never()).merge(any(BillingONPremium.class));
     }

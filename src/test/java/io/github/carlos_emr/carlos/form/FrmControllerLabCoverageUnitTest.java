@@ -4,7 +4,6 @@
  */
 package io.github.carlos_emr.carlos.form;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -61,14 +60,11 @@ class FrmControllerLabCoverageUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(actor, "_form", "w", "1")).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(actor, 1)).thenReturn(true);
         var formRecord = mock(FrmRecord.class);
-        try (var servlet = mockStatic(CurrentRequest.class);
-             var login = mockStatic(LoggedInInfo.class);
+        try (var login = mockStatic(LoggedInInfo.class);
              var factory = mockConstruction(FrmRecordFactory.class,
                      (created, context) -> when(created.factory(edition)).thenReturn(formRecord))) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(actor);
-            assertThat(newController(FrmController.class).execute()).isEqualTo(PageSupport.NONE);
+            assertThat(newController(FrmController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
             assertThat(factory.constructed()).hasSize(1);
         }
         verifyNoInteractions(formRecord);
@@ -98,14 +94,11 @@ class FrmControllerLabCoverageUnitTest extends CarlosUnitTestBase {
         when(formRecord.saveFormRecord(eq(actor), any(Properties.class))).thenReturn(8);
         when(formRecord.findActionValue("exit")).thenReturn("exit");
         when(formRecord.createActionURL("exit", "exit", "1", "8")).thenReturn("exit");
-        try (var servlet = mockStatic(CurrentRequest.class);
-             var login = mockStatic(LoggedInInfo.class);
+        try (var login = mockStatic(LoggedInInfo.class);
              var factory = mockConstruction(FrmRecordFactory.class,
                      (created, context) -> when(created.factory("LabReq10")).thenReturn(formRecord))) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(actor);
-            assertThat(newController(FrmController.class).execute()).isEqualTo("exit");
+            assertThat(newController(FrmController.class).execute(request, response)).isEqualTo("exit");
             assertThat(factory.constructed()).hasSize(1);
         }
         verify(formRecord).saveFormRecord(eq(actor), any(Properties.class));
@@ -130,14 +123,11 @@ class FrmControllerLabCoverageUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(actor, "_form", "w", "1")).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(actor, 1)).thenReturn(true);
         var formRecord = mock(FrmRecord.class);
-        try (var servlet = mockStatic(CurrentRequest.class);
-             var login = mockStatic(LoggedInInfo.class);
+        try (var login = mockStatic(LoggedInInfo.class);
              var factory = mockConstruction(FrmRecordFactory.class,
                      (created, context) -> when(created.factory("LabReq07")).thenReturn(formRecord))) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(actor);
-            assertThat(newController(FrmController.class).execute()).isEqualTo(PageSupport.NONE);
+            assertThat(newController(FrmController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
             assertThat(factory.constructed()).hasSize(1);
         }
         assertThat(response.getStatus()).isEqualTo(422);
@@ -167,20 +157,15 @@ class FrmControllerLabCoverageUnitTest extends CarlosUnitTestBase {
         letterReq.setParameter("formId", "7");
         letterReq.setParameter("submit", "saveFormLetter");
 
-        try (var servlet = mockStatic(CurrentRequest.class);
-             var login = mockStatic(LoggedInInfo.class);
+        try (var login = mockStatic(LoggedInInfo.class);
              var factory = mockConstruction(FrmRecordFactory.class,
                      (created, context) -> when(created.factory("LabReq10")).thenReturn(formRecord))) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(zeroSaveReq);
-            servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
             login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(zeroSaveReq)).thenReturn(actor);
-            assertThat(newController(FrmController.class).execute()).isEqualTo("failure");
+            assertThat(newController(FrmController.class).execute(zeroSaveReq, new MockHttpServletResponse())).isEqualTo("failure");
             assertThat(zeroSaveReq.getAttribute("saveSuccess")).isEqualTo(Boolean.FALSE);
 
-            servlet.when(CurrentRequest::getRequest).thenReturn(letterReq);
-            servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
             login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(letterReq)).thenReturn(actor);
-            assertThat(newController(FrmController.class).execute()).isEqualTo("failure");
+            assertThat(newController(FrmController.class).execute(letterReq, new MockHttpServletResponse())).isEqualTo("failure");
             assertThat(letterReq.getAttribute("saveSuccess")).isEqualTo(Boolean.FALSE);
             assertThat(factory.constructed()).hasSize(2);
         }
@@ -205,14 +190,11 @@ class FrmControllerLabCoverageUnitTest extends CarlosUnitTestBase {
         saved.setProperty("psa_insured", "checked='checked'");
         var formRecord = mock(FrmRecord.class);
         when(formRecord.getFormRecord(actor, 1, 7)).thenReturn(saved);
-        try (var servlet = mockStatic(CurrentRequest.class);
-             var login = mockStatic(LoggedInInfo.class);
+        try (var login = mockStatic(LoggedInInfo.class);
              var factory = mockConstruction(FrmRecordFactory.class,
                      (created, context) -> when(created.factory("LabReq07")).thenReturn(formRecord))) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(actor);
-            assertThat(newController(FrmController.class).execute()).isEqualTo(PageSupport.NONE);
+            assertThat(newController(FrmController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
             assertThat(factory.constructed()).hasSize(1);
         }
         verify(formRecord, org.mockito.Mockito.never()).saveFormRecord(any(), any(Properties.class));
@@ -236,14 +218,11 @@ class FrmControllerLabCoverageUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(actor, "_form", "r", "1")).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(actor, 1)).thenReturn(true);
         var formRecord = mock(FrmRecord.class);
-        try (var servlet = mockStatic(CurrentRequest.class);
-             var login = mockStatic(LoggedInInfo.class);
+        try (var login = mockStatic(LoggedInInfo.class);
              var factory = mockConstruction(FrmRecordFactory.class,
                      (created, context) -> when(created.factory("LabReq10")).thenReturn(formRecord))) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(actor);
-            assertThat(newController(FrmController.class).execute()).isEqualTo(PageSupport.NONE);
+            assertThat(newController(FrmController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
             assertThat(factory.constructed()).hasSize(1);
         }
         verifyNoInteractions(formRecord);

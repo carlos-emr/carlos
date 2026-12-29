@@ -30,7 +30,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Provider;
@@ -44,7 +43,6 @@ import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralConfig;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.util.Optional;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -88,14 +86,6 @@ class ViewEReferralDetailControllerUnitTest {
         provider.setProviderNo("999998");
         clinician.setLoggedInProvider(provider);
         request.getSession(true).setAttribute(clinician.LOGGED_IN_INFO_KEY, clinician);
-        PageRequests.clear();
-        PageRequests.request(request);
-        PageRequests.response(new MockHttpServletResponse());
-    }
-
-    @AfterEach
-    void clearActionContext() {
-        PageRequests.clear();
     }
 
     @Test
@@ -112,7 +102,7 @@ class ViewEReferralDetailControllerUnitTest {
         patient.setChartNo("FAKE-77");
         when(demographicDao.getDemographicById(PATIENT)).thenReturn(patient);
 
-        assertThat(details().execute()).isEqualTo("success");
+        assertThat(details().execute(request, new MockHttpServletResponse())).isEqualTo("success");
 
         assertThat(request.getAttribute("ereferralPatient"))
                 .isEqualTo(new EReferralPatientDto("FAKE-DOE, JANE", "1980-02-03", "FAKE-77"));
@@ -123,7 +113,7 @@ class ViewEReferralDetailControllerUnitTest {
     void shouldOpenWithoutName_whenPatientRecordIsMissing() throws Exception {
         allowChart(true);
 
-        assertThat(details().execute()).isEqualTo("success");
+        assertThat(details().execute(request, new MockHttpServletResponse())).isEqualTo("success");
 
         assertThat(request.getAttribute("ereferralPatient")).isNull();
     }
@@ -133,7 +123,7 @@ class ViewEReferralDetailControllerUnitTest {
     void shouldReadNoName_whenChartIsRefused() {
         allowChart(false);
 
-        assertThatThrownBy(() -> details().execute())
+        assertThatThrownBy(() -> details().execute(request, new MockHttpServletResponse()))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_demographic)");
         verifyNoInteractions(demographicDao);
@@ -152,7 +142,7 @@ class ViewEReferralDetailControllerUnitTest {
         settings.setPccgEndpointUrl(address);
         when(configDao.findSingleton()).thenReturn(Optional.of(settings));
 
-        assertThat(details().execute()).isEqualTo("success");
+        assertThat(details().execute(request, new MockHttpServletResponse())).isEqualTo("success");
 
         assertThat(request.getAttribute("ereferralMessagesDelivered")).isEqualTo(delivered);
     }
@@ -163,7 +153,7 @@ class ViewEReferralDetailControllerUnitTest {
         allowChart(true);
         when(security.hasPrivilege(any(), eq("_con"), eq("r"), eq(String.valueOf(PATIENT)))).thenReturn(false);
 
-        assertThatThrownBy(() -> details().execute())
+        assertThatThrownBy(() -> details().execute(request, new MockHttpServletResponse()))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_con/_ereferral)");
         verifyNoInteractions(demographicDao);

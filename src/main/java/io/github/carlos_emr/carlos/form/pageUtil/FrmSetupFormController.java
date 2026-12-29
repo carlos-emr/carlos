@@ -35,7 +35,6 @@ import java.util.regex.Pattern;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.EncounterFormDao;
@@ -56,9 +55,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
 
 @PageController
 public final class FrmSetupFormController extends PageSupport {
-    private transient HttpServletRequest request = CurrentRequest.getRequest();
-    private transient HttpServletResponse response = CurrentRequest.getResponse();
-
     private final transient SecurityInfoManager securityInfoManager;
     private final transient EncounterFormDao encounterFormDao;
     private final transient SetupFormPageService setupForms;
@@ -74,7 +70,7 @@ public final class FrmSetupFormController extends PageSupport {
     private static final Pattern VALID_FORM_NAME_PATTERN = Pattern.compile("^[a-zA-Z0-9_]+$");
 
     @RequestMapping(path = "/form/SetupForm", method = {RequestMethod.GET, RequestMethod.POST})
-    public String execute() throws Exception {
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         final String demo;

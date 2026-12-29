@@ -28,7 +28,6 @@
  */
 package io.github.carlos_emr.carlos.commn.web;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.phone.PhoneColumn;
@@ -64,9 +63,6 @@ import java.util.Objects;
 
 @PageController
 public class DemographicController extends PageSupport {
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     private final DemographicDao demographicDao;
     private final DemographicArchiveDao demographicArchiveDao;
     private final DemographicExtArchiveDao demographicExtArchiveDao;
@@ -84,25 +80,25 @@ public class DemographicController extends PageSupport {
     }
 
     @RequestMapping(path = "/demographicSupport", method = {RequestMethod.GET, RequestMethod.POST})
-    public String execute() throws Exception {
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         String method = request.getParameter("method");
         if ("getSubdivisionCodes".equals(method)) {
-            return getSubdivisionCodes();
+            return getSubdivisionCodes(request, response);
         } else if ("getCountryAndProvinceCodes".equals(method)) {
-            return getCountryAndProvinceCodes();
+            return getCountryAndProvinceCodes(request, response);
         } else if ("getAddressAndPhoneHistoryAsJson".equals(method)) {
-            return getAddressAndPhoneHistoryAsJson();
+            return getAddressAndPhoneHistoryAsJson(request, response);
         } else if ("checkForDuplicates".equals(method)) {
-            return checkForDuplicates();
+            return checkForDuplicates(request, response);
         }
-        return getSubdivisionCodes();
+        return getSubdivisionCodes(request, response);
     }
 
     // FindSecBugs XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink.
     @SuppressFBWarnings(value = "XSS_SERVLET", justification = "response is JSON/encoded/static/binary/text content, not an HTML XSS sink")
-    public String getSubdivisionCodes()
+    public String getSubdivisionCodes(HttpServletRequest request, HttpServletResponse response)
             throws Exception {
-        requireDemographicRead();
+        requireDemographicRead(request);
 
         String selectedCountry = request.getParameter("country");
 
@@ -153,9 +149,9 @@ public class DemographicController extends PageSupport {
 
     // FindSecBugs XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink.
     @SuppressFBWarnings(value = "XSS_SERVLET", justification = "response is JSON/encoded/static/binary/text content, not an HTML XSS sink")
-    public String getCountryAndProvinceCodes()
+    public String getCountryAndProvinceCodes(HttpServletRequest request, HttpServletResponse response)
             throws Exception {
-        requireDemographicRead();
+        requireDemographicRead(request);
 
         String selectedCountry = request.getParameter("country");
         //	String selectedSubDivision = request.getParameter("subdividion");
@@ -210,7 +206,7 @@ public class DemographicController extends PageSupport {
 
     // FindSecBugs XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink.
     @SuppressFBWarnings(value = "XSS_SERVLET", justification = "response is JSON/encoded/static/binary/text content, not an HTML XSS sink")
-    public String getAddressAndPhoneHistoryAsJson()
+    public String getAddressAndPhoneHistoryAsJson(HttpServletRequest request, HttpServletResponse response)
             throws Exception {
 
         String demographicNo = request.getParameter("demographicNo");
@@ -307,7 +303,7 @@ public class DemographicController extends PageSupport {
      * demographic reader as the other lookups of this action, never an anonymous request. A request without a
      * session is refused before the rights lookup, which would otherwise log the missing identity as an error.
      */
-    private void requireDemographicRead() {
+    private void requireDemographicRead(HttpServletRequest request) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (loggedInInfo == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", null)) {
             throw new SecurityException("missing required sec object (_demographic)");
@@ -319,7 +315,7 @@ public class DemographicController extends PageSupport {
         return ext == null || ext.getValue() == null || ext.getValue().isBlank() ? "" : ext.getValue();
     }
 
-    public String checkForDuplicates() {
+    public String checkForDuplicates(HttpServletRequest request, HttpServletResponse response) {
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request),
                 "_demographic", "w", null)) {
             throw new SecurityException("missing required sec object (_demographic)");

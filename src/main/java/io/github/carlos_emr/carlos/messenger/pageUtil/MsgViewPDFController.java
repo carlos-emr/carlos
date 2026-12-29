@@ -39,7 +39,6 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.form.FormField;
@@ -101,16 +100,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
 @PageController
 public class MsgViewPDFController extends PageSupport {
     /**
-     * HTTP request object.
-     */
-    HttpServletRequest request = CurrentRequest.getRequest();
-    
-    /**
-     * HTTP response object for streaming PDF content to browser.
-     */
-    HttpServletResponse response = CurrentRequest.getResponse();
-
-    /**
      * Security manager for enforcing read permissions on messaging operations.
      */
     private final transient SecurityInfoManager securityInfoManager;
@@ -146,7 +135,8 @@ public class MsgViewPDFController extends PageSupport {
      * @throws SecurityException if user lacks read permissions for messaging
      */
     @RequestMapping(path = "/messenger/ViewPDFFile", method = {RequestMethod.GET, RequestMethod.POST})
-    public String execute() throws IOException, ServletException {
+    public String execute(HttpServletRequest request, HttpServletResponse response)
+            throws IOException, ServletException {
         // Verify user has read permission for messages
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_msg", "r", null)) {
             throw new SecurityException("missing required sec object (_msg)");

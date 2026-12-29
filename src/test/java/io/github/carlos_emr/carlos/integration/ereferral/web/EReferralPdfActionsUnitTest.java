@@ -29,7 +29,6 @@ import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
@@ -50,7 +49,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -82,6 +80,7 @@ class EReferralPdfActionsUnitTest extends CarlosUnitTestBase {
     private SecurityInfoManager security;
     private final EReferralRequest referral = new EReferralRequest();
     private final MockHttpServletResponse response = new MockHttpServletResponse();
+    private MockHttpServletRequest request;
 
     @BeforeEach
     void setUpReferral() {
@@ -110,16 +109,8 @@ class EReferralPdfActionsUnitTest extends CarlosUnitTestBase {
 
         LoggedInInfo clinician = new LoggedInInfo();
         clinician.setLoggedInProvider(new Provider("999998"));
-        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/carlos/ereferral/printPacket");
+        request = new MockHttpServletRequest("GET", "/carlos/ereferral/printPacket");
         request.getSession(true).setAttribute(clinician.LOGGED_IN_INFO_KEY, clinician);
-        PageRequests.clear();
-        PageRequests.request(request);
-        PageRequests.response(response);
-    }
-
-    @AfterEach
-    void clearActionContext() {
-        PageRequests.clear();
     }
 
     @ParameterizedTest
@@ -166,11 +157,11 @@ class EReferralPdfActionsUnitTest extends CarlosUnitTestBase {
         if (pdf == Pdf.PACKET) {
             var action = newController(PrintEReferralPacketController.class);
             action.setServiceRequestId(serviceRequestId);
-            assertThat(action.execute()).isEqualTo("none");
+            assertThat(action.execute(request, response)).isEqualTo("none");
         } else {
             var action = newController(EReferralPdfDownloadController.class);
             action.setServiceRequestId(serviceRequestId);
-            assertThat(action.execute()).isEqualTo("none");
+            assertThat(action.execute(request, response)).isEqualTo("none");
         }
     }
 

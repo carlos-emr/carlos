@@ -3,7 +3,6 @@ package io.github.carlos_emr.carlos.casemgmt.web;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
 import io.github.carlos_emr.carlos.PMmodule.model.SecUserRole;
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDaoBaseIntegrationTest;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
@@ -114,9 +113,8 @@ class CaseManagementGroupNoteHistoryIntegrationTest extends CaseManagementNoteDa
             beans.when(() -> SpringUtils.getBean(GroupNoteDao.class)).thenReturn(groups);
             beans.when(() -> SpringUtils.getBean(SecObjPrivilegeDao.class)).thenReturn(privileges);
             beans.when(() -> SpringUtils.getBean(SystemPreferencesDao.class)).thenReturn(sysPrefs);
-            PageRequests.open(request, response);
             CaseManagementEntryController action = newController(CaseManagementEntryController.class, manager, security, groups);
-            assertThat(action.notehistory()).isEqualTo(expectedStatus == 200 ? "showHistory" : "none");
+            assertThat(action.notehistory(request, response)).isEqualTo(expectedStatus == 200 ? "showHistory" : "none");
             assertThat(response.getStatus()).isEqualTo(expectedStatus);
             if (expectedStatus == 200) {
                 entityManager.flush();
@@ -131,7 +129,6 @@ class CaseManagementGroupNoteHistoryIntegrationTest extends CaseManagementNoteDa
                         });
             }
         } finally {
-            PageRequests.clear();
             io.github.carlos_emr.carlos.log.LogActionTestHooks.useOscarLogDao(null);
         }
         return request;
@@ -171,10 +168,8 @@ class CaseManagementGroupNoteHistoryIntegrationTest extends CaseManagementNoteDa
         when(reporters.getRole("1")).thenReturn(reporter);
         DemographicDao observedDemographics = mock(DemographicDao.class,
                 org.mockito.AdditionalAnswers.delegatesTo(demographics));
-        PageRequests.open(new MockHttpServletRequest(), new MockHttpServletResponse());
         CaseManagementViewController action = newController(CaseManagementViewController.class, held, groups, caseManagementNoteDAO,
                 observedDemographics, reporters);
-        PageRequests.clear();
         LoggedInInfo user = mock(LoggedInInfo.class);
         when(user.getLoggedInProviderNo()).thenReturn("999998");
         SystemPreferencesDao sysPrefs = io.github.carlos_emr.carlos.utility.SpringUtils.getBean(SystemPreferencesDao.class);

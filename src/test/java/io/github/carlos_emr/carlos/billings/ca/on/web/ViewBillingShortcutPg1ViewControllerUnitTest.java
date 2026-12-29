@@ -22,7 +22,6 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingShortcutPg1ViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingShortcutPg1ViewModel;
@@ -64,7 +63,6 @@ import static org.mockito.Mockito.when;
 @Tag("billing")
 class ViewBillingShortcutPg1ViewControllerUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private AutoCloseable mockitoCloseable;
 
@@ -93,10 +91,6 @@ class ViewBillingShortcutPg1ViewControllerUnitTest extends CarlosUnitTestBase {
 
         registerMock(SecurityInfoManager.class, mockSecurityInfoManager);
 
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
-
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(mockLoggedInInfo);
@@ -111,7 +105,6 @@ class ViewBillingShortcutPg1ViewControllerUnitTest extends CarlosUnitTestBase {
     @AfterEach
     void tearDown() throws Exception {
         if (loggedInInfoMock != null) loggedInInfoMock.close();
-        if (servletActionContextMock != null) servletActionContextMock.close();
         if (mockitoCloseable != null) mockitoCloseable.close();
     }
 
@@ -119,7 +112,7 @@ class ViewBillingShortcutPg1ViewControllerUnitTest extends CarlosUnitTestBase {
     void shouldStashModelOnRequest_whenAuthorizedGet() throws Exception {
         ViewBillingShortcutPg1ViewController action =
                 new ViewBillingShortcutPg1ViewController(mockSecurityInfoManager, mockAssembler);
-        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
         assertThat(action.getShortcutPg1Model()).isSameAs(STUB_MODEL);
         assertThat(mockRequest.getAttribute("shortcutPg1Model")).isSameAs(STUB_MODEL);
     }
@@ -130,14 +123,14 @@ class ViewBillingShortcutPg1ViewControllerUnitTest extends CarlosUnitTestBase {
 
         ViewBillingShortcutPg1ViewController action =
                 new ViewBillingShortcutPg1ViewController(mockSecurityInfoManager, mockAssembler);
-        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
     }
 
     @Test
     void shouldDelegateToAssembler_whenExecuted() throws Exception {
         ViewBillingShortcutPg1ViewController action =
                 new ViewBillingShortcutPg1ViewController(mockSecurityInfoManager, mockAssembler);
-        action.execute();
+        action.execute(mockRequest, mockResponse);
         verify(mockAssembler).assemble(any(), any());
     }
 
@@ -147,7 +140,7 @@ class ViewBillingShortcutPg1ViewControllerUnitTest extends CarlosUnitTestBase {
 
         ViewBillingShortcutPg1ViewController action =
                 new ViewBillingShortcutPg1ViewController(mockSecurityInfoManager, mock(BillingShortcutPg1ViewModelAssembler.class));
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(mockResponse.getHeader("Allow")).isEqualTo("GET, HEAD, POST");
     }
@@ -166,7 +159,7 @@ class ViewBillingShortcutPg1ViewControllerUnitTest extends CarlosUnitTestBase {
 
         ViewBillingShortcutPg1ViewController action =
                 new ViewBillingShortcutPg1ViewController(mockSecurityInfoManager, mock(BillingShortcutPg1ViewModelAssembler.class));
-        assertThatThrownBy(action::execute)
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("session");
     }
@@ -178,7 +171,7 @@ class ViewBillingShortcutPg1ViewControllerUnitTest extends CarlosUnitTestBase {
 
         ViewBillingShortcutPg1ViewController action =
                 new ViewBillingShortcutPg1ViewController(mockSecurityInfoManager, mock(BillingShortcutPg1ViewModelAssembler.class));
-        assertThatThrownBy(action::execute)
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_billing");
     }

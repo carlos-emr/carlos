@@ -22,7 +22,6 @@
  */
 package io.github.carlos_emr.carlos.admin.web;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.model.Provider;
@@ -106,18 +105,14 @@ class ProviderUpdateControllerUnitTest extends ProviderRecordPhoneFormTestSuppor
     @Test
     void shouldRunPostSaveHookInSameTransactionAndRollBack_whenDeactivationRevocationFails() throws Exception {
         request.setParameter("phone", "604-555-0123");
-        try (var context = mockStatic(CurrentRequest.class)) {
-            context.when(CurrentRequest::getRequest).thenReturn(request);
-            context.when(CurrentRequest::getResponse).thenReturn(response);
-            assertThat(PageRequests.call(action(), "execute")).isEqualTo(PageSupport.SUCCESS);
-            var form = ProviderRecordPhoneForm.check(request, false);
-            var activeInHook = new java.util.concurrent.atomic.AtomicBoolean(false);
-            org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class, () -> form.save(() -> {
-                activeInHook.set(org.springframework.transaction.support.TransactionSynchronizationManager
-                        .isActualTransactionActive());
-                throw new IllegalStateException("mobile withdrawal failed");
-            }));
-            assertThat(activeInHook.get()).isTrue();
-        }
+        assertThat(PageRequests.call(action(), "execute", request, response)).isEqualTo(PageSupport.SUCCESS);
+        var form = ProviderRecordPhoneForm.check(request, false);
+        var activeInHook = new java.util.concurrent.atomic.AtomicBoolean(false);
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class, () -> form.save(() -> {
+            activeInHook.set(org.springframework.transaction.support.TransactionSynchronizationManager
+                    .isActualTransactionActive());
+            throw new IllegalStateException("mobile withdrawal failed");
+        }));
+        assertThat(activeInHook.get()).isTrue();
     }
 }

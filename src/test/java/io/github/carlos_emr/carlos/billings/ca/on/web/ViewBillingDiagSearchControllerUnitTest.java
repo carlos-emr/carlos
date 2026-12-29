@@ -21,7 +21,6 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingDiagCodeViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingDiagCodeSearchViewModel;
@@ -64,7 +63,6 @@ class ViewBillingDiagSearchControllerUnitTest {
     private BillingDiagCodeViewModelAssembler assembler;
     private LoggedInInfo loggedInInfo;
     private MockHttpServletRequest request;
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private BillingDiagCodeSearchViewModel model;
     private ViewBillingDiagSearchController action;
@@ -78,8 +76,6 @@ class ViewBillingDiagSearchControllerUnitTest {
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "r", null)).thenReturn(true);
         model = mock(BillingDiagCodeSearchViewModel.class);
         when(assembler.assembleSearch(any(), any(), any())).thenReturn(model);
@@ -88,7 +84,6 @@ class ViewBillingDiagSearchControllerUnitTest {
 
     @AfterEach
     void tearDown() {
-        servletActionContextMock.close();
         loggedInInfoMock.close();
     }
 
@@ -98,7 +93,7 @@ class ViewBillingDiagSearchControllerUnitTest {
         request.setParameter("search", "");
         request.setParameter("name2", "document.forms[0].elements['xml_diagnostic_detail'].value");
 
-        String result = action.execute();
+        String result = action.execute(request);
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
         verify(assembler).assembleSearch(null, "250",
@@ -112,7 +107,7 @@ class ViewBillingDiagSearchControllerUnitTest {
         request.setParameter("coderange", "4");
         request.setParameter("codedesc", "asthma");
 
-        action.execute();
+        action.execute(request);
 
         verify(assembler).assembleSearch("4", "asthma", null);
     }
@@ -123,14 +118,14 @@ class ViewBillingDiagSearchControllerUnitTest {
         request.setParameter("coderange", "4");
         request.setParameter("codedesc", "");
 
-        action.execute();
+        action.execute(request);
 
         verify(assembler).assembleSearch("4", "", null);
     }
 
     @Test
     void shouldPassNothing_whenPopupIsOpenedWithoutText() throws Exception {
-        action.execute();
+        action.execute(request);
 
         verify(assembler).assembleSearch(null, null, null);
     }
@@ -140,7 +135,7 @@ class ViewBillingDiagSearchControllerUnitTest {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "r", null)).thenReturn(false);
         request.setParameter("name", "250");
 
-        assertThatThrownBy(() -> action.execute())
+        assertThatThrownBy(() -> action.execute(request))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_billing)");
         verifyNoInteractions(assembler);

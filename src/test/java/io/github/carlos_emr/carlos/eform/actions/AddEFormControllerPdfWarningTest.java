@@ -18,7 +18,6 @@
  */
 package io.github.carlos_emr.carlos.eform.actions;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManager;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.EformDataManager;
@@ -59,7 +58,6 @@ class AddEFormControllerPdfWarningTest extends CarlosUnitTestBase {
     @Mock private LoggedInInfo loggedInInfo;
 
     private AutoCloseable mocks;
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
@@ -76,10 +74,6 @@ class AddEFormControllerPdfWarningTest extends CarlosUnitTestBase {
         request = new MockHttpServletRequest();
         response = new MockHttpServletResponse();
 
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
-
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class))).thenReturn(loggedInInfo);
         when(demographicManager.getDemographicFormattedName(loggedInInfo, 123)).thenReturn("Doe, Jane");
@@ -88,7 +82,6 @@ class AddEFormControllerPdfWarningTest extends CarlosUnitTestBase {
     @AfterEach
     void tearDown() throws Exception {
         if (loggedInInfoMock != null) loggedInInfoMock.close();
-        if (servletActionContextMock != null) servletActionContextMock.close();
         if (mocks != null) mocks.close();
     }
 
@@ -99,7 +92,7 @@ class AddEFormControllerPdfWarningTest extends CarlosUnitTestBase {
                 .thenThrow(new PDFGenerationException("render failed"));
         AddEFormController action = newController(AddEFormController.class);
 
-        String result = action.closeWithPdfPreview(loggedInInfo, "123", "42");
+        String result = action.closeWithPdfPreview(request, response, loggedInInfo, "123", "42");
 
         assertThat(result).isEqualTo("close");
         assertThat(request.getAttribute("warningMessage")).isEqualTo("This eForm was saved, but its PDF preview could not be generated.");
@@ -127,7 +120,7 @@ class AddEFormControllerPdfWarningTest extends CarlosUnitTestBase {
                 new io.github.carlos_emr.carlos.eform.util.EFormRenderCompletenessReport(1, 0, 0, 0, false, false, false, false));
 
         String result = org.springframework.test.util.ReflectionTestUtils.invokeMethod(newController(AddEFormController.class),
-                "offerRenderApproval", loggedInInfo, failure, "not-a-number", "123", operation,
+                "offerRenderApproval", request, loggedInInfo, failure, "not-a-number", "123", operation,
                 "unused", "eform/unused", "unused.key");
 
         var expected = operation == io.github.carlos_emr.carlos.eform.util.EFormRenderApprovalService.Operation.EDOC
@@ -153,7 +146,7 @@ class AddEFormControllerPdfWarningTest extends CarlosUnitTestBase {
                         action, operation, loggedInInfo, "123");
                 assertThat(filename).matches("\\d{4}_\\d{2}_\\d{2}_eform\\.pdf");
             } else {
-                org.springframework.test.util.ReflectionTestUtils.invokeMethod(action, operation,
+                org.springframework.test.util.ReflectionTestUtils.invokeMethod(action, operation, request,
                         "Safe operation-specific user guidance", failure);
                 assertThat(request.getAttribute("setPdfError".equals(operation) ? "errorMessage" : "warningMessage"))
                         .isEqualTo("Safe operation-specific user guidance");
@@ -171,7 +164,7 @@ class AddEFormControllerPdfWarningTest extends CarlosUnitTestBase {
                 .thenThrow(new PDFGenerationException("render failed"));
         AddEFormController action = newController(AddEFormController.class);
 
-        String result = action.closeWithPdfPreview(loggedInInfo, "abc", "42");
+        String result = action.closeWithPdfPreview(request, response, loggedInInfo, "abc", "42");
 
         assertThat(result).isEqualTo("close");
         assertThat(request.getAttribute("eFormPDFName").toString()).matches("\\d{4}_\\d{2}_\\d{2}_eform\\.pdf");
@@ -184,7 +177,7 @@ class AddEFormControllerPdfWarningTest extends CarlosUnitTestBase {
         when(documentAttachmentManager.renderEFormWithAttachments(request, response)).thenReturn(null);
         AddEFormController action = newController(AddEFormController.class);
 
-        String result = action.closeWithPdfPreview(loggedInInfo, "123", "42");
+        String result = action.closeWithPdfPreview(request, response, loggedInInfo, "123", "42");
 
         assertThat(result).isEqualTo("close");
         assertThat(request.getAttribute("warningMessage")).isEqualTo("This eForm was saved, but its PDF preview could not be generated.");

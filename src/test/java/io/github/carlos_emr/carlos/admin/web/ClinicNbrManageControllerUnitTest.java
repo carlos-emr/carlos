@@ -30,25 +30,21 @@ import java.nio.file.Path;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.ClinicNbrDao;
 import io.github.carlos_emr.carlos.security.CarlosMethodSecurity;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -72,19 +68,10 @@ class ClinicNbrManageControllerUnitTest extends CarlosUnitTestBase {
     private final MockHttpServletResponse response = new MockHttpServletResponse();
     private final ClinicNbrDao clinicNbrDao = mock(ClinicNbrDao.class);
     private final CarlosMethodSecurity methodSecurity = mock(CarlosMethodSecurity.class);
-    private MockedStatic<CurrentRequest> servletActionContext;
 
     @BeforeEach
     void setUp() {
         when(methodSecurity.hasPrivilege("_admin", "w")).thenReturn(true);
-        servletActionContext = mockStatic(CurrentRequest.class);
-        servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
-        servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
-    }
-
-    @AfterEach
-    void tearDown() {
-        servletActionContext.close();
     }
 
     private JsonNode post(String method, String nbr, String nbrDesc) throws Exception {
@@ -93,7 +80,7 @@ class ClinicNbrManageControllerUnitTest extends CarlosUnitTestBase {
         if (nbrDesc != null) {
             request.setParameter("nbrDesc", nbrDesc);
         }
-        assertThat(new ClinicNbrManageController(clinicNbrDao, methodSecurity).execute()).isEqualTo(PageSupport.NONE);
+        assertThat(new ClinicNbrManageController(clinicNbrDao, methodSecurity).execute(request, response)).isEqualTo(PageSupport.NONE);
         return MAPPER.readTree(response.getContentAsString());
     }
 
@@ -157,7 +144,7 @@ class ClinicNbrManageControllerUnitTest extends CarlosUnitTestBase {
 
         ClinicNbrManageController action = new ClinicNbrManageController(clinicNbrDao, methodSecurity);
 
-        assertThatThrownBy(action::execute)
+        assertThatThrownBy(() -> action.execute(request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_admin)");
         verifyNoInteractions(clinicNbrDao);

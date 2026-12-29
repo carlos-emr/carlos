@@ -30,7 +30,6 @@ package io.github.carlos_emr.carlos.casemgmt.web;
 
 import org.apache.logging.log4j.Logger;
 import org.springframework.dao.DataAccessException;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -74,9 +73,6 @@ public class ClientImageController extends PageSupport implements UploadReceiver
     private static final String WRONG_IMAGE_TYPE = "Only GIF and JPG image types are allowed for the client photo.";
     private static final Set<String> IMAGE_TYPES = Set.of("image/jpeg", "image/gif");
 
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     private File clientImage;
     @FormField
     private String clientImageFileName;
@@ -97,35 +93,35 @@ public class ClientImageController extends PageSupport implements UploadReceiver
     @Outcome(name = "photoError", view = "/WEB-INF/jsp/casemgmt/uploadimage.jsp")
     @Outcome(name = "input", view = "/WEB-INF/jsp/casemgmt/uploadimage.jsp")
     @Outcome(view = "/WEB-INF/jsp/casemgmt/uploadimage.jsp")
-    public String execute() {
-        validateWritePrivilege();
-        if (!isPostRequest()) return NONE;
+    public String execute(HttpServletRequest request, HttpServletResponse response) {
+        validateWritePrivilege(request);
+        if (!isPostRequest(request, response)) return NONE;
 
         String method = request.getParameter("method");
         if ("deleteImage".equals(method)) {
-            return doDeleteImage();
+            return doDeleteImage(request, response);
         }
-        return doSaveImage();
+        return doSaveImage(request, response);
     }
 
-    public String saveImage() {
-        validateWritePrivilege();
-        if (!isPostRequest()) return NONE;
-        return doSaveImage();
+    public String saveImage(HttpServletRequest request, HttpServletResponse response) {
+        validateWritePrivilege(request);
+        if (!isPostRequest(request, response)) return NONE;
+        return doSaveImage(request, response);
     }
 
-    private String doSaveImage() {
-        Integer demographicNo = postedDemographicNo();
+    private String doSaveImage(HttpServletRequest request, HttpServletResponse response) {
+        Integer demographicNo = postedDemographicNo(request);
 
         log.info("client image upload requested");
 
         if (demographicNo == null) {
-            return imageError("No client selected.", HttpServletResponse.SC_BAD_REQUEST);
+            return imageError(response, "No client selected.", HttpServletResponse.SC_BAD_REQUEST);
         }
-        validatePatientWriteAccess(demographicNo);
+        validatePatientWriteAccess(request, demographicNo);
 
         if (clientImage == null || clientImageFileName == null || clientImageFileName.isBlank()) {
-            return imageError("Please select an image to upload.", HttpServletResponse.SC_BAD_REQUEST);
+            return imageError(response, "Please select an image to upload.", HttpServletResponse.SC_BAD_REQUEST);
         }
 
         // Get file extension from original filename
@@ -137,17 +133,17 @@ public class ClientImageController extends PageSupport implements UploadReceiver
         log.info("extension = " + type);
 
         if (!"jpeg".equals(type) && !"gif".equals(type)) {
-            return imageError(WRONG_IMAGE_TYPE, HttpServletResponse.SC_BAD_REQUEST);
+            return imageError(response, WRONG_IMAGE_TYPE, HttpServletResponse.SC_BAD_REQUEST);
         }
 
         File validatedImage;
         try {
             if (!PathValidationUtils.isInAllowedTempDirectory(clientImage)) {
-                return uploadPathError();
+                return uploadPathError(response);
             }
             validatedImage = PathValidationUtils.validateUpload(clientImage);
         } catch (SecurityException e) {
-            return uploadPathError();
+            return uploadPathError(response);
         }
 
         try {
@@ -162,35 +158,35 @@ public class ClientImageController extends PageSupport implements UploadReceiver
 
         } catch (IOException | DataAccessException | PersistenceException e) {
             log.error("Error saving image", e);
-            return imageError("Error saving image.", HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+            return imageError(response, "Error saving image.", HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
         }
 
         request.setAttribute("success", true);
         return SUCCESS;
     }
 
-    public String deleteImage() {
-        validateWritePrivilege();
-        if (!isPostRequest()) return NONE;
-        return doDeleteImage();
+    public String deleteImage(HttpServletRequest request, HttpServletResponse response) {
+        validateWritePrivilege(request);
+        if (!isPostRequest(request, response)) return NONE;
+        return doDeleteImage(request, response);
     }
 
-    private String doDeleteImage() {
-        Integer demographicNo = postedDemographicNo();
+    private String doDeleteImage(HttpServletRequest request, HttpServletResponse response) {
+        Integer demographicNo = postedDemographicNo(request);
 
         log.info("client image delete requested");
 
         if (demographicNo == null) {
             log.warn("client image delete requested without a valid patient number");
-            return imageError("No client selected.", HttpServletResponse.SC_BAD_REQUEST);
+            return imageError(response, "No client selected.", HttpServletResponse.SC_BAD_REQUEST);
         }
-        validatePatientWriteAccess(demographicNo);
+        validatePatientWriteAccess(request, demographicNo);
 
         try {
             clientImageManager.deleteClientImage(demographicNo);
         } catch (DataAccessException | PersistenceException e) {
             log.error("Error deleting image", e);
-            return imageError("Error deleting image.", HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+            return imageError(response, "Error deleting image.", HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
         }
 
         // An unexpected audit failure belongs on the standard incident page, rather than
@@ -203,24 +199,24 @@ public class ClientImageController extends PageSupport implements UploadReceiver
     }
 
     /** Renders the photo manager's error message with the appropriate HTTP failure status. */
-    private String imageError(String message, int status) {
+    private String imageError(HttpServletResponse response, String message, int status) {
         addActionError(message);
         response.setStatus(status);
         return PHOTO_ERROR;
     }
 
     /** A framework-created upload outside the configured temp roots is a server failure. */
-    private String uploadPathError() {
+    private String uploadPathError(HttpServletResponse response) {
         if (frameworkUpload) {
             log.error("framework client image upload failed temp-file validation; check upload temp configuration");
-            return imageError("Error saving image.", HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+            return imageError(response, "Error saving image.", HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
         }
         log.warn("client image upload rejected by path validation");
-        return imageError("Invalid image upload.", HttpServletResponse.SC_BAD_REQUEST);
+        return imageError(response, "Invalid image upload.", HttpServletResponse.SC_BAD_REQUEST);
     }
 
     /** Refuses photo mutations from safe-method requests, including direct action entry points. */
-    private boolean isPostRequest() {
+    private boolean isPostRequest(HttpServletRequest request, HttpServletResponse response) {
         if ("POST".equals(request.getMethod())) return true;
         response.setHeader("Allow", "POST");
         response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -234,7 +230,7 @@ public class ClientImageController extends PageSupport implements UploadReceiver
      * @throws SecurityException if the user session is invalid or lacks
      *                           {@code _demographic} write privileges
      */
-    private void validateWritePrivilege() {
+    private void validateWritePrivilege(HttpServletRequest request) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (loggedInInfo == null) {
             throw new SecurityException("User session is not valid");
@@ -252,7 +248,7 @@ public class ClientImageController extends PageSupport implements UploadReceiver
      * @return the posted demographic number, or {@code null} when the request does not name exactly
      *         one positive integer patient number
      */
-    private Integer postedDemographicNo() {
+    private Integer postedDemographicNo(HttpServletRequest request) {
         String[] values = request.getParameterValues("demographicNo");
         if (values == null || values.length != 1 || values[0] == null || !values[0].matches("[1-9]\\d{0,9}")) {
             return null;
@@ -273,7 +269,7 @@ public class ClientImageController extends PageSupport implements UploadReceiver
      * @param demographicNo the posted patient number
      * @throws SecurityException if either check refuses
      */
-    private void validatePatientWriteAccess(Integer demographicNo) {
+    private void validatePatientWriteAccess(HttpServletRequest request, Integer demographicNo) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "w", String.valueOf(demographicNo))) {
             throw new SecurityException("missing required sec object (_demographic)");

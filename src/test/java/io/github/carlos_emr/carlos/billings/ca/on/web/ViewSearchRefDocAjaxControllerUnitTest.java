@@ -28,7 +28,6 @@ import java.util.Collections;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationServiceDao;
 import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
@@ -74,7 +73,6 @@ import static org.mockito.Mockito.when;
 @Tag("billing")
 class ViewSearchRefDocAjaxControllerUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private AutoCloseable mockitoCloseable;
 
@@ -100,10 +98,6 @@ class ViewSearchRefDocAjaxControllerUnitTest extends CarlosUnitTestBase {
         mockResponse = new MockHttpServletResponse();
         mockRequest.setMethod("GET");
 
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
-
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(mockLoggedInInfo);
@@ -122,7 +116,6 @@ class ViewSearchRefDocAjaxControllerUnitTest extends CarlosUnitTestBase {
     @AfterEach
     void tearDown() throws Exception {
         if (loggedInInfoMock != null) loggedInInfoMock.close();
-        if (servletActionContextMock != null) servletActionContextMock.close();
         if (mockitoCloseable != null) mockitoCloseable.close();
     }
 
@@ -146,7 +139,7 @@ class ViewSearchRefDocAjaxControllerUnitTest extends CarlosUnitTestBase {
     void shouldReturnEmptyJsonArray_whenTermShorterThan2Chars() throws Exception {
         mockRequest.setParameter("term", "a");
 
-        String result = newAction().execute();
+        String result = newAction().execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getContentAsString()).isEqualTo("[]");
@@ -167,7 +160,7 @@ class ViewSearchRefDocAjaxControllerUnitTest extends CarlosUnitTestBase {
 
         mockRequest.setParameter("term", "Smit");
 
-        newAction().execute();
+        newAction().execute(mockRequest, mockResponse);
 
         ObjectMapper mapper = new ObjectMapper();
         JsonNode array = mapper.readTree(mockResponse.getContentAsString());
@@ -191,7 +184,7 @@ class ViewSearchRefDocAjaxControllerUnitTest extends CarlosUnitTestBase {
 
         mockRequest.setParameter("term", "Smit");
 
-        newAction().execute();
+        newAction().execute(mockRequest, mockResponse);
 
         ObjectMapper mapper = new ObjectMapper();
         JsonNode array = mapper.readTree(mockResponse.getContentAsString());
@@ -206,7 +199,7 @@ class ViewSearchRefDocAjaxControllerUnitTest extends CarlosUnitTestBase {
 
         mockRequest.setParameter("term", "Smit");
 
-        newAction().execute();
+        newAction().execute(mockRequest, mockResponse);
 
         ObjectMapper mapper = new ObjectMapper();
         JsonNode array = mapper.readTree(mockResponse.getContentAsString());
@@ -223,7 +216,7 @@ class ViewSearchRefDocAjaxControllerUnitTest extends CarlosUnitTestBase {
 
         mockRequest.setParameter("term", "Smit");
 
-        newAction().execute();
+        newAction().execute(mockRequest, mockResponse);
 
         ObjectMapper mapper = new ObjectMapper();
         JsonNode array = mapper.readTree(mockResponse.getContentAsString());
@@ -235,7 +228,7 @@ class ViewSearchRefDocAjaxControllerUnitTest extends CarlosUnitTestBase {
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(null);
 
-        String result = newAction().execute();
+        String result = newAction().execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_UNAUTHORIZED);
@@ -248,7 +241,7 @@ class ViewSearchRefDocAjaxControllerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(false);
         mockRequest.setParameter("term", "Smit");
 
-        assertThatThrownBy(() -> newAction().execute())
+        assertThatThrownBy(() -> newAction().execute(mockRequest, mockResponse))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_billing");
 
@@ -264,9 +257,9 @@ class ViewSearchRefDocAjaxControllerUnitTest extends CarlosUnitTestBase {
 
         mockRequest.setParameter("term", "Smit");
 
-        newAction().execute();
-        newAction().execute();
-        newAction().execute();
+        newAction().execute(mockRequest, mockResponse);
+        newAction().execute(mockRequest, mockResponse);
+        newAction().execute(mockRequest, mockResponse);
 
         // findAll() should have been called only once — second/third hit the cache
         verify(mockConsultationServiceDao, org.mockito.Mockito.times(1)).findAll();

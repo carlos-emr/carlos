@@ -14,7 +14,6 @@ import java.io.IOException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -40,19 +39,19 @@ public class AnnualReviewEditorController extends PageSupport {
 
     @RequestMapping(path = "/decision/annualreview/checklistedit", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/decision/annualreview/checklistedit.jsp")
-    public String checklistedit() throws IOException {
-        return execute();
+    public String checklistedit(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        return execute(request, response);
     }
 
     @RequestMapping(path = "/decision/annualreview/riskedit", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/decision/annualreview/riskedit.jsp")
-    public String riskedit() throws IOException {
-        return execute();
+    public String riskedit(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        return execute(request, response);
     }
 
     /** Authorizes the editor before rendering either shared document. */
-    public String execute() throws IOException {
-        requireAdministrator(CurrentRequest.getRequest());
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        requireAdministrator(request);
         return SUCCESS;
     }
 
@@ -69,10 +68,9 @@ public class AnnualReviewEditorController extends PageSupport {
         return login;
     }
 
-    protected final String save(AnnualReviewConfig config) throws IOException {
-        HttpServletRequest request = CurrentRequest.getRequest();
+    protected final String save(HttpServletRequest request, HttpServletResponse response,
+            AnnualReviewConfig config) throws IOException {
         if (!"POST".equals(request.getMethod())) {
-            HttpServletResponse response = CurrentRequest.getResponse();
             response.setHeader("Allow", "POST");
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             return NONE;
@@ -81,7 +79,7 @@ public class AnnualReviewEditorController extends PageSupport {
         String xml = request.getParameter("checklist");
         try {
             if (!config.saveIfCurrent(request.getServletContext(), request.getParameter("revision"), xml)) {
-                CurrentRequest.getResponse().setStatus(HttpServletResponse.SC_CONFLICT);
+                response.setStatus(HttpServletResponse.SC_CONFLICT);
                 request.setAttribute("annualReviewError", "Configuration changed. Reopen the editor before saving.");
                 request.setAttribute("annualReviewXml", xml == null ? "" : xml);
                 return INPUT;

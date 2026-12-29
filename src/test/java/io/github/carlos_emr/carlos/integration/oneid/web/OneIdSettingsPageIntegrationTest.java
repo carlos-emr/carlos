@@ -388,7 +388,7 @@ class OneIdSettingsPageIntegrationTest {
         OneIdProfileRuntimeLoader active = new OneIdProfileRuntimeLoader(configDao, trustRoots, ontario,
                 cipher((byte) 7), null);
         try (OneIdActionScenario scenario = new OneIdActionScenario("GET")) {
-            assertThat(new OneIdJwksController(ontario, providerOf(active), providerOf(keystoreAccess), registeredProvider(OneIdRateLimiter.class)).execute()).isEqualTo("none");
+            assertThat(new OneIdJwksController(ontario, providerOf(active), providerOf(keystoreAccess), registeredProvider(OneIdRateLimiter.class)).execute(scenario.request, scenario.response)).isEqualTo("none");
             return JWKSet.parse(scenario.response.getContentAsString()).getKeys().stream().map(JWK::getKeyID).toList();
         }
     }
@@ -445,7 +445,7 @@ class OneIdSettingsPageIntegrationTest {
                     scenario.loggedInInfo, "_admin.oneid.config", "w", null)).thenReturn(true);
             fields.forEach(field -> scenario.request.addParameter(field.key(), field.value()));
             assertThat(new OneIdAdminSettingsController(OneIdActionScenario.ontario(), scenario.securityInfoManager,
-                    providerOf(service), providerOf(loader)).execute()).isEqualTo("success");
+                    providerOf(service), providerOf(loader)).execute(scenario.request, scenario.response)).isEqualTo("success");
             names = Collections.list(scenario.request.getAttributeNames());
         }
         return server.request(PAGE).header("Accept-Language", language)

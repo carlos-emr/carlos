@@ -12,7 +12,6 @@
  */
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prescript.data.RxDrugData;
@@ -59,7 +58,6 @@ class RxDrugInfoControllerUnitTest extends CarlosUnitTestBase {
     private LoggedInInfo loggedInInfo;
     private RxDrugData.DrugSearch search;
     private RxDrugData.DrugMonograph monograph;
-    private MockedStatic<CurrentRequest> servletContext;
     private MockedStatic<LoggedInInfo> loginContext;
     private MockedConstruction<RxDrugData> drugData;
     private RxDrugInfoController action;
@@ -75,9 +73,6 @@ class RxDrugInfoControllerUnitTest extends CarlosUnitTestBase {
         loggedInInfo = mock(LoggedInInfo.class);
         registerMock(SecurityInfoManager.class, security);
         when(security.hasPrivilege(loggedInInfo, "_rx", "r", null)).thenReturn(true);
-        servletContext = mockStatic(CurrentRequest.class);
-        servletContext.when(CurrentRequest::getRequest).thenReturn(request);
-        servletContext.when(CurrentRequest::getResponse).thenReturn(response);
         loginContext = mockStatic(LoggedInInfo.class);
         loginContext.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(loggedInInfo);
         search = mock(RxDrugData.DrugSearch.class);
@@ -103,11 +98,10 @@ class RxDrugInfoControllerUnitTest extends CarlosUnitTestBase {
     void tearDown() {
         drugData.close();
         loginContext.close();
-        servletContext.close();
     }
 
     private void assertLocalView() {
-        assertThat(assertDoesNotThrow(action::execute)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(assertDoesNotThrow(() -> action.execute(request))).isEqualTo(PageSupport.SUCCESS);
         assertThat(response.getRedirectedUrl()).isNull();
         assertThat(response.getHeader("Location")).isNull();
     }
@@ -328,7 +322,7 @@ class RxDrugInfoControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("GN", "Synthetic ingredient");
         request.setParameter("BN", "1234");
         request.setParameter("DIN", "00123456");
-        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action.execute(request)).isInstanceOf(SecurityException.class);
         assertThat(drugData.constructed()).isEmpty();
         assertThat(response.getRedirectedUrl()).isNull();
     }

@@ -43,7 +43,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.logging.log4j.Logger;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -90,9 +89,6 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 @PageController
 public class GenerateEnvelopesController extends PageSupport {
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     private static Logger logger = MiscUtils.getLogger();
     private static final Pattern DEMOGRAPHIC_NO = Pattern.compile("\\d{1,10}");
     private final SecurityInfoManager securityInfoManager;
@@ -126,7 +122,7 @@ public class GenerateEnvelopesController extends PageSupport {
     @RequestMapping(path = "/report/GenerateEnvelopes", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "input", view = "/WEB-INF/jsp/report/GenerateLetters.jsp")
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public String execute() {
+    public String execute(HttpServletRequest request, HttpServletResponse response) {
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_report", "r", null)) {
@@ -162,7 +158,8 @@ public class GenerateEnvelopesController extends PageSupport {
 
         byte[] pdf;
         try {
-            pdf = renderEnvelopes(patients, buildAutoPrintScript(defaultPrinterNamePDFLabel, silentPrintPDFLabel));
+            pdf = renderEnvelopes(request,
+                    patients, buildAutoPrintScript(defaultPrinterNamePDFLabel, silentPrintPDFLabel));
         } catch (RuntimeException e) {
             // OpenPDF's DocumentException is unchecked, so this also covers document build failures.
             logger.error("Envelope PDF generation failed ({})", e.getClass().getSimpleName());
@@ -252,14 +249,15 @@ public class GenerateEnvelopesController extends PageSupport {
      * @return byte[] the complete PDF document
      * @throws DocumentException if OpenPDF cannot build the document
      */
-    byte[] renderEnvelopes(List<Demographic> patients, String autoPrintScript) throws DocumentException {
+    byte[] renderEnvelopes(HttpServletRequest request,
+            List<Demographic> patients, String autoPrintScript) throws DocumentException {
         //TODO: Change to be able to use other size envelopes
         Rectangle _10Envelope = new Rectangle(0, 0, 684, 297);
         float marginLeft = 252;
         float marginRight = 0;
         float marginTop = 144;
         float marginBottom = 0;
-        BaseFont font = envelopeFont();
+        BaseFont font = envelopeFont(request);
         Document document = new Document(_10Envelope, marginLeft, marginRight, marginTop, marginBottom);
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         PdfWriter writer = PdfWriter.getInstance(document, out);
@@ -301,7 +299,7 @@ public class GenerateEnvelopesController extends PageSupport {
                 + Objects.toString(d.getPostal(), "");
     }
 
-    private BaseFont envelopeFont() {
+    private BaseFont envelopeFont(HttpServletRequest request) {
         try (var input = request.getServletContext().getResourceAsStream("/library/eforms/dejavufonts/ttf/DejaVuSans.ttf")) {
             if (input == null) throw new IllegalStateException("Envelope font is unavailable");
             return BaseFont.createFont("carlos-envelope.ttf", BaseFont.IDENTITY_H, BaseFont.EMBEDDED,

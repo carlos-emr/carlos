@@ -36,7 +36,6 @@
 
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -79,9 +78,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
 public final class RxManagePharmacyController extends PageSupport {
     private final SecurityInfoManager securityInfoManager;
 
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     private final ObjectMapper objectMapper = new ObjectMapper();
 
 
@@ -89,25 +85,28 @@ public final class RxManagePharmacyController extends PageSupport {
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "phoneError", view = "/WEB-INF/jsp/common/phoneFormError.jsp")
     @Outcome(view = "/WEB-INF/jsp/carlosrx/SelectPharmacy2.jsp")
-    public String managePharmacy2() throws IOException, ServletException {
-        return execute();
+    public String managePharmacy2(HttpServletRequest request, HttpServletResponse response)
+            throws IOException, ServletException {
+        return execute(request, response);
     }
 
     @RequestMapping(path = {"/rx/managePharmacy2", "/rx/managePharmacy"},
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "phoneError", view = "/WEB-INF/jsp/common/phoneFormError.jsp")
     @Outcome(view = "/WEB-INF/jsp/rx/SelectPharmacy2.jsp")
-    public String rxManagePharmacy2() throws IOException, ServletException {
-        return execute();
+    public String rxManagePharmacy2(HttpServletRequest request, HttpServletResponse response)
+            throws IOException, ServletException {
+        return execute(request, response);
     }
 
-    public String execute() throws IOException, ServletException {
+    public String execute(HttpServletRequest request, HttpServletResponse response)
+            throws IOException, ServletException {
         // Linking, unlinking and preferring a patient's pharmacy, and adding, editing or deleting a
         // pharmacy record, are writes: POST-only, refused before anything else. CSRFGuard does not
         // check GET, and unlink/setPreferred authorise any patient the caller may access (#3908).
         // Every caller ($.post in SelectPharmacy2 / ManagePharmacy2) POSTs; the read methods
         // (search, getPharmacyInfo, ...) stay verb-open.
-        if (isWriteRequest() && !"POST".equals(request.getMethod())) {
+        if (isWriteRequest(request) && !"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "POST required");
             return NONE;
@@ -115,34 +114,34 @@ public final class RxManagePharmacyController extends PageSupport {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         String method = request.getParameter("method");
         // Only named lookups are read-only; the management view and legacy forms require write.
-        String privilege = !isWriteRequest() && method != null && READ_METHODS.contains(method) ? "r" : "w";
+        String privilege = !isWriteRequest(request) && method != null && READ_METHODS.contains(method) ? "r" : "w";
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_rx", privilege, null)) {
             throw new SecurityException("missing required sec object (_rx)");
         }
 
         switch (method == null ? "" : method) {
             case "delete":
-                return delete();
+                return delete(request, response);
             case "unlink":
-                unlink();
+                unlink(request, response);
                 return NONE;
             case "getPharmacyFromDemographic":
-                return getPharmacyFromDemographic();
+                return getPharmacyFromDemographic(request, response);
             case "setPreferred":
-                setPreferred();
+                setPreferred(request, response);
                 return NONE;
             case "add":
-                return add();
+                return add(request, response);
             case "save":
-                return save();
+                return save(request, response);
             case "search":
-                return search();
+                return search(request, response);
             case "searchCity":
-                return searchCity();
+                return searchCity(request, response);
             case "getPharmacyInfo":
-                return getPharmacyInfo();
+                return getPharmacyInfo(request, response);
             case "getTotalDemographicsPreferedToPharmacy":
-                return getTotalDemographicsPreferedToPharmacy();
+                return getTotalDemographicsPreferedToPharmacy(request, response);
             default:
                 break;
         }
@@ -152,15 +151,15 @@ public final class RxManagePharmacyController extends PageSupport {
             return SUCCESS;
         }
         return switch (actionType) {
-            case "Add" -> writePharmacy(false, false);
-            case "Edit" -> writePharmacy(true, false);
+            case "Add" -> writePharmacy(request, response, false, false);
+            case "Edit" -> writePharmacy(request, response, true, false);
             case "Delete" -> { new RxPharmacyData().deletePharmacy(this.getID()); yield SUCCESS; }
             default -> SUCCESS;
         };
     }
 
     /** Whether this request names a pharmacy write (a mutating {@code method} or legacy {@code pharmacyAction}). */
-    private boolean isWriteRequest() {
+    private boolean isWriteRequest(HttpServletRequest request) {
         String method = request.getParameter("method");
         return (method != null && WRITE_METHODS.contains(method))
                 || !StringUtils.isNullOrEmpty(request.getParameter("pharmacyAction"))
@@ -174,7 +173,7 @@ public final class RxManagePharmacyController extends PageSupport {
 
     // FindSecBugs XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink.
     @SuppressFBWarnings(value = "XSS_SERVLET", justification = "response is JSON/encoded/static/binary/text content, not an HTML XSS sink")
-    public String delete() throws IOException {
+    public String delete(HttpServletRequest request, HttpServletResponse response) throws IOException {
 
 
         String retVal = "{\"success\":true}";
@@ -189,7 +188,7 @@ public final class RxManagePharmacyController extends PageSupport {
             LogAction.addLog(loggedInfo.getLoggedInProviderNo(), LogConst.DELETE, LogConst.CON_PHARMACY, pharmacyId);
         } catch (Exception e) {
             MiscUtils.getLogger().error("CANNOT DELETE PHARMACY ", e);
-            reportIncompleteUpdate();
+            reportIncompleteUpdate(response);
             return NONE;
         }
 
@@ -209,12 +208,12 @@ public final class RxManagePharmacyController extends PageSupport {
      * The JSON result is written directly; {@link #execute} answers {@code NONE}.
      */
     @SuppressFBWarnings(value = "XSS_SERVLET", justification = "response is JSON/encoded/static/binary/text content, not an HTML XSS sink")
-    public void unlink() {
+    public void unlink(HttpServletRequest request, HttpServletResponse response) {
 
         ObjectNode jsonObject = objectMapper.createObjectNode();
         try {
             String pharmId = request.getParameter("pharmacyId");
-            String demographicNo = authorisedRequestedPatient("w");
+            String demographicNo = authorisedRequestedPatient(request, "w");
             if (demographicNo == null) {
                 response.sendError(HttpServletResponse.SC_FORBIDDEN);
                 return;
@@ -230,7 +229,7 @@ public final class RxManagePharmacyController extends PageSupport {
             jsonObject.put("id", pharmId);
         } catch (Exception e) {
             MiscUtils.getLogger().error("CANNOT UNLINK PHARMACY", e);
-            reportIncompleteUpdate();
+            reportIncompleteUpdate(response);
             return;
         }
 
@@ -242,13 +241,14 @@ public final class RxManagePharmacyController extends PageSupport {
         }
     }
 
-    public String getPharmacyFromDemographic() throws IOException {
+    public String getPharmacyFromDemographic(HttpServletRequest request, HttpServletResponse response)
+            throws IOException {
 
         // The patient's pharmacy links, for the patient the request names, provided the caller may
         // read that patient's prescriptions. A missing,
         // malformed, out-of-range or conflicting demographicNo used to reach Integer.parseInt and
         // answer 500 on overflow; it is refused here instead (#3908).
-        String demographicNo = authorisedRequestedPatient("r");
+        String demographicNo = authorisedRequestedPatient(request, "r");
         if (demographicNo == null) {
             response.sendError(HttpServletResponse.SC_FORBIDDEN);
             return NONE;
@@ -276,7 +276,7 @@ public final class RxManagePharmacyController extends PageSupport {
      * @return the demographic number as a string, or {@code null} when the request names no valid
      *         patient or the caller lacks the requested access to that patient's pharmacies
      */
-    private String authorisedRequestedPatient(String privilege) {
+    private String authorisedRequestedPatient(HttpServletRequest request, String privilege) {
         int demographicNo = RxSessionBeanResolver.requestedDemographicNo(request);
         if (demographicNo <= 0) {
             return null;
@@ -289,10 +289,10 @@ public final class RxManagePharmacyController extends PageSupport {
         return String.valueOf(demographicNo);
     }
 
-    public void setPreferred() {
+    public void setPreferred(HttpServletRequest request, HttpServletResponse response) {
         RxPharmacyData pharmacy = new RxPharmacyData();
         try {
-            String demographicNo = authorisedRequestedPatient("w");
+            String demographicNo = authorisedRequestedPatient(request, "w");
             if (demographicNo == null) {
                 response.sendError(HttpServletResponse.SC_FORBIDDEN);
                 return;
@@ -302,21 +302,22 @@ public final class RxManagePharmacyController extends PageSupport {
             objectMapper.writeValue(response.getWriter(), pharmacyInfo);
         } catch (Exception e) {
             MiscUtils.getLogger().error("ERROR SETTING PREFERRED ORDER", e);
-            reportIncompleteUpdate();
+            reportIncompleteUpdate(response);
         }
     }
 
     // FindSecBugs XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink.
     @SuppressFBWarnings(value = "XSS_SERVLET", justification = "response is JSON/encoded/static/binary/text content, not an HTML XSS sink")
-    public String add() {
-        return writePharmacy(false, true);
+    public String add(HttpServletRequest request, HttpServletResponse response) {
+        return writePharmacy(request, response, false, true);
     }
 
-    public String save() {
-        return writePharmacy(true, true);
+    public String save(HttpServletRequest request, HttpServletResponse response) {
+        return writePharmacy(request, response, true, true);
     }
 
-    private String writePharmacy(boolean editing, boolean ajax) {
+    private String writePharmacy(HttpServletRequest request, HttpServletResponse response,
+            boolean editing, boolean ajax) {
         String id = ajax ? request.getParameter("pharmacyId") : getID();
         Integer pharmacyId = editing && id != null ? RxPharmacyData.parsePharmacyId(id.trim()) : null;
         if (editing && pharmacyId == null) {
@@ -371,7 +372,7 @@ public final class RxManagePharmacyController extends PageSupport {
             objectMapper.writeValue(response.getWriter(), editing ? row : java.util.Map.of("success", true));
         } catch (RuntimeException failure) {
             MiscUtils.getLogger().error("Cannot save pharmacy ({})", failure.getClass().getSimpleName());
-            reportIncompleteUpdate();
+            reportIncompleteUpdate(response);
         } catch (IOException failure) {
             MiscUtils.getLogger().error("Cannot write pharmacy response ({})", failure.getClass().getSimpleName());
         }
@@ -379,7 +380,7 @@ public final class RxManagePharmacyController extends PageSupport {
     }
 
     /** A multi-step pharmacy change may have committed before its later lookup or audit failed. */
-    private void reportIncompleteUpdate() {
+    private void reportIncompleteUpdate(HttpServletResponse response) {
         response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
         response.setContentType("application/json");
         try {
@@ -389,7 +390,7 @@ public final class RxManagePharmacyController extends PageSupport {
         }
     }
 
-    public String search() {
+    public String search(HttpServletRequest request, HttpServletResponse response) {
 
         String searchStr = request.getParameter("term");
 
@@ -409,7 +410,7 @@ public final class RxManagePharmacyController extends PageSupport {
 
     }
 
-    public String searchCity() {
+    public String searchCity(HttpServletRequest request, HttpServletResponse response) {
 
         String searchStr = request.getParameter("term");
 
@@ -428,7 +429,7 @@ public final class RxManagePharmacyController extends PageSupport {
         return NONE;
     }
 
-    public String getPharmacyInfo() throws IOException {
+    public String getPharmacyInfo(HttpServletRequest request, HttpServletResponse response) throws IOException {
         String pharmacyId = request.getParameter("pharmacyId");
         MiscUtils.getLogger().debug("pharmacyId=" + pharmacyId);
         if (pharmacyId == null) return NONE;
@@ -456,7 +457,8 @@ public final class RxManagePharmacyController extends PageSupport {
         return NONE;
     }
 
-    public String getTotalDemographicsPreferedToPharmacy() throws IOException {
+    public String getTotalDemographicsPreferedToPharmacy(HttpServletRequest request, HttpServletResponse response)
+            throws IOException {
         String pharmacyId = StringUtils.isNullOrEmpty(request.getParameter("pharmacyId")) ? "0" : request.getParameter("pharmacyId");
         RxPharmacyData pharmacyData = new RxPharmacyData();
         Long totalDemographics = pharmacyData.getTotalDemographicsPreferedToPharmacyByPharmacyId(pharmacyId);

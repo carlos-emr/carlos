@@ -30,7 +30,6 @@
 
 package io.github.carlos_emr.carlos.providers.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -53,8 +52,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
 public class ProEditPhoneNumController extends PageSupport {
     private final SecurityInfoManager securityInfoManager;
 
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
     private final UserPropertyDAO propertyDao;
 
     public ProEditPhoneNumController(SecurityInfoManager securityInfoManager, UserPropertyDAO propertyDao) {
@@ -69,7 +66,7 @@ public class ProEditPhoneNumController extends PageSupport {
     @Outcome(name = "eject", view = "/WEB-INF/jsp/login/index.jsp")
     @SuppressFBWarnings(value = "IMPROPER_UNICODE",
             justification = "case-insensitive comparison of the literal HTTP method name, not user-identity folding")
-    public String execute() throws Exception {
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         // Dual-purpose route (struts EditPhoneNum -> providerPhone.jsp): a GET/HEAD renders the phone
         // editor (view), a POST persists the provider's rxPhone. CSRFGuard does not validate GET, so
         // the saveProp mutation below MUST never run on GET/HEAD. A GET/HEAD that carries the faxNumber

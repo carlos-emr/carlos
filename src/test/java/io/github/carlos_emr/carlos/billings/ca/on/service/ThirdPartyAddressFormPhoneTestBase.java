@@ -22,7 +22,6 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.service;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.Billing3rdPartyAddressDao;
 import io.github.carlos_emr.carlos.billing.CA.ON.model.Billing3rdPartyAddress;
 import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.OnAddEdit3rdAddrController;
@@ -58,15 +57,13 @@ abstract class ThirdPartyAddressFormPhoneTestBase {
         var security = mock(SecurityInfoManager.class);
         var actor = mock(LoggedInInfo.class);
         when(security.hasPrivilege(eq(actor), eq("_billing"), eq("w"), (String) isNull())).thenReturn(true);
-        try (var servlet = mockStatic(CurrentRequest.class); var sessions = mockStatic(LoggedInInfo.class);
+        try (var sessions = mockStatic(LoggedInInfo.class);
              var spring = mockStatic(SpringUtils.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             sessions.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(actor);
             spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
             spring.when(() -> SpringUtils.getBean(BillingThirdPartyService.class)).thenReturn(service);
-            if (bc()) newController(OnAddEdit3rdAddrController.class).execute();
-            else new OnThirdPartyAddressEditController(security, service).execute();
+            if (bc()) newController(OnAddEdit3rdAddrController.class).execute(request, response);
+            else new OnThirdPartyAddressEditController(security, service).execute(request, response);
         }
     }
 

@@ -30,7 +30,6 @@
 
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -60,9 +59,6 @@ import java.util.Vector;
 
 @PageController
 public final class RxSearchDrugController extends PageSupport {
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     private final SecurityInfoManager securityInfoManager;
 
     private RxDrugRef drugref;
@@ -79,15 +75,17 @@ public final class RxSearchDrugController extends PageSupport {
     @RequestMapping(path = "/carlosrx/searchDrug", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/carlosrx/ChooseDrug.jsp")
     @Outcome(name = "error", view = "/WEB-INF/jsp/error/500.jsp")
-    public String searchDrug() throws IOException, ServletException {
-        return execute();
+    public String searchDrug(HttpServletRequest request, HttpServletResponse response)
+            throws IOException, ServletException {
+        return execute(request, response);
     }
 
     @RequestMapping(path = "/rx/searchDrug", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/rx/ChooseDrug.jsp")
     @Outcome(name = "error", view = "/WEB-INF/jsp/error/500.jsp")
-    public String rxSearchDrug() throws IOException, ServletException {
-        return execute();
+    public String rxSearchDrug(HttpServletRequest request, HttpServletResponse response)
+            throws IOException, ServletException {
+        return execute(request, response);
     }
 
     /**
@@ -96,29 +94,29 @@ public final class RxSearchDrugController extends PageSupport {
      *
      * @return the search result view
      */
-    public String execute()
+    public String execute(HttpServletRequest request, HttpServletResponse response)
             throws IOException, ServletException {
 
         boolean canReadRx = securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_rx", "r", null);
         String method = request.getParameter("method");
         if (!canReadRx) {
             if ("searchAllCategories".equals(method)) {
-                return writeSearchError(HttpServletResponse.SC_FORBIDDEN, "search_forbidden");
+                return writeSearchError(response, HttpServletResponse.SC_FORBIDDEN, "search_forbidden");
             }
             response.sendError(HttpServletResponse.SC_FORBIDDEN, "missing required sec object (_rx)");
             return NONE;
         }
 
         if ("searchAllCategories".equals(method)) {
-            return searchAllCategories();
+            return searchAllCategories(request, response);
         } else if ("searchBrandName".equals(method)) {
-            return searchBrandName();
+            return searchBrandName(request, response);
         } else if ("searchGenericName".equals(method)) {
-            return searchGenericName();
+            return searchGenericName(request, response);
         } else if ("searchNaturalRemedy".equals(method)) {
             return searchNaturalRemedy();
         } else if ("inactiveDate".equals(method)) {
-            return getInactiveDate();
+            return getInactiveDate(request, response);
         }
 
 
@@ -157,7 +155,7 @@ public final class RxSearchDrugController extends PageSupport {
         return SUCCESS;
     }
 
-    public String searchAllCategories() throws IOException {
+    public String searchAllCategories(HttpServletRequest request, HttpServletResponse response) throws IOException {
         logger.debug("Calling searchAllCategories");
         Parameter parameter = Parameter.from(request.getParameterMap());
         List<?> results;
@@ -165,14 +163,14 @@ public final class RxSearchDrugController extends PageSupport {
             results = drugref.searchDrugSuggestions(parameter.searchString(), wildCardRight(parameter.wildcard()));
         } catch (Exception e) {
             logger.error("DrugRef search failed ({})", e.getClass().getSimpleName());
-            return writeSearchError(HttpServletResponse.SC_SERVICE_UNAVAILABLE, "search_unavailable");
+            return writeSearchError(response, HttpServletResponse.SC_SERVICE_UNAVAILABLE, "search_unavailable");
         }
         // A completed search can return one no-match placeholder or a list of named products.
         if (results == null || results.isEmpty() || !results.stream().allMatch(row -> isUsableSuggestion(row, results.size() == 1))) {
             logger.error("DrugRef search returned an invalid result envelope");
-            return writeSearchError(HttpServletResponse.SC_SERVICE_UNAVAILABLE, "search_unavailable");
+            return writeSearchError(response, HttpServletResponse.SC_SERVICE_UNAVAILABLE, "search_unavailable");
         }
-        preventResponseCaching();
+        preventResponseCaching(response);
         response.setCharacterEncoding("UTF-8");
         jsonify(results, response);
         return NONE;
@@ -190,34 +188,34 @@ public final class RxSearchDrugController extends PageSupport {
         }
     }
 
-    private void preventResponseCaching() {
+    private void preventResponseCaching(HttpServletResponse response) {
         response.setHeader("Cache-Control", "no-store");
     }
 
-    private String writeSearchError(int status, String code) throws IOException {
+    private String writeSearchError(HttpServletResponse response, int status, String code) throws IOException {
         response.setStatus(status);
-        preventResponseCaching();
+        preventResponseCaching(response);
         JsonResponseWriter.write(response, Map.of("error", code));
         return NONE;
     }
 
-    public String searchBrandName() {
-        return searchCategory(RxDrugRef.CAT_BRAND);
+    public String searchBrandName(HttpServletRequest request, HttpServletResponse response) {
+        return searchCategory(request, response, RxDrugRef.CAT_BRAND);
     }
 
-    public String searchGenericName() {
-        return searchCategory(RxDrugRef.CAT_AI_COMPOSITE_GENERIC);
+    public String searchGenericName(HttpServletRequest request, HttpServletResponse response) {
+        return searchCategory(request, response, RxDrugRef.CAT_AI_COMPOSITE_GENERIC);
     }
 
-    private String searchCategory(int category) {
+    private String searchCategory(HttpServletRequest request, HttpServletResponse response, int category) {
         Parameter parameter = Parameter.from(request.getParameterMap());
         Vector<?> results = drugref.list_search_element_select_categories(
                 parameter.searchString(), new Vector<>(List.of(category)), wildCardRight(parameter.wildcard()));
         try {
             if (results == null) {
-                return writeSearchError(HttpServletResponse.SC_SERVICE_UNAVAILABLE, "search_unavailable");
+                return writeSearchError(response, HttpServletResponse.SC_SERVICE_UNAVAILABLE, "search_unavailable");
             }
-            preventResponseCaching();
+            preventResponseCaching(response);
             response.setCharacterEncoding("UTF-8");
             jsonify(results, response);
         } catch (IOException e) {
@@ -237,9 +235,9 @@ public final class RxSearchDrugController extends PageSupport {
     // FindSecBugs XSS_SERVLET: Jackson serializes every value into an application/json response;
     // returning NONE prevents JSP/HTML rendering. See docs/static-analysis-workflows.md.
     @SuppressFBWarnings(value = "XSS_SERVLET", justification = "Jackson ObjectNode serialization with application/json content type; no HTML rendering")
-    private String getInactiveDate() throws IOException {
+    private String getInactiveDate(HttpServletRequest request, HttpServletResponse response) throws IOException {
         response.setContentType("application/json");
-        preventResponseCaching();
+        preventResponseCaching(response);
         ObjectNode result = OBJECT_MAPPER.createObjectNode();
         try {
             Vector<?> dates = drugref.getInactiveDate(request.getParameter("din"));
@@ -395,7 +393,7 @@ public final class RxSearchDrugController extends PageSupport {
     }
 
     /**
-     * Not a Struts parameter: {@link #execute()} reads the patient from the request through
+     * Not a Struts parameter: {@link #execute} reads the patient from the request through
      * {@link RxSessionBeanResolver#requestedDemographicNo}, which accepts a repeated equal value.
      */
     public void setDemographicNo(String demographicNo) {

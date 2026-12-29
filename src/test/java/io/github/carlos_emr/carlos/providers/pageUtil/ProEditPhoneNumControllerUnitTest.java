@@ -26,7 +26,6 @@ import org.mockito.ArgumentCaptor;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.springframework.transaction.PlatformTransactionManager;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.test.unit.RecordingTransactionManager;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
@@ -83,19 +82,16 @@ class ProEditPhoneNumControllerUnitTest {
         SecurityInfoManager securityInfoManager = mock(SecurityInfoManager.class);
         UserPropertyDAO propertyDao = mock(UserPropertyDAO.class);
 
-        try (MockedStatic<CurrentRequest> servletCtx = mockStatic(CurrentRequest.class);
-             MockedStatic<SpringUtils> springUtils = mockStatic(SpringUtils.class);
+        try (MockedStatic<SpringUtils> springUtils = mockStatic(SpringUtils.class);
              MockedStatic<LoggedInInfo> loggedInInfo = mockStatic(LoggedInInfo.class)) {
 
-            servletCtx.when(CurrentRequest::getRequest).thenReturn(request);
-            servletCtx.when(CurrentRequest::getResponse).thenReturn(response);
             wireBeans(springUtils, securityInfoManager, propertyDao);
             LoggedInInfo sessionInfo = grantSession(loggedInInfo, securityInfoManager);
 
             ProEditPhoneNumController action = newController(ProEditPhoneNumController.class);
             request.setParameter("faxNumber", "<script>alert(1)</script>");
 
-            String result = action.execute();
+            String result = action.execute(request, response);
 
             assertThat(result).isEqualTo("phoneError");
             assertThat(request.getAttribute("phoneFormErrors")).isNotNull();
@@ -113,12 +109,9 @@ class ProEditPhoneNumControllerUnitTest {
         SecurityInfoManager securityInfoManager = mock(SecurityInfoManager.class);
         UserPropertyDAO propertyDao = mock(UserPropertyDAO.class);
 
-        try (MockedStatic<CurrentRequest> servletCtx = mockStatic(CurrentRequest.class);
-             MockedStatic<SpringUtils> springUtils = mockStatic(SpringUtils.class);
+        try (MockedStatic<SpringUtils> springUtils = mockStatic(SpringUtils.class);
              MockedStatic<LoggedInInfo> loggedInInfo = mockStatic(LoggedInInfo.class)) {
 
-            servletCtx.when(CurrentRequest::getRequest).thenReturn(request);
-            servletCtx.when(CurrentRequest::getResponse).thenReturn(response);
             wireBeans(springUtils, securityInfoManager, propertyDao);
             grantSession(loggedInInfo, securityInfoManager);
 
@@ -127,7 +120,7 @@ class ProEditPhoneNumControllerUnitTest {
             // or fax number: the server-side constraint allows only a literal space, not all of \s.
             request.setParameter("faxNumber", "416\r\n555\t0100");
 
-            String result = action.execute();
+            String result = action.execute(request, response);
 
             assertThat(result).isEqualTo("phoneError");
             assertThat(request.getAttribute("phoneFormErrors")).isNotNull();
@@ -147,19 +140,16 @@ class ProEditPhoneNumControllerUnitTest {
         // No existing rxPhone property: the action creates and saves a new one.
         when(propertyDao.getProp(PROVIDER_NO, "rxPhone")).thenReturn(null);
 
-        try (MockedStatic<CurrentRequest> servletCtx = mockStatic(CurrentRequest.class);
-             MockedStatic<SpringUtils> springUtils = mockStatic(SpringUtils.class);
+        try (MockedStatic<SpringUtils> springUtils = mockStatic(SpringUtils.class);
              MockedStatic<LoggedInInfo> loggedInInfo = mockStatic(LoggedInInfo.class)) {
 
-            servletCtx.when(CurrentRequest::getRequest).thenReturn(request);
-            servletCtx.when(CurrentRequest::getResponse).thenReturn(response);
             wireBeans(springUtils, securityInfoManager, propertyDao);
             grantSession(loggedInInfo, securityInfoManager);
 
             ProEditPhoneNumController action = newController(ProEditPhoneNumController.class);
             request.setParameter("faxNumber", number);
 
-            String result = action.execute();
+            String result = action.execute(request, response);
 
             assertThat(result).isEqualTo(PageSupport.SUCCESS);
             assertThat(request.getAttribute("phoneError")).isNull();
@@ -183,19 +173,16 @@ class ProEditPhoneNumControllerUnitTest {
         SecurityInfoManager securityInfoManager = mock(SecurityInfoManager.class);
         UserPropertyDAO propertyDao = mock(UserPropertyDAO.class);
 
-        try (MockedStatic<CurrentRequest> servletCtx = mockStatic(CurrentRequest.class);
-             MockedStatic<SpringUtils> springUtils = mockStatic(SpringUtils.class);
+        try (MockedStatic<SpringUtils> springUtils = mockStatic(SpringUtils.class);
              MockedStatic<LoggedInInfo> loggedInInfo = mockStatic(LoggedInInfo.class)) {
 
-            servletCtx.when(CurrentRequest::getRequest).thenReturn(request);
-            servletCtx.when(CurrentRequest::getResponse).thenReturn(response);
             wireBeans(springUtils, securityInfoManager, propertyDao);
             grantSession(loggedInInfo, securityInfoManager);
 
             ProEditPhoneNumController action = newController(ProEditPhoneNumController.class);
             action.setFaxNumber("5550100");
 
-            String result = action.execute();
+            String result = action.execute(request, response);
 
             // Rejected with 405 before any persist — the method gate runs ahead of the DAO lookup.
             assertThat(result).isEqualTo(PageSupport.NONE);
@@ -214,18 +201,15 @@ class ProEditPhoneNumControllerUnitTest {
         SecurityInfoManager securityInfoManager = mock(SecurityInfoManager.class);
         UserPropertyDAO propertyDao = mock(UserPropertyDAO.class);
 
-        try (MockedStatic<CurrentRequest> servletCtx = mockStatic(CurrentRequest.class);
-             MockedStatic<SpringUtils> springUtils = mockStatic(SpringUtils.class);
+        try (MockedStatic<SpringUtils> springUtils = mockStatic(SpringUtils.class);
              MockedStatic<LoggedInInfo> loggedInInfo = mockStatic(LoggedInInfo.class)) {
 
-            servletCtx.when(CurrentRequest::getRequest).thenReturn(request);
-            servletCtx.when(CurrentRequest::getResponse).thenReturn(response);
             wireBeans(springUtils, securityInfoManager, propertyDao);
             grantSession(loggedInInfo, securityInfoManager);
 
             ProEditPhoneNumController action = newController(ProEditPhoneNumController.class);
 
-            String result = action.execute();
+            String result = action.execute(request, response);
 
             // GET view: forwards to providerPhone.jsp (success), sets no error/status, never persists.
             assertThat(result).isEqualTo(PageSupport.SUCCESS);
@@ -275,14 +259,11 @@ class ProEditPhoneNumControllerUnitTest {
         row.setName("rxPhone");
         row.setValue("legacy desk");
         when(dao.getProp(PROVIDER_NO, "rxPhone")).thenReturn(row);
-        try (var servlet = mockStatic(CurrentRequest.class);
-             var spring = mockStatic(SpringUtils.class);
+        try (var spring = mockStatic(SpringUtils.class);
              var session = mockStatic(LoggedInInfo.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
             wireBeans(spring, security, dao);
             grantSession(session, security);
-            assertThat(newController(ProEditPhoneNumController.class).execute()).isEqualTo(PageSupport.SUCCESS);
+            assertThat(newController(ProEditPhoneNumController.class).execute(request, new MockHttpServletResponse())).isEqualTo(PageSupport.SUCCESS);
             verify(dao, never()).saveProp(any(UserProperty.class));
         }
     }

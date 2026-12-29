@@ -5,7 +5,6 @@
  */
 package io.github.carlos_emr.carlos.provider.web;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -18,7 +17,6 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.mock.web.MockHttpServletResponse;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -56,7 +54,7 @@ class DisplayPersonalInfoAppointmentControllerUnitTest {
         withMockedContext(true, request -> {
             DisplayPersonalInfoAppointmentController action = newController(DisplayPersonalInfoAppointmentController.class);
 
-            String result = action.toggle();
+            String result = action.toggle(request);
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(request.getSession().getAttribute("showPersonal")).isEqualTo(Boolean.TRUE);
@@ -74,7 +72,7 @@ class DisplayPersonalInfoAppointmentControllerUnitTest {
             request.getSession().setAttribute("showPersonal", Boolean.TRUE);
             DisplayPersonalInfoAppointmentController action = newController(DisplayPersonalInfoAppointmentController.class);
 
-            String result = action.toggle();
+            String result = action.toggle(request);
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(request.getSession().getAttribute("showPersonal")).isEqualTo(Boolean.FALSE);
@@ -92,7 +90,7 @@ class DisplayPersonalInfoAppointmentControllerUnitTest {
             request.getSession().setAttribute("showPersonal", Boolean.FALSE);
             DisplayPersonalInfoAppointmentController action = newController(DisplayPersonalInfoAppointmentController.class);
 
-            String result = action.toggle();
+            String result = action.toggle(request);
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(request.getSession().getAttribute("showPersonal")).isEqualTo(Boolean.TRUE);
@@ -110,7 +108,7 @@ class DisplayPersonalInfoAppointmentControllerUnitTest {
         withMockedContext(false, request -> {
             DisplayPersonalInfoAppointmentController action = newController(DisplayPersonalInfoAppointmentController.class);
 
-            assertThatThrownBy(action::execute)
+            assertThatThrownBy(() -> action.execute(request))
                     .isInstanceOf(SecurityException.class)
                     .hasMessageContaining("(_demographic)");
             assertThat(request.getSession().getAttribute("showPersonal")).isNull();
@@ -118,8 +116,8 @@ class DisplayPersonalInfoAppointmentControllerUnitTest {
     }
 
     /**
-     * Drives {@code body} with {@link CurrentRequest}, {@link SpringUtils}, and
-     * {@link LoggedInInfo} statically mocked so the action's field initializers resolve against the
+     * Drives {@code body} with {@link SpringUtils} and {@link LoggedInInfo}
+     * statically mocked so the action's field initializers resolve against the
      * test doubles. The action is constructed inside {@code body} so it picks up these statics.
      *
      * @param hasPrivilege whether {@code _demographic}/{@code r} privilege is granted
@@ -127,16 +125,12 @@ class DisplayPersonalInfoAppointmentControllerUnitTest {
      */
     private void withMockedContext(boolean hasPrivilege, RequestConsumer body) {
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/carlos/Provider/showPersonal");
-        MockHttpServletResponse response = new MockHttpServletResponse();
         SecurityInfoManager securityInfoManager = mock(SecurityInfoManager.class);
         LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
 
-        try (MockedStatic<CurrentRequest> servletContext = mockStatic(CurrentRequest.class);
-             MockedStatic<SpringUtils> springUtils = mockStatic(SpringUtils.class);
+        try (MockedStatic<SpringUtils> springUtils = mockStatic(SpringUtils.class);
              MockedStatic<LoggedInInfo> loggedInInfoStatic = mockStatic(LoggedInInfo.class)) {
 
-            servletContext.when(CurrentRequest::getRequest).thenReturn(request);
-            servletContext.when(CurrentRequest::getResponse).thenReturn(response);
             springUtils.when(() -> SpringUtils.getBean(SecurityInfoManager.class))
                     .thenReturn(securityInfoManager);
             loggedInInfoStatic.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))

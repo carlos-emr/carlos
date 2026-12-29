@@ -16,7 +16,6 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.report.ClinicalReports.ClinicalReportManager;
@@ -221,11 +220,9 @@ class RunClinicalReportControllerPostedValuesUnitTest extends CarlosUnitTestBase
     private String run(MockHttpServletRequest request, ClinicalReportManager reports) throws Exception {
         var security = createAndRegisterMock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(), eq("_report"), eq("r"), isNull())).thenReturn(true);
-        try (var servlet = mockStatic(CurrentRequest.class); var manager = mockStatic(ClinicalReportManager.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
+        try (var manager = mockStatic(ClinicalReportManager.class)) {
             manager.when(ClinicalReportManager::getInstance).thenReturn(reports);
-            return newController(RunClinicalReportController.class).execute();
+            return newController(RunClinicalReportController.class).execute(request, new MockHttpServletResponse());
         }
     }
 }

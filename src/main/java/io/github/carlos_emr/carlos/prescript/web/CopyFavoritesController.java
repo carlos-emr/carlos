@@ -34,7 +34,6 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import org.apache.logging.log4j.Logger;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -55,10 +54,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 public class CopyFavoritesController extends PageSupport {
     private final SecurityInfoManager securityInfoManager;
 
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
-
     private static final Logger logger = MiscUtils.getLogger();
     private final FavoritesPrivilegeDao favoritesPrivilegeDao;
     private final FavoritesDao favoritesDao;
@@ -75,17 +70,17 @@ public class CopyFavoritesController extends PageSupport {
     @RequestMapping(path = {"/carlosrx/copyFavorite", "/carlosrx/copyFavorite2"},
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/carlosrx/CopyFavorites2.jsp")
-    public String copyFavorite() throws IOException {
-        return execute();
+    public String copyFavorite(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        return execute(request, response);
     }
 
     @RequestMapping(path = {"/rx/copyFavorite", "/rx/copyFavorite2"}, method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/rx/CopyFavorites2.jsp")
-    public String rxCopyFavorite() throws IOException {
-        return execute();
+    public String rxCopyFavorite(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        return execute(request, response);
     }
 
-    public String execute() throws IOException {
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (loggedInInfo == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_rx", "w", null)) {
             throw new SecurityException("missing required sec object (_rx)");
@@ -104,14 +99,15 @@ public class CopyFavoritesController extends PageSupport {
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             return NONE;
         }
-        if (!validDestination(providerNo)) return NONE;
-        if ("update".equals(method)) return update();
-        if ("copy".equals(method)) return copy();
-        return refresh();
+        if (!validDestination(request, response, providerNo)) return NONE;
+        if ("update".equals(method)) return update(request, response);
+        if ("copy".equals(method)) return copy(request, response);
+        return refresh(request, response);
     }
 
     /** Legacy hidden destinations may only identify the authenticated provider. */
-    private boolean validDestination(String providerNo) throws IOException {
+    private boolean validDestination(HttpServletRequest request, HttpServletResponse response,
+            String providerNo) throws IOException {
         for (String name : List.of("providerNo", "userProviderNo")) {
             String[] submitted = request.getParameterValues(name);
             if (submitted == null) continue;
@@ -125,54 +121,57 @@ public class CopyFavoritesController extends PageSupport {
         return true;
     }
 
-    public String update() throws IOException {
+    public String update(HttpServletRequest request, HttpServletResponse response) throws IOException {
         String share = request.getParameter("rb_share");
         if (!"0".equals(share) && !"1".equals(share)) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
         try {
-            favoritesPrivilegeDao.setFavoritesPrivilege(currentProvider(), "1".equals(share), false);
+            favoritesPrivilegeDao.setFavoritesPrivilege(currentProvider(request), "1".equals(share), false);
         } catch (RuntimeException e) {
-            return failedOperation(e, "Favorite sharing was not confirmed. Reload before retrying.");
+            return failedOperation(response, e, "Favorite sharing was not confirmed. Reload before retrying.");
         }
         request.setAttribute("favoriteSharingUpdated", Boolean.TRUE);
-        return refresh();
+        return refresh(request, response);
     }
 
     /** Loads only the public source selected for this request, or the caller's own favourites. */
-    public String refresh() throws IOException {
-        String source = requestedSource();
+    public String refresh(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        String source = requestedSource(request);
         try {
-            if (!source.isEmpty() && !mayReadSource(source)) return NONE;
+            if (!source.isEmpty() && !mayReadSource(request, response, source)) return NONE;
             request.setAttribute("copyProviderNo", source);
             request.setAttribute("copyFavorites", source.isEmpty() ? List.of() : favoritesDao.findByProviderNo(source));
             request.setAttribute("sharedProviders", favoritesPrivilegeDao.getProviders());
-            var ownPrivilege = favoritesPrivilegeDao.findByProviderNo(currentProvider());
+            var ownPrivilege = favoritesPrivilegeDao.findByProviderNo(currentProvider(request));
             request.setAttribute("shareFavorites", ownPrivilege != null && ownPrivilege.isOpenToPublic());
             return SUCCESS;
         } catch (RuntimeException e) {
             if (request.getAttribute("copiedFavoritesCount") != null) {
-                return failedOperation(e, "Favorites were copied, but the page could not be loaded. Review your favorites before copying again.");
+                return failedOperation(response,
+                        e, "Favorites were copied, but the page could not be loaded. Review your favorites before copying again.");
             }
             if (Boolean.TRUE.equals(request.getAttribute("favoriteSharingUpdated"))) {
-                return failedOperation(e, "Favorite sharing was saved, but the page could not be loaded. Reload to review the saved preference.");
+                return failedOperation(response,
+                        e, "Favorite sharing was saved, but the page could not be loaded. Reload to review the saved preference.");
             }
-            return failedOperation(e, "Favorites could not be loaded. Reload before retrying.");
+            return failedOperation(response, e, "Favorites could not be loaded. Reload before retrying.");
         }
     }
 
-    private String currentProvider() {
+    private String currentProvider(HttpServletRequest request) {
         return (String) request.getAttribute("providerNo");
     }
 
-    private String requestedSource() {
+    private String requestedSource(HttpServletRequest request) {
         String source = request.getParameter("ddl_provider");
         return source == null ? "" : source.trim();
     }
 
-    private boolean mayReadSource(String source) throws IOException {
-        if (source.equals(currentProvider())) return true;
+    private boolean mayReadSource(HttpServletRequest request, HttpServletResponse response,
+            String source) throws IOException {
+        if (source.equals(currentProvider(request))) return true;
         var privilege = favoritesPrivilegeDao.findByProviderNo(source);
         if (privilege == null || !privilege.isOpenToPublic()) {
             response.sendError(HttpServletResponse.SC_FORBIDDEN);
@@ -184,15 +183,15 @@ public class CopyFavoritesController extends PageSupport {
     // FindSecBugs BEAN_PROPERTY_INJECTION: fixed JavaBean descriptors between authorised model types.
     @SuppressFBWarnings(value = "BEAN_PROPERTY_INJECTION",
             justification = "Copies fixed JavaBean properties from an ownership-checked favourite")
-    public String copy() throws IOException {
-        String source = requestedSource();
+    public String copy(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        String source = requestedSource(request);
         if (source.isEmpty()) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
         List<Favorites> selected = new ArrayList<>();
         try {
-            if (!mayReadSource(source)) return NONE;
+            if (!mayReadSource(request, response, source)) return NONE;
             String rawCount = request.getParameter("countFavorites");
             int count = rawCount != null && rawCount.matches("[0-9]{1,5}")
                     ? Integer.parseInt(rawCount) : -1;
@@ -235,21 +234,23 @@ public class CopyFavoritesController extends PageSupport {
                 selected.add(favorite);
             }
         } catch (RuntimeException e) {
-            return failedOperation(e, "Favorites could not be validated. Nothing was copied.");
+            return failedOperation(response, e, "Favorites could not be validated. Nothing was copied.");
         }
         try {
-            rxFavoriteCopyService.copy(source, currentProvider(), selected);
+            rxFavoriteCopyService.copy(source, currentProvider(request), selected);
         } catch (SecurityException denied) {
             response.sendError(HttpServletResponse.SC_FORBIDDEN);
             return NONE;
         } catch (RuntimeException e) {
-            return failedOperation(e, "Favorite copy could not be confirmed. Review your favorites before retrying.");
+            return failedOperation(response,
+                    e, "Favorite copy could not be confirmed. Review your favorites before retrying.");
         }
         request.setAttribute("copiedFavoritesCount", selected.size());
-        return refresh();
+        return refresh(request, response);
     }
 
-    private String failedOperation(RuntimeException failure, String message) throws IOException {
+    private String failedOperation(HttpServletResponse response,
+            RuntimeException failure, String message) throws IOException {
         logger.error("Favorite operation failed ({})", failure.getClass().getSimpleName());
         response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, message);
         return NONE;

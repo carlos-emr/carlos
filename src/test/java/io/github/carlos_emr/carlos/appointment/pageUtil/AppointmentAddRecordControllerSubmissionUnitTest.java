@@ -14,7 +14,6 @@ package io.github.carlos_emr.carlos.appointment.pageUtil;
 
 import java.util.concurrent.atomic.AtomicInteger;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.OtherIdManager;
 import io.github.carlos_emr.carlos.commn.dao.OtherIdDAO;
@@ -81,7 +80,6 @@ class AppointmentAddRecordControllerSubmissionUnitTest extends CarlosUnitTestBas
 
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
-    private MockedStatic<CurrentRequest> servlet;
     private MockedStatic<LoggedInInfo> sessions;
     private MockedStatic<OtherIdManager> otherIds;
     private MockedStatic<WaitingList> waitingLists;
@@ -105,9 +103,6 @@ class AppointmentAddRecordControllerSubmissionUnitTest extends CarlosUnitTestBas
         registerMock(EventService.class, events);
         registerMock(PlatformTransactionManager.class, transactions);
 
-        servlet = mockStatic(CurrentRequest.class);
-        servlet.when(CurrentRequest::getRequest).thenAnswer(inv -> request);
-        servlet.when(CurrentRequest::getResponse).thenAnswer(inv -> response);
         sessions = mockStatic(LoggedInInfo.class);
         sessions.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class))).thenReturn(info);
         // OtherIdManager resolves its DAO when the class is first loaded.
@@ -128,7 +123,7 @@ class AppointmentAddRecordControllerSubmissionUnitTest extends CarlosUnitTestBas
 
     @AfterEach
     void tearDownAction() {
-        for (MockedStatic<?> mocked : new MockedStatic<?>[]{waitingLists, otherIds, sessions, servlet}) {
+        for (MockedStatic<?> mocked : new MockedStatic<?>[]{waitingLists, otherIds, sessions}) {
             if (mocked != null) mocked.close();
         }
     }
@@ -149,7 +144,7 @@ class AppointmentAddRecordControllerSubmissionUnitTest extends CarlosUnitTestBas
             request.setParameter(FormSubmissionGuard.PARAMETER, token);
         }
         response = new MockHttpServletResponse();
-        return newController(AppointmentAddRecordController.class).execute();
+        return newController(AppointmentAddRecordController.class).execute(request, response);
     }
 
     private String rendering() {

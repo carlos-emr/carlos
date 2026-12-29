@@ -27,7 +27,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.bc.MSP.TeleplanFileWriter;
 import io.github.carlos_emr.carlos.billings.ca.bc.MSP.TeleplanSubmission;
@@ -56,7 +55,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockedConstruction;
-import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
@@ -70,7 +68,6 @@ import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.ArgumentMatchers.startsWith;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockConstruction;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -101,7 +98,6 @@ class GenerateTeleplanFileControllerUnitTest extends CarlosUnitTestBase {
     private SecurityInfoManager security;
     private BillingmasterDAO billingmasterDao;
     private DemographicManager demographicManager;
-    private MockedStatic<CurrentRequest> servlet;
     private ProviderDataDao providerDataDao;
     private MockedConstruction<TeleplanFileWriter> writer;
     private MockedConstruction<BillActivityDAO> billActivity;
@@ -143,9 +139,6 @@ class GenerateTeleplanFileControllerUnitTest extends CarlosUnitTestBase {
         }).when(publisher).publish(nullable(String.class), any());
         billingmasterDao = createAndRegisterMock(BillingmasterDAO.class);
         demographicManager = createAndRegisterMock(DemographicManager.class);
-        servlet = mockStatic(CurrentRequest.class);
-        servlet.when(CurrentRequest::getRequest).thenReturn(request);
-        servlet.when(CurrentRequest::getResponse).thenReturn(response);
 
         submission = mock(TeleplanSubmission.class);
         when(submission.getNumClaims()).thenReturn(1);
@@ -165,7 +158,6 @@ class GenerateTeleplanFileControllerUnitTest extends CarlosUnitTestBase {
     void tearDown() {
         billActivity.close();
         writer.close();
-        servlet.close();
     }
 
     @ParameterizedTest
@@ -176,7 +168,7 @@ class GenerateTeleplanFileControllerUnitTest extends CarlosUnitTestBase {
         request.addParameter("xml_vdate", from);
         request.addParameter("xml_appointment_date", "2026-11-01");
         when(submission.getHtmlFile()).thenReturn("preview");
-        assertThat(newController(SimulateTeleplanFileController.class).execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(SimulateTeleplanFileController.class).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
         var providers = ArgumentCaptor.forClass(ProviderData[].class);
         var through = java.time.LocalDate.of(2026, 11, 1);
         verify(writer.constructed().getFirst()).preview(any(), providers.capture(), any(), eq(from.isEmpty() ? null : through), eq(through));
@@ -189,10 +181,10 @@ class GenerateTeleplanFileControllerUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldSupportAnOlderSimulationBookmark_withNoDates() throws Exception {
         when(security.hasPrivilege(any(), eq("_admin"), eq("w"), nullable(String.class))).thenReturn(true);
-        assertThat(newController(SimulateTeleplanFileController.class).execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(SimulateTeleplanFileController.class).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
         assertNothingRead();
         request.addParameter("providers", "all");
-        assertThat(newController(SimulateTeleplanFileController.class).execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(SimulateTeleplanFileController.class).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
         var providers = ArgumentCaptor.forClass(ProviderData[].class);
         verify(writer.constructed().getFirst()).preview(any(), providers.capture(), any(), eq(null), eq(null));
         assertThat(providers.getValue()).extracting(ProviderData::getOhip_no).containsExactly(PRACTITIONER, OTHER_PRACTITIONER);
@@ -205,7 +197,7 @@ class GenerateTeleplanFileControllerUnitTest extends CarlosUnitTestBase {
         request.addParameter("providers", PRACTITIONER);
         request.addParameter("xml_vdate", from);
         request.addParameter("curDate", "2026-11-01");
-        assertThat(newController(SimulateTeleplanFileController.class).execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(SimulateTeleplanFileController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
         assertNothingRead();
     }
@@ -215,7 +207,7 @@ class GenerateTeleplanFileControllerUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(any(), eq("_billing"), eq("r"), nullable(String.class))).thenReturn(false);
         when(security.hasPrivilege(any(), eq("_admin.billing"), eq("w"), nullable(String.class))).thenReturn(true);
         request.addParameter("providers", PRACTITIONER);
-        assertThatThrownBy(() -> newController(SimulateTeleplanFileController.class).execute()).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> newController(SimulateTeleplanFileController.class).execute(request, response)).isInstanceOf(SecurityException.class);
         assertNothingRead();
     }
 
@@ -224,23 +216,23 @@ class GenerateTeleplanFileControllerUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(any(), eq("_admin.billing"), eq("w"), nullable(String.class))).thenReturn(true);
         request.setParameter("providers", " ");
         request.setParameter("xml_vdate", "2026-11-01");
-        assertThat(newController(SimulateTeleplanFileController.class).execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(SimulateTeleplanFileController.class).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
         assertNothingRead();
 
         request.setParameter("providers", PRACTITIONER);
-        assertThat(newController(SimulateTeleplanFileController.class).execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(SimulateTeleplanFileController.class).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
         verify(writer.constructed().getFirst()).preview(any(), any(), any(), eq(java.time.LocalDate.of(2026, 11, 1)), eq(null));
         verify(submission, never()).prepareBatch(any(), any(), any(), any());
     }
 
     @Test
     void shouldKeepTheAdminGate_whenOpeningTheSimulationDirectly() {
-        assertThatThrownBy(() -> newController(SimulateTeleplanFileController.class).execute()).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> newController(SimulateTeleplanFileController.class).execute(request, response)).isInstanceOf(SecurityException.class);
         assertNothingRead();
     }
 
     private String execute() throws Exception {
-        return newController(GenerateTeleplanFileController.class).execute();
+        return newController(GenerateTeleplanFileController.class).execute(request, response);
     }
 
     private void assertNothingRead() {

@@ -40,7 +40,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
 import org.apache.logging.log4j.Logger;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -100,9 +99,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 public class BillingOnPaymentsController extends PageSupport {
     private final SecurityInfoManager securityInfoManager;
 
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     private static Logger logger = MiscUtils.getLogger();
 
     private final BillingONItemDao billingONItemDao;
@@ -146,19 +142,19 @@ public class BillingOnPaymentsController extends PageSupport {
     @Outcome(view = "/WEB-INF/jsp/billing/CA/ON/billingON3rdPayments.jsp")
     @Outcome(name = "failure", view = "/WEB-INF/jsp/billing/CA/ON/billingON3rdPayments.jsp")
     @Outcome(name = "viewPayment", view = "/WEB-INF/jsp/billing/CA/ON/billingON3rdViewPayment.jsp")
-    public String execute() throws Exception {
-        requireBillingWritePrivilege();
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        requireBillingWritePrivilege(request);
 
         PaymentCommand command = PaymentCommand.from(request.getParameter("method"));
         if (command.requiresPost() && !BillingRequestGuards.requirePost(request, response)) {
             return NONE;
         }
         return switch (command) {
-            case LIST -> listPayments();
-            case SAVE -> savePayment();
-            case DELETE -> deletePayment();
-            case VIEW -> viewPayment();
-            case VIEW_EXT -> viewPayment_ext();
+            case LIST -> listPayments(request, response);
+            case SAVE -> savePayment(request, response);
+            case DELETE -> deletePayment(request, response);
+            case VIEW -> viewPayment(request, response);
+            case VIEW_EXT -> viewPayment_ext(request);
         };
     }
 
@@ -191,19 +187,20 @@ public class BillingOnPaymentsController extends PageSupport {
         }
     }
 
-    private void requireBillingWritePrivilege() {
+    private void requireBillingWritePrivilege(HttpServletRequest request) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)) {
             throw new SecurityException("missing required sec object (_billing)");
         }
     }
 
-    public String listPayments() throws java.io.IOException {
-        return listPayments(java.util.Collections.emptyList());
+    public String listPayments(HttpServletRequest request, HttpServletResponse response) throws java.io.IOException {
+        return listPayments(request, response, java.util.Collections.emptyList());
     }
 
-    private String listPayments(List<String> errors) throws java.io.IOException {
-        requireBillingWritePrivilege();
+    private String listPayments(HttpServletRequest request, HttpServletResponse response,
+            List<String> errors) throws java.io.IOException {
+        requireBillingWritePrivilege(request);
 
         // billingNo is required for the legitimate flow (caller passes it from
         // the parent invoice). A direct GET without the param previously NPE'd
@@ -465,7 +462,7 @@ public class BillingOnPaymentsController extends PageSupport {
      * The amounts the payment page shows. A payment OSCAR 19's correction page recorded has zero
      * totals and its amount on a linked ext row, so the invoice's ledger supplies them.
      */
-    private void setPaymentAmounts(BillingONPayment billPayment) {
+    private void setPaymentAmounts(HttpServletRequest request, BillingONPayment billPayment) {
         BillingPaymentLedger.Entry entry = null;
         Integer billingNo = billPayment.getBillingNo();
         BillingONCHeader1 header = billingNo == null ? null : billingClaimDAO.find(billingNo);
@@ -496,7 +493,7 @@ public class BillingOnPaymentsController extends PageSupport {
 
     private static String nullToEmpty(String s) { return s == null ? "" : s; }
 
-    public String savePayment() throws ParseException {
+    public String savePayment(HttpServletRequest request, HttpServletResponse response) throws ParseException {
         // POST gate: financial write — HttpMethodGuardFilter's MUTATOR_METHOD_PARAMS
         // matches the bare token "save" but not "savePayment", so a forged GET
         // would otherwise drive ~10 DAO writes. CSRFGuard's body-token check
@@ -512,7 +509,7 @@ public class BillingOnPaymentsController extends PageSupport {
             // SimpleDateFormat alone reads 2026-02-31 as 3 March, and 31-01-2026 as a day in year 36.
             paymentdate = sim.parse(BillingDates.normalizeIsoDateText(paymentdate1, "paymentDate"));
         } catch (java.text.ParseException | IllegalArgumentException e) {
-            return writeRejectionJson("Missing or unparseable 'paymentDate' parameter; payment not saved");
+            return writeRejectionJson(response, "Missing or unparseable 'paymentDate' parameter; payment not saved");
         }
 
         // Required-numeric form inputs — return a structured JSON rejection on
@@ -523,12 +520,12 @@ public class BillingOnPaymentsController extends PageSupport {
         try {
             itemSize = Integer.parseInt(request.getParameter("size"));
         } catch (NumberFormatException e) {
-            return writeRejectionJson("Missing or non-numeric 'size' parameter; payment not saved");
+            return writeRejectionJson(response, "Missing or non-numeric 'size' parameter; payment not saved");
         }
         try {
             billNo = Integer.parseInt(request.getParameter("billingNo"));
         } catch (NumberFormatException e) {
-            return writeRejectionJson("Missing or non-numeric 'billingNo' parameter; payment not saved");
+            return writeRejectionJson(response, "Missing or non-numeric 'billingNo' parameter; payment not saved");
         }
 
         // One save per rendering of the window. A page rendered before the token existed
@@ -544,16 +541,16 @@ public class BillingOnPaymentsController extends PageSupport {
                 // The first submission of this rendering saved: end as it did, writing nothing.
                 ObjectNode repeat = objectMapper.createObjectNode();
                 repeat.put("ret", 0);
-                return writeJsonResponse(repeat, "savePayment repeat JSON response");
+                return writeJsonResponse(response, repeat, "savePayment repeat JSON response");
             }
             default -> {
-                return writeRejectionJson(ResourceBundle.getBundle("oscarResources", request.getLocale())
+                return writeRejectionJson(response, ResourceBundle.getBundle("oscarResources", request.getLocale())
                         .getString(FormSubmissionGuard.messageKey(attempt.verdict())));
             }
         }
         // A rejection below writes nothing and frees the token, so the corrected form can be sent again.
         try (FormSubmissionGuard.Claim claim = attempt.claim()) {
-            return recordPayment(claim, paymentdate, itemSize, billNo);
+            return recordPayment(request, response, claim, paymentdate, itemSize, billNo);
         }
     }
 
@@ -562,7 +559,8 @@ public class BillingOnPaymentsController extends PageSupport {
      * {@code billNo}, telling {@code claim} (null for a submission without a token) when storage
      * starts and what was saved.
      */
-    private String recordPayment(FormSubmissionGuard.Claim claim, Date paymentdate, int itemSize, int billNo) {
+    private String recordPayment(HttpServletRequest request, HttpServletResponse response,
+            FormSubmissionGuard.Claim claim, Date paymentdate, int itemSize, int billNo) {
         String curProviderNo = (String) request.getSession().getAttribute("user"); // NOSONAR javabugs:S2259 - getSession() never returns null
         String paymentTypeId = request.getParameter("paymentType");
         int paymentTypeIdInt;
@@ -576,7 +574,7 @@ public class BillingOnPaymentsController extends PageSupport {
             try {
                 paymentTypeIdInt = Integer.parseInt(paymentTypeId);
             } catch (NumberFormatException e) {
-                return writeRejectionJson("Non-numeric 'paymentType' parameter; payment not saved");
+                return writeRejectionJson(response, "Non-numeric 'paymentType' parameter; payment not saved");
             }
         }
 
@@ -597,7 +595,7 @@ public class BillingOnPaymentsController extends PageSupport {
             try {
                 itemIdInt = Integer.parseInt(itemId);
             } catch (NumberFormatException e) {
-                return writeRejectionJson("Invalid itemId on row " + i + ": " + itemId
+                return writeRejectionJson(response, "Invalid itemId on row " + i + ": " + itemId
                         + "; payment not saved");
             }
             // Skip rows whose item id no longer exists — concurrent delete
@@ -610,7 +608,7 @@ public class BillingOnPaymentsController extends PageSupport {
                 // Java's switch over a null String NPEs before reaching default —
                 // mirror the other defensive parses and reject cleanly via JSON
                 // instead of letting the NPE bubble into a generic 500.
-                return writeRejectionJson("Missing 'sel" + i + "' parameter; payment not saved");
+                return writeRejectionJson(response, "Missing 'sel" + i + "' parameter; payment not saved");
             }
             try {
                 BigDecimal amount;
@@ -637,7 +635,7 @@ public class BillingOnPaymentsController extends PageSupport {
                 }
                 lines.add(new BillingPaymentSaveService.Line(itemIdInt, sel, amount, disc));
             } catch (NumberFormatException e) {
-                return writeRejectionJson("Invalid amount on row " + i + ": " + e.getMessage()
+                return writeRejectionJson(response, "Invalid amount on row " + i + ": " + e.getMessage()
                         + "; payment not saved");
             }
         }
@@ -648,7 +646,7 @@ public class BillingOnPaymentsController extends PageSupport {
         // instead of routing to the generic error mapping.
         BillingONCHeader1 cheader1 = billingClaimDAO.find(billNo);
         if (cheader1 == null) {
-            return writeRejectionJson("Billing record " + billNo
+            return writeRejectionJson(response, "Billing record " + billNo
                     + " no longer exists; payment not saved");
         }
         String status = request.getParameter("status");
@@ -666,7 +664,7 @@ public class BillingOnPaymentsController extends PageSupport {
                 } catch (io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationException e) {
                     // Rolled back: the claim frees the token, and the window shows the reason.
                     logger.warn("savePayment status refused: {}", e.getMessage());
-                    return writeRejectionJson(e.getMessage());
+                    return writeRejectionJson(response, e.getMessage());
                 }
                 if (claim != null) claim.saved(String.valueOf(billNo));
                 ret.put("ret", 0);
@@ -674,7 +672,7 @@ public class BillingOnPaymentsController extends PageSupport {
                 ret.put("ret", 1);
                 ret.put("reason", "Payments, discounts and refunds can't be all zeros!!");
             }
-            return writeJsonResponse(ret, "savePayment zero-totals JSON response");
+            return writeJsonResponse(response, ret, "savePayment zero-totals JSON response");
         }
 
         // Atomic write phase: hand the validated, parsed input to the
@@ -692,12 +690,12 @@ public class BillingOnPaymentsController extends PageSupport {
         } catch (io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationException e) {
             // The transaction rolled back, so the claim frees the token for a corrected retry.
             logger.warn("savePayment rejected: {}", e.getMessage());
-            return writeRejectionJson(e.getMessage());
+            return writeRejectionJson(response, e.getMessage());
         }
         if (claim != null) claim.saved(String.valueOf(billNo));
 
         ret.put("ret", 0);
-        return writeJsonResponse(ret, "savePayment success JSON response");
+        return writeJsonResponse(response, ret, "savePayment success JSON response");
     }
 
     /**
@@ -714,7 +712,7 @@ public class BillingOnPaymentsController extends PageSupport {
 
     // FindSecBugs XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink.
     @SuppressFBWarnings(value = "XSS_SERVLET", justification = "response is JSON/encoded/static/binary/text content, not an HTML XSS sink")
-    private String writeJsonResponse(ObjectNode body, String label) {
+    private String writeJsonResponse(HttpServletResponse response, ObjectNode body, String label) {
         response.setCharacterEncoding("utf-8");
         response.setContentType("application/json");
         try {
@@ -728,7 +726,7 @@ public class BillingOnPaymentsController extends PageSupport {
         return null;
     }
 
-    public String deletePayment() throws java.io.IOException {
+    public String deletePayment(HttpServletRequest request, HttpServletResponse response) throws java.io.IOException {
         // POST gate: destructive write — HttpMethodGuardFilter's MUTATOR_METHOD_PARAMS
         // matches the bare token "delete" but not "deletePayment", so a forged
         // GET could otherwise wipe a payment + rebalance the header. CSRFGuard's
@@ -755,7 +753,7 @@ public class BillingOnPaymentsController extends PageSupport {
             // known): list the payments again with the reason, which names no patient data.
             logger.warn("deletePayment: refused for paymentId {}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
                     io.github.carlos_emr.carlos.utility.LogSafe.sanitize(request.getParameter("id")));
-            return listPayments(List.of(refused.getMessage()));
+            return listPayments(request, response, List.of(refused.getMessage()));
         } catch (io.github.carlos_emr.carlos.billings.ca.on.service.BillingPaymentDeletionService.PaymentNotFoundException notFound) {
             // Distinct outcome — operator hit "delete" on a row that's
             // already gone (concurrent edit, or stale page). Render the
@@ -763,15 +761,15 @@ public class BillingOnPaymentsController extends PageSupport {
             // they see the up-to-date state.
             logger.warn("deletePayment: paymentId not found: {}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
                     io.github.carlos_emr.carlos.utility.LogSafe.sanitize(request.getParameter("id")), notFound);
-            return listPayments();
+            return listPayments(request, response);
         } catch (Exception ex) {
             logger.error("Failed to delete payment: {}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
                     io.github.carlos_emr.carlos.utility.LogSafe.sanitize(request.getParameter("id")), ex);
             return "failure";
         }
 
-        auditPaymentDeletion(deleted, paymentId);
-        return listPayments();
+        auditPaymentDeletion(request, deleted, paymentId);
+        return listPayments(request, response);
 
     }
 
@@ -782,7 +780,8 @@ public class BillingOnPaymentsController extends PageSupport {
      * throws when the session no longer has a signed-in user; either way the deletion stands, so
      * the operator still sees the payments rather than an error page that reads as "not deleted".
      */
-    private void auditPaymentDeletion(BillingPaymentDeletionService.DeletedPayment deleted, int paymentId) {
+    private void auditPaymentDeletion(HttpServletRequest request,
+            BillingPaymentDeletionService.DeletedPayment deleted, int paymentId) {
         try {
             LogAction.addLogSynchronous(LoggedInInfo.getLoggedInInfoFromSession(request), LogConst.DELETE,
                     LogConst.CON_BILLING, String.valueOf(deleted.billingNo()),
@@ -796,8 +795,8 @@ public class BillingOnPaymentsController extends PageSupport {
 
     // FindSecBugs XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink.
     @SuppressFBWarnings(value = "XSS_SERVLET", justification = "response is JSON/encoded/static/binary/text content, not an HTML XSS sink")
-    public String viewPayment() {
-        requireBillingWritePrivilege();
+    public String viewPayment(HttpServletRequest request, HttpServletResponse response) {
+        requireBillingWritePrivilege(request);
         String id = request.getParameter("paymentId");
         int paymentId = 0;
         try {
@@ -856,8 +855,8 @@ public class BillingOnPaymentsController extends PageSupport {
         return null;
     }
 
-    public String viewPayment_ext() {
-        requireBillingWritePrivilege();
+    public String viewPayment_ext(HttpServletRequest request) {
+        requireBillingWritePrivilege(request);
 
         // 1.get payment details according to billing_on_item_payment
         String billPaymentIdRaw = request.getParameter("billPaymentId");
@@ -878,7 +877,7 @@ public class BillingOnPaymentsController extends PageSupport {
             return "failure";
         }
         request.setAttribute("billPayment", billPayment);
-        setPaymentAmounts(billPayment);
+        setPaymentAmounts(request, billPayment);
         // Pre-resolve the human-readable payment-type name so the JSP body
         // (billingON3rdViewPayment.jsp) does not need to call
         // BillingPaymentTypeDao via SpringUtils.getBean inline.
@@ -949,11 +948,11 @@ public class BillingOnPaymentsController extends PageSupport {
     /**
      * Write a {@code {"ret":1,"reason":...}} JSON rejection to the response
      * and return the appropriate Struts result string. Mirrors the existing
-     * "all zeros" rejection at the top of {@link #savePayment()}.
+     * "all zeros" rejection at the top of {@link #savePayment}.
      */
     // FindSecBugs XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink.
     @SuppressFBWarnings(value = "XSS_SERVLET", justification = "response is JSON/encoded/static/binary/text content, not an HTML XSS sink")
-    private String writeRejectionJson(String reason) {
+    private String writeRejectionJson(HttpServletResponse response, String reason) {
         ObjectNode ret = objectMapper.createObjectNode();
         ret.put("ret", 1);
         ret.put("reason", reason);

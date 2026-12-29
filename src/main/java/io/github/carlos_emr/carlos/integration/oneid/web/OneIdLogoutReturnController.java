@@ -68,9 +68,7 @@ public class OneIdLogoutReturnController extends OneIdControllerSupport {
     @RequestMapping(path = "/oneId/logoutReturn", method = {RequestMethod.GET, RequestMethod.POST})
     @BarePage
     @Outcome(view = "/WEB-INF/jsp/login/oneIdLogoutReturn.jsp")
-    public String execute() throws Exception {
-        HttpServletRequest req = request();
-        HttpServletResponse resp = response();
+    public String execute(HttpServletRequest req, HttpServletResponse resp) throws Exception {
         applySensitiveHeaders(resp);
 
         if (!"GET".equalsIgnoreCase(req.getMethod()) && !"HEAD".equalsIgnoreCase(req.getMethod())) {

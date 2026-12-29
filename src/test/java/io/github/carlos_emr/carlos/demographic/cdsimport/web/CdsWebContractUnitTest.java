@@ -30,7 +30,6 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsUploadDto;
@@ -44,7 +43,6 @@ import jakarta.servlet.ServletInputStream;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Stream;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -80,11 +78,6 @@ class CdsWebContractUnitTest extends CarlosUnitTestBase {
                         Arguments.of((Object) new String[] {"2", "1"}));
     }
 
-    @AfterEach
-    void clearContext() {
-        PageRequests.clear();
-    }
-
     @ParameterizedTest
     @MethodSource("unsupportedVersions")
     void shouldDenyChunkBodiesQuotaAcceptAndRunControl_forIncompatibleClients(String[] versions)
@@ -116,23 +109,22 @@ class CdsWebContractUnitTest extends CarlosUnitTestBase {
             if (versions != null)
                 request.addParameter(CdsWebService.API_VERSION_PARAMETER, versions);
             var response = new MockHttpServletResponse();
-            PageRequests.open(request, response);
             if ("submit".equals(operation)) {
                 new SubmitCdsImportController(
                                 new CdsWebService(access), submissions, securityInfoManager)
-                        .execute();
+                        .execute(request, response);
             } else if (Set.of("resume", "cancel", "review").contains(operation)) {
                 var action =
                         new CdsImportControlController(
                                 new CdsWebService(access), imports, securityInfoManager);
                 action.setOperation(operation);
-                action.execute();
+                action.execute(request, response);
             } else {
                 var action =
                         new CdsUploadController(
                                 new CdsWebService(access), uploads, securityInfoManager);
                 action.setOperation(operation);
-                action.execute();
+                action.execute(request, response);
             }
             assertThat(response.getStatus()).as(operation).isEqualTo(409);
             assertThat(response.getHeader(CdsWebService.API_VERSION_HEADER)).isEqualTo("2");

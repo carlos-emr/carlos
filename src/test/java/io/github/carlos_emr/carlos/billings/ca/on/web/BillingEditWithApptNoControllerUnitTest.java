@@ -22,7 +22,6 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingEditWithApptNoViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingEditWithApptNoViewModel;
@@ -63,7 +62,6 @@ import static org.mockito.Mockito.when;
 @Tag("billing")
 class BillingEditWithApptNoControllerUnitTest {
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private AutoCloseable mockitoCloseable;
 
@@ -82,10 +80,6 @@ class BillingEditWithApptNoControllerUnitTest {
         mockResponse = new MockHttpServletResponse();
         mockRequest.setMethod("POST");
 
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
-
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(mockLoggedInInfo);
@@ -94,7 +88,6 @@ class BillingEditWithApptNoControllerUnitTest {
     @AfterEach
     void tearDown() throws Exception {
         if (loggedInInfoMock != null) loggedInInfoMock.close();
-        if (servletActionContextMock != null) servletActionContextMock.close();
         if (mockitoCloseable != null) mockitoCloseable.close();
     }
 
@@ -106,7 +99,7 @@ class BillingEditWithApptNoControllerUnitTest {
 
         BillingEditWithApptNoController action = new BillingEditWithApptNoController(mockSecurityInfoManager, mockAssembler);
 
-        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
         assertThat(mockRequest.getAttribute("editApptModel")).isSameAs(mockViewModel);
     }
 
@@ -117,7 +110,7 @@ class BillingEditWithApptNoControllerUnitTest {
 
         BillingEditWithApptNoController action = new BillingEditWithApptNoController(mockSecurityInfoManager, mockAssembler);
 
-        assertThatThrownBy(action::execute)
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_billing");
         verify(mockAssembler, never()).assemble(any(HttpServletRequest.class), any(LoggedInInfo.class));
@@ -131,7 +124,7 @@ class BillingEditWithApptNoControllerUnitTest {
 
         BillingEditWithApptNoController action = new BillingEditWithApptNoController(mockSecurityInfoManager, mockAssembler);
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         verify(mockAssembler, never()).assemble(any(HttpServletRequest.class), any(LoggedInInfo.class));
     }

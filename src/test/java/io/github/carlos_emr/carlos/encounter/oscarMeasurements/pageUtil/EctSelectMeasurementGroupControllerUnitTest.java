@@ -24,7 +24,6 @@ package io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil;
 
 import java.util.List;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementGroupDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementGroupStyleDao;
 import io.github.carlos_emr.carlos.commn.model.MeasurementGroup;
@@ -74,7 +73,6 @@ class EctSelectMeasurementGroupControllerUnitTest extends CarlosUnitTestBase {
     private LoggedInInfo login;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
-    private MockedStatic<CurrentRequest> servlet;
     private MockedStatic<LoggedInInfo> loggedIn;
     private EctSelectMeasurementGroupController action;
 
@@ -91,9 +89,6 @@ class EctSelectMeasurementGroupControllerUnitTest extends CarlosUnitTestBase {
 
         request = new MockHttpServletRequest("POST", "/encounter/oscarMeasurements/SelectMeasurementGroup");
         response = new MockHttpServletResponse();
-        servlet = mockStatic(CurrentRequest.class);
-        servlet.when(CurrentRequest::getRequest).thenReturn(request);
-        servlet.when(CurrentRequest::getResponse).thenReturn(response);
         loggedIn = mockStatic(LoggedInInfo.class);
         loggedIn.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(login);
         when(security.hasPrivilege(login, "_admin.measurements", "w", null)).thenReturn(true);
@@ -106,7 +101,6 @@ class EctSelectMeasurementGroupControllerUnitTest extends CarlosUnitTestBase {
     @AfterEach
     void tearDown() {
         loggedIn.close();
-        servlet.close();
     }
 
     @ParameterizedTest
@@ -114,7 +108,7 @@ class EctSelectMeasurementGroupControllerUnitTest extends CarlosUnitTestBase {
     void shouldRefuseTheGroupDeletion_whenNotPosted(String method) throws Exception {
         request.setMethod(method);
 
-        assertThat(action.execute()).isEqualTo(EctSelectMeasurementGroupController.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(EctSelectMeasurementGroupController.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(styleDao, groupDao, security);
@@ -126,7 +120,7 @@ class EctSelectMeasurementGroupControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod("GET");
         action.setForward("type");
 
-        assertThat(action.execute()).isEqualTo("type");
+        assertThat(action.execute(request, response)).isEqualTo("type");
         verifyNoInteractions(styleDao, groupDao);
         assertThat(request.getSession().getAttribute("groupName")).isEqualTo(GROUP);
     }
@@ -140,7 +134,7 @@ class EctSelectMeasurementGroupControllerUnitTest extends CarlosUnitTestBase {
         when(styleDao.findByGroupName(GROUP)).thenReturn(List.of(style));
         when(groupDao.findByName(GROUP)).thenReturn(List.of(member));
 
-        assertThat(action.execute()).isEqualTo("delete");
+        assertThat(action.execute(request, response)).isEqualTo("delete");
         verify(styleDao).remove(7);
         verify(groupDao).remove(11);
     }
@@ -149,7 +143,7 @@ class EctSelectMeasurementGroupControllerUnitTest extends CarlosUnitTestBase {
     void shouldDenyThePostedDeletion_withoutEitherAdministratorPrivilege() {
         when(security.hasPrivilege(login, "_admin.measurements", "w", null)).thenReturn(false);
 
-        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class);
         verifyNoInteractions(styleDao, groupDao);
     }
 
@@ -157,7 +151,7 @@ class EctSelectMeasurementGroupControllerUnitTest extends CarlosUnitTestBase {
     void shouldRejectUnauthorisedGroupSelection_beforeUpdatingSession() {
         when(security.hasPrivilege(login, "_admin.measurements", "w", null)).thenReturn(false);
         action.setForward("type");
-        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class);
         assertThat(request.getSession().getAttribute("groupName")).isNull();
         verifyNoInteractions(groupDao, styleDao);
     }
@@ -167,7 +161,7 @@ class EctSelectMeasurementGroupControllerUnitTest extends CarlosUnitTestBase {
         action.setForward("type");
         for (String value : List.of("    ", "Lab\nvalue", "<group>", "A".repeat(101))) {
             action.setSelectedGroupName(value);
-            assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
+            assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class);
         }
         assertThat(request.getSession().getAttribute("groupName")).isNull();
     }

@@ -24,7 +24,6 @@ package io.github.carlos_emr.carlos.admin.web;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -57,8 +56,7 @@ public class UpdateDemographicProviderController extends PageSupport {
 
     @RequestMapping(path = "/admin/UpdateDemographicProvider", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/admin/updatedemographicprovider.jsp")
-    public String execute() throws Exception {
-        HttpServletRequest request = CurrentRequest.getRequest();
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin.misc", "r", null)) {
@@ -67,7 +65,6 @@ public class UpdateDemographicProviderController extends PageSupport {
 
         String operation = request.getParameter("update");
         if (operation != null) {
-            var response = CurrentRequest.getResponse();
             if (!"POST".equals(request.getMethod())) {
                 response.setHeader("Allow", "POST");
                 response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "POST required");

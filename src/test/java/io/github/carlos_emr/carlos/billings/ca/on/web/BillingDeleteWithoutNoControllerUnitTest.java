@@ -23,7 +23,6 @@
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionRecordService;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionRecordService.UnbillOutcome;
@@ -82,7 +81,6 @@ class BillingDeleteWithoutNoControllerUnitTest extends CarlosUnitTestBase {
     private static final String PROVIDER_NO = "999998";
     private static final int APPOINTMENT_NO = 456;
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private AutoCloseable mockitoCloseable;
     private String previousNewOnBilling;
@@ -104,10 +102,6 @@ class BillingDeleteWithoutNoControllerUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("appointment_no", String.valueOf(APPOINTMENT_NO));
         mockRequest.setParameter("status", "B");
 
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
-
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(mockLoggedInInfo);
@@ -128,7 +122,6 @@ class BillingDeleteWithoutNoControllerUnitTest extends CarlosUnitTestBase {
             CarlosProperties.getInstance().setProperty("isNewONbilling", previousNewOnBilling);
         }
         if (loggedInInfoMock != null) loggedInInfoMock.close();
-        if (servletActionContextMock != null) servletActionContextMock.close();
         if (mockitoCloseable != null) mockitoCloseable.close();
     }
 
@@ -137,7 +130,7 @@ class BillingDeleteWithoutNoControllerUnitTest extends CarlosUnitTestBase {
         when(mockCorrectionRecordService.unbillAppointmentClaims(APPOINTMENT_NO, PROVIDER_NO))
                 .thenReturn(UnbillOutcome.REFUSED_BILLED_OR_SETTLED);
 
-        String result = newAction().execute();
+        String result = newAction().execute(mockRequest, new MockHttpServletResponse());
 
         assertThat(result).isEqualTo("cannotDelete");
         assertThat(mockRequest.getAttribute("cannotDelete")).isEqualTo(Boolean.TRUE);
@@ -151,7 +144,7 @@ class BillingDeleteWithoutNoControllerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(UnbillOutcome.DELETED);
         when(mockAppointmentDao.findForUpdate(APPOINTMENT_NO)).thenReturn(appointment);
 
-        String result = newAction().execute();
+        String result = newAction().execute(mockRequest, new MockHttpServletResponse());
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
         verify(mockAppointmentArchiveDao).archiveAppointment(appointment);
@@ -168,7 +161,7 @@ class BillingDeleteWithoutNoControllerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(UnbillOutcome.DELETED);
         when(mockAppointmentDao.findForUpdate(APPOINTMENT_NO)).thenReturn(new Appointment());
 
-        newAction().execute();
+        newAction().execute(mockRequest, new MockHttpServletResponse());
 
         // The bill save takes this lock before it inserts a claim, so this unbill cannot miss a
         // claim being saved and reopen the appointment that save bills.
@@ -188,7 +181,7 @@ class BillingDeleteWithoutNoControllerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(UnbillOutcome.DELETED);
         when(mockAppointmentDao.findForUpdate(APPOINTMENT_NO)).thenReturn(appointment);
 
-        newAction().execute();
+        newAction().execute(mockRequest, new MockHttpServletResponse());
 
         // The schedule posted "B" when it was drawn; the appointment read under the lock says "BS".
         assertThat(appointment.getStatus()).isEqualTo("PS");
@@ -204,7 +197,7 @@ class BillingDeleteWithoutNoControllerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(UnbillOutcome.DELETED);
         when(mockAppointmentDao.findForUpdate(APPOINTMENT_NO)).thenReturn(appointment);
 
-        assertThat(newAction().execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newAction().execute(mockRequest, new MockHttpServletResponse())).isEqualTo(PageSupport.SUCCESS);
 
         // The posted status is what a page showed earlier: it may not mark the visit signed or verified.
         assertThat(appointment.getStatus()).isEmpty();
@@ -220,7 +213,7 @@ class BillingDeleteWithoutNoControllerUnitTest extends CarlosUnitTestBase {
         doThrow(new IllegalStateException("Synthetic appointment write failure")).when(mockAppointmentDao).merge(appointment);
         BillingDeleteWithoutNoController action = newAction();
 
-        assertThatThrownBy(action::execute).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> action.execute(mockRequest, new MockHttpServletResponse())).isInstanceOf(IllegalStateException.class);
 
         // The claims and the appointment commit together: a claim is never left unbilled while
         // its appointment still shows as billed.
@@ -233,7 +226,7 @@ class BillingDeleteWithoutNoControllerUnitTest extends CarlosUnitTestBase {
         when(mockCorrectionRecordService.unbillAppointmentClaims(APPOINTMENT_NO, PROVIDER_NO))
                 .thenReturn(UnbillOutcome.NOT_FOUND);
 
-        String result = newAction().execute();
+        String result = newAction().execute(mockRequest, new MockHttpServletResponse());
 
         assertThat(result).isEqualTo(PageSupport.ERROR);
         assertAppointmentLeftAsItWas();
@@ -255,7 +248,7 @@ class BillingDeleteWithoutNoControllerUnitTest extends CarlosUnitTestBase {
         List<Billing> rows = List.of(legacyBilling(11, lockedStatus), legacyBilling(12, "O"));
         when(mockBillingDao.findByAppointmentNo(APPOINTMENT_NO)).thenReturn(rows);
 
-        String result = newAction().execute();
+        String result = newAction().execute(mockRequest, new MockHttpServletResponse());
 
         assertThat(result).isEqualTo("cannotDelete");
         verify(mockCorrectionRecordService, never()).unbillAppointmentClaims(APPOINTMENT_NO, PROVIDER_NO);

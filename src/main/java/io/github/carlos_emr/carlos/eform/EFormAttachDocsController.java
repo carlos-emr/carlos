@@ -31,7 +31,6 @@ package io.github.carlos_emr.carlos.eform;
 
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.form.FormField;
@@ -64,9 +63,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
  */
 @PageController
 public class EFormAttachDocsController extends PageSupport {
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     private final SecurityInfoManager securityInfoManager;
     private final DocumentAttachmentManager documentAttachmentManager;
     private final PlatformTransactionManager platformTransactionManager;
@@ -86,7 +82,8 @@ public class EFormAttachDocsController extends PageSupport {
      * @return {@link ActionSupport#NONE} after writing the HTTP response directly
      */
     @RequestMapping(path = "/eform/attachDoc", method = {RequestMethod.GET, RequestMethod.POST})
-    public String execute() throws ServletException, IOException {
+    public String execute(HttpServletRequest request, HttpServletResponse response)
+            throws ServletException, IOException {
         // HTTP method tokens are case-sensitive (RFC 9110 §9.1), so a plain equals is the
         // correct guard and keeps FindSecBugs IMPROPER_UNICODE out of the request path.
         if (!"POST".equals(request.getMethod())) {
@@ -120,22 +117,27 @@ public class EFormAttachDocsController extends PageSupport {
         }
 
         try {
-            String[] documents = collectDocIds();
-            String[] labs = collectTypedIds("labNo", 'L');
-            String[] reports = collectTypedIds("hrmNo", 'H');
-            String[] eforms = collectTypedIds("eFormNo", 'E');
-            String[] forms = collectTypedIds("formNo", 'F');
+            String[] documents = collectDocIds(request);
+            String[] labs = collectTypedIds(request, "labNo", 'L');
+            String[] reports = collectTypedIds(request, "hrmNo", 'H');
+            String[] eforms = collectTypedIds(request, "eFormNo", 'E');
+            String[] forms = collectTypedIds(request, "formNo", 'F');
             // All five families are one clinical selection. A later failure must roll back earlier changes.
             new TransactionTemplate(
                     platformTransactionManager)
                     .executeWithoutResult(status -> {
                         // A visible eForm selection takes the patient lock. Do this before
                         // any other family locks the parent, even for an empty selection.
-                        attachSelections(loggedInInfo, DocumentType.EFORM, eforms, "_eform", effectiveProviderNo, requestIdInt, demographicNoInt);
-                        attachSelections(loggedInInfo, DocumentType.DOC, documents, "_edoc", effectiveProviderNo, requestIdInt, demographicNoInt);
-                        attachSelections(loggedInInfo, DocumentType.LAB, labs, "_lab", effectiveProviderNo, requestIdInt, demographicNoInt);
-                        attachSelections(loggedInInfo, DocumentType.HRM, reports, "_hrm", effectiveProviderNo, requestIdInt, demographicNoInt);
-                        attachSelections(loggedInInfo, DocumentType.FORM, forms, "_form", effectiveProviderNo, requestIdInt, demographicNoInt);
+                        attachSelections(request,
+                                loggedInInfo, DocumentType.EFORM, eforms, "_eform", effectiveProviderNo, requestIdInt, demographicNoInt);
+                        attachSelections(request,
+                                loggedInInfo, DocumentType.DOC, documents, "_edoc", effectiveProviderNo, requestIdInt, demographicNoInt);
+                        attachSelections(request,
+                                loggedInInfo, DocumentType.LAB, labs, "_lab", effectiveProviderNo, requestIdInt, demographicNoInt);
+                        attachSelections(request,
+                                loggedInInfo, DocumentType.HRM, reports, "_hrm", effectiveProviderNo, requestIdInt, demographicNoInt);
+                        attachSelections(request,
+                                loggedInInfo, DocumentType.FORM, forms, "_form", effectiveProviderNo, requestIdInt, demographicNoInt);
                     });
         } catch (org.springframework.dao.OptimisticLockingFailureException e) {
             response.sendError(HttpServletResponse.SC_CONFLICT, "Attachments changed. Reload the form and review the current selection.");
@@ -154,11 +156,12 @@ public class EFormAttachDocsController extends PageSupport {
             return NONE;
         }
 
-        writeOkResponse();
+        writeOkResponse(response);
         return NONE;
     }
 
-    private void attachSelections(LoggedInInfo loggedInInfo, DocumentType documentType, String[] submittedIds,
+    private void attachSelections(HttpServletRequest request,
+            LoggedInInfo loggedInInfo, DocumentType documentType, String[] submittedIds,
             String requiredReadPrivilege, String effectiveProviderNo, Integer requestIdInt, Integer demographicNoInt) {
         if (securityInfoManager.hasPrivilege(loggedInInfo, requiredReadPrivilege, "r", null)) {
             if (documentType == DocumentType.LAB) {
@@ -176,7 +179,7 @@ public class EFormAttachDocsController extends PageSupport {
         }
     }
 
-    private String[] collectDocIds() {
+    private String[] collectDocIds(HttpServletRequest request) {
         Set<String> values = new LinkedHashSet<>();
         addTypedValues(values, request.getParameterValues("docNo"));
         if (attachedDocs != null) {
@@ -200,7 +203,7 @@ public class EFormAttachDocsController extends PageSupport {
         return value.charAt(0) == 'D' && value.length() > 1 ? numericIdOrNull(value.substring(1)) : null;
     }
 
-    private String[] collectTypedIds(String parameterName, char legacyPrefix) {
+    private String[] collectTypedIds(HttpServletRequest request, String parameterName, char legacyPrefix) {
         Set<String> values = new LinkedHashSet<>();
         if ("labNo".equals(parameterName)) {
             String[] submitted = request.getParameterValues(parameterName);
@@ -245,7 +248,7 @@ public class EFormAttachDocsController extends PageSupport {
         return StringUtils.isNumeric(value) ? value : null;
     }
 
-    private void writeOkResponse() throws IOException {
+    private void writeOkResponse(HttpServletResponse response) throws IOException {
         response.setContentType("text/plain");
         response.getWriter().write("ok");
         response.getWriter().flush();

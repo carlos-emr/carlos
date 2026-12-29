@@ -18,6 +18,9 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+
 /**
  * Mutation gate for {@code provider/preference_action.jsp}. The JSP scriptlet
  * calls {@code ProviderPreferencesUIBean.updateOrCreateProviderPreferences},
@@ -51,7 +54,7 @@ public final class ViewPreferenceController extends BaseProviderViewGateControll
 
     @RequestMapping(path = "/provider/ViewPreferenceAction", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/provider/preference_action.jsp")
-    public String viewPreferenceAction() throws Exception {
-        return execute();
+    public String viewPreferenceAction(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        return execute(request, response);
     }
 }

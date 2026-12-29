@@ -61,10 +61,7 @@ public class OneIdUnlinkController extends OneIdControllerSupport {
     }
 
     @RequestMapping(path = "/oneId/unlink", method = {RequestMethod.GET, RequestMethod.POST})
-    public String execute() throws Exception {
-        HttpServletRequest req = request();
-        HttpServletResponse resp = response();
-
+    public String execute(HttpServletRequest req, HttpServletResponse resp) throws Exception {
         requirePrivilege(securityInfoManager, req, OneIdPrivileges.USE, "r");
 
         applySensitiveHeaders(resp);

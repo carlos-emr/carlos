@@ -120,7 +120,7 @@ class SubmitLabByFormControllerTest extends CarlosWebTestBase {
         addRequestParameter("test_num", "2");
         cmlGeneratorMock = mockStatic(CMLLabHL7Generator.class);
 
-        assertThat(action.saveManage()).isEqualTo("manage");
+        assertThat(action.saveManage(mockRequest, mockResponse)).isEqualTo("manage");
         ArgumentCaptor<Lab> submitted = ArgumentCaptor.forClass(Lab.class);
         cmlGeneratorMock.verify(() -> CMLLabHL7Generator.generate(submitted.capture()));
         assertThat(submitted.getValue().getTests())
@@ -137,7 +137,7 @@ class SubmitLabByFormControllerTest extends CarlosWebTestBase {
         addRequestParameter("test_num", count);
         cmlGeneratorMock = mockStatic(CMLLabHL7Generator.class);
 
-        assertThat(action.saveManage()).isEqualTo("manage");
+        assertThat(action.saveManage(mockRequest, mockResponse)).isEqualTo("manage");
         assertThat(action.getActionErrors()).containsExactly(message);
         cmlGeneratorMock.verifyNoInteractions();
     }

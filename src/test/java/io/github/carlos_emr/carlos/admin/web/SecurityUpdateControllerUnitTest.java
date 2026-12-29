@@ -4,7 +4,6 @@
  */
 package io.github.carlos_emr.carlos.admin.web;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -12,7 +11,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -23,12 +21,10 @@ import java.util.Date;
 
 import jakarta.servlet.http.HttpServletResponse;
 
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
@@ -67,7 +63,6 @@ class SecurityUpdateControllerUnitTest extends CarlosUnitTestBase {
     private final CarlosMethodSecurity methodSecurity = mock(CarlosMethodSecurity.class);
     private final AccountAccessRevocationService revocationService = mock(AccountAccessRevocationService.class);
     private final UserAdminTargetValidator targetValidator = mock(UserAdminTargetValidator.class);
-    private MockedStatic<CurrentRequest> servletActionContext;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
     private Security login;
@@ -92,15 +87,7 @@ class SecurityUpdateControllerUnitTest extends CarlosUnitTestBase {
         login.setPassword("stored-password-hash");
         login.setPin("stored-pin");
         when(securityDao.findForUpdate(41)).thenReturn(login);
-        servletActionContext = mockStatic(CurrentRequest.class);
-        servletActionContext.when(CurrentRequest::getRequest).thenAnswer(invocation -> request);
-        servletActionContext.when(CurrentRequest::getResponse).thenAnswer(invocation -> response);
         renderAndPost(SecurityEditVersion.of(login));
-    }
-
-    @AfterEach
-    void tearDown() {
-        servletActionContext.close();
     }
 
     /** A fresh POST of the edit form as rendered with {@code version}; the expiry flag is ticked. */
@@ -133,7 +120,7 @@ class SecurityUpdateControllerUnitTest extends CarlosUnitTestBase {
                 methodSecurity,
                 new SecurityRecordUpdateService(securityDao, mock(SecurityArchiveDao.class), securityManager,
                         targetValidator, revocationService),
-                targetValidator).execute();
+                targetValidator).execute(request, response);
     }
 
     @org.junit.jupiter.params.ParameterizedTest

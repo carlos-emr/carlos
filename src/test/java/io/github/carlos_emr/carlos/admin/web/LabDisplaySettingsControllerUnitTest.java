@@ -35,7 +35,6 @@ import static org.mockito.Mockito.when;
 
 import java.sql.SQLException;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.lab.service.LabPdfPreviewSettings;
 import io.github.carlos_emr.carlos.lab.service.LabPdfPreviewSettingsService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -70,7 +69,6 @@ class LabDisplaySettingsControllerUnitTest {
     private SecurityInfoManager security;
     private LabPdfPreviewSettingsService settingsService;
     private LoggedInInfo loggedInInfo;
-    private MockedStatic<CurrentRequest> servlet;
     private MockedStatic<LoggedInInfo> login;
 
     @BeforeEach
@@ -82,17 +80,13 @@ class LabDisplaySettingsControllerUnitTest {
         settingsService = mock(LabPdfPreviewSettingsService.class);
         loggedInInfo = mock(LoggedInInfo.class);
         when(settingsService.load()).thenReturn(LabPdfPreviewSettings.DEFAULTS);
-        servlet = mockStatic(CurrentRequest.class);
         login = mockStatic(LoggedInInfo.class);
-        servlet.when(CurrentRequest::getRequest).thenReturn(request);
-        servlet.when(CurrentRequest::getResponse).thenReturn(response);
         login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(loggedInInfo);
     }
 
     @AfterEach
     void tearDown() {
         login.close();
-        servlet.close();
     }
 
     private LabDisplaySettingsController action() {
@@ -105,13 +99,13 @@ class LabDisplaySettingsControllerUnitTest {
     void shouldCheckRequiredPrivilege_beforeRenderingSettings(String method, String privilege) {
         request.setMethod(method);
 
-        assertThatThrownBy(action()::execute)
+        assertThatThrownBy(() -> action().execute(request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_admin)");
         verifyNoInteractions(settingsService);
 
         when(security.hasPrivilege(loggedInInfo, "_admin", privilege, null)).thenReturn(true);
-        assertThat(action().execute()).isEqualTo("success");
+        assertThat(action().execute(request, response)).isEqualTo("success");
     }
 
     @Test
@@ -120,7 +114,7 @@ class LabDisplaySettingsControllerUnitTest {
         when(security.hasPrivilege(loggedInInfo, "_admin", "r", null)).thenReturn(true);
         when(settingsService.load()).thenReturn(new LabPdfPreviewSettings(false, 3L * 1024 * 1024));
 
-        action().execute();
+        action().execute(request, response);
 
         assertThat(request.getAttribute("labPdfInlinePreview")).isEqualTo(false);
         assertThat(request.getAttribute("labPdfMaxSizeMb")).isEqualTo(3L);
@@ -141,7 +135,7 @@ class LabDisplaySettingsControllerUnitTest {
         }
         when(security.hasPrivilege(loggedInInfo, "_admin", "w", null)).thenReturn(true);
 
-        assertThat(action().execute()).isEqualTo("success");
+        assertThat(action().execute(request, response)).isEqualTo("success");
 
         verify(settingsService).save(new LabPdfPreviewSettings(enabled, 25L * 1024 * 1024));
         assertThat(request.getAttribute("saved")).isEqualTo(true);
@@ -158,7 +152,7 @@ class LabDisplaySettingsControllerUnitTest {
         request.setParameter("lab_pdf_max_size_mb", size);
         when(security.hasPrivilege(loggedInInfo, "_admin", "w", null)).thenReturn(true);
 
-        assertThat(action().execute()).isEqualTo("success");
+        assertThat(action().execute(request, response)).isEqualTo("success");
 
         verify(settingsService, never()).save(any());
         assertThat(request.getAttribute("invalidSize")).isEqualTo(true);
@@ -179,7 +173,7 @@ class LabDisplaySettingsControllerUnitTest {
         when(settingsService.load()).thenReturn(new LabPdfPreviewSettings(!enabled, 3L * 1024 * 1024));
         when(security.hasPrivilege(loggedInInfo, "_admin", "w", null)).thenReturn(true);
 
-        assertThat(action().execute()).isEqualTo("success");
+        assertThat(action().execute(request, response)).isEqualTo("success");
 
         verify(settingsService, never()).save(any());
         assertThat(request.getAttribute("invalidSize")).isEqualTo(true);
@@ -202,7 +196,7 @@ class LabDisplaySettingsControllerUnitTest {
         LabPdfPreviewSettings expected = new LabPdfPreviewSettings(true, 25L * 1024 * 1024);
         doThrow(new CannotAcquireLockException("deadlock")).doNothing().when(settingsService).save(expected);
 
-        assertThat(action().execute()).isEqualTo("success");
+        assertThat(action().execute(request, response)).isEqualTo("success");
 
         verify(settingsService, times(2)).save(expected);
         assertThat(request.getAttribute("saved")).isEqualTo(true);
@@ -215,7 +209,7 @@ class LabDisplaySettingsControllerUnitTest {
         postValidSave();
         doThrow(new CannotAcquireLockException("deadlock")).when(settingsService).save(any());
 
-        assertThat(action().execute()).isEqualTo("success");
+        assertThat(action().execute(request, response)).isEqualTo("success");
 
         verify(settingsService, times(LabDisplaySettingsController.MAX_SAVE_ATTEMPTS)).save(any());
         assertThat(LabDisplaySettingsController.MAX_SAVE_ATTEMPTS).isBetween(2, 5);
@@ -234,7 +228,7 @@ class LabDisplaySettingsControllerUnitTest {
                         new SQLException("Deadlock found", "40001", 1213)));
         doThrow(deadlock).doNothing().when(settingsService).save(any());
 
-        assertThat(action().execute()).isEqualTo("success");
+        assertThat(action().execute(request, response)).isEqualTo("success");
 
         verify(settingsService, times(2)).save(any());
         assertThat(request.getAttribute("saved")).isEqualTo(true);
@@ -250,7 +244,7 @@ class LabDisplaySettingsControllerUnitTest {
                         new SQLException("Lock wait timeout exceeded", "HY000", 1205)));
         doThrow(timeout).when(settingsService).save(any());
 
-        assertThat(action().execute()).isEqualTo("success");
+        assertThat(action().execute(request, response)).isEqualTo("success");
 
         verify(settingsService, times(1)).save(any());
         assertThat(request.getAttribute("saved")).isEqualTo(false);
@@ -275,7 +269,7 @@ class LabDisplaySettingsControllerUnitTest {
         IllegalStateException failure = new IllegalStateException("synthetic");
         doThrow(failure).when(settingsService).save(any());
 
-        assertThatThrownBy(action()::execute).isSameAs(failure);
+        assertThatThrownBy(() -> action().execute(request, response)).isSameAs(failure);
 
         verify(settingsService, times(1)).save(any());
     }
@@ -304,7 +298,7 @@ class LabDisplaySettingsControllerUnitTest {
         request.setMethod(method);
         request.setParameter("dboperation", "Save");
 
-        assertThat(action().execute()).isEqualTo("none");
+        assertThat(action().execute(request, response)).isEqualTo("none");
 
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
@@ -317,7 +311,7 @@ class LabDisplaySettingsControllerUnitTest {
     void shouldRejectUnsupportedMethods_withoutAccessingSettings(String method) {
         request.setMethod(method);
 
-        assertThat(action().execute()).isEqualTo("none");
+        assertThat(action().execute(request, response)).isEqualTo("none");
 
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("GET, HEAD, POST");

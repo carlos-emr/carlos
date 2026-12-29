@@ -26,8 +26,6 @@ import java.util.List;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BatchBillingViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BatchBillingRemovalService;
@@ -74,7 +72,6 @@ import static org.mockito.Mockito.when;
 @Tag("billing")
 class BatchBillControllerUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private AutoCloseable mockitoCloseable;
 
@@ -119,12 +116,7 @@ class BatchBillControllerUnitTest extends CarlosUnitTestBase {
         registerMock(BatchBillingSubmissionService.class, batchBillingSubmissionService);
         registerMock(BatchBillingRemovalService.class, batchBillingRemovalService);
 
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
-
         // The page's messages are written in the language of its request.
-        PageRequests.open(request, response);
 
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
@@ -145,7 +137,6 @@ class BatchBillControllerUnitTest extends CarlosUnitTestBase {
     @AfterEach
     void tearDown() throws Exception {
         if (loggedInInfoMock != null) loggedInInfoMock.close();
-        if (servletActionContextMock != null) servletActionContextMock.close();
         if (mockitoCloseable != null) mockitoCloseable.close();
     }
 
@@ -155,7 +146,7 @@ class BatchBillControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("method", "doBatchBill");
         request.setParameter("bill", "A007A;250;42;999998");
 
-        String result = action().execute();
+        String result = action().execute(request, response);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -172,7 +163,7 @@ class BatchBillControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("bill", "A007A;250;42;999998");
         request.setParameter("method", "");
 
-        String result = action().execute();
+        String result = action().execute(request, response);
 
         assertThat(result).isNull();
         verify(batchBillingSubmissionService)
@@ -192,7 +183,7 @@ class BatchBillControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         request.setParameter("bill", "A007A;250;42;999998");
 
-        String result = action().doBatchBill();
+        String result = action().doBatchBill(request, response);
 
         assertThat(result).isNull();
         verify(batchBillingSubmissionService)
@@ -210,7 +201,7 @@ class BatchBillControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         request.setParameter("bill", "A007A;42;999998");
 
-        String result = action().doBatchBill();
+        String result = action().doBatchBill(request, response);
 
         assertThat(result).isEqualTo(PageSupport.ERROR);
         verify(batchBillingSubmissionService, never())
@@ -232,7 +223,7 @@ class BatchBillControllerUnitTest extends CarlosUnitTestBase {
                         "A008A;251;NOT_NUMERIC;999998"          // row 1: malformed demo no
                 });
 
-        String result = action().doBatchBill();
+        String result = action().doBatchBill(request, response);
 
         assertThat(result).isEqualTo(PageSupport.ERROR);
         // No bills persisted — neither row 0 nor row 1.
@@ -251,7 +242,7 @@ class BatchBillControllerUnitTest extends CarlosUnitTestBase {
         BatchBillingViewModel shown = BatchBillingViewModel.builder().build();
         when(batchBillingAssembler.assembleAfterRefusal(any(), any())).thenReturn(shown);
 
-        String result = action().doBatchBill();
+        String result = action().doBatchBill(request, response);
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute("batchModel")).isSameAs(shown);
@@ -274,7 +265,7 @@ class BatchBillControllerUnitTest extends CarlosUnitTestBase {
         when(batchBillingAssembler.assembleAfterRefusal(any(), any()))
                 .thenThrow(new RuntimeException("DB outage simulation"));
 
-        String result = action().doBatchBill();
+        String result = action().doBatchBill(request, response);
 
         assertThat(result).isEqualTo(PageSupport.ERROR);
         assertThat(request.getAttribute("error")).isEqualTo(bundle().getString("billing.batchbilling.notBilled"));
@@ -292,7 +283,7 @@ class BatchBillControllerUnitTest extends CarlosUnitTestBase {
                 .when(batchBillingSubmissionService)
                 .submitAll(any(), any(), any(), any());
 
-        String result = action().doBatchBill();
+        String result = action().doBatchBill(request, response);
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
         assertThat((String) request.getAttribute("error"))
@@ -315,7 +306,7 @@ class BatchBillControllerUnitTest extends CarlosUnitTestBase {
                 .when(batchBillingSubmissionService)
                 .submitAll(any(), any(), any(), any());
 
-        String result = action().doBatchBill();
+        String result = action().doBatchBill(request, response);
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
         assertThat((String) request.getAttribute("error"))
@@ -340,7 +331,7 @@ class BatchBillControllerUnitTest extends CarlosUnitTestBase {
                                 new BatchBillingSubmissionService.Row("A007A", "250", 42, "999998"),
                                 "Cannot create batch bill: demographic not found for demographicNo=42"))));
 
-        String result = action().doBatchBill();
+        String result = action().doBatchBill(request, response);
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
         BatchBillingViewModelAssembler.Refusal refusal = refusalShown();
@@ -367,7 +358,7 @@ class BatchBillControllerUnitTest extends CarlosUnitTestBase {
         String result;
         try (io.github.carlos_emr.carlos.test.logging.LogCapture logs =
                      io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(BatchBillController.class)) {
-            result = action().doBatchBill();
+            result = action().doBatchBill(request, response);
             assertThat(logs.messages()).anySatisfy(message -> assertThat(message)
                     .contains("rolled back at row 2 of 3"));
             assertThat(logs.messages()).allSatisfy(message -> assertThat(message)
@@ -396,7 +387,7 @@ class BatchBillControllerUnitTest extends CarlosUnitTestBase {
                                 new BatchBillingSubmissionService.Row("A007A", "250", 41, "999998"),
                                 "no longer in the batch", BatchBillingSubmissionService.Kind.REMOVED))));
 
-        String result = action().doBatchBill();
+        String result = action().doBatchBill(request, response);
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
         BatchBillingViewModelAssembler.Refusal refusal = refusalShown();
@@ -445,7 +436,7 @@ class BatchBillControllerUnitTest extends CarlosUnitTestBase {
 
         // Executing.
         try {
-            action().execute();
+            action().execute(request, response);
         } catch (Exception ignore) {
             // Body may throw if the assembler fails to assemble; the
             // load-bearing assertion is still that no bills were persisted.
@@ -463,7 +454,7 @@ class BatchBillControllerUnitTest extends CarlosUnitTestBase {
         when(batchBillingAssembler.assembleAfterRefusal(any(), any())).thenReturn(shown);
 
         try (LogCapture logs = LogCapture.forLogger(BatchBillController.class)) {
-            assertThat(action().execute()).isEqualTo(PageSupport.SUCCESS);
+            assertThat(action().execute(request, response)).isEqualTo(PageSupport.SUCCESS);
             assertThat(logs.events()).singleElement().satisfies(event -> {
                 assertThat(event.getLevel()).isEqualTo(Level.INFO);
                 assertThat(event.getThrown()).isNull();
@@ -482,7 +473,7 @@ class BatchBillControllerUnitTest extends CarlosUnitTestBase {
         when(batchBillingAssembler.assembleAfterRefusal(any(), any()))
                 .thenThrow(new IllegalStateException("DB outage simulation"));
 
-        assertThat(action().execute()).isEqualTo("error");
+        assertThat(action().execute(request, response)).isEqualTo("error");
         assertThat((String) request.getAttribute("error")).startsWith("A selected row is no longer in the batch list");
     }
 
@@ -510,7 +501,7 @@ class BatchBillControllerUnitTest extends CarlosUnitTestBase {
 
         BatchBillController action = action();
 
-        org.assertj.core.api.Assertions.assertThatThrownBy(action::execute)
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> action.execute(request, response))
                 .isInstanceOf(RuntimeException.class)
                 .hasMessageContaining("DB outage simulation");
     }
@@ -531,7 +522,7 @@ class BatchBillControllerUnitTest extends CarlosUnitTestBase {
         postAddWithSpoofedCreator();
         when(batchBillingDAO.find(41, "A007A")).thenReturn(List.of());
 
-        assertThat(action().add()).isEqualTo("saved");
+        assertThat(action().add(request, response)).isEqualTo("saved");
 
         ArgumentCaptor<BatchBilling> persisted = ArgumentCaptor.forClass(BatchBilling.class);
         verify(batchBillingDAO).persist(persisted.capture());
@@ -546,7 +537,7 @@ class BatchBillControllerUnitTest extends CarlosUnitTestBase {
         existing.setCreator("111111");
         when(batchBillingDAO.find(41, "A007A")).thenReturn(List.of(existing));
 
-        assertThat(action().add()).isEqualTo("saved");
+        assertThat(action().add(request, response)).isEqualTo("saved");
 
         verify(batchBillingDAO).merge(existing);
         verify(batchBillingDAO, never()).persist(any());

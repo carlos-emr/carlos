@@ -1,7 +1,6 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.billing.CA;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -50,12 +49,9 @@ class BillingPatientContextUnitTest extends CarlosUnitTestBase {
         var security = mock(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class);
         when(security.hasPrivilege(login, "_billing", "r", null)).thenReturn(true);
         var assembler = mock(io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnHistorySpecialistViewModelAssembler.class);
-        try (var servlet = mockStatic(CurrentRequest.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            var action = new io.github.carlos_emr.carlos.billings.ca.on.web.ViewBillingOnHistorySpecialistController(security, assembler);
-            assertThat(action.execute()).isEqualTo("success");
-            verify(assembler).assemble("17", "FAKE-History, Alice", null, null);
-        }
+        var action = new io.github.carlos_emr.carlos.billings.ca.on.web.ViewBillingOnHistorySpecialistController(security, assembler);
+        assertThat(action.execute(request)).isEqualTo("success");
+        verify(assembler).assemble("17", "FAKE-History, Alice", null, null);
     }
 
     @Test

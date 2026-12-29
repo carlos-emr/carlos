@@ -41,7 +41,6 @@ import org.mockito.MockitoAnnotations;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManager;
 import io.github.carlos_emr.carlos.eform.EFormLoader;
@@ -96,7 +95,6 @@ class AddEFormControllerPrintAliasUnitTest extends CarlosUnitTestBase {
             "src", "main", "java", "io", "github", "carlos_emr", "carlos",
             "eform", "actions", "AddEFormController.java");
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private MockedStatic<EFormUtil> eFormUtilMock;
     private MockedStatic<EFormLoader> eFormLoaderMock;
@@ -131,10 +129,6 @@ class AddEFormControllerPrintAliasUnitTest extends CarlosUnitTestBase {
         registerMock(DemographicManager.class, mockDemographicManager);
         // offerDownloadApproval() issues the one-time approval ticket when the render is refused.
         registerMock(EFormRenderApprovalService.class, mockRenderApprovalService);
-
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
 
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
@@ -181,7 +175,6 @@ class AddEFormControllerPrintAliasUnitTest extends CarlosUnitTestBase {
         if (eFormLoaderMock != null) eFormLoaderMock.close();
         if (eFormUtilMock != null) eFormUtilMock.close();
         if (loggedInInfoMock != null) loggedInInfoMock.close();
-        if (servletActionContextMock != null) servletActionContextMock.close();
         if (mockitoMocks != null) mockitoMocks.close();
     }
 
@@ -197,7 +190,7 @@ class AddEFormControllerPrintAliasUnitTest extends CarlosUnitTestBase {
     void shouldReturnDownload_whenLegacyPrintFlagPosted() throws Exception {
         stubSuccessfulRender();
 
-        String result = newController(AddEFormController.class).execute();
+        String result = newController(AddEFormController.class).execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo("download");
         assertThat(mockRequest.getAttribute("isDownload")).isEqualTo("true");
@@ -225,7 +218,7 @@ class AddEFormControllerPrintAliasUnitTest extends CarlosUnitTestBase {
         when(mockDocumentAttachmentManager.renderEFormPacketWithCompleteness(any(), any(), isNull()))
                 .thenThrow(new PDFGenerationException("headless browser unavailable"));
 
-        String result = newController(AddEFormController.class).execute();
+        String result = newController(AddEFormController.class).execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo("error");
         assertThat(mockRequest.getAttribute("error")).isEqualTo("true");
@@ -243,7 +236,7 @@ class AddEFormControllerPrintAliasUnitTest extends CarlosUnitTestBase {
         when(mockRenderApprovalService.issue(any(), any(), anyInt(), anyString(), any(), any(), any(), anyInt()))
                 .thenReturn("ticket");
 
-        String result = newController(AddEFormController.class).execute();
+        String result = newController(AddEFormController.class).execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo("missingContent");
         assertThat(mockRequest.getAttribute("approvalAction")).isEqualTo("eform/downloadEFormPdf");

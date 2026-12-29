@@ -35,7 +35,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.ViewDao;
@@ -72,15 +71,15 @@ public class ProviderViewController extends PageSupport {
     }
 
     /**
-     * Delegates view preference persistence to {@link #save()}.
+     * Delegates view preference persistence to {@link #save}.
      *
      * @return String {@link ActionSupport#NONE}
      * @throws IOException if writing an HTTP error response fails
      * @throws SecurityException if the caller lacks {@code _pref} write privilege
      */
     @RequestMapping(path = "/saveWorkView", method = {RequestMethod.GET, RequestMethod.POST})
-    public String execute() throws IOException {
-        return save();
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        return save(request, response);
     }
 
     /**
@@ -91,14 +90,12 @@ public class ProviderViewController extends PageSupport {
      * @throws IOException if sending {@code 400 Bad Request} or {@code 405 Method Not Allowed} fails
      * @throws SecurityException if the caller lacks {@code _pref} write privilege
      */
-    public String save() throws IOException {
-        HttpServletRequest request = CurrentRequest.getRequest();
+    public String save(HttpServletRequest request, HttpServletResponse response) throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_pref", "w", null)) {
             throw new SecurityException("missing required sec object (_pref)");
         }
 
-        HttpServletResponse response = CurrentRequest.getResponse();
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);

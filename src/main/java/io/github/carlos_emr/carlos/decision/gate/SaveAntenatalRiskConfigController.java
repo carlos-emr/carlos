@@ -18,7 +18,6 @@ import org.apache.logging.log4j.Logger;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -78,9 +77,7 @@ public final class SaveAntenatalRiskConfigController extends PageSupport {
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(redirect = "/decision/antenatal/obarriskedit_99_12")
     @Outcome(name = "input", view = "/WEB-INF/jsp/decision/antenatal/obarriskedit_99_12.jsp")
-    public String execute() throws Exception {
-        HttpServletRequest request = CurrentRequest.getRequest();
-        HttpServletResponse response = CurrentRequest.getResponse();
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         // Rejected with sendError + NONE rather than a "methodNotAllowed" result so
         // that MutatorActionGetRejectionContractUnitTest's discovery scan — which
         // keys on the SC_METHOD_NOT_ALLOWED reference — can see this mutator.

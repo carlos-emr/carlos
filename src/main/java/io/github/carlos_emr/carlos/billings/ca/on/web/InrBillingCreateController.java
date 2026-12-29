@@ -26,7 +26,6 @@ package io.github.carlos_emr.carlos.billings.ca.on.web;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -51,9 +50,6 @@ public class InrBillingCreateController extends PageSupport {
 
     private static final long serialVersionUID = 1L;
 
-    private final HttpServletRequest request = CurrentRequest.getRequest();
-    private final HttpServletResponse response = CurrentRequest.getResponse();
-
     private final SecurityInfoManager securityInfoManager;
     private final BillingInrCreationService billingInrCreationService;
 
@@ -72,7 +68,7 @@ public class InrBillingCreateController extends PageSupport {
     @RequestMapping(path = "/billing/CA/ON/inr/DbINRbilling", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/billing/CA/ON/inr/dbINRbilling.jsp")
     @Outcome(name = "error", view = "/WEB-INF/jsp/billing/CA/ON/inr/dbINRbilling.jsp")
-    public String execute() throws Exception {
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         if (!BillingRequestGuards.requirePost(request, response)) {
             return NONE;
         }

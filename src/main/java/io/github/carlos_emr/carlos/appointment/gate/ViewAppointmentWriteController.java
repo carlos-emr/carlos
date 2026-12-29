@@ -24,7 +24,6 @@ package io.github.carlos_emr.carlos.appointment.gate;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -67,20 +66,20 @@ public class ViewAppointmentWriteController extends PageSupport {
 
     @RequestMapping(path = "/appointment/addappointment", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/appointment/addappointment.jsp")
-    public String addappointment() throws Exception {
-        return execute();
+    public String addappointment(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        return execute(request, response);
     }
 
     @RequestMapping(path = "/appointment/appointmentaddrecordcard", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/appointment/appointmentaddrecordcard.jsp")
-    public String appointmentaddrecordcard() throws Exception {
-        return execute();
+    public String appointmentaddrecordcard(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        return execute(request, response);
     }
 
     @RequestMapping(path = "/appointment/appointmentcopyrecord", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/appointment/appointmentcopyrecord.jsp")
-    public String appointmentcopyrecord() throws Exception {
-        return execute();
+    public String appointmentcopyrecord(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        return execute(request, response);
     }
 
     /**
@@ -94,10 +93,7 @@ public class ViewAppointmentWriteController extends PageSupport {
      */
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public final String execute() throws Exception {
-        HttpServletRequest request = CurrentRequest.getRequest();
-        HttpServletResponse response = CurrentRequest.getResponse();
-
+    public final String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (loggedInInfo == null) {
             MiscUtils.getLogger().warn("Denied appointment write: no session");

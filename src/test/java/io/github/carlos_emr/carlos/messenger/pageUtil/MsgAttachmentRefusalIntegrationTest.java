@@ -1,7 +1,6 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.messenger.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.dao.EChartDao;
 import io.github.carlos_emr.carlos.login.LoginResourceBean;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
@@ -186,25 +185,20 @@ class MsgAttachmentRefusalIntegrationTest {
             var session = request.getSession();
             LoggedInInfo.setLoggedInInfoIntoSession(session, actor);
             MsgAttachmentStaging.stagePdfs(session, key, PATIENT, EARLIER_ATTACHMENT);
-            PageRequests.open(request, response);
-            try {
-                var action = new MsgAttachPDFController(security, demographicManager, resolver,
-                        (req, res, route) -> { throw new AssertionError("A stale attachment reached rendering"); },
-                        converter,
-                        (req, info, patient, limit) -> { throw new AssertionError("A stale attachment reached chart printing"); },
-                        (info, patient, preview) -> { throw new AssertionError("A stale attachment wrote a disclosure audit"); });
-                action.setDemographic_no(Integer.toString(PATIENT));
-                action.setAttachmentKey(key);
-                if (Boolean.parseBoolean(request.getParameter("isPreview"))) {
-                    action.setIsPreview(true);
-                    action.setPreviewItem("encounter");
-                } else {
-                    action.setItem(new String[]{"encounter"});
-                }
-                action.execute();
-            } finally {
-                PageRequests.clear();
+            var action = new MsgAttachPDFController(security, demographicManager, resolver,
+                    (req, res, route) -> { throw new AssertionError("A stale attachment reached rendering"); },
+                    converter,
+                    (req, info, patient, limit) -> { throw new AssertionError("A stale attachment reached chart printing"); },
+                    (info, patient, preview) -> { throw new AssertionError("A stale attachment wrote a disclosure audit"); });
+            action.setDemographic_no(Integer.toString(PATIENT));
+            action.setAttachmentKey(key);
+            if (Boolean.parseBoolean(request.getParameter("isPreview"))) {
+                action.setIsPreview(true);
+                action.setPreviewItem("encounter");
+            } else {
+                action.setItem(new String[]{"encounter"});
             }
+            action.execute(request, response);
             ATTACHMENT_KEPT.set(EARLIER_ATTACHMENT.equals(MsgAttachmentStaging.peek(session, key).pdfAttachment()));
         }
     }

@@ -45,7 +45,6 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -63,9 +62,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
 
 @PageController
 public final class RxSearchAllergyController extends PageSupport {
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     private final SecurityInfoManager securityInfoManager;
 
     public RxSearchAllergyController(SecurityInfoManager securityInfoManager) {
@@ -76,18 +72,20 @@ public final class RxSearchAllergyController extends PageSupport {
     @RequestMapping(path = {"/carlosrx/searchAllergy", "/carlosrx/searchAllergy2"},
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/carlosrx/ChooseAllergy2.jsp")
-    public String searchAllergy() throws IOException, ServletException {
-        return execute();
+    public String searchAllergy(HttpServletRequest request, HttpServletResponse response)
+            throws IOException, ServletException {
+        return execute(request, response);
     }
 
     @RequestMapping(path = {"/rx/searchAllergy", "/rx/searchAllergy2"},
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/rx/ChooseAllergy2.jsp")
-    public String rxSearchAllergy() throws IOException, ServletException {
-        return execute();
+    public String rxSearchAllergy(HttpServletRequest request, HttpServletResponse response)
+            throws IOException, ServletException {
+        return execute(request, response);
     }
 
-    public String execute()
+    public String execute(HttpServletRequest request, HttpServletResponse response)
             throws IOException, ServletException {
 
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_allergy", "r", null)) {
@@ -157,7 +155,7 @@ public final class RxSearchAllergyController extends PageSupport {
                 .getProperty("allergies.search_right_wildcard_only", "false"));
         Vector<?> rows = drugRef.list_search_element_select_categories(getSearchString(), catVec, rightOnly);
         if (rows == null) {
-            return searchUnavailable();
+            return searchUnavailable(request, response);
         }
         if (rows.isEmpty()) {
             return SUCCESS;
@@ -173,7 +171,7 @@ public final class RxSearchAllergyController extends PageSupport {
         for (int i = 0; i < rows.size(); i++) {
             if (!(rows.get(i) instanceof Map<?, ?> fields) || !(fields.get("name") instanceof String name)
                     || name.isBlank()) {
-                return searchUnavailable();
+                return searchUnavailable(request, response);
             }
             String id = Objects.toString(fields.get("id"), "");
             if (rows.size() == 1 && "0".equals(id) && "None found".equals(name)) {
@@ -181,7 +179,7 @@ public final class RxSearchAllergyController extends PageSupport {
             }
             String category = Objects.toString(fields.get("category"), "");
             if (!byCategory.containsKey(category) || id.isBlank() || "0".equals(id)) {
-                return searchUnavailable();
+                return searchUnavailable(request, response);
             }
             Allergy match = new Allergy();
             match.setTypeCode(Integer.parseInt(category));
@@ -201,18 +199,19 @@ public final class RxSearchAllergyController extends PageSupport {
         request.setAttribute("allergies", matches);
         request.setAttribute("flatMap", flat);
         request.setAttribute("drugClasses", includeClasses && !brandIds.isEmpty()
-                ? loadClasses(drugRef, brandIds) : Map.of());
+                ? loadClasses(request, drugRef, brandIds) : Map.of());
         return SUCCESS;
     }
 
-    private String searchUnavailable() {
+    private String searchUnavailable(HttpServletRequest request, HttpServletResponse response) {
         // AJAX uses the status. Standalone forms render the localized chooser page.
         response.setStatus(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
         request.setAttribute("allergySearchUnavailable", Boolean.TRUE);
         return SUCCESS;
     }
 
-    private Map<String, List<String[]>> loadClasses(RxDrugRef drugRef, Vector<String> brandIds) {
+    private Map<String, List<String[]>> loadClasses(HttpServletRequest request,
+            RxDrugRef drugRef, Vector<String> brandIds) {
         Map<String, List<String[]>> classes = new HashMap<>();
         Vector<?> rows = drugRef.list_drug_class(brandIds);
         if (rows == null) {

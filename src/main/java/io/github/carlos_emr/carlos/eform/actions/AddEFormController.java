@@ -31,7 +31,6 @@
 
 package io.github.carlos_emr.carlos.eform.actions;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -94,9 +93,6 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 @PageController
 public class AddEFormController extends PageSupport {
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     private static final String FORM_ID_PARAMETER = "efmfid";
     private static final String DEMOGRAPHIC_NO_PARAMETER = "efmdemographic_no";
     private static final String PARENT_AJAX_ID = "parentAjaxId";
@@ -204,7 +200,7 @@ public class AddEFormController extends PageSupport {
     @Outcome(name = "download", view = "/WEB-INF/jsp/eform/efmshowform_data.jsp")
     @Outcome(name = "error", view = "/WEB-INF/jsp/eform/efmshowform_data.jsp")
     @Outcome(name = "missingContent", view = "/WEB-INF/jsp/eform/EFormRenderMissingContent.jsp")
-    public String execute() {
+    public String execute(HttpServletRequest request, HttpServletResponse response) {
 
         String method = request.getMethod();
         if (!"POST".equals(method)) {
@@ -221,18 +217,18 @@ public class AddEFormController extends PageSupport {
         }
 
         String patient = PatientRecordAccess.canonicalizePositiveDemographicNo(request.getParameter(DEMOGRAPHIC_NO_PARAMETER));
-        if (patient == null) return invalidSubmissionIdentity();
+        if (patient == null) return invalidSubmissionIdentity(response);
         PatientRecordAccess.require(securityInfoManager, loggedInInfo, patient, "_eform", "w");
         String fid = request.getParameter(FORM_ID_PARAMETER);
         EFormSubmissionGuard.Attempt attempt = EFormSubmissionGuard.attempt(request.getSession(),
                 request.getParameter(EFormSubmissionGuard.PARAMETER), fid, patient);
         EFormSubmissionGuard.Claim claim = attempt.claim();
         if (claim == null) {
-            return rejectSubmission(attempt.stale());
+            return rejectSubmission(response, attempt.stale());
         }
         try (claim) {
             try {
-                return executeSubmission(claim, loggedInInfo, fid, patient);
+                return executeSubmission(request, response, claim, loggedInInfo, fid, patient);
             } catch (RuntimeException e) {
                 if (claim.canRetry()) throw e;
                 // A commit acknowledgement or later clinical side effect failed. The token stays
@@ -240,17 +236,17 @@ public class AddEFormController extends PageSupport {
                 // and requests its template writes, a second time. Never tell the clinician "not
                 // saved", and never answer with the replay refusal either (#4424): this was the
                 // first submission, and that text hides that a step did not complete.
-                return reportFailureAfterStorage(claim.storageCommitted(), e);
+                return reportFailureAfterStorage(request, response, claim.storageCommitted(), e);
             }
         }
     }
 
-    private String invalidSubmissionIdentity() {
-        return answerPlainText(HttpServletResponse.SC_BAD_REQUEST, getText("eform.submitInvalidIdentity"));
+    private String invalidSubmissionIdentity(HttpServletResponse response) {
+        return answerPlainText(response, HttpServletResponse.SC_BAD_REQUEST, getText("eform.submitInvalidIdentity"));
     }
 
-    private String rejectSubmission(boolean stale) {
-        return answerConflict(getText(stale ? "eform.submitStale" : "eform.submitUnavailable"));
+    private String rejectSubmission(HttpServletResponse response, boolean stale) {
+        return answerConflict(response, getText(stale ? "eform.submitStale" : "eform.submitUnavailable"));
     }
 
     /**
@@ -264,21 +260,22 @@ public class AddEFormController extends PageSupport {
      * refusal names the provider, and clinical code can carry patient values in messages and
      * causes. No patient or eForm id is logged either.</p>
      */
-    private String reportFailureAfterStorage(boolean saved, RuntimeException failure) {
+    private String reportFailureAfterStorage(HttpServletRequest request, HttpServletResponse response,
+            boolean saved, RuntimeException failure) {
         logger.error("eForm submission did not finish after storage started (saved={}, step={}):{}",
                 saved ? "yes" : "unconfirmed", followOnStep, LogSafe.exceptionTrace(failure));
         if (!saved) {
-            return answerConflict(getText("eform.submitOutcomeUnknown"));
+            return answerConflict(response, getText("eform.submitOutcomeUnknown"));
         }
         String message = getText("eform.submitSavedStepIncomplete",
                 new String[] {getText(followOnStep.labelKey)});
         // This answer replaces the page that would have shown an earlier step's warning.
         Object warning = request.getAttribute(WARNING_MESSAGE_ATTRIBUTE);
-        return answerConflict(warning == null ? message : message + "\n\n" + warning);
+        return answerConflict(response, warning == null ? message : message + "\n\n" + warning);
     }
 
-    private String answerConflict(String message) {
-        return answerPlainText(HttpServletResponse.SC_CONFLICT, message);
+    private String answerConflict(HttpServletResponse response, String message) {
+        return answerPlainText(response, HttpServletResponse.SC_CONFLICT, message);
     }
 
     /**
@@ -286,7 +283,7 @@ public class AddEFormController extends PageSupport {
      * Rich Text Letter. A browser writes the full address when a picture of the letter is copied or
      * dragged, and such an address stops working for the PDF, a copied database or a renamed server.
      */
-    private String withRelativePictureAddresses(String letter) {
+    private String withRelativePictureAddresses(HttpServletRequest request, String letter) {
         String host = request.getServerName();
         if (letter == null || host == null) {
             return letter;
@@ -314,7 +311,7 @@ public class AddEFormController extends PageSupport {
 
     // FindSecBugs XSS_SERVLET: only fixed resource-bundle messages, served as non-sniffable plain text.
     @SuppressFBWarnings(value = "XSS_SERVLET", justification = "Only constant-key localized messages; UTF-8 text/plain and nosniff; no request values are written")
-    private String answerPlainText(int status, String message) {
+    private String answerPlainText(HttpServletResponse response, int status, String message) {
         response.setStatus(status);
         response.setContentType("text/plain;charset=UTF-8");
         response.setHeader("Cache-Control", "no-store");
@@ -333,7 +330,8 @@ public class AddEFormController extends PageSupport {
     // This method contains the existing save workflow with its clinical side effects.
     // Refactoring that workflow belongs in a separate change.
     @SuppressWarnings("java:S3776")
-    private String executeSubmission(EFormSubmissionGuard.Claim claim, LoggedInInfo loggedInInfo,
+    private String executeSubmission(HttpServletRequest request, HttpServletResponse response,
+            EFormSubmissionGuard.Claim claim, LoggedInInfo loggedInInfo,
                                      String fid, String demographicNo) {
         // Reuse the exact identifiers checked against the rendered form, before any template work or writes.
         final int formId;
@@ -342,7 +340,7 @@ public class AddEFormController extends PageSupport {
             formId = Integer.parseInt(fid);
             patientId = Integer.parseInt(demographicNo);
         } catch (NumberFormatException invalid) {
-            return invalidSubmissionIdentity();
+            return invalidSubmissionIdentity(response);
         }
 
         logger.debug("==================SAVING ==============");
@@ -467,7 +465,7 @@ public class AddEFormController extends PageSupport {
             // only; the value is a signature and is never logged. Answered directly, not through the
             // error result: efmshowform_data.jsp renders a SAVED eForm and fails without an fdid.
             logger.warn("Rejected eForm submission: {}", e.getMessage());
-            return answerPlainText(HttpServletResponse.SC_BAD_REQUEST, getText("eform.submitDataUriRefused"));
+            return answerPlainText(response, HttpServletResponse.SC_BAD_REQUEST, getText("eform.submitDataUriRefused"));
         }
 
         // Restore carried prose after data URIs so carried prose can never forge a data-URI reference
@@ -476,12 +474,12 @@ public class AddEFormController extends PageSupport {
             EFormProseCarrier.restore(paramNames, paramValues, submittedValues, carriedProse, carriedProseNonce);
         } catch (EFormProseCarrier.InvalidCarriedProseException e) {
             logger.warn("Rejected eForm submission: {}", e.getMessage());
-            return answerPlainText(HttpServletResponse.SC_BAD_REQUEST, getText("eform.submitProseRefused"));
+            return answerPlainText(response, HttpServletResponse.SC_BAD_REQUEST, getText("eform.submitProseRefused"));
         }
 
         int letterIndex = paramNames.indexOf("Letter");
         if (letterIndex >= 0) {
-            paramValues.set(letterIndex, withRelativePictureAddresses(paramValues.get(letterIndex)));
+            paramValues.set(letterIndex, withRelativePictureAddresses(request, paramValues.get(letterIndex)));
         }
 
         EFormChoiceState shownChoices;
@@ -489,7 +487,7 @@ public class AddEFormController extends PageSupport {
             shownChoices = EFormChoiceState.read(postedChoiceState);
         } catch (EFormChoiceState.InvalidChoiceStateException e) {
             logger.warn("Rejected eForm submission: {}", e.getMessage());
-            return answerPlainText(HttpServletResponse.SC_BAD_REQUEST, getText("eform.submitProseRefused"));
+            return answerPlainText(response, HttpServletResponse.SC_BAD_REQUEST, getText("eform.submitProseRefused"));
         }
 
         // A pad stores one local signature reference. Validate the restored field before any template writes.
@@ -498,7 +496,8 @@ public class AddEFormController extends PageSupport {
             String value = paramValues.get(signatureIndex);
             if (submittedValues.containsKey("signatureValue")
                     || (value != null && !value.isBlank() && !isLocalSignatureReference(value, request.getContextPath()))) {
-                return answerPlainText(HttpServletResponse.SC_BAD_REQUEST, getText("eform.submitDataUriRefused"));
+                return answerPlainText(response,
+                        HttpServletResponse.SC_BAD_REQUEST, getText("eform.submitDataUriRefused"));
             }
         }
 
@@ -517,7 +516,7 @@ public class AddEFormController extends PageSupport {
             // file name is the server's problem, not the request's, hence 500 rather than 400.
             response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
             request.setAttribute(ERROR_ATTRIBUTE, "true");
-            request.setAttribute(ERROR_MESSAGE_ATTRIBUTE, getInvalidFilenameMessage());
+            request.setAttribute(ERROR_MESSAGE_ATTRIBUTE, getInvalidFilenameMessage(request));
             logger.warn("Rejected invalid eForm template filename");
             return ERROR;
         }
@@ -553,7 +552,7 @@ public class AddEFormController extends PageSupport {
                 paramValues.remove(i);
             }
         }
-        keepTicklerWeeks(curForm);
+        keepTicklerWeeks(request, curForm);
         if (!openerNames.isEmpty()) curForm.setOpenerValues(openerNames, openerValues);
         if (eform_link != null) curForm.setEformLink(eform_link);
         curForm.setAction();
@@ -597,11 +596,11 @@ public class AddEFormController extends PageSupport {
         } catch (IllegalArgumentException e) {
             if (!claim.canRetry()) throw e;
             if (e instanceof DocumentAttachmentManager.UnresolvedFormLinksException) {
-                return answerConflict("The eForm was not saved. Reload and review the attached forms. "
+                return answerConflict(response, "The eForm was not saved. Reload and review the attached forms. "
                         + "If a form is still unavailable, ask your administrator to restore its report.");
             }
             if (e instanceof DocumentAttachmentManager.AmbiguousLabLinksException) {
-                return answerConflict("The eForm was not saved. "
+                return answerConflict(response, "The eForm was not saved. "
                         + DocumentAttachmentManager.AmbiguousLabLinksException.REVIEW_MESSAGE);
             }
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
@@ -635,8 +634,8 @@ public class AddEFormController extends PageSupport {
         // The form is saved. Every way of sending it below can still stop half way, so the reminder
         // its page promises comes first. The PDF preview is not yet a submission: it creates none, but the
         // page goes on from the form stored for it, so a reminder that is already waiting must know that form.
-        if (promisesTickler(curForm) && (!printPreviewOnly || claim.copySource() != null)) {
-            setPromisedTickler(loggedInInfo, curForm, claim.copySource(), patientId, Integer.parseInt(fdid),
+        if (promisesTickler(request, curForm) && (!printPreviewOnly || claim.copySource() != null)) {
+            setPromisedTickler(request, loggedInInfo, curForm, claim.copySource(), patientId, Integer.parseInt(fdid),
                     printPreviewOnly);
         }
 
@@ -681,13 +680,15 @@ public class AddEFormController extends PageSupport {
             } catch (EformContentUnavailableException e) {
                 // Subclass before superclass, same as the download branch: swallowed by the
                 // general handler this was a dead end with no way to review and proceed.
-                return offerEDocApproval(loggedInInfo, e, (String) request.getAttribute("fdid"), demographicNo);
+                return offerEDocApproval(request,
+                        loggedInInfo, e, (String) request.getAttribute("fdid"), demographicNo);
             } catch (PDFGenerationException e) {
                 if (e.isRetryable()) {
-                    return offerSavedRenderCapacity(loggedInInfo, (String) request.getAttribute("fdid"),
+                    return offerSavedRenderCapacity(request, response,
+                            loggedInInfo, (String) request.getAttribute("fdid"),
                             demographicNo, EFormRenderApprovalService.Operation.EDOC, true);
                 }
-                setPdfError(EFormRenderMessage.EDOC_FAILURE.text(request), e);
+                setPdfError(request, EFormRenderMessage.EDOC_FAILURE.text(request), e);
                 return "error";
             }
             followOnStep = FollowOnStep.FOLLOW_ON;
@@ -695,7 +696,7 @@ public class AddEFormController extends PageSupport {
 
         if (fax) {
             followOnStep = FollowOnStep.FAX;
-            prepareFaxHandoff(fdid, demographicNo, recipient, recipientFaxNumber, letterheadFax);
+            prepareFaxHandoff(request, response, fdid, demographicNo, recipient, recipientFaxNumber, letterheadFax);
             return request.getAttribute(WARNING_MESSAGE_ATTRIBUTE) == null ? "faxPreparation" : FOLLOW_UP_NOTICE;
         } else if (isDownloadEForm) {
             followOnStep = FollowOnStep.DOWNLOAD;
@@ -717,20 +718,20 @@ public class AddEFormController extends PageSupport {
                 // being swallowed by the general handler is exactly why an incomplete download
                 // was a dead end with no way for the clinician to review the omissions and
                 // decide. Mirrors the fax path.
-                return offerDownloadApproval(loggedInInfo, e, fdid, demographicNo, submitAndPdf);
+                return offerDownloadApproval(request, loggedInInfo, e, fdid, demographicNo, submitAndPdf);
             } catch (PDFGenerationException e) {
                 if (e.isRetryable()) {
-                    return offerSavedRenderCapacity(loggedInInfo, fdid, demographicNo,
+                    return offerSavedRenderCapacity(request, response, loggedInInfo, fdid, demographicNo,
                             EFormRenderApprovalService.Operation.DOWNLOAD, submitAndPdf);
                 }
-                setPdfError(EFormRenderMessage.DOWNLOAD_FAILURE.text(request), e);
+                setPdfError(request, EFormRenderMessage.DOWNLOAD_FAILURE.text(request), e);
                 return "error";
             }
 
             request.setAttribute("eFormPDF", pdfBase64);
             request.setAttribute("eFormPDFName", fileName);
             request.setAttribute("isDownload", "true");
-            flagSubmissionAutoClose(submitAndPdf);
+            flagSubmissionAutoClose(request, submitAndPdf);
 
             request.setAttribute("fdid", fdid);
             request.setAttribute(PARENT_AJAX_ID, "eforms");
@@ -750,18 +751,18 @@ public class AddEFormController extends PageSupport {
             );
             String draftKey = addEmailAttachmentsToSession(request, fid, settings);
             if (request.getAttribute(WARNING_MESSAGE_ATTRIBUTE) != null) {
-                request.setAttribute("preparedEmailTarget", emailComposePath(fid, draftKey));
+                request.setAttribute("preparedEmailTarget", emailComposePath(request, fid, draftKey));
                 response.setHeader("Cache-Control", "no-store");
                 return FOLLOW_UP_NOTICE;
             }
-            redirectToEmailCompose(fid, draftKey);
+            redirectToEmailCompose(request, response, fid, draftKey);
             return NONE;
         }
         // No trailing `else`: the template write it used to hold now runs above, before the
         // saveAsEdoc block, so no early return can skip it.
 
 
-        return closeWithPdfPreview(loggedInInfo, demographicNo, fdid);
+        return closeWithPdfPreview(request, response, loggedInInfo, demographicNo, fdid);
 	}
 	
     /**
@@ -770,7 +771,7 @@ public class AddEFormController extends PageSupport {
      * own tickler request, as a form written by hand may do too; a second tickler from here would double
      * theirs.
      */
-    private boolean promisesTickler(EForm savedForm) {
+    private boolean promisesTickler(HttpServletRequest request, EForm savedForm) {
         return request.getParameter(TICKLER_ASSIGNEE_FIELD) != null
                 && request.getParameter(TICKLER_PATIENT_FIELD) != null
                 && !Objects.toString(savedForm.getFormHtml(), "").contains("/tickler/add");
@@ -781,7 +782,7 @@ public class AddEFormController extends PageSupport {
      * already saved, and its fax or PDF must not wait for this step, so a tickler that cannot be created
      * becomes a warning rather than a failure.
      */
-    private void setPromisedTickler(LoggedInInfo loggedInInfo, EForm savedForm,
+    private void setPromisedTickler(HttpServletRequest request, LoggedInInfo loggedInInfo, EForm savedForm,
                                     EFormSubmissionGuard.CopySource source, int patientId, int fdid,
                                     boolean previewOnly) {
         try {
@@ -790,17 +791,17 @@ public class AddEFormController extends PageSupport {
                     subject == null || subject.isBlank() ? savedForm.getFormName() : subject.trim(),
                     LocalDate.now().toString());
             var followUp = new EFormFollowUpTicklerService.FollowUp(patientId, fdid,
-                    source == null ? null : source.fdid(), ticklerWeeks(), message);
+                    source == null ? null : source.fdid(), ticklerWeeks(request), message);
             if (previewOnly) {
                 eFormFollowUpTicklerService.keepPendingTickler(loggedInInfo, followUp);
             } else if (eFormFollowUpTicklerService.ensureTickler(loggedInInfo, followUp) == EFormFollowUpTicklerService.Outcome.NO_PROVIDER) {
-                addWarning(EFormRenderMessage.FOLLOW_UP_NO_PROVIDER.text(request));
+                addWarning(request, EFormRenderMessage.FOLLOW_UP_NO_PROVIDER.text(request));
             }
         } catch (RuntimeException e) {
             // Types and code locations only: clinical code can carry patient values in its messages.
             logger.error("eForm follow-up tickler was not set:{}", LogSafe.exceptionTrace(e));
             if (!previewOnly) {
-                addWarning(EFormRenderMessage.FOLLOW_UP_NOT_CREATED.text(request));
+                addWarning(request, EFormRenderMessage.FOLLOW_UP_NOT_CREATED.text(request));
             }
         }
     }
@@ -810,15 +811,15 @@ public class AddEFormController extends PageSupport {
      * and the page after the save is drawn from it: with the template's number, sending that page again
      * would ask for a second tickler.
      */
-    private void keepTicklerWeeks(EForm form) {
+    private void keepTicklerWeeks(HttpServletRequest request, EForm form) {
         String weeks = request.getParameter(TICKLER_WEEKS_FIELD);
-        if (weeks != null && promisesTickler(form)) {
+        if (weeks != null && promisesTickler(request, form)) {
             form.setTicklerWeeks(weeks.isBlank() ? String.valueOf(DEFAULT_TICKLER_WEEKS) : weeks.trim());
         }
     }
 
     /** The weeks the clinician chose. A number that cannot be meant is refused, never replaced by a guess. */
-    private int ticklerWeeks() {
+    private int ticklerWeeks(HttpServletRequest request) {
         String weeks = request.getParameter(TICKLER_WEEKS_FIELD);
         if (weeks == null || weeks.isBlank()) {
             return DEFAULT_TICKLER_WEEKS;
@@ -850,7 +851,8 @@ public class AddEFormController extends PageSupport {
     }
 
     /** Prepares a narrow POST handoff only after the original protected eForm save. */
-    private void prepareFaxHandoff(String fdid, String demographicNo, String recipient, String recipientFaxNumber, String letterheadFax) {
+    private void prepareFaxHandoff(HttpServletRequest request, HttpServletResponse response,
+            String fdid, String demographicNo, String recipient, String recipientFaxNumber, String letterheadFax) {
         StringBuilder faxForward = new StringBuilder(request.getContextPath()).append("/fax/faxAction");
         faxForward.append("?method=").append("prepareFax");
         faxForward.append("&transactionId=").append(URLEncoder.encode(fdid, StandardCharsets.UTF_8));
@@ -874,15 +876,16 @@ public class AddEFormController extends PageSupport {
 
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin email compose path built from the current context path with an encoded eForm id.
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "redirect target is a same-origin email compose path built from the current context path with an encoded eForm id")
-    private void redirectToEmailCompose(String fid, String draftKey) {
+    private void redirectToEmailCompose(HttpServletRequest request, HttpServletResponse response,
+            String fid, String draftKey) {
         try {
-            response.sendRedirect(emailComposePath(fid, draftKey));
+            response.sendRedirect(emailComposePath(request, fid, draftKey));
         } catch (IOException e) {
             throw new RuntimeException(e);
         }
     }
 
-    private String emailComposePath(String fid, String draftKey) {
+    private String emailComposePath(HttpServletRequest request, String fid, String draftKey) {
         return request.getContextPath() + "/email/emailComposeAction?method=prepareComposeEFormMailer&fid="
                 + SafeEncode.forUriComponent(fid) + "&" + EmailComposeStaging.DRAFT_PARAMETER + "="
                 + SafeEncode.forUriComponent(draftKey);
@@ -904,7 +907,8 @@ public class AddEFormController extends PageSupport {
         return formattedDate + "_" + demographicLastName + ".pdf";
     }
 
-    String closeWithPdfPreview(LoggedInInfo loggedInInfo, String demographicNo, String fdid) {
+    String closeWithPdfPreview(HttpServletRequest request, HttpServletResponse response,
+            LoggedInInfo loggedInInfo, String demographicNo, String fdid) {
         String pdfBase64 = "";
         try {
             Path eFormPdfPath = documentAttachmentManager.renderEFormWithAttachments(request, response);
@@ -913,7 +917,7 @@ public class AddEFormController extends PageSupport {
             }
             pdfBase64 = documentAttachmentManager.convertPDFToBase64(eFormPdfPath);
         } catch (Exception e) {
-            setPdfWarning(EFormRenderMessage.PREVIEW_NOT_GENERATED.text(request), e);
+            setPdfWarning(request, EFormRenderMessage.PREVIEW_NOT_GENERATED.text(request), e);
         }
 
         request.setAttribute("eFormPDF", pdfBase64);
@@ -943,7 +947,7 @@ public class AddEFormController extends PageSupport {
      * server-rendered PDF arrived. The "PDF" preview and the toolbar's own Download PDF keep the
      * window open, so they pass {@code false}.</p>
      */
-    private void flagSubmissionAutoClose(boolean submission) {
+    private void flagSubmissionAutoClose(HttpServletRequest request, boolean submission) {
         if (submission) {
             request.setAttribute("isSuccess_Autoclose", "true");
         }
@@ -965,9 +969,10 @@ public class AddEFormController extends PageSupport {
      *     page posts to a render-only route, so the intent has to travel with it: without this the
      *     approved download would arrive without the auto-close the submission promised.
      */
-    private String offerDownloadApproval(LoggedInInfo loggedInInfo, EformContentUnavailableException e,
+    private String offerDownloadApproval(HttpServletRequest request,
+            LoggedInInfo loggedInInfo, EformContentUnavailableException e,
             String fdid, String demographicNo, boolean autoClose) {
-        String result = offerRenderApproval(loggedInInfo, e, fdid, demographicNo,
+        String result = offerRenderApproval(request, loggedInInfo, e, fdid, demographicNo,
                 EFormRenderApprovalService.Operation.DOWNLOAD, EFormRenderMessage.NOT_DOWNLOADED.text(request),
                 "eform/downloadEFormPdf", "eform.renderMissingContent.btnApproveAndDownload");
         if (autoClose && "missingContent".equals(result)) {
@@ -988,7 +993,8 @@ public class AddEFormController extends PageSupport {
      * issue set, so a category the clinician was never shown is one they cannot meaningfully have
      * approved — which is also why the page listing them exists once rather than per path.</p>
      */
-    private String offerRenderApproval(LoggedInInfo loggedInInfo, EformContentUnavailableException e,
+    private String offerRenderApproval(HttpServletRequest request,
+            LoggedInInfo loggedInInfo, EformContentUnavailableException e,
             String fdid, String demographicNo, EFormRenderApprovalService.Operation operation,
             String message, String approvalAction, String approvalButtonLabelKey) {
         logger.warn("eForm render incomplete: offering exact-issue approval (operation={} issues={})",
@@ -1002,7 +1008,7 @@ public class AddEFormController extends PageSupport {
             // told a clinician who had clicked "Add to documents" that the eForm "could not be
             // downloaded" -- naming an action they never took and leaving them unsure whether the
             // document had been filed.
-            setPdfError((operation == EFormRenderApprovalService.Operation.EDOC
+            setPdfError(request, (operation == EFormRenderApprovalService.Operation.EDOC
                     ? EFormRenderMessage.EDOC_FAILURE
                     : EFormRenderMessage.DOWNLOAD_FAILURE).text(request), e);
             return "error";
@@ -1013,7 +1019,8 @@ public class AddEFormController extends PageSupport {
                 message, approvalAction, approvalButtonLabelKey);
     }
 
-    private String offerSavedRenderCapacity(LoggedInInfo user, String fdid, String patient,
+    private String offerSavedRenderCapacity(HttpServletRequest request, HttpServletResponse response,
+            LoggedInInfo user, String fdid, String patient,
             EFormRenderApprovalService.Operation operation, boolean autoClose) {
         return EFormSavedRenderResponse.busy(request, response,
                 approvalService, user, Integer.parseInt(fdid),
@@ -1021,9 +1028,10 @@ public class AddEFormController extends PageSupport {
     }
 
     /** Offers approval for an eForm the completeness gate refused to archive as an eDoc. */
-    private String offerEDocApproval(LoggedInInfo loggedInInfo, EformContentUnavailableException e,
+    private String offerEDocApproval(HttpServletRequest request,
+            LoggedInInfo loggedInInfo, EformContentUnavailableException e,
             String fdid, String demographicNo) {
-        String result = offerRenderApproval(loggedInInfo, e, fdid, demographicNo,
+        String result = offerRenderApproval(request, loggedInInfo, e, fdid, demographicNo,
                 EFormRenderApprovalService.Operation.EDOC,
                 EFormRenderMessage.NOT_ADDED_TO_DOCUMENTS.text(request),
                 "eform/saveEFormAsEDoc", "eform.renderMissingContent.btnApproveAndAddToDocuments");
@@ -1031,24 +1039,24 @@ public class AddEFormController extends PageSupport {
     }
 
     /** The eForm page shows the message in an alert; callers pass bundle text in the page's language (#6162). */
-    private void setPdfError(String message, Exception e) {
+    private void setPdfError(HttpServletRequest request, String message, Exception e) {
         logger.error("eForm PDF preparation failed ({})", e.getClass().getSimpleName());
         request.setAttribute(ERROR_ATTRIBUTE, "true");
         request.setAttribute(ERROR_MESSAGE_ATTRIBUTE, message);
     }
 
-    private void setPdfWarning(String message, Exception e) {
+    private void setPdfWarning(HttpServletRequest request, String message, Exception e) {
         logger.warn("eForm PDF preview unavailable ({})", e.getClass().getSimpleName());
-        addWarning(message);
+        addWarning(request, message);
     }
 
     /** The pages after a save have room for one warning, so a second one joins the first. */
-    private void addWarning(String message) {
+    private void addWarning(HttpServletRequest request, String message) {
         Object earlier = request.getAttribute(WARNING_MESSAGE_ATTRIBUTE);
         request.setAttribute(WARNING_MESSAGE_ATTRIBUTE, earlier == null ? message : earlier + " " + message);
     }
 
-    private String getInvalidFilenameMessage() {
+    private String getInvalidFilenameMessage(HttpServletRequest request) {
         try {
             return ResourceBundle.getBundle("oscarResources", request.getLocale())
                     .getString(INVALID_FILENAME_MESSAGE_KEY);

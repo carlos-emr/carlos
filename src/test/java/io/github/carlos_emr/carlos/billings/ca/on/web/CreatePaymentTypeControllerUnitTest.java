@@ -22,7 +22,6 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.BillingPaymentTypeDao;
 import io.github.carlos_emr.carlos.commn.model.BillingPaymentType;
@@ -70,7 +69,6 @@ import static org.mockito.Mockito.when;
 @Tag("billing")
 class CreatePaymentTypeControllerUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private AutoCloseable mockitoCloseable;
 
@@ -88,10 +86,6 @@ class CreatePaymentTypeControllerUnitTest extends CarlosUnitTestBase {
         mockResponse = new MockHttpServletResponse();
         mockRequest.setMethod("POST");
 
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
-
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(mockLoggedInInfo);
@@ -103,7 +97,6 @@ class CreatePaymentTypeControllerUnitTest extends CarlosUnitTestBase {
     @AfterEach
     void tearDown() throws Exception {
         if (loggedInInfoMock != null) loggedInInfoMock.close();
-        if (servletActionContextMock != null) servletActionContextMock.close();
         if (mockitoCloseable != null) mockitoCloseable.close();
     }
 
@@ -113,7 +106,7 @@ class CreatePaymentTypeControllerUnitTest extends CarlosUnitTestBase {
         when(mockDao.getPaymentTypeByName("CRYPTO")).thenReturn(null);
 
         CreatePaymentTypeController action = new CreatePaymentTypeController(mockSecurityInfoManager, mockDao);
-        assertThat(action.execute()).isNull(); // null = bypass result rendering, JSON body already on wire
+        assertThat(action.execute(mockRequest, mockResponse)).isNull(); // null = bypass result rendering, JSON body already on wire
 
         verify(mockDao, times(1)).persist(any(BillingPaymentType.class));
         assertThat(mockResponse.getContentAsString()).contains("\"ret\":\"0\"");
@@ -127,7 +120,7 @@ class CreatePaymentTypeControllerUnitTest extends CarlosUnitTestBase {
         when(mockDao.getPaymentTypeByName("CASH")).thenReturn(existing);
 
         CreatePaymentTypeController action = new CreatePaymentTypeController(mockSecurityInfoManager, mockDao);
-        action.execute();
+        action.execute(mockRequest, mockResponse);
 
         verify(mockDao, never()).persist(any(BillingPaymentType.class));
         assertThat(mockResponse.getContentAsString()).contains("\"ret\":\"1\"");
@@ -138,7 +131,7 @@ class CreatePaymentTypeControllerUnitTest extends CarlosUnitTestBase {
     void shouldNoOp_whenPaymentTypeParamMissing() throws Exception {
         // No paymentType param.
         CreatePaymentTypeController action = new CreatePaymentTypeController(mockSecurityInfoManager, mockDao);
-        action.execute();
+        action.execute(mockRequest, mockResponse);
 
         verify(mockDao, never()).persist(any(BillingPaymentType.class));
         // No JSON body written.
@@ -151,7 +144,7 @@ class CreatePaymentTypeControllerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(false);
 
         CreatePaymentTypeController action = new CreatePaymentTypeController(mockSecurityInfoManager, mockDao);
-        assertThatThrownBy(action::execute)
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_billing");
     }
@@ -163,7 +156,7 @@ class CreatePaymentTypeControllerUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("paymentType", "CRYPTO");
 
         CreatePaymentTypeController action = new CreatePaymentTypeController(mockSecurityInfoManager, mockDao);
-        String result = action.execute();
+        String result = action.execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);

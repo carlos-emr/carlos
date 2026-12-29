@@ -54,7 +54,6 @@ import jakarta.servlet.http.HttpServletResponse;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
@@ -143,10 +142,6 @@ public class MeasurementDataController extends PageSupport {
         return type != null && !type.isBlank() && VALID_MEASUREMENT_TYPE_PATTERN.matcher(type).matches();
     }
 
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
-
     /** DAO for measurement database operations. */
     private final MeasurementDao measurementDao;
     
@@ -177,7 +172,7 @@ public class MeasurementDataController extends PageSupport {
      * @throws Exception if there's an error during request processing
      */
     @RequestMapping(path = "/encounter/MeasurementData", method = {RequestMethod.GET, RequestMethod.POST})
-    public String execute() throws Exception {
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         String method = request.getParameter("action");
         // The saves come only as the measurement form's POST; the reads stay open to GET.
         if (("saveMeasurement".equals(method) || "saveValues".equals(method)) && !"POST".equals(request.getMethod())) {
@@ -186,17 +181,17 @@ public class MeasurementDataController extends PageSupport {
             return NONE;
         }
         if ("getLatestValues".equals(method)) {
-            return getLatestValues();
+            return getLatestValues(request, response);
         } else if ("saveMeasurement".equals(method)) {
-            return saveMeasurement();
+            return saveMeasurement(request, response);
         } else if ("saveValues".equals(method)) {
-            return saveValues();
+            return saveValues(request, response);
         } else if ("getDataByType".equals(method)) {
-            return getDataByType();
+            return getDataByType(request, response);
         } else if ("getMeasurementsByType".equals(method)) {
-            return getMeasurementsByType();
+            return getMeasurementsByType(request, response);
         }
-        return getLatestValues();
+        return getLatestValues(request, response);
     }
 
 
@@ -204,9 +199,10 @@ public class MeasurementDataController extends PageSupport {
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     // FindSecBugs XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink.
     @SuppressFBWarnings(value = {"XSS_SERVLET", "IMPROPER_UNICODE"}, justification = "XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink. case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public String getLatestValues() throws IOException {
+    public String getLatestValues(HttpServletRequest request, HttpServletResponse response) throws IOException {
         // The patient is judged, and then read, by its parsed number before anything else in the request is used.
-        int demographicNo = requirePatientAccess(request.getParameter("demographicNo"), SecurityInfoManager.READ);
+        int demographicNo = requirePatientAccess(request,
+                request.getParameter("demographicNo"), SecurityInfoManager.READ);
         String typeStr = request.getParameter("types");
         String appointmentNo = request.getParameter("appointmentNo");
         int apptNo = 0;
@@ -313,8 +309,10 @@ public class MeasurementDataController extends PageSupport {
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public String getMeasurementsGroupByDate() throws Exception {
-        int demographicNo = requirePatientAccess(request.getParameter("demographicNo"), SecurityInfoManager.READ);
+    public String getMeasurementsGroupByDate(HttpServletRequest request, HttpServletResponse response)
+            throws Exception {
+        int demographicNo = requirePatientAccess(request,
+                request.getParameter("demographicNo"), SecurityInfoManager.READ);
         String[] types = (request.getParameter("types") != null ? request.getParameter("types") : "").split(",");
 
         List<Date> measurementDates = measurementDao.getDatesForMeasurements(demographicNo, types);
@@ -334,7 +332,7 @@ public class MeasurementDataController extends PageSupport {
 
         if (isJsonRequest) {
             String json = objectMapper.writeValueAsString(measurementsMap);
-            writeJson(json);
+            writeJson(response, json);
         }
         return null;
     }
@@ -370,8 +368,10 @@ public class MeasurementDataController extends PageSupport {
      * @return JSON object with the boolean {@code success}, and the messages {@code errors} when it is false
      * @throws SecurityException when there is no session, no valid patient number, or no write access to it
      */
-    public String saveMeasurement() throws NumberFormatException, IOException {
-        int demographicNo = requirePatientAccess(request.getParameter("demographicNo"), SecurityInfoManager.WRITE);
+    public String saveMeasurement(HttpServletRequest request, HttpServletResponse response)
+            throws NumberFormatException, IOException {
+        int demographicNo = requirePatientAccess(request,
+                request.getParameter("demographicNo"), SecurityInfoManager.WRITE);
         // execute() has already refused a non-POST save (strict method invocation routes only execute()).
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
@@ -386,7 +386,8 @@ public class MeasurementDataController extends PageSupport {
             List<String> errors = isValidMeasurementType(measurementType)
                     ? List.of(MessageFormat.format(LocaleUtils.getMessage(request, "errors.invalidDate"), measurementType))
                     : List.of();
-            writeJson(objectMapper.writeValueAsString(Map.of(SUCCESS_KEY, false, "invalidKeys", List.of("dateObserved"),
+            writeJson(response,
+                    objectMapper.writeValueAsString(Map.of(SUCCESS_KEY, false, "invalidKeys", List.of("dateObserved"),
                     "errors", errors)));
             return NONE;
         }
@@ -414,12 +415,12 @@ public class MeasurementDataController extends PageSupport {
 
             hashMap.put(SUCCESS_KEY, true);
             String json = objectMapper.writeValueAsString(hashMap);
-            writeJson(json);
+            writeJson(response, json);
         } else {
             hashMap.put(SUCCESS_KEY, false);
             hashMap.put("errors", refusals);
             String json = objectMapper.writeValueAsString(hashMap);
-            writeJson(json);
+            writeJson(response, json);
         }
 
         return NONE;
@@ -451,9 +452,10 @@ public class MeasurementDataController extends PageSupport {
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public String saveValues() throws Exception {
+    public String saveValues(HttpServletRequest request, HttpServletResponse response) throws Exception {
         // Every value is stored against the patient number the write check judged, never the parameter's spelling.
-        int demographicNo = requirePatientAccess(request.getParameter("demographicNo"), SecurityInfoManager.WRITE);
+        int demographicNo = requirePatientAccess(request,
+                request.getParameter("demographicNo"), SecurityInfoManager.WRITE);
         // execute() has already refused a non-POST save (strict method invocation routes only execute()).
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
@@ -484,7 +486,8 @@ public class MeasurementDataController extends PageSupport {
             }
             if (!invalidKeys.isEmpty()) {
                 response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-                writeJson(objectMapper.writeValueAsString(Map.of(SUCCESS_KEY, false, "invalidKeys", invalidKeys)));
+                writeJson(response,
+                        objectMapper.writeValueAsString(Map.of(SUCCESS_KEY, false, "invalidKeys", invalidKeys)));
                 return NONE;
             }
             List<Measurement> batch = new ArrayList<>(measurements.size());
@@ -510,7 +513,7 @@ public class MeasurementDataController extends PageSupport {
                 HashMap<String, Object> hashMap = new HashMap<String, Object>();
                 hashMap.put(SUCCESS_KEY, true);
                 String json = objectMapper.writeValueAsString(hashMap);
-                writeJson(json);
+                writeJson(response, json);
             }
 
         } catch (Exception e) {
@@ -518,16 +521,16 @@ public class MeasurementDataController extends PageSupport {
             hashMap.put(SUCCESS_KEY, false);
             MiscUtils.getLogger().error("Couldn't save measurements", e);
             String json = objectMapper.writeValueAsString(hashMap);
-            writeJson(json);
+            writeJson(response, json);
         }
 
         return null;
     }
 
-    public String getDataByType() throws Exception {
+    public String getDataByType(HttpServletRequest request, HttpServletResponse response) throws Exception {
         // The values are the patient's own measurements: the same patient read check as the other reads, before any
         // lookup (an anonymous request reaches no measurement even if LoginFilter were bypassed).
-        int demographicNo = requirePatientAccess(request.getParameter("demoNo"), SecurityInfoManager.READ);
+        int demographicNo = requirePatientAccess(request, request.getParameter("demoNo"), SecurityInfoManager.READ);
         String typeList = request.getParameter("typeList");
         String searchDate = request.getParameter("searchDate");
         String[] type_list = typeList.split(",");
@@ -572,8 +575,10 @@ public class MeasurementDataController extends PageSupport {
      *
      * @return JSON object containing measurement data
      */
-    public String getMeasurementsByType() throws NumberFormatException, IOException {
-        int demographicNo = requirePatientAccess(request.getParameter("demographicNo"), SecurityInfoManager.READ);
+    public String getMeasurementsByType(HttpServletRequest request, HttpServletResponse response)
+            throws NumberFormatException, IOException {
+        int demographicNo = requirePatientAccess(request,
+                request.getParameter("demographicNo"), SecurityInfoManager.READ);
         String measurementType = request.getParameter("measurementType");
 
         ObjectNode json = objectMapper.createObjectNode();
@@ -594,7 +599,7 @@ public class MeasurementDataController extends PageSupport {
             }
         }
 
-        writeJson(json.toString());
+        writeJson(response, json.toString());
         return null;
     }
 
@@ -623,7 +628,7 @@ public class MeasurementDataController extends PageSupport {
      * @throws SecurityException when there is no session, no valid patient number, or no such access to the patient,
      *                           its measurements or its chart
      */
-    private int requirePatientAccess(String rawDemographicNo, String privilege) {
+    private int requirePatientAccess(HttpServletRequest request, String rawDemographicNo, String privilege) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         int demographicNo;
         try {
@@ -643,7 +648,7 @@ public class MeasurementDataController extends PageSupport {
         return demographicNo;
     }
 
-    private void writeJson(String json) throws IOException {
+    private void writeJson(HttpServletResponse response, String json) throws IOException {
         response.setContentType(JSON_CONTENT_TYPE);
         response.getOutputStream().write(json.getBytes(StandardCharsets.UTF_8));
     }

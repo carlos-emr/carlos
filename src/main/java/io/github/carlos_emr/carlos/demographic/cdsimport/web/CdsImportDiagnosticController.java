@@ -21,7 +21,6 @@
  */
 package io.github.carlos_emr.carlos.demographic.cdsimport.web;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -36,6 +35,9 @@ import java.util.Set;
 
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
+
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 
 /** Authorized bounded technical evidence by run/diagnostic identity; never a caller-selected file. */
 @PageController
@@ -56,9 +58,7 @@ public class CdsImportDiagnosticController extends PageSupport {
 
     @RequestMapping(path = "/form/cdsImportDiagnostic", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "input", status = 400)
-    public String execute() throws Exception {
-        var request = CurrentRequest.getRequest();
-        var response = CurrentRequest.getResponse();
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         if (!Set.of("GET", "HEAD").contains(request.getMethod())) {
             response.setHeader("Allow", "GET, HEAD");
             response.sendError(405);

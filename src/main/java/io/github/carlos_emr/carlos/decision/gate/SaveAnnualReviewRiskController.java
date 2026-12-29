@@ -19,6 +19,9 @@ import io.github.carlos_emr.carlos.decision.AnnualReviewConfig;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+
 /** POST endpoint for the shared annual review risk document. */
 @PageController
 public final class SaveAnnualReviewRiskController extends AnnualReviewEditorController {
@@ -33,7 +36,7 @@ public final class SaveAnnualReviewRiskController extends AnnualReviewEditorCont
     @Outcome(redirect = "/decision/annualreview/riskedit")
     @Outcome(name = "input", view = "/WEB-INF/jsp/decision/annualreview/riskedit.jsp")
     @Override
-    public String execute() throws IOException {
-        return save(AnnualReviewConfig.RISK);
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        return save(request, response, AnnualReviewConfig.RISK);
     }
 }

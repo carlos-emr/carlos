@@ -1,7 +1,6 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.providers.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
@@ -14,20 +13,17 @@ import static org.mockito.Mockito.times;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -42,7 +38,6 @@ class ProEditAddressControllerUnitTest extends CarlosUnitTestBase {
     private final MockHttpServletRequest request = new MockHttpServletRequest();
     private final MockHttpServletResponse response = new MockHttpServletResponse();
     private final LoggedInInfo info = mock(LoggedInInfo.class);
-    private MockedStatic<CurrentRequest> context;
     private SecurityInfoManager security;
     private UserPropertyDAO dao;
 
@@ -51,16 +46,8 @@ class ProEditAddressControllerUnitTest extends CarlosUnitTestBase {
         security = createAndRegisterMock(SecurityInfoManager.class);
         when(info.getLoggedInProviderNo()).thenReturn(PROVIDER);
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), info);
-        context = mockStatic(CurrentRequest.class);
-        context.when(CurrentRequest::getRequest).thenReturn(request);
-        context.when(CurrentRequest::getResponse).thenReturn(response);
         dao = createAndRegisterMock(UserPropertyDAO.class);
         when(security.hasPrivilege(info, "_pref", "w", null)).thenReturn(true);
-    }
-
-    @AfterEach
-    void tearDown() {
-        context.close();
     }
 
     @ParameterizedTest
@@ -69,7 +56,7 @@ class ProEditAddressControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod(verb);
         request.addParameter(parameter, "");
 
-        assertThat(newController(ProEditAddressController.class).execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(ProEditAddressController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(dao);
@@ -80,7 +67,7 @@ class ProEditAddressControllerUnitTest extends CarlosUnitTestBase {
     void shouldRenderCurrentSettings_whenRequestHasNoAddressParameters(String verb) throws Exception {
         request.setMethod(verb);
 
-        assertThat(newController(ProEditAddressController.class).execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(ProEditAddressController.class).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute("status")).isNull();
         verifyNoInteractions(dao);
     }
@@ -89,7 +76,7 @@ class ProEditAddressControllerUnitTest extends CarlosUnitTestBase {
     void shouldRefuseAddressRequest_forUnsupportedVerb() throws Exception {
         request.setMethod("DELETE");
 
-        assertThat(newController(ProEditAddressController.class).execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(ProEditAddressController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("GET, HEAD, POST");
         verifyNoInteractions(dao);
@@ -102,7 +89,7 @@ class ProEditAddressControllerUnitTest extends CarlosUnitTestBase {
         ProEditAddressController action = newController(ProEditAddressController.class);
         action.setAddress("1 Test Street");
 
-        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class)
+        assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_pref)");
         verifyNoInteractions(dao);
     }
@@ -121,7 +108,7 @@ class ProEditAddressControllerUnitTest extends CarlosUnitTestBase {
         action.setProvince("BC");
         action.setPostal("V0V 0V0");
 
-        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute("status")).isEqualTo("complete");
         ArgumentCaptor<UserProperty> saved = ArgumentCaptor.forClass(UserProperty.class);
         verify(dao, times(4)).saveProp(saved.capture());

@@ -24,7 +24,6 @@ package io.github.carlos_emr.carlos.casemgmt.web;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
 import io.github.carlos_emr.carlos.PMmodule.model.SecUserRole;
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDaoBaseIntegrationTest;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
@@ -38,7 +37,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.model.security.Secrole;
 import io.github.carlos_emr.carlos.services.security.RolesManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -116,14 +114,8 @@ class CaseManagementViewGroupNoteAccessIntegrationTest extends CaseManagementNot
         Secrole reporter = new Secrole();
         reporter.setRoleName("doctor");
         when(reporters.getRole("1")).thenReturn(reporter);
-        PageRequests.open(request, new MockHttpServletResponse());
         action = newController(CaseManagementViewController.class, manager, security, groups, caseManagementNoteDAO, assignments,
                 reporters);
-    }
-
-    @AfterEach
-    void closeThePageRequest() {
-        PageRequests.clear();
     }
 
     private List<Object> storedRow() {
@@ -148,7 +140,7 @@ class CaseManagementViewGroupNoteAccessIntegrationTest extends CaseManagementNot
             verify(displays.constructed().getFirst()).setGroupNote(true);
         }
 
-        assertThat(action.execute()).isEqualTo("displayNote");
+        assertThat(action.execute(request, new MockHttpServletResponse())).isEqualTo("displayNote");
 
         assertThat(request.getAttribute("noteStr")).isEqualTo(note.getNote());
         assertThat(request.getAttribute("raw")).isEqualTo(false);
@@ -167,7 +159,7 @@ class CaseManagementViewGroupNoteAccessIntegrationTest extends CaseManagementNot
         if ("edit".equals(boundary)) request.setParameter("raw", "true");
         List<Object> before = storedRow();
 
-        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action.execute(request, new MockHttpServletResponse())).isInstanceOf(SecurityException.class);
 
         assertThat(request.getAttribute("noteStr")).isNull();
         assertThat(storedRow()).isEqualTo(before);

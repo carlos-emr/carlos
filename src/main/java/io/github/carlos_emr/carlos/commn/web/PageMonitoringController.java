@@ -39,7 +39,6 @@ import java.util.Locale;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.util.DateUtils;
@@ -70,10 +69,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
 public class PageMonitoringController extends PageSupport {
     private final SecurityInfoManager securityInfoManager;
 
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
-
     private final PageMonitorDao pageMonitorDao;
 
     
@@ -100,7 +95,7 @@ public class PageMonitoringController extends PageSupport {
      * @throws SecurityException when there is no session or the caller lacks {@code _appointment} w
      */
     @RequestMapping(path = "/PageMonitoringService", method = {RequestMethod.GET, RequestMethod.POST})
-    public String execute() throws Exception{
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception{
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         // Same right as the Add Appointment page that drives this endpoint; see the class Javadoc.
         if (loggedInInfo == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_appointment", "w", null)) {
@@ -117,15 +112,15 @@ public class PageMonitoringController extends PageSupport {
         }
 
         if ("update".equals(request.getParameter("method"))) {
-            return update();
+            return update(request, response);
         }
-        return cancel();
+        return cancel(request);
     }
 
 
     // FindSecBugs XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink.
     @SuppressFBWarnings(value = "XSS_SERVLET", justification = "response is JSON/encoded/static/binary/text content, not an HTML XSS sink")
-    public String update() throws IOException {
+    public String update(HttpServletRequest request, HttpServletResponse response) throws IOException {
         String pageName = request.getParameter("page");
         String pageId = request.getParameter("pageId");
         String sessionId = request.getSession().getId();
@@ -243,7 +238,7 @@ public class PageMonitoringController extends PageSupport {
         return NONE;
     }
 
-    public String cancel() {
+    public String cancel(HttpServletRequest request) {
         String pageName = request.getParameter("page");
         String pageId = request.getParameter("pageId");
 

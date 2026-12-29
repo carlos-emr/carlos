@@ -28,6 +28,6 @@ class AddReferralDocControllerPhoneUnitTest extends DirectoryPhoneWriterTestBase
         var action = newController(AddReferralDocController.class);
         action.setReferral_no("7400"); action.setPhone(typed); request.setParameter("id", "37");
         request.setParameter(input(), typed);
-        return action.execute();
+        return action.execute(request, response);
     }
 }

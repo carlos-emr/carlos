@@ -15,7 +15,6 @@ package io.github.carlos_emr.carlos.admin.gate;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -45,8 +44,7 @@ public final class ViewKeygenCreateKeyController extends PageSupport {
 
     @RequestMapping(path = "/admin/ViewKeygenCreateKey", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/admin/keygen/createKey.jsp")
-    public String execute() throws Exception {
-        HttpServletRequest request = CurrentRequest.getRequest();
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "w", null)) {
@@ -58,7 +56,6 @@ public final class ViewKeygenCreateKeyController extends PageSupport {
         // without `name` still opens the empty form from the Key Manager's Create New Key button
         // (#6321, app-findings-log finding 163).
         if (request.getParameter("name") != null && !"POST".equals(request.getMethod())) {
-            HttpServletResponse response = CurrentRequest.getResponse();
             response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             response.setHeader("Allow", "POST");
             return NONE;

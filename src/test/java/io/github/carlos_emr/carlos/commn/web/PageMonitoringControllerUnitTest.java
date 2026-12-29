@@ -1,7 +1,6 @@
 /* Copyright (c) 2026 CARLOS Contributors. Licensed under GPL-3.0-or-later. */
 package io.github.carlos_emr.carlos.commn.web;
 
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.PageMonitorDao;
 import io.github.carlos_emr.carlos.commn.model.PageMonitor;
@@ -136,7 +135,6 @@ class PageMonitoringControllerUnitTest extends CarlosWebTestBase {
         secondRequest.setParameter("pageId", PAGE_ID);
         secondRequest.setParameter("method", "update");
         secondRequest.setParameter("lock", "true");
-        PageRequests.open(secondRequest, new MockHttpServletResponse());
         PageMonitoringController secondAction = newController(PageMonitoringController.class);
 
         List<PageMonitor> persisted = new CopyOnWriteArrayList<>();
@@ -159,10 +157,10 @@ class PageMonitoringControllerUnitTest extends CarlosWebTestBase {
         }).when(dao).persist(any(PageMonitor.class));
 
         try (var executor = Executors.newFixedThreadPool(2)) {
-            var firstResult = executor.submit(firstAction::execute);
+            var firstResult = executor.submit(() -> firstAction.execute(mockRequest, mockResponse));
             try {
                 assertThat(firstRead.await(5, TimeUnit.SECONDS)).isTrue();
-                var secondResult = executor.submit(secondAction::execute);
+                var secondResult = executor.submit(() -> secondAction.execute(secondRequest, new MockHttpServletResponse()));
                 try {
                     // An unprotected second request completes while the first holds an empty snapshot.
                     // A protected request waits, then observes the first request's persisted lock.

@@ -33,7 +33,6 @@ package io.github.carlos_emr.carlos.eform.actions;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.eform.EFormInstanceService;
@@ -45,10 +44,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
 
 @PageController
 public class RemEFormController extends PageSupport {
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
-
     private final SecurityInfoManager securityInfoManager;
 
     /** Sort-order parameter every eForm list page reads; carried through the redirect. */
@@ -61,7 +56,7 @@ public class RemEFormController extends PageSupport {
     }
 
     @RequestMapping(path = "/eform/removeEForm", method = {RequestMethod.GET, RequestMethod.POST})
-    public String execute() {
+    public String execute(HttpServletRequest request, HttpServletResponse response) {
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
             response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -85,7 +80,7 @@ public class RemEFormController extends PageSupport {
             return NONE;
         }
 
-        return REDIRECT + redirectTarget();
+        return REDIRECT + redirectTarget(request);
     }
 
     /**
@@ -95,7 +90,7 @@ public class RemEFormController extends PageSupport {
      *
      * @return the application-relative list route
      */
-    String redirectTarget() {
+    String redirectTarget(HttpServletRequest request) {
         String callpage = request.getParameter("callpage");
         if ("independent".equals(callpage)) {
             return EFormListRedirect.to("/eform/efmmanageindependent", request, PARAM_ORDER_BY);

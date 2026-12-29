@@ -38,7 +38,7 @@ import static org.mockito.Mockito.*;
 import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 
 /**
- * Integration tests for {@link ProviderPropertyController#save()}.
+ * Integration tests for {@link ProviderPropertyController#save}.
  *
  * <p>Validates the fix for Issue #3 (missing null session check in save()).</p>
  *

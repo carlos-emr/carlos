@@ -24,7 +24,6 @@ import static org.mockito.Mockito.mock;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.OpenedForm;
@@ -207,9 +206,6 @@ final class WebFixture {
             var session = new MockHttpSession();
             LoggedInInfo.setLoggedInInfoIntoSession(session, USER);
             request.setSession(session);
-            PageRequests.clear();
-            PageRequests.request(request);
-            PageRequests.response(response);
         }
 
         static Exchange get(String path, String... parameters) {

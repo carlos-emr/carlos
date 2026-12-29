@@ -43,7 +43,6 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import org.hl7.fhir.dstu3.model.Bundle;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -84,10 +83,6 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 @PageController
 public class AddPreventionController extends PageSupport {
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
-
 
     private final transient SecurityInfoManager securityInfoManager;
     private final transient CVCImmunizationDao cvcImmunizationDao;
@@ -152,7 +147,7 @@ public class AddPreventionController extends PageSupport {
     @Outcome(name = "review", view = "/WEB-INF/jsp/prevention/review.jsp")
     @Outcome(name = "form", view = "/WEB-INF/jsp/prevention/AddPreventionData.jsp")
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public String execute() {
+    public String execute(HttpServletRequest request, HttpServletResponse response) {
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_prevention", "w", null)) {
@@ -306,10 +301,10 @@ public class AddPreventionController extends PageSupport {
                 // review of a repeated "Save & Submit" included, without writing again.
                 case ALREADY_SAVED -> {
                     return attempt.savedId() == null ? SUCCESS
-                            : dhirResult(submitToDhir, snomedId, demographicNo, given, attempt.savedId());
+                            : dhirResult(request, submitToDhir, snomedId, demographicNo, given, attempt.savedId());
                 }
                 case IN_PROGRESS -> {
-                    return refuseSubmission("oscarprevention.addpreventiondata.submitInProgress");
+                    return refuseSubmission(request, response, "oscarprevention.addpreventiondata.submitInProgress");
                 }
                 // Not this form's token. Malformed or foreign input still gets its 400 from
                 // validation below; a request that is otherwise valid is refused as stale.
@@ -360,7 +355,7 @@ public class AddPreventionController extends PageSupport {
         }
         boolean injection = requestedInjection || storedInjection;
         if (staleSubmission) {
-            return refuseSubmission("oscarprevention.addpreventiondata.submitStale");
+            return refuseSubmission(request, response, "oscarprevention.addpreventiondata.submitStale");
         }
 
         Integer preventionId;
@@ -395,7 +390,7 @@ public class AddPreventionController extends PageSupport {
                 // learns whether the write committed or rolled back.
                 preventionId = new TransactionTemplate(platformTransactionManager)
                         .execute(status -> {
-                            if (injection) lockPregnancy(loggedInInfo, demographicNo, recordId, deleting);
+                            if (injection) lockPregnancy(request, loggedInInfo, demographicNo, recordId, deleting);
                             if (reservation != null) reservation.storageStarted();
                             return save.get();
                         });
@@ -443,7 +438,7 @@ public class AddPreventionController extends PageSupport {
         LogAction.addLog(LoggedInInfo.getLoggedInInfoFromSession(request), auditAction, LogConst.CON_PREVENTION,
                 String.valueOf(preventionId), demographicNo, auditData);
 
-        return dhirResult(submitToDhir, snomedId, demographicNo, given, preventionId);
+        return dhirResult(request, submitToDhir, snomedId, demographicNo, given, preventionId);
     }
 
 
@@ -452,7 +447,8 @@ public class AddPreventionController extends PageSupport {
      * "Save &amp; Submit" of a given immunization the patient consented to share, else the page
      * that closes the popup.
      */
-    private String dhirResult(boolean submitToDhir, String snomedId, String demographic_no, String given, Integer preventionId) {
+    private String dhirResult(HttpServletRequest request,
+            boolean submitToDhir, String snomedId, String demographic_no, String given, Integer preventionId) {
         if (submitToDhir) {
             CVCImmunization imm = cvcImmunizationDao.findBySnomedConceptId(snomedId);
             Consent ispaConsent = consentDao.findByDemographicAndConsentType(Integer.parseInt(demographic_no), "dhir_ispa_consent");
@@ -503,7 +499,7 @@ public class AddPreventionController extends PageSupport {
      */
     // FindSecBugs XSS_SERVLET: only fixed resource-bundle messages, served as non-sniffable plain text.
     @SuppressFBWarnings(value = "XSS_SERVLET", justification = "Only constant-key localized messages; UTF-8 text/plain and nosniff; no request values are written")
-    private String refuseSubmission(String messageKey) {
+    private String refuseSubmission(HttpServletRequest request, HttpServletResponse response, String messageKey) {
         response.setStatus(HttpServletResponse.SC_CONFLICT);
         response.setContentType("text/plain;charset=UTF-8");
         response.setHeader("Cache-Control", "no-store");
@@ -554,7 +550,8 @@ public class AddPreventionController extends PageSupport {
      * @throws ConcurrentModificationException when the pregnancy is closed, unknown, of another chart, or not the
      *         one the stored injection belongs to
      */
-    private void lockPregnancy(LoggedInInfo loggedInInfo, String demographicNo, String recordId, boolean deleting) {
+    private void lockPregnancy(HttpServletRequest request,
+            LoggedInInfo loggedInInfo, String demographicNo, String recordId, boolean deleting) {
         String posted = request.getParameter("workflowId");
         String workflowId = recordId == null ? posted : PreventionData.getPreventionKeyValues(recordId).get("workflowId");
         boolean moved = recordId != null && !deleting && !Objects.equals(posted, workflowId);

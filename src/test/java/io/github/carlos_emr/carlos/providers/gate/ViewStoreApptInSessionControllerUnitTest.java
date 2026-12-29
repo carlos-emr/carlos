@@ -21,7 +21,6 @@
  */
 package io.github.carlos_emr.carlos.providers.gate;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartSessionKeys;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
@@ -78,7 +77,6 @@ class ViewStoreApptInSessionControllerUnitTest extends CarlosUnitTestBase {
     private final OscarAppointmentDao appointmentDao = mock(OscarAppointmentDao.class);
     private final LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
     private final MockHttpSession session = new MockHttpSession();
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
@@ -86,9 +84,6 @@ class ViewStoreApptInSessionControllerUnitTest extends CarlosUnitTestBase {
     @BeforeEach
     void setUp() {
         session.setAttribute("user", "999998");
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenAnswer(invocation -> request);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenAnswer(invocation -> response);
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
@@ -101,7 +96,6 @@ class ViewStoreApptInSessionControllerUnitTest extends CarlosUnitTestBase {
     @AfterEach
     void tearDown() {
         loggedInInfoMock.close();
-        servletActionContextMock.close();
     }
 
     @Test
@@ -253,7 +247,7 @@ class ViewStoreApptInSessionControllerUnitTest extends CarlosUnitTestBase {
         if (appointmentNo != null) {
             request.setParameter("appointment_no", appointmentNo);
         }
-        return new ViewStoreApptInSessionController(securityInfoManager, appointmentDao).execute();
+        return new ViewStoreApptInSessionController(securityInfoManager, appointmentDao).execute(request, response);
     }
 
     private static Appointment appointment(int id, int demographicNo) {

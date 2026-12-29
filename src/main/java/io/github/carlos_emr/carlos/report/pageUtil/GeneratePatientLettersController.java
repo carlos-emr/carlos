@@ -36,7 +36,6 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.apache.logging.log4j.Logger;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -49,8 +48,6 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 /** Generates a complete letter batch before filing documents and follow-ups. */
 @PageController
 public class GeneratePatientLettersController extends PageSupport {
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
     private static final Logger log = MiscUtils.getLogger();
     private final SecurityInfoManager securityInfoManager;
     private final PatientLetterBatchService patientLetterBatchService;
@@ -63,7 +60,7 @@ public class GeneratePatientLettersController extends PageSupport {
 
     @RequestMapping(path = "/report/GenerateLetters", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "input", view = "/WEB-INF/jsp/report/GenerateLetters.jsp")
-    public String execute() {
+    public String execute(HttpServletRequest request, HttpServletResponse response) {
         LoggedInInfo info = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(info, "_report", "r", null)) {
             throw new SecurityException("missing required sec object (_report)");
@@ -96,12 +93,12 @@ public class GeneratePatientLettersController extends PageSupport {
             int status = failure.reason() == PatientLetterRenderException.Reason.BUSY
                     ? HttpServletResponse.SC_SERVICE_UNAVAILABLE
                     : HttpServletResponse.SC_INTERNAL_SERVER_ERROR;
-            return generationFailure(status);
+            return generationFailure(request, response, status);
         } catch (IllegalArgumentException _) {
-            return generationFailure(HttpServletResponse.SC_BAD_REQUEST);
+            return generationFailure(request, response, HttpServletResponse.SC_BAD_REQUEST);
         } catch (Exception failure) {
             log.error("Patient letter batch failed ({})", failure.getClass().getSimpleName());
-            return generationFailure(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+            return generationFailure(request, response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
         }
         response.setHeader("Content-Disposition", "inline; filename=GeneratedLetters.pdf");
         response.setHeader("Cache-Control", "no-store");
@@ -127,7 +124,7 @@ public class GeneratePatientLettersController extends PageSupport {
         return NONE;
     }
 
-    private String generationFailure(int status) {
+    private String generationFailure(HttpServletRequest request, HttpServletResponse response, int status) {
         response.setStatus(status);
         request.setAttribute("letterGenerationFailed", Boolean.TRUE);
         return INPUT;

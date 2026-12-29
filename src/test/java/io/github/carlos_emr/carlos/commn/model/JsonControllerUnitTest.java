@@ -11,6 +11,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.springframework.mock.web.MockHttpServletResponse;
 
 import static org.assertj.core.api.Assertions.assertThatCode;
 
@@ -30,11 +31,11 @@ class JsonControllerUnitTest {
 
     private static final class TestJsonAction extends JsonController {
         void write(ObjectNode json) {
-            jsonResponse(json);
+            jsonResponse(new MockHttpServletResponse(), json);
         }
 
         void write(String json) {
-            jsonResponse(json);
+            jsonResponse(new MockHttpServletResponse(), json);
         }
     }
 }

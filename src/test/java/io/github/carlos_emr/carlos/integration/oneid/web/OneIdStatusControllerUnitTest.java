@@ -154,7 +154,7 @@ class OneIdStatusControllerUnitTest extends CarlosUnitTestBase {
             scenario.request.setParameter("reason", "UAO_TOKEN_CLAIMS_DISAGREE");
             scenario.request.setParameter("ref", "ONEID-0123456789ABCDEF");
 
-            assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+            assertThat(action.execute(scenario.request, scenario.response)).isEqualTo(PageSupport.SUCCESS);
 
             assertThat(scenario.request.getAttribute("oneIdStatusMessageKey")).isEqualTo(TOKEN_MISMATCH);
             assertThat(scenario.request.getAttribute("oneIdSupportRef")).isEqualTo("ONEID-0123456789ABCDEF");
@@ -166,7 +166,7 @@ class OneIdStatusControllerUnitTest extends CarlosUnitTestBase {
             scenario.request.setParameter("reason", "UAO_TOKEN_CLAIMS_DISAGREE");
             scenario.request.setParameter("ref", "ONEID-<b>injected</b>");
 
-            action.execute();
+            action.execute(scenario.request, scenario.response);
 
             assertThat(scenario.request.getAttribute("oneIdSupportRef")).isNull();
         }
@@ -181,7 +181,7 @@ class OneIdStatusControllerUnitTest extends CarlosUnitTestBase {
                 scenario.grantOnly("_oneid.use", "r");
             }
 
-            new OneIdStatusController(OneIdActionScenario.ontario(), scenario.securityInfoManager).execute();
+            new OneIdStatusController(OneIdActionScenario.ontario(), scenario.securityInfoManager).execute(scenario.request, scenario.response);
 
             assertThat(scenario.request.getAttribute("oneIdSessionOpen")).isEqualTo(true);
             assertThat(scenario.request.getAttribute("oneIdAccountPageAllowed")).isEqualTo(allowed);
@@ -194,7 +194,7 @@ class OneIdStatusControllerUnitTest extends CarlosUnitTestBase {
         try (OneIdActionScenario scenario = new OneIdActionScenario("GET")) {
             scenario.withNoSignedInUser();
 
-            new OneIdStatusController(OneIdActionScenario.ontario(), scenario.securityInfoManager).execute();
+            new OneIdStatusController(OneIdActionScenario.ontario(), scenario.securityInfoManager).execute(scenario.request, scenario.response);
 
             assertThat(scenario.request.getAttribute("oneIdSessionOpen")).isEqualTo(false);
             assertThat(scenario.request.getAttribute("oneIdAccountPageAllowed")).isEqualTo(false);
@@ -210,7 +210,7 @@ class OneIdStatusControllerUnitTest extends CarlosUnitTestBase {
                     OneIdActionScenario.ontario(), scenario.securityInfoManager);
             scenario.request.setParameter("reason", "UAO_TOKEN_CLAIMS_DISAGREE");
 
-            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+            assertThat(action.execute(scenario.request, scenario.response)).isEqualTo(PageSupport.NONE);
 
             assertThat(scenario.response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             assertThat(scenario.response.getHeader("Allow")).isEqualTo("GET, HEAD");
@@ -226,7 +226,7 @@ class OneIdStatusControllerUnitTest extends CarlosUnitTestBase {
                     OneIdActionScenario.notOntario(), scenario.securityInfoManager);
             scenario.request.setParameter("reason", "UAO_TOKEN_CLAIMS_DISAGREE");
 
-            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+            assertThat(action.execute(scenario.request, scenario.response)).isEqualTo(PageSupport.NONE);
 
             assertThat(scenario.response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
             assertThat(scenario.request.getAttribute("oneIdStatusMessageKey")).isNull();
@@ -266,7 +266,7 @@ class OneIdStatusControllerUnitTest extends CarlosUnitTestBase {
             OneIdJwksController action = new OneIdJwksController(
                     OneIdActionScenario.ontario(), providerOf(loader), providerOf(keystoreAccess),
                     providerOf(new io.github.carlos_emr.carlos.integration.oneid.service.OneIdRateLimiter()));
-            org.assertj.core.api.Assertions.assertThatThrownBy(action::execute)
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> action.execute(scenario.request, scenario.response))
                     .isInstanceOf(IllegalStateException.class)
                     .hasMessage("FAKE keystore failure");
         }
@@ -283,10 +283,9 @@ class OneIdStatusControllerUnitTest extends CarlosUnitTestBase {
         request.setRequestURI(address.getPath());
         address.getQueryParams().toSingleValueMap().forEach(request::setParameter);
         new OneIdProtocolBoundaryFilter().doFilter(request, new MockHttpServletResponse(), (wrapped, response) -> {
-            scenario.serve((HttpServletRequest) wrapped);
             try {
                 assertThat(new OneIdStatusController(
-                    OneIdActionScenario.ontario(), scenario.securityInfoManager).execute())
+                    OneIdActionScenario.ontario(), scenario.securityInfoManager).execute((HttpServletRequest) wrapped, scenario.response))
                         .isEqualTo(PageSupport.SUCCESS);
             } catch (Exception e) {
                 throw new AssertionError("the status page failed", e);

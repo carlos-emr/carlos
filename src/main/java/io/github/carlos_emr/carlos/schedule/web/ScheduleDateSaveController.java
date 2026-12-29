@@ -31,7 +31,6 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import io.github.carlos_emr.RscheduleBean;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -96,8 +95,7 @@ public final class ScheduleDateSaveController extends PageSupport {
     @RequestMapping(path = "/schedule/DateSave", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/schedule/scheduledatesave.jsp")
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public String execute() throws Exception {
-        HttpServletRequest request = CurrentRequest.getRequest();
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_appointment", "w", null)) {
@@ -105,7 +103,7 @@ public final class ScheduleDateSaveController extends PageSupport {
         }
 
         if (!"POST".equalsIgnoreCase(request.getMethod())) {
-            CurrentRequest.getResponse().sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             return NONE;
         }
 
@@ -113,12 +111,14 @@ public final class ScheduleDateSaveController extends PageSupport {
         String providerNo = request.getParameter("provider_no");
         String dateParam = request.getParameter("date");
         if (providerNo == null || providerNo.isBlank() || dateParam == null || dateParam.isBlank()) {
-            return badRequest(request, "error.refusal.scheduleDateIncomplete", "The schedule date or provider is missing.");
+            return badRequest(request, response,
+                    "error.refusal.scheduleDateIncomplete", "The schedule date or provider is missing.");
         }
         ScheduleSiteAccessValidator.requireProviderAccess(securityInfoManager, loggedInInfo, providerNo, false);
         java.sql.Date date = calendarDate(dateParam);
         if (date == null) {
-            return badRequest(request, "error.refusal.scheduleDateInvalid", "The schedule date is not a calendar date.");
+            return badRequest(request, response,
+                    "error.refusal.scheduleDateInvalid", "The schedule date is not a calendar date.");
         }
         // The popup posts these words in every language; only the labels of its buttons are translated.
         String submit = request.getParameter("Submit");
@@ -127,13 +127,13 @@ public final class ScheduleDateSaveController extends PageSupport {
         if (!save && !delete) {
             // The popup always names Save or Delete; anything else (an empty Submit from a stray
             // Enter key, or a hand-built request) used to delete the override without asking.
-            return badRequest(request, "error.refusal.scheduleSaveOrDelete", "Choose Save or Delete.");
+            return badRequest(request, response, "error.refusal.scheduleSaveOrDelete", "Choose Save or Delete.");
         }
 
         HttpSession session = request.getSession();
         RscheduleBean ruleSchedule = ScheduleCalendarCache.openRule(session, providerNo);
         if (ruleSchedule == null) {
-            return refuse(request, HttpServletResponse.SC_CONFLICT, "error.refusal.scheduleCalendarChanged",
+            return refuse(request, response, HttpServletResponse.SC_CONFLICT, "error.refusal.scheduleCalendarChanged",
                     "The calendar open in this session is for another provider.");
         }
 
@@ -145,7 +145,7 @@ public final class ScheduleDateSaveController extends PageSupport {
         if (save) {
             String available = request.getParameter("available");
             if (!"1".equals(available) && !"0".equals(available)) {
-                return badRequest(request, "error.refusal.scheduleAvailability",
+                return badRequest(request, response, "error.refusal.scheduleAvailability",
                         "Choose whether the provider is available on this date.");
             }
             String reason = request.getParameter("reason");
@@ -159,7 +159,8 @@ public final class ScheduleDateSaveController extends PageSupport {
         }
 
         if (!overrideService.replaceOverride(providerNo, date, replacement)) {
-            return badRequest(request, "error.refusal.scheduleDateIncomplete", "The schedule's provider does not exist.");
+            return badRequest(request, response,
+                    "error.refusal.scheduleDateIncomplete", "The schedule's provider does not exist.");
         }
 
         // Committed. Refresh the calendar's copy of the day from the database; if that read fails, the
@@ -200,13 +201,15 @@ public final class ScheduleDateSaveController extends PageSupport {
         return replacement;
     }
 
-    private String badRequest(HttpServletRequest request, String messageKey, String message) throws java.io.IOException {
-        return refuse(request, HttpServletResponse.SC_BAD_REQUEST, messageKey, message);
+    private String badRequest(HttpServletRequest request, HttpServletResponse response,
+            String messageKey, String message) throws java.io.IOException {
+        return refuse(request, response, HttpServletResponse.SC_BAD_REQUEST, messageKey, message);
     }
 
-    private String refuse(HttpServletRequest request, int status, String messageKey, String message)
+    private String refuse(HttpServletRequest request, HttpServletResponse response,
+            int status, String messageKey, String message)
             throws java.io.IOException {
-        io.github.carlos_emr.carlos.utility.RefusalNotice.send(request, CurrentRequest.getResponse(),
+        io.github.carlos_emr.carlos.utility.RefusalNotice.send(request, response,
                 status, messageKey, message);
         return NONE;
     }

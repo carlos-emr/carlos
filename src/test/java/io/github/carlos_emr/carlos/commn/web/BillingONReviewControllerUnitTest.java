@@ -26,7 +26,6 @@ import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
@@ -54,7 +53,6 @@ class BillingONReviewControllerUnitTest extends CarlosUnitTestBase {
     private SecurityInfoManager security;
     private ClinicDAO clinics;
     private DemographicDao demographics;
-    private MockedStatic<CurrentRequest> servlet;
     private MockedStatic<LoggedInInfo> sessions;
 
     @BeforeEach
@@ -62,9 +60,6 @@ class BillingONReviewControllerUnitTest extends CarlosUnitTestBase {
         security = createAndRegisterMock(SecurityInfoManager.class);
         clinics = createAndRegisterMock(ClinicDAO.class);
         demographics = createAndRegisterMock(DemographicDao.class);
-        servlet = mockStatic(CurrentRequest.class);
-        servlet.when(CurrentRequest::getRequest).thenReturn(request);
-        servlet.when(CurrentRequest::getResponse).thenReturn(response);
         sessions = mockStatic(LoggedInInfo.class);
         sessions.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(mock(LoggedInInfo.class));
@@ -74,7 +69,6 @@ class BillingONReviewControllerUnitTest extends CarlosUnitTestBase {
     @AfterEach
     void tearDown() {
         sessions.close();
-        servlet.close();
     }
 
     @Test
@@ -84,7 +78,7 @@ class BillingONReviewControllerUnitTest extends CarlosUnitTestBase {
         // A signed-in caller would be granted; the anonymous request still must not be.
         when(security.hasPrivilege(any(LoggedInInfo.class), eq("_billing"), eq("r"), isNull())).thenReturn(true);
 
-        assertThatThrownBy(() -> newController(BillingONReviewController.class).execute())
+        assertThatThrownBy(() -> newController(BillingONReviewController.class).execute(request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_billing)");
 
@@ -96,7 +90,7 @@ class BillingONReviewControllerUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should refuse the clinic lookup for a caller without billing read access")
     void shouldRefuseClinic_whenBillingReadIsDenied() {
-        assertThatThrownBy(() -> newController(BillingONReviewController.class).execute())
+        assertThatThrownBy(() -> newController(BillingONReviewController.class).execute(request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_billing)");
 
@@ -113,7 +107,7 @@ class BillingONReviewControllerUnitTest extends CarlosUnitTestBase {
         clinic.setClinicName("FAKE Clinic");
         when(clinics.getClinic()).thenReturn(clinic);
 
-        assertThat(newController(BillingONReviewController.class).execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(BillingONReviewController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getContentType()).startsWith("application/json");
         assertThat(response.getContentAsString()).contains("FAKE Clinic");

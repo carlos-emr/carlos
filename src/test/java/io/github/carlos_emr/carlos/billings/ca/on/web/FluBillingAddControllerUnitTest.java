@@ -22,7 +22,6 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billing.CA.dao.BillingDetailDao;
 import io.github.carlos_emr.carlos.commn.dao.BillingDao;
@@ -77,7 +76,6 @@ import static org.mockito.Mockito.when;
 @Tag("billing")
 class FluBillingAddControllerUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private AutoCloseable mockitoCloseable;
 
@@ -109,10 +107,6 @@ class FluBillingAddControllerUnitTest extends CarlosUnitTestBase {
         mockRequest = new MockHttpServletRequest();
         mockResponse = new MockHttpServletResponse();
 
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
-
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(mockLoggedInInfo);
@@ -124,7 +118,6 @@ class FluBillingAddControllerUnitTest extends CarlosUnitTestBase {
     @AfterEach
     void tearDown() throws Exception {
         if (loggedInInfoMock != null) loggedInInfoMock.close();
-        if (servletActionContextMock != null) servletActionContextMock.close();
         if (mockitoCloseable != null) mockitoCloseable.close();
     }
 
@@ -140,7 +133,7 @@ class FluBillingAddControllerUnitTest extends CarlosUnitTestBase {
 
         FluBillingAddController action = newAction();
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(mockResponse.getHeader("Allow")).isEqualTo("POST");
     }
@@ -153,7 +146,7 @@ class FluBillingAddControllerUnitTest extends CarlosUnitTestBase {
 
         FluBillingAddController action = newAction();
 
-        assertThatThrownBy(action::execute)
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_admin.billing");
     }
@@ -166,7 +159,7 @@ class FluBillingAddControllerUnitTest extends CarlosUnitTestBase {
 
         FluBillingAddController action = newAction();
 
-        assertThatThrownBy(action::execute)
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("missing session");
     }
@@ -179,7 +172,7 @@ class FluBillingAddControllerUnitTest extends CarlosUnitTestBase {
 
         FluBillingAddController action = newAction();
 
-        assertThatThrownBy(action::execute)
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_admin.billing");
     }
@@ -198,7 +191,7 @@ class FluBillingAddControllerUnitTest extends CarlosUnitTestBase {
         fee.setValue("12.34");
         when(mockBillingServiceDao.findByServiceCode("G590A")).thenReturn(java.util.List.of(fee));
 
-        assertThat(newAction().execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newAction().execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
 
         ArgumentCaptor<Billing> saved = ArgumentCaptor.forClass(Billing.class);
         verify(mockFluBillingPersistenceService).persistFluBilling(saved.capture(), any());

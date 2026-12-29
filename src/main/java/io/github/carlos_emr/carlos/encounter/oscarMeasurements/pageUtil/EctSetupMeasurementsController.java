@@ -37,7 +37,6 @@ import java.util.Vector;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -54,10 +53,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
 
 @PageController
 public final class EctSetupMeasurementsController extends PageSupport {
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
-
     private final SecurityInfoManager securityInfoManager;
 
     public EctSetupMeasurementsController(SecurityInfoManager securityInfoManager) {
@@ -67,7 +62,7 @@ public final class EctSetupMeasurementsController extends PageSupport {
     @RequestMapping(path = "/encounter/oscarMeasurements/SetupMeasurements",
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "continue", view = "/WEB-INF/jsp/encounter/oscarMeasurements/Measurements.jsp")
-    public String execute()
+    public String execute(HttpServletRequest request, HttpServletResponse response)
             throws Exception {
 
         String demo;

@@ -11,7 +11,6 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.OnMohLReportViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.validator.OnMohFilenameValidator;
@@ -209,13 +208,10 @@ class OnMohLReportJspIntegrationTest {
         SecurityInfoManager security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(loggedInInfo, "_admin.billing", "w", null)).thenReturn(true);
         OnMohFilenameValidator validator = new OnMohFilenameValidator();
-        try (MockedStatic<CurrentRequest> servlet = mockStatic(CurrentRequest.class);
-             MockedStatic<LoggedInInfo> login = mockStatic(LoggedInInfo.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
+        try (MockedStatic<LoggedInInfo> login = mockStatic(LoggedInInfo.class)) {
             login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                     .thenReturn(loggedInInfo);
-            assertThat(new OnMohLReportController(security, validator, new OnMohLReportViewModelAssembler(validator)).execute())
+            assertThat(new OnMohLReportController(security, validator, new OnMohLReportViewModelAssembler(validator)).execute(request, new MockHttpServletResponse()))
                     .isEqualTo(PageSupport.SUCCESS);
         }
         List<String> attributes = Collections.list(request.getAttributeNames());

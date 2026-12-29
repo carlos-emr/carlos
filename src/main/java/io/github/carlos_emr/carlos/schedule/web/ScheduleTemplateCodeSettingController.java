@@ -24,7 +24,6 @@ package io.github.carlos_emr.carlos.schedule.web;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -66,8 +65,7 @@ public final class ScheduleTemplateCodeSettingController extends PageSupport {
      */
     @RequestMapping(path = "/schedule/TemplateCodeSetting", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/schedule/scheduletemplatecodesetting.jsp")
-    public String execute() throws Exception {
-        HttpServletRequest request = CurrentRequest.getRequest();
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin.schedule", "w", null)) {
@@ -76,7 +74,6 @@ public final class ScheduleTemplateCodeSettingController extends PageSupport {
 
         String op = request.getParameter("dboperation");
         if (op == null || op.isBlank() || "Edit".equals(op)) return SUCCESS;
-        var response = CurrentRequest.getResponse();
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);

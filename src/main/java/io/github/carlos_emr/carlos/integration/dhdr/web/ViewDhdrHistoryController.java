@@ -22,7 +22,6 @@
  */
 package io.github.carlos_emr.carlos.integration.dhdr.web;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -93,9 +92,7 @@ public class ViewDhdrHistoryController extends PageSupport {
 
     @RequestMapping(path = "/dhdr/history", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/dhdr/history.jsp")
-    public String execute() throws IOException {
-        HttpServletRequest request = CurrentRequest.getRequest();
-        HttpServletResponse response = CurrentRequest.getResponse();
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         RxRequestedPatientAccess.require(securityInfoManager, loggedInInfo, request, "_rx", "r");
         if (!"GET".equals(request.getMethod())) {

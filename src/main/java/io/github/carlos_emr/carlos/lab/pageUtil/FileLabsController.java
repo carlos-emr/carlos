@@ -36,7 +36,6 @@ import java.util.ArrayList;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -54,22 +53,19 @@ import org.springframework.web.bind.annotation.RequestMethod;
 
 @PageController
 public class FileLabsController extends PageSupport {
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     private ObjectMapper objectMapper = new ObjectMapper();
 
     public FileLabsController() {
     }
 
     @RequestMapping(path = "/oscarMDS/FileLabs", method = {RequestMethod.GET, RequestMethod.POST})
-    public String execute() {
-        if ("fileLabAjax".equals(request.getParameter("method"))) return fileLabAjax();
-        if (!requirePost()) return NONE;
+    public String execute(HttpServletRequest request, HttpServletResponse response) {
+        if ("fileLabAjax".equals(request.getParameter("method"))) return fileLabAjax(request, response);
+        if (!requirePost(request, response)) return NONE;
         ArrayNode files;
         ArrayList<String[]> selection = new ArrayList<>();
         try {
-            String payload = singleParameter("flaggedLabs");
+            String payload = singleParameter(request, "flaggedLabs");
             var input = payload == null ? null : objectMapper.readTree(payload);
             if (input == null || !input.isObject() || !input.path("files").isArray() || input.path("files").isEmpty()) {
                 throw new IllegalArgumentException("Missing filing selection");
@@ -80,23 +76,23 @@ public class FileLabsController extends PageSupport {
                 selection.add(entry.asText().split(":", -1));
             }
         } catch (IOException | RuntimeException invalid) {
-            writeOutcome(400, false, false, null, null); return NONE;
+            writeOutcome(response, 400, false, false, null, null); return NONE;
         }
         boolean success;
         try {
             success = CommonLabResultData.fileLabs(selection, LoggedInInfo.getLoggedInInfoFromSession(request));
-        } catch (RuntimeException failure) { writeFailure(failure, null); return NONE; }
-        writeOutcome(success ? 200 : 500, success, true, null, files);
+        } catch (RuntimeException failure) { writeFailure(response, failure, null); return NONE; }
+        writeOutcome(response, success ? 200 : 500, success, true, null, files);
         return NONE;
     }
 
-    public String fileLabAjax() {
-        if (!requirePost()) return NONE;
+    public String fileLabAjax(HttpServletRequest request, HttpServletResponse response) {
+        if (!requirePost(request, response)) return NONE;
         Integer document = null;
         boolean success;
         try {
-            String id = singleParameter("flaggedLabId");
-            String type = singleParameter("labType");
+            String id = singleParameter(request, "flaggedLabId");
+            String type = singleParameter(request, "labType");
             if (!io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse.positiveId(id)) {
                 throw new IllegalArgumentException("Invalid filing selection");
             }
@@ -104,35 +100,36 @@ public class FileLabsController extends PageSupport {
             ArrayList<String[]> selection = new ArrayList<>();
             selection.add(new String[]{id, type});
             success = CommonLabResultData.fileLabs(selection, LoggedInInfo.getLoggedInInfoFromSession(request));
-        } catch (RuntimeException failure) { writeFailure(failure, document); return NONE; }
-        writeOutcome(success ? 200 : 500, success, true, document, null);
+        } catch (RuntimeException failure) { writeFailure(response, failure, document); return NONE; }
+        writeOutcome(response, success ? 200 : 500, success, true, document, null);
         return NONE;
     }
 
-    private String singleParameter(String name) {
+    private String singleParameter(HttpServletRequest request, String name) {
         String[] values = request.getParameterValues(name);
         if (values == null || values.length != 1) throw new IllegalArgumentException("Missing or ambiguous filing selection");
         return values[0];
     }
 
-    private boolean requirePost() {
+    private boolean requirePost(HttpServletRequest request, HttpServletResponse response) {
         if ("POST".equals(request.getMethod())) return true;
         response.setHeader("Allow", "POST");
-        writeOutcome(405, false, false, null, null);
+        writeOutcome(response, 405, false, false, null, null);
         return false;
     }
 
-    private void writeFailure(RuntimeException failure, Integer document) {
+    private void writeFailure(HttpServletResponse response, RuntimeException failure, Integer document) {
         boolean accepted = failure instanceof CommonLabResultData.FilingFailure filing && filing.accepted();
         Throwable cause = failure;
         while (cause instanceof CommonLabResultData.FilingFailure && cause.getCause() != null) cause = cause.getCause();
         int status = accepted ? 500 : cause instanceof SecurityException ? 403 : cause instanceof IllegalArgumentException ? 400 : 500;
         MiscUtils.getLogger().warn("Inbox filing was not confirmed", failure);
-        writeOutcome(status, false, accepted, document, null);
+        writeOutcome(response, status, false, accepted, document, null);
     }
 
     // Response errors never turn an already accepted filing into a safely retryable operation.
-    private void writeOutcome(int status, boolean success, boolean accepted, Integer document, ArrayNode files) {
+    private void writeOutcome(HttpServletResponse response,
+            int status, boolean success, boolean accepted, Integer document, ArrayNode files) {
         ObjectNode result = objectMapper.createObjectNode().put("success", success).put("accepted", accepted).put("retryable", false);
         if (document != null) result.put("document", document);
         if (files != null) result.set("files", files);

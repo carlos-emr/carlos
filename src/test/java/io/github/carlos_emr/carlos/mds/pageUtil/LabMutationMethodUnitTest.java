@@ -8,7 +8,6 @@ package io.github.carlos_emr.carlos.mds.pageUtil;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.*;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.TicklerDao;
 import io.github.carlos_emr.carlos.documentManager.TicklerAttachmentService;
@@ -49,12 +48,9 @@ class LabMutationMethodUnitTest extends CarlosUnitTestBase {
         boolean persistenceFails = operation.equals("comment-persistence");
         if (!persistenceFails) when(response.getWriter()).thenThrow(new java.io.IOException("PRIVATE_RESPONSE_MESSAGE",
                 new IllegalStateException("PRIVATE_RESPONSE_CAUSE")));
-        try (var servlet = mockStatic(CurrentRequest.class);
-             var session = mockStatic(io.github.carlos_emr.carlos.utility.LoggedInInfo.class);
+        try (var session = mockStatic(io.github.carlos_emr.carlos.utility.LoggedInInfo.class);
              var data = mockStatic(io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData.class);
              var logs = io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(ReportStatusUpdateController.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             session.when(() -> io.github.carlos_emr.carlos.utility.LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(info);
             if (persistenceFails) data.when(() -> io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData.commentOnReviewedReport(
                     169, info, 'F', "PRIVATE_CLINICAL_COMMENT", "HL7"))
@@ -68,7 +64,7 @@ class LabMutationMethodUnitTest extends CarlosUnitTestBase {
                     .thenReturn(new io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData.ReportChainUpdate(
                             0, java.util.List.of(169)));
             var action = newController(ReportStatusUpdateController.class);
-            String result = operation.equals("ack-response") ? action.executemain() : action.addComment();
+            String result = operation.equals("ack-response") ? action.executemain(request, response) : action.addComment(request, response);
             assertThat(result).isEqualTo(persistenceFails ? "failure" : PageSupport.NONE);
             if (operation.equals("ack-response")) {
                 data.verify(() -> io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData.updateReviewedReportStatus(
@@ -101,12 +97,9 @@ class LabMutationMethodUnitTest extends CarlosUnitTestBase {
         createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao.class);
         io.github.carlos_emr.carlos.utility.LoggedInInfo info = mock(io.github.carlos_emr.carlos.utility.LoggedInInfo.class);
         when(info.getLoggedInProviderNo()).thenReturn("999998");
-        try (MockedStatic<CurrentRequest> servlet = mockStatic(CurrentRequest.class);
-                MockedStatic<io.github.carlos_emr.carlos.utility.LoggedInInfo> session = mockStatic(io.github.carlos_emr.carlos.utility.LoggedInInfo.class);
+        try (MockedStatic<io.github.carlos_emr.carlos.utility.LoggedInInfo> session = mockStatic(io.github.carlos_emr.carlos.utility.LoggedInInfo.class);
                 MockedStatic<io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData> data = mockStatic(io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData.class);
                 var logs = io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(ReportStatusUpdateController.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             session.when(() -> io.github.carlos_emr.carlos.utility.LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(info);
             if (failureStage == 2) {
                 logActionMock.when(() -> io.github.carlos_emr.carlos.log.LogAction.addLog("999998",
@@ -121,7 +114,7 @@ class LabMutationMethodUnitTest extends CarlosUnitTestBase {
                         return new io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData.ReportChainUpdate(
                                 2, java.util.List.of(168,169));
                     });
-            assertThat(newController(ReportStatusUpdateController.class).executemain()).isEqualTo(mutationFails ? "failure" : failureStage == 0 ? PageSupport.NONE : PageSupport.SUCCESS);
+            assertThat(newController(ReportStatusUpdateController.class).executemain(request, response)).isEqualTo(mutationFails ? "failure" : failureStage == 0 ? PageSupport.NONE : PageSupport.SUCCESS);
             if (failureStage == 0) {
                 var result = new com.fasterxml.jackson.databind.ObjectMapper().readTree(response.getContentAsString());
                 assertThat(result.path("clearedCount").asInt()).isEqualTo(2);
@@ -151,29 +144,25 @@ class LabMutationMethodUnitTest extends CarlosUnitTestBase {
         TicklerDao ticklers = createAndRegisterMock(TicklerDao.class);
         TicklerAttachmentService links = createAndRegisterMock(TicklerAttachmentService.class);
         UserPropertyDAO preferences = createAndRegisterMock(UserPropertyDAO.class);
-        try (MockedStatic<CurrentRequest> servlet = mockStatic(CurrentRequest.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            for (int entrypoint = 0; entrypoint < 5; entrypoint++) {
-                var response = new MockHttpServletResponse();
-                servlet.when(CurrentRequest::getResponse).thenReturn(response);
-                request.removeParameter("method");
-                ReportStatusUpdateController status = newController(ReportStatusUpdateController.class);
-                String result = switch (entrypoint) {
-                    case 0 -> status.execute();
-                    case 1 -> {
-                        request.setParameter("method", "addComment");
-                        yield status.execute();
-                    }
-                    case 2 -> status.executemain();
-                    case 3 -> status.addComment();
-                    default -> newController(ReportMacroController.class).execute();
-                };
-                assertThat(result).as("entrypoint %s result", entrypoint).isEqualTo(PageSupport.NONE);
-                assertThat(response.getStatus()).as("entrypoint %s status", entrypoint).isEqualTo(405);
-                assertThat(response.getHeader("Allow")).as("entrypoint %s Allow", entrypoint).isEqualTo("POST");
-                assertThat(response.getContentAsString()).as("entrypoint %s body", entrypoint).isEmpty();
-            }
-            verifyNoInteractions(security, ticklers, links, preferences);
+        for (int entrypoint = 0; entrypoint < 5; entrypoint++) {
+            var response = new MockHttpServletResponse();
+            request.removeParameter("method");
+            ReportStatusUpdateController status = newController(ReportStatusUpdateController.class);
+            String result = switch (entrypoint) {
+                case 0 -> status.execute(request, response);
+                case 1 -> {
+                    request.setParameter("method", "addComment");
+                    yield status.execute(request, response);
+                }
+                case 2 -> status.executemain(request, response);
+                case 3 -> status.addComment(request, response);
+                default -> newController(ReportMacroController.class).execute(request, response);
+            };
+            assertThat(result).as("entrypoint %s result", entrypoint).isEqualTo(PageSupport.NONE);
+            assertThat(response.getStatus()).as("entrypoint %s status", entrypoint).isEqualTo(405);
+            assertThat(response.getHeader("Allow")).as("entrypoint %s Allow", entrypoint).isEqualTo("POST");
+            assertThat(response.getContentAsString()).as("entrypoint %s body", entrypoint).isEmpty();
         }
+        verifyNoInteractions(security, ticklers, links, preferences);
     }
 }

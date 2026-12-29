@@ -22,7 +22,6 @@
 package io.github.carlos_emr.carlos.encounter.pageUtil;
 
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.CaisiAccessTypeDao;
 import io.github.carlos_emr.carlos.PMmodule.dao.DefaultRoleAccessDAO;
@@ -481,14 +480,10 @@ class IncomingEncounterAttachAccessUnitTest extends CarlosUnitTestBase {
     }
 
     private String execute() throws Exception {
-        try (var servlet = mockStatic(CurrentRequest.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            // A note attach never opens ChartSpace, so the display preferences are never read.
-            return newController(EctIncomingEncounterController.class, notes, manager, security, appointments,
-                    org.mockito.Mockito.mock(io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceResolver.class))
-                    .execute();
-        }
+        // A note attach never opens ChartSpace, so the display preferences are never read.
+        return newController(EctIncomingEncounterController.class, notes, manager, security, appointments,
+                org.mockito.Mockito.mock(io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceResolver.class))
+                .execute(request, response);
     }
 
     private void assertSourceAndWorkspacesUnchanged() {

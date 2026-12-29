@@ -24,7 +24,6 @@ package io.github.carlos_emr.carlos.integration.smart.web;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -79,9 +78,7 @@ public class CreateSmartLaunchController extends PageSupport {
     @SuppressFBWarnings(
             value = "SERVLET_QUERY_STRING",
             justification = "Strictly checks for presence of any query string only to reject the request with 403; never parses or trusts query parameters")
-    public String execute() throws IOException {
-        HttpServletRequest request = CurrentRequest.getRequest();
-        HttpServletResponse response = CurrentRequest.getResponse();
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
         response.setHeader("Cache-Control", "no-store");
         response.setHeader("X-Content-Type-Options", "nosniff");
         if (!"POST".equals(request.getMethod())) {

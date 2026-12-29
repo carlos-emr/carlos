@@ -12,7 +12,6 @@
  */
 package io.github.carlos_emr.carlos.documentManager.actions;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.form.FormBinder;
 import io.github.carlos_emr.carlos.documentManager.EDoc;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
@@ -27,7 +26,6 @@ import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
 
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -76,7 +74,6 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 @Tag("document")
 class AddEditHtmlControllerUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
     private SecurityInfoManager securityInfoManager;
@@ -113,16 +110,6 @@ class AddEditHtmlControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("contentRevision", io.github.carlos_emr.carlos.documentManager.DocumentEditRevision.digest((Object) null));
         request.setParameter("metadataRevision", io.github.carlos_emr.carlos.documentManager.DocumentEditRevision.metadata(edited));
         response = new MockHttpServletResponse();
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
-    }
-
-    @AfterEach
-    void tearDown() {
-        if (servletActionContextMock != null) {
-            servletActionContextMock.close();
-        }
     }
 
     @Test
@@ -266,7 +253,7 @@ class AddEditHtmlControllerUnitTest extends CarlosUnitTestBase {
         try (MockedStatic<LoggedInInfo> loggedInInfoMock = mockStatic(LoggedInInfo.class);
              MockedStatic<EDocUtil> eDocUtilMock = mockStatic(EDocUtil.class)) {
             stubLinkStatics(loggedInInfoMock, eDocUtilMock);
-            assertThat(action.execute()).isEqualTo(AddEditHtmlController.NONE);
+            assertThat(action.execute(request, response)).isEqualTo(AddEditHtmlController.NONE);
             eDocUtilMock.verify(() -> EDocUtil.addDocumentSQL(saved.capture()));
         }
         assertThat(saved.getValue().getSourceFacility()).isEqualTo("FAKE referral hospital");
@@ -289,7 +276,7 @@ class AddEditHtmlControllerUnitTest extends CarlosUnitTestBase {
         try (MockedStatic<LoggedInInfo> loggedInInfoMock = mockStatic(LoggedInInfo.class);
              MockedStatic<EDocUtil> eDocUtilMock = mockStatic(EDocUtil.class)) {
             stubLinkStatics(loggedInInfoMock, eDocUtilMock);
-            assertThat(action.execute()).isEqualTo("failed");
+            assertThat(action.execute(request, response)).isEqualTo("failed");
             eDocUtilMock.verify(() -> EDocUtil.addDocTypeSQL(any(), any()), never());
             eDocUtilMock.verify(() -> EDocUtil.addDocumentSQL(any(EDoc.class)), never());
         }
@@ -304,7 +291,7 @@ class AddEditHtmlControllerUnitTest extends CarlosUnitTestBase {
         try (MockedStatic<LoggedInInfo> loggedInInfoMock = mockStatic(LoggedInInfo.class);
              MockedStatic<EDocUtil> eDocUtilMock = mockStatic(EDocUtil.class)) {
             stubLinkStatics(loggedInInfoMock, eDocUtilMock);
-            assertThat(action.execute()).isEqualTo(AddEditHtmlController.NONE);
+            assertThat(action.execute(request, response)).isEqualTo(AddEditHtmlController.NONE);
             eDocUtilMock.verify(() -> EDocUtil.editDocumentSQL(saved.capture(), eq(false)));
         }
         assertThat(saved.getValue().getSourceFacility()).isEqualTo("FAKE referral hospital");
@@ -318,7 +305,7 @@ class AddEditHtmlControllerUnitTest extends CarlosUnitTestBase {
         try (MockedStatic<LoggedInInfo> loggedInInfoMock = mockStatic(LoggedInInfo.class);
              MockedStatic<EDocUtil> eDocUtilMock = mockStatic(EDocUtil.class)) {
             stubLinkStatics(loggedInInfoMock, eDocUtilMock);
-            assertThat(action.execute()).isEqualTo("failed");
+            assertThat(action.execute(request, response)).isEqualTo("failed");
             eDocUtilMock.verify(() -> EDocUtil.addDocTypeSQL(any(), any()), never());
             eDocUtilMock.verify(() -> EDocUtil.addDocumentSQL(any(EDoc.class)), never());
         }
@@ -333,7 +320,7 @@ class AddEditHtmlControllerUnitTest extends CarlosUnitTestBase {
         try (MockedStatic<LoggedInInfo> loggedInInfoMock = mockStatic(LoggedInInfo.class);
              MockedStatic<EDocUtil> eDocUtilMock = mockStatic(EDocUtil.class)) {
             stubLinkStatics(loggedInInfoMock, eDocUtilMock);
-            assertThat(action.execute()).isEqualTo(AddEditHtmlController.NONE);
+            assertThat(action.execute(request, response)).isEqualTo(AddEditHtmlController.NONE);
             eDocUtilMock.verify(() -> EDocUtil.addDocTypeSQL("New valid type", "demographic"));
             eDocUtilMock.verify(() -> EDocUtil.addDocumentSQL(any(EDoc.class)));
         }
@@ -358,7 +345,7 @@ class AddEditHtmlControllerUnitTest extends CarlosUnitTestBase {
         try (MockedStatic<LoggedInInfo> loggedInInfoMock = mockStatic(LoggedInInfo.class);
              MockedStatic<EDocUtil> eDocUtilMock = mockStatic(EDocUtil.class)) {
             stubLinkStatics(loggedInInfoMock, eDocUtilMock);
-            assertThat(action.execute()).isEqualTo(AddEditHtmlController.NONE);
+            assertThat(action.execute(request, response)).isEqualTo(AddEditHtmlController.NONE);
             eDocUtilMock.verify(() -> EDocUtil.addDocumentSQL(saved.capture()));
         }
 
@@ -380,7 +367,7 @@ class AddEditHtmlControllerUnitTest extends CarlosUnitTestBase {
         try (MockedStatic<LoggedInInfo> loggedInInfoMock = mockStatic(LoggedInInfo.class);
              MockedStatic<EDocUtil> eDocUtilMock = mockStatic(EDocUtil.class)) {
             stubLinkStatics(loggedInInfoMock, eDocUtilMock);
-            assertThat(action.execute()).isEqualTo("failed");
+            assertThat(action.execute(request, response)).isEqualTo("failed");
             eDocUtilMock.verify(() -> EDocUtil.addDocTypeSQL(any(), any()), never());
             eDocUtilMock.verify(() -> EDocUtil.addDocumentSQL(any(EDoc.class)), never());
         }
@@ -406,7 +393,7 @@ class AddEditHtmlControllerUnitTest extends CarlosUnitTestBase {
         try (MockedStatic<LoggedInInfo> loggedInInfoMock = mockStatic(LoggedInInfo.class);
              MockedStatic<EDocUtil> eDocUtilMock = mockStatic(EDocUtil.class)) {
             stubLinkStatics(loggedInInfoMock, eDocUtilMock);
-            assertThat(action.execute()).isEqualTo(AddEditHtmlController.NONE);
+            assertThat(action.execute(request, response)).isEqualTo(AddEditHtmlController.NONE);
             if ("addHtml".equals(mode)) {
                 eDocUtilMock.verify(() -> EDocUtil.addDocumentSQL(saved.capture()));
             } else {
@@ -430,7 +417,7 @@ class AddEditHtmlControllerUnitTest extends CarlosUnitTestBase {
         try (MockedStatic<LoggedInInfo> loggedInInfoMock = mockStatic(LoggedInInfo.class);
              MockedStatic<EDocUtil> eDocUtilMock = mockStatic(EDocUtil.class)) {
             stubLinkStatics(loggedInInfoMock, eDocUtilMock);
-            assertThat(action.execute()).isEqualTo("failed");
+            assertThat(action.execute(request, response)).isEqualTo("failed");
             eDocUtilMock.verify(() -> EDocUtil.addDocumentSQL(any(EDoc.class)), never());
             eDocUtilMock.verify(() -> EDocUtil.editDocumentSQL(any(EDoc.class), org.mockito.ArgumentMatchers.anyBoolean()), never());
         }
@@ -447,7 +434,7 @@ class AddEditHtmlControllerUnitTest extends CarlosUnitTestBase {
         try (MockedStatic<LoggedInInfo> loggedInInfoMock = mockStatic(LoggedInInfo.class);
              MockedStatic<EDocUtil> eDocUtilMock = mockStatic(EDocUtil.class)) {
             stubLinkStatics(loggedInInfoMock, eDocUtilMock);
-            assertThat(action.execute()).isEqualTo("failed");
+            assertThat(action.execute(request, response)).isEqualTo("failed");
             eDocUtilMock.verify(() -> EDocUtil.addDocTypeSQL(any(), any()), never());
             eDocUtilMock.verify(() -> EDocUtil.addDocumentSQL(any(EDoc.class)), never());
         }
@@ -465,7 +452,7 @@ class AddEditHtmlControllerUnitTest extends CarlosUnitTestBase {
              MockedStatic<EDocUtil> eDocUtilMock = mockStatic(EDocUtil.class)) {
             stubLinkStatics(loggedInInfoMock, eDocUtilMock);
 
-            assertThat(action.execute()).isEqualTo("failed");
+            assertThat(action.execute(request, response)).isEqualTo("failed");
 
             eDocUtilMock.verify(() -> EDocUtil.addDocumentSQL(any(EDoc.class)), never());
         }
@@ -484,7 +471,7 @@ class AddEditHtmlControllerUnitTest extends CarlosUnitTestBase {
              MockedStatic<EDocUtil> eDocUtilMock = mockStatic(EDocUtil.class)) {
             stubLinkStatics(loggedInInfoMock, eDocUtilMock);
 
-            assertThat(action.execute()).isEqualTo(AddEditHtmlController.NONE);
+            assertThat(action.execute(request, response)).isEqualTo(AddEditHtmlController.NONE);
 
             eDocUtilMock.verify(() -> EDocUtil.addDocumentSQL(saved.capture()));
         }
@@ -502,7 +489,7 @@ class AddEditHtmlControllerUnitTest extends CarlosUnitTestBase {
             try (MockedStatic<LoggedInInfo> loggedInInfoMock = mockStatic(LoggedInInfo.class);
                  MockedStatic<EDocUtil> eDocUtilMock = mockStatic(EDocUtil.class)) {
                 stubLinkStatics(loggedInInfoMock, eDocUtilMock);
-                assertThatThrownBy(action::execute)
+                assertThatThrownBy(() -> action.execute(request, response))
                         .isInstanceOf(SecurityException.class)
                         .hasMessage("Invalid document target module");
             }
@@ -517,7 +504,7 @@ class AddEditHtmlControllerUnitTest extends CarlosUnitTestBase {
              MockedStatic<EDocUtil> eDocUtilMock = mockStatic(EDocUtil.class)) {
             stubLinkStatics(loggedInInfoMock, eDocUtilMock);
             eDocUtilMock.when(() -> EDocUtil.getDoctypes("provider")).thenReturn(new ArrayList<>(List.of("Lab")));
-            assertThat(providerAction.execute()).isEqualTo(AddEditHtmlController.NONE);
+            assertThat(providerAction.execute(request, response)).isEqualTo(AddEditHtmlController.NONE);
         }
     }
 
@@ -538,7 +525,7 @@ class AddEditHtmlControllerUnitTest extends CarlosUnitTestBase {
              MockedStatic<EDocUtil> eDocUtilMock = mockStatic(EDocUtil.class)) {
             stubLinkStatics(loggedInInfoMock, eDocUtilMock);
             eDocUtilMock.when(() -> EDocUtil.getDoctypes("provider")).thenReturn(new ArrayList<>(List.of("Lab")));
-            assertThat(missing.execute()).isEqualTo("failed");
+            assertThat(missing.execute(request, response)).isEqualTo("failed");
             assertThat((Map<String, String>) request.getAttribute("linkhtmlerrors"))
                     .containsEntry("savefailure", "dms.error.documentMissing");
         }
@@ -553,7 +540,7 @@ class AddEditHtmlControllerUnitTest extends CarlosUnitTestBase {
              MockedStatic<EDocUtil> eDocUtilMock = mockStatic(EDocUtil.class)) {
             stubLinkStatics(loggedInInfoMock, eDocUtilMock);
             eDocUtilMock.when(() -> EDocUtil.getDoctypes("provider")).thenReturn(new ArrayList<>(List.of("Lab")));
-            assertThat(conflict.execute()).isEqualTo("failed");
+            assertThat(conflict.execute(request, response)).isEqualTo("failed");
             assertThat((Map<String, String>) request.getAttribute("linkhtmlerrors"))
                     .containsEntry("savefailure", "dms.error.documentChanged");
         }
@@ -568,7 +555,7 @@ class AddEditHtmlControllerUnitTest extends CarlosUnitTestBase {
         try (MockedStatic<LoggedInInfo> loggedInInfoMock = mockStatic(LoggedInInfo.class);
              MockedStatic<EDocUtil> eDocUtilMock = mockStatic(EDocUtil.class)) {
             stubLinkStatics(loggedInInfoMock, eDocUtilMock);
-            assertThatThrownBy(denied::execute).isInstanceOf(SecurityException.class).hasMessage("denied");
+            assertThatThrownBy(() -> denied.execute(request, response)).isInstanceOf(SecurityException.class).hasMessage("denied");
         }
 
         // Rollback confirmed -> dms.error.saveFailed; unconfirmed commit -> dms.error.saveUnconfirmed
@@ -580,7 +567,7 @@ class AddEditHtmlControllerUnitTest extends CarlosUnitTestBase {
             stubLinkStatics(loggedInInfoMock, eDocUtilMock);
             eDocUtilMock.when(() -> EDocUtil.editDocumentSQL(any(EDoc.class), org.mockito.ArgumentMatchers.anyBoolean()))
                     .thenThrow(new IllegalStateException("disk full"));
-            assertThat(rollbackFail.execute()).isEqualTo("failed");
+            assertThat(rollbackFail.execute(request, response)).isEqualTo("failed");
             assertThat((Map<String, String>) request.getAttribute("linkhtmlerrors"))
                     .containsEntry("savefailure", "dms.error.saveFailed");
         }
@@ -591,7 +578,7 @@ class AddEditHtmlControllerUnitTest extends CarlosUnitTestBase {
         try (MockedStatic<LoggedInInfo> loggedInInfoMock = mockStatic(LoggedInInfo.class);
              MockedStatic<EDocUtil> eDocUtilMock = mockStatic(EDocUtil.class)) {
             stubLinkStatics(loggedInInfoMock, eDocUtilMock);
-            assertThat(unconfirmedFail.execute()).isEqualTo("failed");
+            assertThat(unconfirmedFail.execute(request, response)).isEqualTo("failed");
             assertThat((Map<String, String>) request.getAttribute("linkhtmlerrors"))
                     .containsEntry("savefailure", "dms.error.saveUnconfirmed");
         }
@@ -653,7 +640,7 @@ class AddEditHtmlControllerUnitTest extends CarlosUnitTestBase {
                     .thenReturn(new ArrayList<>(List.of("Lab")));
             eDocUtilMock.when(() -> EDocUtil.addDocumentSQL(any(EDoc.class))).thenReturn("777");
 
-            assertThat(action.execute()).isEqualTo(AddEditHtmlController.NONE);
+            assertThat(action.execute(request, response)).isEqualTo(AddEditHtmlController.NONE);
             return response.getRedirectedUrl();
         }
     }

@@ -30,7 +30,6 @@
 
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -60,9 +59,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
 
 @PageController
 public final class RxAddFavoriteController extends PageSupport {
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     private final SecurityInfoManager securityInfoManager;
     private final DrugDao drugDao;
 
@@ -74,32 +70,37 @@ public final class RxAddFavoriteController extends PageSupport {
 
     @RequestMapping(path = "/carlosrx/addFavoriteStaticScript", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/carlosrx/StaticScript2.jsp")
-    public String addFavoriteStaticScript() throws IOException, ServletException {
-        return execute();
+    public String addFavoriteStaticScript(HttpServletRequest request, HttpServletResponse response)
+            throws IOException, ServletException {
+        return execute(request, response);
     }
 
     @RequestMapping(path = "/carlosrx/addFavoriteWriteScript", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/carlosrx/SearchDrug.jsp")
-    public String addFavoriteWriteScript() throws IOException, ServletException {
-        return execute();
+    public String addFavoriteWriteScript(HttpServletRequest request, HttpServletResponse response)
+            throws IOException, ServletException {
+        return execute(request, response);
     }
 
     @RequestMapping(path = {"/carlosrx/addFavorite2", "/rx/addFavorite2"},
             method = {RequestMethod.GET, RequestMethod.POST})
-    public String addFavorite2() throws IOException, ServletException {
-        return execute();
+    public String addFavorite2(HttpServletRequest request, HttpServletResponse response)
+            throws IOException, ServletException {
+        return execute(request, response);
     }
 
     @RequestMapping(path = "/rx/addFavoriteStaticScript", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/rx/StaticScript2.jsp")
-    public String rxAddFavoriteStaticScript() throws IOException, ServletException {
-        return execute();
+    public String rxAddFavoriteStaticScript(HttpServletRequest request, HttpServletResponse response)
+            throws IOException, ServletException {
+        return execute(request, response);
     }
 
     @RequestMapping(path = "/rx/addFavoriteWriteScript", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/rx/SearchDrug3.jsp")
-    public String rxAddFavoriteWriteScript() throws IOException, ServletException {
-        return execute();
+    public String rxAddFavoriteWriteScript(HttpServletRequest request, HttpServletResponse response)
+            throws IOException, ServletException {
+        return execute(request, response);
     }
 
     /**
@@ -115,7 +116,7 @@ public final class RxAddFavoriteController extends PageSupport {
      */
     // All staged-card lookup and persistence shares the monitor used by edits and closes.
     @SuppressWarnings("java:S2445")
-    public String execute()
+    public String execute(HttpServletRequest request, HttpServletResponse response)
             throws IOException, ServletException {
         // Adding a favourite writes provider data: POST-only (CSRFGuard does not check GET) (#3908).
         if (RxFavoriteAccess.refuseUnlessPost(request, response)) {
@@ -123,7 +124,7 @@ public final class RxAddFavoriteController extends PageSupport {
         }
 
         if ("addFav2".equals(request.getParameter("parameterValue"))) {
-            return addFav2();
+            return addFav2(request, response);
         }
 
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_rx", "w", null)) {
@@ -134,9 +135,9 @@ public final class RxAddFavoriteController extends PageSupport {
         // patient that drug belongs to (#3908). A staged card is looked up by key in the named
         // patient's stash, never the no-patient fallback, so a stale window cannot favourite
         // another patient's draft (#3875).
-        if (!validFavoriteName(favoriteName)) return NONE;
+        if (!validFavoriteName(response, favoriteName)) return NONE;
         if (this.getDrugId() != null) {
-            return favouriteSavedDrug(this.getDrugId(), favoriteName) ? "success" : NONE;
+            return favouriteSavedDrug(request, response, this.getDrugId(), favoriteName) ? "success" : NONE;
         }
         RxSessionBean bean = RxRequestedPatientAccess.resolveForWrite(securityInfoManager, request, "_rx", "w");
         if (bean == null) {
@@ -159,7 +160,8 @@ public final class RxAddFavoriteController extends PageSupport {
                 response.sendError(HttpServletResponse.SC_BAD_REQUEST);
                 return NONE;
             }
-            if (!copyReviewedCard(bean.getStashItem(stashIndex), bean.getDemographicNo(), providerNo, favoriteName)) return NONE;
+            if (!copyReviewedCard(request, response,
+                    bean.getStashItem(stashIndex), bean.getDemographicNo(), providerNo, favoriteName)) return NONE;
         }
 
         return "success";
@@ -170,7 +172,7 @@ public final class RxAddFavoriteController extends PageSupport {
      * most recently opened patient. Needs {@code _rx} write, and the same privilege for that patient plus record access
      * ({@link io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess#resolveForWrite}).
      *
-     * The AJAX variant of {@link #execute()}: a staged card is chosen by its stash key ({@code randomId});
+     * The AJAX variant of {@link #execute}: a staged card is chosen by its stash key ({@code randomId});
      * a stale or malformed key is a 400.
      *
      * @return {@code NONE}, or {@code null} after a redirect
@@ -178,7 +180,7 @@ public final class RxAddFavoriteController extends PageSupport {
      */
     // A close in another window cannot move the selected card before it is copied.
     @SuppressWarnings("java:S2445")
-    public String addFav2()
+    public String addFav2(HttpServletRequest request, HttpServletResponse response)
             throws IOException {
         // Adding a favourite writes provider data: POST-only (CSRFGuard does not check GET) (#3908).
         if (RxFavoriteAccess.refuseUnlessPost(request, response)) {
@@ -191,12 +193,12 @@ public final class RxAddFavoriteController extends PageSupport {
 
         String randomId = request.getParameter("randomId");
         String favoriteName = request.getParameter("favoriteName");
-        if (!validFavoriteName(favoriteName)) return NONE;
+        if (!validFavoriteName(response, favoriteName)) return NONE;
         String drugIdStr = request.getParameter("drugId");
         // Same rules as execute(): a saved drug only after authorising its patient (#3908); a staged
         // card only from the named patient's stash (#3875).
         if (drugIdStr != null) {
-            favouriteSavedDrug(drugIdStr, favoriteName);
+            favouriteSavedDrug(request, response, drugIdStr, favoriteName);
             return NONE;
         }
         RxSessionBean bean = RxRequestedPatientAccess.resolveForWrite(securityInfoManager, request, "_rx", "w");
@@ -218,7 +220,8 @@ public final class RxAddFavoriteController extends PageSupport {
                 response.sendError(HttpServletResponse.SC_BAD_REQUEST);
                 return NONE;
             }
-            if (!copyReviewedCard(bean.getStashItem(stashIndex), bean.getDemographicNo(), providerNo, favoriteName)) return NONE;
+            if (!copyReviewedCard(request, response,
+                    bean.getStashItem(stashIndex), bean.getDemographicNo(), providerNo, favoriteName)) return NONE;
         }
        
         /*
@@ -243,7 +246,8 @@ public final class RxAddFavoriteController extends PageSupport {
      * @throws IOException when an error response cannot be sent
      * @throws SecurityException when the caller may not write Rx for the drug's patient
      */
-    private boolean favouriteSavedDrug(String rawDrugId, String favoriteName) throws IOException {
+    private boolean favouriteSavedDrug(HttpServletRequest request, HttpServletResponse response,
+            String rawDrugId, String favoriteName) throws IOException {
         if (rawDrugId == null || !rawDrugId.trim().matches("\\d{1,9}")) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return false;
@@ -255,12 +259,13 @@ public final class RxAddFavoriteController extends PageSupport {
         }
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         RxRequestedPatientAccess.requirePatient(securityInfoManager, loggedInInfo, drug.getDemographicId(), "_rx", "w");
-        if (!canUseSource(drug)) return false;
-        return saveFavorite(() -> RxPrescriptionData.addToFavorites(loggedInInfo.getLoggedInProviderNo(), favoriteName, drug));
+        if (!canUseSource(response, drug)) return false;
+        return saveFavorite(response,
+                () -> RxPrescriptionData.addToFavorites(loggedInInfo.getLoggedInProviderNo(), favoriteName, drug));
     }
 
-    private boolean canUseSource(Drug drug) throws IOException {
-        if (Boolean.TRUE.equals(drug.isCustomNote())) return refuseNote();
+    private boolean canUseSource(HttpServletResponse response, Drug drug) throws IOException {
+        if (Boolean.TRUE.equals(drug.isCustomNote())) return refuseNote(response);
         if (MedicationTimeline.isVoidedOrSuperseded(drug)) {
             response.setHeader("X-Carlos-Rx-Review", "voided-order");
             response.sendError(HttpServletResponse.SC_CONFLICT);
@@ -270,12 +275,13 @@ public final class RxAddFavoriteController extends PageSupport {
     }
 
     /** A favourite has no note type. Reusing it would silently create a medication. */
-    private boolean refuseNote() throws IOException {
+    private boolean refuseNote(HttpServletResponse response) throws IOException {
         response.sendError(HttpServletResponse.SC_CONFLICT, "A prescription note cannot be saved as a medication favourite");
         return false;
     }
 
-    private boolean saveFavorite(java.util.function.BooleanSupplier save) throws IOException {
+    private boolean saveFavorite(HttpServletResponse response,
+            java.util.function.BooleanSupplier save) throws IOException {
         try {
             if (save.getAsBoolean()) return true;
             response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
@@ -296,42 +302,43 @@ public final class RxAddFavoriteController extends PageSupport {
     }
 
 
-    private boolean refuseStaleCard() throws IOException {
+    private boolean refuseStaleCard(HttpServletResponse response) throws IOException {
         response.setHeader("X-Carlos-Rx-Review", "stale");
         response.sendError(HttpServletResponse.SC_CONFLICT);
         return false;
     }
 
-    private boolean refuseDirections() throws IOException {
+    private boolean refuseDirections(HttpServletResponse response) throws IOException {
         response.setHeader("X-Carlos-Rx-Review", "policy");
         response.sendError(HttpServletResponse.SC_CONFLICT);
         return false;
     }
 
     /** Called while the patient's stash is locked so checking and copying see one revision. */
-    private boolean copyReviewedCard(RxPrescriptionData.Prescription card, int patient, String provider, String name)
+    private boolean copyReviewedCard(HttpServletRequest request, HttpServletResponse response,
+            RxPrescriptionData.Prescription card, int patient, String provider, String name)
             throws IOException {
         String[] revisions = request.getParameterValues("draftRevision");
         String[] acknowledgements = request.getParameterValues("calculationAck");
         if (card.getPendingSubmission() != null || revisions == null || revisions.length != 1
                 || card.getDraftRevision() == null || !card.getDraftRevision().equals(revisions[0]) || acknowledgements == null || acknowledgements.length != 1
                 || !Integer.toString(card.getCalculationSequence()).equals(acknowledgements[0])) {
-            return refuseStaleCard();
+            return refuseStaleCard(response);
         }
-        if (card.isCustomNote()) return refuseNote();
+        if (card.isCustomNote()) return refuseNote(response);
         // A renewal keeps the draft revision when a different window corrects its source.
         // A favourite drops that identity, so check the original before copying any fields.
         int sourceId = card.sourceDrugId();
         if (sourceId > 0) {
             Drug source = drugDao.find(sourceId);
-            if (source == null || !Objects.equals(source.getDemographicId(), patient)) return refuseStaleCard();
-            if (!canUseSource(source)) return false;
-            if (!Objects.equals(source.getRowVersion(), card.getSourceRowVersion())) return refuseStaleCard();
+            if (source == null || !Objects.equals(source.getDemographicId(), patient)) return refuseStaleCard(response);
+            if (!canUseSource(response, source)) return false;
+            if (!Objects.equals(source.getRowVersion(), card.getSourceRowVersion())) return refuseStaleCard(response);
         }
         if (!org.springframework.util.CollectionUtils.isEmpty(card.getPolicyViolations())
                 || (!card.isUnchangedIssuedRenewal()
                         && !StagedSigNoticeFormatter.localizedPolicyViolations(card, request).isEmpty())) {
-            return refuseDirections();
+            return refuseDirections(response);
         }
         if (card.getUnconfirmedDispenseUnit() != null) {
             response.setHeader("X-Carlos-Rx-Review", "dispensing");
@@ -342,7 +349,7 @@ public final class RxAddFavoriteController extends PageSupport {
         // values to a copy so adding a favourite cannot edit a draft in another tab.
         String[] noSubs = request.getParameterValues("favoriteNoSubstitutions");
         String[] forms = request.getParameterValues("favoriteDrugForm");
-        if (noSubs == null && forms == null) return saveFavorite(() -> card.AddToFavorites(provider, name));
+        if (noSubs == null && forms == null) return saveFavorite(response, () -> card.AddToFavorites(provider, name));
         var template = card.copyForCalculation();
         if (noSubs != null) {
             if (noSubs.length != 1 || !("true".equals(noSubs[0]) || "false".equals(noSubs[0]))) {
@@ -363,17 +370,17 @@ public final class RxAddFavoriteController extends PageSupport {
             // selected form even when the staged card has already been parsed or was a renewal.
             if (!Objects.equals(template.getDrugForm(), card.getDrugForm())
                     && StagedSigNoticeFormatter.saveBlockerMessage(template.editableDirections(), template, request) != null) {
-                return refuseDirections();
+                return refuseDirections(response);
             }
         }
-        return saveFavorite(() -> template.AddToFavorites(provider, name));
+        return saveFavorite(response, () -> template.AddToFavorites(provider, name));
     }
 
     @FormField
     private String drugId = null;
     @FormField
     private String stashId = null;
-    private boolean validFavoriteName(String name) throws IOException {
+    private boolean validFavoriteName(HttpServletResponse response, String name) throws IOException {
         if (name != null && !name.isBlank() && name.codePointCount(0, name.length()) <= 50) return true;
         response.sendError(HttpServletResponse.SC_BAD_REQUEST);
         return false;

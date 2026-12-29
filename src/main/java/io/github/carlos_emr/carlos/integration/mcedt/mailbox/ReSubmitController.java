@@ -38,10 +38,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 
 import ca.ontario.health.edt.*;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageAttribute;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
@@ -59,14 +57,11 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 @PageController
 public class ReSubmitController extends PageSupport {
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     private static Logger logger = MiscUtils.getLogger();
 
     @RequestMapping(path = "/mcedt/reSubmit", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/mcedt/mailbox/index.jsp?tab=sent")
-    public String execute() throws Exception {
+    public String execute(HttpServletRequest request) throws Exception {
         McedtSecurity.requireWrite(request);
         McedtSecurity.requirePost(request);
         List<BigInteger> resourceIds = getResourceIds(request);
@@ -86,7 +81,7 @@ public class ReSubmitController extends PageSupport {
                 }
             }
 
-            List<DetailDataCustom> resourceList = getResourceList();
+            List<DetailDataCustom> resourceList = getResourceList(request);
 
             request.getSession().setAttribute("resourceListSent", resourceList); // nosemgrep: tainted-session-from-http-request -- MCEDT resource list from EDT service response
 
@@ -98,7 +93,7 @@ public class ReSubmitController extends PageSupport {
         }
     }
 
-    private List<DetailDataCustom> getResourceList() {
+    private List<DetailDataCustom> getResourceList(HttpServletRequest request) {
         Detail result = ActionUtils.getDetails(request);
         List<DetailDataCustom> resourceList = new ArrayList<DetailDataCustom>();
         if (result == null) {

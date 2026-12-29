@@ -112,10 +112,7 @@ public class OneIdAdminRecoveryController extends OneIdControllerSupport {
 
     @RequestMapping(path = "/admin/oneId/recovery", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/admin/oneid/recovery.jsp")
-    public String execute() throws Exception {
-        HttpServletRequest req = request();
-        HttpServletResponse resp = response();
-
+    public String execute(HttpServletRequest req, HttpServletResponse resp) throws Exception {
         LoggedInInfo info = requirePrivilege(securityInfoManager, req, OneIdPrivileges.ADMIN_RECOVERY, "w");
 
         applySensitiveHeaders(resp);

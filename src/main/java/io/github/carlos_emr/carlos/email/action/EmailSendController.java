@@ -36,7 +36,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.logging.log4j.Logger;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -99,9 +98,6 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 public class EmailSendController extends PageSupport {
     private static final Pattern NUMERIC_ID = Pattern.compile("\\d{1,10}");
 
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     private static final Logger logger = MiscUtils.getLogger();
     private final SecurityInfoManager securityInfoManager;
     private final EmailManager emailManager;
@@ -141,7 +137,7 @@ public class EmailSendController extends PageSupport {
     @RequestMapping(path = "/email/emailSendAction", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/email/emailCompose.jsp")
     @Outcome(name = "EFORM", forward = "/eform/efmshowform_data")
-    public String execute () {
+    public String execute (HttpServletRequest request, HttpServletResponse response) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_email", "w", null)) {
             throw new SecurityException("missing required sec object (_email)");
@@ -174,11 +170,11 @@ public class EmailSendController extends PageSupport {
         }
 
         if ("sendDirectEmail".equals(request.getParameter("method"))) {
-            return sendDirectEmail();
+            return sendDirectEmail(request);
         } else if ("cancel".equals(request.getParameter("method"))) {
-            return cancel();
+            return cancel(request, response);
         }
-        return sendEFormEmail();
+        return sendEFormEmail(request);
     }
 
     /**
@@ -199,11 +195,11 @@ public class EmailSendController extends PageSupport {
      */
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public String sendEFormEmail() {
+    public String sendEFormEmail(HttpServletRequest request) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         Optional<EmailAttachmentStaging.Prepared> attachments = takeVerifiedAttachments(request);
         if (attachments.isEmpty()) {
-            refuseSend();
+            refuseSend(request);
             return SUCCESS;
         }
         EmailLog emailLog;
@@ -211,16 +207,16 @@ public class EmailSendController extends PageSupport {
             emailLog = sendEmail(request, attachments.get());
         } catch (io.github.carlos_emr.carlos.commn.dao.EmailLogDao.RecipientsChangedException e) {
             emailComposeManager.discardPreparedAttachments(attachments.get().attachments());
-            refuseSend();
+            refuseSend(request);
             return SUCCESS;
         } catch (EmailFieldLengthException e) {
-            return rejectOverLengthFields(e);
+            return rejectOverLengthFields(request, e);
         } catch (EmailConsentRefusedException _) {
-            return rejectWithoutConsent();
+            return rejectWithoutConsent(request);
         }
 
         if (emailLog.getStatus() == EmailStatus.FAILED) {
-            return offerRetry(emailLog, attachments.get());
+            return offerRetry(request, emailLog, attachments.get());
         }
         boolean isEmailSuccessful = emailLog.getStatus() == EmailStatus.SUCCESS;
         request.setAttribute("isEmailSuccessful", isEmailSuccessful);
@@ -256,10 +252,10 @@ public class EmailSendController extends PageSupport {
      *
      * @return String Struts2 SUCCESS result for rendering the email result page
      */
-    public String sendDirectEmail() {
+    public String sendDirectEmail(HttpServletRequest request) {
         Optional<EmailAttachmentStaging.Prepared> attachments = takeVerifiedAttachments(request);
         if (attachments.isEmpty()) {
-            refuseSend();
+            refuseSend(request);
             return SUCCESS;
         }
         EmailLog emailLog;
@@ -267,15 +263,15 @@ public class EmailSendController extends PageSupport {
             emailLog = sendEmail(request, attachments.get());
         } catch (io.github.carlos_emr.carlos.commn.dao.EmailLogDao.RecipientsChangedException e) {
             emailComposeManager.discardPreparedAttachments(attachments.get().attachments());
-            refuseSend();
+            refuseSend(request);
             return SUCCESS;
         } catch (EmailFieldLengthException e) {
-            return rejectOverLengthFields(e);
+            return rejectOverLengthFields(request, e);
         } catch (EmailConsentRefusedException _) {
-            return rejectWithoutConsent();
+            return rejectWithoutConsent(request);
         }
         if (emailLog.getStatus() == EmailStatus.FAILED) {
-            return offerRetry(emailLog, attachments.get());
+            return offerRetry(request, emailLog, attachments.get());
         }
         boolean isEmailSuccessful = emailLog.getStatus() == EmailStatus.SUCCESS;
         request.setAttribute("isEmailSuccessful", isEmailSuccessful);
@@ -287,9 +283,10 @@ public class EmailSendController extends PageSupport {
      * Shows the filled form again after a send that delivered nothing. An unconfirmed send never gets
      * here: the patient may have that email, so the page must not invite a second one.
      */
-    private String offerRetry(EmailLog failed, EmailAttachmentStaging.Prepared attachments) {
+    private String offerRetry(HttpServletRequest request,
+            EmailLog failed, EmailAttachmentStaging.Prepared attachments) {
         stageRetry(request, attachments);
-        restoreComposeForm();
+        restoreComposeForm(request);
         request.setAttribute("failedEmailLog", failed);
         return SUCCESS;
     }
@@ -303,18 +300,18 @@ public class EmailSendController extends PageSupport {
      * @param e the validation failure raised before anything was persisted or sent
      * @return Struts2 SUCCESS result, which renders the failure panel of the compose page
      */
-    private String rejectOverLengthFields(EmailFieldLengthException e) {
+    private String rejectOverLengthFields(HttpServletRequest request, EmailFieldLengthException e) {
         // Sizes and message keys only; the field content is PHI and is never logged.
         logger.warn("Email rejected before sending: {}", e.getMessage());
         request.setAttribute("emailLengthViolations", e.getViolations());
-        restoreComposeForm();
+        restoreComposeForm(request);
         return SUCCESS;
     }
 
     /** Shows the filled form again: once the consent in the chart is changed, it can be sent from there. */
-    private String rejectWithoutConsent() {
+    private String rejectWithoutConsent(HttpServletRequest request) {
         request.setAttribute("emailConsentRefused", true);
-        restoreComposeForm();
+        restoreComposeForm(request);
         return SUCCESS;
     }
 
@@ -331,7 +328,7 @@ public class EmailSendController extends PageSupport {
      * unencoded (the transaction type, the patient id and the eForm flags) are normalised to an
      * enum name, an integer or a boolean first.</p>
      */
-    private void restoreComposeForm() {
+    private void restoreComposeForm(HttpServletRequest request) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         TransactionType transactionType = parseTransactionType(request.getParameter("transactionType"));
@@ -448,7 +445,7 @@ public class EmailSendController extends PageSupport {
      */
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
-    public String cancel() {
+    public String cancel(HttpServletRequest request, HttpServletResponse response) {
         // Discard this window's staged attachments and their files; nothing will send them now.
         EmailAttachmentStaging.Prepared staged = EmailAttachmentStaging.take(
                 request.getSession(), request.getParameter(EmailAttachmentStaging.KEY_PARAMETER));
@@ -606,9 +603,9 @@ public class EmailSendController extends PageSupport {
     }
 
     /** Reports a refused send on the compose page, which alerts and closes the window. */
-    private void refuseSend() {
+    private void refuseSend(HttpServletRequest request) {
         if (Boolean.TRUE.equals(request.getAttribute("recipientCheckUnavailable"))) {
-            restoreComposeForm();
+            restoreComposeForm(request);
             return;
         }
         request.setAttribute("isEmailError", true);

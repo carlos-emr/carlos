@@ -22,7 +22,6 @@
  */
 package io.github.carlos_emr.carlos.appointment.gate;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -46,7 +45,6 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 @Tag("gate")
 class ViewAppointmentWriteControllerTest extends CarlosUnitTestBase {
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private AutoCloseable mocks;
     @Mock private SecurityInfoManager mockSecurityInfoManager;
@@ -61,9 +59,6 @@ class ViewAppointmentWriteControllerTest extends CarlosUnitTestBase {
         mockRequest = new MockHttpServletRequest();
         mockResponse = new MockHttpServletResponse();
         mockRequest.setMethod("GET");
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(mockLoggedInInfo);
@@ -76,26 +71,25 @@ class ViewAppointmentWriteControllerTest extends CarlosUnitTestBase {
     @AfterEach
     void tearDown() throws Exception {
         if (loggedInInfoMock != null) loggedInInfoMock.close();
-        if (servletActionContextMock != null) servletActionContextMock.close();
         if (mocks != null) mocks.close();
     }
 
     @Test
     void shouldReturnSuccess_onGetWithWritePriv() throws Exception {
-        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
     }
 
     @Test
     void shouldReturnSuccess_onPostWithWritePriv() throws Exception {
         mockRequest.setMethod("POST");
-        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
     }
 
     @Test
     void shouldThrow_whenSessionMissing() {
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(null);
-        assertThatThrownBy(() -> action.execute()).isInstanceOf(SecurityException.class)
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse)).isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_appointment w");
     }
 
@@ -103,7 +97,7 @@ class ViewAppointmentWriteControllerTest extends CarlosUnitTestBase {
     void shouldThrow_whenWritePrivilegeDenied() {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_appointment"), eq("w"), isNull()))
                 .thenReturn(false);
-        assertThatThrownBy(() -> action.execute()).isInstanceOf(SecurityException.class)
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse)).isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_appointment w");
     }
 
@@ -114,13 +108,13 @@ class ViewAppointmentWriteControllerTest extends CarlosUnitTestBase {
                 .thenReturn(false);
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_appointment"), eq("r"), isNull()))
                 .thenReturn(true);
-        assertThatThrownBy(() -> action.execute()).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse)).isInstanceOf(SecurityException.class);
     }
 
     @Test
     void shouldSend405_onDelete() throws Exception {
         mockRequest.setMethod("DELETE");
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(mockResponse.getHeader("Allow")).isEqualTo("GET, HEAD, POST");
     }

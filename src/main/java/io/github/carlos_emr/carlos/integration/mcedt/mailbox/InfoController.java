@@ -38,10 +38,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 
 import ca.ontario.health.edt.*;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageAttribute;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
@@ -59,22 +57,19 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 @PageController
 public class InfoController extends PageSupport {
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     private static Logger logger = MiscUtils.getLogger();
 
     @RequestMapping(path = "/mcedt/resourceInfo", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/mcedt/mailbox/index.jsp?tab=sent")
-    public String execute() throws Exception {
+    public String execute(HttpServletRequest request) throws Exception {
         McedtSecurity.requireRead(request);
         String method = request.getParameter("method");
         if ("deleteFiles".equals(method)) {
             McedtSecurity.requireWrite(request);
             McedtSecurity.requirePost(request);
-            return deleteFiles();
+            return deleteFiles(request);
         } else if ("changeDisplay".equals(method)) {
-            return changeDisplay();
+            return changeDisplay(request);
         }
 
         List<BigInteger> resourceIds = getResourceIds(request);
@@ -112,7 +107,7 @@ public class InfoController extends PageSupport {
         }
     }
 
-    public String deleteFiles() throws Exception {
+    public String deleteFiles(HttpServletRequest request) throws Exception {
         List<BigInteger> ids = getResourceIds(request);
         String serviceId = getServiceId(request);
         if (serviceId == null || serviceId.trim().equals("")) serviceId = getDefaultServiceId();
@@ -133,7 +128,7 @@ public class InfoController extends PageSupport {
                 addActionMessage(getText("resourceAction.delete.success", new String[]{McedtMessageCreator.responseResultToString(r)}));
             }
         }
-        loadSentPage(filter());
+        loadSentPage(request, filter());
         return SUCCESS;
     }
 
@@ -150,7 +145,7 @@ public class InfoController extends PageSupport {
                 selected == null ? "" : selected.name());
     }
 
-    private void loadSentPage(SentFilter selected) {
+    private void loadSentPage(HttpServletRequest request, SentFilter selected) {
         resultSize = BigInteger.ZERO;
         List<DetailDataCustom> rows = getResourceList(request);
         // The JSP renders this request's page even when another tab completes concurrently.
@@ -208,7 +203,7 @@ public class InfoController extends PageSupport {
         return resourceList;
     }
 
-    public String changeDisplay() throws Exception {
+    public String changeDisplay(HttpServletRequest request) throws Exception {
         var session = request.getSession();
         SentFilter current = filter();
         SentFilter previous;
@@ -220,7 +215,7 @@ public class InfoController extends PageSupport {
         }
         if (!current.equals(previous) || pageNo == null || pageNo < 1) setPageNo(1);
         setStatus(current.status());
-        loadSentPage(current);
+        loadSentPage(request, current);
         return SUCCESS;
     }
 

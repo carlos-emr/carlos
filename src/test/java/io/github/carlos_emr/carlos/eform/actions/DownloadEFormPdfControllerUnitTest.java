@@ -29,7 +29,6 @@ import org.springframework.mock.web.MockHttpServletResponse;
 
 import jakarta.servlet.http.HttpServletRequest;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManager;
 import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
@@ -61,7 +60,6 @@ import static org.mockito.Mockito.when;
 @Tag("eform")
 class DownloadEFormPdfControllerUnitTest {
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
 
     @Mock
@@ -87,10 +85,6 @@ class DownloadEFormPdfControllerUnitTest {
         response = new MockHttpServletResponse();
         request.setMethod("POST");
 
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
-
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
@@ -109,7 +103,6 @@ class DownloadEFormPdfControllerUnitTest {
     @AfterEach
     void tearDown() {
         loggedInInfoMock.close();
-        servletActionContextMock.close();
     }
 
     @Test
@@ -129,7 +122,7 @@ class DownloadEFormPdfControllerUnitTest {
     void shouldRejectNonPost_soApprovalCannotBeReplayed() {
         request.setMethod("GET");
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
     }
 
@@ -141,7 +134,7 @@ class DownloadEFormPdfControllerUnitTest {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_eform", SecurityInfoManager.READ, "123"))
                 .thenReturn(false);
 
-        assertThatThrownBy(() -> action.execute())
+        assertThatThrownBy(() -> action.execute(request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("missing required sec object (_eform)");
     }
@@ -152,7 +145,7 @@ class DownloadEFormPdfControllerUnitTest {
         request.setParameter("fdid", "not-a-number");
         request.setParameter("demographicNo", "123");
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
     }
 
@@ -162,7 +155,7 @@ class DownloadEFormPdfControllerUnitTest {
         request.setParameter("fdid", "42");
         request.setParameter("demographicNo", "456");
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(403);
         org.mockito.Mockito.verifyNoInteractions(documentAttachmentManager, renderApprovalService);
     }
@@ -182,7 +175,7 @@ class DownloadEFormPdfControllerUnitTest {
                         io.github.carlos_emr.carlos.eform.util.EFormRenderCompletenessReport.complete()));
         when(documentAttachmentManager.convertPDFToBase64(any())).thenReturn("QUJD");
 
-        String result = action.execute();
+        String result = action.execute(request, response);
 
         assertThat(result).isEqualTo("download");
         assertThat(request.getAttribute("eFormPDF")).isEqualTo("QUJD");
@@ -210,7 +203,7 @@ class DownloadEFormPdfControllerUnitTest {
                         io.github.carlos_emr.carlos.eform.util.EFormRenderCompletenessReport.complete()));
         when(documentAttachmentManager.convertPDFToBase64(any())).thenReturn("QUJD");
 
-        String result = action.execute();
+        String result = action.execute(request, response);
 
         assertThat(result).isEqualTo("download");
         assertThat(request.getAttribute("isDownload")).isEqualTo("true");
@@ -225,7 +218,7 @@ class DownloadEFormPdfControllerUnitTest {
         // a security decision is the pattern IMPROPER_UNICODE warns about.
         request.setMethod("post");
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         org.mockito.Mockito.verifyNoInteractions(documentAttachmentManager);
     }
@@ -238,7 +231,7 @@ class DownloadEFormPdfControllerUnitTest {
         // allow-list, "get" would have stopped matching and fallen through to the action body.
         request.setMethod("get");
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         org.mockito.Mockito.verifyNoInteractions(documentAttachmentManager);
     }

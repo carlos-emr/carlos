@@ -32,7 +32,6 @@ package io.github.carlos_emr.carlos.commn.web;
 
 import org.apache.logging.log4j.Logger;
 import org.apache.commons.lang3.StringUtils;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -74,9 +73,6 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 @PageController
 public class FlowSheetCustomController extends PageSupport {
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     private static final Logger logger = MiscUtils.getLogger();
 
     /** Database identity of the flowsheet committed by this action instance. */
@@ -135,7 +131,7 @@ public class FlowSheetCustomController extends PageSupport {
      *
      * @return ScopeContext with resolved values
      */
-    private ScopeContext parseScopeContext() {
+    private ScopeContext parseScopeContext(HttpServletRequest request) {
         String flowsheet = request.getParameter("flowsheet");
         String measurement = request.getParameter("measurement");
         String demographicNoParam = request.getParameter("demographic");
@@ -160,11 +156,12 @@ public class FlowSheetCustomController extends PageSupport {
         return new ScopeContext(flowsheet, measurement, demographicNo, scope, providerNo);
     }
 
-    private String invalidRule(String flowsheet, String demographicNo, InvalidRuleDefinitionException failure) {
+    private String invalidRule(HttpServletRequest request,
+            String flowsheet, String demographicNo, InvalidRuleDefinitionException failure) {
         logger.warn("Rejected flowsheet customization rule for {}: {}", LogSafe.sanitize(flowsheet),
                 LogSafe.sanitize(failure.getMessage()));
         request.setAttribute("errorMessage", "Invalid rule definition.");
-        setResponseAttributes(flowsheet, demographicNo);
+        setResponseAttributes(request, flowsheet, demographicNo);
         return ERROR;
     }
 
@@ -173,8 +170,8 @@ public class FlowSheetCustomController extends PageSupport {
      *
      * @param ctx the scope context containing flowsheet and demographic info
      */
-    private void setResponseAttributes(ScopeContext ctx) {
-        setResponseAttributes(ctx.flowsheet, ctx.demographicNo);
+    private void setResponseAttributes(HttpServletRequest request, ScopeContext ctx) {
+        setResponseAttributes(request, ctx.flowsheet, ctx.demographicNo);
     }
 
     /**
@@ -185,7 +182,7 @@ public class FlowSheetCustomController extends PageSupport {
      * @param demographicNo patient demographic number, or {@code 0}/{@code null}
      *     for provider and clinic scopes
      */
-    private void setResponseAttributes(String flowsheet, String demographicNo) {
+    private void setResponseAttributes(HttpServletRequest request, String flowsheet, String demographicNo) {
         if (demographicNo != null && !"0".equals(demographicNo)) {
             request.setAttribute("demographic", demographicNo);
         }
@@ -201,7 +198,8 @@ public class FlowSheetCustomController extends PageSupport {
      * @return LoggedInInfo for the current user
      * @throws SecurityException if any permission check fails
      */
-    private LoggedInInfo validateCustomizationPermissions(String scope, String demographicNo) {
+    private LoggedInInfo validateCustomizationPermissions(HttpServletRequest request,
+            String scope, String demographicNo) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         // Clinic and provider scope carry the placeholder "0" (or nothing), which is not a patient:
@@ -245,14 +243,15 @@ public class FlowSheetCustomController extends PageSupport {
      * @param ctx the scope context for setting response attributes
      * @return true if blocked (caller should return ERROR), false if allowed
      */
-    private boolean handleCascadeBlocked(CascadeCheckResult result, String action, String measurement, ScopeContext ctx) {
+    private boolean handleCascadeBlocked(HttpServletRequest request,
+            CascadeCheckResult result, String action, String measurement, ScopeContext ctx) {
         if (!result.isBlocked()) {
             return false;
         }
         logger.warn("Cannot {} measurement {} - blocked at {} level", LogSafe.sanitize(action), LogSafe.sanitize(measurement), LogSafe.sanitize(result.getBlockingLevel())); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
         request.setAttribute("errorMessage",
             "Cannot " + Encode.forHtml(action) + " measurement: blocked at " + Encode.forHtml(result.getBlockingLevel()) + " level");
-        setResponseAttributes(ctx);
+        setResponseAttributes(request, ctx);
         return true;
     }
 
@@ -261,11 +260,12 @@ public class FlowSheetCustomController extends PageSupport {
      * than skipping the row and answering success, keeps the page from claiming a hide or an
      * override was undone while it still applies.
      */
-    private boolean refuseAnyNotArchivable(List<FlowSheetCustomization> targets, String action, ScopeContext ctx) {
+    private boolean refuseAnyNotArchivable(HttpServletRequest request,
+            List<FlowSheetCustomization> targets, String action, ScopeContext ctx) {
         for (FlowSheetCustomization cust : targets) {
             CascadeCheckResult result = flowSheetCustomizationService.checkCanArchive(
                     cust, ctx.scope, ctx.providerNo, ctx.demographicNo);
-            if (handleCascadeBlocked(result, action, ctx.measurement, ctx)) {
+            if (handleCascadeBlocked(request, result, action, ctx.measurement, ctx)) {
                 return true;
             }
         }
@@ -281,7 +281,7 @@ public class FlowSheetCustomController extends PageSupport {
     @Outcome(name = "newflowsheet", view = "/WEB-INF/jsp/encounter/oscarMeasurements/adminFlowsheet/NewFlowsheet.jsp")
     @Outcome(name = "submissionRefused", view = "/WEB-INF/jsp/common/formSubmissionRefused.jsp")
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public String execute() throws Exception {
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         if (!"POST".equalsIgnoreCase(request.getMethod())) {
             logger.warn("Rejected flowsheet customization request with method {} from {}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
                     LogSafe.sanitize(String.valueOf(request.getMethod())),
@@ -300,7 +300,7 @@ public class FlowSheetCustomController extends PageSupport {
                         LogSafe.sanitize(String.valueOf(request.getRemoteAddr())));
                 throw new SecurityException("missing required sec object (_admin.flowsheet)");
             }
-            return createNewFlowSheet();
+            return createNewFlowSheet(request, response);
         }
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_flowsheet", "w", null)) {
             logger.warn("Denied flowsheet customization request with method {} from {}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
@@ -310,40 +310,40 @@ public class FlowSheetCustomController extends PageSupport {
         }
 
         if ("save".equals(method)) {
-            return save();
+            return save(request, response);
         } else if ("update".equals(method)) {
-            return update();
+            return update(request, response);
         } else if ("hide".equals(method)) {
-            return hide();
+            return hide(request, response);
         } else if ("restore".equals(method)) {
-            return restore();
+            return restore(request);
         } else if ("archiveMod".equals(method)) {
-            return archiveMod();
+            return archiveMod(request);
         } else if ("revertUpdate".equals(method)) {
-            return revertUpdate();
+            return revertUpdate(request);
         }
         logger.warn("Unknown flowsheet customization method {} from {}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
                 LogSafe.sanitize(String.valueOf(method)),
                 LogSafe.sanitize(String.valueOf(request.getRemoteAddr())));
         request.setAttribute("errorMessage", "Unknown flowsheet customization method.");
-        setResponseAttributes(request.getParameter("flowsheet"), request.getParameter("demographic"));
+        setResponseAttributes(request, request.getParameter("flowsheet"), request.getParameter("demographic"));
         return ERROR;
     }
 
-    public String save() throws Exception {
+    public String save(HttpServletRequest request, HttpServletResponse response) throws Exception {
         String flowsheet = request.getParameter("flowsheet");
         String demographicNo = Optional.ofNullable(request.getParameter("demographic")).orElse("0");
         String scope = request.getParameter("scope");
         String measurement = request.getParameter("measurement");
 
-        LoggedInInfo loggedInInfo = validateCustomizationPermissions(scope, demographicNo);
+        LoggedInInfo loggedInInfo = validateCustomizationPermissions(request, scope, demographicNo);
 
         if (measurement == null || measurement.trim().isEmpty()) {
             logger.warn("Rejected flowsheet save without measurement for flowsheet {} from {}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
                     LogSafe.sanitize(String.valueOf(flowsheet)),
                     LogSafe.sanitize(String.valueOf(request.getRemoteAddr())));
             request.setAttribute("errorMessage", "Measurement is required to save a flowsheet customization.");
-            setResponseAttributes(flowsheet, demographicNo);
+            setResponseAttributes(request, flowsheet, demographicNo);
             return ERROR;
         }
         // An item whose type the clinic does not have can be neither shown nor entered.
@@ -353,7 +353,7 @@ public class FlowSheetCustomController extends PageSupport {
                     LogSafe.sanitize(String.valueOf(request.getRemoteAddr())));
             request.setAttribute("errorMessage", ResourceBundle.getBundle("oscarResources", request.getLocale())
                     .getString("flowsheet.chooseMeasurement"));
-            setResponseAttributes(flowsheet, demographicNo);
+            setResponseAttributes(request, flowsheet, demographicNo);
             return ERROR;
         }
 
@@ -410,7 +410,7 @@ public class FlowSheetCustomController extends PageSupport {
                         FlowsheetRuleValidator.validate(recommendation, measurementType);
                     }
                 } catch (InvalidRuleDefinitionException e) {
-                    return invalidRule(flowsheet, demographicNo, e);
+                    return invalidRule(request, flowsheet, demographicNo, e);
                 }
                 String providerNo = "clinic".equals(scope) ? "" : loggedInInfo.getLoggedInProviderNo();
 
@@ -424,7 +424,7 @@ public class FlowSheetCustomController extends PageSupport {
                         LogSafe.sanitize(measurementType), LogSafe.sanitize(cascadeResult.getBlockingLevel()));
                     request.setAttribute("errorMessage",
                         "Cannot add measurement: blocked at " + Encode.forHtml(cascadeResult.getBlockingLevel()) + " level");
-                    setResponseAttributes(flowsheet, demographicNo);
+                    setResponseAttributes(request, flowsheet, demographicNo);
                     return ERROR;
                 }
 
@@ -448,7 +448,7 @@ public class FlowSheetCustomController extends PageSupport {
 
             }
         }
-        setResponseAttributes(flowsheet, demographicNo);
+        setResponseAttributes(request, flowsheet, demographicNo);
         return SUCCESS;
     }
 
@@ -467,14 +467,14 @@ public class FlowSheetCustomController extends PageSupport {
                 loggedInInfo.getLoggedInProviderNo(), patient == null ? null : Integer.valueOf(patient));
     }
 
-    public String update() {
+    public String update(HttpServletRequest request, HttpServletResponse response) {
         MeasurementTemplateFlowSheetConfig templateConfig = MeasurementTemplateFlowSheetConfig.getInstance();
 
         String flowsheet = request.getParameter("flowsheet");
         String demographicNo = Optional.ofNullable(request.getParameter("demographic")).orElse("0");
         String scope = request.getParameter("scope");
 
-        LoggedInInfo loggedInInfo = validateCustomizationPermissions(scope, demographicNo);
+        LoggedInInfo loggedInInfo = validateCustomizationPermissions(request, scope, demographicNo);
 
         if (resolveFlowsheet(flowsheet, demographicNo, loggedInInfo) == null) {
             response.setStatus(HttpServletResponse.SC_NOT_FOUND);
@@ -582,7 +582,7 @@ public class FlowSheetCustomController extends PageSupport {
                     FlowsheetRuleValidator.validate(recommendation, item.getItemName());
                 }
             } catch (InvalidRuleDefinitionException e) {
-                return invalidRule(flowsheet, demographicNo, e);
+                return invalidRule(request, flowsheet, demographicNo, e);
             }
             item.setTargetColour(targets);
             item.setRecommendations(recommendations);
@@ -605,14 +605,14 @@ public class FlowSheetCustomController extends PageSupport {
             flowSheetCustomizationDao.persist(cust);
 
         }
-        setResponseAttributes(flowsheet, demographicNo);
+        setResponseAttributes(request, flowsheet, demographicNo);
         return SUCCESS;
     }
 
-    public String hide() {
+    public String hide(HttpServletRequest request, HttpServletResponse response) {
         logger.debug("IN HIDE");
-        ScopeContext ctx = parseScopeContext();
-        LoggedInInfo loggedInInfo = validateCustomizationPermissions(ctx.scope, ctx.demographicNo);
+        ScopeContext ctx = parseScopeContext(request);
+        LoggedInInfo loggedInInfo = validateCustomizationPermissions(request, ctx.scope, ctx.demographicNo);
 
         if (resolveFlowsheet(ctx.flowsheet, ctx.demographicNo, loggedInInfo) == null) {
             response.setStatus(HttpServletResponse.SC_NOT_FOUND);
@@ -624,7 +624,7 @@ public class FlowSheetCustomController extends PageSupport {
             ctx.flowsheet, ctx.measurement, FlowSheetCustomization.DELETE,
             ctx.cascadeCheckProviderNo(loggedInInfo), ctx.demographicNo);
 
-        if (handleCascadeBlocked(cascadeResult, "hide", ctx.measurement, ctx)) {
+        if (handleCascadeBlocked(request, cascadeResult, "hide", ctx.measurement, ctx)) {
             return ERROR;
         }
 
@@ -638,21 +638,21 @@ public class FlowSheetCustomController extends PageSupport {
         flowSheetCustomizationDao.persist(cust);
         logger.debug("HIDE {}", LogSafe.sanitizeObject(cust)); // NOSONAR javasecurity:S5145 - sanitized with LogSafe
 
-        setResponseAttributes(ctx);
+        setResponseAttributes(request, ctx);
         return SUCCESS;
     }
 
-    public String restore() {
+    public String restore(HttpServletRequest request) {
         logger.debug("IN RESTORE");
-        ScopeContext ctx = parseScopeContext();
-        LoggedInInfo loggedInInfo = validateCustomizationPermissions(ctx.scope, ctx.demographicNo);
+        ScopeContext ctx = parseScopeContext(request);
+        LoggedInInfo loggedInInfo = validateCustomizationPermissions(request, ctx.scope, ctx.demographicNo);
 
         // Check for blocking hide from higher level - cannot restore if hidden at higher level
         CascadeCheckResult cascadeResult = flowSheetCustomizationService.checkCascadingBlocked(
             ctx.flowsheet, ctx.measurement, FlowSheetCustomization.DELETE,
             ctx.cascadeCheckProviderNo(loggedInInfo), ctx.demographicNo);
 
-        if (handleCascadeBlocked(cascadeResult, "restore", ctx.measurement, ctx)) {
+        if (handleCascadeBlocked(request, cascadeResult, "restore", ctx.measurement, ctx)) {
             return ERROR;
         }
 
@@ -672,14 +672,14 @@ public class FlowSheetCustomController extends PageSupport {
                 .filter(cust -> FlowSheetCustomization.DELETE.equals(cust.getAction())
                         && ctx.measurement.equals(cust.getMeasurement()))
                 .toList();
-        if (refuseAnyNotArchivable(hidden, "restore", ctx)) {
+        if (refuseAnyNotArchivable(request, hidden, "restore", ctx)) {
             return ERROR;
         }
         for (FlowSheetCustomization cust : hidden) {
             flowSheetCustomizationDao.remove(cust.getId());
         }
 
-        setResponseAttributes(ctx);
+        setResponseAttributes(request, ctx);
         return SUCCESS;
     }
 
@@ -690,10 +690,10 @@ public class FlowSheetCustomController extends PageSupport {
      *
      * @return SUCCESS after archiving the customization
      */
-    public String revertUpdate() {
+    public String revertUpdate(HttpServletRequest request) {
         logger.debug("IN REVERT_UPDATE");
-        ScopeContext ctx = parseScopeContext();
-        validateCustomizationPermissions(ctx.scope, ctx.demographicNo);
+        ScopeContext ctx = parseScopeContext(request);
+        validateCustomizationPermissions(request, ctx.scope, ctx.demographicNo);
 
         // Get customizations at CURRENT scope level only
         List<FlowSheetCustomization> customizations;
@@ -712,7 +712,7 @@ public class FlowSheetCustomController extends PageSupport {
                 .filter(cust -> FlowSheetCustomization.UPDATE.equals(cust.getAction())
                         && ctx.measurement.equals(cust.getMeasurement()))
                 .toList();
-        if (refuseAnyNotArchivable(updates, "revert", ctx)) {
+        if (refuseAnyNotArchivable(request, updates, "revert", ctx)) {
             return ERROR;
         }
         for (FlowSheetCustomization cust : updates) {
@@ -723,18 +723,18 @@ public class FlowSheetCustomController extends PageSupport {
                 cust.getId(), LogSafe.sanitize(ctx.measurement));
         }
 
-        setResponseAttributes(ctx);
+        setResponseAttributes(request, ctx);
         return SUCCESS;
     }
 
-    public String archiveMod() {
+    public String archiveMod(HttpServletRequest request) {
         logger.debug("IN MOD");
         String id = request.getParameter("id");
         String flowsheet = request.getParameter("flowsheet");
         String demographicNo = request.getParameter("demographic");
         String scope = request.getParameter("scope");
 
-        LoggedInInfo loggedInInfo = validateCustomizationPermissions(scope, demographicNo);
+        LoggedInInfo loggedInInfo = validateCustomizationPermissions(request, scope, demographicNo);
 
         FlowSheetCustomization cust = flowSheetCustomizationDao.getFlowSheetCustomization(Integer.parseInt(id));
         if (cust != null) {
@@ -752,7 +752,7 @@ public class FlowSheetCustomController extends PageSupport {
                     LogSafe.sanitize(id), LogSafe.sanitize(canArchive.getBlockingLevel()));
                 request.setAttribute("errorMessage",
                     "Cannot remove customization: created at " + Encode.forHtml(canArchive.getBlockingLevel()) + " level");
-                setResponseAttributes(flowsheet, demographicNo);
+                setResponseAttributes(request, flowsheet, demographicNo);
                 return ERROR;
             }
 
@@ -768,7 +768,7 @@ public class FlowSheetCustomController extends PageSupport {
         }
         logger.debug("archiveMod {}", LogSafe.sanitizeObject(cust)); // NOSONAR javasecurity:S5145 - sanitized with LogSafe
 
-        setResponseAttributes(flowsheet, demographicNo);
+        setResponseAttributes(request, flowsheet, demographicNo);
         return SUCCESS;
     }
 
@@ -781,7 +781,7 @@ public class FlowSheetCustomController extends PageSupport {
     }
 
     /* Persist the new flowsheet to the database before registering it in the runtime template config. */
-    public String createNewFlowSheet() {
+    public String createNewFlowSheet(HttpServletRequest request, HttpServletResponse response) {
         logger.debug("IN create new flowsheet");
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!hasCreateFlowSheetPrivilege(loggedInInfo)) {
@@ -803,18 +803,19 @@ public class FlowSheetCustomController extends PageSupport {
                 if (savedDisplayName == null) {
                     return FormSubmissionGuard.refuse(request, response, FormSubmissionGuard.Verdict.UNCONFIRMED);
                 }
-                return createdFlowSheetResult(loggedInInfo, savedName, savedDisplayName);
+                return createdFlowSheetResult(request, loggedInInfo, savedName, savedDisplayName);
             }
             default -> {
                 return FormSubmissionGuard.refuse(request, response, attempt.verdict());
             }
         }
         try (FormSubmissionGuard.Claim claim = attempt.claim()) {
-            return createNewFlowSheet(loggedInInfo, claim);
+            return createNewFlowSheet(request, response, loggedInInfo, claim);
         }
     }
 
-    private String createNewFlowSheet(LoggedInInfo loggedInInfo, FormSubmissionGuard.Claim claim) {
+    private String createNewFlowSheet(HttpServletRequest request, HttpServletResponse response,
+            LoggedInInfo loggedInInfo, FormSubmissionGuard.Claim claim) {
         String dxcodeTriggers = request.getParameter("dxcodeTriggers");
         if (StringUtils.isBlank(dxcodeTriggers)) {
             logger.warn("Rejected createNewFlowSheet without dxcodeTriggers from {}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
@@ -860,11 +861,12 @@ public class FlowSheetCustomController extends PageSupport {
             }
         }
 
-        return createdFlowSheetResult(loggedInInfo, fsuc.getName(), fsuc.getDisplayName());
+        return createdFlowSheetResult(request, loggedInInfo, fsuc.getName(), fsuc.getDisplayName());
     }
 
     /** The page a created flowsheet ends on: its editor, or a confirmation for a creator who cannot edit. */
-    private String createdFlowSheetResult(LoggedInInfo loggedInInfo, String name, String displayName) {
+    private String createdFlowSheetResult(HttpServletRequest request,
+            LoggedInInfo loggedInInfo, String name, String displayName) {
         request.setAttribute("flowsheet", name);
         request.setAttribute("displayName", displayName);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_flowsheet", "w", null)) {

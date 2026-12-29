@@ -4,7 +4,6 @@
  */
 package io.github.carlos_emr.carlos.eform.actions;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.form.FormShape;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -22,14 +21,12 @@ import java.util.Locale;
 import java.util.ResourceBundle;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
@@ -54,7 +51,6 @@ class ManageEFormImportErrorsUnitTest extends CarlosUnitTestBase {
     @TempDir Path temporary;
     private final MockHttpServletRequest request = new MockHttpServletRequest();
     private final SecurityInfoManager security = mock(SecurityInfoManager.class);
-    private MockedStatic<CurrentRequest> servlet;
 
     @BeforeEach
     void setUp() {
@@ -63,14 +59,6 @@ class ManageEFormImportErrorsUnitTest extends CarlosUnitTestBase {
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), new LoggedInInfo());
         request.setMethod("POST");
         request.setParameter("method", "importEForm");
-        servlet = mockStatic(CurrentRequest.class);
-        servlet.when(CurrentRequest::getRequest).thenReturn(request);
-        servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
-    }
-
-    @AfterEach
-    void tearDown() {
-        servlet.close();
     }
 
     @Test
@@ -117,7 +105,7 @@ class ManageEFormImportErrorsUnitTest extends CarlosUnitTestBase {
              var folders = mockStatic(ImageUploadController.class); var forms = mockStatic(EFormUtil.class)) {
             folders.when(ImageUploadController::getImageFolder).thenReturn(images.toFile());
 
-            assertThat(action(archive).execute()).isEqualTo("fail");
+            assertThat(action(archive).execute(request, new MockHttpServletResponse())).isEqualTo("fail");
 
             // The page encodes each import error; the action hands it the plain names.
             assertThat((List<?>) request.getAttribute("importErrors")).singleElement().asString()
@@ -157,7 +145,7 @@ class ManageEFormImportErrorsUnitTest extends CarlosUnitTestBase {
         Path images = Files.createDirectory(temporary.resolve("images"));
         try (var folders = mockStatic(ImageUploadController.class); var forms = mockStatic(EFormUtil.class)) {
             folders.when(ImageUploadController::getImageFolder).thenReturn(images.toFile());
-            assertThat(action(archive).execute()).isEqualTo("fail");
+            assertThat(action(archive).execute(request, new MockHttpServletResponse())).isEqualTo("fail");
             assertThat((List<?>) request.getAttribute("importErrors")).hasSize(1);
             assertThat(request.getAttribute("status")).isNull();
             forms.verify(() -> EFormUtil.saveEForm(any(EForm.class)), never());
@@ -170,7 +158,7 @@ class ManageEFormImportErrorsUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldKeepTheImportFormOpen_whenNoFileWasUploaded() throws Exception {
         try (var importer = mockConstruction(EFormExportZip.class)) {
-            assertThat(newController(ManageEFormController.class).execute()).isEqualTo("fail");
+            assertThat(newController(ManageEFormController.class).execute(request, new MockHttpServletResponse())).isEqualTo("fail");
             assertThat(importer.constructed()).isEmpty();
         }
         assertThat(request.getAttribute("input")).isEqualTo("import");
@@ -181,7 +169,7 @@ class ManageEFormImportErrorsUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldReturnSafeImportErrors_whenTheUploadedFileCannotBeRead() throws Exception {
         Path missing = temporary.resolve("private-server-file.zip");
-        assertThat(action(missing).execute()).isEqualTo("fail");
+        assertThat(action(missing).execute(request, new MockHttpServletResponse())).isEqualTo("fail");
         assertThat((List<?>) request.getAttribute("importErrors")).hasSize(1);
         assertThat(request.getAttribute("importErrors").toString())
                 .doesNotContain(missing.toString()).contains("import");
@@ -196,7 +184,7 @@ class ManageEFormImportErrorsUnitTest extends CarlosUnitTestBase {
         try (var capture = LogCapture.forLogger(ManageEFormController.class);
              var _ = mockConstruction(EFormExportZip.class, (mock, context) ->
                      when(mock.importForm(any())).thenThrow(failure))) {
-            assertThat(action(archive).execute()).isEqualTo("fail");
+            assertThat(action(archive).execute(request, new MockHttpServletResponse())).isEqualTo("fail");
             var warnings = capture.events().stream()
                     .filter(event -> event.getLevel() == org.apache.logging.log4j.Level.WARN).toList();
             assertThat(warnings).hasSize(1);
@@ -213,7 +201,7 @@ class ManageEFormImportErrorsUnitTest extends CarlosUnitTestBase {
         Path archive = Files.createFile(temporary.resolve("warnings.zip"));
         try (var _ = mockConstruction(EFormExportZip.class, (mock, context) ->
                 when(mock.importForm(any())).thenReturn(List.of("Synthetic invalid form")))) {
-            assertThat(action(archive).execute()).isEqualTo("fail");
+            assertThat(action(archive).execute(request, new MockHttpServletResponse())).isEqualTo("fail");
             assertThat(request.getAttribute("importErrors")).isEqualTo(List.of("Synthetic invalid form"));
             assertThat(request.getAttribute("status")).isNull();
         }
@@ -228,7 +216,7 @@ class ManageEFormImportErrorsUnitTest extends CarlosUnitTestBase {
             when(upload.getAbsolutePath()).thenReturn(archive.toString());
             ManageEFormController action = newController(ManageEFormController.class);
             action.withUploadedFiles(List.of(upload));
-            assertThat(action.execute()).isEqualTo("success");
+            assertThat(action.execute(request, new MockHttpServletResponse())).isEqualTo("success");
             assertThat(request.getAttribute("status")).isEqualTo("success");
             assertThat(request.getAttribute("importErrors")).isNull();
         }
@@ -238,7 +226,7 @@ class ManageEFormImportErrorsUnitTest extends CarlosUnitTestBase {
     void shouldDenyImport_beforeReadingAnUpload() {
         when(security.hasPrivilege(any(), anyString(), anyString(), any())).thenReturn(false);
         ManageEFormController denied = action(temporary.resolve("missing.zip"));
-        assertThatThrownBy(denied::execute)
+        assertThatThrownBy(() -> denied.execute(request, new MockHttpServletResponse()))
                 .isInstanceOf(SecurityException.class);
         assertThat(request.getAttribute("importErrors")).isNull();
     }

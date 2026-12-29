@@ -28,19 +28,16 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.EncounterFormDao;
 import io.github.carlos_emr.carlos.commn.model.EncounterForm;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
@@ -48,7 +45,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
 import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
@@ -66,7 +62,6 @@ class SelectFormsSharedOrderUnitTest extends CarlosUnitTestBase {
 
     private final List<EncounterForm> forms = new ArrayList<>();
     private MockHttpServletRequest request;
-    private MockedStatic<CurrentRequest> servlet;
 
     @BeforeEach
     void setUp() {
@@ -97,14 +92,6 @@ class SelectFormsSharedOrderUnitTest extends CarlosUnitTestBase {
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), info);
         SecurityInfoManager security = createAndRegisterMock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(), any(), any(), any())).thenReturn(true);
-        servlet = mockStatic(CurrentRequest.class);
-        servlet.when(CurrentRequest::getRequest).thenReturn(request);
-        servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
-    }
-
-    @AfterEach
-    void tearDown() {
-        servlet.close();
     }
 
     private int order(String name) {
@@ -112,7 +99,7 @@ class SelectFormsSharedOrderUnitTest extends CarlosUnitTestBase {
     }
 
     private List<String> shownOnThePage() throws Exception {
-        newController(FrmSetupSelectController.class).execute();
+        newController(FrmSetupSelectController.class).execute(request);
         @SuppressWarnings("unchecked")
         Collection<EncounterForm> shown = (Collection<EncounterForm>) request.getAttribute("formShownVector");
         return shown.stream().map(EncounterForm::getFormName).toList();
@@ -122,7 +109,7 @@ class SelectFormsSharedOrderUnitTest extends CarlosUnitTestBase {
         FrmSelectController select = newController(FrmSelectController.class);
         select.setForward(button);
         select.setSelectedDeleteTypes(new String[]{formName});
-        select.execute();
+        select.execute(request, new MockHttpServletResponse());
     }
 
     private List<Integer> shownOrders() {

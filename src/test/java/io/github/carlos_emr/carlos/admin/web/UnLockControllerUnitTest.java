@@ -2,7 +2,6 @@
 package io.github.carlos_emr.carlos.admin.web;
 
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
 import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
 import io.github.carlos_emr.carlos.commn.model.Security;
@@ -37,7 +36,6 @@ class UnLockControllerUnitTest extends CarlosUnitTestBase {
     private SecurityDao accounts;
     private LoggedInInfo login;
     private MockHttpServletRequest request;
-    private MockedStatic<CurrentRequest> servlet;
     private MockedStatic<LoggedInInfo> loggedIn;
     private MockedStatic<IsPropertiesOn> features;
     private MockedConstruction<LoginCheckLogin> loginChecks;
@@ -61,8 +59,6 @@ class UnLockControllerUnitTest extends CarlosUnitTestBase {
         request.setRemoteAddr("192.0.2.1");
         request.setParameter("submit", "Unlock");
         request.setParameter("userName", "permitted");
-        servlet = mockStatic(CurrentRequest.class);
-        servlet.when(CurrentRequest::getRequest).thenReturn(request);
         loggedIn = mockStatic(LoggedInInfo.class);
         loggedIn.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(login);
         loginChecks = mockConstruction(LoginCheckLogin.class, (check, context) -> {
@@ -86,7 +82,6 @@ class UnLockControllerUnitTest extends CarlosUnitTestBase {
         loginChecks.close();
         features.close();
         loggedIn.close();
-        servlet.close();
     }
 
     @Test
@@ -94,12 +89,12 @@ class UnLockControllerUnitTest extends CarlosUnitTestBase {
         features.when(IsPropertiesOn::isMultisitesEnable).thenReturn(false);
         scopedAdmin();
         request.setMethod("GET");
-        assertThat(action.execute()).isEqualTo("success");
+        assertThat(action.execute(request)).isEqualTo("success");
         assertThat(request.getAttribute("lockList")).isEqualTo(new Vector<>(locks));
 
         request.setMethod("POST");
         request.setParameter("userName", "denied-one");
-        assertThat(action.execute()).isEqualTo("success");
+        assertThat(action.execute(request)).isEqualTo("success");
         assertThat(locks).doesNotContain("denied-one");
         verifyNoInteractions(accounts);
         logActionMock.verify(() -> LogAction.addLog("900001", "unlock", "adminUnlock", "denied-one", "192.0.2.1"));
@@ -118,19 +113,19 @@ class UnLockControllerUnitTest extends CarlosUnitTestBase {
         scopedAdmin();
         locks.set(locks.indexOf("permitted"), "PERMITTED");
         request.setMethod("GET");
-        assertThat(action.execute()).isEqualTo("success");
+        assertThat(action.execute(request)).isEqualTo("success");
         assertThat(request.getAttribute("lockList")).isEqualTo(new Vector<>(List.of("PERMITTED")));
 
         request.setMethod("POST");
         request.setParameter("userName", "PERMITTED");
-        assertThat(action.execute()).isEqualTo("success");
+        assertThat(action.execute(request)).isEqualTo("success");
         assertThat(locks).containsExactly("denied-one", "denied-two", "192.0.2.2");
         logActionMock.verify(() -> LogAction.addLog("900001", "unlock", "adminUnlock", "PERMITTED", "192.0.2.1"));
     }
 
     @Test
     void shouldRefuseBeforeReadingOrUnlocking_whenAdminPrivilegesAreMissing() {
-        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action.execute(request)).isInstanceOf(SecurityException.class);
         verifyNoInteractions(accounts);
         assertThat(loginChecks.constructed()).isEmpty();
         logActionMock.verifyNoInteractions();
@@ -141,7 +136,7 @@ class UnLockControllerUnitTest extends CarlosUnitTestBase {
     void shouldListAccounts_whenAnExistingAdministrationPrivilegeIsGranted(String privilege) {
         when(privileges.hasPrivilege(login, privilege, "r", null)).thenReturn(true);
         request.setMethod("GET");
-        assertThat(action.execute()).isEqualTo("success");
+        assertThat(action.execute(request)).isEqualTo("success");
         assertThat(request.getAttribute("lockList")).isEqualTo(new Vector<>(locks));
         verifyNoInteractions(accounts);
         verify(loginChecks.constructed().get(0), never()).unlock(anyString());
@@ -152,7 +147,7 @@ class UnLockControllerUnitTest extends CarlosUnitTestBase {
     void shouldFilterEveryDeniedEntry_whenAdjacentAccountsAndAnAddressAreTracked() {
         scopedAdmin();
         request.setMethod("GET");
-        assertThat(action.execute()).isEqualTo("success");
+        assertThat(action.execute(request)).isEqualTo("success");
         assertThat(request.getAttribute("lockList")).isEqualTo(new Vector<>(List.of("permitted")));
         assertThat(locks).containsExactly("denied-one", "denied-two", "permitted", "192.0.2.2");
         logActionMock.verifyNoInteractions();
@@ -163,7 +158,7 @@ class UnLockControllerUnitTest extends CarlosUnitTestBase {
     void shouldRejectBeforeUnlockingOrAuditing_whenPostedAccountIsOutsideTheSites(String username) {
         scopedAdmin();
         request.setParameter("userName", username);
-        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action.execute(request)).isInstanceOf(SecurityException.class);
         assertThat(loginChecks.constructed()).isEmpty();
         assertThat(locks).containsExactly("denied-one", "denied-two", "permitted", "192.0.2.2");
         logActionMock.verifyNoInteractions();
@@ -172,11 +167,11 @@ class UnLockControllerUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldUnlockAndAuditOnce_whenAnAllowedRequestIsReplayed() {
         scopedAdmin();
-        assertThat(action.execute()).isEqualTo("success");
+        assertThat(action.execute(request)).isEqualTo("success");
         assertThat(request.getAttribute("msg")).isEqualTo("Account unlocked: permitted");
         assertThat(request.getAttribute("lockList")).isEqualTo(new Vector<String>());
         assertThat(locks).containsExactly("denied-one", "denied-two", "192.0.2.2");
-        assertThat(action.execute()).isEqualTo("success");
+        assertThat(action.execute(request)).isEqualTo("success");
         assertThat(request.getAttribute("msg").toString()).contains("already been unlocked");
         logActionMock.verify(() -> LogAction.addLog("900001", "unlock", "adminUnlock", "permitted", "192.0.2.1"), times(1));
         logActionMock.verifyNoMoreInteractions();
@@ -187,7 +182,7 @@ class UnLockControllerUnitTest extends CarlosUnitTestBase {
         when(privileges.hasPrivilege(login, "_admin", "r", null)).thenReturn(true);
         when(privileges.hasPrivilege(login, "_admin", "w", null)).thenReturn(true);
         request.setParameter("userName", "192.0.2.2");
-        assertThat(action.execute()).isEqualTo("success");
+        assertThat(action.execute(request)).isEqualTo("success");
         assertThat(locks).containsExactly("denied-one", "denied-two", "permitted");
         verifyNoInteractions(accounts);
         logActionMock.verify(() -> LogAction.addLog("900001", "unlock", "adminUnlock", "192.0.2.2", "192.0.2.1"));
@@ -200,7 +195,7 @@ class UnLockControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("submit", "Unlock");
         request.setParameter("userName", "permitted");
 
-        assertThatThrownBy(action::execute)
+        assertThatThrownBy(() -> action.execute(request))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_admin, _admin.userAdmin, or _admin.unlockAccount)");
         assertThat(loginChecks.constructed()).isEmpty();
@@ -216,7 +211,7 @@ class UnLockControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("submit", "Unlock");
         request.setParameter("userName", "permitted");
 
-        assertThat(action.execute()).isEqualTo("success");
+        assertThat(action.execute(request)).isEqualTo("success");
         assertThat(locks).doesNotContain("permitted");
     }
 
@@ -224,7 +219,7 @@ class UnLockControllerUnitTest extends CarlosUnitTestBase {
     void shouldLeaveLocksUntouched_whenSiteLookupFails() {
         scopedAdmin();
         when(accounts.findByProviderSite("900001")).thenThrow(new IllegalStateException("Owned lookup failure"));
-        assertThatThrownBy(action::execute).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> action.execute(request)).isInstanceOf(IllegalStateException.class);
         assertThat(loginChecks.constructed()).isEmpty();
         logActionMock.verifyNoInteractions();
     }
@@ -235,10 +230,10 @@ class UnLockControllerUnitTest extends CarlosUnitTestBase {
         scopedAdmin();
         request.setParameter("userName", username);
         if (username.isEmpty()) {
-            assertThat(action.execute()).isEqualTo("success");
+            assertThat(action.execute(request)).isEqualTo("success");
             verify(loginChecks.constructed().get(0), never()).unlock(anyString());
         } else {
-            assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
+            assertThatThrownBy(() -> action.execute(request)).isInstanceOf(SecurityException.class);
             assertThat(loginChecks.constructed()).isEmpty();
         }
         logActionMock.verifyNoInteractions();
@@ -250,7 +245,7 @@ class UnLockControllerUnitTest extends CarlosUnitTestBase {
         CarlosProperties.getInstance().remove("login_lock");
         scopedAdmin();
         request.setMethod("GET");
-        assertThat(action.execute()).isEqualTo("success");
+        assertThat(action.execute(request)).isEqualTo("success");
         assertThat(request.getAttribute("lockList")).isEqualTo(new Vector<>(locks));
         verifyNoInteractions(accounts);
         logActionMock.verifyNoInteractions();
@@ -261,7 +256,7 @@ class UnLockControllerUnitTest extends CarlosUnitTestBase {
         CarlosProperties.getInstance().remove("login_lock");
         scopedAdmin();
         request.setParameter("userName", "192.0.2.2");
-        assertThat(action.execute()).isEqualTo("success");
+        assertThat(action.execute(request)).isEqualTo("success");
         assertThat(request.getAttribute("msg")).isEqualTo("Account unlocked: 192.0.2.2");
         assertThat(locks).containsExactly("denied-one", "denied-two", "permitted");
         verifyNoInteractions(accounts);
@@ -273,7 +268,7 @@ class UnLockControllerUnitTest extends CarlosUnitTestBase {
         CarlosProperties.getInstance().setProperty("login_lock", " true ");
         scopedAdmin();
         request.setMethod("GET");
-        assertThat(action.execute()).isEqualTo("success");
+        assertThat(action.execute(request)).isEqualTo("success");
         assertThat(request.getAttribute("lockList")).isEqualTo(new Vector<>(List.of("permitted")));
     }
 }

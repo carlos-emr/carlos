@@ -24,7 +24,6 @@
 package io.github.carlos_emr.carlos.documentManager.actions;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse;
@@ -76,10 +75,7 @@ public class StoredDocumentPageMutationController extends PageSupport {
     }
 
     @RequestMapping(path = "/documentManager/SplitDocument", method = {RequestMethod.GET, RequestMethod.POST})
-    public String execute() throws IOException {
-        HttpServletRequest request = CurrentRequest.getRequest();
-        HttpServletResponse response = CurrentRequest.getResponse();
-
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
         if (!"POST".equalsIgnoreCase(request.getMethod())) {
             writeResult(response, DocumentPageMutationResult.methodNotAllowed());
             return NONE;

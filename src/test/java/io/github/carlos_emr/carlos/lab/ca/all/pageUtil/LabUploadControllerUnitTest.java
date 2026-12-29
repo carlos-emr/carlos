@@ -28,7 +28,6 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
 import io.github.carlos_emr.carlos.commn.OtherIdManager;
@@ -126,7 +125,6 @@ class LabUploadControllerUnitTest extends CarlosUnitTestBase {
     private int saveCalls;
     private boolean runRealMethods;
     private Case currentCase;
-    private MockedStatic<CurrentRequest> servlet;
     private MockedStatic<PathValidationUtils> paths;
     private MockedStatic<CarlosProperties> properties;
     private MockedStatic<Utilities> utilities;
@@ -196,9 +194,6 @@ class LabUploadControllerUnitTest extends CarlosUnitTestBase {
         when(config.getProperty("DOCUMENT_DIR")).thenReturn(documentDir.toString());
         properties = mockStatic(CarlosProperties.class);
         properties.when(CarlosProperties::getInstance).thenReturn(config);
-        servlet = mockStatic(CurrentRequest.class);
-        servlet.when(CurrentRequest::getRequest).thenReturn(request);
-        servlet.when(CurrentRequest::getResponse).thenReturn(response);
         // Keep stubbing inert: CALLS_REAL_METHODS during static when(...) registration
         // could itself create an untracked temp file or invoke a saver with null matchers.
         paths = mockStatic(PathValidationUtils.class, call -> runRealMethods
@@ -351,17 +346,17 @@ class LabUploadControllerUnitTest extends CarlosUnitTestBase {
                 action.withUploadedFiles(List.of(part));
             }
             if (testCase == Case.PRIVILEGE_DENIED) {
-                assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
+                assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class);
                 assertBeforeActionFailure();
                 return;
             }
             if (EnumSet.of(Case.SERVICE_UNKNOWN, Case.SERVICE_MISSING, Case.SENDER_LOOKUP_FAILED,
                     Case.SENDER_KEY_INVALID).contains(testCase)) {
-                assertThatThrownBy(action::execute).isInstanceOf(IndexOutOfBoundsException.class);
+                assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(IndexOutOfBoundsException.class);
                 assertBeforeActionFailure();
                 return;
             }
-            String result = action.execute();
+            String result = action.execute(request, response);
             // A passing failure response must come from the intended phase, not an earlier
             // source-validation rejection that happens to share its outcome or status.
             boolean noStage = EnumSet.of(Case.NO_FILE, Case.INVALID_FILENAME,
@@ -465,7 +460,7 @@ class LabUploadControllerUnitTest extends CarlosUnitTestBase {
             LabUploadController action = newController(LabUploadController.class);
             action.setImportFile(uploadedFile);
 
-            action.execute();
+            action.execute(request, response);
 
             assertThat(request.getAttribute("outcome")).isEqualTo("exception");
             List<LogEvent> errors = log.events().stream().filter(event -> event.getLevel() == Level.ERROR).toList();
@@ -509,7 +504,7 @@ class LabUploadControllerUnitTest extends CarlosUnitTestBase {
             for (Path staged : stagedFiles) assertThat(staged).doesNotExist();
             for (InputStream stream : encryptedStreams) verify(stream, atLeastOnce()).close();
         } finally {
-            for (MockedStatic<?> open : Arrays.asList(handlers, utilities, paths, servlet, properties)) {
+            for (MockedStatic<?> open : Arrays.asList(handlers, utilities, paths, properties)) {
                 if (open != null) open.close();
             }
             if (uploadedPath != null) Files.deleteIfExists(uploadedPath);

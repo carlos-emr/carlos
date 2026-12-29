@@ -39,8 +39,10 @@ class DashboardProviderContextUnitTest extends CarlosUnitTestBase {
     private LoggedInInfo actor;
     private SecurityInfoManager security;
     private ProviderDao providerDao;
+    private MockHttpServletResponse response;
     private void request(MockHttpServletRequest request) {
-        PageRequests.open(request, new MockHttpServletResponse());
+        response = new MockHttpServletResponse();
+        PageRequests.open(request, response);
     }
     @BeforeEach void prepare() {
         actor = mock(LoggedInInfo.class);
@@ -207,7 +209,7 @@ class DashboardProviderContextUnitTest extends CarlosUnitTestBase {
         LoggedInInfo.setLoggedInInfoIntoSession(dashboardRequest.getSession(), actor);
         request(dashboardRequest);
 
-        assertEquals("success", newController(DisplayDashboardController.class).execute());
+        assertEquals("success", newController(DisplayDashboardController.class).execute(dashboardRequest, response));
         Provider heading = provider == null ? loggedInProvider : selectedProvider;
         assertSame(heading, dashboardRequest.getAttribute("preferredProvider"));
         assertEquals(provider, dashboardRequest.getAttribute("dashboardProviderNo"));
@@ -221,7 +223,7 @@ class DashboardProviderContextUnitTest extends CarlosUnitTestBase {
         }
         request(drilldownRequest);
 
-        assertEquals("success", newController(DisplayDrilldownController.class).execute());
+        assertEquals("success", newController(DisplayDrilldownController.class).execute(drilldownRequest, response));
         assertSame(heading, drilldownRequest.getAttribute("preferredProvider"));
         assertEquals(provider, drilldownRequest.getAttribute("dashboardProviderNo"));
         if (provider == null) {
@@ -246,7 +248,7 @@ class DashboardProviderContextUnitTest extends CarlosUnitTestBase {
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), actor);
         var response = new MockHttpServletResponse();
         PageRequests.open(request, response);
-        assertEquals("none", newController(DisplayDashboardController.class).execute());
+        assertEquals("none", newController(DisplayDashboardController.class).execute(request, response));
         assertEquals(404, response.getStatus());
         assertNull(request.getAttribute("dashboard"));
     }

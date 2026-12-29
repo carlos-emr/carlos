@@ -29,12 +29,10 @@ import org.apache.logging.log4j.core.LogEvent;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.EmailAttachment;
 import io.github.carlos_emr.carlos.commn.model.EmailLog;
@@ -59,7 +57,6 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -122,12 +119,9 @@ class ManageEmailsControllerResendUnitTest extends CarlosUnitTestBase {
 
     /** Runs the resend, returning its result and the action's log lines (and whether any had an exception). */
     private String resend(List<String> log, boolean[] anyThrowableLogged) {
-        try (MockedStatic<CurrentRequest> servletActionContext = mockStatic(CurrentRequest.class);
-                LogCapture capture = LogCapture.forLogger(ManageEmailsController.class)) {
-            servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
-            servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
+        try (LogCapture capture = LogCapture.forLogger(ManageEmailsController.class)) {
             try {
-                return newController(ManageEmailsController.class).resendEmail();
+                return newController(ManageEmailsController.class).resendEmail(request, response);
             } finally {
                 log.addAll(capture.messages());
                 anyThrowableLogged[0] = capture.events().stream().map(LogEvent::getThrown).anyMatch(thrown -> thrown != null);

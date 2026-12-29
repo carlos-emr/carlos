@@ -348,7 +348,7 @@ class InboxAcknowledgeNotificationRegressionTest {
         assertThat(read(REPORT_STATUS_UPDATE_ACTION))
                 .as("the AJAX acknowledge response must carry the cleared count")
                 .contains("json.put(\"clearedCount\", chain.clearedCount());")
-                .contains("writeClearedCount(update.chain());");
+                .contains("writeClearedCount(response, update.chain());");
         assertThat(read(OSCAR_MDS_INDEX_JS))
                 .as("the browser must ask for that response and use it")
                 .contains("data.ajaxcall = 'yes';")

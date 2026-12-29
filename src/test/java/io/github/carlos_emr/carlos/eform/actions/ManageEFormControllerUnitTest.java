@@ -1,7 +1,6 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.eform.actions;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.eform.EFormUtil;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -43,15 +42,12 @@ class ManageEFormControllerUnitTest extends CarlosUnitTestBase {
         form.put("formName", title);
         form.put("formFileName", "form.html");
         form.put("formHtml", "<p>Zoë Ł</p>");
-        try (var servlet = mockStatic(CurrentRequest.class);
-             var login = mockStatic(LoggedInInfo.class);
+        try (var login = mockStatic(LoggedInInfo.class);
              var forms = mockStatic(EFormUtil.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(user);
             forms.when(() -> EFormUtil.loadEForm("123")).thenReturn(form);
             when(security.hasPrivilege(user, "_eform", "r", null)).thenReturn(true);
-            assertThat(newController(ManageEFormController.class).exportEForm()).isNull();
+            assertThat(newController(ManageEFormController.class).exportEForm(request, response)).isNull();
             assertThat(response.getContentType()).isEqualTo("application/zip");
             String header = response.getHeader("Content-Disposition");
             assertThat(header).isNotNull().matches("[\\x20-\\x7E\\xA0-\\xFF]+").contains("filename*=UTF-8''", "; filename=\"");
@@ -71,12 +67,10 @@ class ManageEFormControllerUnitTest extends CarlosUnitTestBase {
         createAndRegisterMock(SecurityInfoManager.class);
         MockHttpServletRequest request = new MockHttpServletRequest();
         MockHttpServletResponse response = new MockHttpServletResponse();
-        try (var servlet = mockStatic(CurrentRequest.class); var login = mockStatic(LoggedInInfo.class);
+        try (var login = mockStatic(LoggedInInfo.class);
              var forms = mockStatic(EFormUtil.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(mock(LoggedInInfo.class));
-            assertThatThrownBy(() -> newController(ManageEFormController.class).exportEForm()).isInstanceOf(SecurityException.class);
+            assertThatThrownBy(() -> newController(ManageEFormController.class).exportEForm(request, response)).isInstanceOf(SecurityException.class);
             forms.verifyNoInteractions();
             assertThat(response.getContentAsByteArray()).isEmpty();
         }

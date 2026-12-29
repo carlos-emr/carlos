@@ -29,6 +29,7 @@ import io.github.carlos_emr.carlos.form.engine.lifecycle.SaveOutcome;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.SaveRequest;
 import io.github.carlos_emr.carlos.form.engine.store.AnswerPatch;
 import io.github.carlos_emr.carlos.form.engine.store.StoredRecord;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.Set;
@@ -100,7 +101,7 @@ public class NativeFormSaveController extends FormRouteController {
     }
 
     @RequestMapping(path = "/form/nativeSave", method = {RequestMethod.GET, RequestMethod.POST})
-    public String nativeSave() throws IOException {
-        return execute();
+    public String nativeSave(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        return execute(request, response);
     }
 }

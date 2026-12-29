@@ -30,7 +30,6 @@ import java.util.List;
 import java.util.stream.Stream;
 
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -43,6 +42,7 @@ import io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationExc
 import io.github.carlos_emr.carlos.billings.ca.on.web.BillingDocumentErrorReportUploadController;
 import io.github.carlos_emr.carlos.billings.ca.on.web.OnMohLReportController;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
+import jakarta.servlet.http.HttpServletResponse;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -57,6 +57,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
+
+import static org.mockito.ArgumentMatchers.any;
 
 /** Architecture guard coverage for the Ontario billing review-findings refactor boundaries. */
 @DisplayName("Ontario billing review finding architecture checks")
@@ -84,7 +86,7 @@ class BillingOntarioReviewFindingsArchitectureTest {
     @ValueSource(classes = {BillingValidationException.class, BillingFileWriteException.class, BillingDataLoadException.class})
     void shouldKeepOntarioErrorPages_outOfBcBilling(Class<? extends Exception> failure) throws Exception {
         ViewBillingTAController controller = mock(ViewBillingTAController.class);
-        when(controller.execute()).thenThrow(failure.getConstructor(String.class).newInstance("FAKE detail"));
+        when(controller.execute(any())).thenThrow(failure.getConstructor(String.class).newInstance("FAKE detail"));
 
         MockHttpServletResponse response = answerOf(controller);
 
@@ -95,7 +97,7 @@ class BillingOntarioReviewFindingsArchitectureTest {
     @Test
     void shouldShowTheSharedRefusalPage_forAMissingRightInBcBilling() throws Exception {
         ViewBillingTAController controller = mock(ViewBillingTAController.class);
-        when(controller.execute()).thenThrow(new SecurityException("missing required sec object (_billing)"));
+        when(controller.execute(any())).thenThrow(new SecurityException("missing required sec object (_billing)"));
 
         MockHttpServletResponse response = answerOf(controller);
 
@@ -216,10 +218,10 @@ class BillingOntarioReviewFindingsArchitectureTest {
         assertThat(PageRoutes.of("/oscarBilling/DocumentErrorReportUpload").outcomes())
                 .containsEntry("outside", "forward:/billing/CA/ON/billingLreport");
         BillingDocumentErrorReportUploadController upload = mock(BillingDocumentErrorReportUploadController.class);
-        when(upload.execute()).thenReturn("outside");
+        when(upload.execute(any(), any())).thenReturn("outside");
         OnMohLReportController report = mock(OnMohLReportController.class);
-        when(report.execute()).thenAnswer(call -> {
-            CurrentRequest.getResponse().getWriter().write("FAKE report");
+        when(report.execute(any(), any())).thenAnswer(call -> {
+            call.<HttpServletResponse>getArgument(1).getWriter().write("FAKE report");
             return PageSupport.NONE;
         });
 

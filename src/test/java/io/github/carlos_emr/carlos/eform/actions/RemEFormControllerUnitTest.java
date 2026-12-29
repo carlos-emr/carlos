@@ -26,23 +26,19 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import jakarta.servlet.http.HttpServletResponse;
 
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.eform.EFormInstanceService;
 import io.github.carlos_emr.carlos.eform.EFormInstanceService.EFormInstanceException;
@@ -70,7 +66,6 @@ class RemEFormControllerUnitTest extends CarlosUnitTestBase {
     private LoggedInInfo loggedInInfo;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
-    private MockedStatic<CurrentRequest> servletActionContextMock;
 
     @BeforeEach
     void setUp() {
@@ -83,17 +78,6 @@ class RemEFormControllerUnitTest extends CarlosUnitTestBase {
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), loggedInInfo);
 
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_eform", "w", null)).thenReturn(true);
-
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
-    }
-
-    @AfterEach
-    void tearDown() {
-        if (servletActionContextMock != null) {
-            servletActionContextMock.close();
-        }
     }
 
     @Test
@@ -101,7 +85,7 @@ class RemEFormControllerUnitTest extends CarlosUnitTestBase {
     void shouldReturn405_whenMethodIsGet() {
         request.setMethod("GET");
 
-        String result = newController(RemEFormController.class).execute();
+        String result = newController(RemEFormController.class).execute(request, response);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -115,7 +99,7 @@ class RemEFormControllerUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_eform", "w", null)).thenReturn(false);
         request.setParameter("fdid", "12");
 
-        assertThatThrownBy(() -> newController(RemEFormController.class).execute())
+        assertThatThrownBy(() -> newController(RemEFormController.class).execute(request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_eform");
         verifyNoInteractions(instanceService);
@@ -126,7 +110,7 @@ class RemEFormControllerUnitTest extends CarlosUnitTestBase {
     void shouldReturn400_whenFdidInvalid() {
         request.setParameter("fdid", "0");
 
-        String result = newController(RemEFormController.class).execute();
+        String result = newController(RemEFormController.class).execute(request, response);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
@@ -140,7 +124,7 @@ class RemEFormControllerUnitTest extends CarlosUnitTestBase {
         doThrow(new EFormInstanceException(EFormInstanceException.Reason.RETIRED))
                 .when(instanceService).delete(loggedInInfo, 18);
 
-        String result = newController(RemEFormController.class).execute();
+        String result = newController(RemEFormController.class).execute(request, response);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
@@ -154,7 +138,7 @@ class RemEFormControllerUnitTest extends CarlosUnitTestBase {
         doThrow(new InstanceAccessDeniedException("Access to this patient record is restricted"))
                 .when(instanceService).delete(loggedInInfo, 25);
 
-        assertThatThrownBy(() -> newController(RemEFormController.class).execute())
+        assertThatThrownBy(() -> newController(RemEFormController.class).execute(request, response))
                 .isInstanceOf(InstanceAccessDeniedException.class);
         verify(instanceService).delete(loggedInInfo, 25);
     }
@@ -164,7 +148,7 @@ class RemEFormControllerUnitTest extends CarlosUnitTestBase {
     void shouldReturnToList_whenAuthorizedInstanceDeleted() {
         request.setParameter("fdid", "19");
 
-        String result = newController(RemEFormController.class).execute();
+        String result = newController(RemEFormController.class).execute(request, response);
 
         assertThat(result).isEqualTo("redirect:/eform/efmpatientformlist");
         verify(instanceService).delete(eq(loggedInInfo), eq(19));

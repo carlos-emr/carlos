@@ -139,7 +139,7 @@ class OneIdAdminGatewayLogControllerUnitTest {
         page.grantOnly("_admin.oneid.audit", "r");
         filters.forEach(page.request::setParameter);
         assertThat(new OneIdAdminGatewayLogController(
-                OneIdActionScenario.ontario(), page.securityInfoManager, providerOf(runtimeLoader), providerOf(dao)).execute())
+                OneIdActionScenario.ontario(), page.securityInfoManager, providerOf(runtimeLoader), providerOf(dao)).execute(page.request, page.response))
                 .isEqualTo(PageSupport.SUCCESS);
         return page;
     }

@@ -40,6 +40,7 @@ import io.github.carlos_emr.carlos.commn.model.ScratchPad;
 import io.github.carlos_emr.carlos.utility.DateUtils;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import java.util.List;
@@ -77,19 +78,20 @@ public class ScratchController extends JsonController {
      *         404 (missing or foreign version)
      * @throws Exception if version lookup or response generation fails
      */
-    public String showVersion() throws Exception {
-        if (sessionProviderNo() == null) return rejectRequest(HttpServletResponse.SC_UNAUTHORIZED, SESSION_PROVIDER_REQUIRED);
+    public String showVersion(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        if (sessionProviderNo(request) == null) return rejectRequest(response,
+                HttpServletResponse.SC_UNAUTHORIZED, SESSION_PROVIDER_REQUIRED);
         if (!"GET".equals(request.getMethod()) && !"HEAD".equals(request.getMethod())) {
-            return rejectRequest(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "GET or HEAD required");
+            return rejectRequest(response, HttpServletResponse.SC_METHOD_NOT_ALLOWED, "GET or HEAD required");
         }
-        ScratchPad scratch = findOwnedVersion();
+        ScratchPad scratch = findOwnedVersion(request, response);
         if (scratch == null) return NONE;
         request.setAttribute("ScratchPad", scratch);
         return "scratchPadVersion";
     }
 
-    private ScratchPad findOwnedVersion() {
-        String providerNo = sessionProviderNo();
+    private ScratchPad findOwnedVersion(HttpServletRequest request, HttpServletResponse response) {
+        String providerNo = sessionProviderNo(request);
         if (providerNo == null || providerNo.isBlank()) {
             response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
             return null;
@@ -126,30 +128,32 @@ public class ScratchController extends JsonController {
     @RequestMapping(path = "/Scratch", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/scratch/index.jsp")
     @Outcome(name = "scratchPadVersion", view = "/WEB-INF/jsp/scratch/version.jsp")
-    public String execute() throws Exception {
-        String providerNo = sessionProviderNo();
-        if (providerNo == null) return rejectRequest(HttpServletResponse.SC_UNAUTHORIZED, SESSION_PROVIDER_REQUIRED);
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String providerNo = sessionProviderNo(request);
+        if (providerNo == null) return rejectRequest(response,
+                HttpServletResponse.SC_UNAUTHORIZED, SESSION_PROVIDER_REQUIRED);
         String method = request.getParameter("method");
-        if ("showVersion".equals(method)) return showVersion();
-        if ("listVersions".equals(method)) return listVersions();
-        if ("delete".equals(method)) return delete();
+        if ("showVersion".equals(method)) return showVersion(request, response);
+        if ("listVersions".equals(method)) return listVersions(request, response);
+        if ("delete".equals(method)) return delete(request, response);
         if (method != null && !method.isBlank() && !"save".equals(method)) {
-            return rejectRequest(HttpServletResponse.SC_BAD_REQUEST, "Unknown scratchpad operation");
+            return rejectRequest(response, HttpServletResponse.SC_BAD_REQUEST, "Unknown scratchpad operation");
         }
         if (!"POST".equals(request.getMethod())) {
             return "save".equals(method)
-                    ? rejectRequest(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "POST required")
+                    ? rejectRequest(response, HttpServletResponse.SC_METHOD_NOT_ALLOWED, "POST required")
                     : SUCCESS;
         }
 
         if (!isRequestForSessionProvider(providerNo, request.getParameter("providerNo"))) {
             MiscUtils.getLogger().error("Scratch pad provider mismatch; request and session provider values omitted from log");
-            return rejectRequest(HttpServletResponse.SC_FORBIDDEN, "Provider mismatch");
+            return rejectRequest(response, HttpServletResponse.SC_FORBIDDEN, "Provider mismatch");
         }
         String text = request.getParameter("scratchpad");
-        if (text == null) return rejectRequest(HttpServletResponse.SC_BAD_REQUEST, "Scratchpad text is required");
+        if (text == null) return rejectRequest(response,
+                HttpServletResponse.SC_BAD_REQUEST, "Scratchpad text is required");
         if (ScratchPad.exceedsMaxTextBytes(text)) {
-            return rejectRequest(HttpServletResponse.SC_BAD_REQUEST,
+            return rejectRequest(response, HttpServletResponse.SC_BAD_REQUEST,
                     "Scratchpad text exceeds the maximum size of " + ScratchPad.MAX_TEXT_UTF8_BYTES + " UTF-8 bytes.");
         }
         int expectedId;
@@ -157,12 +161,12 @@ public class ScratchController extends JsonController {
             expectedId = Integer.parseInt(request.getParameter("id"));
             if (expectedId < 0) throw new NumberFormatException();
         } catch (NumberFormatException ex) {
-            return rejectRequest(HttpServletResponse.SC_BAD_REQUEST, "Valid scratchpad revision required");
+            return rejectRequest(response, HttpServletResponse.SC_BAD_REQUEST, "Valid scratchpad revision required");
         }
         try {
             ScratchPadDao.SaveResult saved = scratchPadDao.saveIfCurrent(providerNo, expectedId, text);
             if (saved.conflict()) {
-                return rejectRequest(HttpServletResponse.SC_CONFLICT,
+                return rejectRequest(response, HttpServletResponse.SC_CONFLICT,
                         "Another window changed this scratchpad. Your unsaved text has been kept. Open the current version and reconcile your changes before saving.");
             }
             ObjectNode result = objectMapper.createObjectNode();
@@ -171,10 +175,11 @@ public class ScratchController extends JsonController {
             // JSON is a data response, not HTML. The editor assigns text to .value;
             // encoding here would corrupt literal entities, plus signs and percent sequences.
             result.put("text", saved.version().getText());
-            jsonResponse(result);
+            jsonResponse(response, result);
         } catch (RuntimeException ex) {
             MiscUtils.getLogger().error("Unable to save scratchpad ({})", ex.getClass().getSimpleName());
-            return rejectRequest(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Scratchpad could not be saved. Your unsaved text has been kept; please retry.");
+            return rejectRequest(response,
+                    HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Scratchpad could not be saved. Your unsaved text has been kept; please retry.");
         }
         return NONE;
     }
@@ -185,13 +190,14 @@ public class ScratchController extends JsonController {
      *
      * @return {@link #NONE}; writes JSON directly with HTTP 200, 400, 401, or 405
      */
-    public String listVersions() {
-        String providerNo = sessionProviderNo();
-        if (providerNo == null) return rejectRequest(HttpServletResponse.SC_UNAUTHORIZED, SESSION_PROVIDER_REQUIRED);
+    public String listVersions(HttpServletRequest request, HttpServletResponse response) {
+        String providerNo = sessionProviderNo(request);
+        if (providerNo == null) return rejectRequest(response,
+                HttpServletResponse.SC_UNAUTHORIZED, SESSION_PROVIDER_REQUIRED);
         String httpMethod = request.getMethod();
         if (!"GET".equals(httpMethod) && !"HEAD".equals(httpMethod)) {
             response.setHeader("Allow", "GET, HEAD");
-            return rejectRequest(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "GET or HEAD required");
+            return rejectRequest(response, HttpServletResponse.SC_METHOD_NOT_ALLOWED, "GET or HEAD required");
         }
         int offset = 0;
         int limit = ScratchPadDao.DEFAULT_HISTORY_PAGE_SIZE;
@@ -207,7 +213,8 @@ public class ScratchController extends JsonController {
                 if (limit < 1 || limit > ScratchPadDao.MAX_HISTORY_PAGE_SIZE) throw new NumberFormatException();
             }
         } catch (NumberFormatException _) {
-            return rejectRequest(HttpServletResponse.SC_BAD_REQUEST, "Valid offset and limit parameters required");
+            return rejectRequest(response,
+                    HttpServletResponse.SC_BAD_REQUEST, "Valid offset and limit parameters required");
         }
 
         String historyDay = request.getParameter("historyDay");
@@ -231,7 +238,7 @@ public class ScratchController extends JsonController {
         result.put("historyDay", historyPage.historyDay());
         result.put("historyReset", historyReset);
         result.put("nextOffset", (historyReset ? 0 : offset) + page.size());
-        jsonResponse(result);
+        jsonResponse(response, result);
         return NONE;
     }
 
@@ -242,18 +249,19 @@ public class ScratchController extends JsonController {
      *         405 (wrong verb), 400 (invalid ID), 404 (missing/foreign version), or
      *         500 (persistence failure); failures contain {@code success:false}
      */
-    public String delete() {
-        if (sessionProviderNo() == null) return rejectRequest(HttpServletResponse.SC_UNAUTHORIZED, SESSION_PROVIDER_REQUIRED);
+    public String delete(HttpServletRequest request, HttpServletResponse response) {
+        if (sessionProviderNo(request) == null) return rejectRequest(response,
+                HttpServletResponse.SC_UNAUTHORIZED, SESSION_PROVIDER_REQUIRED);
         ObjectNode result = objectMapper.createObjectNode();
         result.put(SUCCESS_FIELD, false);
         if (!"POST".equals(request.getMethod())) {
             response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            jsonResponse(result);
+            jsonResponse(response, result);
             return NONE;
         }
-        ScratchPad scratch = findOwnedVersion();
+        ScratchPad scratch = findOwnedVersion(request, response);
         if (scratch == null) {
-            jsonResponse(result);
+            jsonResponse(response, result);
             return NONE;
         }
         try {
@@ -267,22 +275,22 @@ public class ScratchController extends JsonController {
             MiscUtils.getLogger().error("Unable to delete scratchpad version ({})", ex.getClass().getSimpleName());
             response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
         }
-        jsonResponse(result);
+        jsonResponse(response, result);
         return NONE;
     }
 
-    private String sessionProviderNo() {
+    private String sessionProviderNo(HttpServletRequest request) {
         HttpSession session = request.getSession(false);
         Object provider = session == null ? null : session.getAttribute("user");
         return provider instanceof String value && !value.isBlank() ? value : null;
     }
 
-    private String rejectRequest(int status, String message) {
+    private String rejectRequest(HttpServletResponse response, int status, String message) {
         response.setStatus(status);
         ObjectNode result = objectMapper.createObjectNode();
         result.put(SUCCESS_FIELD, false);
         result.put("message", message);
-        jsonResponse(result);
+        jsonResponse(response, result);
         return NONE;
     }
 

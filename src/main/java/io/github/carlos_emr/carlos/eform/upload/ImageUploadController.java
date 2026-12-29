@@ -31,7 +31,6 @@
 package io.github.carlos_emr.carlos.eform.upload;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -76,10 +75,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
 
 @PageController
 public class ImageUploadController extends PageSupport implements UploadReceiver {
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
-
     private static final String INVALID_FILENAME_MESSAGE_KEY = "dms.error.invalidFilename";
 
     private final SecurityInfoManager securityInfoManager;
@@ -92,7 +87,7 @@ public class ImageUploadController extends PageSupport implements UploadReceiver
     @Outcome(name = "input", view = "/WEB-INF/jsp/eform/partials/upload_image.jsp")
     @Outcome(view = "/WEB-INF/jsp/eform/partials/upload_image.jsp")
     @Outcome(name = "error", view = "/WEB-INF/jsp/eform/partials/upload_image.jsp")
-    public String execute() {
+    public String execute(HttpServletRequest request, HttpServletResponse response) {
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
             response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -100,8 +95,8 @@ public class ImageUploadController extends PageSupport implements UploadReceiver
         }
 
         EFormLibraryAccess.requireWrite(securityInfoManager, LoggedInInfo.getLoggedInInfoFromSession(request));
-        if (uploadValidationError != null) {
-            addActionError(uploadValidationError);
+        if (invalidFileName) {
+            addActionError(getInvalidFilenameMessage(request));
             return ERROR;
         }
 
@@ -148,7 +143,7 @@ public class ImageUploadController extends PageSupport implements UploadReceiver
 
         } catch (FileValidationException e) {
             MiscUtils.getLogger().warn("Rejected invalid image upload filename");
-            addActionError(getInvalidFilenameMessage());
+            addActionError(getInvalidFilenameMessage(request));
             return ERROR;
         } catch (SecurityException se) {
             MiscUtils.getLogger().warn("SecurityException during image upload: " + se.getMessage(), se);
@@ -327,7 +322,7 @@ public class ImageUploadController extends PageSupport implements UploadReceiver
         return imageFolder;
     }
 
-    private String getInvalidFilenameMessage() {
+    private String getInvalidFilenameMessage(HttpServletRequest request) {
         try {
             return ResourceBundle.getBundle("oscarResources", request.getLocale())
                     .getString(INVALID_FILENAME_MESSAGE_KEY);
@@ -337,7 +332,7 @@ public class ImageUploadController extends PageSupport implements UploadReceiver
     }
 
     private File image;
-    private String uploadValidationError;
+    private boolean invalidFileName;
 
     /**
      * Receives uploaded files from the Struts 7.x {@code ActionFileUploadInterceptor}.
@@ -358,7 +353,7 @@ public class ImageUploadController extends PageSupport implements UploadReceiver
                 this.uploadedOriginalFileName = uploaded.getOriginalName();
                 this.imageFileName = PathValidationUtils.validateStrictFileName(uploaded.getOriginalName());
             } catch (FileValidationException e) {
-                this.uploadValidationError = getInvalidFilenameMessage();
+                this.invalidFileName = true;
                 this.imageFileName = null;
             }
         }

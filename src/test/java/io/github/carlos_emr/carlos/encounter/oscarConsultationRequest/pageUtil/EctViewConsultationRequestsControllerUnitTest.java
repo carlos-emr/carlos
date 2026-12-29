@@ -25,7 +25,6 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestDao;
 import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
@@ -46,7 +45,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.mock.web.MockHttpServletResponse;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -74,7 +72,6 @@ class EctViewConsultationRequestsControllerUnitTest extends CarlosUnitTestBase {
     private static final ConsultationMrpOptionDto MRP_IN_SCOPE = new ConsultationMrpOptionDto("101", "Lovelace", "Ada");
     private static final ConsultationMrpOptionDto MRP_OUT_OF_SCOPE = new ConsultationMrpOptionDto("202", "Hopper", "Grace");
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private SecurityInfoManager securityInfoManager;
     private ConsultationRequestDao consultationRequestDao;
@@ -92,9 +89,6 @@ class EctViewConsultationRequestsControllerUnitTest extends CarlosUnitTestBase {
         loggedInInfo = mock(LoggedInInfo.class);
         request = new MockHttpServletRequest("GET", "/encounter/ViewConsultation");
 
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
@@ -108,7 +102,6 @@ class EctViewConsultationRequestsControllerUnitTest extends CarlosUnitTestBase {
     @AfterEach
     void tearDown() {
         loggedInInfoMock.close();
-        servletActionContextMock.close();
     }
 
     private ConsultationListFilterResolver filterResolver() {
@@ -128,7 +121,7 @@ class EctViewConsultationRequestsControllerUnitTest extends CarlosUnitTestBase {
         action.setConsultantId("5");
         action.setFilterProviderNo("101");
 
-        assertThatThrownBy(action::execute)
+        assertThatThrownBy(() -> action.execute(request))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_con)");
         verifyNoInteractions(consultationRequestDao, professionalSpecialistDao, scopeResolver);
@@ -144,7 +137,7 @@ class EctViewConsultationRequestsControllerUnitTest extends CarlosUnitTestBase {
         EctViewConsultationRequestsController action = newAction();
         action.setConsultantId(" 5 ");
 
-        String result = action.execute();
+        String result = action.execute(request);
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute("consultListConsultantId")).isEqualTo(5);
@@ -158,7 +151,7 @@ class EctViewConsultationRequestsControllerUnitTest extends CarlosUnitTestBase {
         EctViewConsultationRequestsController action = newAction();
         action.setConsultantId("9999");
 
-        action.execute();
+        action.execute(request);
 
         assertThat(request.getAttribute("consultListConsultantId")).isNull();
         assertThat(request.getAttribute("consultListConsultantLabel")).isNull();
@@ -171,7 +164,7 @@ class EctViewConsultationRequestsControllerUnitTest extends CarlosUnitTestBase {
         EctViewConsultationRequestsController action = newAction();
         action.setConsultantId(consultantId);
 
-        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(request)).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(request.getAttribute("consultListConsultantId")).isNull();
         verify(professionalSpecialistDao, never()).find(any());
@@ -183,7 +176,7 @@ class EctViewConsultationRequestsControllerUnitTest extends CarlosUnitTestBase {
         EctViewConsultationRequestsController action = newAction();
         action.setFilterProviderNo("202");
 
-        action.execute();
+        action.execute(request);
 
         assertThat(request.getAttribute("consultListFilterProviderNo")).isEqualTo("202");
         assertThat(request.getAttribute("consultListMrpOptions")).isEqualTo(List.of(MRP_IN_SCOPE, MRP_OUT_OF_SCOPE));
@@ -196,7 +189,7 @@ class EctViewConsultationRequestsControllerUnitTest extends CarlosUnitTestBase {
         EctViewConsultationRequestsController action = newAction();
         action.setFilterProviderNo("202");
 
-        action.execute();
+        action.execute(request);
 
         assertThat(request.getAttribute("consultListFilterProviderNo")).isNull();
         assertThat(request.getAttribute("consultListMrpOptions")).isEqualTo(List.of(MRP_IN_SCOPE));
@@ -209,7 +202,7 @@ class EctViewConsultationRequestsControllerUnitTest extends CarlosUnitTestBase {
         EctViewConsultationRequestsController action = newAction();
         action.setFilterProviderNo("101");
 
-        action.execute();
+        action.execute(request);
 
         assertThat(request.getAttribute("consultListFilterProviderNo")).isEqualTo("101");
     }
@@ -221,7 +214,7 @@ class EctViewConsultationRequestsControllerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(true);
         when(scopeResolver.resolveAllowedProviderNos(loggedInInfo)).thenReturn(Optional.of(Set.of("202")));
 
-        String result = new EctIncomingConsultationController(securityInfoManager, filterResolver()).execute();
+        String result = new EctIncomingConsultationController(securityInfoManager, filterResolver()).execute(request);
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute("consultListMrpOptions")).isEqualTo(List.of(MRP_OUT_OF_SCOPE));
@@ -232,7 +225,7 @@ class EctViewConsultationRequestsControllerUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should reject the schedule banner entry without _con write before querying")
     void shouldThrowSecurityException_whenIncomingConsultationLacksConWrite() {
-        assertThatThrownBy(() -> new EctIncomingConsultationController(securityInfoManager, filterResolver()).execute())
+        assertThatThrownBy(() -> new EctIncomingConsultationController(securityInfoManager, filterResolver()).execute(request))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_con)");
         verifyNoInteractions(consultationRequestDao, scopeResolver);
@@ -244,7 +237,7 @@ class EctViewConsultationRequestsControllerUnitTest extends CarlosUnitTestBase {
         EctViewConsultationRequestsController action = newAction();
         action.setFilterProviderNo("999999");
 
-        action.execute();
+        action.execute(request);
 
         assertThat(request.getAttribute("consultListFilterProviderNo")).isNull();
     }
@@ -264,7 +257,7 @@ class EctViewConsultationRequestsControllerUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should leave the provider filter unset when none was submitted")
     void shouldLeaveProviderUnset_whenNotSubmitted() throws Exception {
-        newAction().execute();
+        newAction().execute(request);
 
         assertThat(request.getAttribute("consultListFilterProviderNo")).isNull();
         assertThat(request.getAttribute("consultListConsultantId")).isNull();

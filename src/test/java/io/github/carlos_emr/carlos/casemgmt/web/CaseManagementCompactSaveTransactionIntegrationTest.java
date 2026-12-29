@@ -29,7 +29,6 @@ import io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
 import io.github.carlos_emr.carlos.PMmodule.utility.ProgramAccessCache;
 import io.github.carlos_emr.carlos.PMmodule.utility.RoleCache;
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.casemgmt.dao.*;
@@ -289,27 +288,24 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         Admission storedAdmission = new Admission();
         storedAdmission.setTeamId(83);
         when(admissions.getAdmission("8", 1)).thenReturn(storedAdmission);
-        action = editor(request, response, locks);
+        action = editor(locks);
     }
 
-    private CaseManagementEntryController editor(MockHttpServletRequest request, MockHttpServletResponse response,
-            CasemgmtNoteLockDao locks, Object... replaced) {
+    private CaseManagementEntryController editor(CasemgmtNoteLockDao locks, Object... replaced) {
         List<Object> collaborators = new ArrayList<>(List.of(manager, security, locks, caseManagementIssueDAO, issueDAO,
                 caseManagementNoteDAO, programs, admissions));
         collaborators.addAll(List.of(replaced));
-        PageRequests.open(request, response);
         return spy(newController(CaseManagementEntryController.class, collaborators.toArray()));
     }
 
     /** The editor and the save take the note lock from its table instead of a mock. */
     private void useStoredLocks() {
         ReflectionTestUtils.setField(target, "casemgmtNoteLockDao", storedLocks);
-        action = editor(request, response, storedLocks);
+        action = editor(storedLocks);
     }
 
     @AfterEach
     void removeOnlyOwnedFixtures() {
-        PageRequests.clear();
         if (configuration != null) configuration.close();
         if (access != null) access.close();
         if (roles != null) roles.close();
@@ -367,7 +363,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         useOrigin(legacy);
         Snapshot before = snapshot();
 
-        assertThat(action.ajaxsave()).isEqualTo("issueList_ajax");
+        assertThat(action.ajaxsave(request, response)).isEqualTo("issueList_ajax");
 
         assertSuccessfulCompactSave(before, memberOfStoredProgram ? "801" : "701", signed);
         assertThat(original.getNote()).isEqualTo(marker + " original");
@@ -390,7 +386,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         action.setCaseNote(new CaseManagementNote()); // execute() fills it from the session's form
         for (int turn = 1; turn <= 3; turn++) {
             request.setParameter("note", marker + " words typed by turn " + turn);
-            action.autosave();
+            action.autosave(request, response);
             assertThat(response.getStatus()).isEqualTo(200);
             String stored = response.getHeader("X-Carlos-Encounter-Draft-Id");
             draftIds.add(Integer.valueOf(stored));
@@ -400,9 +396,9 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
 
         if (fullSave) {
             prepareFullSave(submittedText);
-            assertThat(action.save()).isEqualTo("view");
+            assertThat(action.save(request, response)).isEqualTo("view");
         } else {
-            assertThat(action.ajaxsave()).isEqualTo("issueList_ajax");
+            assertThat(action.ajaxsave(request, response)).isEqualTo("issueList_ajax");
         }
 
         assertThat(snapshot().drafts()).isEqualTo(otherDrafts);
@@ -418,9 +414,9 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
 
         if (fullSave) {
             prepareFullSave(submittedText);
-            assertThat(action.save()).isEqualTo("view");
+            assertThat(action.save(request, response)).isEqualTo("view");
         } else {
-            assertThat(action.ajaxsave()).isEqualTo("issueList_ajax");
+            assertThat(action.ajaxsave(request, response)).isEqualTo("issueList_ajax");
         }
 
         Long saved = form.getCaseNote().getId();
@@ -437,7 +433,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         request.setParameter("replaceGroupNote", "true");
         Snapshot before = snapshot();
 
-        assertThatThrownBy(() -> action.ajaxsave()).hasStackTraceContaining("FAKE link failure");
+        assertThatThrownBy(() -> action.ajaxsave(request, response)).hasStackTraceContaining("FAKE link failure");
 
         assertThat(snapshot()).isEqualTo(before);
         assertThat(activeGroupLinks()).containsExactlyInAnyOrder("202 shows " + originalId, "203 shows " + originalId);
@@ -491,7 +487,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         Snapshot before = snapshot();
         CheckBoxBean retained = form.getIssueCheckList().getFirst();
 
-        assertThat(action.ajaxsave()).isNull();
+        assertThat(action.ajaxsave(request, response)).isNull();
 
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(snapshot()).isEqualTo(before);
@@ -526,7 +522,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         }).when(failing).removeCaptured(anyInt());
         target.setCaseManagementTmpSaveDao(failing);
 
-        assertThatThrownBy(() -> action.ajaxsave()).isInstanceOf(IllegalStateException.class).hasMessage("Compact cleanup failed");
+        assertThatThrownBy(() -> action.ajaxsave(request, response)).isInstanceOf(IllegalStateException.class).hasMessage("Compact cleanup failed");
 
         assertThat(snapshot()).isEqualTo(before);
         assertThat(form.getCaseNote()).isSameAs(original);
@@ -542,7 +538,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         verify(locks, never()).pointAtRevision(any(), any(), any(), any());
         target.setCaseManagementTmpSaveDao(drafts);
 
-        assertThat(action.ajaxsave()).isEqualTo("issueList_ajax");
+        assertThat(action.ajaxsave(request, response)).isEqualTo("issueList_ajax");
 
         assertSuccessfulCompactSave(before, "801", signed);
     }
@@ -564,7 +560,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         }
         Snapshot before = snapshot();
 
-        assertThat(action.ajaxsave()).isNull();
+        assertThat(action.ajaxsave(request, response)).isNull();
 
         assertThat(response.getStatus()).isEqualTo("hidden".equals(boundary) ? 403 : 409);
         assertThat(snapshot()).isEqualTo(before);
@@ -591,7 +587,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         request.getSession().setAttribute(ChartProgramContext.formKey(request, "1"), form);
         Snapshot before = snapshot();
 
-        assertThat(action.ajaxsave()).isEqualTo("issueList_ajax");
+        assertThat(action.ajaxsave(request, response)).isEqualTo("issueList_ajax");
 
         assertThat(response.getStatus()).isEqualTo(200);
         CaseManagementNote saved = form.getCaseNote();
@@ -673,7 +669,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         }
         Snapshot before = snapshot();
 
-        assertThat(action.ajaxsave()).isEqualTo("issueList_ajax");
+        assertThat(action.ajaxsave(request, response)).isEqualTo("issueList_ajax");
 
         assertThat(response.getStatus()).isEqualTo(200);
         CaseManagementNote saved = form.getCaseNote();
@@ -694,7 +690,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         request.setParameter(field, value);
         Snapshot before = snapshot();
 
-        assertThat(action.ajaxsave()).isNull();
+        assertThat(action.ajaxsave(request, response)).isNull();
 
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(snapshot()).isEqualTo(before);
@@ -719,7 +715,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         }
         Snapshot before = snapshot();
 
-        assertThat("save".equals(operation) ? action.save() : action.saveAndExit())
+        assertThat("save".equals(operation) ? action.save(request, response) : action.saveAndExit(request, response))
                 .isEqualTo("save".equals(operation) ? "view" : "windowClose");
 
         assertThat(response.getStatus()).isEqualTo(200);
@@ -761,17 +757,17 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         }).doCallRealMethod().when(target).saveCaseManagementNote(any(), any(), anyList(), any(), any(), anyBoolean(),
                 any(), any(), any(), any(), any(), any(), any());
 
-        assertThatThrownBy(action::saveAndExit).isSameAs(failure);
+        assertThatThrownBy(() -> action.saveAndExit(request, response)).isSameAs(failure);
         assertThat(snapshot()).as("the first click stored nothing").isEqualTo(before);
 
-        assertThat(sendSameFormAgain().saveAndExit()).isEqualTo("none");
+        assertThat(sendSameFormAgain().saveAndExit(request, response)).isEqualTo("none");
         String billing = response.getRedirectedUrl();
         Snapshot saved = snapshot();
         assertThat(saved.notes()).hasSize(before.notes().size() + 1);
         assertThat(billing).startsWith("/billing?").contains("&dxCode=CMP");
         assertThat(request.getSession().getAttribute(ChartProgramContext.formKey(request, "1"))).isNull();
 
-        assertThat(sendSameFormAgain().saveAndExit()).isEqualTo("none");
+        assertThat(sendSameFormAgain().saveAndExit(request, response)).isEqualTo("none");
         assertThat(response.getRedirectedUrl()).isEqualTo(billing);
         assertThat(snapshot()).as("the last click stored nothing").isEqualTo(saved);
         assertThat(storedLockRows(lock.getId())).isEmpty();
@@ -783,8 +779,6 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         request.getParameterMap().forEach(next::setParameter);
         request = next;
         response = new MockHttpServletResponse();
-        action.request = request;
-        action.response = response;
         return action;
     }
 
@@ -799,7 +793,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         request.setParameter(field, value);
         Snapshot before = snapshot();
 
-        assertThat("save".equals(operation) ? action.save() : action.saveAndExit()).isEqualTo("windowCloseError");
+        assertThat("save".equals(operation) ? action.save(request, response) : action.saveAndExit(request, response)).isEqualTo("windowCloseError");
 
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(snapshot()).isEqualTo(before);
@@ -853,14 +847,14 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
                 assertThat(attempted.isResolved()).isEqualTo(!readOnly);
                 throw failure;
             }).when(target).getLinkByTableIdDesc(CaseManagementNoteLink.CASEMGMTNOTE, originalId);
-            assertThatThrownBy(() -> action.save()).isSameAs(failure);
+            assertThatThrownBy(() -> action.save(request, response)).isSameAs(failure);
             assertThat(snapshot()).isEqualTo(before);
             assertThat(input.getIssue()).isSameAs(inputIssue);
             assertThat(inputIssue.getId()).isEqualTo(freshIssue ? null : caseIssueId);
             doCallRealMethod().when(target).getLinkByTableIdDesc(CaseManagementNoteLink.CASEMGMTNOTE, originalId);
         }
         if ("stale".equals(scenario)) {
-            assertThat(action.save()).isEqualTo("windowCloseError");
+            assertThat(action.save(request, response)).isEqualTo("windowCloseError");
             assertThat(response.getStatus()).isEqualTo(409);
             assertThat(snapshot()).isEqualTo(before);
             assertThat(input.getIssue()).isSameAs(inputIssue);
@@ -869,7 +863,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
             return;
         }
 
-        assertThat(action.save()).isEqualTo("view");
+        assertThat(action.save(request, response)).isEqualTo("view");
 
         assertThat(response.getStatus()).isEqualTo(200);
         CaseManagementNote saved = form.getCaseNote();
@@ -915,7 +909,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         Snapshot before = snapshot();
         long start = System.currentTimeMillis();
 
-        assertThat(action.ajaxsave()).isEqualTo("issueList_ajax");
+        assertThat(action.ajaxsave(request, response)).isEqualTo("issueList_ajax");
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertListedIssueWrite(before, start, linked, changed);
@@ -938,7 +932,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         Snapshot before = snapshot();
         long start = System.currentTimeMillis();
 
-        assertThat(action.save()).isEqualTo("view");
+        assertThat(action.save(request, response)).isEqualTo("view");
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertListedIssueWrite(before, start, linked, changed);
@@ -968,7 +962,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         request.getSession().setAttribute(ChartProgramContext.formKey(request, "1"), form);
         List<List<String>> draftsBefore = snapshot().drafts();
 
-        assertThat(action.save()).isEqualTo("view");
+        assertThat(action.save(request, response)).isEqualTo("view");
 
         tx().executeWithoutResult(status -> assertThat(caseManagementNoteDAO.getNote(form.getCaseNote().getId()).getIssues())
                 .singleElement().satisfies(issue -> assertThat(issue.getProgram_id()).isNull()));
@@ -988,7 +982,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         request.removeParameter("issueCheckList[0].checked");
         Snapshot before = snapshot();
 
-        assertThat(action.save()).isEqualTo("view");
+        assertThat(action.save(request, response)).isEqualTo("view");
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(checkbox.getChecked()).isEqualTo("off");
@@ -1029,7 +1023,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         List<List<String>> cppBefore = tx().execute(status -> raw("SELECT * FROM casemgmt_cpp WHERE demographic_no='1' ORDER BY id"));
         var originalIssues = form.getIssueCheckList();
 
-        action.issueDelete();
+        action.issueDelete(request, response);
 
         assertThat(response.getStatus()).isEqualTo("blankText".equals(refusal) ? 400 : 409);
         assertThat(snapshot()).isEqualTo(before);
@@ -1050,7 +1044,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         request.removeParameter("issueCheckList[0].checked");
         Snapshot before = snapshot();
 
-        assertThat(action.save()).isEqualTo("windowCloseError");
+        assertThat(action.save(request, response)).isEqualTo("windowCloseError");
 
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(snapshot()).isEqualTo(before);
@@ -1071,7 +1065,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         request.removeParameter("renderedIssueIdentity");
         Snapshot before = snapshot();
 
-        assertThat(action.save()).isEqualTo("windowCloseError");
+        assertThat(action.save(request, response)).isEqualTo("windowCloseError");
 
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(snapshot()).isEqualTo(before);
@@ -1090,7 +1084,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         request.removeParameter("issueCheckList[0].checked");
         Snapshot before = snapshot();
 
-        assertThat(action.save()).isEqualTo("view");
+        assertThat(action.save(request, response)).isEqualTo("view");
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(snapshot().notes()).hasSize(before.notes().size() + 1);
@@ -1122,9 +1116,9 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         Snapshot before = snapshot();
 
         if (compact) {
-            assertThat(action.ajaxsave()).isNull();
+            assertThat(action.ajaxsave(request, response)).isNull();
         } else {
-            assertThat(action.save()).isEqualTo("windowCloseError");
+            assertThat(action.save(request, response)).isEqualTo("windowCloseError");
         }
 
         assertThat(response.getStatus()).isEqualTo(409);
@@ -1148,7 +1142,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         request.setParameter("renderedIssueIdentity", "", renderedIdentity(selected), renderedIdentity(other));
         Snapshot before = snapshot();
 
-        action.issueDelete();
+        action.issueDelete(request, response);
 
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(snapshot()).isEqualTo(before);
@@ -1174,7 +1168,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
             throw failure;
         }).when(target).getLinkByTableIdDesc(CaseManagementNoteLink.CASEMGMTNOTE, originalId);
 
-        assertThatThrownBy(action::issueDelete).isSameAs(failure);
+        assertThatThrownBy(() -> action.issueDelete(request, response)).isSameAs(failure);
 
         assertThat(snapshot()).isEqualTo(before);
         List<List<String>> cppAfter = tx().execute(status -> raw("SELECT * FROM casemgmt_cpp WHERE demographic_no='1' ORDER BY id"));
@@ -1191,7 +1185,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         prepareIssueDeletion();
         Snapshot before = snapshot();
 
-        assertThat(action.issueDelete()).isEqualTo("view");
+        assertThat(action.issueDelete(request, response)).isEqualTo("view");
 
         assertThat(response.getStatus()).isEqualTo(200);
         var committed = (CaseManagementEntryFormBean) request.getSession().getAttribute(ChartProgramContext.formKey(request, "1"));
@@ -1226,7 +1220,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         request.setParameter("noteId", windowANoteId.toString());
         Snapshot before = snapshot();
 
-        assertThat("save".equals(operation) ? action.save() : action.saveAndExit()).isEqualTo("windowCloseError");
+        assertThat("save".equals(operation) ? action.save(request, response) : action.saveAndExit(request, response)).isEqualTo("windowCloseError");
 
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(request.getAttribute("unsavedNoteText")).isEqualTo(rawDraft);
@@ -1253,7 +1247,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         }
         Snapshot before = snapshot();
 
-        assertThat(action.save()).isEqualTo("windowCloseError");
+        assertThat(action.save(request, response)).isEqualTo("windowCloseError");
 
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(snapshot()).isEqualTo(before);
@@ -1272,7 +1266,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         request.setParameter("noteId", new String[]{originalId.toString(), originalId.toString()});
         Snapshot before = snapshot();
 
-        assertThat(action.save()).isEqualTo("view");
+        assertThat(action.save(request, response)).isEqualTo("view");
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(form.getCaseNote().getId()).isNotEqualTo(originalId);
@@ -1302,7 +1296,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         else when(locks.find(10L)).thenReturn("missing".equals(boundary) ? null : stored);
         Snapshot before = snapshot();
 
-        assertThat(action.save()).isEqualTo("windowCloseError");
+        assertThat(action.save(request, response)).isEqualTo("windowCloseError");
 
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(snapshot()).isEqualTo(before);
@@ -1326,7 +1320,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         when(locks.findBySession(request.getSession().getId())).thenReturn(List.of(otherWindow, lock));
         Snapshot before = snapshot();
 
-        assertThat(action.save()).isEqualTo("view");
+        assertThat(action.save(request, response)).isEqualTo("view");
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(form.getCaseNote().getId()).isNotEqualTo(originalId);
@@ -1355,7 +1349,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         Snapshot before = snapshot();
         List<List<String>> otherLockBefore = storedLockRows(otherLock.getId());
 
-        assertThat(action.ajaxsave()).isEqualTo("issueList_ajax");
+        assertThat(action.ajaxsave(request, response)).isEqualTo("issueList_ajax");
 
         Long savedA = form.getCaseNote().getId();
         assertThat(savedA).isNotEqualTo(originalId);
@@ -1372,12 +1366,10 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         List<List<String>> lockABefore = storedLockRows(lock.getId());
         request = otherRequest;
         response = new MockHttpServletResponse();
-        action.request = request;
-        action.response = response;
         form = (CaseManagementEntryFormBean) request.getSession().getAttribute(ChartProgramContext.formKey(request, "1"));
         prepareFullSave(marker + " program B revision");
 
-        assertThat(action.save()).isEqualTo("view");
+        assertThat(action.save(request, response)).isEqualTo("view");
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(form.getCaseNote().getId()).isNotEqualTo(other.getId());
@@ -1417,8 +1409,8 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         }).when(target).saveWithOwnedNoteLock(any(), any(), any());
         Snapshot before = snapshot();
 
-        if ("full".equals(path)) assertThat(action.save()).isEqualTo("windowCloseError");
-        else assertThat(action.ajaxsave()).isNull();
+        if ("full".equals(path)) assertThat(action.save(request, response)).isEqualTo("windowCloseError");
+        else assertThat(action.ajaxsave(request, response)).isNull();
 
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(response.getHeader("X-Carlos-Note-Lock-Lost")).isEqualTo("true");
@@ -1447,7 +1439,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         Snapshot before = snapshot();
         List<List<String>> locksBefore = storedLockRows(ownedLockIds.toArray(Long[]::new));
 
-        assertThat(action.ajaxsave()).isNull();
+        assertThat(action.ajaxsave(request, response)).isNull();
 
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(snapshot()).isEqualTo(before);
@@ -1489,7 +1481,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         Snapshot before = snapshot();
         List<List<String>> controlsBefore = storedLockRows(otherLock.getId(), foreignSession.getId(), foreignProvider.getId());
 
-        String result = tx().execute(status -> action.releaseNoteLock());
+        String result = tx().execute(status -> action.releaseNoteLock(request, response));
 
         assertThat(result).isNull();
         assertThat(storedLockRows(selected.getId())).as("requested own-session lock must be released").isEmpty();
@@ -1513,7 +1505,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         when(locks.removeForSession("999998", 1, originalId, session.getId())).thenReturn(1);
         when(locks.findBySession(session.getId())).thenThrow(new IllegalStateException("lookup failed"));
 
-        assertThat(action.releaseNoteLock()).isEqualTo(PageSupport.NONE);
+        assertThat(action.releaseNoteLock(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(500);
         assertThat(session.getAttribute("casemgmtNoteLock1")).isNull();
     }
@@ -1536,7 +1528,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
             return List.of(remaining);
         });
 
-        assertThat(action.releaseNoteLock()).isNull();
+        assertThat(action.releaseNoteLock(request, response)).isNull();
         assertThat(session.getAttribute("casemgmtNoteLock1")).isSameAs(newEditor);
     }
 
@@ -1556,7 +1548,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         request.setParameter("noteId", originalId.toString());
         List<List<String>> openBefore = storedLockRows(olderOpen.getId(), open.getId());
 
-        String result = tx().execute(status -> action.releaseNoteLock());
+        String result = tx().execute(status -> action.releaseNoteLock(request, response));
 
         assertThat(result).isNull();
         assertThat(storedLockRows(taken.getId())).isEmpty();
@@ -1564,7 +1556,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         CasemgmtNoteLock cachedAfter = (CasemgmtNoteLock) request.getSession().getAttribute("casemgmtNoteLock1");
         assertThat(cachedAfter.getId()).isEqualTo(open.getId());
         // CPP saves and issue deletes find the chart's lock through this cache.
-        Boolean held = tx().execute(status -> ReflectionTestUtils.invokeMethod(action, "hasNoteLock", "1"));
+        Boolean held = tx().execute(status -> ReflectionTestUtils.invokeMethod(action, "hasNoteLock", request, "1"));
         assertThat(held).isTrue();
     }
 
@@ -1585,7 +1577,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         request.setParameter("noteId", originalId.toString());
         List<List<String>> controlBefore = control == null ? List.of() : storedLockRows(control.getId());
 
-        String result = tx().execute(status -> action.releaseNoteLock());
+        String result = tx().execute(status -> action.releaseNoteLock(request, response));
 
         assertThat(result).isNull();
         assertThat(storedLockRows(taken.getId())).isEmpty();
@@ -1605,7 +1597,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         Snapshot before = snapshot();
         List<List<String>> locksBefore = storedLockRows(foreignSession.getId(), foreignProvider.getId());
 
-        String result = tx().execute(status -> action.releaseNoteLock());
+        String result = tx().execute(status -> action.releaseNoteLock(request, response));
 
         assertThat(result).isNull();
         assertThat(storedLockRows(foreignSession.getId(), foreignProvider.getId())).isEqualTo(locksBefore);
@@ -1622,7 +1614,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         useStoredLocks();
         Snapshot before = snapshot();
 
-        String result = tx().execute(status -> action.releaseNoteLock());
+        String result = tx().execute(status -> action.releaseNoteLock(request, response));
 
         assertThat(result).isNull();
         assertThat(storedLockRows(selected.getId())).isEmpty();
@@ -1641,7 +1633,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         List<List<String>> cachedBefore = storedLockRows(cached.getId());
         Snapshot before = snapshot();
 
-        String result = tx().execute(status -> action.releaseNoteLock());
+        String result = tx().execute(status -> action.releaseNoteLock(request, response));
 
         assertThat(result).isNull();
         assertThat(storedLockRows(selected.getId())).isEmpty();
@@ -1673,11 +1665,10 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         refused.setParameter("demographicNo", "1");
         refused.setParameter("noteId", originalId.toString());
         refused.setParameter(ChartProgramContext.PARAMETER, context);
-        action.request = refused;
         List<List<String>> locksBefore = storedLockRows(selected.getId());
         Snapshot before = snapshot();
 
-        assertThatThrownBy(action::releaseNoteLock).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action.releaseNoteLock(refused, response)).isInstanceOf(SecurityException.class);
 
         assertThat(storedLockRows(selected.getId())).isEqualTo(locksBefore);
         assertThat(snapshot()).isEqualTo(before);
@@ -1704,7 +1695,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
 
         String result = tx().execute(status -> {
             try {
-                return routed ? action.execute() : action.releaseNoteLock();
+                return routed ? action.execute(request, response) : action.releaseNoteLock(request, response);
             } catch (Exception failed) {
                 throw new IllegalStateException(failed);
             }
@@ -1740,7 +1731,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
 
         String result = tx().execute(status -> {
             try {
-                return routed ? action.execute() : action.releaseNoteLock();
+                return routed ? action.execute(request, response) : action.releaseNoteLock(request, response);
             } catch (Exception failed) {
                 throw new IllegalStateException(failed);
             }
@@ -1795,7 +1786,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         assertThat(ChartProgramContext.formKey(next, "1")).isEqualTo(key);
         MockHttpServletResponse nextResponse = new MockHttpServletResponse();
         // The page's issue list has tests of its own.
-        CaseManagementEntryController editor = editor(next, nextResponse, storedLocks, mock(CaseManagementIssueListLoader.class));
+        CaseManagementEntryController editor = editor(storedLocks, mock(CaseManagementIssueListLoader.class));
         LoggedInInfo login = LoggedInInfo.getLoggedInInfoFromSession(request);
         when(security.hasPrivilege(login, "_eChart", "r", "1")).thenReturn(true);
         when(security.hasPrivilege(login, "_casemgmt.notes", "r", "1")).thenReturn(true);
@@ -1815,12 +1806,12 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         var stateWithB = new java.util.concurrent.atomic.AtomicReference<Snapshot>();
         org.mockito.stubbing.Answer<Object> replaceSelection = invocation -> {
             if (cleanup) {
-                assertThat(editor.cleanup()).isEqualTo("none");
+                assertThat(editor.cleanup(next)).isEqualTo("none");
                 assertThat(next.getSession().getAttribute(key)).isNull();
                 stateWithB.set(snapshot());
                 return null;
             }
-            assertThat(editor.edit()).isEqualTo("issueList_ajax");
+            assertThat(editor.edit(next, nextResponse)).isEqualTo("issueList_ajax");
             opened.set((CaseManagementEntryFormBean) next.getSession().getAttribute(key));
             assertThat(opened.get()).isNotSameAs(form);
             assertThat(opened.get().getCaseNote().getId()).isEqualTo(other.getId());
@@ -1862,9 +1853,9 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
 
         if (releaseOnly) {
             cacheReadsBeforeInterleave.set(1);
-            assertThat(action.releaseNoteLock()).isNull();
+            assertThat(action.releaseNoteLock(request, response)).isNull();
         } else {
-            assertThat(deleteIssue ? action.issueDelete() : saveAndExit ? action.saveAndExit() : fullSave ? action.save() : action.ajaxsave())
+            assertThat(deleteIssue ? action.issueDelete(request, response) : saveAndExit ? action.saveAndExit(request, response) : fullSave ? action.save(request, response) : action.ajaxsave(request, response))
                     .isEqualTo(saveAndExit ? "windowClose" : fullSave ? "view" : "issueList_ajax");
         }
 
@@ -1901,11 +1892,9 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
                 .anySatisfy(row -> assertThat(row).contains(marker + " Originating draft"));
         request = next;
         response = nextResponse;
-        action.request = request;
-        action.response = response;
         form = opened.get();
         prepareFullSave(marker + " B full save after A");
-        String bResult = action.save();
+        String bResult = action.save(request, response);
         org.assertj.core.api.SoftAssertions.assertSoftly(soft -> {
             soft.assertThat(keptB).as("actual edit(B) must remain the selected form after A publishes").isTrue();
             soft.assertThat(bResult).as("B native full Save remains usable").isEqualTo("view");
@@ -2044,7 +2033,6 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
             legacy.setSession(request.getSession());
             legacy.setParameter("demographicNo", "1");
             request = legacy;
-            action.request = request;
         }
         request.setParameter("method", operation);
         request.setParameter("noteId", Long.toString(selectedId));
@@ -2061,9 +2049,9 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
                 "select l.id from CasemgmtNoteLock l", Long.class).getResultList()));
         Throwable failure = catchThrowable(() -> tx().executeWithoutResult(status -> {
             try {
-                if (dispatch) action.execute();
-                else if (update) action.updateNoteLock();
-                else action.isNoteEdited();
+                if (dispatch) action.execute(request, response);
+                else if (update) action.updateNoteLock(request, response);
+                else action.isNoteEdited(request, response);
             } catch (RuntimeException e) { throw e; }
             catch (Exception e) { throw new IllegalStateException(e); }
         }));
@@ -2159,8 +2147,8 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
 
         Throwable failure = catchThrowable(() -> tx().executeWithoutResult(status -> {
             try {
-                if (dispatch) action.execute();
-                else action.renewNoteLock();
+                if (dispatch) action.execute(request, response);
+                else action.renewNoteLock(request, response);
             } catch (RuntimeException e) { throw e; }
             catch (Exception e) { throw new IllegalStateException(e); }
         }));
@@ -2257,7 +2245,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
                 .getIssues().add(entityManager.find(CaseManagementIssue.class, caseIssueId)));
         Snapshot before = snapshot();
 
-        action.issueDelete();
+        action.issueDelete(request, response);
 
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(snapshot()).isEqualTo(before);
@@ -2322,9 +2310,9 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
                     assertThat(raw("SELECT * FROM casemgmt_note WHERE note LIKE :marker", Map.of("marker", marker + "%"))).hasSize(2);
                     throw failure;
                 }).when(target).getLinkByTableIdDesc(CaseManagementNoteLink.CASEMGMTNOTE, originalId);
-                assertThatThrownBy(action::issueDelete).isSameAs(failure);
+                assertThatThrownBy(() -> action.issueDelete(request, response)).isSameAs(failure);
             } else {
-                action.issueDelete();
+                action.issueDelete(request, response);
             }
             if ("success".equals(scenario)) {
                 assertThat(response.getStatus()).isEqualTo(200);
@@ -2369,7 +2357,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         try {
             List<List<String>> otherBefore = tx().execute(status -> raw("SELECT * FROM casemgmt_issue WHERE id=" + otherId));
 
-            assertThat(action.issueDelete()).isEqualTo("view");
+            assertThat(action.issueDelete(request, response)).isEqualTo("view");
 
             assertThat(response.getStatus()).isEqualTo(200);
             List<List<String>> otherAfter = tx().execute(status -> raw("SELECT * FROM casemgmt_issue WHERE id=" + otherId));

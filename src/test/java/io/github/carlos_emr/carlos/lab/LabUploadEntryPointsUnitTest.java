@@ -22,7 +22,6 @@
 package io.github.carlos_emr.carlos.lab;
 
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.FileUploadCheckDao;
 import io.github.carlos_emr.carlos.lab.ca.all.pageUtil.LabUploadController;
 import io.github.carlos_emr.carlos.lab.ca.all.web.SubmitLabByFormController;
@@ -353,14 +352,11 @@ class LabUploadEntryPointsUnitTest extends CarlosUnitTestBase {
         request.setParameter("use_http_response_code", "true");
         PublicKey key = mock(PublicKey.class);
         boolean[] replay = {false};
-        try (MockedStatic<CurrentRequest> context = mockStatic(CurrentRequest.class);
-                MockedStatic<PathValidationUtils> paths = mockStatic(PathValidationUtils.class);
+        try (MockedStatic<PathValidationUtils> paths = mockStatic(PathValidationUtils.class);
                 MockedStatic<Utilities> utilities = mockStatic(Utilities.class);
                 MockedStatic<HandlerClassFactory> handlers = mockStatic(HandlerClassFactory.class);
                 MockedStatic<LabUploadController> feed = mockStatic(LabUploadController.class, invocation -> replay[0]
                         ? invocation.callRealMethod() : RETURNS_DEFAULTS.answer(invocation))) {
-            context.when(CurrentRequest::getRequest).thenReturn(request);
-            context.when(CurrentRequest::getResponse).thenReturn(response);
             paths.when(() -> PathValidationUtils.validateUpload(uploaded.toFile())).thenReturn(uploaded.toFile());
             paths.when(() -> PathValidationUtils.createSecureTempFile("LabUploadVerify", ".tmp"))
                     .thenReturn(staged.toFile());
@@ -387,7 +383,7 @@ class LabUploadEntryPointsUnitTest extends CarlosUnitTestBase {
             doAnswer(invocation -> invocation.getArgument(0))
                     .when(action).decryptMessage(any(InputStream.class), eq("test"), eq(key));
             action.setImportFile(uploaded.toFile());
-            signedFeedResult = action.execute();
+            signedFeedResult = action.execute(request, response);
             paths.verify(() -> PathValidationUtils.openValidatedUploadInputStream(uploaded.toFile()));
             feed.verify(() -> LabUploadController.validateSignature(key, "test", staged.toFile()));
             if (signatureValid) {
@@ -424,8 +420,7 @@ class LabUploadEntryPointsUnitTest extends CarlosUnitTestBase {
         request.setParameter("test_1.id", "1");
         request.setParameter("test_1.valDate", "2026-09-25 12:00");
         request.setParameter("test_1.lab_test_name", "Synthetic test");
-        try (MockedStatic<CurrentRequest> context = mockStatic(CurrentRequest.class);
-                MockedStatic<CarlosProperties> properties = mockStatic(CarlosProperties.class);
+        try (MockedStatic<CarlosProperties> properties = mockStatic(CarlosProperties.class);
                 MockedStatic<PathValidationUtils> paths = mockStatic(PathValidationUtils.class);
                 MockedStatic<Utilities> utilities = mockStatic(Utilities.class);
                 MockedStatic<HandlerClassFactory> handlers = mockStatic(HandlerClassFactory.class);
@@ -435,8 +430,6 @@ class LabUploadEntryPointsUnitTest extends CarlosUnitTestBase {
                         throw new IllegalStateException("synthetic routing failure");
                     }).when(router).routeMagic(anyInt(), anyString(), anyString());
                 })) {
-            context.when(CurrentRequest::getRequest).thenReturn(request);
-            context.when(CurrentRequest::getResponse).thenReturn(response);
             CarlosProperties config = mock(CarlosProperties.class);
             properties.when(CarlosProperties::getInstance).thenReturn(config);
             when(config.getProperty("DOCUMENT_DIR")).thenReturn(root.toString());
@@ -446,7 +439,7 @@ class LabUploadEntryPointsUnitTest extends CarlosUnitTestBase {
             SubmitLabByFormController action = new SubmitLabByFormController(registered(SecurityInfoManager.class)) {
                 @Override public String getText(String key) { return key; }
             };
-            assertThat(action.saveManage()).isEqualTo(expectedResult);
+            assertThat(action.saveManage(request, response)).isEqualTo(expectedResult);
             if ("manage".equals(expectedResult)) {
                 assertThat(response.getStatus()).isEqualTo(200);
                 assertThat(response.getHeader("Location")).isNull();

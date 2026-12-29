@@ -38,7 +38,6 @@ import static org.mockito.Mockito.when;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
@@ -67,7 +66,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.ResourceBundle;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -115,7 +113,6 @@ class Batch7CharacterizationTest extends CarlosUnitTestBase {
     private PlatformTransactionManager transactionManager;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private LoggedInInfo loggedInInfo;
 
     @BeforeEach
@@ -157,17 +154,6 @@ class Batch7CharacterizationTest extends CarlosUnitTestBase {
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), loggedInInfo);
         request.getSession().setAttribute("user", "999998");
-
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
-    }
-
-    @AfterEach
-    void tearDown() {
-        if (servletActionContextMock != null) {
-            servletActionContextMock.close();
-        }
     }
 
     private String answer(String address) throws Exception {
@@ -253,7 +239,7 @@ class Batch7CharacterizationTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_hrm", "r", null)).thenReturn(true);
         when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, 4242)).thenReturn(false);
 
-        assertThatThrownBy(() -> newController(ViewHRMDocListController.class).execute())
+        assertThatThrownBy(() -> newController(ViewHRMDocListController.class).execute(request))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required patient read access");
     }
@@ -351,8 +337,6 @@ class Batch7CharacterizationTest extends CarlosUnitTestBase {
         request.setParameter("reportId", new String[] {"77", "78"});
         request.setParameter("signedOff", "1");
         response = new MockHttpServletResponse();
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
         String multiIdResult = answer(MODIFY_HRM_ACTION);
 

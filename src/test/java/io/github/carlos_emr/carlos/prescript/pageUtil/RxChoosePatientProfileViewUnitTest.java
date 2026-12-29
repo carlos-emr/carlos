@@ -4,7 +4,6 @@
  */
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.AllergyDao;
 import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
@@ -57,7 +56,6 @@ class RxChoosePatientProfileViewUnitTest extends CarlosUnitTestBase {
 
     private final UserPropertyDAO properties = mock(UserPropertyDAO.class);
     private MockHttpServletRequest request;
-    private MockedStatic<CurrentRequest> servletActionContext;
     private MockedStatic<LoggedInInfo> sessions;
     private MockedStatic<RxPatientData> patients;
 
@@ -80,9 +78,6 @@ class RxChoosePatientProfileViewUnitTest extends CarlosUnitTestBase {
         request = new MockHttpServletRequest();
         request.setParameter("demographicNo", "1001");
         request.getSession().setAttribute("user", PROVIDER);
-        servletActionContext = mockStatic(CurrentRequest.class);
-        servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
-        servletActionContext.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
         LoggedInInfo clinician = mock(LoggedInInfo.class);
         when(clinician.getLoggedInProviderNo()).thenReturn(PROVIDER);
         sessions = mockStatic(LoggedInInfo.class);
@@ -91,7 +86,7 @@ class RxChoosePatientProfileViewUnitTest extends CarlosUnitTestBase {
 
     @AfterEach
     void closeStatics() {
-        Stream.of(patients, sessions, servletActionContext).forEach(MockedStatic::close);
+        Stream.of(patients, sessions).forEach(MockedStatic::close);
     }
 
     @ParameterizedTest
@@ -136,7 +131,7 @@ class RxChoosePatientProfileViewUnitTest extends CarlosUnitTestBase {
 
     /** Opens Rx and reads the session as SearchDrug3.jsp does: no map means every link. */
     private List<String> shownLinks() throws Exception {
-        assertThat(newController(RxChoosePatientController.class).execute()).isEqualTo("success");
+        assertThat(newController(RxChoosePatientController.class).execute(request, new MockHttpServletResponse())).isEqualTo("success");
         Map<?, ?> links = (HashMap<?, ?>) request.getSession().getAttribute("profileViewSpec");
         return LINKS.stream().filter(link -> links == null || Boolean.TRUE.equals(links.get(link))).toList();
     }

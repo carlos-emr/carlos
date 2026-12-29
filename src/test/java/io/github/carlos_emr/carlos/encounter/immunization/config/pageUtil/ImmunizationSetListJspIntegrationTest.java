@@ -13,7 +13,6 @@ import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.form.FormBinder;
 import io.github.carlos_emr.carlos.commn.dao.ConfigImmunizationDao;
@@ -27,7 +26,6 @@ import java.util.Locale;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
 import org.junit.jupiter.api.AfterAll;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -89,11 +87,6 @@ class ImmunizationSetListJspIntegrationTest {
         set.setCreateDate(new Date(0));
     }
 
-    @AfterEach
-    void clearRequest() {
-        PageRequests.clear();
-    }
-
     @ParameterizedTest
     @CsvSource({"en, Delete", "fr-CA, Supprimer", "es, Borrar", "pl, Usu\u0119", "pt-BR, Deletar", "de, Delete"})
     void shouldDeleteTheTickedSet_inEveryLanguage(String language, String label) throws Exception {
@@ -143,14 +136,11 @@ class ImmunizationSetListJspIntegrationTest {
     /** Fills the action from the posted form, which leaves unknown names out, then runs it. */
     private static String submit(String name, String value, MockHttpServletRequest request,
             MockHttpServletResponse response) throws Exception {
-        PageRequests.clear();
-        PageRequests.request(request);
-        PageRequests.response(response);
         EctImmInitConfigDeleteImmuSetController action = newController(EctImmInitConfigDeleteImmuSetController.class);
         request.setParameter("chkSetId", "41");
         request.setParameter(name, value);
         assertThat(FormBinder.bind(action, request, Locale.CANADA)).isEmpty();
-        return action.execute();
+        return action.execute(request, response);
     }
 
     private Element onlySubmitButton(String language, int stat) throws Exception {

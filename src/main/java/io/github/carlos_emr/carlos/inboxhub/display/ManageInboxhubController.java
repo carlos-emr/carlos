@@ -21,12 +21,10 @@ package io.github.carlos_emr.carlos.inboxhub.display;
 import java.util.ArrayList;
 
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.logging.log4j.Logger;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageAttribute;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
@@ -79,9 +77,6 @@ import io.github.carlos_emr.carlos.mds.data.CategoryData;
  */
 @PageController
 public class ManageInboxhubController extends PageSupport {
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-    
     private final SecurityInfoManager securityInfoManager;
     @FormField
     private InboxhubQuery query = new InboxhubQuery();
@@ -105,7 +100,7 @@ public class ManageInboxhubController extends PageSupport {
      * </ul>
      * <p>
      * If no method parameter is provided or the method is unrecognized, defaults to
-     * {@link #displayInboxForm()}.
+     * {@link #displayInboxForm}.
      * </p>
      *
      * @return String Struts2 result name ("success", "displayList", "displayView", or "unauthorized")
@@ -116,16 +111,16 @@ public class ManageInboxhubController extends PageSupport {
     @Outcome(name = "displayList", view = "/WEB-INF/jsp/web/inboxhub/InboxhubListMode.jsp")
     @Outcome(name = "displayView", view = "/WEB-INF/jsp/web/inboxhub/InboxhubViewMode.jsp")
     @Outcome(name = "unauthorized", view = "/WEB-INF/jsp/error/securityError.jsp")
-    public String execute() throws Exception {
+    public String execute(HttpServletRequest request) throws Exception {
         String method = request.getParameter("method");
         if ("displayInboxForm".equals(method)) {
-            return displayInboxForm();
+            return displayInboxForm(request);
         } else if ("displayInboxList".equals(method)) {
-            return displayInboxList();
+            return displayInboxList(request);
         } else if ("displayInboxView".equals(method)) {
-            return displayInboxView();
+            return displayInboxView(request);
         }
-        return displayInboxForm();
+        return displayInboxForm(request);
     }
 
     /**
@@ -152,7 +147,7 @@ public class ManageInboxhubController extends PageSupport {
      *
      * @return String "success" if authorized and data retrieved successfully, "unauthorized" if access denied
      */
-    public String displayInboxForm() {
+    public String displayInboxForm(HttpServletRequest request) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_appointment.doctorLink", SecurityInfoManager.READ, null)) {
             return "unauthorized";
@@ -192,7 +187,7 @@ public class ManageInboxhubController extends PageSupport {
      *
      * @return String "displayList" if authorized and data retrieved successfully, "unauthorized" if access denied
      */
-    public String displayInboxList() {
+    public String displayInboxList(HttpServletRequest request) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_appointment.doctorLink", SecurityInfoManager.READ, null)) {
             return "unauthorized";
@@ -209,7 +204,7 @@ public class ManageInboxhubController extends PageSupport {
      * Displays the inbox results in a detailed view format.
      * <p>
      * This method retrieves and displays laboratory results, documents, and HRM data in a
-     * more detailed view with enhanced result information. Like {@link #displayInboxList()},
+     * more detailed view with enhanced result information. Like {@link #displayInboxList},
      * it delegates to {@link #fetchLabData(HttpServletRequest)} to retrieve result data based
      * on current query parameters.
      * </p>
@@ -219,7 +214,7 @@ public class ManageInboxhubController extends PageSupport {
      *
      * @return String "displayView" if authorized and data retrieved successfully, "unauthorized" if access denied
      */
-    public String displayInboxView() {
+    public String displayInboxView(HttpServletRequest request) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_appointment.doctorLink", SecurityInfoManager.READ, null)) {
             return "unauthorized";
@@ -292,7 +287,7 @@ public class ManageInboxhubController extends PageSupport {
 
         LabDataController labDataController = new LabDataController();
         labDataController.sanitizeInboxFormQuery(loggedInInfo, query, demographicFilter, typeFilter);
-        ArrayList<LabResultData> labDocs = labDataController.getLabData(loggedInInfo, query);
+        ArrayList<LabResultData> labDocs = labDataController.getLabData(request, loggedInInfo, query);
         if (labDocs.size() > 0) {
             String providerNo = request.getSession().getAttribute("user").toString();
             ArrayList<String> labLinks = labDataController.getLabLink(labDocs, query, request.getContextPath(), providerNo);

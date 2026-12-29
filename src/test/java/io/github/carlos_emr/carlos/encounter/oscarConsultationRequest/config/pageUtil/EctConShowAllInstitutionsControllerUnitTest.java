@@ -28,7 +28,6 @@ import org.mockito.MockitoAnnotations;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -56,7 +55,6 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 class EctConShowAllInstitutionsControllerUnitTest extends CarlosUnitTestBase {
 
     private AutoCloseable mocks;
-    private MockedStatic<CurrentRequest> servletActionContext;
     private MockedStatic<LoggedInInfo> loggedInInfoStatic;
     @Mock
     private SecurityInfoManager securityInfoManager;
@@ -72,9 +70,6 @@ class EctConShowAllInstitutionsControllerUnitTest extends CarlosUnitTestBase {
         registerMock(SecurityInfoManager.class, securityInfoManager);
         request = new MockHttpServletRequest("GET", "/encounter/ShowAllInstitutions");
         response = new MockHttpServletResponse();
-        servletActionContext = mockStatic(CurrentRequest.class);
-        servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
-        servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
         loggedInInfoStatic = mockStatic(LoggedInInfo.class);
         loggedInInfoStatic.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
@@ -86,7 +81,6 @@ class EctConShowAllInstitutionsControllerUnitTest extends CarlosUnitTestBase {
     @AfterEach
     void tearDown() throws Exception {
         if (loggedInInfoStatic != null) loggedInInfoStatic.close();
-        if (servletActionContext != null) servletActionContext.close();
         if (mocks != null) mocks.close();
     }
 
@@ -95,7 +89,7 @@ class EctConShowAllInstitutionsControllerUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_con"), eq("r"), isNull())).thenReturn(true);
         action.setId("12");
 
-        assertThatThrownBy(() -> action.execute())
+        assertThatThrownBy(() -> action.execute(request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_admin.consult)");
     }
@@ -106,7 +100,7 @@ class EctConShowAllInstitutionsControllerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(null);
         action.setId("12");
 
-        assertThatThrownBy(() -> action.execute())
+        assertThatThrownBy(() -> action.execute(request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_admin.consult)");
     }
@@ -118,7 +112,7 @@ class EctConShowAllInstitutionsControllerUnitTest extends CarlosUnitTestBase {
         action.setId("12");
         action.setName("General Hospital");
 
-        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute("id")).isEqualTo("12");
         assertThat(request.getAttribute("name")).isEqualTo("General Hospital");
         assertThat(action.getId()).isEqualTo("12");
@@ -131,7 +125,7 @@ class EctConShowAllInstitutionsControllerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(true);
         action.setId("5");
 
-        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
     }
 
     @ParameterizedTest
@@ -141,7 +135,7 @@ class EctConShowAllInstitutionsControllerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(true);
         action.setId(badId);
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
     }
 
@@ -150,7 +144,7 @@ class EctConShowAllInstitutionsControllerUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_admin"), eq("r"), isNull()))
                 .thenReturn(true);
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
     }
 }

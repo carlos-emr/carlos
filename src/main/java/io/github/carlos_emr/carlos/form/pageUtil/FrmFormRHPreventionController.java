@@ -30,7 +30,6 @@
 
 package io.github.carlos_emr.carlos.form.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -107,10 +106,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
 
 @PageController
 public class FrmFormRHPreventionController extends PageSupport {
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
-
     private final transient SecurityInfoManager securityInfoManager;
     private final PlatformTransactionManager platformTransactionManager;
 
@@ -122,7 +117,7 @@ public class FrmFormRHPreventionController extends PageSupport {
 
     @RequestMapping(path = "/form/RHPrevention", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/form/formRhImmuneGlobulin.jsp")
-    public String execute() {
+    public String execute(HttpServletRequest request, HttpServletResponse response) {
         String demographicNo = RhFormRequestGuard.authorize(request, response, securityInfoManager);
         if (demographicNo == null) return NONE;
         LoggedInInfo info = LoggedInInfo.getLoggedInInfoFromSession(request);
@@ -132,7 +127,7 @@ public class FrmFormRHPreventionController extends PageSupport {
                     platformTransactionManager);
             // What the chart shows after the patient's row was locked, not what it showed when the rights were read.
             transaction.setIsolationLevel(org.springframework.transaction.TransactionDefinition.ISOLATION_READ_COMMITTED);
-            Integer formId = transaction.execute(status -> saveRevision(info, patient));
+            Integer formId = transaction.execute(status -> saveRevision(request, info, patient));
             request.setAttribute("demographic_no", patient);
             request.setAttribute("savedRhFormId", String.valueOf(formId));
             LogAction.addLog(info.getLoggedInProviderNo(), LogConst.ADD, "RhImmuneGlobulin",
@@ -155,15 +150,16 @@ public class FrmFormRHPreventionController extends PageSupport {
         }
     }
 
-    private int saveRevision(LoggedInInfo info, String patient) {
+    private int saveRevision(HttpServletRequest request, LoggedInInfo info, String patient) {
         try {
-            return saveInTransaction(patient, info.getLoggedInProviderNo());
+            return saveInTransaction(request, patient, info.getLoggedInProviderNo());
         } catch (SQLException failure) {
             throw new IllegalStateException("Unable to save RH form", failure);
         }
     }
 
-    private int saveInTransaction(String demographicNo, String providerNo) throws SQLException {
+    private int saveInTransaction(HttpServletRequest request,
+            String demographicNo, String providerNo) throws SQLException {
         String workflowId = request.getParameter("workflowId");
         String state = request.getParameter("state");
         if (state != null && !java.util.Set.of("1", "2", "3", "4", "5", "C").contains(state)) {

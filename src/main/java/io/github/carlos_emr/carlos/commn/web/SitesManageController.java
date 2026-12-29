@@ -23,7 +23,6 @@
 
 package io.github.carlos_emr.carlos.commn.web;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageAttribute;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
@@ -53,16 +52,12 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
  *
  * <p>The detail form posts its fields as {@code site.*}, which bind to {@link #getSite()}. The list opens a
  * site with a GET link, so opening it is the read-only {@code method=edit}; {@code HttpMethodGuardFilter}
- * refuses GET for {@code method=update} and {@code method=save}, and {@link #save()} refuses anything but
+ * refuses GET for {@code method=update} and {@code method=save}, and {@link #save} refuses anything but
  * POST on its own as well.
  */
 @PageController
 public class SitesManageController extends PageSupport {
     private final SecurityInfoManager securityInfoManager;
-
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
 
     private final SiteDao siteDao;
 
@@ -81,7 +76,7 @@ public class SitesManageController extends PageSupport {
     @Outcome(name = "phoneError", view = "/WEB-INF/jsp/common/phoneFormError.jsp")
     @Outcome(name = "list", view = "/WEB-INF/jsp/admin/sitesAdmin.jsp")
     @Outcome(name = "details", view = "/WEB-INF/jsp/admin/sitesAdminDetail.jsp")
-    public String execute() throws Exception {
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "w", null)) {
             throw new SecurityException("missing required sec object (_admin)");
@@ -92,16 +87,16 @@ public class SitesManageController extends PageSupport {
             return add();
         }
         if ("save".equals(method)) {
-            return save();
+            return save(request, response);
         }
         // "edit" is the list's GET link; "update" is the older name, which the GET guard only lets through on POST.
         if ("edit".equals(method) || "update".equals(method)) {
-            return edit();
+            return edit(request, response);
         }
-        return view();
+        return view(request);
     }
 
-    public String view() {
+    public String view(HttpServletRequest request) {
         List<Site> sites = siteDao.getAllSites();
 
         request.setAttribute("sites", sites);
@@ -120,7 +115,7 @@ public class SitesManageController extends PageSupport {
      * Stores the posted site: a new one, or the one whose id the form carries. A missing name, short name or
      * theme colour returns to the form with the posted values and stores nothing.
      */
-    public String save() throws IOException {
+    public String save(HttpServletRequest request, HttpServletResponse response) throws IOException {
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "POST required");
@@ -179,11 +174,11 @@ public class SitesManageController extends PageSupport {
         if (checked.refused()) return phones.refuse(checked, response);
         phones.save(checked, () -> siteDao.save(row), row::getSiteId);
 
-        return view();
+        return view(request);
     }
 
     /** Opens the site named by {@code siteId} in the detail form, filled with its stored values. */
-    public String edit() throws IOException {
+    public String edit(HttpServletRequest request, HttpServletResponse response) throws IOException {
         Integer siteId;
         try {
             siteId = Integer.valueOf(StringUtils.trimToEmpty(request.getParameter("siteId")));

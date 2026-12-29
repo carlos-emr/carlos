@@ -40,7 +40,6 @@ import org.apache.logging.log4j.Logger;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -60,10 +59,6 @@ import org.w3c.dom.NodeList;
 
 @PageController
 public class DisplayDrilldownController extends PageSupport {
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
-
     private final SecurityInfoManager securityInfoManager;
     private final DashboardManager dashboardManager;
     private final ProviderManager2 providerManager;
@@ -82,14 +77,14 @@ public class DisplayDrilldownController extends PageSupport {
     @Outcome(view = "/WEB-INF/jsp/web/dashboard/display/DrilldownDisplay.jsp")
     @Outcome(name = "unauthorized", view = "/WEB-INF/jsp/error/securityError.jsp")
     @Outcome(name = "error", view = "/WEB-INF/jsp/error/failure.jsp")
-    public String execute() {
+    public String execute(HttpServletRequest request, HttpServletResponse response) {
         if ("getDrilldownBySharedMetricSetName".equals(request.getParameter("method"))) {
-            return getDrilldownBySharedMetricSetName();
+            return getDrilldownBySharedMetricSetName(request, response);
         }
-        return getDrilldown();
+        return getDrilldown(request, response);
     }
 
-    public String getDrilldown() {
+    public String getDrilldown(HttpServletRequest request, HttpServletResponse response) {
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
@@ -134,7 +129,7 @@ public class DisplayDrilldownController extends PageSupport {
                 drilldown = dashboardManager.getDrilldownData(loggedInInfo, id, providerNo, "null");
             }
         } catch (RuntimeException failure) {
-            return answerReportLimit(failure);
+            return answerReportLimit(request, response, failure);
         }
 
         // something must be returned. If not then something is very wrong.
@@ -154,7 +149,7 @@ public class DisplayDrilldownController extends PageSupport {
     }
 
 
-    public String getDrilldownBySharedMetricSetName() {
+    public String getDrilldownBySharedMetricSetName(HttpServletRequest request, HttpServletResponse response) {
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
@@ -205,7 +200,7 @@ public class DisplayDrilldownController extends PageSupport {
             drilldown = dashboardManager.getDrilldownData(
                     loggedInInfo, indicatorTemplate.getId(), providerNo, metricLabel);
         } catch (RuntimeException failure) {
-            return answerReportLimit(failure);
+            return answerReportLimit(request, response, failure);
         }
 
         // something must be returned. If not then something is very wrong.
@@ -232,7 +227,8 @@ public class DisplayDrilldownController extends PageSupport {
      * @param failure RuntimeException the failure the drilldown query raised
      * @return String {@code NONE} once the limit notice has been sent
      */
-    private String answerReportLimit(RuntimeException failure) {
+    private String answerReportLimit(HttpServletRequest request, HttpServletResponse response,
+            RuntimeException failure) {
         ConfiguredReportQuery.LimitExceededException refusal = ReportLimitNotice.find(failure);
         if (refusal == null) {
             throw failure;

@@ -1,7 +1,6 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.decisionSupport.web;
 
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.decisionSupport.model.DSCondition;
 import io.github.carlos_emr.carlos.decisionSupport.model.DSDemographicAccess;
 import io.github.carlos_emr.carlos.decisionSupport.model.DSGuideline;
@@ -11,7 +10,6 @@ import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.util.List;
 import java.util.Map;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -42,14 +40,8 @@ class DSGuidelineControllerUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(user, "_eChart", "r", "101")).thenReturn(true);
         when(security.hasPrivilege(user, "_demographic", "r", "101")).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(user, 101)).thenReturn(true);
-        PageRequests.open(request, new MockHttpServletResponse());
         action = new DSGuidelineController(security, service);
         request.setParameter("provider_no", "42");
-    }
-
-    @AfterEach
-    void closeThePageRequest() {
-        PageRequests.clear();
     }
 
     @Test
@@ -64,7 +56,7 @@ class DSGuidelineControllerUnitTest extends CarlosUnitTestBase {
         when(service.getDsGuidelinesByProvider("42")).thenReturn(guidelines);
         request.setParameter("demographic_no", "101");
 
-        assertEquals("guidelineList", action.execute());
+        assertEquals("guidelineList", action.execute(request, new MockHttpServletResponse()));
 
         assertSame(guidelines, request.getAttribute("guidelines"));
         assertEquals(Map.of(7, true, 8, false), request.getAttribute("guidelineResults"));
@@ -80,7 +72,7 @@ class DSGuidelineControllerUnitTest extends CarlosUnitTestBase {
         when(service.getDsGuidelinesByProvider("42")).thenReturn(List.of(guideline));
         if (patient != null) request.setParameter("demographic_no", patient);
 
-        assertEquals("guidelineList", action.execute());
+        assertEquals("guidelineList", action.execute(request, new MockHttpServletResponse()));
 
         assertEquals(Map.of(), request.getAttribute("guidelineResults"));
         verifyNoInteractions(guideline);
@@ -91,7 +83,7 @@ class DSGuidelineControllerUnitTest extends CarlosUnitTestBase {
         request.removeParameter("provider_no");
         request.setParameter("demographic_no", "101");
 
-        assertEquals("guidelineList", action.execute());
+        assertEquals("guidelineList", action.execute(request, new MockHttpServletResponse()));
 
         assertEquals(List.of(), request.getAttribute("guidelines"));
         assertEquals(Map.of(), request.getAttribute("guidelineResults"));
@@ -103,7 +95,7 @@ class DSGuidelineControllerUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(user, "_demographic", "r", null)).thenReturn(false);
         request.setParameter("demographic_no", "101");
 
-        assertThrows(SecurityException.class, () -> action.execute());
+        assertThrows(SecurityException.class, () -> action.execute(request, new MockHttpServletResponse()));
 
         verifyNoInteractions(service);
     }
@@ -113,7 +105,7 @@ class DSGuidelineControllerUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(user, "_eChart", "r", null)).thenReturn(false);
         request.setParameter("demographic_no", "101");
 
-        assertThrows(SecurityException.class, () -> action.execute());
+        assertThrows(SecurityException.class, () -> action.execute(request, new MockHttpServletResponse()));
 
         verifyNoInteractions(service);
     }
@@ -131,7 +123,7 @@ class DSGuidelineControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("method", "detail");
         request.setParameter("guidelineId", "5");
 
-        assertEquals("guidelineDetail", action.execute());
+        assertEquals("guidelineDetail", action.execute(request, new MockHttpServletResponse()));
 
         @SuppressWarnings("unchecked")
         var rows = (List<DSGuidelineController.ConditionResult>) request.getAttribute("conditionResults");
@@ -150,7 +142,7 @@ class DSGuidelineControllerUnitTest extends CarlosUnitTestBase {
     void shouldRefuseEvaluation_whenTheChartIsLocked() {
         request.setParameter("demographic_no", "101");
         when(security.isAllowedAccessToPatientRecord(user, 101)).thenReturn(false);
-        assertThrows(SecurityException.class, () -> action.execute());
+        assertThrows(SecurityException.class, () -> action.execute(request, new MockHttpServletResponse()));
         verifyNoInteractions(service);
     }
 }

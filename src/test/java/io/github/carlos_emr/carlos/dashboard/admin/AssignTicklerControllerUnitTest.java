@@ -1,14 +1,12 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.dashboard.admin;
 
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.managers.ProviderManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.TicklerManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -40,7 +38,6 @@ class AssignTicklerControllerUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(eq(user), anyString(), anyString(), isNull())).thenReturn(true);
         ticklers = mock(TicklerManager.class);
         when(ticklers.addTickler(eq(user), any())).thenReturn(true);
-        PageRequests.open(request, response);
         action = new AssignTicklerController(security, ticklers, mock(ProviderManager2.class));
         request.setParameter("demographics", "101,102");
         request.setParameter("serviceDate", "12-31-2030");
@@ -53,26 +50,21 @@ class AssignTicklerControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("ticklerSubmission", TicklerSubmission.issue(request.getSession(), "101,102"));
     }
 
-    @AfterEach
-    void closeThePageRequest() {
-        PageRequests.clear();
-    }
-
     @ParameterizedTest
     @CsvSource({"serviceDate,02-30-2030", "serviceDate,invalid", "serviceTime,25:00 AM",
             "serviceTime,10:30 AM trailing", "ticklerCategoryId,not-a-number", "priority,unknown", "taskAssignedTo,''"})
     void shouldAllowCorrectionWithSameReceipt_whenInputIsInvalid(String field, String invalid) throws Exception {
         String valid = request.getParameter(field);
         request.setParameter(field, invalid);
-        action.saveTickler();
+        action.saveTickler(request, response);
         assertEquals(400, response.getStatus());
         verifyNoInteractions(ticklers);
         request.setParameter(field, valid);
         response.reset();
-        action.saveTickler();
+        action.saveTickler(request, response);
         assertEquals(200, response.getStatus());
         assertTrue(response.getContentAsString().contains("true"));
-        action.saveTickler();
+        action.saveTickler(request, response);
         verify(ticklers, times(2)).addTickler(any(), any());
     }
 
@@ -81,7 +73,7 @@ class AssignTicklerControllerUnitTest extends CarlosUnitTestBase {
     void shouldAcceptPickerAndLegacyFormats_forServiceDateAndTime(String date, String time) throws Exception {
         request.setParameter("serviceDate", date);
         request.setParameter("serviceTime", time);
-        action.saveTickler();
+        action.saveTickler(request, response);
         assertEquals(200, response.getStatus());
         assertTrue(response.getContentAsString().contains("true"));
         var captured = org.mockito.ArgumentCaptor.forClass(io.github.carlos_emr.carlos.commn.model.Tickler.class);
@@ -101,7 +93,7 @@ class AssignTicklerControllerUnitTest extends CarlosUnitTestBase {
             "priority,Urgent,priority"})
     void shouldNameTheFieldToFix_whenValidationFails(String field, String invalid, String expected) throws Exception {
         request.setParameter(field, invalid);
-        action.saveTickler();
+        action.saveTickler(request, response);
         assertEquals(400, response.getStatus());
         String body = response.getContentAsString();
         assertTrue(body.contains("\"success\":\"false\""));
@@ -127,17 +119,17 @@ class AssignTicklerControllerUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldRejectMissingOrRepeatedFields_beforeConsumingReceipt() {
         request.removeParameter("message");
-        action.saveTickler();
+        action.saveTickler(request, response);
         assertEquals(400, response.getStatus());
         request.setParameter("message", "");
         request.setParameter("priority", "High", "Low");
         response.reset();
-        action.saveTickler();
+        action.saveTickler(request, response);
         assertEquals(400, response.getStatus());
         verifyNoInteractions(ticklers);
         request.setParameter("priority", "High");
         response.reset();
-        action.saveTickler();
+        action.saveTickler(request, response);
         verify(ticklers, times(2)).addTickler(any(), any());
     }
 
@@ -146,7 +138,7 @@ class AssignTicklerControllerUnitTest extends CarlosUnitTestBase {
     void shouldRejectMalformedPatients_beforeAnyWrite(String patients) {
         request.setParameter("demographics", patients);
         request.setParameter("ticklerSubmission", TicklerSubmission.issue(request.getSession(), patients));
-        action.saveTickler();
+        action.saveTickler(request, response);
         assertEquals(400, response.getStatus());
         verifyNoInteractions(ticklers);
     }
@@ -155,7 +147,7 @@ class AssignTicklerControllerUnitTest extends CarlosUnitTestBase {
     void shouldSaveOncePerPatient_whenTheSelectionRepeatsAnId() {
         request.setParameter("demographics", "[101,101,102]");
         request.setParameter("ticklerSubmission", TicklerSubmission.issue(request.getSession(), "[101,101,102]"));
-        action.saveTickler();
+        action.saveTickler(request, response);
         verify(ticklers, times(2)).addTickler(any(), any());
     }
 }

@@ -38,7 +38,6 @@ import java.sql.SQLException;
 import org.apache.logging.log4j.Logger;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -57,7 +56,6 @@ import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 import java.io.*;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
@@ -72,9 +70,6 @@ public class LabUploadController extends PageSupport implements UploadReceiver {
     private static final String OUTCOME_UPLOADED_PREVIOUSLY = "uploadedPreviously";
     private static final String OUTCOME_DATABASE_NOT_STARTED = "databaseNotStarted";
 
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     private final SecurityInfoManager securityInfoManager;
     Logger _logger = MiscUtils.getLogger();
 
@@ -84,7 +79,7 @@ public class LabUploadController extends PageSupport implements UploadReceiver {
     @Outcome(name = "input", view = "/WEB-INF/jsp/common/uploadRejected.jsp")
     @Outcome(view = "/WEB-INF/jsp/lab/CA/ON/uploadComplete.jsp")
     @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "path validated for directory containment via PathValidationUtils before use")
-    public String execute() {
+    public String execute(HttpServletRequest request) {
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_lab", "w", null)) {
             throw new SecurityException("missing required sec object (_lab)");
         }

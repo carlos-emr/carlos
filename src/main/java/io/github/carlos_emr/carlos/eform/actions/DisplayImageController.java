@@ -40,7 +40,6 @@ import java.util.ArrayList;
 import java.util.Locale;
 import java.util.Optional;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.eform.EFormContentSecurityPolicy;
@@ -121,8 +120,6 @@ public class DisplayImageController extends PageSupport {
         // is read. ROOT keeps the comparison locale-independent.
         return fileName != null && fileName.toLowerCase(Locale.ROOT).endsWith(".rtl");
     }
-    private HttpServletRequest request = CurrentRequest.getRequest();
-    private HttpServletResponse response = CurrentRequest.getResponse();
     private final SecurityInfoManager securityInfoManager;
     private record StreamData(InputStream stream, String contentType) {}
 
@@ -134,7 +131,7 @@ public class DisplayImageController extends PageSupport {
     // a form that needs it.
     @RequestMapping(path = {"/eform/displayImage", "/eform/displayImage.do"},
             method = {RequestMethod.GET, RequestMethod.POST})
-    public String execute() throws Exception {
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (loggedInInfo == null) {
             logger.warn("DisplayImageController rejected: no authenticated session");
@@ -161,14 +158,14 @@ public class DisplayImageController extends PageSupport {
         }
 
         if (EFormAssetResolver.isInSubfolder(fileName)) {
-            return serveFromSubfolder(fileName);
+            return serveFromSubfolder(response, fileName);
         }
 
         // editControl2.js is MANAGED (EFormAssetDeployer replaces it on every startup when the on-disk
         // bytes differ), so the WAR copy is authoritative by definition and serving it from the
         // immutable path costs nothing. It stays exempt from the sandbox CSP so the editor can run.
         if (BUNDLED_EDITOR_ASSETS.contains(fileName)) {
-            return serveBundledEditorAsset(fileName);
+            return serveBundledEditorAsset(request, response, fileName);
         }
 
         // blank.rtl and editor_help.html are SEEDED, not managed: EFormAssetDeployer writes them once
@@ -183,19 +180,19 @@ public class DisplayImageController extends PageSupport {
             File seeded = getValidatedImageFile(fileName);
             if (!seeded.exists() || !seeded.isFile()) {
                 if (SEEDED_EDITOR_ASSETS.contains(fileName)) {
-                    return serveBundledEditorAsset(fileName);
+                    return serveBundledEditorAsset(request, response, fileName);
                 }
                 logger.debug("Rich Text Letter template not found");
                 response.sendError(HttpServletResponse.SC_NOT_FOUND);
                 return NONE;
             }
-            return serveSeededEditorDocument(seeded);
+            return serveSeededEditorDocument(request, response, seeded);
         }
 
         File validatedFile = getValidatedImageFile(fileName);
         if (!validatedFile.exists() || !validatedFile.isFile()) {
             if (VACCINE_BRANDS_FILE.equals(fileName) && !validatedFile.exists()) {
-                return serveBundledVaccineCatalogue();
+                return serveBundledVaccineCatalogue(request, response);
             }
             logger.debug("eForm asset not found");
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
@@ -203,7 +200,7 @@ public class DisplayImageController extends PageSupport {
         }
         final StreamData data;
         try {
-            data = process(validatedFile, fileName);
+            data = process(response, validatedFile, fileName);
         } catch (FileNotFoundException e) {
             logger.debug("eForm asset disappeared before streaming");
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
@@ -236,7 +233,7 @@ public class DisplayImageController extends PageSupport {
     }
 
     /** Streams exactly the file that the name gives. A file with that name in another folder is no substitute. */
-    private String serveFromSubfolder(String relativeName) throws IOException {
+    private String serveFromSubfolder(HttpServletResponse response, String relativeName) throws IOException {
         EFormAssetResolver.validateName(relativeName);
         Optional<String> contentType = EFormAssetResolver.contentTypeInSubfolder(relativeName);
         if (contentType.isEmpty()) {
@@ -251,7 +248,7 @@ public class DisplayImageController extends PageSupport {
             return NONE;
         }
         try (EFormAssetResolver.OpenAsset asset = found.get()) {
-            setAssetHeaders(contentType.get(), EFormAssetResolver.fileNameOf(relativeName));
+            setAssetHeaders(response, contentType.get(), EFormAssetResolver.fileNameOf(relativeName));
             asset.content().transferTo(response.getOutputStream());
         } catch (IOException | IllegalStateException e) {
             logger.error("Error streaming eform image to response: {}", LogSafe.exceptionTrace(e));
@@ -268,7 +265,8 @@ public class DisplayImageController extends PageSupport {
      * its client-side fallback. Authorization and path validation ran above;
      * an existing custom file still wins, and other missing assets remain 404.
      */
-    private String serveBundledVaccineCatalogue() throws IOException {
+    private String serveBundledVaccineCatalogue(HttpServletRequest request, HttpServletResponse response)
+            throws IOException {
         try (InputStream stream = request.getServletContext()
                 .getResourceAsStream("/prevention/vaccine-brands.json")) {
             if (stream == null) {
@@ -291,7 +289,8 @@ public class DisplayImageController extends PageSupport {
      *
      * @param file the validated on-disk HTML document, already confirmed to exist by the caller
      */
-    private String serveSeededEditorDocument(File file) throws IOException {
+    private String serveSeededEditorDocument(HttpServletRequest request, HttpServletResponse response,
+            File file) throws IOException {
         response.setHeader("X-Content-Type-Options", "nosniff");
         response.setHeader("Content-Security-Policy", EFormContentSecurityPolicy.STORED_EDITOR_DOCUMENT);
         request.setAttribute(EFormRendererRequestAuthorization.SKIP_HTML_INJECTION_ATTRIBUTE, Boolean.TRUE);
@@ -308,7 +307,8 @@ public class DisplayImageController extends PageSupport {
      * {@code fileName} is already an exact match against a fixed set, so the resource path cannot be
      * traversed. These immutable resources are served with {@code nosniff}.
      */
-    private String serveBundledEditorAsset(String fileName) throws IOException {
+    private String serveBundledEditorAsset(HttpServletRequest request, HttpServletResponse response,
+            String fileName) throws IOException {
         String contentType = EFormAssetContentType.forFilename(fileName)
                 .orElseThrow(() -> new IllegalArgumentException("Unsupported eform asset type"));
         response.setHeader("X-Content-Type-Options", "nosniff");
@@ -353,9 +353,9 @@ public class DisplayImageController extends PageSupport {
         }
     }
 
-    StreamData process(File file, String fileName) throws IOException {
+    StreamData process(HttpServletResponse response, File file, String fileName) throws IOException {
         String contentType = resolveContentType(file);
-        setAssetHeaders(contentType, fileName);
+        setAssetHeaders(response, contentType, fileName);
 
         InputStream fileStream = new FileInputStream(file);
         return new StreamData(fileStream, contentType);
@@ -363,7 +363,7 @@ public class DisplayImageController extends PageSupport {
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    private void setAssetHeaders(String contentType, String fileName) {
+    private void setAssetHeaders(HttpServletResponse response, String contentType, String fileName) {
         // nosniff: the declared allowlist type is the contract; a browser second-guessing bytes
         // into a scriptable type is never wanted on an asset route.
         response.setHeader("X-Content-Type-Options", "nosniff");

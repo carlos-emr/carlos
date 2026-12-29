@@ -33,7 +33,6 @@ import org.springframework.mock.web.MockHttpServletResponse;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingPreferencesDAO;
 import io.github.carlos_emr.carlos.clinic.ClinicData;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
@@ -51,8 +50,8 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
  * a bill ({@code bill_recipients.billingNo = billing.billing_no}) and so to that bill's patient.
  * Access is checked for the patient named in the request, so a recipient id from another
  * patient's bill must behave exactly like an id that does not exist: the statement is addressed
- * to the patient and lists no third-party line items. Only the security and demographic services,
- * the province setting and the current request are stand-ins; the SQL is the repository's own.</p>
+ * to the patient and lists no third-party line items. Only the security and demographic services
+ * and the province setting are stand-ins; the SQL is the repository's own.</p>
  *
  * @since 2026-12-21
  */
@@ -71,7 +70,6 @@ class BcPrivateBillingRecipientOwnershipIntegrationTest {
     private JdbcTemplate jdbc;
     private NativeDaoTestDatabase nativeDatabase;
     private BcPrivateBillingStatementRepository repository;
-    private MockedStatic<CurrentRequest> servletContext;
     private MockedStatic<CarlosProperties> properties;
     private MockHttpServletRequest request;
     private BcPrivateBillingStatementController action;
@@ -92,9 +90,6 @@ class BcPrivateBillingRecipientOwnershipIntegrationTest {
         request = new MockHttpServletRequest();
         LoggedInInfo loggedInInfo = new LoggedInInfo();
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), loggedInInfo);
-        servletContext = mockStatic(CurrentRequest.class);
-        servletContext.when(CurrentRequest::getRequest).thenReturn(request);
-        servletContext.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
         CarlosProperties carlosProperties = mock(CarlosProperties.class);
         when(carlosProperties.getProperty("billregion", "")).thenReturn("BC");
         properties = mockStatic(CarlosProperties.class);
@@ -127,13 +122,9 @@ class BcPrivateBillingRecipientOwnershipIntegrationTest {
             if (properties != null) properties.close();
         } finally {
             try {
-                if (servletContext != null) servletContext.close();
+                if (nativeDatabase != null) nativeDatabase.close();
             } finally {
-                try {
-                    if (nativeDatabase != null) nativeDatabase.close();
-                } finally {
-                    if (keeper != null) keeper.close();
-                }
+                if (keeper != null) keeper.close();
             }
         }
     }
@@ -184,7 +175,7 @@ class BcPrivateBillingRecipientOwnershipIntegrationTest {
         assertThat(repository.findUnpaidSummaries("%")).extracting(BcPrivateBillingSummary::demographicNo)
                 .contains(PATIENT, OTHER_PATIENT);
 
-        assertThat(action.execute()).isEqualTo(BcPrivateBillingStatementController.RESULT_LIST);
+        assertThat(action.execute(request, new MockHttpServletResponse())).isEqualTo(BcPrivateBillingStatementController.RESULT_LIST);
 
         @SuppressWarnings("unchecked")
         List<BcPrivateBillingSummary> listed = (List<BcPrivateBillingSummary>) request.getAttribute("bills");
@@ -398,7 +389,7 @@ class BcPrivateBillingRecipientOwnershipIntegrationTest {
     private List<BcPrivateBillingPreview> previews(int patient, String recipientId) throws Exception {
         request.setParameter("billIds",
                 "[{\"demographicNumber\":" + patient + ",\"recipientId\":\"" + recipientId + "\"}]");
-        assertThat(action.preview()).isEqualTo(BcPrivateBillingStatementController.RESULT_PREVIEW);
+        assertThat(action.preview(request, new MockHttpServletResponse())).isEqualTo(BcPrivateBillingStatementController.RESULT_PREVIEW);
         @SuppressWarnings("unchecked")
         List<BcPrivateBillingPreview> statements = (List<BcPrivateBillingPreview>) request.getAttribute("patientBills");
         return statements;

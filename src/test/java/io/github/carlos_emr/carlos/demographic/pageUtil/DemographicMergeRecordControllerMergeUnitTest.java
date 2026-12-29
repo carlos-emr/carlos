@@ -22,7 +22,6 @@
  */
 package io.github.carlos_emr.carlos.demographic.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
@@ -143,12 +142,9 @@ class DemographicMergeRecordControllerMergeUnitTest extends CarlosUnitTestBase {
     }
 
     private String execute() {
-        try (var servlet = org.mockito.Mockito.mockStatic(CurrentRequest.class);
-             var loggedIn = org.mockito.Mockito.mockStatic(LoggedInInfo.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            servlet.when(CurrentRequest::getResponse).thenReturn(response);
+        try (var loggedIn = org.mockito.Mockito.mockStatic(LoggedInInfo.class)) {
             loggedIn.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(info);
-            return new DemographicMergeRecordController(security, demographicDao, transactions).execute();
+            return new DemographicMergeRecordController(security, demographicDao, transactions).execute(request, response);
         }
     }
 

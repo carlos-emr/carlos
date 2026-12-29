@@ -1,7 +1,6 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
@@ -45,15 +44,11 @@ class RxFavoriteFailureUnitTest extends CarlosUnitTestBase {
     private final RxSessionBean bean = mock(RxSessionBean.class);
     private final LoggedInInfo login = mock(LoggedInInfo.class);
     private final SecurityInfoManager security = mock(SecurityInfoManager.class);
-    private MockedStatic<CurrentRequest> servlet;
     private MockedStatic<LoggedInInfo> loginContext;
 
     @BeforeEach
     void setUpFavoriteRequest() {
         registerMock(SecurityInfoManager.class, security);
-        servlet = mockStatic(CurrentRequest.class);
-        servlet.when(CurrentRequest::getRequest).thenReturn(request);
-        servlet.when(CurrentRequest::getResponse).thenReturn(response);
         loginContext = mockStatic(LoggedInInfo.class);
         loginContext.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(login);
         when(security.hasPrivilege(any(), anyString(), anyString(), isNull())).thenReturn(true);
@@ -73,7 +68,6 @@ class RxFavoriteFailureUnitTest extends CarlosUnitTestBase {
     @AfterEach
     void closeFavoriteRequest() {
         loginContext.close();
-        servlet.close();
     }
 
     @ParameterizedTest
@@ -86,8 +80,8 @@ class RxFavoriteFailureUnitTest extends CarlosUnitTestBase {
             action.setRepeat("0");
 
             assertThatThrownBy(() -> {
-                if (ajax) action.ajaxEditFavorite();
-                else action.execute();
+                if (ajax) action.ajaxEditFavorite(request, response);
+                else action.execute(request, response);
             }).isInstanceOf(SecurityException.class).hasMessage("missing required sec object (_rx)");
             assertThat(data.constructed()).isEmpty();
             verify(bean, org.mockito.Mockito.never()).addStashItem(any(), any());
@@ -98,7 +92,7 @@ class RxFavoriteFailureUnitTest extends CarlosUnitTestBase {
         RxUseFavoriteController action = newController(RxUseFavoriteController.class);
         action.setFavoriteId(id);
         request.setParameter("favoriteId", id);
-        return ajax ? action.useFav2() : action.execute();
+        return ajax ? action.useFav2(request, response) : action.execute(request, response);
     }
 
     @ParameterizedTest
@@ -215,7 +209,7 @@ class RxFavoriteFailureUnitTest extends CarlosUnitTestBase {
             var action = newController(RxUpdateFavoriteController.class);
             action.setFavoriteId("42");
             action.setRepeat("0");
-            assertThat(ajax ? action.ajaxEditFavorite() : action.execute()).isEqualTo(PageSupport.NONE);
+            assertThat(ajax ? action.ajaxEditFavorite(request, response) : action.execute(request, response)).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(404);
             verify(data.constructed().getFirst()).getFavorite(42);
             verifyNoMoreInteractions(data.constructed().getFirst());
@@ -229,7 +223,7 @@ class RxFavoriteFailureUnitTest extends CarlosUnitTestBase {
         try (var data = mockConstruction(RxPrescriptionData.class)) {
             var action = newController(RxUpdateFavoriteController.class);
             action.setFavoriteId("bad");
-            assertThat(ajax ? action.ajaxEditFavorite() : action.execute()).isEqualTo(PageSupport.NONE);
+            assertThat(ajax ? action.ajaxEditFavorite(request, response) : action.execute(request, response)).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(400);
             assertThat(data.constructed()).isEmpty();
         }
@@ -263,10 +257,10 @@ class RxFavoriteFailureUnitTest extends CarlosUnitTestBase {
         request.setMethod(method);
         try (var data = mockConstruction(RxPrescriptionData.class)) {
             var action = newController(RxUpdateFavoriteController.class);
-            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+            assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
             response.setCommitted(false);
             response.reset();
-            assertThat(action.ajaxEditFavorite()).isEqualTo(PageSupport.NONE);
+            assertThat(action.ajaxEditFavorite(request, response)).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(405);
             assertThat(response.getHeader("Allow")).isEqualTo("POST");
             assertThat(data.constructed()).isEmpty();
@@ -279,7 +273,7 @@ class RxFavoriteFailureUnitTest extends CarlosUnitTestBase {
         request.setMethod(method);
         request.removeParameter("favoriteId");
         try (var data = mockConstruction(RxPrescriptionData.class)) {
-            assertThat(newController(io.github.carlos_emr.carlos.prescript.gate.ViewEditFavoritesController.class).execute()).isEqualTo("success");
+            assertThat(newController(io.github.carlos_emr.carlos.prescript.gate.ViewEditFavoritesController.class).execute(request)).isEqualTo("success");
             assertThat(response.getStatus()).isEqualTo(200);
             assertThat(data.constructed()).isEmpty();
         }
@@ -296,7 +290,7 @@ class RxFavoriteFailureUnitTest extends CarlosUnitTestBase {
             var action = newController(RxUpdateFavoriteController.class);
             action.setFavoriteId("42");
             action.setRepeat("0");
-            assertThat(ajax ? action.ajaxEditFavorite() : action.execute()).isEqualTo("none");
+            assertThat(ajax ? action.ajaxEditFavorite(request, response) : action.execute(request, response)).isEqualTo("none");
             assertThat(response.getStatus()).isEqualTo(403);
             verify(favorite).getProviderNo();
             verifyNoMoreInteractions(favorite);
@@ -323,7 +317,7 @@ class RxFavoriteFailureUnitTest extends CarlosUnitTestBase {
             action.setRepeat("0");
             action.setTakeMin("1");
             action.setTakeMax("1");
-            assertThat(ajax ? action.ajaxEditFavorite() : action.execute()).isEqualTo(ajax ? "none" : "success");
+            assertThat(ajax ? action.ajaxEditFavorite(request, response) : action.execute(request, response)).isEqualTo(ajax ? "none" : "success");
             assertThat(response.getStatus()).isEqualTo(ajax ? 204 : 200);
             var writes = org.mockito.Mockito.inOrder(favorite);
             writes.verify(favorite).setQuantity("2");
@@ -347,7 +341,7 @@ class RxFavoriteFailureUnitTest extends CarlosUnitTestBase {
         if (flag != null) request.setParameter("dispenseInternal", flag);
         try (var data = mockConstruction(RxPrescriptionData.class, (mock, context) ->
                 when(mock.getFavorite(42)).thenReturn(favorite))) {
-            assertThat(newController(RxUpdateFavoriteController.class).ajaxEditFavorite()).isEqualTo("none");
+            assertThat(newController(RxUpdateFavoriteController.class).ajaxEditFavorite(request, response)).isEqualTo("none");
             assertThat(response.getStatus()).isEqualTo(204);
             assertThat(response.getContentAsByteArray()).isEmpty();
             if (flag == null) verify(favorite, org.mockito.Mockito.never()).setDispenseInternal(any());
@@ -387,7 +381,7 @@ class RxFavoriteFailureUnitTest extends CarlosUnitTestBase {
         }
         try (var data = mockConstruction(RxPrescriptionData.class, (mock, context) ->
                 when(mock.getFavorite(42)).thenReturn(favorite))) {
-            assertThat(ajax ? action.ajaxEditFavorite() : action.execute()).isEqualTo("none");
+            assertThat(ajax ? action.ajaxEditFavorite(request, response) : action.execute(request, response)).isEqualTo("none");
             assertThat(response.getStatus()).isEqualTo(400);
             verify(favorite, org.mockito.Mockito.never()).Save();
         }
@@ -406,7 +400,7 @@ class RxFavoriteFailureUnitTest extends CarlosUnitTestBase {
         for (String field : new String[] {"nosubs", "prn", "customInstr"}) request.setParameter(field, "false");
         try (var data = mockConstruction(RxPrescriptionData.class, (mock, context) ->
                 when(mock.getFavorite(42)).thenReturn(favorite))) {
-            assertThatThrownBy(() -> newController(RxUpdateFavoriteController.class).ajaxEditFavorite())
+            assertThatThrownBy(() -> newController(RxUpdateFavoriteController.class).ajaxEditFavorite(request, response))
                     .isInstanceOf(IllegalStateException.class);
             assertThat(response.getStatus()).isNotEqualTo(204);
             verify(favorite).Save();

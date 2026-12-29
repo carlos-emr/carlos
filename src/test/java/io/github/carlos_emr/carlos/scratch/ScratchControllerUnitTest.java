@@ -78,9 +78,9 @@ class ScratchControllerUnitTest extends CarlosUnitTestBase {
     void shouldLaunchScratchpadPage_whenRequestIsNotPost() throws Exception {
         HttpServletRequest request = mockRequest("GET", "999998");
         HttpServletResponse response = mock(HttpServletResponse.class);
-        ScratchController action = createAction(request, response);
+        ScratchController action = createAction();
 
-        assertThat(action.execute()).isEqualTo("success");
+        assertThat(action.execute(request, response)).isEqualTo("success");
         verifyNoInteractions(scratchPadDao);
     }
 
@@ -103,7 +103,7 @@ class ScratchControllerUnitTest extends CarlosUnitTestBase {
         saved.setText("test note");
         when(scratchPadDao.saveIfCurrent("999998", 0, "test note"))
                 .thenReturn(new ScratchPadDao.SaveResult(saved, false));
-        assertThat(createAction(request, response).execute()).isEqualTo("none");
+        assertThat(createAction().execute(request, response)).isEqualTo("none");
         verify(scratchPadDao).saveIfCurrent("999998", 0, "test note");
         assertThat(json.toString()).contains("\"success\":true", "\"id\":\"1\"", "\"text\":\"test note\"");
     }
@@ -115,7 +115,7 @@ class ScratchControllerUnitTest extends CarlosUnitTestBase {
         StringWriter json = new StringWriter();
         when(request.getParameter("id")).thenReturn("0");
         when(response.getWriter()).thenReturn(new PrintWriter(json));
-        assertThat(createAction(request, response).execute()).isEqualTo("none");
+        assertThat(createAction().execute(request, response)).isEqualTo("none");
         verify(response).setStatus(HttpServletResponse.SC_BAD_REQUEST);
         verifyNoInteractions(scratchPadDao);
         assertThat(json.toString()).contains("\"success\":false");
@@ -134,7 +134,7 @@ class ScratchControllerUnitTest extends CarlosUnitTestBase {
         saved.setText("");
         when(scratchPadDao.saveIfCurrent("999998", 7, ""))
                 .thenReturn(new ScratchPadDao.SaveResult(saved, false));
-        assertThat(createAction(request, response).execute()).isEqualTo("none");
+        assertThat(createAction().execute(request, response)).isEqualTo("none");
         verify(scratchPadDao).saveIfCurrent("999998", 7, "");
         assertThat(json.toString()).contains("\"id\":\"8\"", "\"text\":\"\"");
     }
@@ -149,7 +149,7 @@ class ScratchControllerUnitTest extends CarlosUnitTestBase {
         when(response.getWriter()).thenReturn(new PrintWriter(json));
         when(scratchPadDao.saveIfCurrent("999998", 7, "local text"))
                 .thenReturn(new ScratchPadDao.SaveResult(null, true));
-        createAction(request, response).execute();
+        createAction().execute(request, response);
         verify(response).setStatus(HttpServletResponse.SC_CONFLICT);
         assertThat(json.toString()).contains("\"success\":false").doesNotContain("\"id\":", "local text");
     }
@@ -163,7 +163,7 @@ class ScratchControllerUnitTest extends CarlosUnitTestBase {
         when(request.getParameter("id")).thenReturn(revision);
         when(request.getParameter("scratchpad")).thenReturn("local text");
         when(response.getWriter()).thenReturn(new PrintWriter(new StringWriter()));
-        createAction(request, response).execute();
+        createAction().execute(request, response);
         verify(response).setStatus(HttpServletResponse.SC_BAD_REQUEST);
         verifyNoInteractions(scratchPadDao);
     }
@@ -182,7 +182,7 @@ class ScratchControllerUnitTest extends CarlosUnitTestBase {
         saved.setText(text);
         when(scratchPadDao.saveIfCurrent("999998", 7, text))
                 .thenReturn(new ScratchPadDao.SaveResult(saved, false));
-        createAction(request, response).execute();
+        createAction().execute(request, response);
         assertThat(new com.fasterxml.jackson.databind.ObjectMapper().readTree(json.toString()).get("text").asText()).isEqualTo(text);
     }
 
@@ -197,7 +197,7 @@ class ScratchControllerUnitTest extends CarlosUnitTestBase {
         when(scratchPadDao.saveIfCurrent("999998", 7, "private note"))
                 .thenThrow(new IllegalStateException("private database detail"));
         try (LogCapture capture = LogCapture.forLogger(ScratchController.class)) {
-            createAction(request, response).execute();
+            createAction().execute(request, response);
             verify(response).setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
             assertThat(json.toString()).contains("\"success\":false").doesNotContain("private note", "private database detail");
             assertThat(capture.messages()).isNotEmpty().allSatisfy(message ->
@@ -246,9 +246,9 @@ class ScratchControllerUnitTest extends CarlosUnitTestBase {
         when(response.getWriter()).thenReturn(new PrintWriter(json));
 
         try (LogCapture capture = LogCapture.forLogger(ScratchController.class)) {
-            ScratchController action = createAction(request, response);
+            ScratchController action = createAction();
 
-            assertThat(action.execute()).isEqualTo("none");
+            assertThat(action.execute(request, response)).isEqualTo("none");
 
             verify(response).setStatus(HttpServletResponse.SC_FORBIDDEN);
             verifyNoInteractions(scratchPadDao);
@@ -274,7 +274,7 @@ class ScratchControllerUnitTest extends CarlosUnitTestBase {
         ScratchPad stored = new ScratchPad();
         stored.setProviderNo("123456");
         when(scratchPadDao.find(7)).thenReturn(stored);
-        assertThat(createAction(request, response).showVersion()).isEqualTo("none");
+        assertThat(createAction().showVersion(request, response)).isEqualTo("none");
         verify(response).setStatus(404);
         verify(request, never()).setAttribute(any(), any());
     }
@@ -291,7 +291,7 @@ class ScratchControllerUnitTest extends CarlosUnitTestBase {
         stored.setProviderNo("123456");
         stored.setStatus(true);
         when(scratchPadDao.find(7)).thenReturn(stored);
-        createAction(request, response).delete();
+        createAction().delete(request, response);
         verify(response).setStatus(404);
         assertThat(stored.isStatus()).isTrue();
         verify(scratchPadDao, never()).merge(any());
@@ -308,7 +308,7 @@ class ScratchControllerUnitTest extends CarlosUnitTestBase {
         ScratchPad stored = new ScratchPad();
         stored.setProviderNo("999998");
         when(scratchPadDao.find(7)).thenReturn(stored);
-        assertThat(createAction(request, response).execute()).isEqualTo("scratchPadVersion");
+        assertThat(createAction().execute(request, response)).isEqualTo("scratchPadVersion");
         verify(request).setAttribute("ScratchPad", stored);
     }
 
@@ -318,7 +318,7 @@ class ScratchControllerUnitTest extends CarlosUnitTestBase {
         HttpServletResponse response = mock(HttpServletResponse.class);
         StringWriter json = new StringWriter();
         when(response.getWriter()).thenReturn(new PrintWriter(json));
-        assertThat(createAction(request, response).showVersion()).isEqualTo("none");
+        assertThat(createAction().showVersion(request, response)).isEqualTo("none");
         verify(response).setStatus(401);
         verifyNoInteractions(scratchPadDao);
         assertThat(json.toString()).contains("\"success\":false", "Session provider required");
@@ -329,7 +329,7 @@ class ScratchControllerUnitTest extends CarlosUnitTestBase {
         HttpServletRequest request = mockRequest("GET", "999998");
         HttpServletResponse response = mock(HttpServletResponse.class);
         when(response.getWriter()).thenReturn(new PrintWriter(new StringWriter()));
-        createAction(request, response).delete();
+        createAction().delete(request, response);
         verify(response).setStatus(405);
         verifyNoInteractions(scratchPadDao);
     }
@@ -364,7 +364,7 @@ class ScratchControllerUnitTest extends CarlosUnitTestBase {
         stored.setStatus(true);
         stored.setDateTime(java.sql.Date.valueOf("2026-08-01"));
         when(scratchPadDao.find(7)).thenReturn(stored);
-        createAction(request, response).execute();
+        createAction().execute(request, response);
         verify(scratchPadDao).merge(stored);
         assertThat(stored.isStatus()).isFalse();
         assertThat(json.toString()).contains("\"success\":true", "\"id\":\"7\"");
@@ -383,7 +383,7 @@ class ScratchControllerUnitTest extends CarlosUnitTestBase {
         when(scratchPadDao.find(7)).thenReturn(stored);
         doThrow(new IllegalStateException("database unavailable"))
                 .when(scratchPadDao).merge(stored);
-        createAction(request, response).delete();
+        createAction().delete(request, response);
         verify(response).setStatus(500);
         assertThat(json.toString()).contains("\"success\":false").doesNotContain("database unavailable");
     }
@@ -393,7 +393,7 @@ class ScratchControllerUnitTest extends CarlosUnitTestBase {
         HttpServletRequest request = mockRequest("GET", "999998");
         HttpServletResponse response = mock(HttpServletResponse.class);
         when(request.getParameter("id")).thenReturn("not-an-id");
-        assertThat(createAction(request, response).showVersion()).isEqualTo("none");
+        assertThat(createAction().showVersion(request, response)).isEqualTo("none");
         verify(response).setStatus(400);
         verifyNoInteractions(scratchPadDao);
     }
@@ -410,7 +410,7 @@ class ScratchControllerUnitTest extends CarlosUnitTestBase {
         when(request.getParameter("id")).thenReturn("7");
         when(request.getParameter("scratchpad")).thenReturn("Must not be saved");
         when(response.getWriter()).thenReturn(new PrintWriter(json));
-        assertThat(createAction(request, response).execute()).isEqualTo("none");
+        assertThat(createAction().execute(request, response)).isEqualTo("none");
         verify(response).setStatus(status);
         verifyNoInteractions(scratchPadDao);
         assertThat(json.toString()).contains("\"success\":false");
@@ -426,11 +426,11 @@ class ScratchControllerUnitTest extends CarlosUnitTestBase {
         HttpServletResponse response = mock(HttpServletResponse.class);
         StringWriter json = new StringWriter();
         when(response.getWriter()).thenReturn(new PrintWriter(json));
-        ScratchController action = createAction(request, response);
+        ScratchController action = createAction();
         String result = switch (entryPoint) {
-            case "showVersion" -> action.showVersion();
-            case "delete" -> action.delete();
-            default -> action.execute();
+            case "showVersion" -> action.showVersion(request, response);
+            case "delete" -> action.delete(request, response);
+            default -> action.execute(request, response);
         };
         assertThat(result).isEqualTo("none");
         verify(response).setStatus(HttpServletResponse.SC_UNAUTHORIZED);
@@ -450,7 +450,7 @@ class ScratchControllerUnitTest extends CarlosUnitTestBase {
         when(request.getParameter("scratchpad")).thenReturn("\u65e5".repeat(5_592_406));
         when(response.getWriter()).thenReturn(new PrintWriter(json));
 
-        assertThat(createAction(request, response).execute()).isEqualTo("none");
+        assertThat(createAction().execute(request, response)).isEqualTo("none");
         verify(response).setStatus(HttpServletResponse.SC_BAD_REQUEST);
         verifyNoInteractions(scratchPadDao);
         assertThat(json.toString()).contains("\"success\":false", "16777215");
@@ -473,7 +473,7 @@ class ScratchControllerUnitTest extends CarlosUnitTestBase {
         when(scratchPadDao.findDateSummaryPageByProviderNo("999998", 0, 200))
                 .thenReturn(new ScratchPadDao.ScratchPadHistoryPage(java.util.List.of(s1), true));
 
-        assertThat(createAction(request, response).execute()).isEqualTo("none");
+        assertThat(createAction().execute(request, response)).isEqualTo("none");
         assertThat(json.toString()).contains("\"success\":true", "\"id\":\"10\"", "\"hasMore\":true", "\"nextOffset\":1");
     }
 
@@ -490,7 +490,7 @@ class ScratchControllerUnitTest extends CarlosUnitTestBase {
         when(scratchPadDao.findDateSummaryPageByProviderNo("999998", 50, 50, "2026-08-01"))
                 .thenReturn(new ScratchPadDao.ScratchPadHistoryPage(java.util.List.of(first), true, "2026-08-02"));
 
-        assertThat(createAction(request, response).execute()).isEqualTo("none");
+        assertThat(createAction().execute(request, response)).isEqualTo("none");
         assertThat(json.toString()).contains("\"historyDay\":\"2026-08-02\"", "\"historyReset\":true", "\"nextOffset\":1");
     }
 
@@ -507,7 +507,7 @@ class ScratchControllerUnitTest extends CarlosUnitTestBase {
         when(request.getParameter("limit")).thenReturn(limit);
         when(response.getWriter()).thenReturn(new PrintWriter(json));
 
-        assertThat(createAction(request, response).execute()).isEqualTo("none");
+        assertThat(createAction().execute(request, response)).isEqualTo("none");
         verify(response).setStatus(expectedStatus);
         if (expectedStatus == 405) {
             verify(response).setHeader("Allow", "GET, HEAD");
@@ -537,10 +537,8 @@ class ScratchControllerUnitTest extends CarlosUnitTestBase {
      * @param response HttpServletResponse mocked response to inject
      * @return ScratchController configured action instance for unit testing
      */
-    private ScratchController createAction(HttpServletRequest request, HttpServletResponse response) {
+    private ScratchController createAction() {
         ScratchController action = newController(ScratchController.class);
-        injectDependency(action, "request", request);
-        injectDependency(action, "response", response);
         return action;
     }
 }

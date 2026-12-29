@@ -28,7 +28,6 @@ import jakarta.servlet.ServletOutputStream;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.ReportLettersDao;
@@ -63,9 +62,6 @@ public class PreviewPatientLetterController extends PageSupport {
     private static final Pattern TEMPLATE_ID = Pattern.compile("[1-9][0-9]{0,8}");
     private static final Logger log = MiscUtils.getLogger();
 
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     private final SecurityInfoManager securityInfoManager;
     private final ReportLettersDao reportLettersDao;
     private final PatientLetterTokenLoader patientLetterTokenLoader;
@@ -86,20 +82,20 @@ public class PreviewPatientLetterController extends PageSupport {
      * @return String {@link ActionSupport#NONE} on every code path
      */
     @RequestMapping(path = "/report/PreviewLetter", method = {RequestMethod.GET, RequestMethod.POST})
-    public String execute() {
+    public String execute(HttpServletRequest request, HttpServletResponse response) {
         PatientLetterTemplateAccess.requireManage(
                 securityInfoManager, LoggedInInfo.getLoggedInInfoFromSession(request));
 
         String method = request.getMethod();
         if (!"GET".equals(method) && !"HEAD".equals(method)) {
             response.setHeader("Allow", "GET, HEAD");
-            sendErrorSafely(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            sendErrorSafely(response, HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             return NONE;
         }
 
         String reportId = request.getParameter("reportID");
         if (reportId == null || !TEMPLATE_ID.matcher(reportId).matches()) {
-            sendErrorSafely(HttpServletResponse.SC_BAD_REQUEST);
+            sendErrorSafely(response, HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
 
@@ -107,13 +103,13 @@ public class PreviewPatientLetterController extends PageSupport {
         try {
             id = Integer.parseInt(reportId);
         } catch (NumberFormatException _) {
-            sendErrorSafely(HttpServletResponse.SC_BAD_REQUEST);
+            sendErrorSafely(response, HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
 
         ReportLetters letter = reportLettersDao.find(id);
         if (letter == null || "1".equals(letter.getArchive()) || letter.getReportFile() == null) {
-            sendErrorSafely(HttpServletResponse.SC_NOT_FOUND);
+            sendErrorSafely(response, HttpServletResponse.SC_NOT_FOUND);
             return NONE;
         }
 
@@ -123,7 +119,7 @@ public class PreviewPatientLetterController extends PageSupport {
                     patientLetterTokenLoader.knownTokens())
                     .parse(letter.getReportFile());
         } catch (PatientLetterTemplateException _) {
-            sendErrorSafely(HttpServletResponse.SC_CONFLICT);
+            sendErrorSafely(response, HttpServletResponse.SC_CONFLICT);
             return NONE;
         }
 
@@ -135,13 +131,13 @@ public class PreviewPatientLetterController extends PageSupport {
             int status = ex.reason() == PatientLetterRenderException.Reason.BUSY
                     ? HttpServletResponse.SC_SERVICE_UNAVAILABLE
                     : HttpServletResponse.SC_INTERNAL_SERVER_ERROR;
-            sendErrorSafely(status);
+            sendErrorSafely(response, status);
             return NONE;
         }
 
         if (pdf == null || pdf.length < 4
                 || pdf[0] != '%' || pdf[1] != 'P' || pdf[2] != 'D' || pdf[3] != 'F') {
-            sendErrorSafely(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+            sendErrorSafely(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
             return NONE;
         }
 
@@ -159,13 +155,13 @@ public class PreviewPatientLetterController extends PageSupport {
         } catch (IOException ex) {
             log.error("Failed to stream patient letter preview ({})", ex.getClass().getSimpleName());
             if (!response.isCommitted()) {
-                sendErrorSafely(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+                sendErrorSafely(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
             }
         }
         return NONE;
     }
 
-    private void sendErrorSafely(int status) {
+    private void sendErrorSafely(HttpServletResponse response, int status) {
         try {
             response.sendError(status);
         } catch (IOException ex) {

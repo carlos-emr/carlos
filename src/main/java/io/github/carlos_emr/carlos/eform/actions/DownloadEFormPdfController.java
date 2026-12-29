@@ -29,7 +29,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -100,10 +99,7 @@ public class DownloadEFormPdfController extends PageSupport {
     @Outcome(name = "missingContent", view = "/WEB-INF/jsp/eform/EFormRenderMissingContent.jsp")
     @Outcome(name = "download", view = "/WEB-INF/jsp/eform/efmshowform_data.jsp")
     @Outcome(name = "error", view = "/WEB-INF/jsp/eform/efmshowform_data.jsp")
-    public String execute() {
-        HttpServletRequest request = CurrentRequest.getRequest();
-        HttpServletResponse response = CurrentRequest.getResponse();
-
+    public String execute(HttpServletRequest request, HttpServletResponse response) {
         // Exact comparison, not equalsIgnoreCase. This is an ALLOW-list — anything that is not
         // exactly "POST" is refused — so exact matching is the strictly stricter choice, and HTTP
         // method tokens are case-sensitive uppercase ASCII (RFC 9110 §9.1). Note the inverse holds

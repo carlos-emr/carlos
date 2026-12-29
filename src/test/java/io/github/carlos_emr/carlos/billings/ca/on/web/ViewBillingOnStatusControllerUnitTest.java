@@ -22,7 +22,6 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnStatusViewModelAssembler;
 
@@ -67,7 +66,6 @@ import static org.mockito.Mockito.when;
 @Tag("billing")
 class ViewBillingOnStatusControllerUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private AutoCloseable mockitoCloseable;
 
@@ -93,10 +91,6 @@ class ViewBillingOnStatusControllerUnitTest extends CarlosUnitTestBase {
         registerMock(BillingStatusLoader.class, org.mockito.Mockito.mock(BillingStatusLoader.class));
         registerMock(BillingOnErrorReportService.class, org.mockito.Mockito.mock(BillingOnErrorReportService.class));
 
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
-
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(mockLoggedInInfo);
@@ -108,7 +102,6 @@ class ViewBillingOnStatusControllerUnitTest extends CarlosUnitTestBase {
     @AfterEach
     void tearDown() throws Exception {
         if (loggedInInfoMock != null) loggedInInfoMock.close();
-        if (servletActionContextMock != null) servletActionContextMock.close();
         if (mockitoCloseable != null) mockitoCloseable.close();
     }
 
@@ -126,7 +119,7 @@ class ViewBillingOnStatusControllerUnitTest extends CarlosUnitTestBase {
     void shouldReturnSuccess_andStashStatusModelOnRequest() throws Exception {
         ViewBillingOnStatusController action = new ViewBillingOnStatusController(mockSecurityInfoManager, statusAssembler());
 
-        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
 
         BillingOnStatusViewModel m = action.getStatusModel();
         assertThat(m).isNotNull();
@@ -141,7 +134,7 @@ class ViewBillingOnStatusControllerUnitTest extends CarlosUnitTestBase {
         // Cache-Control value survives, matching legacy JSP behavior.
         ViewBillingOnStatusController action = new ViewBillingOnStatusController(mockSecurityInfoManager, statusAssembler());
 
-        action.execute();
+        action.execute(mockRequest, mockResponse);
 
         assertThat(mockResponse.getHeader("Pragma")).isEqualTo("no-cache");
         assertThat(mockResponse.getHeader("Cache-Control")).isEqualTo("max-stale=0");
@@ -151,7 +144,7 @@ class ViewBillingOnStatusControllerUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldDefaultDatesToSumDateRange_whenParamsMissing() throws Exception {
         ViewBillingOnStatusController action = new ViewBillingOnStatusController(mockSecurityInfoManager, statusAssembler());
-        action.execute();
+        action.execute(mockRequest, mockResponse);
         BillingOnStatusViewModel m = action.getStatusModel();
 
         // DateUtils.sumDate("yyyy-MM-dd","-180") and "0" — non-empty strings.
@@ -162,7 +155,7 @@ class ViewBillingOnStatusControllerUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldDefaultStatusType_toCapitalOWhenParamMissing() throws Exception {
         ViewBillingOnStatusController action = new ViewBillingOnStatusController(mockSecurityInfoManager, statusAssembler());
-        action.execute();
+        action.execute(mockRequest, mockResponse);
         assertThat(action.getStatusModel().getStatusType()).isEqualTo("O");
     }
 
@@ -172,7 +165,7 @@ class ViewBillingOnStatusControllerUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("demographicNo", "1");
 
         ViewBillingOnStatusController action = new ViewBillingOnStatusController(mockSecurityInfoManager, statusAssembler());
-        action.execute();
+        action.execute(mockRequest, mockResponse);
 
         assertThat(action.getStatusModel().getDemoNo()).isEmpty();
     }
@@ -180,7 +173,7 @@ class ViewBillingOnStatusControllerUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldUseDefaultBillTypes_whenNoBillTypeParamProvided() throws Exception {
         ViewBillingOnStatusController action = new ViewBillingOnStatusController(mockSecurityInfoManager, statusAssembler());
-        action.execute();
+        action.execute(mockRequest, mockResponse);
 
         assertThat(action.getStatusModel().getBillTypes())
                 .containsExactlyElementsOf(BillingOnStatusViewModel.DEFAULT_BILL_TYPES);
@@ -192,7 +185,7 @@ class ViewBillingOnStatusControllerUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("billType", new String[]{"HCP", "PAT"});
 
         ViewBillingOnStatusController action = new ViewBillingOnStatusController(mockSecurityInfoManager, statusAssembler());
-        action.execute();
+        action.execute(mockRequest, mockResponse);
 
         assertThat(action.getStatusModel().getBillTypes()).containsExactly("HCP", "PAT");
         assertThat(action.getStatusModel().isSearch()).isTrue();
@@ -202,13 +195,13 @@ class ViewBillingOnStatusControllerUnitTest extends CarlosUnitTestBase {
     void shouldDefaultServiceCodeToPercent_whenParamMissingOrEmpty() throws Exception {
         // missing
         ViewBillingOnStatusController action = new ViewBillingOnStatusController(mockSecurityInfoManager, statusAssembler());
-        action.execute();
+        action.execute(mockRequest, mockResponse);
         assertThat(action.getStatusModel().getServiceCode()).isEqualTo("%");
 
         // empty
         mockRequest.setParameter("serviceCode", "");
         action = new ViewBillingOnStatusController(mockSecurityInfoManager, statusAssembler());
-        action.execute();
+        action.execute(mockRequest, mockResponse);
         assertThat(action.getStatusModel().getServiceCode()).isEqualTo("%");
     }
 
@@ -218,7 +211,7 @@ class ViewBillingOnStatusControllerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(false);
 
         ViewBillingOnStatusController action = new ViewBillingOnStatusController(mockSecurityInfoManager, statusAssembler());
-        assertThatThrownBy(action::execute)
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_billing");
     }
@@ -236,7 +229,7 @@ class ViewBillingOnStatusControllerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(null);
 
         ViewBillingOnStatusController action = new ViewBillingOnStatusController(mockSecurityInfoManager, statusAssembler());
-        assertThatThrownBy(action::execute)
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("session");
     }
@@ -251,7 +244,7 @@ class ViewBillingOnStatusControllerUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("xml_location", "1234");
 
         ViewBillingOnStatusController action = new ViewBillingOnStatusController(mockSecurityInfoManager, statusAssembler());
-        action.execute();
+        action.execute(mockRequest, mockResponse);
         BillingOnStatusViewModel m = action.getStatusModel();
 
         assertThat(m.getProviderNo()).isEqualTo("999998");

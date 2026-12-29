@@ -21,7 +21,6 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PagePath;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -62,8 +61,7 @@ public class ViewEFormPageController extends BaseEFormViewController {
     }
 
     @Override
-    protected String allowedMethods() {
-        HttpServletRequest request = CurrentRequest.getRequest();
+    protected String allowedMethods(HttpServletRequest request) {
         String address = address(request);
         if (FIELDNOTE_SELECTION.equals(address) && hasFieldNoteMutation(request)) {
             return "POST";
@@ -71,7 +69,7 @@ public class ViewEFormPageController extends BaseEFormViewController {
         if (FORM_EDITOR.equals(address) || FIELDNOTE_SELECTION.equals(address)) {
             return "GET, HEAD, POST";
         }
-        return super.allowedMethods();
+        return super.allowedMethods(request);
     }
 
     /** The address of this page within the application, without the slash in front. */
@@ -111,7 +109,8 @@ public class ViewEFormPageController extends BaseEFormViewController {
             "/eform/partials/upload", "/eform/partials/import", "/eform/partials/upload_image",
             "/eform/fieldNoteReport/fieldnotereport", "/eform/fieldNoteReport/fieldnotereportdetail",
             "/eform/fieldNoteReport/fieldnoteselect"}, method = {RequestMethod.GET, RequestMethod.POST})
-    public String attachEform() throws ServletException, IOException {
-        return execute();
+    public String attachEform(HttpServletRequest request, HttpServletResponse response)
+            throws ServletException, IOException {
+        return execute(request, response);
     }
 }

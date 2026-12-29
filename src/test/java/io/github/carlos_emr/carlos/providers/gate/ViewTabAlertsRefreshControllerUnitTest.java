@@ -21,7 +21,6 @@
  */
 package io.github.carlos_emr.carlos.providers.gate;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -72,7 +71,6 @@ class ViewTabAlertsRefreshControllerUnitTest extends CarlosUnitTestBase {
 
     private final SecurityInfoManager securityInfoManager = mock(SecurityInfoManager.class);
     private final LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
@@ -84,9 +82,6 @@ class ViewTabAlertsRefreshControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod("GET");
         request.getSession(true).setAttribute("user", "999998");
 
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
@@ -97,14 +92,13 @@ class ViewTabAlertsRefreshControllerUnitTest extends CarlosUnitTestBase {
     @AfterEach
     void tearDown() {
         loggedInInfoMock.close();
-        servletActionContextMock.close();
     }
 
     private String refresh(String tab) throws Exception {
         if (tab != null) {
             request.setParameter("id", tab);
         }
-        return new ViewTabAlertsRefreshController(securityInfoManager).execute();
+        return new ViewTabAlertsRefreshController(securityInfoManager).execute(request, response);
     }
 
     @ParameterizedTest(name = "{0} needs {1}")

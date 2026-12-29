@@ -22,8 +22,6 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingInrCreationService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -73,7 +71,6 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 @Tag("billing")
 class InrBillingCreateControllerUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private AutoCloseable mockitoCloseable;
 
@@ -91,10 +88,6 @@ class InrBillingCreateControllerUnitTest extends CarlosUnitTestBase {
         mockResponse = new MockHttpServletResponse();
         mockRequest.setMethod("POST");
 
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
-
         // CarlosUnitTestBase sets up the SpringUtils static mock; we just
         // register the beans the action will pull during construction.
         registerMock(SecurityInfoManager.class, mockSecurityInfoManager);
@@ -103,15 +96,11 @@ class InrBillingCreateControllerUnitTest extends CarlosUnitTestBase {
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(mockLoggedInInfo);
-
-        PageRequests.clear();
     }
 
     @AfterEach
     void tearDown() throws Exception {
-        PageRequests.clear();
         if (loggedInInfoMock != null) loggedInInfoMock.close();
-        if (servletActionContextMock != null) servletActionContextMock.close();
         if (mockitoCloseable != null) mockitoCloseable.close();
     }
 
@@ -123,7 +112,7 @@ class InrBillingCreateControllerUnitTest extends CarlosUnitTestBase {
 
         InrBillingCreateController action = newController(InrBillingCreateController.class);
 
-        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
         verify(mockBillingInrCreationService).create(any(BillingInrCreationService.Command.class));
         verify(mockSecurityInfoManager).hasPrivilege(any(LoggedInInfo.class), eq("_admin.billing"), eq("w"), isNull());
     }
@@ -136,7 +125,7 @@ class InrBillingCreateControllerUnitTest extends CarlosUnitTestBase {
 
         InrBillingCreateController action = newController(InrBillingCreateController.class);
 
-        assertThatThrownBy(action::execute)
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_admin.billing");
     }
@@ -149,7 +138,7 @@ class InrBillingCreateControllerUnitTest extends CarlosUnitTestBase {
 
         InrBillingCreateController action = newController(InrBillingCreateController.class);
 
-        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse)).isInstanceOf(SecurityException.class);
         verify(mockBillingInrCreationService, never()).create(any(BillingInrCreationService.Command.class));
     }
 
@@ -161,7 +150,7 @@ class InrBillingCreateControllerUnitTest extends CarlosUnitTestBase {
 
         InrBillingCreateController action = newController(InrBillingCreateController.class);
 
-        assertThat(action.execute()).isEqualTo(PageSupport.ERROR);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.ERROR);
         verify(mockBillingInrCreationService, never()).create(any(BillingInrCreationService.Command.class));
     }
 
@@ -173,7 +162,7 @@ class InrBillingCreateControllerUnitTest extends CarlosUnitTestBase {
 
         InrBillingCreateController action = newController(InrBillingCreateController.class);
 
-        assertThat(action.execute()).isEqualTo(PageSupport.ERROR);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.ERROR);
         verify(mockBillingInrCreationService, never()).create(any(BillingInrCreationService.Command.class));
     }
 
@@ -183,7 +172,7 @@ class InrBillingCreateControllerUnitTest extends CarlosUnitTestBase {
 
         InrBillingCreateController action = newController(InrBillingCreateController.class);
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(405);
         verify(mockBillingInrCreationService, never()).create(any(BillingInrCreationService.Command.class));
     }
@@ -196,7 +185,7 @@ class InrBillingCreateControllerUnitTest extends CarlosUnitTestBase {
         when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
         mockRequest.setParameter("demoid", "1234");
 
-        assertThat(newController(InrBillingCreateController.class).execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(InrBillingCreateController.class).execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
 
         ArgumentCaptor<BillingInrCreationService.Command> command =
                 ArgumentCaptor.forClass(BillingInrCreationService.Command.class);

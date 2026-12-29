@@ -25,7 +25,6 @@ package io.github.carlos_emr.carlos.login;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.app.CarlosCsrfGuardFilter;
 import io.github.carlos_emr.carlos.app.CsrfGuardFixture;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.PropertyDao;
 import io.github.carlos_emr.carlos.commn.service.AcceptableUseAgreementManager;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportMaintenanceService;
@@ -52,7 +51,6 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockFilterChain;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -178,12 +176,8 @@ class ExpiredOneIdLoginPageIntegrationTest {
         new CarlosCsrfGuardFilter().doFilter(request, response, chain);
 
         assertThat(chain.getRequest()).as("the shipped exemption must reach the action").isNotNull();
-        try (MockedStatic<CurrentRequest> struts = mockStatic(CurrentRequest.class)) {
-            struts.when(CurrentRequest::getRequest).thenReturn((HttpServletRequest) chain.getRequest());
-            struts.when(CurrentRequest::getResponse).thenReturn((HttpServletResponse) chain.getResponse());
-            newController(OneIdLoginController.class, new OneIdFeatureAvailability(),
-                    new OneIdLaunchNonceValidator(KEYRING, Clock.systemUTC())).execute();
-        }
+        newController(OneIdLoginController.class, new OneIdFeatureAvailability(),
+                new OneIdLaunchNonceValidator(KEYRING, Clock.systemUTC())).execute((HttpServletRequest) chain.getRequest(), (HttpServletResponse) chain.getResponse());
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_SEE_OTHER);
         assertThat(response.getHeader("Location")).isEqualTo("/index?login=oneIdExpired");
         assertThat(request.getSession(false)).isNull();

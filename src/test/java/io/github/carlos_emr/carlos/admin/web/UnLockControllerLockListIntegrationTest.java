@@ -2,7 +2,6 @@
 package io.github.carlos_emr.carlos.admin.web;
 
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.login.LoginCheckLogin;
@@ -79,15 +78,13 @@ class UnLockControllerLockListIntegrationTest extends CarlosUnitTestBase {
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/admin/UnLock");
         request.setRemoteAddr(ADDRESS);
 
-        try (MockedStatic<CurrentRequest> servlet = mockStatic(CurrentRequest.class);
-                MockedStatic<LoggedInInfo> loggedIn = mockStatic(LoggedInInfo.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+        try (MockedStatic<LoggedInInfo> loggedIn = mockStatic(LoggedInInfo.class)) {
             loggedIn.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(login);
             UnLockController action = newController(UnLockController.class);
             LoginCheckLogin check = new LoginCheckLogin();
             check.updateLoginList(ADDRESS, "issue5208");
             assertThat(check.isBlock(ADDRESS, "issue5208")).isFalse();
-            assertThat(action.execute()).isEqualTo("success");
+            assertThat(action.execute(request)).isEqualTo("success");
             // findLockList includes failed attempts BEFORE the address becomes blocked.
             assertThat(request.getAttribute("lockList")).asList().contains(ADDRESS);
 
@@ -95,17 +92,17 @@ class UnLockControllerLockListIntegrationTest extends CarlosUnitTestBase {
             check.updateLoginList(ADDRESS, "issue5208");
             check.updateLoginList(OTHER_ADDRESS, "issue5208other");
             assertThat(new LoginCheckLogin().isBlock(ADDRESS, "issue5208")).isTrue();
-            assertThat(action.execute()).isEqualTo("success");
+            assertThat(action.execute(request)).isEqualTo("success");
             assertThat(request.getAttribute("lockList")).asList().contains(ADDRESS, OTHER_ADDRESS);
 
             request.setMethod("POST");
             request.setParameter("submit", "Unlock");
             request.setParameter("userName", ADDRESS);
-            assertThat(action.execute()).isEqualTo("success");
+            assertThat(action.execute(request)).isEqualTo("success");
             assertThat(request.getAttribute("msg")).isEqualTo("Account unlocked: " + ADDRESS);
             assertThat(new LoginCheckLogin().isBlock(ADDRESS, "issue5208")).isFalse();
             assertThat(request.getAttribute("lockList")).asList().contains(OTHER_ADDRESS).doesNotContain(ADDRESS);
-            assertThat(action.execute()).isEqualTo("success");
+            assertThat(action.execute(request)).isEqualTo("success");
             logActionMock.verify(() -> LogAction.addLog("900001", "unlock", "adminUnlock", ADDRESS, ADDRESS));
             logActionMock.verifyNoMoreInteractions();
             verifyNoInteractions(accounts);

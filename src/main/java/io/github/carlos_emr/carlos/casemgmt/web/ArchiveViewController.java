@@ -28,10 +28,8 @@
 package io.github.carlos_emr.carlos.casemgmt.web;
 
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -46,9 +44,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
 public class ArchiveViewController extends PageSupport {
     private final SecurityInfoManager securityInfoManager;
 
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     private final ProgramManager programManager;
 
     public ArchiveViewController(SecurityInfoManager securityInfoManager, ProgramManager programManager) {
@@ -58,21 +53,21 @@ public class ArchiveViewController extends PageSupport {
 
     @RequestMapping(path = "/ArchiveView", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "view", redirect = "/provider/providercontrol")
-    public String execute() throws Exception {
+    public String execute(HttpServletRequest request) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", null)) {
             throw new SecurityException("missing required sec object (_demographic)");
         }
 
         if ("cmm".equals(request.getParameter("method"))) {
-            return cmm();
+            return cmm(request);
         }
         // nosemgrep: tainted-session-from-http-request -- value is hardcoded literal "true", not user input
         request.getSession(true).setAttribute("archiveView", "true");
         return "view";
     }
 
-    public String cmm() {
+    public String cmm(HttpServletRequest request) {
         // nosemgrep: tainted-session-from-http-request -- value is hardcoded literal "false", not user input
         request.getSession(true).setAttribute("archiveView", "false");
         return "view";

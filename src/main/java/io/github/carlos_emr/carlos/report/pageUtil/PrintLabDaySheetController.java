@@ -35,7 +35,6 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.commons.io.FilenameUtils;
 import org.apache.logging.log4j.Logger;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -57,9 +56,6 @@ public class PrintLabDaySheetController extends PageSupport {
     private final SecurityInfoManager securityInfoManager;
     private final FixedDaySheetReportService reportService;
 
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     private static Logger logger = MiscUtils.getLogger();
 
     public PrintLabDaySheetController(SecurityInfoManager securityInfoManager, FixedDaySheetReportService reportService) {
@@ -68,7 +64,7 @@ public class PrintLabDaySheetController extends PageSupport {
     }
 
     @RequestMapping(path = "/report/printLabDaySheetAction", method = {RequestMethod.GET, RequestMethod.POST})
-    public String execute() throws IOException {
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_report", "r", null)) {
             throw new SecurityException("missing required sec object (_report)");
@@ -85,12 +81,12 @@ public class PrintLabDaySheetController extends PageSupport {
         try {
             reportService.writePdf(loggedInInfo, response, request.getParameter("input_date"), style);
         } catch (io.github.carlos_emr.carlos.report.FixedDaySheetReportService.InvalidDateException _) {
-            sendError(HttpServletResponse.SC_BAD_REQUEST);
+            sendError(response, HttpServletResponse.SC_BAD_REQUEST);
         } catch (Exception ex) {
             if (ReportBusyNotice.send(request, response, ex)) return NONE;
             // Template/JDBC exceptions can contain patient values or configured SQL.
             logger.error("Day sheet generation failed: {}", io.github.carlos_emr.carlos.utility.LogSafe.exceptionTrace(ex));
-            sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+            sendError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
         }
 
         // This action streams the PDF directly and its Struts mapping has no success result.
@@ -100,7 +96,7 @@ public class PrintLabDaySheetController extends PageSupport {
     }
 
     /** Leaves an already committed response unchanged. */
-    private void sendError(int status) {
+    private void sendError(HttpServletResponse response, int status) {
         if (!response.isCommitted()) {
             response.reset();
             response.setStatus(status);

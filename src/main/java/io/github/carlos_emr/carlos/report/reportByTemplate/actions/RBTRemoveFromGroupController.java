@@ -34,7 +34,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -51,10 +50,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
 public class RBTRemoveFromGroupController extends PageSupport {
     private final SecurityInfoManager securityInfoManager;
 
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
-
     private final RBTGroupManager rbtGroupManager;
 
     public RBTRemoveFromGroupController(SecurityInfoManager securityInfoManager, RBTGroupManager rbtGroupManager) {
@@ -65,7 +60,7 @@ public class RBTRemoveFromGroupController extends PageSupport {
     @RequestMapping(path = "/oscarReport/reportByTemplate/actions/remFromGroup",
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(forward = "/oscarReport/reportByTemplate/actions/tempInGroup")
-    public String execute() {
+    public String execute(HttpServletRequest request, HttpServletResponse response) {
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
             response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);

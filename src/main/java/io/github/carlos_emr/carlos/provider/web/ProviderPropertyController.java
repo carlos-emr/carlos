@@ -35,7 +35,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageAttribute;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
@@ -64,9 +63,9 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import java.util.*;
-import java.util.function.Supplier;
 
 import java.io.IOException;
+import java.util.function.BiFunction;
 import com.fasterxml.jackson.databind.ObjectMapper;
 /**
  * ProviderPropertyController
@@ -139,9 +138,6 @@ public class ProviderPropertyController extends PageSupport {
      */
     private static final int PROPERTY_VALUE_LENGTH = 4000;
 
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     private final ProviderManager2 providerManager2;
     private final SecurityInfoManager securityInfoManager;
 
@@ -189,23 +185,23 @@ public class ProviderPropertyController extends PageSupport {
     @Outcome(name = "genDashboardPrefs", view = "/WEB-INF/jsp/provider/setDashboardPrefs.jsp")
     @Outcome(name = "genPreventionPrefs", view = "/WEB-INF/jsp/provider/setPreventionPrefs.jsp")
     @Outcome(name = "genLabMacroPrefs", view = "/WEB-INF/jsp/provider/setLabMacroPrefs.jsp")
-    public String setProviderStaleDate() {
-        return execute();
+    public String setProviderStaleDate(HttpServletRequest request, HttpServletResponse response) {
+        return execute(request, response);
     }
 
     @RequestMapping(path = "/setTicklerPreferences", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/provider/setTicklerPreferences.jsp")
     @Outcome(name = "complete", view = "/WEB-INF/jsp/provider/setTicklerPreferences.jsp")
     @Outcome(name = "error", view = "/WEB-INF/jsp/provider/setTicklerPreferences.jsp?error")
-    public String setTicklerPreferences() {
-        return execute();
+    public String setTicklerPreferences(HttpServletRequest request, HttpServletResponse response) {
+        return execute(request, response);
     }
 
     /**
      * Dispatches to the appropriate preference method based on the "method" request parameter.
      *
      * <p>Routes to method implementations registered in {@link #init()}. Falls back to
-     * {@link #view()} when the method parameter is null or unrecognized.</p>
+     * {@link #view} when the method parameter is null or unrecognized.</p>
      *
      * <p>Validates the provider session before dispatching. All routed methods can safely
      * assume a valid, non-null {@link LoggedInInfo} with a non-null provider number.</p>
@@ -213,7 +209,7 @@ public class ProviderPropertyController extends PageSupport {
      * @return String the Struts2 result name from the dispatched method
      * @throws SecurityException if no valid session or provider number is found
      */
-    public String execute() {
+    public String execute(HttpServletRequest request, HttpServletResponse response) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (loggedInInfo == null || loggedInInfo.getLoggedInProviderNo() == null) {
             throw new SecurityException("No valid session found");
@@ -221,7 +217,7 @@ public class ProviderPropertyController extends PageSupport {
 
         String method = request.getParameter("method");
         boolean isMutating = method != null && methodMap.containsKey(method) && !method.startsWith("view");
-        if (isMutating && refuseUnlessPost()) {
+        if (isMutating && refuseUnlessPost(request, response)) {
             return NONE;
         }
         String requiredRight = isMutating ? SecurityInfoManager.WRITE : SecurityInfoManager.READ;
@@ -229,7 +225,7 @@ public class ProviderPropertyController extends PageSupport {
             throw new SecurityException("missing required sec object (_pref)");
         }
 
-        return methodMap.getOrDefault(method, this::view).get();
+        return methodMap.getOrDefault(method, (_, _) -> view(request)).apply(request, response);
     }
 
     /**
@@ -255,7 +251,7 @@ public class ProviderPropertyController extends PageSupport {
         return loggedInInfo;
     }
 
-    private boolean refuseUnlessPost() {
+    private boolean refuseUnlessPost(HttpServletRequest request, HttpServletResponse response) {
         if ("POST".equals(request.getMethod())) {
             return false;
         }
@@ -270,8 +266,8 @@ public class ProviderPropertyController extends PageSupport {
      * @return {@link #SUCCESS} after deletion, with {@code status} request attribute set to {@code "success"}
      * @throws SecurityException if no valid session is found
      */
-    public String remove() {
-        if (refuseUnlessPost()) {
+    public String remove(HttpServletRequest request, HttpServletResponse response) {
+        if (refuseUnlessPost(request, response)) {
             return NONE;
         }
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
@@ -303,7 +299,7 @@ public class ProviderPropertyController extends PageSupport {
      * @return {@link #SUCCESS} to forward to the property configuration JSP
      * @throws SecurityException if no valid session is found
      */
-    public String view() {
+    public String view(HttpServletRequest request) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (loggedInInfo == null || loggedInInfo.getLoggedInProviderNo() == null) {
             throw new SecurityException("No valid session found");
@@ -349,8 +345,8 @@ public class ProviderPropertyController extends PageSupport {
      * @return SUCCESS constant for Struts navigation
      * @throws SecurityException if no valid session is found
      */
-    public String save() {
-        if (refuseUnlessPost()) {
+    public String save(HttpServletRequest request, HttpServletResponse response) {
+        if (refuseUnlessPost(request, response)) {
             return NONE;
         }
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
@@ -409,7 +405,7 @@ public class ProviderPropertyController extends PageSupport {
 
     }
 
-    public String viewDefaultSex() {
+    public String viewDefaultSex(HttpServletRequest request) {
 
         LoggedInInfo loggedInInfo = requireLoggedInInfo(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
@@ -440,8 +436,8 @@ public class ProviderPropertyController extends PageSupport {
         return "gen";
     }
 
-    public String saveDefaultSex() {
-        if (refuseUnlessPost()) {
+    public String saveDefaultSex(HttpServletRequest request, HttpServletResponse response) {
+        if (refuseUnlessPost(request, response)) {
             return NONE;
         }
 
@@ -475,7 +471,7 @@ public class ProviderPropertyController extends PageSupport {
     }
     /////
 
-    public String viewHCType() {
+    public String viewHCType(HttpServletRequest request) {
 
         LoggedInInfo loggedInInfo = requireLoggedInInfo(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
@@ -506,8 +502,8 @@ public class ProviderPropertyController extends PageSupport {
         return "gen";
     }
 
-    public String saveHCType() {
-        if (refuseUnlessPost()) {
+    public String saveHCType(HttpServletRequest request, HttpServletResponse response) {
+        if (refuseUnlessPost(request, response)) {
             return NONE;
         }
 
@@ -544,7 +540,7 @@ public class ProviderPropertyController extends PageSupport {
     /////
 
 
-    public String viewRxPageSize() {
+    public String viewRxPageSize(HttpServletRequest request) {
 
         LoggedInInfo loggedInInfo = requireLoggedInInfo(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
@@ -567,8 +563,8 @@ public class ProviderPropertyController extends PageSupport {
         return "genRxPageSize";
     }
 
-    public String saveRxPageSize() {
-        if (refuseUnlessPost()) {
+    public String saveRxPageSize(HttpServletRequest request, HttpServletResponse response) {
+        if (refuseUnlessPost(request, response)) {
             return NONE;
         }
 
@@ -603,8 +599,8 @@ public class ProviderPropertyController extends PageSupport {
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public String saveDefaultDocQueue() {
-        if (refuseUnlessPost()) {
+    public String saveDefaultDocQueue(HttpServletRequest request, HttpServletResponse response) {
+        if (refuseUnlessPost(request, response)) {
             return NONE;
         }
         LoggedInInfo loggedInInfo = requireLoggedInInfo(request);
@@ -621,10 +617,10 @@ public class ProviderPropertyController extends PageSupport {
         else if ("existing".equalsIgnoreCase(mode) && existingQ != null)
             defaultQ = existingQ.getValue();
         else {
-            return defaultDocQueueNotSaved();
+            return defaultDocQueueNotSaved(request);
         }
         if (createsQueue && (defaultQ == null || defaultQ.isBlank())) {
-            return defaultDocQueueNotSaved();
+            return defaultDocQueueNotSaved(request);
         }
         UserProperty prop;
         try {
@@ -632,7 +628,7 @@ public class ProviderPropertyController extends PageSupport {
                     : providerDocumentQueueService.selectDefaultQueue(providerNo, defaultQ);
         } catch (RuntimeException e) {
             logger.error("Unable to save default document queue ({})", e.getClass().getSimpleName());
-            return defaultDocQueueNotSaved();
+            return defaultDocQueueNotSaved(request);
         }
         request.setAttribute("status", "success");
         request.setAttribute("defaultDocQueueProperty", prop);
@@ -644,7 +640,7 @@ public class ProviderPropertyController extends PageSupport {
         return "genDefaultDocQueue";
     }
 
-    private String defaultDocQueueNotSaved() {
+    private String defaultDocQueueNotSaved(HttpServletRequest request) {
         request.setAttribute("status", "error");
         request.setAttribute("providertitle", "provider.setDefaultDocumentQueue.title");
         request.setAttribute("providermsgPrefs", "provider.setDefaultDocumentQueue.msgPrefs");
@@ -657,7 +653,7 @@ public class ProviderPropertyController extends PageSupport {
     //public String viewDefaultDocQueue(){
     //    return "genDefaultDocQueue";
     //}
-    public String viewDefaultDocQueue() {
+    public String viewDefaultDocQueue(HttpServletRequest request) {
         LoggedInInfo loggedInInfo = requireLoggedInInfo(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
@@ -688,7 +684,7 @@ public class ProviderPropertyController extends PageSupport {
         return "genDefaultDocQueue";
     }
 
-    public String viewRxProfileView() {
+    public String viewRxProfileView(HttpServletRequest request) {
 
         LoggedInInfo loggedInInfo = requireLoggedInInfo(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
@@ -723,8 +719,8 @@ public class ProviderPropertyController extends PageSupport {
         return "genRxProfileView";
     }
 
-    public String saveRxProfileView() {
-        if (refuseUnlessPost()) {
+    public String saveRxProfileView(HttpServletRequest request, HttpServletResponse response) {
+        if (refuseUnlessPost(request, response)) {
             return NONE;
         }
 
@@ -772,7 +768,7 @@ public class ProviderPropertyController extends PageSupport {
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public String viewShowPatientDOB() {
+    public String viewShowPatientDOB(HttpServletRequest request) {
 
         LoggedInInfo loggedInInfo = requireLoggedInInfo(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
@@ -808,8 +804,8 @@ public class ProviderPropertyController extends PageSupport {
         return "genShowPatientDOB";
     }
 
-    public String saveShowPatientDOB() {
-        if (refuseUnlessPost()) {
+    public String saveShowPatientDOB(HttpServletRequest request, HttpServletResponse response) {
+        if (refuseUnlessPost(request, response)) {
             return NONE;
         }
         String checkboxValue = request.getParameter("rxShowPatientDOBProperty.checked");
@@ -851,7 +847,7 @@ public class ProviderPropertyController extends PageSupport {
 
 
 
-    public String viewDefaultQuantity() {
+    public String viewDefaultQuantity(HttpServletRequest request) {
 
         LoggedInInfo loggedInInfo = requireLoggedInInfo(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
@@ -877,8 +873,8 @@ public class ProviderPropertyController extends PageSupport {
         return "genRxDefaultQuantity";
     }
 
-    public String saveDefaultQuantity() {
-        if (refuseUnlessPost()) {
+    public String saveDefaultQuantity(HttpServletRequest request, HttpServletResponse response) {
+        if (refuseUnlessPost(request, response)) {
             return NONE;
         }
         LoggedInInfo loggedInInfo = requireLoggedInInfo(request);
@@ -912,7 +908,7 @@ public class ProviderPropertyController extends PageSupport {
 
 
     /*ontario md*/
-    public String viewOntarioMDId() {
+    public String viewOntarioMDId(HttpServletRequest request) {
         LoggedInInfo loggedInInfo = requireLoggedInInfo(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
@@ -945,8 +941,8 @@ public class ProviderPropertyController extends PageSupport {
     }
 
 
-    public String saveOntarioMDId() {
-        if (refuseUnlessPost()) {
+    public String saveOntarioMDId(HttpServletRequest request, HttpServletResponse response) {
+        if (refuseUnlessPost(request, response)) {
             return NONE;
         }
 
@@ -1009,7 +1005,7 @@ public class ProviderPropertyController extends PageSupport {
     }
     /*ontario md*/
 
-    public String viewConsultationRequestCuffOffDate() {
+    public String viewConsultationRequestCuffOffDate(HttpServletRequest request) {
 
         LoggedInInfo loggedInInfo = requireLoggedInInfo(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
@@ -1035,8 +1031,8 @@ public class ProviderPropertyController extends PageSupport {
     }
 
 
-    public String saveConsultationRequestCuffOffDate() {
-        if (refuseUnlessPost()) {
+    public String saveConsultationRequestCuffOffDate(HttpServletRequest request, HttpServletResponse response) {
+        if (refuseUnlessPost(request, response)) {
             return NONE;
         }
 
@@ -1053,7 +1049,7 @@ public class ProviderPropertyController extends PageSupport {
         if (!io.github.carlos_emr.carlos.utility.ConsultationWarningPeriod.isValid(drugrefId)) {
             addActionError(getText("provider.consultationWarning.invalid"));
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-            viewConsultationRequestCuffOffDate();
+            viewConsultationRequestCuffOffDate(request);
             this.setDateProperty(UdrugrefId);
             request.setAttribute("dateProperty", UdrugrefId);
             request.setAttribute("preferenceValidationError", getText("provider.consultationWarning.invalid"));
@@ -1087,7 +1083,7 @@ public class ProviderPropertyController extends PageSupport {
 
     //// CONSULT TEAM
 
-    public String viewConsultationRequestTeamWarning() {
+    public String viewConsultationRequestTeamWarning(HttpServletRequest request) {
 
         LoggedInInfo loggedInInfo = requireLoggedInInfo(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
@@ -1130,8 +1126,8 @@ public class ProviderPropertyController extends PageSupport {
     }
 
 
-    public String saveConsultationRequestTeamWarning() {
-        if (refuseUnlessPost()) {
+    public String saveConsultationRequestTeamWarning(HttpServletRequest request, HttpServletResponse response) {
+        if (refuseUnlessPost(request, response)) {
             return NONE;
         }
 
@@ -1184,7 +1180,7 @@ public class ProviderPropertyController extends PageSupport {
 
 
     //WORKLOAD MANAGEMENT SCREEN PROPERTY
-    public String viewWorkLoadManagement() {
+    public String viewWorkLoadManagement(HttpServletRequest request) {
         LoggedInInfo loggedInInfo = requireLoggedInInfo(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
@@ -1214,8 +1210,8 @@ public class ProviderPropertyController extends PageSupport {
         return "gen";
     }
 
-    public String saveWorkLoadManagement() {
-        if (refuseUnlessPost()) {
+    public String saveWorkLoadManagement(HttpServletRequest request, HttpServletResponse response) {
+        if (refuseUnlessPost(request, response)) {
             return NONE;
         }
 
@@ -1253,7 +1249,7 @@ public class ProviderPropertyController extends PageSupport {
     }
 
     //How does cpp paste into consult request property
-    public String viewConsultPasteFmt() {
+    public String viewConsultPasteFmt(HttpServletRequest request) {
 
         LoggedInInfo loggedInInfo = requireLoggedInInfo(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
@@ -1284,8 +1280,8 @@ public class ProviderPropertyController extends PageSupport {
         return "gen";
     }
 
-    public String saveConsultPasteFmt() {
-        if (refuseUnlessPost()) {
+    public String saveConsultPasteFmt(HttpServletRequest request, HttpServletResponse response) {
+        if (refuseUnlessPost(request, response)) {
             return NONE;
         }
 
@@ -1400,7 +1396,7 @@ public class ProviderPropertyController extends PageSupport {
     }
 
 
-    public String viewFavouriteEformGroup() {
+    public String viewFavouriteEformGroup(HttpServletRequest request) {
 
         LoggedInInfo loggedInInfo = requireLoggedInInfo(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
@@ -1437,8 +1433,8 @@ public class ProviderPropertyController extends PageSupport {
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public String saveFavouriteEformGroup() {
-        if (refuseUnlessPost()) {
+    public String saveFavouriteEformGroup(HttpServletRequest request, HttpServletResponse response) {
+        if (refuseUnlessPost(request, response)) {
             return NONE;
         }
 
@@ -1477,7 +1473,7 @@ public class ProviderPropertyController extends PageSupport {
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public String viewCppSingleLine() {
+    public String viewCppSingleLine(HttpServletRequest request) {
 
         LoggedInInfo loggedInInfo = requireLoggedInInfo(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
@@ -1513,8 +1509,8 @@ public class ProviderPropertyController extends PageSupport {
     }
 
 
-    public String saveUseCppSingleLine() {
-        if (refuseUnlessPost()) {
+    public String saveUseCppSingleLine(HttpServletRequest request, HttpServletResponse response) {
+        if (refuseUnlessPost(request, response)) {
             return NONE;
         }
         String checkboxValue = request.getParameter("cppSingleLineProperty.checked");
@@ -1556,7 +1552,7 @@ public class ProviderPropertyController extends PageSupport {
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public String viewEDocBrowserInDocumentReport() {
+    public String viewEDocBrowserInDocumentReport(HttpServletRequest request) {
 
         LoggedInInfo loggedInInfo = requireLoggedInInfo(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
@@ -1591,8 +1587,8 @@ public class ProviderPropertyController extends PageSupport {
     }
 
 
-    public String saveEDocBrowserInDocumentReport() {
-        if (refuseUnlessPost()) {
+    public String saveEDocBrowserInDocumentReport(HttpServletRequest request, HttpServletResponse response) {
+        if (refuseUnlessPost(request, response)) {
             return NONE;
         }
         String checkboxValue = request.getParameter("eDocBrowserInDocumentReportProperty.checked");
@@ -1633,7 +1629,7 @@ public class ProviderPropertyController extends PageSupport {
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public String viewEDocBrowserInMasterFile() {
+    public String viewEDocBrowserInMasterFile(HttpServletRequest request) {
 
         LoggedInInfo loggedInInfo = requireLoggedInInfo(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
@@ -1668,8 +1664,8 @@ public class ProviderPropertyController extends PageSupport {
         return "genEDocBrowserInMasterFile";
     }
 
-    public String saveEDocBrowserInMasterFile() {
-        if (refuseUnlessPost()) {
+    public String saveEDocBrowserInMasterFile(HttpServletRequest request, HttpServletResponse response) {
+        if (refuseUnlessPost(request, response)) {
             return NONE;
         }
         String checkboxValue = request.getParameter("eDocBrowserInMasterFileProperty.checked");
@@ -1711,7 +1707,7 @@ public class ProviderPropertyController extends PageSupport {
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public String viewCommentLab() {
+    public String viewCommentLab(HttpServletRequest request) {
 
         LoggedInInfo loggedInInfo = requireLoggedInInfo(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
@@ -1746,8 +1742,8 @@ public class ProviderPropertyController extends PageSupport {
         return "genAckCommentLab";
     }
 
-    public String saveCommentLab() {
-        if (refuseUnlessPost()) {
+    public String saveCommentLab(HttpServletRequest request, HttpServletResponse response) {
+        if (refuseUnlessPost(request, response)) {
             return NONE;
         }
         String checkboxValue = request.getParameter("labAckCommentProperty.checked");
@@ -1791,7 +1787,7 @@ public class ProviderPropertyController extends PageSupport {
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     @SuppressWarnings("unchecked")
-    public String viewLabRecall() {
+    public String viewLabRecall(HttpServletRequest request) {
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_lab", SecurityInfoManager.READ, null)) {
@@ -1880,7 +1876,7 @@ public class ProviderPropertyController extends PageSupport {
      *
      * @return the preference form, or no view for a rejected method
      */
-    public String saveLabRecallPrefs() {
+    public String saveLabRecallPrefs(HttpServletRequest request, HttpServletResponse response) {
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
             response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -1920,7 +1916,7 @@ public class ProviderPropertyController extends PageSupport {
         if (invalidDelegate) {
             request.setAttribute("status", "error");
             request.setAttribute("providermsgSuccess", "provider.setLabRecall.msgInvalidDelegate");
-            return viewLabRecall();
+            return viewLabRecall(request);
         }
 
         // Save delegate (dropdown)
@@ -2006,7 +2002,7 @@ public class ProviderPropertyController extends PageSupport {
      *
      * @return the preference form
      */
-    public String viewTicklerTaskAssignee() {
+    public String viewTicklerTaskAssignee(HttpServletRequest request) {
         LoggedInInfo loggedInInfo = requireLoggedInInfo(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
@@ -2054,7 +2050,7 @@ public class ProviderPropertyController extends PageSupport {
      *
      * @return the preference form, confirmation, or no view for a rejected method
      */
-    public String saveTicklerTaskAssignee() {
+    public String saveTicklerTaskAssignee(HttpServletRequest request, HttpServletResponse response) {
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
             response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -2078,16 +2074,16 @@ public class ProviderPropertyController extends PageSupport {
                 boolean allowedAssignee = StringUtils.isNotBlank(value) && !"-1".equals(value)
                         && sharedProviders.stream().anyMatch(p -> value.equals(p.getProviderNo()));
                 if (!allowedAssignee) {
-                    return invalidTicklerAssignee();
+                    return invalidTicklerAssignee(request, response);
                 }
             } else {
                 Provider assignee = StringUtils.isBlank(value) ? null : providerDao.getProvider(value);
                 if (assignee == null || !"1".equals(assignee.getStatus()) || "-1".equals(value)) {
-                    return invalidTicklerAssignee();
+                    return invalidTicklerAssignee(request, response);
                 }
             }
         } else {
-            return invalidTicklerAssignee();
+            return invalidTicklerAssignee(request, response);
         }
 
         userPropertyDAO.replaceTicklerTaskAssignee(providerNo, value);
@@ -2100,8 +2096,8 @@ public class ProviderPropertyController extends PageSupport {
      *
      * @return the configured error view
      */
-    private String invalidTicklerAssignee() {
-        viewTicklerTaskAssignee();
+    private String invalidTicklerAssignee(HttpServletRequest request, HttpServletResponse response) {
+        viewTicklerTaskAssignee(request);
         request.setAttribute("ticklerPreferenceError", true);
         response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
         return ERROR;
@@ -2112,7 +2108,7 @@ public class ProviderPropertyController extends PageSupport {
      *
      * <p>Fails closed: {@code hasPrivilege} answers {@code false} when the policy lookup fails, which
      * here would mean "not restricted" and offer every provider, so the lookup error propagates.
-     * {@link #execute()} has already refused a request without a logged-in provider.</p>
+     * {@link #execute} has already refused a request without a logged-in provider.</p>
      */
     private boolean isSiteRestricted(LoggedInInfo loggedInInfo) {
         return IsPropertiesOn.isMultisitesEnable()
@@ -2134,7 +2130,7 @@ public class ProviderPropertyController extends PageSupport {
         return active == null ? new ArrayList<>() : new ArrayList<>(active);
     }
 
-    public String viewEncounterWindowSize() {
+    public String viewEncounterWindowSize(HttpServletRequest request) {
 
         LoggedInInfo loggedInInfo = requireLoggedInInfo(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
@@ -2176,8 +2172,8 @@ public class ProviderPropertyController extends PageSupport {
         return "genEncounterWindowSize";
     }
 
-    public String saveEncounterWindowSize() {
-        if (refuseUnlessPost()) {
+    public String saveEncounterWindowSize(HttpServletRequest request, HttpServletResponse response) {
+        if (refuseUnlessPost(request, response)) {
             return NONE;
         }
         String checkboxValue = request.getParameter("encounterWindowMaximize.checked");
@@ -2235,7 +2231,7 @@ public class ProviderPropertyController extends PageSupport {
         return "genEncounterWindowSize";
     }
 
-    public String viewQuickChartSize() {
+    public String viewQuickChartSize(HttpServletRequest request) {
 
         LoggedInInfo loggedInInfo = requireLoggedInInfo(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
@@ -2261,8 +2257,8 @@ public class ProviderPropertyController extends PageSupport {
         return "genQuickChartSize";
     }
 
-    public String saveQuickChartSize() {
-        if (refuseUnlessPost()) {
+    public String saveQuickChartSize(HttpServletRequest request, HttpServletResponse response) {
+        if (refuseUnlessPost(request, response)) {
             return NONE;
         }
 
@@ -2294,7 +2290,7 @@ public class ProviderPropertyController extends PageSupport {
         return "genQuickChartSize";
     }
 
-    public String viewPatientNameLength() {
+    public String viewPatientNameLength(HttpServletRequest request) {
 
         LoggedInInfo loggedInInfo = requireLoggedInInfo(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
@@ -2322,8 +2318,8 @@ public class ProviderPropertyController extends PageSupport {
         return "genPatientNameLength";
     }
 
-    public String savePatientNameLength() {
-        if (refuseUnlessPost()) {
+    public String savePatientNameLength(HttpServletRequest request, HttpServletResponse response) {
+        if (refuseUnlessPost(request, response)) {
             return NONE;
         }
 
@@ -2355,7 +2351,7 @@ public class ProviderPropertyController extends PageSupport {
         return "genPatientNameLength";
     }
 
-    public String viewDisplayDocumentAs() {
+    public String viewDisplayDocumentAs(HttpServletRequest request) {
         LoggedInInfo loggedInInfo = requireLoggedInInfo(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
         UserProperty fmt = this.userPropertyDAO.getProp(providerNo, UserProperty.DISPLAY_DOCUMENT_AS);
@@ -2384,8 +2380,8 @@ public class ProviderPropertyController extends PageSupport {
         return "genDisplayDocumentAs";
     }
 
-    public String saveDisplayDocumentAs() {
-        if (refuseUnlessPost()) {
+    public String saveDisplayDocumentAs(HttpServletRequest request, HttpServletResponse response) {
+        if (refuseUnlessPost(request, response)) {
             return NONE;
         }
         LoggedInInfo loggedInInfo = requireLoggedInInfo(request);
@@ -2418,7 +2414,7 @@ public class ProviderPropertyController extends PageSupport {
 
 
 
-    public String viewHideOldEchartLinkInAppt() {
+    public String viewHideOldEchartLinkInAppt(HttpServletRequest request) {
         LoggedInInfo loggedInInfo = requireLoggedInInfo(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
         UserProperty prop = this.userPropertyDAO.getProp(providerNo, UserProperty.HIDE_OLD_ECHART_LINK_IN_APPT);
@@ -2450,8 +2446,8 @@ public class ProviderPropertyController extends PageSupport {
     }
 
 
-    public String saveHideOldEchartLinkInAppt() {
-        if (refuseUnlessPost()) {
+    public String saveHideOldEchartLinkInAppt(HttpServletRequest request, HttpServletResponse response) {
+        if (refuseUnlessPost(request, response)) {
             return NONE;
         }
         LoggedInInfo loggedInInfo = requireLoggedInInfo(request);
@@ -2488,7 +2484,7 @@ public class ProviderPropertyController extends PageSupport {
     }
 
 
-    public String viewDashboardPrefs() {
+    public String viewDashboardPrefs(HttpServletRequest request) {
         LoggedInInfo loggedInInfo = requireLoggedInInfo(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
         UserProperty prop = this.userPropertyDAO.getProp(providerNo, UserProperty.DASHBOARD_SHARE);
@@ -2519,8 +2515,8 @@ public class ProviderPropertyController extends PageSupport {
         return "genDashboardPrefs";
     }
 
-    public String saveDashboardPrefs() {
-        if (refuseUnlessPost()) {
+    public String saveDashboardPrefs(HttpServletRequest request, HttpServletResponse response) {
+        if (refuseUnlessPost(request, response)) {
             return NONE;
         }
         String checkboxValue = request.getParameter("dashboardShareProperty.checked");
@@ -2556,7 +2552,8 @@ public class ProviderPropertyController extends PageSupport {
         return "genDashboardPrefs";
     }
 
-    private UserProperty shownCardValue(String provider, AppointmentCardContact.Field field) {
+    private UserProperty shownCardValue(HttpServletRequest request,
+            String provider, AppointmentCardContact.Field field) {
         UserProperty shown = new UserProperty();
         shown.setName(field.key());
         String value = AppointmentCardContact.shownValue(this.userPropertyDAO, provider, field);
@@ -2566,13 +2563,13 @@ public class ProviderPropertyController extends PageSupport {
         return shown;
     }
 
-    public String viewAppointmentCardPrefs() {
+    public String viewAppointmentCardPrefs(HttpServletRequest request) {
         String provider = (String) request.getSession().getAttribute("user"); // NOSONAR javabugs:S2259 - getSession() never returns null
 
         // The page displays the effective values. An unchanged legacy fallback stays in its original row.
-        UserProperty name = shownCardValue(provider, AppointmentCardContact.Field.NAME);
-        UserProperty phone = shownCardValue(provider, AppointmentCardContact.Field.PHONE);
-        UserProperty fax = shownCardValue(provider, AppointmentCardContact.Field.FAX);
+        UserProperty name = shownCardValue(request, provider, AppointmentCardContact.Field.NAME);
+        UserProperty phone = shownCardValue(request, provider, AppointmentCardContact.Field.PHONE);
+        UserProperty fax = shownCardValue(request, provider, AppointmentCardContact.Field.FAX);
 
         request.setAttribute("name", name);
         request.setAttribute("phone", phone);
@@ -2593,8 +2590,8 @@ public class ProviderPropertyController extends PageSupport {
         return "genAppointmentCardPrefs";
     }
 
-    public String saveAppointmentCardPrefs() {
-        if (refuseUnlessPost()) {
+    public String saveAppointmentCardPrefs(HttpServletRequest request, HttpServletResponse response) {
+        if (refuseUnlessPost(request, response)) {
             return NONE;
         }
         UserProperty n = this.getAppointmentCardName();
@@ -2641,7 +2638,7 @@ public class ProviderPropertyController extends PageSupport {
 
 
 
-    public String viewPreventionPrefs() {
+    public String viewPreventionPrefs(HttpServletRequest request) {
         LoggedInInfo loggedInInfo = requireLoggedInInfo(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
@@ -2707,8 +2704,8 @@ public class ProviderPropertyController extends PageSupport {
         return prop;
     }
 
-    public String savePreventionPrefs() {
-        if (refuseUnlessPost()) {
+    public String savePreventionPrefs(HttpServletRequest request, HttpServletResponse response) {
+        if (refuseUnlessPost(request, response)) {
             return NONE;
         }
         LoggedInInfo loggedInInfo = requireLoggedInInfo(request);
@@ -2769,7 +2766,7 @@ public class ProviderPropertyController extends PageSupport {
      * @throws SecurityException if no valid session found or provider lacks _lab READ privilege
      * @since 2024-12-06 (Security check added 2026-02-17)
      */
-    public String viewLabMacroPrefs() {
+    public String viewLabMacroPrefs(HttpServletRequest request) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (loggedInInfo == null) {
             throw new SecurityException("No valid session found");
@@ -2832,8 +2829,8 @@ public class ProviderPropertyController extends PageSupport {
      * @throws SecurityException if no valid session found or provider lacks _lab WRITE privilege
      * @since 2024-12-06 (JSON validation added 2026-02-17)
      */
-    public String saveLabMacroPrefs() {
-        if (refuseUnlessPost()) {
+    public String saveLabMacroPrefs(HttpServletRequest request, HttpServletResponse response) {
+        if (refuseUnlessPost(request, response)) {
             return NONE;
         }
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
@@ -2912,7 +2909,7 @@ public class ProviderPropertyController extends PageSupport {
         return "genLabMacroPrefs";
     }
 
-    public String viewHl7LabResultPrefs() {
+    public String viewHl7LabResultPrefs(HttpServletRequest request) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_lab", SecurityInfoManager.READ, null)) {
             throw new SecurityException("missing required sec object (_lab)");
@@ -2928,8 +2925,8 @@ public class ProviderPropertyController extends PageSupport {
         return "genHl7LabResultPrefs";
     }
 
-     public String setOfferFileForOthersPref() {
-        if (!validLabFilingPreferenceRequest()) return NONE;
+     public String setOfferFileForOthersPref(HttpServletRequest request, HttpServletResponse response) {
+        if (!validLabFilingPreferenceRequest(request, response)) return NONE;
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_lab", SecurityInfoManager.WRITE, null)) {
 			throw new SecurityException("missing required sec object (_lab)");
@@ -2945,8 +2942,8 @@ public class ProviderPropertyController extends PageSupport {
         return NONE;
     }
 
-    public String setAllowOthersFileForYouPref() {
-        if (!validLabFilingPreferenceRequest()) return NONE;
+    public String setAllowOthersFileForYouPref(HttpServletRequest request, HttpServletResponse response) {
+        if (!validLabFilingPreferenceRequest(request, response)) return NONE;
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_lab", SecurityInfoManager.WRITE, null)) {
 			throw new SecurityException("missing required sec object (_lab)");
@@ -2962,7 +2959,7 @@ public class ProviderPropertyController extends PageSupport {
         return NONE;
     }
 
-    private boolean validLabFilingPreferenceRequest() {
+    private boolean validLabFilingPreferenceRequest(HttpServletRequest request, HttpServletResponse response) {
         response.setHeader("Cache-Control", "no-store");
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
@@ -3002,71 +2999,71 @@ public class ProviderPropertyController extends PageSupport {
         }
     }
 
-    private final Map<String, Supplier<String>> methodMap = new HashMap<>();
+    private final Map<String, BiFunction<HttpServletRequest, HttpServletResponse, String>> methodMap = new HashMap<>();
 
     @PostConstruct
     public void init() {
-        methodMap.put("remove", this::remove);
-        methodMap.put("save", this::save);
-        methodMap.put("viewDefaultSex", this::viewDefaultSex);
-        methodMap.put("saveDefaultSex", this::saveDefaultSex);
-        methodMap.put("viewHCType", this::viewHCType);
-        methodMap.put("saveHCType", this::saveHCType);
-        methodMap.put("viewRxPageSize", this::viewRxPageSize);
-        methodMap.put("saveRxPageSize", this::saveRxPageSize);
-        methodMap.put("saveDefaultDocQueue", this::saveDefaultDocQueue);
-        methodMap.put("viewDefaultDocQueue", this::viewDefaultDocQueue);
-        methodMap.put("viewRxProfileView", this::viewRxProfileView);
-        methodMap.put("saveRxProfileView", this::saveRxProfileView);
-        methodMap.put("viewShowPatientDOB", this::viewShowPatientDOB);
-        methodMap.put("saveShowPatientDOB", this::saveShowPatientDOB);
-        methodMap.put("viewDefaultQuantity", this::viewDefaultQuantity);
-        methodMap.put("saveDefaultQuantity", this::saveDefaultQuantity);
-        methodMap.put("viewOntarioMDId", this::viewOntarioMDId);
-        methodMap.put("saveOntarioMDId", this::saveOntarioMDId);
-        methodMap.put("viewConsultationRequestCuffOffDate", this::viewConsultationRequestCuffOffDate);
-        methodMap.put("saveConsultationRequestCuffOffDate", this::saveConsultationRequestCuffOffDate);
-        methodMap.put("viewConsultationRequestTeamWarning", this::viewConsultationRequestTeamWarning);
-        methodMap.put("saveConsultationRequestTeamWarning", this::saveConsultationRequestTeamWarning);
-        methodMap.put("viewWorkLoadManagement", this::viewWorkLoadManagement);
-        methodMap.put("saveWorkLoadManagement", this::saveWorkLoadManagement);
-        methodMap.put("viewConsultPasteFmt", this::viewConsultPasteFmt);
-        methodMap.put("saveConsultPasteFmt", this::saveConsultPasteFmt);
-        methodMap.put("viewFavouriteEformGroup", this::viewFavouriteEformGroup);
-        methodMap.put("saveFavouriteEformGroup", this::saveFavouriteEformGroup);
-        methodMap.put("viewCppSingleLine", this::viewCppSingleLine);
-        methodMap.put("saveUseCppSingleLine", this::saveUseCppSingleLine);
-        methodMap.put("viewEDocBrowserInDocumentReport", this::viewEDocBrowserInDocumentReport);
-        methodMap.put("saveEDocBrowserInDocumentReport", this::saveEDocBrowserInDocumentReport);
-        methodMap.put("viewEDocBrowserInMasterFile", this::viewEDocBrowserInMasterFile);
-        methodMap.put("saveEDocBrowserInMasterFile", this::saveEDocBrowserInMasterFile);
-        methodMap.put("viewCommentLab", this::viewCommentLab);
-        methodMap.put("saveCommentLab", this::saveCommentLab);
-        methodMap.put("viewLabRecall", this::viewLabRecall);
-        methodMap.put("saveLabRecallPrefs", this::saveLabRecallPrefs);
-        methodMap.put("viewTicklerTaskAssignee", this::viewTicklerTaskAssignee);
-        methodMap.put("saveTicklerTaskAssignee", this::saveTicklerTaskAssignee);
-        methodMap.put("viewEncounterWindowSize", this::viewEncounterWindowSize);
-        methodMap.put("saveEncounterWindowSize", this::saveEncounterWindowSize);
-        methodMap.put("viewQuickChartSize", this::viewQuickChartSize);
-        methodMap.put("saveQuickChartSize", this::saveQuickChartSize);
-        methodMap.put("viewPatientNameLength", this::viewPatientNameLength);
-        methodMap.put("savePatientNameLength", this::savePatientNameLength);
-        methodMap.put("viewDisplayDocumentAs", this::viewDisplayDocumentAs);
-        methodMap.put("saveDisplayDocumentAs", this::saveDisplayDocumentAs);
-        methodMap.put("viewHideOldEchartLinkInAppt", this::viewHideOldEchartLinkInAppt);
-        methodMap.put("saveHideOldEchartLinkInAppt", this::saveHideOldEchartLinkInAppt);
-        methodMap.put("viewDashboardPrefs", this::viewDashboardPrefs);
-        methodMap.put("saveDashboardPrefs", this::saveDashboardPrefs);
-        methodMap.put("viewAppointmentCardPrefs", this::viewAppointmentCardPrefs);
-        methodMap.put("saveAppointmentCardPrefs", this::saveAppointmentCardPrefs);
-        methodMap.put("viewPreventionPrefs", this::viewPreventionPrefs);
-        methodMap.put("savePreventionPrefs", this::savePreventionPrefs);
-        methodMap.put("viewLabMacroPrefs", this::viewLabMacroPrefs);
-        methodMap.put("saveLabMacroPrefs", this::saveLabMacroPrefs);
-        methodMap.put("viewHl7LabResultPrefs", this::viewHl7LabResultPrefs);
-        methodMap.put("setOfferFileForOthersPref", this::setOfferFileForOthersPref);
-        methodMap.put("setAllowOthersFileForYouPref", this::setAllowOthersFileForYouPref);
+        methodMap.put("remove", (request, response) -> remove(request, response));
+        methodMap.put("save", (request, response) -> save(request, response));
+        methodMap.put("viewDefaultSex", (request, _) -> viewDefaultSex(request));
+        methodMap.put("saveDefaultSex", (request, response) -> saveDefaultSex(request, response));
+        methodMap.put("viewHCType", (request, _) -> viewHCType(request));
+        methodMap.put("saveHCType", (request, response) -> saveHCType(request, response));
+        methodMap.put("viewRxPageSize", (request, _) -> viewRxPageSize(request));
+        methodMap.put("saveRxPageSize", (request, response) -> saveRxPageSize(request, response));
+        methodMap.put("saveDefaultDocQueue", (request, response) -> saveDefaultDocQueue(request, response));
+        methodMap.put("viewDefaultDocQueue", (request, _) -> viewDefaultDocQueue(request));
+        methodMap.put("viewRxProfileView", (request, _) -> viewRxProfileView(request));
+        methodMap.put("saveRxProfileView", (request, response) -> saveRxProfileView(request, response));
+        methodMap.put("viewShowPatientDOB", (request, _) -> viewShowPatientDOB(request));
+        methodMap.put("saveShowPatientDOB", (request, response) -> saveShowPatientDOB(request, response));
+        methodMap.put("viewDefaultQuantity", (request, _) -> viewDefaultQuantity(request));
+        methodMap.put("saveDefaultQuantity", (request, response) -> saveDefaultQuantity(request, response));
+        methodMap.put("viewOntarioMDId", (request, _) -> viewOntarioMDId(request));
+        methodMap.put("saveOntarioMDId", (request, response) -> saveOntarioMDId(request, response));
+        methodMap.put("viewConsultationRequestCuffOffDate", (request, _) -> viewConsultationRequestCuffOffDate(request));
+        methodMap.put("saveConsultationRequestCuffOffDate", (request, response) -> saveConsultationRequestCuffOffDate(request, response));
+        methodMap.put("viewConsultationRequestTeamWarning", (request, _) -> viewConsultationRequestTeamWarning(request));
+        methodMap.put("saveConsultationRequestTeamWarning", (request, response) -> saveConsultationRequestTeamWarning(request, response));
+        methodMap.put("viewWorkLoadManagement", (request, _) -> viewWorkLoadManagement(request));
+        methodMap.put("saveWorkLoadManagement", (request, response) -> saveWorkLoadManagement(request, response));
+        methodMap.put("viewConsultPasteFmt", (request, _) -> viewConsultPasteFmt(request));
+        methodMap.put("saveConsultPasteFmt", (request, response) -> saveConsultPasteFmt(request, response));
+        methodMap.put("viewFavouriteEformGroup", (request, _) -> viewFavouriteEformGroup(request));
+        methodMap.put("saveFavouriteEformGroup", (request, response) -> saveFavouriteEformGroup(request, response));
+        methodMap.put("viewCppSingleLine", (request, _) -> viewCppSingleLine(request));
+        methodMap.put("saveUseCppSingleLine", (request, response) -> saveUseCppSingleLine(request, response));
+        methodMap.put("viewEDocBrowserInDocumentReport", (request, _) -> viewEDocBrowserInDocumentReport(request));
+        methodMap.put("saveEDocBrowserInDocumentReport", (request, response) -> saveEDocBrowserInDocumentReport(request, response));
+        methodMap.put("viewEDocBrowserInMasterFile", (request, _) -> viewEDocBrowserInMasterFile(request));
+        methodMap.put("saveEDocBrowserInMasterFile", (request, response) -> saveEDocBrowserInMasterFile(request, response));
+        methodMap.put("viewCommentLab", (request, _) -> viewCommentLab(request));
+        methodMap.put("saveCommentLab", (request, response) -> saveCommentLab(request, response));
+        methodMap.put("viewLabRecall", (request, _) -> viewLabRecall(request));
+        methodMap.put("saveLabRecallPrefs", (request, response) -> saveLabRecallPrefs(request, response));
+        methodMap.put("viewTicklerTaskAssignee", (request, _) -> viewTicklerTaskAssignee(request));
+        methodMap.put("saveTicklerTaskAssignee", (request, response) -> saveTicklerTaskAssignee(request, response));
+        methodMap.put("viewEncounterWindowSize", (request, _) -> viewEncounterWindowSize(request));
+        methodMap.put("saveEncounterWindowSize", (request, response) -> saveEncounterWindowSize(request, response));
+        methodMap.put("viewQuickChartSize", (request, _) -> viewQuickChartSize(request));
+        methodMap.put("saveQuickChartSize", (request, response) -> saveQuickChartSize(request, response));
+        methodMap.put("viewPatientNameLength", (request, _) -> viewPatientNameLength(request));
+        methodMap.put("savePatientNameLength", (request, response) -> savePatientNameLength(request, response));
+        methodMap.put("viewDisplayDocumentAs", (request, _) -> viewDisplayDocumentAs(request));
+        methodMap.put("saveDisplayDocumentAs", (request, response) -> saveDisplayDocumentAs(request, response));
+        methodMap.put("viewHideOldEchartLinkInAppt", (request, _) -> viewHideOldEchartLinkInAppt(request));
+        methodMap.put("saveHideOldEchartLinkInAppt", (request, response) -> saveHideOldEchartLinkInAppt(request, response));
+        methodMap.put("viewDashboardPrefs", (request, _) -> viewDashboardPrefs(request));
+        methodMap.put("saveDashboardPrefs", (request, response) -> saveDashboardPrefs(request, response));
+        methodMap.put("viewAppointmentCardPrefs", (request, _) -> viewAppointmentCardPrefs(request));
+        methodMap.put("saveAppointmentCardPrefs", (request, response) -> saveAppointmentCardPrefs(request, response));
+        methodMap.put("viewPreventionPrefs", (request, _) -> viewPreventionPrefs(request));
+        methodMap.put("savePreventionPrefs", (request, response) -> savePreventionPrefs(request, response));
+        methodMap.put("viewLabMacroPrefs", (request, _) -> viewLabMacroPrefs(request));
+        methodMap.put("saveLabMacroPrefs", (request, response) -> saveLabMacroPrefs(request, response));
+        methodMap.put("viewHl7LabResultPrefs", (request, _) -> viewHl7LabResultPrefs(request));
+        methodMap.put("setOfferFileForOthersPref", (request, response) -> setOfferFileForOthersPref(request, response));
+        methodMap.put("setAllowOthersFileForYouPref", (request, response) -> setAllowOthersFileForYouPref(request, response));
     }
 
     @FormField

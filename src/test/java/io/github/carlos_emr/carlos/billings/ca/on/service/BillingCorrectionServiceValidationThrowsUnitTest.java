@@ -58,8 +58,8 @@ import static org.mockito.Mockito.when;
  *
  * <p>The validation logic was extracted from the legacy
  * {@code BillingCorrectionController} (753 lines, conflated gate + business
- * logic) so it could be tested without {@code MockedStatic<LoggedInInfo>} +
- * {@code MockedStatic<CurrentRequest>} ceremony. The service takes
+ * logic) so it could be tested without {@code MockedStatic<LoggedInInfo>}
+ * ceremony. The service takes
  * {@link LoggedInInfo} and {@link jakarta.servlet.http.HttpServletRequest}
  * as method parameters, so each test constructs a plain mock and calls the
  * method directly.</p>

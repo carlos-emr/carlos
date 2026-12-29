@@ -1,7 +1,6 @@
 /* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 package io.github.carlos_emr.carlos.casemgmt.web;
 
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
@@ -14,7 +13,6 @@ import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -41,6 +39,7 @@ class CaseManagementNoteHistoryAuditUnitTest extends CarlosUnitTestBase {
     private LoggedInInfo user;
     private CaseManagementManager manager;
     private SecurityInfoManager security;
+    private MockHttpServletResponse response;
 
     @BeforeEach
     void prepare() {
@@ -68,20 +67,15 @@ class CaseManagementNoteHistoryAuditUnitTest extends CarlosUnitTestBase {
         security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(eq(user), anyString(), eq("r"), eq("101"))).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(user, 101)).thenReturn(true);
-        PageRequests.open(request, new MockHttpServletResponse());
+        response = new MockHttpServletResponse();
         action = newController(CaseManagementEntryController.class, manager, security);
-    }
-
-    @AfterEach
-    void closeThePageRequest() {
-        PageRequests.clear();
     }
 
     @Test
     void shouldAuditReadAgainstNotePatient_withoutNoteTextInData() {
         note.setUuid("0b4c6f6e-7f1d-4c58-9a0e-2f1f5f2a9d11");
 
-        assertThat(action.history()).isEqualTo("historyview");
+        assertThat(action.history(request, response)).isEqualTo("historyview");
 
         // The patient in the demographic slot; the data slot describes the revision read and is
         // never empty (the audit-log-chart-note-history check reads it), but carries no note text.
@@ -99,8 +93,8 @@ class CaseManagementNoteHistoryAuditUnitTest extends CarlosUnitTestBase {
         // The requested chart is authorized before loading any note or considering a group link.
         request.setParameter("demographicNo", "999");
 
-        assertThat(action.history()).isEqualTo("none");
-        assertThat(((MockHttpServletResponse) action.response).getStatus()).isEqualTo(403);
+        assertThat(action.history(request, response)).isEqualTo("none");
+        assertThat(response.getStatus()).isEqualTo(403);
         assertThat(request.getAttribute("history")).isNull();
         assertThat(request.getAttribute("demoName")).isNull();
         assertThat(action.getCaseNote_history()).isNull();
@@ -113,8 +107,8 @@ class CaseManagementNoteHistoryAuditUnitTest extends CarlosUnitTestBase {
     void shouldRefuseHistory_whenPatientContextIsAbsent() {
         request.removeParameter("demographicNo");
 
-        assertThat(action.history()).isEqualTo("none");
-        assertThat(action.response.getStatus()).isEqualTo(403);
+        assertThat(action.history(request, response)).isEqualTo("none");
+        assertThat(response.getStatus()).isEqualTo(403);
         assertThat(request.getAttribute("history")).isNull();
         assertThat(request.getAttribute("demoName")).isNull();
         verifyNoInteractions(manager, security);
@@ -126,7 +120,7 @@ class CaseManagementNoteHistoryAuditUnitTest extends CarlosUnitTestBase {
     void shouldRefuseHistory_whenNamedPatientIsNotAPatientNumber(String named) {
         request.setParameter("demographicNo", named);
 
-        assertThat(action.history()).isEqualTo("none");
+        assertThat(action.history(request, response)).isEqualTo("none");
         assertThat(request.getAttribute("history")).isNull();
         logActionMock.verifyNoInteractions();
     }
@@ -135,7 +129,7 @@ class CaseManagementNoteHistoryAuditUnitTest extends CarlosUnitTestBase {
     void shouldServeHistory_whenRequestNamesTheOwnerWithLeadingZeros() {
         request.setParameter("demographicNo", "0101");
 
-        assertThat(action.history()).isEqualTo("historyview");
+        assertThat(action.history(request, response)).isEqualTo("historyview");
         assertThat(request.getAttribute("history")).isEqualTo("earlier revision");
         verify(security).hasPrivilege(user, "_demographic", "r", "101");
         verify(security).hasPrivilege(user, "_casemgmt.notes", "r", "101");
@@ -146,8 +140,8 @@ class CaseManagementNoteHistoryAuditUnitTest extends CarlosUnitTestBase {
         request.setParameter("demographicNo", "00101");
         when(security.isAllowedAccessToPatientRecord(user, 101)).thenReturn(false);
 
-        assertThat(action.history()).isEqualTo("none");
-        assertThat(action.response.getStatus()).isEqualTo(403);
+        assertThat(action.history(request, response)).isEqualTo("none");
+        assertThat(response.getStatus()).isEqualTo(403);
         assertThat(request.getAttribute("history")).isNull();
         assertThat(request.getAttribute("demoName")).isNull();
         verifyNoInteractions(manager);
@@ -169,8 +163,8 @@ class CaseManagementNoteHistoryAuditUnitTest extends CarlosUnitTestBase {
         GroupNoteDao groups = createAndRegisterMock(GroupNoteDao.class);
         when(groups.findLinksByDemographic(999)).thenReturn(java.util.List.of(link));
 
-        assertThat(action.history()).isEqualTo("showHistory");
-        assertThat(action.response.getStatus()).isEqualTo(200);
+        assertThat(action.history(request, response)).isEqualTo("showHistory");
+        assertThat(response.getStatus()).isEqualTo(200);
         assertThat(request.getAttribute("showStoredNoteHistory")).isEqualTo(false);
         @SuppressWarnings("unchecked")
         java.util.List<CaseManagementNote> revisions =
@@ -199,8 +193,8 @@ class CaseManagementNoteHistoryAuditUnitTest extends CarlosUnitTestBase {
         when(sysPrefs.isReadBooleanPreference(SystemPreferences.CLINIC_SETTINGS_KEYS.enable_group_notes)).thenReturn(true);
         GroupNoteDao groups = createAndRegisterMock(GroupNoteDao.class);
         when(groups.findLinksByDemographic(999)).thenReturn(java.util.List.of());
-        assertThat(action.history()).isEqualTo("none");
-        assertThat(action.response.getStatus()).isEqualTo(403);
+        assertThat(action.history(request, response)).isEqualTo("none");
+        assertThat(response.getStatus()).isEqualTo(403);
         assertThat(request.getAttribute("history")).isNull();
         verify(manager).getNote("501");
         verify(groups).findLinksByDemographic(999);
@@ -210,7 +204,7 @@ class CaseManagementNoteHistoryAuditUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldRefuseHistory_whenPatientIsOutsideProgramAndReferralDomain() {
         when(manager.isClientInProgramDomain("4249", "101")).thenReturn(false);
-        assertThat(action.history()).isEqualTo("none");
+        assertThat(action.history(request, response)).isEqualTo("none");
         assertThat(request.getAttribute("history")).isNull();
         logActionMock.verifyNoInteractions();
     }
@@ -223,7 +217,7 @@ class CaseManagementNoteHistoryAuditUnitTest extends CarlosUnitTestBase {
         when(manager.getHistory("501")).thenReturn(java.util.List.of(old, note));
         when(manager.filterNotes(user, "4249", java.util.List.of(old, note), "7"))
                 .thenReturn(java.util.List.of(note));
-        assertThat(action.history()).isEqualTo("none");
+        assertThat(action.history(request, response)).isEqualTo("none");
         assertThat(request.getAttribute("history")).isNull();
         logActionMock.verifyNoInteractions();
     }
@@ -233,7 +227,7 @@ class CaseManagementNoteHistoryAuditUnitTest extends CarlosUnitTestBase {
     void shouldRefuseHistory_whenStoredOwnerIsInvalid(String owner) {
         note.setDemographic_no(owner);
         createAndRegisterMock(SystemPreferencesDao.class);
-        assertThat(action.history()).isEqualTo("none");
+        assertThat(action.history(request, response)).isEqualTo("none");
         assertThat(request.getAttribute("history")).isNull();
         logActionMock.verifyNoInteractions();
     }

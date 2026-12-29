@@ -25,7 +25,6 @@ package io.github.carlos_emr.carlos.integration.oneid.gateway;
 import com.sun.net.httpserver.HttpsConfigurator;
 import com.sun.net.httpserver.HttpsParameters;
 import com.sun.net.httpserver.HttpsServer;
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportMaintenanceService;
 import io.github.carlos_emr.carlos.integration.oneid.audit.OneAccessGatewayTransactionLogService;
@@ -834,36 +833,27 @@ class OneAccessGatewayClientConformanceUnitTest extends CarlosUnitTestBase {
                 providerOf(profileLoader),
                 providerOf(txLogDao));
 
-        PageRequests.clear();
         // 1. POST rejected with 405.
         MockHttpServletRequest postReq = authenticatedHttpRequest();
         postReq.setMethod("POST");
         MockHttpServletResponse postResp = new MockHttpServletResponse();
-        PageRequests.request(postReq);
-        PageRequests.response(postResp);
-        try {
-            assertThat(action.execute()).isEqualTo("none");
-            assertThat(postResp.getStatus()).isEqualTo(405);
+        assertThat(action.execute(postReq, postResp)).isEqualTo("none");
+        assertThat(postResp.getStatus()).isEqualTo(405);
 
-            // 2. GET with filters returns SUCCESS and Cache-Control: no-store.
-            MockHttpServletRequest getReq = authenticatedHttpRequest();
-            getReq.setMethod("GET");
-            getReq.setParameter("serviceCode", "DHIR");
-            getReq.setParameter("outcomeCategory", "SUCCESS");
-            getReq.setParameter("ref", "GW-123");
-            getReq.setParameter("fromDate", "2026-12-01");
-            getReq.setParameter("toDate", "2026-12-05");
-            MockHttpServletResponse getResp = new MockHttpServletResponse();
-            PageRequests.request(getReq);
-            PageRequests.response(getResp);
+        // 2. GET with filters returns SUCCESS and Cache-Control: no-store.
+        MockHttpServletRequest getReq = authenticatedHttpRequest();
+        getReq.setMethod("GET");
+        getReq.setParameter("serviceCode", "DHIR");
+        getReq.setParameter("outcomeCategory", "SUCCESS");
+        getReq.setParameter("ref", "GW-123");
+        getReq.setParameter("fromDate", "2026-12-01");
+        getReq.setParameter("toDate", "2026-12-05");
+        MockHttpServletResponse getResp = new MockHttpServletResponse();
 
-            assertThat(action.execute()).isEqualTo("success");
-            assertThat(getResp.getHeader("Cache-Control")).contains("no-store");
-            assertThat(getReq.getAttribute("oneIdGatewayTotal")).isEqualTo(0L);
-            verify(txLogDao).findFiltered(any(), any(), any(), eq("DHIR"), eq("SUCCESS"), eq("GW-123"), any(), any(), eq(0), anyInt());
-        } finally {
-            PageRequests.clear();
-        }
+        assertThat(action.execute(getReq, getResp)).isEqualTo("success");
+        assertThat(getResp.getHeader("Cache-Control")).contains("no-store");
+        assertThat(getReq.getAttribute("oneIdGatewayTotal")).isEqualTo(0L);
+        verify(txLogDao).findFiltered(any(), any(), any(), eq("DHIR"), eq("SUCCESS"), eq("GW-123"), any(), any(), eq(0), anyInt());
     }
 
     @Test
@@ -1460,40 +1450,31 @@ class OneAccessGatewayClientConformanceUnitTest extends CarlosUnitTestBase {
                 providerOf(profileLoader),
                 providerOf(txLogDao));
 
-        PageRequests.clear();
-        try {
-            // Even on POST, privilege check executes FIRST and throws SecurityException.
-            MockHttpServletRequest unauthorizedPost = authenticatedHttpRequest();
-            unauthorizedPost.setMethod("POST");
-            PageRequests.request(unauthorizedPost);
-            PageRequests.response(new MockHttpServletResponse());
-            assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
+        // Even on POST, privilege check executes FIRST and throws SecurityException.
+        MockHttpServletRequest unauthorizedPost = authenticatedHttpRequest();
+        unauthorizedPost.setMethod("POST");
+        assertThatThrownBy(() -> action.execute(unauthorizedPost, new MockHttpServletResponse())).isInstanceOf(SecurityException.class);
 
-            // Authorized GET with huge page & no exact-index filter caps page at 10_000 and sets bounded dates.
-            when(securityInfoManager.hasPrivilege(any(), eq(OneIdPrivileges.ADMIN_AUDIT), eq("r"), eq(null)))
-                    .thenReturn(true);
-            when(txLogDao.findFiltered(any(), any(), any(), any(), any(), any(), any(), any(), anyInt(), anyInt()))
-                    .thenReturn(List.of());
-            when(txLogDao.countFiltered(any(), any(), any(), any(), any(), any(), any(), any()))
-                    .thenReturn(0L);
+        // Authorized GET with huge page & no exact-index filter caps page at 10_000 and sets bounded dates.
+        when(securityInfoManager.hasPrivilege(any(), eq(OneIdPrivileges.ADMIN_AUDIT), eq("r"), eq(null)))
+                .thenReturn(true);
+        when(txLogDao.findFiltered(any(), any(), any(), any(), any(), any(), any(), any(), anyInt(), anyInt()))
+                .thenReturn(List.of());
+        when(txLogDao.countFiltered(any(), any(), any(), any(), any(), any(), any(), any()))
+                .thenReturn(0L);
 
-            MockHttpServletRequest hugePageReq = authenticatedHttpRequest();
-            hugePageReq.setMethod("GET");
-            hugePageReq.setParameter("serviceCode", "DHIR");
-            hugePageReq.setParameter("page", "99999999");
-            PageRequests.request(hugePageReq);
-            PageRequests.response(new MockHttpServletResponse());
+        MockHttpServletRequest hugePageReq = authenticatedHttpRequest();
+        hugePageReq.setMethod("GET");
+        hugePageReq.setParameter("serviceCode", "DHIR");
+        hugePageReq.setParameter("page", "99999999");
 
-            assertThat(action.execute()).isEqualTo("success");
-            assertThat(hugePageReq.getAttribute("oneIdGatewayPage")).isEqualTo(10_000);
-            assertThat((String) hugePageReq.getAttribute("oneIdFromDate")).isNotBlank();
-            assertThat((String) hugePageReq.getAttribute("oneIdToDate")).isNotBlank();
-            verify(txLogDao).findFiltered(
-                    any(), eq(null), eq(null), eq("DHIR"), eq(null), eq(null),
-                    any(Instant.class), any(Instant.class), eq((10_000 - 1) * 50), eq(50));
-        } finally {
-            PageRequests.clear();
-        }
+        assertThat(action.execute(hugePageReq, new MockHttpServletResponse())).isEqualTo("success");
+        assertThat(hugePageReq.getAttribute("oneIdGatewayPage")).isEqualTo(10_000);
+        assertThat((String) hugePageReq.getAttribute("oneIdFromDate")).isNotBlank();
+        assertThat((String) hugePageReq.getAttribute("oneIdToDate")).isNotBlank();
+        verify(txLogDao).findFiltered(
+                any(), eq(null), eq(null), eq("DHIR"), eq(null), eq(null),
+                any(Instant.class), any(Instant.class), eq((10_000 - 1) * 50), eq(50));
     }
 
     private static void runKeytool(String... args) throws Exception {

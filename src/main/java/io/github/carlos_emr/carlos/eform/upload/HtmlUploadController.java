@@ -30,7 +30,6 @@
 
 package io.github.carlos_emr.carlos.eform.upload;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -64,9 +63,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
  */
 @PageController
 public class HtmlUploadController extends PageSupport implements UploadReceiver {
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     private static final String INVALID_FILENAME_MESSAGE_KEY = "dms.error.invalidFilename";
 
     private final SecurityInfoManager securityInfoManager;
@@ -79,8 +75,8 @@ public class HtmlUploadController extends PageSupport implements UploadReceiver 
     @Outcome(name = "input", view = "/WEB-INF/jsp/eform/partials/upload.jsp")
     @Outcome(view = "/WEB-INF/jsp/eform/partials/upload.jsp")
     @Outcome(name = "fail", view = "/WEB-INF/jsp/eform/partials/upload.jsp")
-    public String execute() {
-        validate();
+    public String execute(HttpServletRequest request, HttpServletResponse response) {
+        validate(request);
         if (hasErrors()) {
             return INPUT;
         }
@@ -91,8 +87,8 @@ public class HtmlUploadController extends PageSupport implements UploadReceiver 
         }
 
         EFormLibraryAccess.requireWrite(securityInfoManager, LoggedInInfo.getLoggedInInfoFromSession(request));
-        if (uploadValidationError != null) {
-            request.setAttribute("errorMessage", uploadValidationError);
+        if (invalidFileName) {
+            request.setAttribute("errorMessage", getInvalidFilenameMessage(request));
             return "fail";
         }
         try {
@@ -105,7 +101,7 @@ public class HtmlUploadController extends PageSupport implements UploadReceiver 
             request.setAttribute("status", "success");
             return SUCCESS;
         } catch (FileValidationException e) {
-            request.setAttribute("errorMessage", getInvalidFilenameMessage());
+            request.setAttribute("errorMessage", getInvalidFilenameMessage(request));
             MiscUtils.getLogger().warn("Rejected invalid eForm HTML filename");
             return "fail";
         } catch (Exception e) {
@@ -118,7 +114,7 @@ public class HtmlUploadController extends PageSupport implements UploadReceiver 
     private File formHtml;
     private String formHtmlContentType;
     private String formHtmlFileName;
-    private String uploadValidationError;
+    private boolean invalidFileName;
     @FormField
     private String formName;
     @FormField
@@ -148,13 +144,13 @@ public class HtmlUploadController extends PageSupport implements UploadReceiver 
             try {
                 this.formHtmlFileName = PathValidationUtils.validateStrictFileName(rawName);
             } catch (FileValidationException e) {
-                this.uploadValidationError = getInvalidFilenameMessage();
+                this.invalidFileName = true;
                 this.formHtmlFileName = null;
             }
         }
     }
 
-    private String getInvalidFilenameMessage() {
+    private String getInvalidFilenameMessage(HttpServletRequest request) {
         try {
             return ResourceBundle.getBundle("oscarResources", request.getLocale())
                     .getString(INVALID_FILENAME_MESSAGE_KEY);
@@ -227,7 +223,7 @@ public class HtmlUploadController extends PageSupport implements UploadReceiver 
         this.roleType = roleType;
     }
 
-    public void validate() {
+    public void validate(HttpServletRequest request) {
         if (!"POST".equals(request.getMethod())) {
             return;
         }

@@ -12,13 +12,11 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.model.Document;
 import io.github.carlos_emr.carlos.integration.launch.service.ContextualLaunchService;
 import io.github.carlos_emr.carlos.managers.ConsultationManager;
@@ -31,12 +29,10 @@ import java.time.Instant;
 import java.util.Arrays;
 import java.util.Date;
 import java.util.List;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 
 import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
@@ -59,7 +55,6 @@ class EctDisplayEconsultControllerUnitTest extends CarlosUnitTestBase {
     private LoggedInInfo user;
     private MockHttpServletRequest request;
     private EctSessionBean bean;
-    private MockedStatic<CurrentRequest> servletContext;
 
     @BeforeEach
     void setUpChart() {
@@ -69,9 +64,6 @@ class EctDisplayEconsultControllerUnitTest extends CarlosUnitTestBase {
         request = new MockHttpServletRequest();
         request.setContextPath("/carlos");
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), user);
-        // EctDisplayController reads the current request when it is constructed.
-        servletContext = mockStatic(CurrentRequest.class);
-        servletContext.when(CurrentRequest::getRequest).thenReturn(request);
         bean = new EctSessionBean();
         bean.demographicNo = "1001";
         when(security.hasPrivilege(user, "_con", SecurityInfoManager.READ, "1001")).thenReturn(true);
@@ -81,11 +73,6 @@ class EctDisplayEconsultControllerUnitTest extends CarlosUnitTestBase {
         }
         launch = createAndRegisterMock(ContextualLaunchService.class);
         when(launch.isEnabled()).thenReturn(true);
-    }
-
-    @AfterEach
-    void closeServletContext() {
-        servletContext.close();
     }
 
     private EctDisplayEconsultController tile(SecurityInfoManager securityManager, ConsultationManager manager) {

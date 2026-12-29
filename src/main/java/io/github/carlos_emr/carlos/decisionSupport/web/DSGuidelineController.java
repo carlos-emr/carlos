@@ -43,7 +43,6 @@ import java.util.Map;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -72,10 +71,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
 public class DSGuidelineController extends PageSupport {
     private final SecurityInfoManager securityInfoManager;
 
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
-
     private final DSService dsService;
 
     public DSGuidelineController(SecurityInfoManager securityInfoManager, DSService dsService) {
@@ -89,7 +84,7 @@ public class DSGuidelineController extends PageSupport {
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "guidelineList", view = "/WEB-INF/jsp/encounter/decisionSupport/guidelineList.jsp")
     @Outcome(name = "guidelineDetail", view = "/WEB-INF/jsp/encounter/decisionSupport/guidelineDetail.jsp")
-    public String execute() throws Exception {
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", null)) {
             throw new SecurityException("missing required sec object (_demographic)");
@@ -105,12 +100,12 @@ public class DSGuidelineController extends PageSupport {
             PatientRecordAccess.require(securityInfoManager, loggedInInfo, patient, "_eChart", "r");
         }
         if ("detail".equals(request.getParameter("method"))) {
-            return detail();
+            return detail(request, response);
         }
-        return list();
+        return list(request);
     }
 
-    public String list() throws DecisionSupportException {
+    public String list(HttpServletRequest request) throws DecisionSupportException {
         String providerNo = request.getParameter("provider_no");
         List<DSGuideline> providerGuidelines = new ArrayList<DSGuideline>();
         if (providerNo != null)
@@ -128,7 +123,7 @@ public class DSGuidelineController extends PageSupport {
         return "guidelineList";
     }
 
-    public String detail() throws Exception {
+    public String detail(HttpServletRequest request, HttpServletResponse response) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         String guidelineId = request.getParameter("guidelineId");

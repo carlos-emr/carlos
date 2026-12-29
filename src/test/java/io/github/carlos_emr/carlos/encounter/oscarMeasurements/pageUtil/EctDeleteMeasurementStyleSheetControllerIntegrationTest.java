@@ -1,7 +1,6 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementCSSLocationDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementGroupStyleDao;
 import io.github.carlos_emr.carlos.commn.model.MeasurementCSSLocation;
@@ -120,17 +119,14 @@ class EctDeleteMeasurementStyleSheetControllerIntegrationTest extends CarlosTest
         LoggedInInfo login = mock(LoggedInInfo.class);
         when(security.hasPrivilege(login, "_admin", "w", null)).thenReturn(true);
         try (var spring = mockStatic(SpringUtils.class);
-             var servlet = mockStatic(CurrentRequest.class);
              var loggedIn = mockStatic(LoggedInInfo.class)) {
             spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
             spring.when(() -> SpringUtils.getBean(MeasurementGroupStyleDao.class)).thenReturn(styles);
             spring.when(() -> SpringUtils.getBean(MeasurementCSSLocationDao.class)).thenReturn(locations);
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             loggedIn.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(login);
             EctDeleteMeasurementStyleSheetController action = newController(EctDeleteMeasurementStyleSheetController.class);
             action.setDeleteCheckbox(new String[]{String.valueOf(cssId)});
-            return action.execute();
+            return action.execute(request, response);
         }
     }
 }

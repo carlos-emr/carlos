@@ -7,7 +7,6 @@ import ca.ontario.health.edt.DetailData;
 import ca.ontario.health.edt.EDTDelegate;
 import ca.ontario.health.edt.ResourceStatus;
 import ca.ontario.health.edt.TypeListResult;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.integration.mcedt.DelegateFactory;
@@ -59,14 +58,12 @@ class DownloadMailboxSessionUnitTest extends CarlosUnitTestBase {
         when(delegate.list(null, ResourceStatus.DOWNLOADABLE, null)).thenReturn(reply);
         when(delegate.getTypeList()).thenReturn(new TypeListResult());
 
-        try (var servlet = mockStatic(CurrentRequest.class);
-             var factory = mockStatic(DelegateFactory.class);
+        try (var factory = mockStatic(DelegateFactory.class);
              var security = mockStatic(McedtSecurity.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
             factory.when(() -> DelegateFactory.getEDTDelegateInstance("000123")).thenReturn(delegate);
             var action = new DownloadController();
             action.setServiceId("000123");
-            assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+            assertThat(action.execute(request)).isEqualTo(PageSupport.SUCCESS);
             security.verify(() -> McedtSecurity.requireRead(request));
         }
 
@@ -114,15 +111,13 @@ class DownloadMailboxSessionUnitTest extends CarlosUnitTestBase {
             listing.thenReturn(null);
         }
         when(delegate.getTypeList()).thenReturn(new TypeListResult());
-        try (var servlet = mockStatic(CurrentRequest.class);
-             var factory = mockStatic(DelegateFactory.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+        try (var factory = mockStatic(DelegateFactory.class)) {
             factory.when(() -> DelegateFactory.getEDTDelegateInstance("000123")).thenReturn(delegate);
             var action = spy(new DownloadController());
             action.setServiceId("000123");
             doAnswer(call -> call.getArgument(1, String[].class)[0])
                     .when(action).getText(eq("resourceAction.getResourceList.fault"), any(String[].class));
-            assertThat(action.changeDisplay()).isEqualTo(PageSupport.SUCCESS);
+            assertThat(action.changeDisplay(request)).isEqualTo(PageSupport.SUCCESS);
             assertThat(action.getActionErrors()).containsExactlyElementsOf(message.isEmpty() ? List.of() : List.of(message));
         }
         assertThat((List<?>) session.getAttribute("resourceListDL")).isEmpty();

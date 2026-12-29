@@ -22,7 +22,6 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.InrBillingUpdateViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.InrBillingUpdateViewModel;
@@ -65,7 +64,6 @@ import static org.mockito.Mockito.never;
 @Tag("billing")
 class InrBillingUpdateControllerUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private AutoCloseable mockitoCloseable;
 
@@ -83,10 +81,6 @@ class InrBillingUpdateControllerUnitTest extends CarlosUnitTestBase {
         mockResponse = new MockHttpServletResponse();
         mockRequest.setMethod("POST");
 
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
-
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(mockLoggedInInfo);
@@ -95,7 +89,6 @@ class InrBillingUpdateControllerUnitTest extends CarlosUnitTestBase {
     @AfterEach
     void tearDown() throws Exception {
         if (loggedInInfoMock != null) loggedInInfoMock.close();
-        if (servletActionContextMock != null) servletActionContextMock.close();
         if (mockitoCloseable != null) mockitoCloseable.close();
     }
 
@@ -110,7 +103,7 @@ class InrBillingUpdateControllerUnitTest extends CarlosUnitTestBase {
 
         InrBillingUpdateController action = new InrBillingUpdateController(mockSecurityInfoManager, mockAssembler);
 
-        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
         assertThat(mockRequest.getAttribute("inrUpdateModel")).isSameAs(vm);
         verify(mockSecurityInfoManager).hasPrivilege(any(LoggedInInfo.class), eq("_billing"), eq("w"), isNull());
     }
@@ -122,7 +115,7 @@ class InrBillingUpdateControllerUnitTest extends CarlosUnitTestBase {
 
         InrBillingUpdateController action = new InrBillingUpdateController(mockSecurityInfoManager, mockAssembler);
 
-        assertThatThrownBy(action::execute)
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_billing");
     }
@@ -134,7 +127,7 @@ class InrBillingUpdateControllerUnitTest extends CarlosUnitTestBase {
 
         InrBillingUpdateController action = new InrBillingUpdateController(mockSecurityInfoManager, mockAssembler);
 
-        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse)).isInstanceOf(SecurityException.class);
         verify(mockAssembler, never()).assemble(any(HttpServletRequest.class));
     }
 
@@ -145,7 +138,7 @@ class InrBillingUpdateControllerUnitTest extends CarlosUnitTestBase {
 
         InrBillingUpdateController action = new InrBillingUpdateController(mockSecurityInfoManager, mockAssembler);
 
-        assertThatThrownBy(action::execute)
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("missing session");
     }
@@ -159,7 +152,7 @@ class InrBillingUpdateControllerUnitTest extends CarlosUnitTestBase {
 
         InrBillingUpdateController action = new InrBillingUpdateController(mockSecurityInfoManager, mockAssembler);
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(405);
         assertThat(mockResponse.getHeader("Allow")).isEqualTo("GET, HEAD, POST");
         verify(mockAssembler, never()).assemble(any(HttpServletRequest.class));

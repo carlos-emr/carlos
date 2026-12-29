@@ -79,7 +79,7 @@ class OneIdUnlinkControllerUnitTest {
             scenario.grantEverythingBut(USE, "r");
             scenario.request.setParameter("confirmUnlink", "true");
 
-            assertThatThrownBy(() -> action(scenario).execute())
+            assertThatThrownBy(() -> action(scenario).execute(scenario.request, scenario.response))
                     .isInstanceOf(SecurityException.class)
                     .hasMessage("missing required sec object (_oneid.use)");
             verifyNoInteractions(logoutService);
@@ -90,7 +90,7 @@ class OneIdUnlinkControllerUnitTest {
     @DisplayName("should refuse rather than answer 405 when a user without the privilege sends a GET")
     void shouldRefuseBeforeTheMethodCheck_whenTheUserLacksThePrivilege() {
         try (OneIdActionScenario scenario = new OneIdActionScenario("GET")) {
-            assertThatThrownBy(() -> action(scenario).execute())
+            assertThatThrownBy(() -> action(scenario).execute(scenario.request, scenario.response))
                     .isInstanceOf(SecurityException.class)
                     .hasMessage("missing required sec object (_oneid.use)");
             assertThat(scenario.response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
@@ -104,7 +104,7 @@ class OneIdUnlinkControllerUnitTest {
             scenario.withNoSignedInUser();
             scenario.grantOnly(USE, "r");
 
-            assertThatThrownBy(() -> action(scenario).execute())
+            assertThatThrownBy(() -> action(scenario).execute(scenario.request, scenario.response))
                     .isInstanceOf(SecurityException.class)
                     .hasMessage("missing required sec object (_oneid.use)");
             verifyNoInteractions(logoutService);
@@ -121,7 +121,7 @@ class OneIdUnlinkControllerUnitTest {
             when(logoutService.unlinkSelf(any(), any(), any(), any(), any()))
                     .thenReturn(new UnlinkOutcome(true, null, "REF-1"));
 
-            String result = action(scenario).execute();
+            String result = action(scenario).execute(scenario.request, scenario.response);
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             verify(scenario.securityInfoManager).hasPrivilege(scenario.loggedInInfo, USE, "r", null);
@@ -137,7 +137,7 @@ class OneIdUnlinkControllerUnitTest {
             scenario.grantOnly(USE, "r");
             scenario.request.setParameter("confirmUnlink", "true");
 
-            String result = action(scenario).execute();
+            String result = action(scenario).execute(scenario.request, scenario.response);
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(scenario.response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -156,7 +156,7 @@ class OneIdUnlinkControllerUnitTest {
             when(logoutService.unlinkSelf(any(), any(), any(), any(), any()))
                     .thenReturn(new UnlinkOutcome(true, null, "REF-1"));
 
-            action(scenario).execute();
+            action(scenario).execute(scenario.request, scenario.response);
 
             assertThat(scenario.response.getStatus()).isEqualTo(HttpServletResponse.SC_SEE_OTHER);
             verify(logoutService).unlinkSelf(any(), any(), any(), any(), any());
@@ -171,7 +171,7 @@ class OneIdUnlinkControllerUnitTest {
             scenario.request.setParameter("confirmUnlink", "true");
 
             String result = new OneIdUnlinkController(OneIdActionScenario.notOntario(), scenario.securityInfoManager, providerOf(logoutService))
-                    .execute();
+                    .execute(scenario.request, scenario.response);
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(scenario.response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
@@ -188,7 +188,7 @@ class OneIdUnlinkControllerUnitTest {
             scenario.grantOnly(USE, "r");
             scenario.request.setParameter("confirmUnlink", confirm);
 
-            action(scenario).execute();
+            action(scenario).execute(scenario.request, scenario.response);
 
             assertThat(scenario.response.getStatus()).isEqualTo(HttpServletResponse.SC_SEE_OTHER);
             assertThat(scenario.response.getHeader("Location"))
@@ -203,7 +203,7 @@ class OneIdUnlinkControllerUnitTest {
         try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
             scenario.grantOnly(USE, "r");
 
-            action(scenario).execute();
+            action(scenario).execute(scenario.request, scenario.response);
 
             assertThat(scenario.response.getHeader("Location"))
                     .isEqualTo("/carlos/provider/oneIdAccount?error=CONFIRM_REQUIRED");
@@ -221,7 +221,7 @@ class OneIdUnlinkControllerUnitTest {
             when(logoutService.unlinkSelf(any(), any(), any(), any(), any()))
                     .thenReturn(new UnlinkOutcome(true, null, "REF-1"));
 
-            action(scenario).execute();
+            action(scenario).execute(scenario.request, scenario.response);
 
             verify(logoutService).unlinkSelf(any(), any(), any(), any(), any());
         }
@@ -237,7 +237,7 @@ class OneIdUnlinkControllerUnitTest {
             when(logoutService.unlinkSelf(any(), any(), any(), any(), any()))
                     .thenReturn(new UnlinkOutcome(true, null, "REF-1"));
 
-            action(scenario).execute();
+            action(scenario).execute(scenario.request, scenario.response);
 
             verify(logoutService).unlinkSelf(scenario.request, scenario.response, "fake-password", null,
                     OneIdActionScenario.REMOTE_ADDR);
@@ -253,7 +253,7 @@ class OneIdUnlinkControllerUnitTest {
             when(logoutService.unlinkSelf(any(), any(), any(), any(), any()))
                     .thenReturn(new UnlinkOutcome(true, null, "REF-1"));
 
-            String result = action(scenario).execute();
+            String result = action(scenario).execute(scenario.request, scenario.response);
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(scenario.response.getStatus()).isEqualTo(HttpServletResponse.SC_SEE_OTHER);
@@ -270,7 +270,7 @@ class OneIdUnlinkControllerUnitTest {
             when(logoutService.unlinkSelf(any(), any(), any(), any(), any()))
                     .thenReturn(new UnlinkOutcome(false, "INVALID_LOCAL_PASSWORD", null));
 
-            action(scenario).execute();
+            action(scenario).execute(scenario.request, scenario.response);
 
             assertThat(scenario.response.getStatus()).isEqualTo(HttpServletResponse.SC_SEE_OTHER);
             assertThat(scenario.response.getHeader("Location"))

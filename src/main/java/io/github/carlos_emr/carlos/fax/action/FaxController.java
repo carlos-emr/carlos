@@ -29,7 +29,6 @@
 
 package io.github.carlos_emr.carlos.fax.action;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageAttribute;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
@@ -155,8 +154,6 @@ public class FaxController extends PageSupport {
         TransactionType type = TransactionType.valueOf(transactionType.toUpperCase(java.util.Locale.ROOT));
         return new FaxPreviewClaim(type, transactionId, demographicNo, providerNo, cancelled);
     }
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
 
     private final ObjectMapper objectMapper = new ObjectMapper();
     private static final Logger logger = MiscUtils.getLogger();
@@ -192,7 +189,7 @@ public class FaxController extends PageSupport {
     @Outcome(name = "error", view = "/WEB-INF/jsp/error/errorpage.jsp")
     @Outcome(name = "eFormError", view = "/WEB-INF/jsp/fax/EFormFaxError.jsp")
     @Outcome(name = "eFormMissingContent", view = "/WEB-INF/jsp/fax/EFormMissingContent.jsp")
-    public String execute() {
+    public String execute(HttpServletRequest request, HttpServletResponse response) {
         String method = request.getParameter("method");
         boolean readOnly = "getPreview".equals(method) || "getPageCount".equals(method);
         String httpMethod = request.getMethod();
@@ -202,33 +199,33 @@ public class FaxController extends PageSupport {
             // require POST. CoverPage submits queue/cancel by POST, and the eForm
             // handoff submits a narrow protected POST to preparation.
             response.setHeader("Allow", "POST");
-            sendErrorQuietly(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "Method not allowed");
+            sendErrorQuietly(response, HttpServletResponse.SC_METHOD_NOT_ALLOWED, "Method not allowed");
             return NONE;
         }
         if ("queue".equals(method)) {
-            return queue();
+            return queue(request, response);
         } else if ("cancelStagedEFormFax".equals(method)) {
-            cancelStagedEFormFax();
+            cancelStagedEFormFax(request, response);
             return NONE;
         } else if ("prepareFax".equals(method)) {
-            return prepareFax();
+            return prepareFax(request, response);
         } else if ("getPreview".equals(method)) {
-            getPreview();
+            getPreview(request, response);
             // getPreview streams bytes directly to the response; return NONE (not a bare null) so Struts
             // does not resolve a named result / write HTML into the binary download (direct-response contract).
             return NONE;
         } else if ("getPageCount".equals(method)) {
-            getPageCount();
+            getPageCount(request, response);
             return NONE;
         }
-        return cancel();
+        return cancel(request, response);
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
     @SuppressFBWarnings(value = {"IMPROPER_UNICODE", "UNVALIDATED_REDIRECT"}, justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
     @SuppressWarnings("unused")
-    public String cancel() {
+    public String cancel(HttpServletRequest request, HttpServletResponse response) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         // Direct gate (2Action convention): cancel deletes temp files and PHI preview caches, so
         // it must not rely solely on flush()'s internal _fax gate — and the empty-path redirect
@@ -238,9 +235,10 @@ public class FaxController extends PageSupport {
         }
 
         if (faxFilePath != null && !faxFilePath.trim().isEmpty()) {
-            String ownedPath = claimFaxPreviewForCancellation(loggedInInfo);
+            String ownedPath = claimFaxPreviewForCancellation(request, loggedInInfo);
             if (ownedPath == null) {
-                sendErrorQuietly(HttpServletResponse.SC_FORBIDDEN, "This fax preview is not owned by the current session.");
+                sendErrorQuietly(response,
+                        HttpServletResponse.SC_FORBIDDEN, "This fax preview is not owned by the current session.");
                 return NONE;
             }
             faxManager.validateFilePath(ownedPath);
@@ -293,22 +291,22 @@ public class FaxController extends PageSupport {
         }
 
         // Only these three kinds of record can be previewed for faxing.
-        sendErrorQuietly(HttpServletResponse.SC_BAD_REQUEST, "Unknown transaction type");
+        sendErrorQuietly(response, HttpServletResponse.SC_BAD_REQUEST, "Unknown transaction type");
         return NONE;
     }
 
     /** Revokes the one-time incomplete-render approval and deletes its unclaimed staged PDF. */
     // FindSecBugs UNVALIDATED_REDIRECT: the servlet context plus a fixed application route is same-origin; transactionId is an integer, not a redirect target.
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "redirect target is the same-origin servlet context plus a fixed application route; transactionId is an integer, not attacker-controlled URL input")
-    private void cancelStagedEFormFax() {
+    private void cancelStagedEFormFax(HttpServletRequest request, HttpServletResponse response) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(
                 loggedInInfo, "_fax", SecurityInfoManager.READ, null)) {
-            sendErrorQuietly(HttpServletResponse.SC_FORBIDDEN, ACCESS_DENIED);
+            sendErrorQuietly(response, HttpServletResponse.SC_FORBIDDEN, ACCESS_DENIED);
             return;
         }
         if (transactionId == null || demographicNo == null) {
-            sendErrorQuietly(HttpServletResponse.SC_BAD_REQUEST, "Invalid eForm fax approval");
+            sendErrorQuietly(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid eForm fax approval");
             return;
         }
         renderApprovalService.cancelStagedFaxPreview(
@@ -337,7 +335,8 @@ public class FaxController extends PageSupport {
      * @throws FaxNumberRefusedException if the parser refuses a required destination
      * @throws SecurityException if another validation or access check fails
      */
-    private FaxJobParams.Builder validateFaxInputs(LoggedInInfo loggedInInfo, List<FaxRecipient> entries)
+    private FaxJobParams.Builder validateFaxInputs(HttpServletRequest request,
+            LoggedInInfo loggedInInfo, List<FaxRecipient> entries)
             throws FaxProviderException {
         // Validate fax privilege
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_fax", "w", null)) {
@@ -435,7 +434,7 @@ public class FaxController extends PageSupport {
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     @SuppressWarnings("unused")
-    public String queue() {
+    public String queue(HttpServletRequest request, HttpServletResponse response) {
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
@@ -443,7 +442,7 @@ public class FaxController extends PageSupport {
         FaxJobParams.Builder validated;
         List<FaxRecipient> entries = new ArrayList<>();
         try {
-            validated = validateFaxInputs(loggedInInfo, entries);
+            validated = validateFaxInputs(request, loggedInInfo, entries);
             if (!TransactionType.EFORM.name().equalsIgnoreCase(getTransactionType())
                     && !TransactionType.DOCUMENT.name().equalsIgnoreCase(getTransactionType())) {
                 addActionError("This fax endpoint does not accept that transaction type");
@@ -451,9 +450,9 @@ public class FaxController extends PageSupport {
             }
         } catch (FaxNumberRefusedException refused) {
             request.setAttribute("phoneFaxError", refused.getMessage());
-            return correctFaxCover(loggedInInfo, entries, refused.userMessage(request));
+            return correctFaxCover(request, loggedInInfo, entries, refused.userMessage(request));
         } catch (FaxProviderException refused) {
-            return correctFaxCover(loggedInInfo, entries, FaxCoverForm.providerRefusal(request));
+            return correctFaxCover(request, loggedInInfo, entries, FaxCoverForm.providerRefusal(request));
         } catch (SecurityException e) {
             // securityError.jsp (the provider package's SecurityException mapping target) renders
             // the request attribute "actionErrors"; Struts action errors don't reach it on the
@@ -466,7 +465,7 @@ public class FaxController extends PageSupport {
 
         String noteRefusal = Boolean.parseBoolean(coverpage) ? FaxCoverForm.noteRefusal(request, comments) : null;
         if (noteRefusal != null) {
-            return correctFaxCover(loggedInInfo, entries, noteRefusal);
+            return correctFaxCover(request, loggedInInfo, entries, noteRefusal);
         }
 
         TransactionType transactionType = TransactionType.valueOf(getTransactionType().toUpperCase(java.util.Locale.ROOT));
@@ -477,7 +476,7 @@ public class FaxController extends PageSupport {
         // to a different patient in the gap between those two requests. Re-check the binding here
         // too, right before persistAndLogFaxJobs, instead of trusting the demographicNo the client
         // resubmitted with the cover-page form.
-        String claimedFaxFilePath = revalidateEformBindingBeforePromotion(transactionType);
+        String claimedFaxFilePath = revalidateEformBindingBeforePromotion(request, transactionType);
 
         // recipient/comments are persisted and rendered raw (encode-at-output, not
         // encode-at-write): pre-encoding here with Encode.forHtml produced literal HTML entities
@@ -501,7 +500,7 @@ public class FaxController extends PageSupport {
             faxJobList = faxManager.persistAndLogFaxJobs(loggedInInfo, params.toMap(), transactionType, transactionId);
         } catch (io.github.carlos_emr.carlos.managers.FaxPreparationException invalidPreparation) {
             if (claimedFaxFilePath != null) deleteRejectedClaimedFaxFile(claimedFaxFilePath);
-            sendErrorQuietly(HttpServletResponse.SC_BAD_REQUEST,
+            sendErrorQuietly(response, HttpServletResponse.SC_BAD_REQUEST,
                     "The fax was not queued because its recipients are invalid. Prepare a new fax preview before trying again.");
             return NONE;
         } catch (RuntimeException queueFailure) {
@@ -526,7 +525,7 @@ public class FaxController extends PageSupport {
             // This action consumed ownership of the staged eForm PDF. A definite ERROR
             // batch has no queued jobs, and no other owner remains to remove this source.
             deleteRejectedClaimedFaxFile(claimedFaxFilePath);
-            sendErrorQuietly(HttpServletResponse.SC_BAD_REQUEST,
+            sendErrorQuietly(response, HttpServletResponse.SC_BAD_REQUEST,
                     "The fax was not queued. Reopen the document or eForm and prepare a new fax preview before trying again.");
             return NONE;
         }
@@ -537,8 +536,9 @@ public class FaxController extends PageSupport {
         return "preview";
     }
 
-    private String correctFaxCover(LoggedInInfo info, List<FaxRecipient> entries, String message) {
-        String ownedPath = authorizedPreviewPath(info, faxFilePath);
+    private String correctFaxCover(HttpServletRequest request,
+            LoggedInInfo info, List<FaxRecipient> entries, String message) {
+        String ownedPath = authorizedPreviewPath(request, info, faxFilePath);
         if (ownedPath == null || !(TransactionType.EFORM.name().equalsIgnoreCase(transactionType)
                 || TransactionType.DOCUMENT.name().equalsIgnoreCase(transactionType))) {
             throw new SecurityException(ACCESS_DENIED);
@@ -557,7 +557,7 @@ public class FaxController extends PageSupport {
 
     /**
      * Re-checks that the eForm being faxed still belongs to the patient submitted with the
-     * cover-page form, immediately before {@link #queue()} promotes its staged PDF into a
+     * cover-page form, immediately before {@link #queue} promotes its staged PDF into a
      * sendable fax job. {@code prepareFax()} performs the same check right before handing that
      * PDF off for preview, but {@code queue()} is a separate, later request, so the eForm can be
      * reassigned to a different patient in the gap between the two.
@@ -566,10 +566,10 @@ public class FaxController extends PageSupport {
      *         claimed staged PDF is deleted and a user-facing action error is recorded first
      * @return the non-null trusted staged path whose cleanup ownership transfers to this queue attempt
      */
-    private String revalidateEformBindingBeforePromotion(TransactionType transactionType) {
-        rejectUnstagedDocumentStorePath();
+    private String revalidateEformBindingBeforePromotion(HttpServletRequest request, TransactionType transactionType) {
+        rejectUnstagedDocumentStorePath(request);
         if (transactionType == TransactionType.DOCUMENT) {
-            return revalidateDocumentClaimBeforePromotion();
+            return revalidateDocumentClaimBeforePromotion(request);
         }
         if (transactionType != TransactionType.EFORM) {
             // This action prepares eForm previews only. Consultation and prescription sends
@@ -585,7 +585,7 @@ public class FaxController extends PageSupport {
         // faxFilePath either way (accepted for promotion below, or rejected and deleted below), so
         // it must not linger in a long-lived clinician session accumulating one entry per fax
         // preview ever prepared.
-        String claimedFaxFilePath = consumeClaimedFaxFilePathFromSession();
+        String claimedFaxFilePath = consumeClaimedFaxFilePathFromSession(request);
         if (claimedFaxFilePath == null) {
             addActionError("The fax preview is no longer available for this eForm and patient. Prepare a new preview.");
             request.setAttribute("actionErrors", new ArrayList<>(getActionErrors()));
@@ -611,7 +611,7 @@ public class FaxController extends PageSupport {
     /**
      * Deletes the claimed staged PDF for a rejected fax promotion.
      *
-     * <p>Takes the path {@link #consumeClaimedFaxFilePathFromSession()} actually removed from the
+     * <p>Takes the path {@link #consumeClaimedFaxFilePathFromSession} actually removed from the
      * session's trusted claim set -- not {@link #faxFilePath} directly -- even though the two are
      * verified equal by that point: a static analyzer cannot see that equality check as a
      * sanitizer, so deleting straight from the client-supplied request field here reads as an
@@ -640,12 +640,12 @@ public class FaxController extends PageSupport {
     // authorizedPreviewPath() has matched the path against this session's own staged previews.
     @SuppressFBWarnings(value = {"PATH_TRAVERSAL_IN", "PT_RELATIVE_PATH_TRAVERSAL"}, justification = "direct paths require session ownership, current patient authorization and temp containment; stored documents require an authorized job binding. PT_RELATIVE_PATH_TRAVERSAL flags the File passed into the temp-containment guard itself, after the session claim check")
     @SuppressWarnings("unused")
-    public void getPreview() {
+    public void getPreview(HttpServletRequest request, HttpServletResponse response) {
         response.setHeader("Cache-Control", "no-store");
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_fax", "r", null)) {
-            sendErrorQuietly(HttpServletResponse.SC_FORBIDDEN, ACCESS_DENIED);
+            sendErrorQuietly(response, HttpServletResponse.SC_FORBIDDEN, ACCESS_DENIED);
             return;
         }
         String requestedFaxFilePath = request.getParameter(FAX_FILE_PATH_PARAM);
@@ -660,12 +660,12 @@ public class FaxController extends PageSupport {
             try {
                 faxJob = faxManager.getFaxJob(loggedInInfo, Integer.parseInt(jobId));
                 if (faxJob == null) {
-                    sendErrorQuietly(HttpServletResponse.SC_NOT_FOUND, "Fax job not found");
+                    sendErrorQuietly(response, HttpServletResponse.SC_NOT_FOUND, "Fax job not found");
                     return;
                 }
             } catch (NumberFormatException e) {
                 logger.warn("Invalid jobId supplied for fax preview ({})", e.getClass().getSimpleName());
-                sendErrorQuietly(HttpServletResponse.SC_BAD_REQUEST, "Invalid jobId");
+                sendErrorQuietly(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid jobId");
                 return;
             }
         }
@@ -683,7 +683,7 @@ public class FaxController extends PageSupport {
                     && !securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, faxJob.getDemographicNo())) {
                 logger.warn("Unauthorized access attempt to fax job preview by provider {}",
                         LogSafe.sanitize(loggedInInfo.getLoggedInProviderNo()));
-                sendErrorQuietly(HttpServletResponse.SC_FORBIDDEN, ACCESS_DENIED);
+                sendErrorQuietly(response, HttpServletResponse.SC_FORBIDDEN, ACCESS_DENIED);
                 return;
             }
             requestedFaxFilePath = faxJob.getFile_name();
@@ -694,7 +694,7 @@ public class FaxController extends PageSupport {
                 page = Integer.parseInt(pageNumber);
             } catch (NumberFormatException e) {
                 logger.warn("Invalid pageNumber supplied for fax preview ({})", e.getClass().getSimpleName());
-                sendErrorQuietly(HttpServletResponse.SC_BAD_REQUEST, "Invalid pageNumber");
+                sendErrorQuietly(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid pageNumber");
                 return;
             }
         }
@@ -711,9 +711,9 @@ public class FaxController extends PageSupport {
             // paths outside the CARLOS-owned temp workspace are rejected before any use.
             boolean pathFromRequestParam = (faxJob == null);
             if (pathFromRequestParam) {
-                requestedFaxFilePath = authorizedPreviewPath(loggedInInfo, requestedFaxFilePath);
+                requestedFaxFilePath = authorizedPreviewPath(request, loggedInInfo, requestedFaxFilePath);
                 if (requestedFaxFilePath == null) {
-                    sendErrorQuietly(HttpServletResponse.SC_FORBIDDEN, ACCESS_DENIED);
+                    sendErrorQuietly(response, HttpServletResponse.SC_FORBIDDEN, ACCESS_DENIED);
                     return;
                 }
                 // Direct paths must lie in a CARLOS-owned temp subtree. FaxManager canonicalizes and
@@ -722,7 +722,7 @@ public class FaxController extends PageSupport {
                     PathValidationUtils.validateApplicationTempPath(new File(requestedFaxFilePath));
                 } catch (SecurityException e) {
                     logger.warn("Rejected fax preview for a non-temp path supplied directly as faxFilePath");
-                    sendErrorQuietly(HttpServletResponse.SC_FORBIDDEN, ACCESS_DENIED);
+                    sendErrorQuietly(response, HttpServletResponse.SC_FORBIDDEN, ACCESS_DENIED);
                     return;
                 }
             }
@@ -736,11 +736,12 @@ public class FaxController extends PageSupport {
                     outfile = faxManager.getFaxPreviewImage(loggedInInfo, requestedFaxFilePath, page);
                 } catch (SecurityException e) {
                     logger.error("Security validation failed for fax preview image ({})", e.getClass().getSimpleName());
-                    sendErrorQuietly(HttpServletResponse.SC_FORBIDDEN, ACCESS_DENIED);
+                    sendErrorQuietly(response, HttpServletResponse.SC_FORBIDDEN, ACCESS_DENIED);
                     return;
                 } catch (RuntimeException e) {
                     logger.error("Error generating fax preview image ({})", e.getClass().getSimpleName());
-                    sendErrorQuietly(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Unable to generate fax preview");
+                    sendErrorQuietly(response,
+                            HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Unable to generate fax preview");
                     return;
                 }
                 if (outfile != null && outfile.getFileName() != null) {
@@ -764,11 +765,11 @@ public class FaxController extends PageSupport {
                     response.setContentType("application/pdf");
                 } catch (SecurityException e) {
                     logger.error("Security validation failed for fax preview file path ({})", e.getClass().getSimpleName());
-                    sendErrorQuietly(HttpServletResponse.SC_FORBIDDEN, ACCESS_DENIED);
+                    sendErrorQuietly(response, HttpServletResponse.SC_FORBIDDEN, ACCESS_DENIED);
                     return;
                 } catch (IOException e) {
                     logger.error("Fax preview file not found or unreadable ({})", e.getClass().getSimpleName());
-                    sendErrorQuietly(HttpServletResponse.SC_NOT_FOUND, "File not found");
+                    sendErrorQuietly(response, HttpServletResponse.SC_NOT_FOUND, "File not found");
                     return;
                 }
             }
@@ -792,14 +793,15 @@ public class FaxController extends PageSupport {
                 // The file vanished or broke mid-stream. If nothing has been committed yet, tell
                 // the client instead of ending with an empty 200 it will render as a broken image.
                 if (!response.isCommitted()) {
-                    sendErrorQuietly(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Unable to stream fax preview");
+                    sendErrorQuietly(response,
+                            HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Unable to stream fax preview");
                 }
             }
         } else {
             // No servable preview (e.g. the source PDF is gone — already warned server-side). An
             // empty 200 left the user staring at a broken image with no signal; a 404 lets the
             // preview page distinguish "not available" from "still loading".
-            sendErrorQuietly(HttpServletResponse.SC_NOT_FOUND, "Preview not available");
+            sendErrorQuietly(response, HttpServletResponse.SC_NOT_FOUND, "Preview not available");
         }
     }
 
@@ -810,17 +812,17 @@ public class FaxController extends PageSupport {
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     @SuppressWarnings("unused")
-    public String prepareFax() {
+    public String prepareFax(HttpServletRequest request, HttpServletResponse response) {
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
-            sendErrorQuietly(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "Method not allowed");
+            sendErrorQuietly(response, HttpServletResponse.SC_METHOD_NOT_ALLOWED, "Method not allowed");
             return NONE;
         }
         long prepareStartedNanos = System.nanoTime();
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_fax", SecurityInfoManager.READ, null)) {
-            sendErrorQuietly(HttpServletResponse.SC_FORBIDDEN, ACCESS_DENIED);
+            sendErrorQuietly(response, HttpServletResponse.SC_FORBIDDEN, ACCESS_DENIED);
             return NONE;
         }
 
@@ -841,7 +843,7 @@ public class FaxController extends PageSupport {
         if (!accounts.isEmpty()) {
             if (transactionType.equals(TransactionType.EFORM)) {
                 if (transactionId == null || demographicNo == null) {
-                    sendErrorQuietly(HttpServletResponse.SC_BAD_REQUEST, "Invalid eForm fax request");
+                    sendErrorQuietly(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid eForm fax request");
                     return NONE;
                 }
                 request.setAttribute("fdid", String.valueOf(transactionId));
@@ -852,7 +854,7 @@ public class FaxController extends PageSupport {
                 if (currentEForm == null || currentEForm.getDemographicId() == null) {
                     renderApprovalService.cancelStagedFaxPreview(request, loggedInInfo, transactionId,
                             String.valueOf(demographicNo), approvalToken);
-                    sendErrorQuietly(HttpServletResponse.SC_NOT_FOUND, "The eForm is no longer available");
+                    sendErrorQuietly(response, HttpServletResponse.SC_NOT_FOUND, "The eForm is no longer available");
                     return NONE;
                 }
                 String storedDemographicNo = String.valueOf(currentEForm.getDemographicId());
@@ -861,7 +863,7 @@ public class FaxController extends PageSupport {
                     // before returning so neither its token nor its PHI-bearing PDF survives.
                     renderApprovalService.cancelStagedFaxPreview(request, loggedInInfo, transactionId,
                             String.valueOf(demographicNo), approvalToken);
-                    sendErrorQuietly(HttpServletResponse.SC_FORBIDDEN,
+                    sendErrorQuietly(response, HttpServletResponse.SC_FORBIDDEN,
                             "The eForm no longer belongs to this patient");
                     return NONE;
                 }
@@ -869,14 +871,14 @@ public class FaxController extends PageSupport {
                         loggedInInfo, "_eform", SecurityInfoManager.READ, storedDemographicNo)) {
                     renderApprovalService.cancelStagedFaxPreview(request, loggedInInfo, transactionId,
                             storedDemographicNo, approvalToken);
-                    sendErrorQuietly(HttpServletResponse.SC_FORBIDDEN, ACCESS_DENIED);
+                    sendErrorQuietly(response, HttpServletResponse.SC_FORBIDDEN, ACCESS_DENIED);
                     return NONE;
                 }
                 EFormRenderApprovalService.StagedFaxPreview stagedPreview =
                         renderApprovalService.consumeStagedFaxPreview(request, loggedInInfo, transactionId,
                                 storedDemographicNo, approvalToken);
                 if (approvalToken != null && stagedPreview == null) {
-                    sendErrorQuietly(HttpServletResponse.SC_FORBIDDEN,
+                    sendErrorQuietly(response, HttpServletResponse.SC_FORBIDDEN,
                             "The incomplete-render approval is no longer available. Prepare the fax again.");
                     return NONE;
                 }
@@ -888,14 +890,14 @@ public class FaxController extends PageSupport {
                     if (claimedEForm == null || claimedEForm.getDemographicId() == null
                             || !storedDemographicNo.equals(String.valueOf(claimedEForm.getDemographicId()))) {
                         deleteUnownedStagedFaxPreview(stagedPreview.path());
-                        sendErrorQuietly(HttpServletResponse.SC_FORBIDDEN,
+                        sendErrorQuietly(response, HttpServletResponse.SC_FORBIDDEN,
                                 "The eForm changed while its fax preview was being approved.");
                         return NONE;
                     }
                 }
                 if (stagedPreview != null) {
                     pdfPath = stagedPreview.path();
-                    recordClaimedFaxFilePathInSession(pdfPath);
+                    recordClaimedFaxFilePathInSession(request, pdfPath);
                     request.setAttribute("advisoryIssues", stagedPreview.advisoryIssueCount());
                     logger.info("Fax staged eForm preview claimed: fdid={} prepareMs={}", transactionId,
                             (System.nanoTime() - prepareStartedNanos) / 1_000_000L);
@@ -941,7 +943,7 @@ public class FaxController extends PageSupport {
                         return "eFormMissingContent";
                     }
                     pdfPath = rendered.path();
-                    recordClaimedFaxFilePathInSession(pdfPath);
+                    recordClaimedFaxFilePathInSession(request, pdfPath);
                     // Advisory conditions deliver the document rather than blocking it, so the fax
                     // preview must still say the render reported something. Count only: console and
                     // dialog text are form-authored and can carry PHI.
@@ -970,33 +972,33 @@ public class FaxController extends PageSupport {
                 }
             } else if (transactionType.equals(TransactionType.DOCUMENT)) {
                 if (transactionId == null) {
-                    sendErrorQuietly(HttpServletResponse.SC_BAD_REQUEST, "Invalid document fax request");
+                    sendErrorQuietly(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid document fax request");
                     return NONE;
                 }
                 try {
                     pdfPath = stageDocumentForFax(loggedInInfo, transactionId.intValue());
                 } catch (SecurityException e) {
-                    sendErrorQuietly(HttpServletResponse.SC_FORBIDDEN, ACCESS_DENIED);
+                    sendErrorQuietly(response, HttpServletResponse.SC_FORBIDDEN, ACCESS_DENIED);
                     return NONE;
                 } catch (IllegalArgumentException e) {
-                    sendErrorQuietly(HttpServletResponse.SC_NOT_FOUND, "The document is no longer available");
+                    sendErrorQuietly(response, HttpServletResponse.SC_NOT_FOUND, "The document is no longer available");
                     return NONE;
                 } catch (IOException e) {
                     logger.error("Could not stage document {} for fax", transactionId, e);
-                    sendErrorQuietly(HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
+                    sendErrorQuietly(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
                             EFormRenderMessage.FAX_DOCUMENT_NOT_PREPARED.text(request));
                     return NONE;
                 }
                 // Claim the staged copy for THIS session, exactly as the eForm path does, so
                 // queue() can prove the faxFilePath it is handed is one this flow produced.
-                recordClaimedFaxFilePathInSession(pdfPath);
+                recordClaimedFaxFilePathInSession(request, pdfPath);
             }
         } else {
             // No configured/active fax accounts: nothing can be sent. Fail with an honest HTTP status
             // and message rather than the "error" -> errorpage.jsp path, which renders
             // "CARLOS Error: 0" at HTTP 200 and drops the message attribute entirely.
             logger.warn("prepareFax found no active fax accounts; nothing can be sent");
-            sendErrorQuietly(HttpServletResponse.SC_SERVICE_UNAVAILABLE,
+            sendErrorQuietly(response, HttpServletResponse.SC_SERVICE_UNAVAILABLE,
                     "No active fax accounts are configured. Configure one under Administration > Faxes.");
             return NONE;
         }
@@ -1021,7 +1023,7 @@ public class FaxController extends PageSupport {
             // render). Fail honestly instead of falling through to the errorpage.jsp "CARLOS Error: 0".
             logger.warn("prepareFax produced no document for transactionType={} transactionId={}",
                     transactionType, transactionId);
-            sendErrorQuietly(HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
+            sendErrorQuietly(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
                     "The fax document could not be prepared for this request.");
             return NONE;
         }
@@ -1037,16 +1039,17 @@ public class FaxController extends PageSupport {
     // Page metadata uses the same ownership and current-patient gates as PDF/image reads.
     @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "direct paths require session ownership, current patient authorization and temp containment; stored documents require an authorized job binding")
     @SuppressWarnings("unused")
-    public void getPageCount() {
+    public void getPageCount(HttpServletRequest request, HttpServletResponse response) {
         response.setHeader("Cache-Control", "no-store");
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_fax", SecurityInfoManager.READ, null)) {
-            sendErrorQuietly(HttpServletResponse.SC_FORBIDDEN, ACCESS_DENIED);
+            sendErrorQuietly(response, HttpServletResponse.SC_FORBIDDEN, ACCESS_DENIED);
             return;
         }
         String jobId = request.getParameter("jobId");
-        int pageCount = resolvePageCount(loggedInInfo, jobId, request.getParameter(FAX_FILE_PATH_PARAM));
+        int pageCount = resolvePageCount(request, response,
+                loggedInInfo, jobId, request.getParameter(FAX_FILE_PATH_PARAM));
         if (response.isCommitted()) {
             return;
         }
@@ -1062,34 +1065,35 @@ public class FaxController extends PageSupport {
     // on this method too. A direct path is only ever used after authorizedPreviewPath, the
     // temp-containment check and faxManager.resolveAndValidateFilePath have all accepted it.
     @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "direct paths require session ownership, current patient authorization and temp containment; stored documents require an authorized job binding")
-    private int resolvePageCount(LoggedInInfo loggedInInfo, String jobId, String requestedFaxFilePath) {
+    private int resolvePageCount(HttpServletRequest request, HttpServletResponse response,
+            LoggedInInfo loggedInInfo, String jobId, String requestedFaxFilePath) {
         if (jobId != null && !jobId.isEmpty()) {
             try {
                 int id = Integer.parseInt(jobId);
                 FaxJob job = faxManager.getFaxJob(loggedInInfo, id);
                 if (job == null) {
-                    sendErrorQuietly(HttpServletResponse.SC_NOT_FOUND, "Fax job not found");
+                    sendErrorQuietly(response, HttpServletResponse.SC_NOT_FOUND, "Fax job not found");
                     return 0;
                 }
                 // As in the preview: demographic 0 is a fax of an unlinked document.
                 if (job.getDemographicNo() != null && job.getDemographicNo() > 0
                         && !securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, job.getDemographicNo())) {
-                    sendErrorQuietly(HttpServletResponse.SC_FORBIDDEN, ACCESS_DENIED);
+                    sendErrorQuietly(response, HttpServletResponse.SC_FORBIDDEN, ACCESS_DENIED);
                     return 0;
                 }
                 return faxManager.getPageCount(loggedInInfo, id);
             } catch (NumberFormatException e) {
                 logger.warn("Invalid jobId supplied for fax page count ({})", e.getClass().getSimpleName());
-                sendErrorQuietly(HttpServletResponse.SC_BAD_REQUEST, "Invalid jobId");
+                sendErrorQuietly(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid jobId");
                 return 0;
             }
         }
         if (requestedFaxFilePath == null || requestedFaxFilePath.isEmpty()) {
             return 0;
         }
-        requestedFaxFilePath = authorizedPreviewPath(loggedInInfo, requestedFaxFilePath);
+        requestedFaxFilePath = authorizedPreviewPath(request, loggedInInfo, requestedFaxFilePath);
         if (requestedFaxFilePath == null) {
-            sendErrorQuietly(HttpServletResponse.SC_FORBIDDEN, ACCESS_DENIED);
+            sendErrorQuietly(response, HttpServletResponse.SC_FORBIDDEN, ACCESS_DENIED);
             return 0;
         }
         // No jobId: same direct-path exposure as getPreview. A stored document (DOCUMENT_DIR) may
@@ -1099,7 +1103,7 @@ public class FaxController extends PageSupport {
             PathValidationUtils.validateApplicationTempPath(new File(requestedFaxFilePath));
         } catch (SecurityException e) {
             logger.warn("Rejected fax page count for a non-temp path supplied directly as faxFilePath");
-            sendErrorQuietly(HttpServletResponse.SC_FORBIDDEN, ACCESS_DENIED);
+            sendErrorQuietly(response, HttpServletResponse.SC_FORBIDDEN, ACCESS_DENIED);
             return 0;
         }
         try {
@@ -1109,10 +1113,10 @@ public class FaxController extends PageSupport {
             }
         } catch (SecurityException e) {
             logger.error("Security validation failed for fax page count path ({})", e.getClass().getSimpleName());
-            sendErrorQuietly(HttpServletResponse.SC_FORBIDDEN, ACCESS_DENIED);
+            sendErrorQuietly(response, HttpServletResponse.SC_FORBIDDEN, ACCESS_DENIED);
         } catch (IOException e) {
             logger.error("Fax page count file not found or unreadable ({})", e.getClass().getSimpleName());
-            sendErrorQuietly(HttpServletResponse.SC_NOT_FOUND, "File not found");
+            sendErrorQuietly(response, HttpServletResponse.SC_NOT_FOUND, "File not found");
         }
         return 0;
     }
@@ -1122,7 +1126,7 @@ public class FaxController extends PageSupport {
      * Protected so subclasses (e.g. the Manage Faxes admin action) reuse the same helper
      * instead of shadowing it.
      */
-    protected void sendErrorQuietly(int statusCode, String message) {
+    protected void sendErrorQuietly(HttpServletResponse response, int statusCode, String message) {
         try {
             response.sendError(statusCode, message);
         } catch (IOException ex) {
@@ -1132,7 +1136,7 @@ public class FaxController extends PageSupport {
 
     /** Authorizes a read without consuming the exact active session-issued preview claim. */
     @SuppressWarnings("unchecked")
-    private String authorizedPreviewPath(LoggedInInfo loggedInInfo, String requestedPath) {
+    private String authorizedPreviewPath(HttpServletRequest request, LoggedInInfo loggedInInfo, String requestedPath) {
         HttpSession session = request.getSession(false);
         String provider = loggedInInfo == null ? null : loggedInInfo.getLoggedInProviderNo();
         if (session == null || requestedPath == null || provider == null || provider.isBlank()) return null;
@@ -1195,7 +1199,7 @@ public class FaxController extends PageSupport {
      *
      * <p>The copy, not the document-store file, is what enters the fax pipeline. That keeps
      * the permanent record out of reach of the promotion and cancel paths, and it gives
-     * {@link #revalidateDocumentClaimBeforePromotion()} something session-scoped to claim.
+     * {@link #revalidateDocumentClaimBeforePromotion} something session-scoped to claim.
      *
      * <p>The patient is derived from the document's own module link and checked against the
      * caller, never taken from the request. Before this branch existed, a DOCUMENT fax
@@ -1271,7 +1275,7 @@ public class FaxController extends PageSupport {
     // location only to compare against it, and the submitted path must additionally match a
     // claim this session recorded; nothing here opens or reads the file.
     @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "comparison-only guard; the path is rejected unless it matches a session claim, and is never read here")
-    private void rejectUnstagedDocumentStorePath() {
+    private void rejectUnstagedDocumentStorePath(HttpServletRequest request) {
         String submitted = StringUtils.trimToNull(faxFilePath);
         if (submitted == null) {
             return;
@@ -1307,10 +1311,10 @@ public class FaxController extends PageSupport {
      * document here, exactly as {@link #revalidateEformBindingBeforePromotion} does for eForms,
      * rather than trusted from the form.
      */
-    private String revalidateDocumentClaimBeforePromotion() {
-        String claimed = consumeClaimedFaxFilePathFromSession();
+    private String revalidateDocumentClaimBeforePromotion(HttpServletRequest request) {
+        String claimed = consumeClaimedFaxFilePathFromSession(request);
         if (claimed != null && claimed.equals(faxFilePath)) {
-            String rejection = documentPatientRebindingRejection();
+            String rejection = documentPatientRebindingRejection(request);
             if (rejection == null) {
                 return claimed;
             }
@@ -1335,7 +1339,7 @@ public class FaxController extends PageSupport {
      *         the submitted patient still agrees with the document's own binding. An unlinked
      *         document (module id absent, {@code 0} or {@code -1}) has no binding to contradict.
      */
-    private String documentPatientRebindingRejection() {
+    private String documentPatientRebindingRejection(HttpServletRequest request) {
         // A DOCUMENT promotion with no document number cannot be re-derived, so it must be
         // refused rather than waved through. prepareFax requires transactionId; queue() is a
         // separate request whose parameters the client re-supplies, so simply omitting the
@@ -1396,7 +1400,7 @@ public class FaxController extends PageSupport {
     // Package-private so a claim test can seed the session through the PRODUCTION recorder
     // rather than hand-building the stored form, which would make the test agree with itself
     // instead of with the code.
-    void recordClaimedFaxFilePathInSession(Path claimedPath) {
+    void recordClaimedFaxFilePathInSession(HttpServletRequest request, Path claimedPath) {
         HttpSession session = request.getSession(false);
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         String providerNo = loggedInInfo == null ? null : loggedInInfo.getLoggedInProviderNo();
@@ -1421,7 +1425,7 @@ public class FaxController extends PageSupport {
      * file) do so with a value a static analyzer can see originates from that trusted store, not
      * from the client-supplied request field, even though the two are verified equal here.</p>
      */
-    private String claimFaxPreviewForCancellation(LoggedInInfo loggedInInfo) {
+    private String claimFaxPreviewForCancellation(HttpServletRequest request, LoggedInInfo loggedInInfo) {
         HttpSession session = request.getSession(false);
         String providerNo = loggedInInfo == null ? null : loggedInInfo.getLoggedInProviderNo();
         if (session == null || faxFilePath == null || providerNo == null || providerNo.isBlank()) return null;
@@ -1443,7 +1447,7 @@ public class FaxController extends PageSupport {
     }
 
     /** Removes and returns an exact, active server-issued preview claim once; cancelled claims cannot queue. */
-    private String consumeClaimedFaxFilePathFromSession() {
+    private String consumeClaimedFaxFilePathFromSession(HttpServletRequest request) {
         HttpSession session = request.getSession(false);
         if (session == null || faxFilePath == null) {
             return null;

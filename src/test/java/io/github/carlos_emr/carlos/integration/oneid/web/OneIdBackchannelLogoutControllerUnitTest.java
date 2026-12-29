@@ -25,7 +25,6 @@ package io.github.carlos_emr.carlos.integration.oneid.web;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.oneid.filter.OneIdProtocolBoundaryFilter;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdLogoutService;
-import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -58,20 +57,8 @@ class OneIdBackchannelLogoutControllerUnitTest {
 
     private static OneIdBackchannelLogoutController newAction(
             OneIdFeatureAvailability availability,
-            OneIdLogoutService logoutService,
-            HttpServletRequest req,
-            HttpServletResponse resp) {
-        return new OneIdBackchannelLogoutController(availability, providerOf(logoutService)) {
-            @Override
-            protected HttpServletRequest request() {
-                return req;
-            }
-
-            @Override
-            protected HttpServletResponse response() {
-                return resp;
-            }
-        };
+            OneIdLogoutService logoutService) {
+        return new OneIdBackchannelLogoutController(availability, providerOf(logoutService));
     }
 
     @Test
@@ -82,7 +69,7 @@ class OneIdBackchannelLogoutControllerUnitTest {
         MockHttpServletRequest req = new MockHttpServletRequest("GET", "/carlos/oneId/backchannelLogout");
         MockHttpServletResponse resp = new MockHttpServletResponse();
 
-        newAction(availability, service, req, resp).execute();
+        newAction(availability, service).execute(req, resp);
 
         assertThat(resp.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(resp.getHeader("Allow")).isEqualTo("POST");
@@ -97,7 +84,7 @@ class OneIdBackchannelLogoutControllerUnitTest {
         MockHttpServletRequest req = new MockHttpServletRequest("POST", "/carlos/oneId/backchannelLogout");
         MockHttpServletResponse resp = new MockHttpServletResponse();
 
-        newAction(availability, service, req, resp).execute();
+        newAction(availability, service).execute(req, resp);
 
         assertThat(resp.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
         verifyNoInteractions(service);
@@ -118,7 +105,7 @@ class OneIdBackchannelLogoutControllerUnitTest {
                 "extra=ignored&logout_token=hdr.pay.sig&".getBytes(StandardCharsets.UTF_8));
         MockHttpServletResponse resp = new MockHttpServletResponse();
 
-        newAction(availability, service, req, resp).execute();
+        newAction(availability, service).execute(req, resp);
 
         verify(service).handleBackchannelLogout("hdr.pay.sig", "198.51.100.7");
         assertThat(resp.getStatus()).isEqualTo(200);
@@ -138,7 +125,7 @@ class OneIdBackchannelLogoutControllerUnitTest {
             req.setParameter("logout_token", "tok");
             MockHttpServletResponse resp = new MockHttpServletResponse();
 
-            newAction(availability, service, req, resp).execute();
+            newAction(availability, service).execute(req, resp);
 
             assertThat(resp.getStatus()).isEqualTo(400);
             String expected = (code == null || "other".equals(code))
@@ -177,7 +164,7 @@ class OneIdBackchannelLogoutControllerUnitTest {
         req.setParameter("logout_token", "tok");
         MockHttpServletResponse resp = new MockHttpServletResponse();
 
-        newAction(availability, service, req, resp).execute();
+        newAction(availability, service).execute(req, resp);
 
         assertThat(resp.getStatus()).isEqualTo(429);
         assertThat(resp.getHeader("Retry-After")).isEqualTo("60");

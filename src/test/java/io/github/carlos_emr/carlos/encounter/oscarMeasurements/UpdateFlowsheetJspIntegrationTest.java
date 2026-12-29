@@ -4,7 +4,6 @@
  */
 package io.github.carlos_emr.carlos.encounter.oscarMeasurements;
 
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.DemographicCustDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
@@ -115,7 +114,6 @@ class UpdateFlowsheetJspIntegrationTest {
 
     @AfterEach
     void stopClinic() throws Exception {
-        PageRequests.clear();
         if (server != null) {
             MeasurementTemplateFlowSheetConfig.INSTANCE.set(previousConfiguration);
             server.close();
@@ -309,10 +307,7 @@ class UpdateFlowsheetJspIntegrationTest {
         }
         request.addPreferredLocale(Locale.ENGLISH);
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), user);
-        PageRequests.clear();
-        PageRequests.request(request);
-        PageRequests.response(new MockHttpServletResponse());
-        return newController(FlowSheetCustomController.class).update();
+        return newController(FlowSheetCustomController.class).update(request, new MockHttpServletResponse());
     }
 
     private FlowSheetItem storedItem() {

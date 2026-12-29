@@ -42,7 +42,6 @@ import java.util.Map;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -61,10 +60,6 @@ import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 
 @PageController
 public class EctAddShortMeasurementController extends PageSupport {
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
-
     private final SecurityInfoManager securityInfoManager;
     private final PlatformTransactionManager platformTransactionManager;
 
@@ -75,19 +70,19 @@ public class EctAddShortMeasurementController extends PageSupport {
     }
 
     @RequestMapping(path = "/oscarMeasurement/AddShortMeasurement", method = {RequestMethod.GET, RequestMethod.POST})
-    public String execute() throws IOException {
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             return NONE;
         }
         if ("addMeasurements".equals(request.getParameter("method"))) {
-            return addMeasurements();
+            return addMeasurements(request);
         }
-        return unspecified();
+        return unspecified(request, response);
     }
 
-    private LoggedInInfo authorizedActor() {
+    private LoggedInInfo authorizedActor(HttpServletRequest request) {
         var actor = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (actor == null || actor.getLoggedInProviderNo() == null ||
                 !securityInfoManager.hasPrivilege(actor, "_measurement", "w", (String) null)) {
@@ -112,8 +107,8 @@ public class EctAddShortMeasurementController extends PageSupport {
 
     // FindSecBugs XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink.
     @SuppressFBWarnings(value = "XSS_SERVLET", justification = "response is JSON/encoded/static/binary/text content, not an HTML XSS sink")
-    private String unspecified() throws IOException {
-        LoggedInInfo actor = authorizedActor();
+    private String unspecified(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        LoggedInInfo actor = authorizedActor(request);
 
         //MARK IN MEASUREMENTS????
         String followUpType = request.getParameter("followupType"); //"FLUF";
@@ -149,9 +144,9 @@ public class EctAddShortMeasurementController extends PageSupport {
     /*
      * Add Measurements from prevention report.  Allow multiple values with multiple demos
      */
-    private String addMeasurements() {
+    private String addMeasurements(HttpServletRequest request) {
 
-        LoggedInInfo actor = authorizedActor();
+        LoggedInInfo actor = authorizedActor(request);
 
         String followUpType = request.getParameter("followUpType");
         String[] arrDemoContactMethods = request.getParameterValues("nsp");

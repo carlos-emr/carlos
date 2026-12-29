@@ -36,7 +36,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -56,8 +55,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
 public class GroupPreferenceController extends PageSupport {
     private final SecurityInfoManager securityInfoManager;
 
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
     private final MyGroupDao myGroupDao;
     private final UserAdminTargetValidator targetValidator;
 
@@ -72,7 +69,7 @@ public class GroupPreferenceController extends PageSupport {
     @RequestMapping(path = "/admin/GroupPreference", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "saved", view = "/WEB-INF/jsp/admin/groupPreferences.jsp")
     @Outcome(name = "changedForm", view = "/WEB-INF/jsp/admin/groupPreferences.jsp")
-    public String execute() {
+    public String execute(HttpServletRequest request, HttpServletResponse response) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "w", null)) {
             throw new SecurityException("missing required sec object (_admin)");
@@ -84,12 +81,12 @@ public class GroupPreferenceController extends PageSupport {
                 response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
                 return NONE;
             }
-            return save();
+            return save(request);
         }
         return setDefaultBillingForm();
     }
 
-    public String save() {
+    public String save(HttpServletRequest request) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         String billingForm = request.getParameter("chosenForm");

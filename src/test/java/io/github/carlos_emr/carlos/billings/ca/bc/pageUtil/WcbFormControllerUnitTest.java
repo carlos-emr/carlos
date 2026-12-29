@@ -28,12 +28,10 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -41,12 +39,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
-import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
 import io.github.carlos_emr.carlos.entities.WCB;
@@ -71,7 +67,6 @@ class WcbFormControllerUnitTest extends CarlosUnitTestBase {
 
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
-    private MockedStatic<CurrentRequest> servlet;
     private BillingmasterDAO billingmasterDao;
     private OriginalFormTable originals;
 
@@ -89,14 +84,6 @@ class WcbFormControllerUnitTest extends CarlosUnitTestBase {
         LoggedInInfo.setLoggedInInfoIntoSession(session, mock(LoggedInInfo.class));
         request.setSession(session);
         response = new MockHttpServletResponse();
-        servlet = mockStatic(CurrentRequest.class);
-        servlet.when(CurrentRequest::getRequest).thenReturn(request);
-        servlet.when(CurrentRequest::getResponse).thenReturn(response);
-    }
-
-    @AfterEach
-    void close() {
-        servlet.close();
     }
 
     private WcbFormController postedForm() {
@@ -113,7 +100,7 @@ class WcbFormControllerUnitTest extends CarlosUnitTestBase {
     void shouldRefuseWithoutSaving_forMethodOtherThanPost(String method) throws Exception {
         request.setMethod(method);
 
-        assertThat(postedForm().execute()).isEqualTo(PageSupport.NONE);
+        assertThat(postedForm().execute(request, response)).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
@@ -128,7 +115,7 @@ class WcbFormControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter(button, "FAKE");
         doThrow(new StaleFormRevisionException()).when(originals).requireWritable("wcb");
 
-        assertThat(postedForm().execute()).isEqualTo(PageSupport.NONE);
+        assertThat(postedForm().execute(request, response)).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(request.getAttribute(RefusalNotice.KEY_ATTRIBUTE)).isEqualTo("error.nativeForm.staleEditor");
@@ -142,7 +129,7 @@ class WcbFormControllerUnitTest extends CarlosUnitTestBase {
     void shouldSaveTheForm_forPost() throws Exception {
         request.setMethod("POST");
 
-        assertThat(postedForm().execute()).isEqualTo(PageSupport.NONE);
+        assertThat(postedForm().execute(request, response)).isEqualTo(PageSupport.NONE);
 
         ArgumentCaptor<WCB> saved = ArgumentCaptor.forClass(WCB.class);
         verify(billingmasterDao).save(saved.capture());
@@ -163,7 +150,7 @@ class WcbFormControllerUnitTest extends CarlosUnitTestBase {
         action.setW_diagnosis("FAKE sprain\r\nleft wrist");
         action.setW_ftreatment("FAKE\r\nclinic");
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
 
         ArgumentCaptor<WCB> saved = ArgumentCaptor.forClass(WCB.class);
         verify(billingmasterDao).save(saved.capture());
@@ -186,7 +173,7 @@ class WcbFormControllerUnitTest extends CarlosUnitTestBase {
         action.setW_clinicinfo("FAKE one\r\n\r\ntwo");
         action.setW_capreason("FAKE lifting\r\nbending");
 
-        action.execute();
+        action.execute(request, response);
 
         ArgumentCaptor<WCB> saved = ArgumentCaptor.forClass(WCB.class);
         verify(billingmasterDao).save(saved.capture());

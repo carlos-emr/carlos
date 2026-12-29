@@ -393,7 +393,6 @@ class MsgCreateMessageControllerTest extends CarlosWebTestBase {
             mockRequest = new org.springframework.mock.web.MockHttpServletRequest("POST", "/messenger/CreateMessage");
             mockRequest.setSession(getMockSession());
             mockRequest.setParameter("archiveMessageId", recoveredId.toString());
-            setUpPageRequest();
             action = newController(MsgCreateMessageController.class, mockSecurityInfoManager, mockDemoManager);
             action.setAttachmentKey(thisWindow);
             action.setDemographic_no("101");
@@ -420,7 +419,6 @@ class MsgCreateMessageControllerTest extends CarlosWebTestBase {
             if (token != null) {
                 mockRequest.setParameter(FormSubmissionGuard.PARAMETER, token);
             }
-            setUpPageRequest();
             action = newController(MsgCreateMessageController.class, mockSecurityInfoManager, mockDemoManager);
             action.setAttachmentKey(thisWindow);
             action.setDemographic_no("101");
@@ -473,12 +471,13 @@ class MsgCreateMessageControllerTest extends CarlosWebTestBase {
             java.lang.reflect.Method digest = MsgCreateMessageController.class.getDeclaredMethod("contentDigest");
             digest.setAccessible(true);
             java.lang.reflect.Method answer = MsgCreateMessageController.class.getDeclaredMethod("answerUsedForm",
+                    jakarta.servlet.http.HttpServletRequest.class, jakarta.servlet.http.HttpServletResponse.class,
                     jakarta.servlet.http.HttpSession.class, String.class);
             answer.setAccessible(true);
             // A session that outlived a redeploy: "id:digest:recipients", with no warning digits.
             String legacy = "77:" + digest.invoke(action) + ":" + storedRecipient;
 
-            assertThat(answer.invoke(action, getMockSession(), legacy)).isEqualTo("success");
+            assertThat(answer.invoke(action, getMockRequest(), getMockResponse(), getMockSession(), legacy)).isEqualTo("success");
 
             assertThat(getMockRequest().getAttribute("SentMessageProvs")).isEqualTo(storedRecipient);
             assertThat(getMockRequest().getAttribute(MsgCreateMessageController.PATIENT_LINK_AFTER_SEND_FAILED)).isNull();
@@ -696,12 +695,13 @@ class MsgCreateMessageControllerTest extends CarlosWebTestBase {
             java.lang.reflect.Method digest = MsgCreateMessageController.class.getDeclaredMethod("contentDigest");
             digest.setAccessible(true);
             java.lang.reflect.Method answer = MsgCreateMessageController.class.getDeclaredMethod("answerUsedForm",
+                    jakarta.servlet.http.HttpServletRequest.class, jakarta.servlet.http.HttpServletResponse.class,
                     jakarta.servlet.http.HttpSession.class, String.class);
             answer.setAccessible(true);
             // A session that outlived a redeploy: "id:v2.digest.intent:warnings:recipients" with three digits.
             String saved = "77:v2." + digest.invoke(action) + ".send:" + digits + ":" + RECIPIENT;
 
-            assertThat(answer.invoke(action, getMockSession(), saved)).isEqualTo("success");
+            assertThat(answer.invoke(action, getMockRequest(), getMockResponse(), getMockSession(), saved)).isEqualTo("success");
 
             assertThat(getMockRequest().getAttribute("SentMessageProvs")).isEqualTo(RECIPIENT);
             assertThat(getMockRequest().getAttribute(MsgCreateMessageController.PATIENT_LINK_AFTER_SEND_FAILED))
@@ -721,12 +721,13 @@ class MsgCreateMessageControllerTest extends CarlosWebTestBase {
             java.lang.reflect.Method digest = MsgCreateMessageController.class.getDeclaredMethod("contentDigest");
             digest.setAccessible(true);
             java.lang.reflect.Method answer = MsgCreateMessageController.class.getDeclaredMethod("answerUsedForm",
+                    jakarta.servlet.http.HttpServletRequest.class, jakarta.servlet.http.HttpServletResponse.class,
                     jakarta.servlet.http.HttpSession.class, String.class);
             answer.setAccessible(true);
             // Every versioned result carries its warning digits; one without them is read as recipients only.
             String saved = "77:v2." + digest.invoke(action) + ".send:" + RECIPIENT;
 
-            assertThat(answer.invoke(action, getMockSession(), saved)).isEqualTo("success");
+            assertThat(answer.invoke(action, getMockRequest(), getMockResponse(), getMockSession(), saved)).isEqualTo("success");
 
             assertThat(getMockRequest().getAttribute("SentMessageProvs")).isEqualTo(RECIPIENT);
             assertThat(getMockRequest().getAttribute(MsgCreateMessageController.PATIENT_LINK_AFTER_SEND_FAILED)).isNull();

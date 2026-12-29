@@ -1,7 +1,6 @@
 /* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 package io.github.carlos_emr.carlos.encounter.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.EChartDao;
 import io.github.carlos_emr.carlos.commn.dao.EncounterTemplateDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementGroupStyleDao;
@@ -512,11 +511,8 @@ class EctDisplayRequestIsolationUnitTest extends CarlosUnitTestBase {
             session.invalidate();
             return appointment(202, "B22222");
         });
-        try (var servlet = mockStatic(CurrentRequest.class);
-             var moduleSecurity = mockConstruction(SecurityManager.class,
+        try (var moduleSecurity = mockConstruction(SecurityManager.class,
                      (mock, context) -> when(mock.hasReadAccess(anyString(), anyString())).thenReturn(true))) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
             EctDisplayController action = switch (command) {
                 case "forms" -> newController(EctDisplayFormController.class);
                 case "eforms" -> newController(EctDisplayEFormController.class);
@@ -525,7 +521,7 @@ class EctDisplayRequestIsolationUnitTest extends CarlosUnitTestBase {
                 default -> throw new AssertionError(command);
             };
 
-            assertThat(action.execute()).isEqualTo("success");
+            assertThat(action.execute(request, new MockHttpServletResponse())).isEqualTo("success");
             verify(security).hasPrivilege(login, object, "r", null);
             verify(security, never()).hasPrivilege(isNull(), eq(object), eq("r"), isNull());
             assertThat(LoggedInInfo.getLoggedInInfoFromSession(request)).isNull();
@@ -578,12 +574,8 @@ class EctDisplayRequestIsolationUnitTest extends CarlosUnitTestBase {
         MockHttpServletRequest request = request("101", "0");
         request.setParameter("cmd", "eConsult");
         MockHttpServletResponse response = new MockHttpServletResponse();
-        try (var servlet = mockStatic(CurrentRequest.class);
-             var logs = LogCapture.forLogger(EctDisplayController.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            servlet.when(CurrentRequest::getResponse).thenReturn(response);
-
-            assertThat(newController(EctDisplayEconsultController.class).execute()).isEqualTo(shown ? "success" : "none");
+        try (var logs = LogCapture.forLogger(EctDisplayController.class)) {
+            assertThat(newController(EctDisplayEconsultController.class).execute(request, response)).isEqualTo(shown ? "success" : "none");
 
             assertThat(response.getStatus()).isEqualTo(200);
             assertThat(response.getContentAsString()).isEmpty();
@@ -694,13 +686,9 @@ class EctDisplayRequestIsolationUnitTest extends CarlosUnitTestBase {
     }
 
     private RecordingDisplay execute(MockHttpServletRequest request, MockHttpServletResponse response) throws Exception {
-        try (var servlet = mockStatic(CurrentRequest.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            RecordingDisplay action = new RecordingDisplay();
-            action.result = action.execute();
-            return action;
-        }
+        RecordingDisplay action = new RecordingDisplay();
+        action.result = action.execute(request, response);
+        return action;
     }
 
     private void remember(String patient, String appointment, String provider) {

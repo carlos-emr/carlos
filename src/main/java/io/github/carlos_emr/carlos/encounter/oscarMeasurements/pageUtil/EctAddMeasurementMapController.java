@@ -45,7 +45,6 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -64,10 +63,6 @@ import io.github.carlos_emr.carlos.encounter.oscarMeasurements.data.MeasurementM
 
 @PageController
 public class EctAddMeasurementMapController extends PageSupport {
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
-
     Logger logger = MiscUtils.getLogger();
     private final SecurityInfoManager securityInfoManager;
 
@@ -86,8 +81,9 @@ public class EctAddMeasurementMapController extends PageSupport {
     @Outcome(name = "failure", view = "/WEB-INF/jsp/encounter/oscarMeasurements/addMeasurementMap.jsp?outcome=failure")
     @Outcome(name = "failedcheck",
             view = "/WEB-INF/jsp/encounter/oscarMeasurements/addMeasurementMap.jsp?outcome=failedcheck")
-    public String addMeasurementMap() throws ServletException, IOException {
-        return execute();
+    public String addMeasurementMap(HttpServletRequest request, HttpServletResponse response)
+            throws ServletException, IOException {
+        return execute(request, response);
     }
 
     @RequestMapping(path = "/encounter/oscarMeasurements/NewMeasurementMap",
@@ -96,11 +92,13 @@ public class EctAddMeasurementMapController extends PageSupport {
     @Outcome(name = "failure", view = "/WEB-INF/jsp/encounter/oscarMeasurements/newMeasurementMap.jsp?outcome=failure")
     @Outcome(name = "failedcheck",
             view = "/WEB-INF/jsp/encounter/oscarMeasurements/newMeasurementMap.jsp?outcome=failedcheck")
-    public String newMeasurementMap() throws ServletException, IOException {
-        return execute();
+    public String newMeasurementMap(HttpServletRequest request, HttpServletResponse response)
+            throws ServletException, IOException {
+        return execute(request, response);
     }
 
-    public String execute() throws ServletException, IOException {
+    public String execute(HttpServletRequest request, HttpServletResponse response)
+            throws ServletException, IOException {
         String identifier = request.getParameter("identifier");
         String loinc_code = request.getParameter("loinc_code");
 

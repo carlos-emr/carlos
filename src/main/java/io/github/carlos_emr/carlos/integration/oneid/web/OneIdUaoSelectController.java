@@ -122,9 +122,7 @@ public final class OneIdUaoSelectController extends OneIdControllerSupport {
 
     @RequestMapping(path = "/oneId/uaoSelect", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/provider/oneIdUaoSelect.jsp")
-    public String execute() throws Exception {
-        HttpServletRequest req = request();
-        HttpServletResponse resp = response();
+    public String execute(HttpServletRequest req, HttpServletResponse resp) throws Exception {
         String method = req.getMethod();
 
         if ("GET".equalsIgnoreCase(method) || "HEAD".equalsIgnoreCase(method)) {

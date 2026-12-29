@@ -32,7 +32,6 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.demographic.cdsimport.web.CdsImportMaintenanceFilter;
 import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdBrowserGrantDao;
@@ -635,93 +634,80 @@ class SmartRevocationAndFilterUnitTest {
         when(sec.hasPrivilege(admin, io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges.SMART_ADMIN, "w", null))
                 .thenReturn(true);
 
-        try {
-            PageRequests.clear();
-            MockHttpServletRequest bulkReq = new MockHttpServletRequest("POST", "/carlos/admin/smart/revokeGrants");
-            bulkReq.setContextPath("/carlos");
-            bulkReq.getSession(true).setAttribute(admin.LOGGED_IN_INFO_KEY, admin);
-            MockHttpServletResponse bulkRes = new MockHttpServletResponse();
-            PageRequests.request(bulkReq);
-            PageRequests.response(bulkRes);
+        MockHttpServletRequest bulkReq = new MockHttpServletRequest("POST", "/carlos/admin/smart/revokeGrants");
+        bulkReq.setContextPath("/carlos");
+        bulkReq.getSession(true).setAttribute(admin.LOGGED_IN_INFO_KEY, admin);
+        MockHttpServletResponse bulkRes = new MockHttpServletResponse();
 
-            SmartAuditService audit = mock(SmartAuditService.class);
-            SmartAdminService service = new SmartAdminService(mock(SmartPlatformConfigDao.class),
-                    mock(SmartClientDao.class), mock(SmartSigningKeyDao.class), mock(SmartKeyEnvelopeService.class),
-                    null, sec, audit, FIXED_CLOCK);
-            service.setRevocationCollaborator(collab);
-            for (String scope : new String[]{null, "unknown", "provider", "client"}) {
-                for (String value : new String[]{null, "", "   ", "9".repeat(129)}) {
-                    var invalid = new RevokeSmartGrantsController(sec, providerOf(service));
-                    invalid.setScope(scope);
-                    if ("client".equals(scope)) {
-                        invalid.setTargetClientId(value);
-                    } else {
-                        invalid.setTargetProviderNo(value);
-                    }
-                    MockHttpServletResponse invalidRes = new MockHttpServletResponse();
-                    PageRequests.response(invalidRes);
-                    invalid.execute();
-                    assertThat(invalidRes.getStatus()).isEqualTo(400);
+        SmartAuditService audit = mock(SmartAuditService.class);
+        SmartAdminService service = new SmartAdminService(mock(SmartPlatformConfigDao.class),
+                mock(SmartClientDao.class), mock(SmartSigningKeyDao.class), mock(SmartKeyEnvelopeService.class),
+                null, sec, audit, FIXED_CLOCK);
+        service.setRevocationCollaborator(collab);
+        for (String scope : new String[]{null, "unknown", "provider", "client"}) {
+            for (String value : new String[]{null, "", "   ", "9".repeat(129)}) {
+                var invalid = new RevokeSmartGrantsController(sec, providerOf(service));
+                invalid.setScope(scope);
+                if ("client".equals(scope)) {
+                    invalid.setTargetClientId(value);
+                } else {
+                    invalid.setTargetProviderNo(value);
                 }
+                MockHttpServletResponse invalidRes = new MockHttpServletResponse();
+                invalid.execute(bulkReq, invalidRes);
+                assertThat(invalidRes.getStatus()).isEqualTo(400);
             }
-            var conflict = new RevokeSmartGrantsController(sec, providerOf(service));
-            conflict.setTargetProviderNo("999998");
-            conflict.setScope("all");
-            PageRequests.response(bulkRes);
-            conflict.execute();
-            assertThat(bulkRes.getStatus()).isEqualTo(400);
-            for (String field : new String[]{"targetClientId", "targetProviderNo"}) {
-                bulkReq.setParameter(field, "");
-                var ambiguous = new RevokeSmartGrantsController(sec, providerOf(service));
-                ambiguous.setScope("all");
-                MockHttpServletResponse rejected = new MockHttpServletResponse();
-                PageRequests.response(rejected);
-                ambiguous.execute();
-                assertThat(rejected.getStatus()).isEqualTo(400);
-                bulkReq.removeParameter(field);
-            }
-            bulkReq.setMethod("GET");
-            var guarded = new RevokeSmartGrantsController(sec, providerOf(service));
-            guarded.setScope("all");
-            var getResponse = new MockHttpServletResponse();
-            PageRequests.response(getResponse);
-            guarded.execute();
-            assertThat(getResponse.getStatus()).isEqualTo(405);
-            bulkReq.setMethod("POST");
-            var unprivileged = new RevokeSmartGrantsController(
-                    mock(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class), providerOf(service));
-            unprivileged.setScope("all");
-            assertThatThrownBy(unprivileged::execute).isInstanceOf(SecurityException.class);
-            assertThatThrownBy(() -> service.revokeGrants(admin, null, null, false))
-                    .isInstanceOf(io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException.class);
-            assertThatThrownBy(() -> service.revokeGrants(admin, "   ", null, false))
-                    .isInstanceOf(io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException.class);
-            assertThatThrownBy(() -> service.revokeGrants(admin, null, "   ", false))
-                    .isInstanceOf(io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException.class);
-            org.mockito.Mockito.verifyNoInteractions(collab, audit);
-
-            bulkRes = new MockHttpServletResponse();
-            PageRequests.response(bulkRes);
-            var bulkAction = new RevokeSmartGrantsController(sec, providerOf(service));
-            bulkAction.setScope("all");
-            bulkAction.execute();
-            assertThat(bulkRes.getStatus()).isEqualTo(303);
-            verify(collab).revokeAll("ADMIN_SMART_REVOKE_ALL");
-            verify(collab, never()).revokeAllOneIdBacked(any());
-
-            MockHttpServletResponse provRes = new MockHttpServletResponse();
-            PageRequests.response(provRes);
-            var provAction = new RevokeSmartGrantsController(sec, providerOf(service));
-            provAction.setScope("provider");
-            provAction.setTargetProviderNo(" 999998 ");
-            provAction.execute();
-            assertThat(provRes.getStatus()).isEqualTo(303);
-            verify(collab).revokeByProviderNo("999998", "ADMIN_SMART_REVOKE");
-            verify(audit).recordSuccess(admin.getLoggedInProviderNo(), null, "ADMIN_SMART_REVOKE",
-                    "ADMIN", null, null, "999998");
-        } finally {
-            PageRequests.clear();
         }
+        var conflict = new RevokeSmartGrantsController(sec, providerOf(service));
+        conflict.setTargetProviderNo("999998");
+        conflict.setScope("all");
+        conflict.execute(bulkReq, bulkRes);
+        assertThat(bulkRes.getStatus()).isEqualTo(400);
+        for (String field : new String[]{"targetClientId", "targetProviderNo"}) {
+            bulkReq.setParameter(field, "");
+            var ambiguous = new RevokeSmartGrantsController(sec, providerOf(service));
+            ambiguous.setScope("all");
+            MockHttpServletResponse rejected = new MockHttpServletResponse();
+            ambiguous.execute(bulkReq, rejected);
+            assertThat(rejected.getStatus()).isEqualTo(400);
+            bulkReq.removeParameter(field);
+        }
+        bulkReq.setMethod("GET");
+        var guarded = new RevokeSmartGrantsController(sec, providerOf(service));
+        guarded.setScope("all");
+        var getResponse = new MockHttpServletResponse();
+        guarded.execute(bulkReq, getResponse);
+        assertThat(getResponse.getStatus()).isEqualTo(405);
+        bulkReq.setMethod("POST");
+        var unprivileged = new RevokeSmartGrantsController(
+                mock(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class), providerOf(service));
+        unprivileged.setScope("all");
+        assertThatThrownBy(() -> unprivileged.execute(bulkReq, getResponse)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> service.revokeGrants(admin, null, null, false))
+                .isInstanceOf(io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException.class);
+        assertThatThrownBy(() -> service.revokeGrants(admin, "   ", null, false))
+                .isInstanceOf(io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException.class);
+        assertThatThrownBy(() -> service.revokeGrants(admin, null, "   ", false))
+                .isInstanceOf(io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException.class);
+        org.mockito.Mockito.verifyNoInteractions(collab, audit);
+
+        bulkRes = new MockHttpServletResponse();
+        var bulkAction = new RevokeSmartGrantsController(sec, providerOf(service));
+        bulkAction.setScope("all");
+        bulkAction.execute(bulkReq, bulkRes);
+        assertThat(bulkRes.getStatus()).isEqualTo(303);
+        verify(collab).revokeAll("ADMIN_SMART_REVOKE_ALL");
+        verify(collab, never()).revokeAllOneIdBacked(any());
+
+        MockHttpServletResponse provRes = new MockHttpServletResponse();
+        var provAction = new RevokeSmartGrantsController(sec, providerOf(service));
+        provAction.setScope("provider");
+        provAction.setTargetProviderNo(" 999998 ");
+        provAction.execute(bulkReq, provRes);
+        assertThat(provRes.getStatus()).isEqualTo(303);
+        verify(collab).revokeByProviderNo("999998", "ADMIN_SMART_REVOKE");
+        verify(audit).recordSuccess(admin.getLoggedInProviderNo(), null, "ADMIN_SMART_REVOKE",
+                "ADMIN", null, null, "999998");
     }
 
     @Test

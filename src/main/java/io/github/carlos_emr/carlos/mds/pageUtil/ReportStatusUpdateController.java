@@ -42,7 +42,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
 import org.apache.logging.log4j.Logger;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -66,10 +65,6 @@ import io.github.carlos_emr.carlos.util.ConversionUtils;
 
 @PageController
 public class ReportStatusUpdateController extends PageSupport {
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
-
     private static Logger logger = MiscUtils.getLogger();
 
     private final SecurityInfoManager securityInfoManager;
@@ -101,11 +96,12 @@ public class ReportStatusUpdateController extends PageSupport {
     @RequestMapping(path = "/oscarMDS/UpdateStatus", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "failure", view = "/WEB-INF/jsp/error/errorpage.jsp")
     @Outcome(view = "/WEB-INF/jsp/oscarMDS/Close.jsp")
-    public String execute() throws ServletException, IOException {
+    public String execute(HttpServletRequest request, HttpServletResponse response)
+            throws ServletException, IOException {
         if ("addComment".equals(request.getParameter("method"))) {
-            return addComment();
+            return addComment(request, response);
         }
-        return executemain();
+        return executemain(request, response);
     }
 
     /**
@@ -116,12 +112,12 @@ public class ReportStatusUpdateController extends PageSupport {
      * @throws SecurityException if lab write access is missing
      * @throws NumberFormatException if the report identifier cannot be parsed
      */
-    public String executemain() {
+    public String executemain(HttpServletRequest request, HttpServletResponse response) {
 
-        if (!requirePost()) {
+        if (!requirePost(request, response)) {
             return NONE;
         }
-        if (!requireCanonicalReportType()) return NONE;
+        if (!requireCanonicalReportType(request, response)) return NONE;
 
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_lab", "w", null)) {
             throw new SecurityException("missing required sec object (_lab)");
@@ -153,7 +149,7 @@ public class ReportStatusUpdateController extends PageSupport {
             // is what actually clears the collapsed inbox row, and it is what this endpoint has
             // always done. Shared with the macro path so the two ways of acknowledging a lab
             // cannot drift apart again.
-            ReportUpdate update = withDocumentWriteLock(labNo, lab_type, () -> {
+            ReportUpdate update = withDocumentWriteLock(request, labNo, lab_type, () -> {
                 // Resolve the audit patient after waiting and reauthorizing the actual document.
                 // A simultaneous reassignment must not leave this ACK referencing the old chart.
                 String demographic = status == 'A' ? getDemographicIdFromLab(lab_type, labNo) : null;
@@ -178,7 +174,7 @@ public class ReportStatusUpdateController extends PageSupport {
                 // from the accession number, and which says nothing about which of those
                 // versions were still NEW. Reporting it is what keeps the inbox badge in step
                 // with the figure the next page load computes.
-                writeClearedCount(update.chain());
+                writeClearedCount(response, update.chain());
                 return NONE;
             }
             return SUCCESS;
@@ -197,11 +193,11 @@ public class ReportStatusUpdateController extends PageSupport {
      */
     // FindSecBugs XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink.
     @SuppressFBWarnings(value = "XSS_SERVLET", justification = "response is JSON/encoded/static/binary/text content, not an HTML XSS sink")
-    public String addComment() {
-        if (!requirePost()) {
+    public String addComment(HttpServletRequest request, HttpServletResponse response) {
+        if (!requirePost(request, response)) {
             return NONE;
         }
-        if (!requireCanonicalReportType()) return NONE;
+        if (!requireCanonicalReportType(request, response)) return NONE;
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_lab", "w", null)) {
             throw new SecurityException("missing required sec object (_lab)");
         }
@@ -216,7 +212,7 @@ public class ReportStatusUpdateController extends PageSupport {
         try {
 
             boolean saved = "DOC".equals(lab_type)
-                    ? withDocumentWriteLock(labNo, lab_type,
+                    ? withDocumentWriteLock(request, labNo, lab_type,
                             () -> CommonLabResultData.updateReportStatus(labNo, providerNo, status, comment, lab_type))
                     : CommonLabResultData.commentOnReviewedReport(labNo,
                             LoggedInInfo.getLoggedInInfoFromSession(request), status, comment, lab_type);
@@ -246,7 +242,8 @@ public class ReportStatusUpdateController extends PageSupport {
     }
 
     /** Keep document authorization and routing together while other sessions wait on its row. */
-    private <T> T withDocumentWriteLock(int document, String type, java.util.function.Supplier<T> mutation) {
+    private <T> T withDocumentWriteLock(HttpServletRequest request,
+            int document, String type, java.util.function.Supplier<T> mutation) {
         if (!"DOC".equals(type)) return mutation.get();
         LoggedInInfo info = LoggedInInfo.getLoggedInInfoFromSession(request);
         String id = String.valueOf(document);
@@ -275,7 +272,7 @@ public class ReportStatusUpdateController extends PageSupport {
 
     private record ReportUpdate(CommonLabResultData.ReportChainUpdate chain, String demographic) { }
 
-    private boolean requireCanonicalReportType() {
+    private boolean requireCanonicalReportType(HttpServletRequest request, HttpServletResponse response) {
         String[] types = request.getParameterValues("labType");
         // SQL routing columns may use case/accent-insensitive, space-padding collations.
         // Only canonical protocol values may select a source-specific authorization boundary.
@@ -285,7 +282,7 @@ public class ReportStatusUpdateController extends PageSupport {
         return false;
     }
 
-    private boolean requirePost() {
+    private boolean requirePost(HttpServletRequest request, HttpServletResponse response) {
         if ("POST".equals(request.getMethod())) {
             return true;
         }
@@ -304,7 +301,7 @@ public class ReportStatusUpdateController extends PageSupport {
      */
     // FindSecBugs XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink.
     @SuppressFBWarnings(value = "XSS_SERVLET", justification = "response is JSON/encoded/static/binary/text content, not an HTML XSS sink")
-    private void writeClearedCount(CommonLabResultData.ReportChainUpdate chain) {
+    private void writeClearedCount(HttpServletResponse response, CommonLabResultData.ReportChainUpdate chain) {
         ObjectNode json = objectMapper.createObjectNode();
         json.put("clearedCount", chain.clearedCount());
         json.set("affectedVersionIds", objectMapper.valueToTree(chain.affectedVersionIds()));

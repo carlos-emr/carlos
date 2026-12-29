@@ -1,7 +1,6 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.carlosrx.CarlosRxFilter;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.managers.RxFavoriteGroupService;
@@ -26,13 +25,9 @@ class RxFavoriteGroupsControllerUnitTest extends CarlosUnitTestBase {
         var response = new MockHttpServletResponse();
         var manager = mock(RxFavoriteGroupService.class);
         registerMock(RxFavoriteGroupService.class, manager);
-        try (var context = mockStatic(CurrentRequest.class)) {
-            context.when(CurrentRequest::getRequest).thenReturn(request);
-            context.when(CurrentRequest::getResponse).thenReturn(response);
-            new RxFavoriteGroupsController(mock(SecurityInfoManager.class), manager, transactionManager()).execute();
-            assertThat(response.getStatus()).isEqualTo(405);
-            verifyNoInteractions(manager);
-        }
+        new RxFavoriteGroupsController(mock(SecurityInfoManager.class), manager, transactionManager()).execute(request, response);
+        assertThat(response.getStatus()).isEqualTo(405);
+        verifyNoInteractions(manager);
     }
 
     @ParameterizedTest @ValueSource(booleans = {false, true})
@@ -67,14 +62,11 @@ class RxFavoriteGroupsControllerUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(info, "_rx", "u", null)).thenReturn(true);
         var bean = mock(RxSessionBean.class);
         when(bean.getDemographicNo()).thenReturn(1001);
-        try (var context = mockStatic(CurrentRequest.class);
-             var session = mockStatic(LoggedInInfo.class);
+        try (var session = mockStatic(LoggedInInfo.class);
              var access = mockStatic(RxRequestedPatientAccess.class)) {
-            context.when(CurrentRequest::getRequest).thenReturn(request);
-            context.when(CurrentRequest::getResponse).thenReturn(response);
             session.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(info);
             access.when(() -> RxRequestedPatientAccess.resolveAuthorised(request, "_rx", "r")).thenReturn(bean);
-            new RxFavoriteGroupsController(security, manager, transactionManager()).execute();
+            new RxFavoriteGroupsController(security, manager, transactionManager()).execute(request, response);
             verify(manager).assign("997001", 7, java.util.List.of(2, 3));
             assertThat(response.getRedirectedUrl()).isEqualTo(expected);
 
@@ -83,12 +75,10 @@ class RxFavoriteGroupsControllerUnitTest extends CarlosUnitTestBase {
             next.setSession(request.getSession());
             next.addParameter("demographicNo", "1001");
             if (carlosRx) next.addParameter("chartContext", request.getParameter("chartContext"));
-            context.when(CurrentRequest::getRequest).thenReturn(next);
-            context.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
             session.when(() -> LoggedInInfo.getLoggedInInfoFromSession(next)).thenReturn(info);
             access.when(() -> RxRequestedPatientAccess.resolveAuthorised(next, "_rx", "r")).thenReturn(bean);
             when(security.hasPrivilege(info, "_rx", "r", null)).thenReturn(true);
-            new RxFavoriteGroupsController(security, manager, transactionManager()).execute();
+            new RxFavoriteGroupsController(security, manager, transactionManager()).execute(next, new MockHttpServletResponse());
             assertThat(next.getAttribute("favoriteGroupChartContext")).isEqualTo(request.getParameter("chartContext"));
             assertThat(next.getAttribute("favoriteGroupPatient")).isEqualTo(1001);
             if (carlosRx) assertThat(ChartProgramContext.resolve(next)).isEqualTo("17");
@@ -110,16 +100,13 @@ class RxFavoriteGroupsControllerUnitTest extends CarlosUnitTestBase {
         String token = io.github.carlos_emr.carlos.utility.FormSubmissionGuard.issue(request.getSession(),
                 io.github.carlos_emr.carlos.utility.FormSubmissionGuard.Scope.RX_FAVORITE_GROUP, "997001:1001");
         request.addParameter(io.github.carlos_emr.carlos.utility.FormSubmissionGuard.PARAMETER, token);
-        try (var context = mockStatic(CurrentRequest.class); var session = mockStatic(LoggedInInfo.class);
+        try (var session = mockStatic(LoggedInInfo.class);
                 var access = mockStatic(RxRequestedPatientAccess.class)) {
-            context.when(CurrentRequest::getRequest).thenReturn(request);
-            context.when(CurrentRequest::getResponse).thenReturn(response);
             session.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(info);
             access.when(() -> RxRequestedPatientAccess.resolveAuthorised(request, "_rx", "r")).thenReturn(bean);
-            new RxFavoriteGroupsController(security, manager, transactionManager()).execute();
+            new RxFavoriteGroupsController(security, manager, transactionManager()).execute(request, response);
             var replayResponse = new MockHttpServletResponse();
-            context.when(CurrentRequest::getResponse).thenReturn(replayResponse);
-            new RxFavoriteGroupsController(security, manager, transactionManager()).execute();
+            new RxFavoriteGroupsController(security, manager, transactionManager()).execute(request, replayResponse);
             assertThat(replayResponse.getRedirectedUrl()).isEqualTo(response.getRedirectedUrl());
             switch (command) {
                 case "create" -> verify(manager).create("997001", "Synthetic group");

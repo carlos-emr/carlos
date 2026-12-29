@@ -18,6 +18,9 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+
 /**
  * View gate for {@code prevention/AddPreventionData.jsp}. This popup is a
  * write-entry workflow, so the gate preserves the historical
@@ -42,7 +45,7 @@ public final class ViewAddPreventionDataController extends AbstractPreventionGat
 
     @RequestMapping(path = "/prevention/ViewAddPreventionData", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/prevention/AddPreventionData.jsp")
-    public String viewAddPreventionData() throws Exception {
-        return execute();
+    public String viewAddPreventionData(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        return execute(request, response);
     }
 }

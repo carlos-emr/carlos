@@ -17,7 +17,6 @@ import io.github.carlos_emr.carlos.PMmodule.model.Program;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ProviderManager;
 import io.github.carlos_emr.carlos.PMmodule.utility.ProgramAccessCache;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.ProviderSiteDao;
 import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
@@ -140,13 +139,10 @@ class DirectoryPhoneCreationIntegrationTest extends CarlosTestBase {
         var programWrites = mock(ProgramManager.class);
         doAnswer(i -> { programs.saveProgram(i.getArgument(0)); return null; }).when(programWrites).saveProgram(any());
         beans.put(ProgramManager.class, programWrites);
-        try (var spring = mockStatic(SpringUtils.class); var servlet = mockStatic(CurrentRequest.class);
-                var session = mockStatic(LoggedInInfo.class); var audit = mockStatic(LogAction.class);
+        try (var spring = mockStatic(SpringUtils.class); var session = mockStatic(LoggedInInfo.class); var audit = mockStatic(LogAction.class);
                 var cache = mockStatic(ProgramAccessCache.class)) {
             spring.when(() -> SpringUtils.getBean(any(Class.class))).thenAnswer(i -> beans.computeIfAbsent(
                     i.getArgument(0, Class.class), k -> mock(k)));
-            servlet.when(CurrentRequest::getRequest).thenReturn(req);
-            servlet.when(CurrentRequest::getResponse).thenReturn(res);
             session.when(() -> LoggedInInfo.getLoggedInInfoFromSession(req)).thenReturn(actor);
             var site = new Site();
             site.setName(name);
@@ -156,7 +152,7 @@ class DirectoryPhoneCreationIntegrationTest extends CarlosTestBase {
             req.setParameter("site.phone", TYPED);
             var action = newController(SitesManageController.class);
             action.setSite(site);
-            assertThat(action.execute()).isEqualTo("list");
+            assertThat(action.execute(req, res)).isEqualTo("list");
         }
     }
 }

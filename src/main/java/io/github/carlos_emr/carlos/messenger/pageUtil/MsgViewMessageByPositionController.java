@@ -36,8 +36,8 @@ import jakarta.persistence.Query;
 import jakarta.persistence.NoResultException;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.LocalAddress;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -123,9 +123,9 @@ public class MsgViewMessageByPositionController extends PageSupport {
      * @throws SecurityException if user lacks read permissions for messaging
      */
     @RequestMapping(path = "/messenger/ViewMessageByPosition", method = {RequestMethod.GET, RequestMethod.POST})
-    public String execute() throws IOException, ServletException {
+    public String execute(HttpServletRequest request, HttpServletResponse response)
+            throws IOException, ServletException {
         this.messageID = null;
-        HttpServletRequest request = CurrentRequest.getRequest();
 
         // Verify user has read permission for messages
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_msg", "r", null)) {
@@ -133,7 +133,7 @@ public class MsgViewMessageByPositionController extends PageSupport {
         }
         this.demographic_no = request.getParameter("demographic_no");
         if (!MsgAttachmentAccess.canReadChart(LoggedInInfo.getLoggedInInfoFromSession(request), demographic_no)) {
-            CurrentRequest.getResponse().sendError(404);
+            response.sendError(404);
             return NONE;
         }
 
@@ -195,12 +195,12 @@ public class MsgViewMessageByPositionController extends PageSupport {
             // An empty or exhausted patient message list is an ordinary 404, not a server error.
         } catch (Exception e) {
             MiscUtils.getLogger().error("Error retrieving message by position", e);
-            CurrentRequest.getResponse().sendError(500);
+            response.sendError(500);
             return NONE;
         }
 
         if (messageID == null) {
-            CurrentRequest.getResponse().sendError(404);
+            response.sendError(404);
             return NONE;
         }
         return REDIRECT + LocalAddress.of("/messenger/ViewMessage")

@@ -4,7 +4,7 @@
  */
 package io.github.carlos_emr.carlos.eform.actions;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.EFormDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
@@ -64,7 +64,6 @@ class EFormGroupAndUploadMethodGuardUnitTest extends CarlosUnitTestBase {
     private LoggedInInfo loggedInInfo;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
-    private MockedStatic<CurrentRequest> servletContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
 
     @BeforeEach
@@ -79,10 +78,6 @@ class EFormGroupAndUploadMethodGuardUnitTest extends CarlosUnitTestBase {
         request.setContextPath("/carlos");
         response = new MockHttpServletResponse();
 
-        servletContextMock = mockStatic(CurrentRequest.class);
-        servletContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-        servletContextMock.when(CurrentRequest::getResponse).thenReturn(response);
-
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
@@ -92,9 +87,6 @@ class EFormGroupAndUploadMethodGuardUnitTest extends CarlosUnitTestBase {
     void tearDown() {
         if (loggedInInfoMock != null) {
             loggedInInfoMock.close();
-        }
-        if (servletContextMock != null) {
-            servletContextMock.close();
         }
     }
 
@@ -114,7 +106,7 @@ class EFormGroupAndUploadMethodGuardUnitTest extends CarlosUnitTestBase {
 
         for (PageSupport action : actions) {
             response.reset();
-            assertThat(action.getClass().getMethod("execute").invoke(action)).isEqualTo(PageSupport.NONE);
+            assertThat(PageRequests.call(action, "execute", request, response)).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             assertThat(response.getHeader("Allow")).isEqualTo("POST");
         }
@@ -128,26 +120,26 @@ class EFormGroupAndUploadMethodGuardUnitTest extends CarlosUnitTestBase {
 
         AddGroupController addGroup = newController(AddGroupController.class);
         addGroup.setGroupName("FAKE-GROUP");
-        assertThat(addGroup.execute()).isEqualTo("redirect:/eform/efmmanageformgroups?group_view=FAKE-GROUP");
+        assertThat(addGroup.execute(request, response)).isEqualTo("redirect:/eform/efmmanageformgroups?group_view=FAKE-GROUP");
         verify(eFormGroupDao).addActiveFormIfMissing("FAKE-GROUP", 0);
 
         AddToGroupController addToGroup = newController(AddToGroupController.class);
         addToGroup.setGroupName("FAKE-GROUP");
         addToGroup.setFid("42");
-        assertThat(addToGroup.execute()).isEqualTo("redirect:/eform/efmmanageformgroups?group_view=FAKE-GROUP");
+        assertThat(addToGroup.execute(request, response)).isEqualTo("redirect:/eform/efmmanageformgroups?group_view=FAKE-GROUP");
         verify(eFormGroupDao).addActiveFormIfMissing("FAKE-GROUP", 42);
 
         request.setParameter("group_name", "FAKE-GROUP");
-        assertThat(newController(DeleteGroupController.class).execute()).isEqualTo("redirect:/eform/efmmanageformgroups");
+        assertThat(newController(DeleteGroupController.class).execute(request, response)).isEqualTo("redirect:/eform/efmmanageformgroups");
         verify(eFormGroupDao).deleteByName("FAKE-GROUP");
 
         request.setParameter("groupName", "FAKE-GROUP");
         request.setParameter("fid", "42");
-        assertThat(newController(RemoveFromGroupController.class).execute()).isEqualTo("redirect:/eform/efmmanageformgroups?group_view=FAKE-GROUP");
+        assertThat(newController(RemoveFromGroupController.class).execute(request, response)).isEqualTo("redirect:/eform/efmmanageformgroups?group_view=FAKE-GROUP");
         verify(eFormGroupDao).deleteByNameAndFormId("FAKE-GROUP", 42);
 
         request.setParameter("fdid", "99");
-        assertThat(newController(RemEFormController.class).execute()).isEqualTo("redirect:/eform/efmpatientformlist");
+        assertThat(newController(RemEFormController.class).execute(request, response)).isEqualTo("redirect:/eform/efmpatientformlist");
         verify(instanceService).delete(loggedInInfo, 99);
         verifyNoInteractions(eFormDataDao);
     }
@@ -157,14 +149,14 @@ class EFormGroupAndUploadMethodGuardUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_eform", "w", null)).thenReturn(true);
         var action = newController(RemEFormController.class);
         request.setParameter("fdid", "invalid");
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(eFormDataDao, instanceService);
 
         doThrow(new EFormInstanceException(EFormInstanceException.Reason.RETIRED))
                 .when(instanceService).delete(loggedInInfo, 99);
         request.setParameter("fdid", "99");
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(409);
         verify(instanceService).delete(loggedInInfo, 99);
         verifyNoInteractions(eFormDataDao);
@@ -176,7 +168,7 @@ class EFormGroupAndUploadMethodGuardUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_eform", "w", null)).thenReturn(false);
         RemEFormController action = newController(RemEFormController.class);
 
-        assertThatThrownBy(action::execute)
+        assertThatThrownBy(() -> action.execute(request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_eform)");
         verifyNoInteractions(eFormDataDao, instanceService);
@@ -188,7 +180,7 @@ class EFormGroupAndUploadMethodGuardUnitTest extends CarlosUnitTestBase {
         request.setMethod(httpMethod);
         request.setParameter("method", "importEForm");
 
-        assertThat(newController(ManageEFormController.class).execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(ManageEFormController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(securityInfoManager);
@@ -203,7 +195,7 @@ class EFormGroupAndUploadMethodGuardUnitTest extends CarlosUnitTestBase {
             when(mock.getFormName()).thenReturn("FAKE Export");
         });
                 MockedConstruction<EFormExportZip> zipMock = mockConstruction(EFormExportZip.class)) {
-            assertThat(newController(ManageEFormController.class).execute()).isNull();
+            assertThat(newController(ManageEFormController.class).execute(request, response)).isNull();
             assertThat(formMock.constructed()).hasSize(1);
             assertThat(zipMock.constructed()).hasSize(1);
             verify(zipMock.constructed().get(0)).exportForms(any(), eq(response.getOutputStream()));
@@ -214,7 +206,7 @@ class EFormGroupAndUploadMethodGuardUnitTest extends CarlosUnitTestBase {
     void shouldSkipValidationOnGet_andValidateFormNameOnAuthorizedPostForHtmlUpload() {
         request.setMethod("GET");
         HtmlUploadController getAction = newController(HtmlUploadController.class);
-        getAction.validate();
+        getAction.validate(request);
         assertThat(getAction.getFieldErrors()).isEmpty();
         verifyNoInteractions(securityInfoManager);
 
@@ -222,7 +214,7 @@ class EFormGroupAndUploadMethodGuardUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin.eform", "w", null)).thenReturn(true);
         HtmlUploadController postAction = newController(HtmlUploadController.class);
         postAction.setFormName("");
-        postAction.validate();
+        postAction.validate(request);
         assertThat(postAction.getFieldErrors()).containsKey("formName");
     }
 }

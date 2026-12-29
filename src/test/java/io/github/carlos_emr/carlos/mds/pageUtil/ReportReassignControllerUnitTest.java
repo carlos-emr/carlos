@@ -25,7 +25,6 @@ package io.github.carlos_emr.carlos.mds.pageUtil;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingFavoritesDao;
@@ -94,7 +93,6 @@ class ReportReassignControllerUnitTest extends CarlosUnitTestBase {
     private final HRMDocumentToDemographicDao hrmPatientLinks = mock(HRMDocumentToDemographicDao.class);
     private final ProviderDao providers = mock(ProviderDao.class);
 
-    private MockedStatic<CurrentRequest> servlet;
     private MockedStatic<LoggedInInfo> sessions;
     private MockedStatic<CommonLabResultData> routing;
 
@@ -105,9 +103,6 @@ class ReportReassignControllerUnitTest extends CarlosUnitTestBase {
         registerMock(PatientLabRoutingDao.class, mock(PatientLabRoutingDao.class));
         registerMock(ProviderLabRoutingDao.class, mock(ProviderLabRoutingDao.class));
         registerMock(QueueDocumentLinkDao.class, mock(QueueDocumentLinkDao.class));
-        servlet = mockStatic(CurrentRequest.class);
-        servlet.when(CurrentRequest::getRequest).thenReturn(request);
-        servlet.when(CurrentRequest::getResponse).thenReturn(response);
         sessions = mockStatic(LoggedInInfo.class);
         sessions.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(info);
         routing = mockStatic(CommonLabResultData.class);
@@ -124,7 +119,6 @@ class ReportReassignControllerUnitTest extends CarlosUnitTestBase {
     void release() {
         if (routing != null) routing.close();
         if (sessions != null) sessions.close();
-        if (servlet != null) servlet.close();
     }
 
     private void route(String path) {
@@ -177,7 +171,7 @@ class ReportReassignControllerUnitTest extends CarlosUnitTestBase {
         void shouldRouteAndRedirectToCmlDisplay_whenCmlPagePostsSelection() throws Exception {
             post("{\"files\":[\"1234:CML\"]}", "{\"providers\":[\"100001\"]}", "{\"favorites\":[]}");
 
-            String result = action().execute();
+            String result = action().execute(request, response);
 
             assertThat(result).isEqualTo("none");
             assertThat(routedLabs()).hasSize(1);
@@ -200,7 +194,7 @@ class ReportReassignControllerUnitTest extends CarlosUnitTestBase {
             request.setParameter("searchProviderNo", "100002");
             post("{\"files\":[\"77:" + type + "\"]}", "{\"providers\":[\"100001\"]}", null);
 
-            action().execute();
+            action().execute(request, response);
 
             // A route the legacy code built as "<request path>&providerNo=..." (no '?') is not a route at all.
             assertThat(response.getRedirectedUrl())
@@ -218,7 +212,7 @@ class ReportReassignControllerUnitTest extends CarlosUnitTestBase {
             request.setParameter("hnum", "0000");
             post("{\"files\":[\"5:MDS\",\"6:CML\"]}", "{\"providers\":[\"100001\",\"100003\"]}", null);
 
-            action().execute();
+            action().execute(request, response);
 
             assertThat(routedLabs()).extracting(lab -> lab[0] + ":" + lab[1]).containsExactly("5:MDS", "6:CML");
             assertThat(routedProviders()).containsExactly("100001", "100003");
@@ -232,7 +226,7 @@ class ReportReassignControllerUnitTest extends CarlosUnitTestBase {
             request.setRequestURI(CONTEXT + "//evil.example/lab/CA/ON/Forward");
             post("{\"files\":[\"1234:CML\"]}", "{\"providers\":[\"100001\"]}", null);
 
-            action().execute();
+            action().execute(request, response);
 
             assertThat(response.getRedirectedUrl()).isEqualTo(CONTEXT + "/lab/ViewDemographicLab?providerNo=" + SENDER);
         }
@@ -244,7 +238,7 @@ class ReportReassignControllerUnitTest extends CarlosUnitTestBase {
                     .thenThrow(new CommonLabResultData.RoutingNotConfirmedException(new RuntimeException("commit lost")));
             post("{\"files\":[\"1234:CML\"]}", "{\"providers\":[\"100001\"]}", null);
 
-            assertThat(action().execute()).isEqualTo("none");
+            assertThat(action().execute(request, response)).isEqualTo("none");
 
             assertThat(response.getStatus()).isEqualTo(500);
             assertThat(response.getRedirectedUrl()).isNull();
@@ -267,7 +261,7 @@ class ReportReassignControllerUnitTest extends CarlosUnitTestBase {
             post("{\"files\":[\"42:DOC\",\"43:HL7\"]}", "{\"providers\":[\"100001\"]}", "{\"favorites\":[\"100001\"]}");
             when(favorites.findFavorites(SENDER)).thenReturn(List.of());
 
-            String result = action().execute();
+            String result = action().execute(request, response);
 
             assertThat(result).isEqualTo("none");
             assertThat(response.getStatus()).isEqualTo(200);
@@ -285,7 +279,7 @@ class ReportReassignControllerUnitTest extends CarlosUnitTestBase {
             when(favorites.findFavorites(SENDER)).thenThrow(new IllegalStateException("favourites table unavailable"));
             post("{\"files\":[\"42:HL7\"]}", "{\"providers\":[\"100001\"]}", "{\"favorites\":[\"100001\"]}");
 
-            action().execute();
+            action().execute(request, response);
 
             assertThat(response.getStatus()).isEqualTo(200);
             assertThat(json().path("success").asBoolean()).isTrue();
@@ -298,7 +292,7 @@ class ReportReassignControllerUnitTest extends CarlosUnitTestBase {
             routing.when(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), any(String[].class), any())).thenReturn(false);
             post("{\"files\":[\"42:HL7\"]}", "{\"providers\":[\"100001\"]}", null);
 
-            action().execute();
+            action().execute(request, response);
 
             assertThat(response.getStatus()).isEqualTo(500);
             assertThat(json().path("success").asBoolean()).isFalse();
@@ -312,7 +306,7 @@ class ReportReassignControllerUnitTest extends CarlosUnitTestBase {
                     .thenThrow(new CommonLabResultData.RoutingNotConfirmedException(new RuntimeException("commit lost")));
             post("{\"files\":[\"42:HL7\"]}", "{\"providers\":[\"100001\"]}", "{\"favorites\":[\"100001\"]}");
 
-            action().execute();
+            action().execute(request, response);
 
             assertThat(response.getStatus()).isEqualTo(500);
             assertThat(json().path("success").asBoolean()).isFalse();
@@ -326,7 +320,7 @@ class ReportReassignControllerUnitTest extends CarlosUnitTestBase {
             routing.when(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), any(String[].class), any())).thenReturn(false);
             post("{\"files\":[\"42:HL7\"]}", "{\"providers\":[\"100001\"]}", null);
 
-            action().execute();
+            action().execute(request, response);
 
             assertThat(json().has("accepted")).isFalse();
         }
@@ -338,7 +332,7 @@ class ReportReassignControllerUnitTest extends CarlosUnitTestBase {
                     .thenThrow(new SecurityException("missing required patient read access"));
             post("{\"files\":[\"42:HL7\"]}", "{\"providers\":[\"100001\"]}", "{\"favorites\":[\"100001\"]}");
 
-            action().execute();
+            action().execute(request, response);
 
             assertThat(response.getStatus()).isEqualTo(403);
             assertThat(json().path("success").asBoolean()).isFalse();
@@ -351,7 +345,7 @@ class ReportReassignControllerUnitTest extends CarlosUnitTestBase {
         void shouldAnswerBadRequest_whenSelectionIsInvalid() throws Exception {
             post("1234", "100001", null);
 
-            action().execute();
+            action().execute(request, response);
 
             assertThat(response.getStatus()).isEqualTo(400);
             assertThat(json().path("success").asBoolean()).isFalse();
@@ -369,7 +363,7 @@ class ReportReassignControllerUnitTest extends CarlosUnitTestBase {
             post("1234", "100001", null);
             request.setParameter("favorites", "100001");
 
-            String result = action().execute();
+            String result = action().execute(request, response);
 
             assertThat(result).isEqualTo("none");
             assertThat(response.getStatus()).isEqualTo(400);
@@ -384,7 +378,7 @@ class ReportReassignControllerUnitTest extends CarlosUnitTestBase {
             // list that failed to parse left the favourites in it, and the lab went to them.
             post("{\"files\":[\"1234:CML\"]}", "100001", "{\"favorites\":[\"100009\"]}");
 
-            action().execute();
+            action().execute(request, response);
 
             assertThat(response.getStatus()).isEqualTo(400);
             routing.verify(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), any(String[].class), any()), never());
@@ -396,7 +390,7 @@ class ReportReassignControllerUnitTest extends CarlosUnitTestBase {
         void shouldNotRouteProvidersAsLabs_whenLabListDoesNotParse() throws Exception {
             post("1234", "{\"providers\":[\"100001\"]}", null);
 
-            action().execute();
+            action().execute(request, response);
 
             assertThat(response.getStatus()).isEqualTo(400);
             routing.verify(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), any(String[].class), any()), never());
@@ -420,7 +414,7 @@ class ReportReassignControllerUnitTest extends CarlosUnitTestBase {
         void shouldRefuse_whenLabEntryIsMalformed(String files) throws Exception {
             post(files, "{\"providers\":[\"100001\"]}", null);
 
-            action().execute();
+            action().execute(request, response);
 
             assertThat(response.getStatus()).isEqualTo(400);
             routing.verify(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), any(String[].class), any()), never());
@@ -440,7 +434,7 @@ class ReportReassignControllerUnitTest extends CarlosUnitTestBase {
         void shouldRefuse_whenProviderEntryIsMalformed(String providers) throws Exception {
             post("{\"files\":[\"12:CML\"]}", providers, null);
 
-            action().execute();
+            action().execute(request, response);
 
             assertThat(response.getStatus()).isEqualTo(400);
             routing.verify(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), any(String[].class), any()), never());
@@ -456,7 +450,7 @@ class ReportReassignControllerUnitTest extends CarlosUnitTestBase {
                     "{\"favorites\":[\"100001\"]}");
             request.setParameter("ajax", "yes");
 
-            String result = action().execute();
+            String result = action().execute(request, response);
 
             assertThat(result).isEqualTo("none");
             assertThat(response.getStatus()).isEqualTo(400);
@@ -471,7 +465,7 @@ class ReportReassignControllerUnitTest extends CarlosUnitTestBase {
         void shouldRefuseWithoutRouting_whenFavoritesListDoesNotParse() throws Exception {
             post("{\"files\":[\"12:CML\"]}", "{\"providers\":[\"100001\"]}", "100001,100002");
 
-            action().execute();
+            action().execute(request, response);
 
             assertThat(response.getStatus()).isEqualTo(400);
             routing.verify(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), any(String[].class), any()), never());
@@ -484,7 +478,7 @@ class ReportReassignControllerUnitTest extends CarlosUnitTestBase {
             request.setParameter("flaggedLabs", "{\"files\":[\"12:CML\"]}", "{\"files\":[\"13:CML\"]}");
             request.setParameter("selectedProviders", "{\"providers\":[\"100001\"]}");
 
-            action().execute();
+            action().execute(request, response);
 
             assertThat(response.getStatus()).isEqualTo(400);
             routing.verify(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), any(String[].class), any()), never());
@@ -500,7 +494,7 @@ class ReportReassignControllerUnitTest extends CarlosUnitTestBase {
         void shouldLeaveFavoritesUnchanged_whenNoFavoritesListIsPosted() throws Exception {
             post("{\"files\":[\"12:CML\"]}", "{\"providers\":[\"100001\"]}", null);
 
-            action().execute();
+            action().execute(request, response);
 
             routing.verify(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), any(String[].class), any()));
             verifyNoInteractions(favorites);
@@ -512,7 +506,7 @@ class ReportReassignControllerUnitTest extends CarlosUnitTestBase {
             when(favorites.findFavorites(SENDER)).thenReturn(List.of(favorite(11, "100001"), favorite(12, "100002")));
             post("{\"files\":[\"12:CML\"]}", "{\"providers\":[\"100001\"]}", "{\"favorites\":[\"100002\",\"100003\"]}");
 
-            action().execute();
+            action().execute(request, response);
 
             verify(favorites).remove(11);
             verify(favorites, never()).remove(12);
@@ -528,7 +522,7 @@ class ReportReassignControllerUnitTest extends CarlosUnitTestBase {
             when(favorites.findFavorites(SENDER)).thenThrow(new IllegalStateException("favourites table unavailable"));
             post("{\"files\":[\"12:CML\"]}", "{\"providers\":[\"100001\"]}", "{\"favorites\":[\"100002\"]}");
 
-            action().execute();
+            action().execute(request, response);
 
             routing.verify(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), any(String[].class), any()));
             assertThat(response.getRedirectedUrl())
@@ -541,7 +535,7 @@ class ReportReassignControllerUnitTest extends CarlosUnitTestBase {
             routing.when(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), any(String[].class), any())).thenReturn(false);
             post("{\"files\":[\"12:CML\"]}", "{\"providers\":[\"100001\"]}", "{\"favorites\":[]}");
 
-            action().execute();
+            action().execute(request, response);
 
             assertThat(response.getStatus()).isEqualTo(500);
             verifyNoInteractions(favorites);
@@ -553,7 +547,7 @@ class ReportReassignControllerUnitTest extends CarlosUnitTestBase {
             when(favorites.findFavorites(SENDER)).thenReturn(List.of(favorite(11, "100001"), favorite(12, "100002")));
             post("{\"files\":[\"12:CML\"]}", "{\"providers\":[\"100001\"]}", "{\"favorites\":[]}");
 
-            action().execute();
+            action().execute(request, response);
 
             verify(favorites).remove(11);
             verify(favorites).remove(12);
@@ -571,7 +565,7 @@ class ReportReassignControllerUnitTest extends CarlosUnitTestBase {
             when(security.hasPrivilege(info, "_lab", "w", null)).thenReturn(false);
             post("{\"files\":[\"12:CML\"]}", "{\"providers\":[\"100001\"]}", null);
 
-            assertThatThrownBy(() -> action().execute())
+            assertThatThrownBy(() -> action().execute(request, response))
                     .isInstanceOf(SecurityException.class)
                     .hasMessage("missing required sec object (_lab)");
             routing.verifyNoInteractions();
@@ -585,7 +579,7 @@ class ReportReassignControllerUnitTest extends CarlosUnitTestBase {
             request.setParameter("ajax", "yes");
             post("{\"files\":[\"12:CML\"]}", "{\"providers\":[\"100001\"]}", null);
 
-            action().execute();
+            action().execute(request, response);
 
             assertThat(response.getStatus()).isEqualTo(403);
             assertThat(json().path("success").asBoolean(true)).isFalse();
@@ -600,7 +594,7 @@ class ReportReassignControllerUnitTest extends CarlosUnitTestBase {
             request.setMethod(method);
             post("{\"files\":[\"12:CML\"]}", "{\"providers\":[\"100001\"]}", null);
 
-            action().execute();
+            action().execute(request, response);
 
             assertThat(response.getStatus()).isEqualTo(405);
             assertThat(response.getHeader("Allow")).isEqualTo("POST");
@@ -646,7 +640,7 @@ class ReportReassignControllerUnitTest extends CarlosUnitTestBase {
             filedToPatient();
             mayReadPatient(true);
 
-            action().execute();
+            action().execute(request, response);
 
             assertThat(response.getStatus()).isEqualTo(200);
             assertThat(json().path("success").asBoolean()).isTrue();
@@ -659,7 +653,7 @@ class ReportReassignControllerUnitTest extends CarlosUnitTestBase {
         void shouldRoute_whenHospitalReportIsFiledToNoPatient() throws Exception {
             when(security.hasPrivilege(info, "_hrm", "w", null)).thenReturn(true);
 
-            action().execute();
+            action().execute(request, response);
 
             assertThat(response.getStatus()).isEqualTo(200);
             assertThat(routedLabs()).hasSize(2);
@@ -668,7 +662,7 @@ class ReportReassignControllerUnitTest extends CarlosUnitTestBase {
         @Test
         @DisplayName("refuses the whole selection with 403 for a user without HRM write access")
         void shouldRefuseWholeSelection_whenHrmWriteIsMissing() throws Exception {
-            action().execute();
+            action().execute(request, response);
 
             assertThat(response.getStatus()).isEqualTo(403);
             assertThat(json().path("success").asBoolean()).isFalse();
@@ -683,7 +677,7 @@ class ReportReassignControllerUnitTest extends CarlosUnitTestBase {
             filedToPatient();
             mayReadPatient(false);
 
-            action().execute();
+            action().execute(request, response);
 
             assertThat(response.getStatus()).isEqualTo(403);
             routing.verifyNoInteractions();
@@ -699,7 +693,7 @@ class ReportReassignControllerUnitTest extends CarlosUnitTestBase {
             filedToPatient();
             mayReadPatient(false);
 
-            newController(ReportReassignController.class).execute();
+            newController(ReportReassignController.class).execute(request, response);
 
             assertThat(response.getStatus()).isEqualTo(403);
             verify(hrmPatientLinks).findByHrmDocumentId(77);
@@ -711,7 +705,7 @@ class ReportReassignControllerUnitTest extends CarlosUnitTestBase {
         void shouldNotAskForHrmAccess_whenSelectionHoldsNoHospitalReport() throws Exception {
             request.setParameter("flaggedLabs", "{\"files\":[\"12:HL7\",\"13:DOC\"]}");
 
-            action().execute();
+            action().execute(request, response);
 
             assertThat(response.getStatus()).isEqualTo(200);
             verify(security, never()).hasPrivilege(info, "_hrm", "w", null);

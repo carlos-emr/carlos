@@ -13,7 +13,6 @@
  */
 package io.github.carlos_emr.carlos.documentManager.gate;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -58,7 +57,6 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 @Tag("documentManager")
 class ViewDocumentBrowserReadControllerUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private AutoCloseable mocks;
 
@@ -78,10 +76,6 @@ class ViewDocumentBrowserReadControllerUnitTest extends CarlosUnitTestBase {
         mocks = MockitoAnnotations.openMocks(this);
         registerMock(SecurityInfoManager.class, mockSecurityInfoManager);
 
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
-
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(mockLoggedInInfo);
@@ -97,9 +91,6 @@ class ViewDocumentBrowserReadControllerUnitTest extends CarlosUnitTestBase {
         if (loggedInInfoMock != null) {
             loggedInInfoMock.close();
         }
-        if (servletActionContextMock != null) {
-            servletActionContextMock.close();
-        }
         if (mocks != null) {
             mocks.close();
         }
@@ -110,7 +101,7 @@ class ViewDocumentBrowserReadControllerUnitTest extends CarlosUnitTestBase {
     void shouldAnswerBadRequest_whenCategoryKeyAbsent() throws Exception {
         when(mockRequest.getParameter("categorykey")).thenReturn(null);
 
-        String result = action.execute();
+        String result = action.execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         verify(mockResponse).sendError(HttpServletResponse.SC_BAD_REQUEST, "missing categorykey");
@@ -121,7 +112,7 @@ class ViewDocumentBrowserReadControllerUnitTest extends CarlosUnitTestBase {
     void shouldAnswerBadRequest_whenCategoryKeyBlank() throws Exception {
         when(mockRequest.getParameter("categorykey")).thenReturn("   ");
 
-        String result = action.execute();
+        String result = action.execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         verify(mockResponse).sendError(HttpServletResponse.SC_BAD_REQUEST, "missing categorykey");
@@ -132,7 +123,7 @@ class ViewDocumentBrowserReadControllerUnitTest extends CarlosUnitTestBase {
     void shouldForwardToBrowser_forPrivateCategoryKey() throws Exception {
         when(mockRequest.getParameter("categorykey")).thenReturn("Private Documents");
 
-        String result = action.execute();
+        String result = action.execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
         verify(mockResponse, never()).sendError(anyInt(), anyString());
@@ -143,7 +134,7 @@ class ViewDocumentBrowserReadControllerUnitTest extends CarlosUnitTestBase {
     void shouldForwardToBrowser_forPublicCategoryKey() throws Exception {
         when(mockRequest.getParameter("categorykey")).thenReturn("Public Documents");
 
-        String result = action.execute();
+        String result = action.execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
         verify(mockResponse, never()).sendError(anyInt(), anyString());
@@ -158,7 +149,7 @@ class ViewDocumentBrowserReadControllerUnitTest extends CarlosUnitTestBase {
     void shouldForwardToBrowser_forUnrecognizedCategoryKey() throws Exception {
         when(mockRequest.getParameter("categorykey")).thenReturn("Remote Documents");
 
-        String result = action.execute();
+        String result = action.execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
         verify(mockResponse, never()).sendError(anyInt(), anyString());
@@ -170,7 +161,7 @@ class ViewDocumentBrowserReadControllerUnitTest extends CarlosUnitTestBase {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_edoc"), eq("r"), isNull()))
                 .thenReturn(false);
 
-        assertThatThrownBy(() -> action.execute())
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_edoc");
 

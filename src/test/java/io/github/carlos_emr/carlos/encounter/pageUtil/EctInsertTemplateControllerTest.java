@@ -18,14 +18,12 @@
  */
 package io.github.carlos_emr.carlos.encounter.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.EncounterTemplateDao;
 import io.github.carlos_emr.carlos.commn.model.EncounterTemplate;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -66,12 +64,10 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 class EctInsertTemplateControllerTest extends CarlosUnitTestBase {
 
     private HttpServletRequest mockRequest;
-    private HttpServletResponse mockResponse;
     private SecurityInfoManager mockSecurityInfoManager;
     private EncounterTemplateDao mockDao;
     private LoggedInInfo mockLoggedInInfo;
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
 
     private EctInsertTemplateController action;
@@ -79,7 +75,6 @@ class EctInsertTemplateControllerTest extends CarlosUnitTestBase {
     @BeforeEach
     void setUp() {
         mockRequest = Mockito.mock(HttpServletRequest.class);
-        mockResponse = Mockito.mock(HttpServletResponse.class);
         mockSecurityInfoManager = Mockito.mock(SecurityInfoManager.class);
         mockDao = Mockito.mock(EncounterTemplateDao.class);
         mockLoggedInInfo = Mockito.mock(LoggedInInfo.class);
@@ -87,11 +82,6 @@ class EctInsertTemplateControllerTest extends CarlosUnitTestBase {
         // Register Spring beans BEFORE constructing the Action (field initializers call SpringUtils.getBean)
         registerMock(SecurityInfoManager.class, mockSecurityInfoManager);
         registerMock(EncounterTemplateDao.class, mockDao);
-
-        // Mock CurrentRequest BEFORE constructing the Action (field initializers call getRequest/getResponse)
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
 
         // Mock LoggedInInfo.getLoggedInInfoFromSession() used in execute()
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
@@ -112,9 +102,6 @@ class EctInsertTemplateControllerTest extends CarlosUnitTestBase {
         if (loggedInInfoMock != null) {
             loggedInInfoMock.close();
         }
-        if (servletActionContextMock != null) {
-            servletActionContextMock.close();
-        }
     }
 
     /** Security privilege check tests. */
@@ -129,7 +116,7 @@ class EctInsertTemplateControllerTest extends CarlosUnitTestBase {
                     eq("r"), isNull()))
                     .thenReturn(false);
 
-            assertThatThrownBy(() -> action.execute())
+            assertThatThrownBy(() -> action.execute(mockRequest))
                     .isInstanceOf(SecurityException.class)
                     .hasMessageContaining("_newCasemgmt.templates");
 
@@ -141,7 +128,7 @@ class EctInsertTemplateControllerTest extends CarlosUnitTestBase {
         void shouldNotThrow_whenUserHasPrivilege() {
             when(mockRequest.getParameter("templateName")).thenReturn(null);
 
-            assertThatCode(() -> action.execute()).doesNotThrowAnyException();
+            assertThatCode(() -> action.execute(mockRequest)).doesNotThrowAnyException();
         }
     }
 
@@ -155,7 +142,7 @@ class EctInsertTemplateControllerTest extends CarlosUnitTestBase {
         void shouldReturnSuccess_whenTemplateNameIsNull() throws Exception {
             when(mockRequest.getParameter("templateName")).thenReturn(null);
 
-            String result = action.execute();
+            String result = action.execute(mockRequest);
 
             assertThat(result).isEqualTo("success");
             verify(mockRequest, never()).setAttribute(eq("templateValue"), any());
@@ -167,7 +154,7 @@ class EctInsertTemplateControllerTest extends CarlosUnitTestBase {
         void shouldReturnSuccess_whenTemplateNameIsEmpty() throws Exception {
             when(mockRequest.getParameter("templateName")).thenReturn("");
 
-            String result = action.execute();
+            String result = action.execute(mockRequest);
 
             assertThat(result).isEqualTo("success");
             verify(mockRequest, never()).setAttribute(eq("templateValue"), any());
@@ -179,7 +166,7 @@ class EctInsertTemplateControllerTest extends CarlosUnitTestBase {
         void shouldReturnSuccess_whenTemplateNameIsBlank() throws Exception {
             when(mockRequest.getParameter("templateName")).thenReturn("   ");
 
-            String result = action.execute();
+            String result = action.execute(mockRequest);
 
             assertThat(result).isEqualTo("success");
             verify(mockRequest, never()).setAttribute(eq("templateValue"), any());
@@ -200,7 +187,7 @@ class EctInsertTemplateControllerTest extends CarlosUnitTestBase {
             template.setEncounterTemplateValue("S:\nO:\nA:\nP:");
             when(mockDao.find("SOAP")).thenReturn(template);
 
-            action.execute();
+            action.execute(mockRequest);
 
             verify(mockRequest).setAttribute("templateValue", "S:\nO:\nA:\nP:");
         }
@@ -211,7 +198,7 @@ class EctInsertTemplateControllerTest extends CarlosUnitTestBase {
             when(mockRequest.getParameter("templateName")).thenReturn("nonexistent");
             when(mockDao.find("nonexistent")).thenReturn(null);
 
-            action.execute();
+            action.execute(mockRequest);
 
             verify(mockRequest, never()).setAttribute(eq("templateValue"), any());
         }
@@ -224,7 +211,7 @@ class EctInsertTemplateControllerTest extends CarlosUnitTestBase {
             template.setEncounterTemplateValue(null);
             when(mockDao.find("emptyTemplate")).thenReturn(template);
 
-            action.execute();
+            action.execute(mockRequest);
 
             verify(mockRequest).setAttribute("templateValue", "");
         }
@@ -238,7 +225,7 @@ class EctInsertTemplateControllerTest extends CarlosUnitTestBase {
             template.setEncounterTemplateValue(xssPayload);
             when(mockDao.find("htmlTemplate")).thenReturn(template);
 
-            action.execute();
+            action.execute(mockRequest);
 
             // Action sets raw value — encoding is the JSP's responsibility
             verify(mockRequest).setAttribute("templateValue", xssPayload);
@@ -259,7 +246,7 @@ class EctInsertTemplateControllerTest extends CarlosUnitTestBase {
             template.setEncounterTemplateValue("content");
             when(mockDao.find("SOAP")).thenReturn(template);
 
-            String result = action.execute();
+            String result = action.execute(mockRequest);
 
             assertThat(result).isEqualTo("success2");
         }
@@ -273,7 +260,7 @@ class EctInsertTemplateControllerTest extends CarlosUnitTestBase {
             template.setEncounterTemplateValue("content");
             when(mockDao.find("SOAP")).thenReturn(template);
 
-            String result = action.execute();
+            String result = action.execute(mockRequest);
 
             assertThat(result).isEqualTo("success");
         }
@@ -287,7 +274,7 @@ class EctInsertTemplateControllerTest extends CarlosUnitTestBase {
             template.setEncounterTemplateValue("content");
             when(mockDao.find("SOAP")).thenReturn(template);
 
-            String result = action.execute();
+            String result = action.execute(mockRequest);
 
             assertThat(result).isEqualTo("success");
         }

@@ -11,19 +11,16 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
@@ -42,7 +39,6 @@ class KeygenCreateKeyMethodUnitTest extends CarlosUnitTestBase {
     private MockHttpServletResponse response;
     private SecurityInfoManager security;
     private LoggedInInfo user;
-    private MockedStatic<CurrentRequest> servlet;
 
     @BeforeEach
     void prepare() {
@@ -53,16 +49,6 @@ class KeygenCreateKeyMethodUnitTest extends CarlosUnitTestBase {
         security = mock(SecurityInfoManager.class);
         registerMock(SecurityInfoManager.class, security);
         when(security.hasPrivilege(user, "_admin", "w", null)).thenReturn(true);
-        servlet = org.mockito.Mockito.mockStatic(CurrentRequest.class);
-        servlet.when(CurrentRequest::getRequest).thenReturn(request);
-        servlet.when(CurrentRequest::getResponse).thenReturn(response);
-    }
-
-    @AfterEach
-    void closeServlet() {
-        if (servlet != null) {
-            servlet.close();
-        }
     }
 
     @ParameterizedTest
@@ -72,7 +58,7 @@ class KeygenCreateKeyMethodUnitTest extends CarlosUnitTestBase {
         request.setMethod(method);
         request.addParameter("name", "probe-get");
 
-        assertThat(newController(ViewKeygenCreateKeyController.class).execute())
+        assertThat(newController(ViewKeygenCreateKeyController.class).execute(request, response))
                 .as("NONE: the key-creating createKey.jsp is never forwarded to")
                 .isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
@@ -89,7 +75,7 @@ class KeygenCreateKeyMethodUnitTest extends CarlosUnitTestBase {
         request.setMethod("GET");
         request.addParameter("name", "");
 
-        assertThat(newController(ViewKeygenCreateKeyController.class).execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(ViewKeygenCreateKeyController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
     }
 
@@ -99,7 +85,7 @@ class KeygenCreateKeyMethodUnitTest extends CarlosUnitTestBase {
     void shouldOpenForm_whenNoServiceNameIsSent(String method) throws Exception {
         request.setMethod(method);
 
-        assertThat(newController(ViewKeygenCreateKeyController.class).execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(ViewKeygenCreateKeyController.class).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
         assertThat(response.getStatus()).isEqualTo(200);
     }
 
@@ -109,7 +95,7 @@ class KeygenCreateKeyMethodUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         request.addParameter("name", "probe-post");
 
-        assertThat(newController(ViewKeygenCreateKeyController.class).execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(ViewKeygenCreateKeyController.class).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
         assertThat(response.getStatus()).isEqualTo(200);
     }
 
@@ -121,7 +107,7 @@ class KeygenCreateKeyMethodUnitTest extends CarlosUnitTestBase {
         request.addParameter("name", "probe");
         when(security.hasPrivilege(user, "_admin", "w", null)).thenReturn(false);
 
-        assertThatThrownBy(() -> newController(ViewKeygenCreateKeyController.class).execute())
+        assertThatThrownBy(() -> newController(ViewKeygenCreateKeyController.class).execute(request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_admin)");
     }

@@ -91,7 +91,7 @@ class EFormAttachDocsControllerIntegrationTest extends CarlosWebTestBase {
         mockRequest.addParameter("eFormNo", "11");
         mockRequest.addParameter("shownLabNo", "UNRESOLVED:77");
 
-        action.execute();
+        action.execute(mockRequest, mockResponse);
 
         assertThat(mockResponse.getContentAsString()).isEqualTo("ok");
         var order = org.mockito.Mockito.inOrder(mockDocumentAttachmentManager);
@@ -107,7 +107,7 @@ class EFormAttachDocsControllerIntegrationTest extends CarlosWebTestBase {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_lab"), eq("r"), isNull()))
                 .thenReturn(false);
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
 
         verify(mockDocumentAttachmentManager, never()).attachToEForm(any(), eq(DocumentType.LAB), any(), any(), any(), any());
         assertThat(mockResponse.getContentAsString()).isEqualTo("ok");
@@ -118,7 +118,7 @@ class EFormAttachDocsControllerIntegrationTest extends CarlosWebTestBase {
         mockRequest.addParameter("shownLabNo", "UNRESOLVED:77");
         when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_lab", "r", 456)).thenReturn(false);
         mockRequest.addParameter("docNo", "10");
-        action.execute();
+        action.execute(mockRequest, mockResponse);
         verify(mockDocumentAttachmentManager, never()).attachToEForm(any(), eq(DocumentType.LAB), any(), any(), any(), any());
         verify(mockDocumentAttachmentManager).attachToEForm(eq(mockLoggedInInfo), eq(DocumentType.DOC),
                 argThat(ids -> java.util.Arrays.equals(ids, new String[]{"10"})), eq("999998"), eq(123), eq(456));
@@ -129,7 +129,7 @@ class EFormAttachDocsControllerIntegrationTest extends CarlosWebTestBase {
     void shouldPreserveOmittedLabs_whenReadAccessIsGrantedAfterThePickerOpened() throws Exception {
         // The picker did not display the links. Both lab checks now pass at submit time.
         mockRequest.addParameter("docNo", "10");
-        action.execute();
+        action.execute(mockRequest, mockResponse);
         verify(mockDocumentAttachmentManager, never()).attachToEForm(any(), eq(DocumentType.LAB), any(), any(), any(), any());
         verify(mockDocumentAttachmentManager).attachToEForm(eq(mockLoggedInInfo), eq(DocumentType.DOC),
                 argThat(ids -> java.util.Arrays.equals(ids, new String[]{"10"})), eq("999998"), eq(123), eq(456));
@@ -139,7 +139,7 @@ class EFormAttachDocsControllerIntegrationTest extends CarlosWebTestBase {
     @Test
     void shouldClearLabs_whenAllVisibleLinksWereUncheckedAndReadIsStillGranted() throws Exception {
         mockRequest.addParameter("shownLabNo", "UNRESOLVED:77");
-        action.execute();
+        action.execute(mockRequest, mockResponse);
         verify(mockDocumentAttachmentManager).attachToEForm(eq(mockLoggedInInfo), eq(DocumentType.LAB),
                 argThat(ids -> ids.length == 0), eq("999998"), eq(123), eq(456));
     }
@@ -150,7 +150,7 @@ class EFormAttachDocsControllerIntegrationTest extends CarlosWebTestBase {
         org.mockito.Mockito.doThrow(new DocumentAttachmentManager.AmbiguousLabLinksException())
                 .when(mockDocumentAttachmentManager)
                 .attachToEForm(eq(mockLoggedInInfo), eq(DocumentType.LAB), any(), eq("999998"), eq(123), eq(456));
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(409);
         assertThat(mockResponse.getContentType()).isEqualTo("text/plain;charset=UTF-8");
         assertThat(mockResponse.getHeader("Cache-Control")).isEqualTo("no-store");
@@ -166,7 +166,7 @@ class EFormAttachDocsControllerIntegrationTest extends CarlosWebTestBase {
         org.mockito.Mockito.doThrow(new org.springframework.dao.OptimisticLockingFailureException("Stale labs"))
                 .when(mockDocumentAttachmentManager)
                 .requireUnchangedEFormLabs(mockLoggedInInfo, 123, 456, java.util.Set.of("UNRESOLVED:77", "HL7:22"));
-        action.execute();
+        action.execute(mockRequest, mockResponse);
         assertThat(mockResponse.getStatus()).isEqualTo(409);
         assertThat(mockResponse.getErrorMessage()).contains("Reload");
         verify(mockDocumentAttachmentManager, never()).attachToEForm(any(), eq(DocumentType.LAB), any(), any(), any(), any());
@@ -175,7 +175,7 @@ class EFormAttachDocsControllerIntegrationTest extends CarlosWebTestBase {
 
     @Test
     void shouldAllowClearingVisibleFormAttachments_whenUserCanReadForms() throws Exception {
-        String result = action.execute();
+        String result = action.execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         verify(mockDocumentAttachmentManager, never()).getEFormAttachments(mockLoggedInInfo, 123, DocumentType.FORM, 456);
@@ -193,7 +193,7 @@ class EFormAttachDocsControllerIntegrationTest extends CarlosWebTestBase {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_form"), eq("r"), isNull()))
                 .thenReturn(false);
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
 
         verify(mockDocumentAttachmentManager, never()).attachToEForm(any(), eq(DocumentType.FORM), any(), any(), any(), any());
         assertThat(mockResponse.getContentAsString()).isEqualTo("ok");
@@ -203,7 +203,7 @@ class EFormAttachDocsControllerIntegrationTest extends CarlosWebTestBase {
     void shouldIgnoreRequestProviderNo_whenWritingAttachments() throws Exception {
         action.setProviderNo("attacker-provider");
 
-        String result = action.execute();
+        String result = action.execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         verify(mockDocumentAttachmentManager).attachToEForm(
@@ -219,7 +219,7 @@ class EFormAttachDocsControllerIntegrationTest extends CarlosWebTestBase {
     void shouldNormalizeAndFilterLegacyDocSelections_whenWritingAttachments() throws Exception {
         action.setAttachedDocs(new String[]{"D10", "11", "Dbad", "L22", ""});
 
-        String result = action.execute();
+        String result = action.execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         verify(mockDocumentAttachmentManager).attachToEForm(
@@ -236,7 +236,7 @@ class EFormAttachDocsControllerIntegrationTest extends CarlosWebTestBase {
     void shouldRejectMalformedLabBeforeSavingDocuments_whenSubmittedSelectionIsInvalid() throws Exception {
         mockRequest.addParameter("docNo", "10");
         mockRequest.addParameter("labNo", "HL7:0");
-        action.execute();
+        action.execute(mockRequest, mockResponse);
         assertThat(mockResponse.getStatus()).isEqualTo(400);
         org.mockito.Mockito.verifyNoInteractions(mockDocumentAttachmentManager);
     }
@@ -244,7 +244,7 @@ class EFormAttachDocsControllerIntegrationTest extends CarlosWebTestBase {
     @Test
     void shouldKeepBothSources_whenLabNumbersOverlap() throws Exception {
         mockRequest.addParameter("labNo", "HL7:22", "MDS:22");
-        action.execute();
+        action.execute(mockRequest, mockResponse);
         verify(mockDocumentAttachmentManager).requireUnchangedEFormLabs(mockLoggedInInfo, 123, 456, java.util.Set.of());
         verify(mockDocumentAttachmentManager).attachToEForm(eq(mockLoggedInInfo), eq(DocumentType.LAB),
                 argThat(ids -> java.util.Arrays.equals(ids, new String[]{"HL7:22", "MDS:22"})),
@@ -255,7 +255,7 @@ class EFormAttachDocsControllerIntegrationTest extends CarlosWebTestBase {
     @Test
     void shouldRejectGetBeforeWrites_whenRouteIsInvokedWithoutPost() throws Exception {
         mockRequest.setMethod("GET");
-        action.execute();
+        action.execute(mockRequest, mockResponse);
         assertThat(mockResponse.getStatus()).isEqualTo(405);
         assertThat(mockResponse.getHeader("Allow")).isEqualTo("POST");
         org.mockito.Mockito.verifyNoInteractions(mockDocumentAttachmentManager);

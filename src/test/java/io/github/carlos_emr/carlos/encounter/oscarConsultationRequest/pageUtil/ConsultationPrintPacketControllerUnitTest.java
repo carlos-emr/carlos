@@ -37,7 +37,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
@@ -160,12 +159,8 @@ class ConsultationPrintPacketControllerUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(800)))
                 .thenReturn(false);
 
-        try (MockedStatic<CurrentRequest> current = mockStatic(CurrentRequest.class)) {
-            current.when(CurrentRequest::getRequest).thenReturn(req);
-            current.when(CurrentRequest::getResponse).thenReturn(resp);
-            assertThatThrownBy(() -> action.execute()).isInstanceOf(SecurityException.class);
-            verify(consultationRequestDao, times(1)).find(Integer.valueOf(55));
-        }
+        assertThatThrownBy(() -> action.execute(req, resp)).isInstanceOf(SecurityException.class);
+        verify(consultationRequestDao, times(1)).find(Integer.valueOf(55));
     }
 
     @Test
@@ -178,12 +173,8 @@ class ConsultationPrintPacketControllerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(true);
         when(consultationRequestDao.find(Integer.valueOf(404))).thenReturn(null);
 
-        try (MockedStatic<CurrentRequest> current = mockStatic(CurrentRequest.class)) {
-            current.when(CurrentRequest::getRequest).thenReturn(req);
-            current.when(CurrentRequest::getResponse).thenReturn(resp);
-            assertThat(action.execute()).isEqualTo(PageSupport.ERROR);
-            assertThat(req.getAttribute("printError")).isEqualTo(Boolean.TRUE);
-        }
+        assertThat(action.execute(req, resp)).isEqualTo(PageSupport.ERROR);
+        assertThat(req.getAttribute("printError")).isEqualTo(Boolean.TRUE);
     }
 
     @Test
@@ -235,8 +226,7 @@ class ConsultationPrintPacketControllerUnitTest extends CarlosUnitTestBase {
         when(attachmentOwnershipService.retainOwned(any(), any(), any(), any())).thenAnswer(call -> call.getArgument(2));
         String previous = CarlosProperties.getInstance().getProperty("DOCUMENT_DIR");
         CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", docDir.toString());
-        try (MockedStatic<CurrentRequest> current = mockStatic(CurrentRequest.class);
-             MockedStatic<EDocUtil> stored = mockStatic(EDocUtil.class);
+        try (MockedStatic<EDocUtil> stored = mockStatic(EDocUtil.class);
              MockedConstruction<CommonLabResultData> labs = mockConstruction(CommonLabResultData.class);
              MockedConstruction<ConsultationPDFCreator> letter = mockConstruction(ConsultationPDFCreator.class,
                      (creator, built) -> doAnswer(call -> {
@@ -246,10 +236,8 @@ class ConsultationPrintPacketControllerUnitTest extends CarlosUnitTestBase {
                          }
                          return null;
                      }).when(creator).printPdf(any(LoggedInInfo.class)))) {
-            current.when(CurrentRequest::getRequest).thenReturn(req);
-            current.when(CurrentRequest::getResponse).thenReturn(resp);
             stored.when(() -> EDocUtil.listDocs(any(), eq("800"), eq("55"), eq(EDocUtil.ATTACHED))).thenReturn(new ArrayList<>(documents));
-            return action.execute();
+            return action.execute(req, resp);
         } finally {
             if (previous == null) CarlosProperties.getInstance().remove("DOCUMENT_DIR");
             else CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", previous);

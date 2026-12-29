@@ -2,7 +2,6 @@
 package io.github.carlos_emr.carlos.admin.web;
 
 import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -22,7 +21,6 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
 import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
@@ -44,13 +42,10 @@ class ProviderRecordWriteGateUnitTest extends CarlosUnitTestBase {
         authorizeEndpoint("r", "_admin", "_admin.userAdmin");
 
         MockHttpServletRequest request = request("POST");
-        try (var context = mockStatic(CurrentRequest.class)) {
-            context.when(CurrentRequest::getRequest).thenReturn(request);
-            context.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
+        MockHttpServletResponse response = new MockHttpServletResponse();
 
-            assertThatThrownBy(newController(ProviderAddARecordController.class)::execute).isInstanceOf(SecurityException.class);
-            assertThatThrownBy(newController(ProviderUpdateController.class)::execute).isInstanceOf(SecurityException.class);
-        }
+        assertThatThrownBy(() -> newController(ProviderAddARecordController.class).execute(request, response)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> newController(ProviderUpdateController.class).execute(request, response)).isInstanceOf(SecurityException.class);
     }
 
     @ParameterizedTest
@@ -59,13 +54,10 @@ class ProviderRecordWriteGateUnitTest extends CarlosUnitTestBase {
         authorizeEndpoint("w", privilege);
 
         MockHttpServletRequest request = request("POST");
-        try (var context = mockStatic(CurrentRequest.class)) {
-            context.when(CurrentRequest::getRequest).thenReturn(request);
-            context.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
+        MockHttpServletResponse response = new MockHttpServletResponse();
 
-            assertThat(newController(ProviderAddARecordController.class).execute()).isEqualTo(PageSupport.SUCCESS);
-            assertThat(newController(ProviderUpdateController.class).execute()).isEqualTo(PageSupport.SUCCESS);
-        }
+        assertThat(newController(ProviderAddARecordController.class).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(ProviderUpdateController.class).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
     }
 
     @ParameterizedTest
@@ -73,16 +65,12 @@ class ProviderRecordWriteGateUnitTest extends CarlosUnitTestBase {
     void shouldRefuseProviderWrites_whenRequestIsNotPost(String verb) throws Exception {
         authorizeEndpoint("w", "_admin");
         MockHttpServletRequest request = request(verb);
-        try (var context = mockStatic(CurrentRequest.class)) {
-            context.when(CurrentRequest::getRequest).thenReturn(request);
-            for (PageSupport action : List.of(newController(ProviderAddARecordController.class), newController(ProviderUpdateController.class))) {
-                MockHttpServletResponse response = new MockHttpServletResponse();
-                context.when(CurrentRequest::getResponse).thenReturn(response);
+        for (PageSupport action : List.of(newController(ProviderAddARecordController.class), newController(ProviderUpdateController.class))) {
+            MockHttpServletResponse response = new MockHttpServletResponse();
 
-                assertThat(PageRequests.call(action, "execute")).isEqualTo(PageSupport.NONE);
-                assertThat(response.getStatus()).isEqualTo(405);
-                assertThat(response.getHeader("Allow")).isEqualTo("POST");
-            }
+            assertThat(PageRequests.call(action, "execute", request, response)).isEqualTo(PageSupport.NONE);
+            assertThat(response.getStatus()).isEqualTo(405);
+            assertThat(response.getHeader("Allow")).isEqualTo("POST");
         }
     }
 

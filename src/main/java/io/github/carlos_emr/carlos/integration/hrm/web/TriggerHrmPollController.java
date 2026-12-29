@@ -22,7 +22,6 @@
  */
 package io.github.carlos_emr.carlos.integration.hrm.web;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.integration.hrm.model.HrmPollRun;
@@ -65,10 +64,7 @@ public class TriggerHrmPollController extends PageSupport {
     }
 
     @RequestMapping(path = "/admin/TriggerHrmPoll", method = {RequestMethod.GET, RequestMethod.POST})
-    public String execute() throws IOException {
-        HttpServletRequest request = CurrentRequest.getRequest();
-        HttpServletResponse response = CurrentRequest.getResponse();
-
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
         if (!HrmAdminSupport.requirePost(request, response)) {
             return NONE;
         }

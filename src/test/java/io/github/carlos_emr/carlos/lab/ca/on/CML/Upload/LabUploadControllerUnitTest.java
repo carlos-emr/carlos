@@ -22,7 +22,6 @@
 package io.github.carlos_emr.carlos.lab.ca.on.CML.Upload;
 
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
 import io.github.carlos_emr.carlos.db.LegacyJdbcQuery;
@@ -51,7 +50,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedConstruction;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
@@ -73,7 +71,6 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 class LabUploadControllerUnitTest extends CarlosUnitTestBase {
     @TempDir Path root;
     private MockHttpServletRequest request;
-    private MockHttpServletResponse response;
     private LoggedInInfo info;
     private SecurityInfoManager security;
     private RecordingTransactionManager transactions;
@@ -83,7 +80,6 @@ class LabUploadControllerUnitTest extends CarlosUnitTestBase {
         request = new MockHttpServletRequest();
         request.getSession().setAttribute("user", "999998");
         request.setParameter("key", "fixture-key");
-        response = new MockHttpServletResponse();
         info = mock(LoggedInInfo.class);
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), info);
         security = mock(SecurityInfoManager.class);
@@ -445,17 +441,13 @@ class LabUploadControllerUnitTest extends CarlosUnitTestBase {
     }
 
     private String execute(Path uploaded, String originalName) {
-        try (MockedStatic<CurrentRequest> context = mockStatic(CurrentRequest.class)) {
-            context.when(CurrentRequest::getRequest).thenReturn(request);
-            context.when(CurrentRequest::getResponse).thenReturn(response);
-            LabUploadController action = newController(LabUploadController.class);
-            if (uploaded != null && originalName != null) {
-                var multipart = mock(UploadedFile.class);
-                when(multipart.getContent()).thenReturn(uploaded.toFile());
-                when(multipart.getOriginalName()).thenReturn(originalName);
-                action.withUploadedFiles(List.of(multipart));
-            } else if (uploaded != null) action.setImportFile(uploaded.toFile());
-            return action.execute();
-        }
+        LabUploadController action = newController(LabUploadController.class);
+        if (uploaded != null && originalName != null) {
+            var multipart = mock(UploadedFile.class);
+            when(multipart.getContent()).thenReturn(uploaded.toFile());
+            when(multipart.getOriginalName()).thenReturn(originalName);
+            action.withUploadedFiles(List.of(multipart));
+        } else if (uploaded != null) action.setImportFile(uploaded.toFile());
+        return action.execute(request);
     }
 }

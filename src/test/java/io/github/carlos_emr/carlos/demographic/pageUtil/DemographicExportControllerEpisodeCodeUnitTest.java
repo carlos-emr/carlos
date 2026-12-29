@@ -95,7 +95,7 @@ class DemographicExportControllerEpisodeCodeUnitTest extends DemographicExportEx
     }
 
     private ProblemList exportedProblem() throws Exception {
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
         String patientFile = patientXml(PATIENT, "FAKE-Ann");
         assertThat(streamedArchive()).containsKey(patientFile);
         OmdCdsDocument document = LegacyXmlBeans.parse(OmdCdsDocument.class, OmdCdsDocument.type,

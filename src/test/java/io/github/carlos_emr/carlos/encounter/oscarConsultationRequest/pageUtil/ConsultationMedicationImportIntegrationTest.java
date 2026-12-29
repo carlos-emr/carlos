@@ -3,7 +3,6 @@ package io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.model.Drug;
@@ -72,7 +71,6 @@ class ConsultationMedicationImportIntegrationTest extends CarlosTestBase {
     private final SecurityInfoManager security = mock(SecurityInfoManager.class);
     private MockHttpServletResponse response;
     private MockedStatic<SpringUtils> beans;
-    private MockedStatic<CurrentRequest> servlet;
     private MockedStatic<LogAction> audit;
 
     @BeforeEach
@@ -95,14 +93,10 @@ class ConsultationMedicationImportIntegrationTest extends CarlosTestBase {
         beans.when(() -> SpringUtils.getBean(CaseManagementManager.class)).thenReturn(charts);
         beans.when(() -> SpringUtils.getBean(AllergyManager.class)).thenReturn(mock(AllergyManager.class));
         audit = mockStatic(LogAction.class);
-        servlet = mockStatic(CurrentRequest.class);
-        servlet.when(CurrentRequest::getRequest).thenReturn(request);
-        servlet.when(CurrentRequest::getResponse).thenAnswer(call -> response);
     }
 
     @AfterEach
     void closeRequest() {
-        servlet.close();
         audit.close();
         beans.close();
     }
@@ -268,7 +262,7 @@ class ConsultationMedicationImportIntegrationTest extends CarlosTestBase {
         response = new MockHttpServletResponse();
         request.setParameter("method", method);
         request.setParameter("demographicNo", String.valueOf(PATIENT));
-        assertThat(newController(ConsultationClinicalDataController.class).execute()).isNull();
+        assertThat(newController(ConsultationClinicalDataController.class).execute(request, response)).isNull();
         JsonNode json = new ObjectMapper().readTree(response.getContentAsByteArray());
         assertThat(json.path("noteType").asText())
                 .isEqualTo(method.equals(ACTIVE) ? "Medications" : "LongTermMedications");

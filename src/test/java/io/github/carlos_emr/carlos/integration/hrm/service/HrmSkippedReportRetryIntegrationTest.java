@@ -22,7 +22,6 @@ import static org.mockito.Mockito.when;
 import com.jcraft.jsch.JSch;
 import com.jcraft.jsch.KeyPair;
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.AbstractDaoImpl;
 import io.github.carlos_emr.carlos.integration.hrm.crypto.HrmConfigUpdateRequest;
 import io.github.carlos_emr.carlos.integration.hrm.crypto.HrmCredentialVaultService;
@@ -889,11 +888,7 @@ class HrmSkippedReportRetryIntegrationTest {
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), admin);
         SecurityInfoManager security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(eq(admin), eq("_admin.hrm"), anyString(), isNull())).thenReturn(true);
-        try (MockedStatic<CurrentRequest> servlet = mockStatic(CurrentRequest.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
-            newController(ViewHrmConfigController.class, security, new HrmFeatureAvailability(() -> "ON"), runDao, alertDao).execute();
-        }
+        newController(ViewHrmConfigController.class, security, new HrmFeatureAvailability(() -> "ON"), runDao, alertDao).execute(request, new MockHttpServletResponse());
         return (HrmAdminConfigViewModel) request.getAttribute(ViewHrmConfigController.VIEW_MODEL_ATTR);
     }
 

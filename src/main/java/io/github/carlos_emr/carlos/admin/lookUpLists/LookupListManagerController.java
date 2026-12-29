@@ -35,7 +35,6 @@ import java.util.UUID;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -52,8 +51,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
 public class LookupListManagerController extends PageSupport {
     private final SecurityInfoManager securityInfoManager;
 
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
     private final LookupListManager lookupListManager;
 
 
@@ -65,7 +62,7 @@ public class LookupListManagerController extends PageSupport {
 
     @RequestMapping(path = "/lookupListManagerAction", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/admin/lookUpLists/index.jsp")
-    public String execute() {
+    public String execute(HttpServletRequest request, HttpServletResponse response) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "w", null)) {
             throw new SecurityException("missing required sec object (_admin)");
@@ -73,19 +70,19 @@ public class LookupListManagerController extends PageSupport {
 
         String method = request.getParameter("method");
         if ("manage".equals(method)) {
-            return manage();
+            return manage(request);
         } else if ("order".equals(method)) {
-            return order();
+            return order(request, response);
         } else if ("add".equals(method)) {
-            return add();
+            return add(request, response);
         } else if ("remove".equals(method)) {
-            return remove();
+            return remove(request, response);
         }
-        return manageSingle();
+        return manageSingle(request);
     }
 
     @SuppressWarnings("unused")
-    public String manageSingle() {
+    public String manageSingle(HttpServletRequest request) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         String listName = request.getParameter("listName");
         if (listName != null && !listName.isEmpty()) {
@@ -96,7 +93,7 @@ public class LookupListManagerController extends PageSupport {
     }
 
     @SuppressWarnings("unused")
-    public String manage() {
+    public String manage(HttpServletRequest request) {
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         request.setAttribute("lookupLists", lookupListManager.findAllActiveLookupLists(loggedInInfo));
@@ -105,8 +102,8 @@ public class LookupListManagerController extends PageSupport {
     }
 
     @SuppressWarnings("unused")
-    public String order() {
-        if (rejectNonPost()) return NONE;
+    public String order(HttpServletRequest request, HttpServletResponse response) {
+        if (rejectNonPost(request, response)) return NONE;
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         String lookupListItemId = request.getParameter("lookupListItemId");
@@ -124,8 +121,8 @@ public class LookupListManagerController extends PageSupport {
     }
 
     @SuppressWarnings("unused")
-    public String add() {
-        if (rejectNonPost()) return NONE;
+    public String add(HttpServletRequest request, HttpServletResponse response) {
+        if (rejectNonPost(request, response)) return NONE;
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         String lookupListItemLabel = request.getParameter("lookupListItemLabel");
@@ -167,8 +164,8 @@ public class LookupListManagerController extends PageSupport {
     }
 
     @SuppressWarnings("unused")
-    public String remove() {
-        if (rejectNonPost()) return NONE;
+    public String remove(HttpServletRequest request, HttpServletResponse response) {
+        if (rejectNonPost(request, response)) return NONE;
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         String lookupListItemId = request.getParameter("lookupListItemId");
@@ -187,7 +184,7 @@ public class LookupListManagerController extends PageSupport {
         return SUCCESS;
     }
 
-    private boolean rejectNonPost() {
+    private boolean rejectNonPost(HttpServletRequest request, HttpServletResponse response) {
         if ("POST".equals(request.getMethod())) return false;
         response.setHeader("Allow", "POST");
         response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);

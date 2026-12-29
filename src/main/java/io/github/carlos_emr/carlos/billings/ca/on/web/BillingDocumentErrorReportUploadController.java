@@ -27,7 +27,6 @@ import org.apache.commons.lang3.StringUtils;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -117,8 +116,8 @@ public class BillingDocumentErrorReportUploadController extends PageSupport impl
     @Outcome(view = "/WEB-INF/jsp/billing/CA/ON/billingEAreport.jsp")
     @Outcome(name = "outside", forward = "/billing/CA/ON/billingLreport")
     @Outcome(name = "error", view = "/WEB-INF/jsp/billing/CA/ON/billingOBECEA.jsp")
-    public String execute() throws ServletException, IOException {
-        HttpServletRequest request = CurrentRequest.getRequest();
+    public String execute(HttpServletRequest request, HttpServletResponse response)
+            throws ServletException, IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)) {
             throw new SecurityException("missing required sec object (_billing)");
@@ -126,7 +125,7 @@ public class BillingDocumentErrorReportUploadController extends PageSupport impl
 
         String filename = request.getParameter("filename");
         if (requiresPost(filename) && !isPost(request)) {
-            return rejectNonPost(CurrentRequest.getResponse());
+            return rejectNonPost(response);
         }
 
         if (StringUtils.isBlank(filename)) {

@@ -17,7 +17,6 @@ import java.util.HashMap;
 import java.util.Map;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.test.util.ReflectionTestUtils;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -128,7 +127,6 @@ class DemographicAddRecordControllerSubmissionUnitTest extends CarlosUnitTestBas
     private String waitingListId;
     private String consentChoice;
     private MockHttpServletResponse response;
-    private MockedStatic<CurrentRequest> servlet;
     private MockedStatic<LoggedInInfo> sessions;
     private MockedStatic<OtherIdManager> otherIds;
     private MockedStatic<WaitingList> waitingLists;
@@ -149,9 +147,6 @@ class DemographicAddRecordControllerSubmissionUnitTest extends CarlosUnitTestBas
         registerMock(AdmissionDao.class, mock(AdmissionDao.class));
         registerMock(PlatformTransactionManager.class, transactions);
 
-        servlet = mockStatic(CurrentRequest.class);
-        servlet.when(CurrentRequest::getRequest).thenAnswer(inv -> request);
-        servlet.when(CurrentRequest::getResponse).thenAnswer(inv -> response);
         sessions = mockStatic(LoggedInInfo.class);
         sessions.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class))).thenReturn(info);
         // OtherIdManager resolves its DAO when the class is first loaded.
@@ -176,7 +171,7 @@ class DemographicAddRecordControllerSubmissionUnitTest extends CarlosUnitTestBas
 
     @AfterEach
     void tearDownAction() {
-        for (MockedStatic<?> mocked : new MockedStatic<?>[]{waitingLists, otherIds, sessions, servlet}) {
+        for (MockedStatic<?> mocked : new MockedStatic<?>[]{waitingLists, otherIds, sessions}) {
             if (mocked != null) mocked.close();
         }
     }
@@ -209,7 +204,7 @@ class DemographicAddRecordControllerSubmissionUnitTest extends CarlosUnitTestBas
         fields.forEach(request::setParameter);
         response = new MockHttpServletResponse();
         try {
-            return newController(DemographicAddRecordController.class).execute();
+            return newController(DemographicAddRecordController.class).execute(request, response);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }

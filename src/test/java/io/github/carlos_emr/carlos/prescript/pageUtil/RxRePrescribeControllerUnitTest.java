@@ -22,7 +22,6 @@
  */
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.model.Drug;
@@ -77,7 +76,6 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
     private static final int SCRIPT_ID = 1234;
     private static final int SIGNATURE_ID = 5678;
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private AutoCloseable mocks;
 
@@ -150,18 +148,11 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(mockLoggedInInfo);
 
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
-
         action = newController(RxRePrescribeController.class);
     }
 
     @AfterEach
     void tearDown() throws Exception {
-        if (servletActionContextMock != null) {
-            servletActionContextMock.close();
-        }
         if (loggedInInfoMock != null) {
             loggedInInfoMock.close();
         }
@@ -184,7 +175,7 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
         }
         RxSessionBean bean = RxSessionBeanResolver.find(request.getSession(), 1);
         try (var data = org.mockito.Mockito.mockConstruction(RxPrescriptionData.class)) {
-            String result = "represcribe2".equals(method) ? action.represcribe2() : action.saveReRxDrugIdToStash();
+            String result = "represcribe2".equals(method) ? action.represcribe2(request, response) : action.saveReRxDrugIdToStash(request, response);
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(data.constructed()).isEmpty();
         }
@@ -209,7 +200,7 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
             when(mock.newPrescription(anyString(), anyInt(), any(RxPrescriptionData.Prescription.class)))
                     .thenThrow(new IllegalStateException("simulated staging failure"));
         })) {
-            String result = "represcribe2".equals(method) ? action.represcribe2() : action.saveReRxDrugIdToStash();
+            String result = "represcribe2".equals(method) ? action.represcribe2(request, response) : action.saveReRxDrugIdToStash(request, response);
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(data.constructed()).hasSize(1);
         }
@@ -234,12 +225,12 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
             source.setBrandName("SOURCE DRUG");
             try (var _ = stagingData(source)) {
                 switch (method) {
-                    case "saveReRxDrugIdToStash" -> action.saveReRxDrugIdToStash();
-                    case "represcribe2" -> action.represcribe2();
-                    case "represcribeMultiple" -> action.represcribeMultiple();
+                    case "saveReRxDrugIdToStash" -> action.saveReRxDrugIdToStash(request, response);
+                    case "represcribe2" -> action.represcribe2(request, response);
+                    case "represcribeMultiple" -> action.represcribeMultiple(request, response);
                     default -> {
                         action.setDrugList("5");
-                        action.represcribe();
+                        action.represcribe(request, response);
                     }
                 }
             }
@@ -290,7 +281,7 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
     void shouldRefuseReRxStaging_whenRequestNamesNoPatient() throws Exception {
         request.setParameter("drugId", "5");
 
-        String result = action.represcribe2();
+        String result = action.represcribe2(request, response);
 
         // Falling back to the most recently opened Rx patient would stage the drug in another
         // chart's stash (#3875).
@@ -305,7 +296,7 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
     void shouldRefuseSaveReRxToStash_whenRequestNamesNoPatient() throws Exception {
         request.setParameter("drugId", "5");
 
-        String result = action.saveReRxDrugIdToStash();
+        String result = action.saveReRxDrugIdToStash(request, response);
 
         // AJAX callers get 409, not a redirect they would follow to a 200 page (#3908).
         assertThat(result).isEqualTo(PageSupport.NONE);
@@ -349,7 +340,7 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
                         return staged;
                     });
                 })) {
-            assertThat(action.represcribeMultiple()).isEqualTo("represcribe");
+            assertThat(action.represcribeMultiple(request, response)).isEqualTo("represcribe");
         }
 
         assertThat(bean.getStashSize()).isEqualTo(1);
@@ -387,13 +378,13 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
         ownSource.setSpecial(original);
         try (var _ = stagingData(ownSource)) {
             if ("represcribe2".equals(method)) {
-                action.represcribe2();
+                action.represcribe2(request, response);
             } else if ("represcribe".equals(method)) {
                 // The legacy rx/rePrescribe form path stages the ids posted in drugList.
                 action.setDrugList("5");
-                action.represcribe();
+                action.represcribe(request, response);
             } else {
-                action.saveReRxDrugIdToStash();
+                action.saveReRxDrugIdToStash(request, response);
             }
         }
 
@@ -419,7 +410,7 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
         RxSessionBean bean = RxSessionBeanResolver.find(request.getSession(), 1);
         RxPrescriptionData.Prescription otherPatientsDrug = new RxPrescriptionData.Prescription(6, "999998", 2);
         try (var _ = stagingData(otherPatientsDrug)) {
-            assertThat(action.saveReRxDrugIdToStash()).isEqualTo(PageSupport.NONE);
+            assertThat(action.saveReRxDrugIdToStash(request, response)).isEqualTo(PageSupport.NONE);
         }
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
@@ -459,9 +450,9 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
                     });
                 })) {
             request.setParameter("drugIds", "5");
-            assertThat(action.represcribeMultiple()).isEqualTo("represcribe");
+            assertThat(action.represcribeMultiple(request, response)).isEqualTo("represcribe");
             request.setParameter("drugIds", "7");
-            assertThat(action.represcribeMultiple()).isEqualTo("represcribe");
+            assertThat(action.represcribeMultiple(request, response)).isEqualTo("represcribe");
         }
 
         assertThat(bean.getStashSize()).isEqualTo(2);
@@ -487,8 +478,8 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
         source.setBrandName("SOURCE DRUG");
         try (var _ = stagingData(source)) {
             request.setParameter("drugIds", "5");
-            action.represcribeMultiple();
-            action.represcribeMultiple();
+            action.represcribeMultiple(request, response);
+            action.represcribeMultiple(request, response);
         }
 
         assertThat(bean.getReRxDrugIdList()).containsExactly("5");
@@ -502,7 +493,7 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
         var drugDao = mock(io.github.carlos_emr.carlos.commn.dao.DrugDao.class);
         replaceSpringUtilsBean(io.github.carlos_emr.carlos.commn.dao.DrugDao.class, drugDao);
 
-        assertThat(action.represcribeMultiple()).isEqualTo("represcribe");
+        assertThat(action.represcribeMultiple(request, response)).isEqualTo("represcribe");
 
         verify(drugDao).findSelectedForPatient(1, java.util.List.of(5));
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
@@ -518,7 +509,7 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
         replaceSpringUtilsBean(io.github.carlos_emr.carlos.commn.dao.DrugDao.class, drugDao);
         when(drugDao.findSelectedForPatient(1, java.util.List.of(5))).thenThrow(new org.springframework.dao.DataAccessResourceFailureException("Unavailable"));
 
-        assertThat(action.represcribeMultiple()).isEqualTo(PageSupport.NONE);
+        assertThat(action.represcribeMultiple(request, response)).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
         assertThat(request.getAttribute("listRxDrugs")).isNull();
@@ -539,7 +530,7 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
             when(mock.getPrescriptionIfPresent(5)).thenReturn(firstSource);
             when(mock.getRenewalSelection(org.mockito.ArgumentMatchers.anyInt(), any())).thenThrow(new IllegalStateException("Unavailable"));
         })) {
-            assertThat(action.represcribeMultiple()).isEqualTo(PageSupport.NONE);
+            assertThat(action.represcribeMultiple(request, response)).isEqualTo(PageSupport.NONE);
             verify(data.constructed().get(0), never()).newPrescription(anyString(), anyInt(), any(RxPrescriptionData.Prescription.class));
         }
 
@@ -614,7 +605,7 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
         request.setParameter("scriptId", String.valueOf(SCRIPT_ID));
         request.setParameter("digitalSignatureId", String.valueOf(SIGNATURE_ID));
 
-        String result = action.saveDigitalSignature();
+        String result = action.saveDigitalSignature(request, response);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -629,7 +620,7 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
         request.setParameter("scriptId", String.valueOf(SCRIPT_ID));
         request.setParameter("digitalSignatureId", String.valueOf(SIGNATURE_ID));
 
-        String result = action.saveDigitalSignature();
+        String result = action.saveDigitalSignature(request, response);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getHeader("X-Carlos-Signature-Write")).isEqualTo("written");
@@ -654,7 +645,7 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
         request.setParameter("digitalSignatureId", String.valueOf(SIGNATURE_ID));
 
         try (MockedStatic<LogAction> logActionMock = mockStatic(LogAction.class)) {
-            assertThat(action.saveDigitalSignature()).isEqualTo(PageSupport.NONE);
+            assertThat(action.saveDigitalSignature(request, response)).isEqualTo(PageSupport.NONE);
 
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
             verify(mockPrescriptionManager, never()).setPrescriptionSignature(any(), any(Integer.class), any());
@@ -670,7 +661,7 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
         request.setParameter("digitalSignatureId", String.valueOf(SIGNATURE_ID));
 
         try (MockedStatic<LogAction> logActionMock = mockStatic(LogAction.class)) {
-            action.saveDigitalSignature();
+            action.saveDigitalSignature(request, response);
 
             logActionMock.verify(() -> LogAction.addLog(eq("999998"), eq(LogConst.REPRINT),
                     eq(LogConst.CON_PRESCRIPTION), eq(String.valueOf(SCRIPT_ID)), anyString(),
@@ -695,7 +686,7 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
         request.setParameter("scriptId", String.valueOf(tenDigitScript));
         request.setParameter("digitalSignatureId", String.valueOf(SIGNATURE_ID));
 
-        String result = action.saveDigitalSignature();
+        String result = action.saveDigitalSignature(request, response);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getHeader("X-Carlos-Signature-Write")).isEqualTo("written");
@@ -719,7 +710,7 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
         request.setParameter("demographicNo", String.valueOf(SIGNATURE_DEMOGRAPHIC_NO));
         request.setParameter("scriptId", String.valueOf(SCRIPT_ID));
         request.setParameter("digitalSignatureId", String.valueOf(SIGNATURE_ID));
-        assertThat(action.saveDigitalSignature()).isEqualTo(PageSupport.NONE);
+        assertThat(action.saveDigitalSignature(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         assertThat(response.getHeader("X-Carlos-Signature-Write")).isNull();
         verify(mockPrescriptionManager, never()).setPrescriptionSignature(any(), any(Integer.class), any());
@@ -734,7 +725,7 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
         request.setParameter("scriptId", "9999999999");
         request.setParameter("digitalSignatureId", String.valueOf(SIGNATURE_ID));
 
-        String result = action.saveDigitalSignature();
+        String result = action.saveDigitalSignature(request, response);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
@@ -754,7 +745,7 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
         request.setParameter("scriptId", String.valueOf(SCRIPT_ID));
         request.setParameter("digitalSignatureId", String.valueOf(tenDigitSignatureId));
 
-        String result = action.saveDigitalSignature();
+        String result = action.saveDigitalSignature(request, response);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getHeader("X-Carlos-Signature-Write")).isEqualTo("written");
@@ -770,7 +761,7 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
         request.setParameter("scriptId", String.valueOf(SCRIPT_ID));
         request.setParameter("digitalSignatureId", "2147483648");
 
-        String result = action.saveDigitalSignature();
+        String result = action.saveDigitalSignature(request, response);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
@@ -786,7 +777,7 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
         request.setParameter("digitalSignatureId", String.valueOf(SIGNATURE_ID));
         when(mockPrescriptionManager.setPrescriptionSignature(mockLoggedInInfo, SCRIPT_ID, SIGNATURE_ID)).thenReturn(false);
 
-        String result = action.saveDigitalSignature();
+        String result = action.saveDigitalSignature(request, response);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
@@ -798,7 +789,7 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
         request.setParameter("demographicNo", String.valueOf(SIGNATURE_DEMOGRAPHIC_NO));
         request.setParameter("scriptId", String.valueOf(SCRIPT_ID));
 
-        String result = action.saveDigitalSignature();
+        String result = action.saveDigitalSignature(request, response);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getHeader("X-Carlos-Signature-Write")).isEqualTo("written");
@@ -818,7 +809,7 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_rx"), eq("w"),
                 eq(SIGNATURE_DEMOGRAPHIC_NO))).thenReturn(false);
 
-        assertThatThrownBy(() -> action.saveDigitalSignature())
+        assertThatThrownBy(() -> action.saveDigitalSignature(request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_rx");
 
@@ -838,7 +829,7 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
         when(mockDigitalSignatureManager.getDigitalSignatureMetadata(SIGNATURE_ID))
                 .thenReturn(foreignSignature);
 
-        assertThat(action.saveDigitalSignature()).isEqualTo(PageSupport.NONE);
+        assertThat(action.saveDigitalSignature(request, response)).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         verify(mockPrescriptionManager, never()).setPrescriptionSignature(any(), any(Integer.class), any());
@@ -856,7 +847,7 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
         target.setProviderNo("111111");
         when(mockPrescriptionManager.getPrescription(any(), eq(SCRIPT_ID))).thenReturn(target);
 
-        assertThatThrownBy(() -> action.saveDigitalSignature())
+        assertThatThrownBy(() -> action.saveDigitalSignature(request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("missing required sec object (_rx)");
 
@@ -875,7 +866,7 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
         target.setProviderNo("111111");
         when(mockPrescriptionManager.getPrescription(any(), eq(SCRIPT_ID))).thenReturn(target);
 
-        assertThatThrownBy(() -> action.saveDigitalSignature())
+        assertThatThrownBy(() -> action.saveDigitalSignature(request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("missing required sec object (_rx)");
 
@@ -890,7 +881,7 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
         request.setParameter("digitalSignatureId", String.valueOf(SIGNATURE_ID));
         when(mockPrescriptionManager.getPrescription(any(), eq(SCRIPT_ID))).thenReturn(null);
 
-        String result = action.saveDigitalSignature();
+        String result = action.saveDigitalSignature(request, response);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
@@ -904,7 +895,7 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
         request.setParameter("scriptId", String.valueOf(SCRIPT_ID));
         request.setParameter("digitalSignatureId", "7<script>");
 
-        String result = action.saveDigitalSignature();
+        String result = action.saveDigitalSignature(request, response);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
@@ -918,7 +909,7 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
         request.setParameter("scriptId", "../123");
         request.setParameter("digitalSignatureId", String.valueOf(SIGNATURE_ID));
 
-        String result = action.saveDigitalSignature();
+        String result = action.saveDigitalSignature(request, response);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
@@ -933,7 +924,7 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
         request.setParameter("scriptId", String.valueOf(SCRIPT_ID));
         request.setParameter("digitalSignatureId", String.valueOf(SIGNATURE_ID));
 
-        String result = action.saveDigitalSignature();
+        String result = action.saveDigitalSignature(request, response);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
@@ -951,7 +942,7 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
 
         try (var data = org.mockito.Mockito.mockConstruction(RxPrescriptionData.class);
              MockedStatic<LogAction> audit = mockStatic(LogAction.class)) {
-            assertThat(legacyReprint.execute()).isEqualTo(PageSupport.NONE);
+            assertThat(legacyReprint.execute(request, response)).isEqualTo(PageSupport.NONE);
             assertThat(data.constructed()).isEmpty();
             verifyNoInteractions(mockPrescriptionManager, mockDigitalSignatureManager);
             audit.verifyNoInteractions();
@@ -992,7 +983,7 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
 
         try (var data = org.mockito.Mockito.mockConstruction(RxPrescriptionData.class);
              MockedStatic<LogAction> audit = mockStatic(LogAction.class)) {
-            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+            assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
 
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
             assertThat(response.getRedirectedUrl()).isNull();
@@ -1031,7 +1022,7 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
 
         try (var data = org.mockito.Mockito.mockConstruction(RxPrescriptionData.class);
              MockedStatic<LogAction> audit = mockStatic(LogAction.class)) {
-            assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class)
+            assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class)
                     .hasMessage("missing required sec object (_rx)");
 
             assertThat(data.constructed()).isEmpty();
@@ -1054,7 +1045,7 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
         when(mockSecurityInfoManager.hasPrivilege(any(), eq("_rx"), eq("w"), eq(1))).thenReturn(false);
 
         try (var data = org.mockito.Mockito.mockConstruction(RxPrescriptionData.class)) {
-            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+            assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
 
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
             assertThat(data.constructed()).hasSize(1);
@@ -1077,7 +1068,7 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
         try (var _ = org.mockito.Mockito.mockConstruction(
                 RxPrescriptionData.class, (mock, context) ->
                         when(mock.getPrescriptionsByScriptNo(12, 1)).thenReturn(new java.util.ArrayList<>()))) {
-            assertThat(newController(RxRePrescribeController.class).execute()).isEqualTo(PageSupport.NONE);
+            assertThat(newController(RxRePrescribeController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
         }
 
         assertThat(response.getStatus()).isEqualTo(404);
@@ -1094,7 +1085,7 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
         try (var _ = org.mockito.Mockito.mockConstruction(
                 RxPrescriptionData.class, (mock, context) ->
                         when(mock.getPrescriptionsByScriptNo(12, 1)).thenReturn(new java.util.ArrayList<>()))) {
-            assertThat(legacyReprint.execute()).isEqualTo(PageSupport.NONE);
+            assertThat(legacyReprint.execute(request, response)).isEqualTo(PageSupport.NONE);
         }
 
         assertThat(response.getStatus()).isEqualTo(404);
@@ -1113,7 +1104,7 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
 
         try (var data = org.mockito.Mockito.mockConstruction(RxPrescriptionData.class);
              MockedStatic<LogAction> audit = mockStatic(LogAction.class)) {
-            assertThat(newController(RxRePrescribeController.class).execute()).isEqualTo(PageSupport.NONE);
+            assertThat(newController(RxRePrescribeController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
             assertThat(data.constructed()).isEmpty();
             verifyNoInteractions(mockPrescriptionManager, mockDigitalSignatureManager);
             audit.verifyNoInteractions();
@@ -1134,7 +1125,7 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
         RxRePrescribeController legacyReprint = newController(RxRePrescribeController.class);
         legacyReprint.setDrugList(drugList);
 
-        assertThat(legacyReprint.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(legacyReprint.execute(request, response)).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(RxReprintWorkspace.isReprinting(request.getSession(), 1)).isFalse();
@@ -1155,7 +1146,7 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
         try (var data = org.mockito.Mockito.mockConstruction(RxPrescriptionData.class,
                 (mock, context) -> when(mock.getPrescriptionsByScriptNo(12, 1)).thenReturn(java.util.List.of(first, second)));
              var audit = mockStatic(LogAction.class)) {
-            action.execute();
+            action.execute(request, response);
             assertThat(response.getStatus()).isEqualTo(200);
             assertThat(RxReprintWorkspace.find(request.getSession(), 1).bean().getStash()).containsExactly(first, second);
             verify(first, never()).Print(any());
@@ -1187,7 +1178,7 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
         try (var data = org.mockito.Mockito.mockConstruction(RxPrescriptionData.class,
                 (mock, context) -> when(mock.getPrescriptionsByScriptNo(12, 1)).thenReturn(java.util.List.of(first, second)));
              var audit = mockStatic(LogAction.class)) {
-            action.execute();
+            action.execute(request, response);
             assertThat(response.getStatus()).isEqualTo(200);
             assertThat(RxReprintWorkspace.find(request.getSession(), 1).bean().getStash()).containsExactly(first, second);
             verify(first, never()).Print(any());
@@ -1223,10 +1214,10 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
         when(drugs.find(6)).thenReturn(voided);
         when(drugs.findSelectedForPatient(1, java.util.List.of(5, 6))).thenReturn(java.util.List.of(valid, voided));
         String result = switch (method) {
-            case "saveReRxDrugIdToStash" -> action.saveReRxDrugIdToStash();
-            case "represcribe2" -> action.represcribe2();
-            case "represcribe" -> action.represcribe();
-            default -> action.represcribeMultiple();
+            case "saveReRxDrugIdToStash" -> action.saveReRxDrugIdToStash(request, response);
+            case "represcribe2" -> action.represcribe2(request, response);
+            case "represcribe" -> action.represcribe(request, response);
+            default -> action.represcribeMultiple(request, response);
         };
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(409);
@@ -1252,7 +1243,7 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
         replaceSpringUtilsBean(DrugDao.class, drugs);
         action = newController(RxRePrescribeController.class, manager);
 
-        assertThat(action.repcbAllLongTerm()).isEqualTo(PageSupport.NONE);
+        assertThat(action.repcbAllLongTerm(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(response.getHeader("X-Carlos-Rx-Review")).isEqualTo("voided-order");
         assertThat(RxSessionBeanResolver.find(request.getSession(), 1).getStashSize()).isZero();
@@ -1272,7 +1263,7 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
         replaceSpringUtilsBean(DrugDao.class, drugs);
         when(drugs.findSelectedForPatient(1, java.util.List.of(5, 6))).thenReturn(java.util.List.of(expired, stopped));
 
-        assertThat(action.represcribeMultiple()).isEqualTo("represcribe");
+        assertThat(action.represcribeMultiple(request, response)).isEqualTo("represcribe");
         assertThat(RxSessionBeanResolver.find(request.getSession(), 1).getReRxDrugIdList()).containsExactly("5", "6");
     }
 
@@ -1303,7 +1294,7 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
             when(mock.getPrescriptionIfPresent(6)).thenReturn(conflict);
             when(mock.getRenewalSelection(org.mockito.ArgumentMatchers.anyInt(), any())).thenReturn(java.util.Map.of(5, valid, 6, conflict));
         })) {
-            assertThat(action.represcribeMultiple()).isEqualTo(PageSupport.NONE);
+            assertThat(action.represcribeMultiple(request, response)).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(409);
             assertThat(response.getErrorMessage()).contains("written dispensing instructions");
             assertThat(response.getHeader("X-Carlos-Rx-Review")).isEqualTo("dispensing");
@@ -1324,7 +1315,7 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
             when(mock.getPrescriptionIfPresent(6)).thenReturn(reversed);
             when(mock.getRenewalSelection(org.mockito.ArgumentMatchers.anyInt(), any())).thenReturn(java.util.Map.of(5, valid, 6, reversed));
         })) {
-            assertThat(action.represcribeMultiple()).isEqualTo(PageSupport.NONE);
+            assertThat(action.represcribeMultiple(request, response)).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(409);
             assertThat(response.getHeader("X-Carlos-Rx-Review")).isEqualTo("dose-range");
             verify(data.constructed().getFirst(), never()).newPrescription(anyString(), anyInt(), any(RxPrescriptionData.Prescription.class));
@@ -1337,7 +1328,7 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
         request.setParameter("demographicNo", "1");
         request.setParameter("drugId", "27");
         try (var data = org.mockito.Mockito.mockConstruction(RxPrescriptionData.class)) {
-            assertThat(action.saveReRxDrugIdToStash()).isEqualTo(PageSupport.NONE);
+            assertThat(action.saveReRxDrugIdToStash(request, response)).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(404);
             verify(data.constructed().getFirst()).getPrescriptionIfPresent(27);
             verify(data.constructed().getFirst(), never()).newPrescription(anyString(), anyInt(), any(RxPrescriptionData.Prescription.class));
@@ -1350,7 +1341,7 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_rx"), eq("r"), isNull())).thenReturn(true);
         request.setParameter("demographicNo", "1");
         RxSessionBean expected = RxSessionBeanResolver.find(request.getSession(), 1);
-        assertThat(action.viewPrescribing()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.viewPrescribing(request, response)).isEqualTo(PageSupport.SUCCESS);
         assertThat(RxSessionBeanResolver.resolve(request)).isSameAs(expected);
     }
 
@@ -1421,13 +1412,13 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
              var _ = mockStatic(LogAction.class)) {
             util.when(() -> io.github.carlos_emr.carlos.prescript.util.RxUtil.checkDiscontinuedBefore(any())).thenReturn(false);
             switch (mode) {
-                case "represcribe2" -> assertThat(action.represcribe2()).isEqualTo("represcribe");
-                case "saveReRxDrugIdToStash" -> assertThat(action.saveReRxDrugIdToStash()).isNull();
-                case "represcribeMultiple" -> assertThat(action.represcribeMultiple()).isEqualTo("represcribe");
-                case "repcbAllLongTerm" -> assertThat(action.repcbAllLongTerm()).isEqualTo("repcbLongTerm");
+                case "represcribe2" -> assertThat(action.represcribe2(request, response)).isEqualTo("represcribe");
+                case "saveReRxDrugIdToStash" -> assertThat(action.saveReRxDrugIdToStash(request, response)).isNull();
+                case "represcribeMultiple" -> assertThat(action.represcribeMultiple(request, response)).isEqualTo("represcribe");
+                case "repcbAllLongTerm" -> assertThat(action.repcbAllLongTerm(request, response)).isEqualTo("repcbLongTerm");
                 case "legacy" -> {
                     action.setDrugList("42");
-                    assertThat(action.represcribe()).isEqualTo("success");
+                    assertThat(action.represcribe(request, response)).isEqualTo("success");
                 }
                 default -> throw new AssertionError(mode);
             }

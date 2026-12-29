@@ -22,7 +22,6 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -62,7 +61,6 @@ import static org.mockito.Mockito.when;
 @Tag("billing")
 class BillingResearchCodeUpdateControllerUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private AutoCloseable mockitoCloseable;
 
@@ -79,10 +77,6 @@ class BillingResearchCodeUpdateControllerUnitTest extends CarlosUnitTestBase {
         mockResponse = new MockHttpServletResponse();
         mockRequest.setMethod("POST");
 
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
-
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(mockLoggedInInfo);
@@ -91,7 +85,6 @@ class BillingResearchCodeUpdateControllerUnitTest extends CarlosUnitTestBase {
     @AfterEach
     void tearDown() throws Exception {
         if (loggedInInfoMock != null) loggedInInfoMock.close();
-        if (servletActionContextMock != null) servletActionContextMock.close();
         if (mockitoCloseable != null) mockitoCloseable.close();
     }
 
@@ -105,7 +98,7 @@ class BillingResearchCodeUpdateControllerUnitTest extends CarlosUnitTestBase {
         BillingResearchCodeUpdateController action =
                 new BillingResearchCodeUpdateController(mockSecurityInfoManager);
 
-        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
         // Suffix is uppercased; order is parameter-iteration-order which is
         // implementation-defined, so just assert the set.
         assertThat(mockRequest.getAttribute("researchCodeCount")).isEqualTo(2);
@@ -120,7 +113,7 @@ class BillingResearchCodeUpdateControllerUnitTest extends CarlosUnitTestBase {
         BillingResearchCodeUpdateController action =
                 new BillingResearchCodeUpdateController(mockSecurityInfoManager);
 
-        assertThatThrownBy(action::execute)
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_billing");
     }
@@ -134,7 +127,7 @@ class BillingResearchCodeUpdateControllerUnitTest extends CarlosUnitTestBase {
         BillingResearchCodeUpdateController action =
                 new BillingResearchCodeUpdateController(mockSecurityInfoManager);
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(405);
     }
 
@@ -150,7 +143,7 @@ class BillingResearchCodeUpdateControllerUnitTest extends CarlosUnitTestBase {
         BillingResearchCodeUpdateController action =
                 new BillingResearchCodeUpdateController(mockSecurityInfoManager);
 
-        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
         // Total count reflects all 4 matched params; only first 3 slots fill.
         assertThat(mockRequest.getAttribute("researchCodeCount")).isEqualTo(4);
         // researchCode0/1/2 must each be a non-empty 3-char uppercase string.

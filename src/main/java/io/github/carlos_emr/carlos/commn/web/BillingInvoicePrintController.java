@@ -19,6 +19,9 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+
 @PageController
 public class BillingInvoicePrintController extends BillingInvoiceController {
 
@@ -29,8 +32,8 @@ public class BillingInvoicePrintController extends BillingInvoiceController {
     @RequestMapping(path = "/BillingInvoicePrint", method = {RequestMethod.GET, RequestMethod.POST})
     @BarePage
     @Override
-    public String execute() throws Exception {
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         // Dedicated direct-response route: PDF downloads must not share JSP result dispatch.
-        return getPrintPDF();
+        return getPrintPDF(request, response);
     }
 }

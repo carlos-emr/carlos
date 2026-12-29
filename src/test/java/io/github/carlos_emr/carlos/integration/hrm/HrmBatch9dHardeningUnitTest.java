@@ -30,7 +30,6 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -39,7 +38,6 @@ import static org.mockito.Mockito.when;
 import com.jcraft.jsch.JSch;
 import com.jcraft.jsch.KeyPair;
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.demographic.pageUtil.ReadHRMFile;
@@ -96,7 +94,6 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.mockito.ArgumentCaptor;
-import org.mockito.MockedStatic;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.QualifierAnnotationAutowireCandidateResolver;
 import org.springframework.beans.factory.config.DependencyDescriptor;
@@ -534,13 +531,9 @@ class HrmBatch9dHardeningUnitTest extends CarlosUnitTestBase {
         req.setParameter("clearKnownHosts", "true");
         MockHttpServletResponse resp = new MockHttpServletResponse();
 
-        try (MockedStatic<CurrentRequest> ctxMock = mockStatic(CurrentRequest.class)) {
-            ctxMock.when(CurrentRequest::getRequest).thenReturn(req);
-            ctxMock.when(CurrentRequest::getResponse).thenReturn(resp);
-            SaveHrmConfigController action = newController(SaveHrmConfigController.class,
-                    sec, new HrmFeatureAvailability(() -> "ON"), mockVault);
-            action.execute();
-        }
+        SaveHrmConfigController action = newController(SaveHrmConfigController.class,
+                sec, new HrmFeatureAvailability(() -> "ON"), mockVault);
+        action.execute(req, resp);
 
         ArgumentCaptor<HrmConfigUpdateRequest> reqCaptor = ArgumentCaptor.forClass(HrmConfigUpdateRequest.class);
         verify(mockVault).saveConfig(eq(loggedInInfo), reqCaptor.capture());
@@ -578,13 +571,9 @@ class HrmBatch9dHardeningUnitTest extends CarlosUnitTestBase {
         req.setParameter("pollStatus", "PARTIAL");
         MockHttpServletResponse resp = new MockHttpServletResponse();
 
-        try (MockedStatic<CurrentRequest> ctxMock = mockStatic(CurrentRequest.class)) {
-            ctxMock.when(CurrentRequest::getRequest).thenReturn(req);
-            ctxMock.when(CurrentRequest::getResponse).thenReturn(resp);
-            ViewHrmConfigController action = newController(ViewHrmConfigController.class,
-                    sec, new HrmFeatureAvailability(() -> "ON"), mock(HrmPollRunDao.class), mock(HrmAlertEventDao.class));
-            assertThat(action.execute()).isEqualTo("success");
-        }
+        ViewHrmConfigController action = newController(ViewHrmConfigController.class,
+                sec, new HrmFeatureAvailability(() -> "ON"), mock(HrmPollRunDao.class), mock(HrmAlertEventDao.class));
+        assertThat(action.execute(req, resp)).isEqualTo("success");
 
         HrmAdminConfigViewModel vm = (HrmAdminConfigViewModel) req.getAttribute(ViewHrmConfigController.VIEW_MODEL_ATTR);
         assertThat(vm).isNotNull();

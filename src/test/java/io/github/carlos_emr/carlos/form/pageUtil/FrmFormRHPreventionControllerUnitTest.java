@@ -2,7 +2,6 @@
 // Copyright (c) 2026 CARLOS Contributors
 package io.github.carlos_emr.carlos.form.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.form.FrmRecord;
 import io.github.carlos_emr.carlos.form.FrmRecordFactory;
@@ -21,7 +20,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedConstruction;
-import org.mockito.MockedStatic;
 import org.mockito.ArgumentCaptor;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -32,13 +30,12 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 
 class FrmFormRHPreventionControllerUnitTest extends CarlosUnitTestBase {
     private org.springframework.transaction.PlatformTransactionManager transactionManager;
+    private final MockHttpServletResponse response = new MockHttpServletResponse();
     @Test void shouldRejectDeniedWrite_beforeCreatingWorkflowOrSavingForm() {
         createAndRegisterMock(SecurityInfoManager.class);
-        try (MockedStatic<CurrentRequest> servlet = mockStatic(CurrentRequest.class);
-             MockedConstruction<WorkFlowFactory> workflows = mockConstruction(WorkFlowFactory.class);
+        try (MockedConstruction<WorkFlowFactory> workflows = mockConstruction(WorkFlowFactory.class);
              MockedConstruction<FrmRecordFactory> records = mockConstruction(FrmRecordFactory.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(new MockHttpServletRequest());
-            assertThatThrownBy(() -> newController(FrmFormRHPreventionController.class).execute()).isInstanceOf(SecurityException.class);
+            assertThatThrownBy(() -> newController(FrmFormRHPreventionController.class).execute(new MockHttpServletRequest(), new MockHttpServletResponse())).isInstanceOf(SecurityException.class);
             assertThat(workflows.constructed()).isEmpty(); assertThat(records.constructed()).isEmpty();
         }
     }
@@ -50,13 +47,12 @@ class FrmFormRHPreventionControllerUnitTest extends CarlosUnitTestBase {
         when(flow.getActiveWorkFlowList("770001")).thenReturn(new ArrayList<>(java.util.List.of(row)));
         when(formRecord.saveFormRecord(any())).thenReturn(32);
 
-        try (MockedStatic<CurrentRequest> servlet = servlet(request);
-             MockedConstruction<WorkFlowFactory> workflows = mockConstruction(WorkFlowFactory.class,
+        try (MockedConstruction<WorkFlowFactory> workflows = mockConstruction(WorkFlowFactory.class,
                (mock, context) -> when(mock.getWorkFlow("RH")).thenReturn(flow));
              MockedConstruction<WorkFlowState> states = mockConstruction(WorkFlowState.class);
              MockedConstruction<FrmRecordFactory> records = mockConstruction(FrmRecordFactory.class,
                (mock, context) -> when(mock.factory("RhImmuneGlobulin")).thenReturn(formRecord))) {
-            assertThat(newController(FrmFormRHPreventionController.class).execute()).isEqualTo("success");
+            assertThat(newController(FrmFormRHPreventionController.class).execute(request, response)).isEqualTo("success");
             ArgumentCaptor<Properties> saved = ArgumentCaptor.forClass(Properties.class);
             verify(formRecord).saveFormRecord(saved.capture());
             assertThat(saved.getValue().getProperty("provider_no")).isEqualTo("999998");
@@ -74,12 +70,11 @@ class FrmFormRHPreventionControllerUnitTest extends CarlosUnitTestBase {
         when(flow.addToWorkFlow(eq("999998"),eq("770001"),any())).thenReturn(18);
         when(formRecord.saveFormRecord(any())).thenReturn(33);
 
-        try (MockedStatic<CurrentRequest> servlet = servlet(request);
-             MockedConstruction<WorkFlowFactory> workflows = mockConstruction(WorkFlowFactory.class,
+        try (MockedConstruction<WorkFlowFactory> workflows = mockConstruction(WorkFlowFactory.class,
                (mock, context) -> when(mock.getWorkFlow("RH")).thenReturn(flow));
              MockedConstruction<FrmRecordFactory> records = mockConstruction(FrmRecordFactory.class,
                (mock, context) -> when(mock.factory("RhImmuneGlobulin")).thenReturn(formRecord))) {
-            assertThat(newController(FrmFormRHPreventionController.class).execute()).isEqualTo("success");
+            assertThat(newController(FrmFormRHPreventionController.class).execute(request, response)).isEqualTo("success");
             ArgumentCaptor<Properties> saved=ArgumentCaptor.forClass(Properties.class);
             verify(formRecord).saveFormRecord(saved.capture());
             assertThat(saved.getValue().getProperty("workflowId")).isEqualTo("18");
@@ -92,13 +87,12 @@ class FrmFormRHPreventionControllerUnitTest extends CarlosUnitTestBase {
         WorkFlow flow = mock(WorkFlow.class);
         Hashtable<String,String> row = new Hashtable<>(); row.put("ID", "17");
         when(flow.getActiveWorkFlowList("770001")).thenReturn(new ArrayList<>(java.util.List.of(row)));
-        try (MockedStatic<CurrentRequest> servlet = servlet(request);
-             MockedConstruction<WorkFlowFactory> workflows = mockConstruction(WorkFlowFactory.class,
+        try (MockedConstruction<WorkFlowFactory> workflows = mockConstruction(WorkFlowFactory.class,
                (mock, context) -> when(mock.getWorkFlow("RH")).thenReturn(flow));
              MockedConstruction<WorkFlowState> states = mockConstruction(WorkFlowState.class);
              MockedConstruction<FrmRecordFactory> records = mockConstruction(FrmRecordFactory.class)) {
-            assertThat(newController(FrmFormRHPreventionController.class).execute()).isEqualTo("none");
-            assertThat(CurrentRequest.getResponse().getStatus()).isEqualTo(400);
+            assertThat(newController(FrmFormRHPreventionController.class).execute(request, response)).isEqualTo("none");
+            assertThat(response.getStatus()).isEqualTo(400);
             assertThat(states.constructed()).isEmpty();
             assertThat(records.constructed()).isEmpty();
             verify(flow, never()).addToWorkFlow(any(), any(), any());
@@ -111,14 +105,13 @@ class FrmFormRHPreventionControllerUnitTest extends CarlosUnitTestBase {
         Hashtable<String,String> row = new Hashtable<>(); row.put("ID", "17");
         when(flow.getActiveWorkFlowList("770001")).thenReturn(new ArrayList<>(java.util.List.of(row)));
         when(formRecord.saveFormRecord(any())).thenThrow(new java.sql.SQLException("synthetic save failure"));
-        try (MockedStatic<CurrentRequest> servlet = servlet(request);
-             MockedConstruction<WorkFlowFactory> workflows = mockConstruction(WorkFlowFactory.class,
+        try (MockedConstruction<WorkFlowFactory> workflows = mockConstruction(WorkFlowFactory.class,
                (mock, context) -> when(mock.getWorkFlow("RH")).thenReturn(flow));
              MockedConstruction<WorkFlowState> states = mockConstruction(WorkFlowState.class);
              MockedConstruction<FrmRecordFactory> records = mockConstruction(FrmRecordFactory.class,
                (mock, context) -> when(mock.factory("RhImmuneGlobulin")).thenReturn(formRecord))) {
-            assertThat(newController(FrmFormRHPreventionController.class).execute()).isEqualTo("none");
-            assertThat(CurrentRequest.getResponse().getStatus()).isEqualTo(500);
+            assertThat(newController(FrmFormRHPreventionController.class).execute(request, response)).isEqualTo("none");
+            assertThat(response.getStatus()).isEqualTo(500);
             verify(formRecord, never()).createActionURL(any(), any(), any(), any());
             verify(transactionManager).rollback(any());
             verify(transactionManager, never()).commit(any());
@@ -127,25 +120,22 @@ class FrmFormRHPreventionControllerUnitTest extends CarlosUnitTestBase {
 
     @Test void shouldRejectGet_forBothRhMutations() {
         MockHttpServletRequest request = request(); request.setMethod("GET");
-        try (MockedStatic<CurrentRequest> servlet = servlet(request)) {
-            assertThat(newController(FrmFormRHPreventionController.class).execute()).isEqualTo("none");
-            assertThat(CurrentRequest.getResponse().getStatus()).isEqualTo(405);
-            assertThat(newController(FrmFormAddRHWorkFlowController.class).execute()).isEqualTo("none");
-            assertThat(CurrentRequest.getResponse().getHeader("Allow")).isEqualTo("POST");
-        }
+        assertThat(newController(FrmFormRHPreventionController.class).execute(request, response)).isEqualTo("none");
+        assertThat(response.getStatus()).isEqualTo(405);
+        assertThat(newController(FrmFormAddRHWorkFlowController.class).execute(request, response)).isEqualTo("none");
+        assertThat(response.getHeader("Allow")).isEqualTo("POST");
     }
 
     @Test void shouldRejectOtherPatientWorkflowInAddAction_beforeMeasurements() {
         MockHttpServletRequest request = request(); request.setParameter("workflowId", "99");
         request.setParameter("state", "2");
         Hashtable<String,String> row = new Hashtable<>(); row.put("ID", "17");
-        try (MockedStatic<CurrentRequest> servlet = servlet(request);
-             MockedConstruction<WorkFlowState> workflows = mockConstruction(WorkFlowState.class,
+        try (MockedConstruction<WorkFlowState> workflows = mockConstruction(WorkFlowState.class,
                (mock, context) -> when(mock.getActiveWorkFlowList("RH", "770001"))
                  .thenReturn(new ArrayList<>(java.util.List.of(row))));
              MockedConstruction<WriteNewMeasurements> measurements = mockConstruction(WriteNewMeasurements.class)) {
-            assertThat(newController(FrmFormAddRHWorkFlowController.class).execute()).isEqualTo("none");
-            assertThat(CurrentRequest.getResponse().getStatus()).isEqualTo(400);
+            assertThat(newController(FrmFormAddRHWorkFlowController.class).execute(request, response)).isEqualTo("none");
+            assertThat(response.getStatus()).isEqualTo(400);
             verify(workflows.constructed().get(0), never()).updateWorkFlowState(any(), any());
             assertThat(measurements.constructed()).isEmpty();
         }
@@ -155,11 +145,10 @@ class FrmFormRHPreventionControllerUnitTest extends CarlosUnitTestBase {
         MockHttpServletRequest request = request(); request.setParameter("workflowId", "17");
         request.setParameter("state", "2");
         Hashtable<String,String> row = new Hashtable<>(); row.put("ID", "17");
-        try (MockedStatic<CurrentRequest> servlet = servlet(request);
-             MockedConstruction<WorkFlowState> workflows = mockConstruction(WorkFlowState.class,
+        try (MockedConstruction<WorkFlowState> workflows = mockConstruction(WorkFlowState.class,
                (mock, context) -> when(mock.getActiveWorkFlowList("RH", "770001"))
                  .thenReturn(new ArrayList<>(java.util.List.of(row))))) {
-            assertThat(newController(FrmFormAddRHWorkFlowController.class).execute()).isEqualTo("success");
+            assertThat(newController(FrmFormAddRHWorkFlowController.class).execute(request, response)).isEqualTo("success");
             verify(workflows.constructed().get(0)).updateWorkFlowState("17", "2");
         }
     }
@@ -173,12 +162,11 @@ class FrmFormRHPreventionControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("provider_no", "forged");
         Hashtable<String, String> row = new Hashtable<>();
         row.put("ID", "17");
-        try (MockedStatic<CurrentRequest> servlet = servlet(request);
-             MockedConstruction<WorkFlowState> workflows = mockConstruction(WorkFlowState.class,
+        try (MockedConstruction<WorkFlowState> workflows = mockConstruction(WorkFlowState.class,
                  (mock, context) -> when(mock.getActiveWorkFlowList("RH", "770001"))
                      .thenReturn(new ArrayList<>(java.util.List.of(row))));
              MockedConstruction<WriteNewMeasurements> measurements = mockConstruction(WriteNewMeasurements.class)) {
-            assertThat(newController(FrmFormAddRHWorkFlowController.class).execute()).isEqualTo("success");
+            assertThat(newController(FrmFormAddRHWorkFlowController.class).execute(request, response)).isEqualTo("success");
             var writes = inOrder(workflows.constructed().get(0), measurements.constructed().get(0), transactionManager);
             writes.verify(workflows.constructed().get(0)).updateWorkFlowState("17", "2");
             writes.verify(measurements.constructed().get(0)).write(eq("BLDT"), eq("AB"), eq("770001"),
@@ -200,8 +188,7 @@ class FrmFormRHPreventionControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("motherRHtype", "NEG");
         Hashtable<String, String> row = new Hashtable<>();
         row.put("ID", "17");
-        try (MockedStatic<CurrentRequest> servlet = servlet(request);
-             MockedConstruction<WorkFlowState> workflows = mockConstruction(WorkFlowState.class, (mock, context) -> {
+        try (MockedConstruction<WorkFlowState> workflows = mockConstruction(WorkFlowState.class, (mock, context) -> {
                  when(mock.getActiveWorkFlowList("RH", "770001"))
                      .thenReturn(new ArrayList<>(java.util.List.of(row)));
                  when(mock.addToWorkFlow(eq("RH"), eq("999998"), eq("770001"), any(), eq("1")))
@@ -210,8 +197,8 @@ class FrmFormRHPreventionControllerUnitTest extends CarlosUnitTestBase {
              MockedConstruction<WriteNewMeasurements> measurements = mockConstruction(WriteNewMeasurements.class,
                  (mock, context) -> doThrow(new IllegalStateException("synthetic measurement failure"))
                      .when(mock).write(eq("RHT"), anyString(), anyString(), anyString(), any(), anyString()))) {
-            assertThat(newController(FrmFormAddRHWorkFlowController.class).execute()).isEqualTo("none");
-            assertThat(CurrentRequest.getResponse().getStatus()).isEqualTo(500);
+            assertThat(newController(FrmFormAddRHWorkFlowController.class).execute(request, response)).isEqualTo("none");
+            assertThat(response.getStatus()).isEqualTo(500);
             var writes = inOrder(workflows.constructed().get(0), measurements.constructed().get(0), transactionManager);
             if (newWorkflow) {
                 writes.verify(workflows.constructed().get(0)).addToWorkFlow(eq("RH"), eq("999998"),
@@ -242,11 +229,5 @@ class FrmFormRHPreventionControllerUnitTest extends CarlosUnitTestBase {
         createAndRegisterMock(MeasurementTypeDao.class);
         createAndRegisterMock(MeasurementDao.class);
         return request;
-    }
-    private MockedStatic<CurrentRequest> servlet(MockHttpServletRequest request) {
-        MockedStatic<CurrentRequest> servlet=mockStatic(CurrentRequest.class);
-        servlet.when(CurrentRequest::getRequest).thenReturn(request);
-        servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
-        return servlet;
     }
 }

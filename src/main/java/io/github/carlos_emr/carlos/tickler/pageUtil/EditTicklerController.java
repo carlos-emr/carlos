@@ -31,7 +31,6 @@
 package io.github.carlos_emr.carlos.tickler.pageUtil;
 
 import org.apache.logging.log4j.Logger;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -74,9 +73,6 @@ import java.util.Date;
  */
 @PageController
 public class EditTicklerController extends PageSupport {
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     private static final Logger logger = MiscUtils.getLogger();
     private static final String CLOSE_RESULT = "close";
     /** HTTP 409: the form was rendered from an older version of the tickler ({@link TicklerEditVersion}). */
@@ -115,7 +111,7 @@ public class EditTicklerController extends PageSupport {
     @Outcome(name = "staleRefused", view = "/WEB-INF/jsp/tickler/ticklerEditStaleRefused.jsp")
     @Outcome(name = "failure", view = "/WEB-INF/jsp/error/failure.jsp")
     @Outcome(name = "error", view = "/WEB-INF/jsp/error/errorpage.jsp")
-    public String execute() {
+    public String execute(HttpServletRequest request, HttpServletResponse response) {
         // Both dispatch targets mutate; refuse GET/HEAD (and every other verb) before dispatch so
         // a link or image tag can never update a tickler or its suggested texts.
         if (!"POST".equals(request.getMethod())) {
@@ -124,8 +120,8 @@ public class EditTicklerController extends PageSupport {
             return NONE;
         }
         String method = request.getParameter("method");
-        if (suggestedTextRoute() && (method == null || "updateTextSuggest".equals(method))) return updateTextSuggest();
-        if (!suggestedTextRoute() && (method == null || "editTickler".equals(method))) return editTickler();
+        if (suggestedTextRoute() && (method == null || "updateTextSuggest".equals(method))) return updateTextSuggest(request, response);
+        if (!suggestedTextRoute() && (method == null || "editTickler".equals(method))) return editTickler(request, response);
         response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
         return NONE;
     }
@@ -133,19 +129,19 @@ public class EditTicklerController extends PageSupport {
     /** Route identity comes from the mapped class, never from a request parameter. */
     protected boolean suggestedTextRoute() { return false; }
 
-    public String editTickler() {
+    public String editTickler(HttpServletRequest request, HttpServletResponse response) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_tickler", "u", null)) {
             throw new SecurityException("missing required sec object (_tickler)");
         }
 
-        if (!requirePost()) return NONE;
+        if (!requirePost(request, response)) return NONE;
         try {
             return new org.springframework.transaction.support.TransactionTemplate(
                     platformTransactionManager)
                     .execute(transaction -> {
-                        String result = editTicklerInTransaction(loggedInInfo);
+                        String result = editTicklerInTransaction(request, response, loggedInInfo);
                         if (!CLOSE_RESULT.equals(result)) transaction.setRollbackOnly();
                         return result;
                     });
@@ -158,7 +154,8 @@ public class EditTicklerController extends PageSupport {
         }
     }
 
-    private String editTicklerInTransaction(LoggedInInfo loggedInInfo) {
+    private String editTicklerInTransaction(HttpServletRequest request, HttpServletResponse response,
+            LoggedInInfo loggedInInfo) {
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
         String ticklerNoStr = request.getParameter("ticklerNo");
@@ -358,7 +355,7 @@ public class EditTicklerController extends PageSupport {
 
     }
 
-    public String updateTextSuggest() {
+    public String updateTextSuggest(HttpServletRequest request, HttpServletResponse response) {
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
@@ -366,7 +363,7 @@ public class EditTicklerController extends PageSupport {
             throw new SecurityException("missing required sec object (_tickler)");
         }
 
-        if (!requirePost()) {
+        if (!requirePost(request, response)) {
             return NONE;
         }
 
@@ -462,7 +459,7 @@ public class EditTicklerController extends PageSupport {
     }
 
     /** Reject safe-method requests before changing ticklers or suggested text. */
-    private boolean requirePost() {
+    private boolean requirePost(HttpServletRequest request, HttpServletResponse response) {
         // HTTP method tokens are case-sensitive (RFC 9110 §9.1): a plain equals is the correct
         // guard, as in the other guarded actions, and keeps FindSecBugs IMPROPER_UNICODE out.
         if ("POST".equals(request.getMethod())) {

@@ -18,6 +18,9 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+
 /**
  * View gate for {@code provider/formALPHAprint1.jsp}. Enforces
  * {@code _appointment} {@code r} privilege before forwarding to the JSP.
@@ -43,7 +46,7 @@ public final class ViewFormALPHAprint1Controller extends BaseProviderViewGateCon
 
     @RequestMapping(path = "/provider/ViewFormALPHAprint1", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/provider/formALPHAprint1.jsp")
-    public String viewFormALPHAprint1() throws Exception {
-        return execute();
+    public String viewFormALPHAprint1(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        return execute(request, response);
     }
 }

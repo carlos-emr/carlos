@@ -23,7 +23,6 @@
 package io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -130,10 +129,7 @@ public class EConsultController extends PageSupport {
     @Outcome(name = "notLaunched", view = "/WEB-INF/jsp/launch/econsultResume.jsp")
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT",
             justification = "Redirects strictly to validated HTTPS OTNhub URL from ContextualLaunchService")
-    public String execute() throws IOException {
-        HttpServletRequest request = CurrentRequest.getRequest();
-        HttpServletResponse response = CurrentRequest.getResponse();
-
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
         response.setHeader("Cache-Control", "no-store");
         response.setHeader("Referrer-Policy", "no-referrer");
 

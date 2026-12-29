@@ -37,7 +37,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.PMmodule.utility.UtilDateUtilities;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -94,10 +93,6 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 public class DmsInboxManageController extends PageSupport {
     private final transient SecurityInfoManager securityInfoManager;
 
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
-
     private static final Logger logger = MiscUtils.getLogger();
 
     private final transient ProviderInboxRoutingDao providerInboxRoutingDAO;
@@ -149,7 +144,8 @@ public class DmsInboxManageController extends PageSupport {
 
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
-    private boolean redirectUnauthenticated(HttpSession session) {
+    private boolean redirectUnauthenticated(HttpServletRequest request, HttpServletResponse response,
+            HttpSession session) {
         if (session.getAttribute("userrole") != null) {
             return false;
         }
@@ -166,13 +162,13 @@ public class DmsInboxManageController extends PageSupport {
     @Outcome(name = "dms_page", view = "/WEB-INF/jsp/oscarMDS/Page.jsp")
     @Outcome(name = "document_in_queues", view = "/WEB-INF/jsp/oscarMDS/documentsInQueues.jsp")
     @Outcome(name = "error", view = "/WEB-INF/jsp/error/errorpage.jsp")
-    public String execute() {
+    public String execute(HttpServletRequest request, HttpServletResponse response) {
         // This mutation has its own write authorization and typed outcome, including for callers
         // without read permission. Dispatch it before the legacy read-only view gate.
-        if ("updateDocStatusInQueue".equals(request.getParameter("method"))) return updateDocStatusInQueue();
+        if ("updateDocStatusInQueue".equals(request.getParameter("method"))) return updateDocStatusInQueue(request, response);
         // addNewQueue inserts a queue and its _queue.<id> security object. It must be a POST (CSRFGuard
         // does not validate GET) and needs write access, so it also runs before the read-only gate (#4428).
-        if ("addNewQueue".equals(request.getParameter("method"))) return addNewQueue();
+        if ("addNewQueue".equals(request.getParameter("method"))) return addNewQueue(request, response);
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_edoc", "r", null)) {
             throw new SecurityException("missing required sec object (_edoc)");
@@ -180,17 +176,17 @@ public class DmsInboxManageController extends PageSupport {
 
         String mtd = request.getParameter("method");
         if ("previewPatientDocLab".equals(mtd)) {
-            return previewPatientDocLab();
+            return previewPatientDocLab(request);
         } else if ("prepareForIndexPage".equals(mtd)) {
-            return prepareForIndexPage();
+            return prepareForIndexPage(request, response);
         } else if ("prepareForContentPage".equals(mtd)) {
-            return prepareForContentPage();
+            return prepareForContentPage(request, response);
         } else if ("isDocumentLinkedToDemographic".equals(mtd)) {
-            return isDocumentLinkedToDemographic();
+            return isDocumentLinkedToDemographic(request, response);
         } else if ("isLabLinkedToDemographic".equals(mtd)) {
-            return isLabLinkedToDemographic();
+            return isLabLinkedToDemographic(request, response);
         } else if ("getDocumentsInQueues".equals(mtd)) {
-            return getDocumentsInQueues();
+            return getDocumentsInQueues(request, response);
         }
         return null;
     }
@@ -221,7 +217,7 @@ public class DmsInboxManageController extends PageSupport {
 //		return unique;
 //	}
 
-    public String previewPatientDocLab() {
+    public String previewPatientDocLab(HttpServletRequest request) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (loggedInInfo == null) {
             throw new SecurityException("missing authenticated session");
@@ -318,9 +314,9 @@ public class DmsInboxManageController extends PageSupport {
      * Builds scoped inbox counts and patient summaries for an authenticated index request.
      * @return the index view, the existing error view for invalid dates/query failures, or NONE after logout
      */
-    public String prepareForIndexPage() {
+    public String prepareForIndexPage(HttpServletRequest request, HttpServletResponse response) {
         HttpSession session = request.getSession();
-        if (redirectUnauthenticated(session)) {
+        if (redirectUnauthenticated(request, response, session)) {
             return NONE;
         }
 
@@ -440,9 +436,9 @@ public class DmsInboxManageController extends PageSupport {
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision.")
     @SuppressWarnings({"unchecked", "rawtypes"})
-    public String prepareForContentPage() {
+    public String prepareForContentPage(HttpServletRequest request, HttpServletResponse response) {
         HttpSession session = request.getSession();
-        if (redirectUnauthenticated(session)) {
+        if (redirectUnauthenticated(request, response, session)) {
             return NONE;
         }
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
@@ -801,10 +797,10 @@ public class DmsInboxManageController extends PageSupport {
      * @return {@link #NONE}; the JSON body {@code {"addNewQueue":true|false}} is written directly. A missing
      *         write privilege throws {@link SecurityException}
      */
-    public String addNewQueue() {
+    public String addNewQueue(HttpServletRequest request, HttpServletResponse response) {
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
-            return writeAddNewQueueResult(HttpServletResponse.SC_METHOD_NOT_ALLOWED, false);
+            return writeAddNewQueueResult(response, HttpServletResponse.SC_METHOD_NOT_ALLOWED, false);
         }
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_edoc", "w", null)) {
@@ -813,7 +809,7 @@ public class DmsInboxManageController extends PageSupport {
         String qn = request.getParameter("newQueueName");
         String queueName = qn == null ? "" : qn.trim();
         if (queueName.isEmpty()) {
-            return writeAddNewQueueResult(HttpServletResponse.SC_BAD_REQUEST, false);
+            return writeAddNewQueueResult(response, HttpServletResponse.SC_BAD_REQUEST, false);
         }
         boolean success = false;
         try {
@@ -831,11 +827,11 @@ public class DmsInboxManageController extends PageSupport {
         } catch (Exception e) {
             logger.error("Error: {}", LogSafe.exceptionTrace(e));
         }
-        return writeAddNewQueueResult(HttpServletResponse.SC_OK, success);
+        return writeAddNewQueueResult(response, HttpServletResponse.SC_OK, success);
     }
 
     /** Writes the {@code addNewQueue} JSON outcome with an explicit HTTP status and returns {@link #NONE}. */
-    private String writeAddNewQueueResult(int status, boolean success) {
+    private String writeAddNewQueueResult(HttpServletResponse response, int status, boolean success) {
         response.setStatus(status);
         response.setContentType("application/json;charset=UTF-8");
         HashMap<String, Boolean> hm = new HashMap<String, Boolean>();
@@ -849,7 +845,7 @@ public class DmsInboxManageController extends PageSupport {
         return NONE;
     }
 
-    public String isDocumentLinkedToDemographic() {
+    public String isDocumentLinkedToDemographic(HttpServletRequest request, HttpServletResponse response) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (loggedInInfo == null
                 || !securityInfoManager.hasPrivilege(loggedInInfo, "_edoc", "r", null)) {
@@ -898,7 +894,7 @@ public class DmsInboxManageController extends PageSupport {
         return null;
     }
 
-    public String isLabLinkedToDemographic() {
+    public String isLabLinkedToDemographic(HttpServletRequest request, HttpServletResponse response) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (loggedInInfo == null
                 || !securityInfoManager.hasPrivilege(loggedInInfo, "_lab", "r", null)) {
@@ -939,16 +935,16 @@ public class DmsInboxManageController extends PageSupport {
         return null;
     }
 
-    public String updateDocStatusInQueue() {
+    public String updateDocStatusInQueue(HttpServletRequest request, HttpServletResponse response) {
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
-            writeQueueCompletion(405, false, false, null);
+            writeQueueCompletion(response, 405, false, false, null);
             return NONE;
         }
         String[] selections = request.getParameterValues("docid");
         if (selections == null || selections.length != 1
                 || !IncomingDocumentCapacityResponse.positiveId(selections[0])) {
-            writeQueueCompletion(400, false, false, null);
+            writeQueueCompletion(response, 400, false, false, null);
             return NONE;
         }
         String documentId = selections[0];
@@ -990,15 +986,16 @@ public class DmsInboxManageController extends PageSupport {
                     && completion[0] != org.springframework.transaction.support.TransactionSynchronization.STATUS_ROLLED_BACK;
             int status = accepted ? 500 : failure instanceof SecurityException ? 403 : 500;
             logger.warn("Document queue completion was not confirmed: {}", LogSafe.exceptionTrace(failure));
-            writeQueueCompletion(status, false, accepted, number);
+            writeQueueCompletion(response, status, false, accepted, number);
             return NONE;
         }
         // Keep response-writing errors outside the transaction catch: the commit already succeeded.
-        writeQueueCompletion(200, true, true, number);
+        writeQueueCompletion(response, 200, true, true, number);
         return NONE;
     }
 
-    private void writeQueueCompletion(int status, boolean success, boolean accepted, Integer document) {
+    private void writeQueueCompletion(HttpServletResponse response,
+            int status, boolean success, boolean accepted, Integer document) {
         ObjectNode result = objectMapper.createObjectNode().put("success", success).put("accepted", accepted)
                 .put("retryable", false);
         if (document != null) result.put("document", document);
@@ -1018,9 +1015,9 @@ public class DmsInboxManageController extends PageSupport {
     // return a hastable containing queue id to queue name, a hashtable of queue id and a list of document nos.
     // forward to documentInQueus.jsp
     @SuppressWarnings({"unchecked", "rawtypes"})
-    public String getDocumentsInQueues() {
+    public String getDocumentsInQueues(HttpServletRequest request, HttpServletResponse response) {
         HttpSession session = request.getSession();
-        if (redirectUnauthenticated(session)) {
+        if (redirectUnauthenticated(request, response, session)) {
             return NONE;
         }
         String providerNo = (String) session.getAttribute("user");

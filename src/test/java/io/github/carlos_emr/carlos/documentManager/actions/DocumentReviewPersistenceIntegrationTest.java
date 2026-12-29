@@ -12,7 +12,6 @@
  */
 package io.github.carlos_emr.carlos.documentManager.actions;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao;
 import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
 import io.github.carlos_emr.carlos.commn.dao.DocumentExtraReviewerDao;
@@ -295,7 +294,6 @@ class DocumentReviewPersistenceIntegrationTest extends CarlosTestBase {
         when(security.hasPrivilege(any(), anyString(), anyString(), nullable(String.class))).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(any(), anyInt())).thenReturn(true);
         try (MockedStatic<SpringUtils> spring = mockStatic(SpringUtils.class);
-             MockedStatic<CurrentRequest> servlet = mockStatic(CurrentRequest.class);
              MockedStatic<LogAction> audit = mockStatic(LogAction.class)) {
             spring.when(() -> SpringUtils.getBean(any(Class.class))).thenAnswer(call -> {
                 Class<?> type = call.getArgument(0);
@@ -307,8 +305,6 @@ class DocumentReviewPersistenceIntegrationTest extends CarlosTestBase {
                 }
                 return applicationContext.getBean(type);
             });
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            servlet.when(CurrentRequest::getResponse).thenReturn(new org.springframework.mock.web.MockHttpServletResponse());
             AddEditDocumentController action = newController(AddEditDocumentController.class);
             action.setMode(String.valueOf(id));
             action.setFunction("demographic");
@@ -322,7 +318,7 @@ class DocumentReviewPersistenceIntegrationTest extends CarlosTestBase {
             // What a stale page or a forged post carries; never stored.
             action.setReviewerId("999995");
             action.setExtraReviewerId("999994");
-            String result = action.execute2();
+            String result = action.execute2(request, new org.springframework.mock.web.MockHttpServletResponse());
             if ("successEdit".equals(result)) {
                 audit.verify(() -> LogAction.addLogStrict(eq(info), eq(LogConst.UPDATE), eq(LogConst.CON_DOCUMENT),
                         eq(String.valueOf(id)), eq(String.valueOf(PATIENT)), eq("")));

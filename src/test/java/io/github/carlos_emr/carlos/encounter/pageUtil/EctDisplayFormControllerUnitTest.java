@@ -22,7 +22,6 @@
  */
 package io.github.carlos_emr.carlos.encounter.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.form.engine.status.HandlerProblem;
 import io.github.carlos_emr.carlos.form.engine.status.HandlerState;
 import io.github.carlos_emr.carlos.form.engine.history.FakeForms;
@@ -75,7 +74,6 @@ class EctDisplayFormControllerUnitTest {
     private final FakeForms site = new FakeForms();
     private final HistoryMarkResolver marks = mock(HistoryMarkResolver.class);
     private MockedStatic<SpringUtils> spring;
-    private MockedStatic<CurrentRequest> servlet;
     private MockHttpServletRequest request;
     private EctSessionBean session;
 
@@ -94,17 +92,11 @@ class EctDisplayFormControllerUnitTest {
         spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(site.security);
         spring.when(() -> SpringUtils.getBean(FormHistory.class)).thenAnswer(_ -> site.history());
         spring.when(() -> SpringUtils.getBean(HistoryMarkResolver.class)).thenReturn(marks);
-        servlet = mockStatic(CurrentRequest.class);
-        servlet.when(CurrentRequest::getRequest).thenReturn(request);
     }
 
     @AfterEach
     void tearDown() {
-        try {
-            if (servlet != null) servlet.close();
-        } finally {
-            if (spring != null) spring.close();
-        }
+        if (spring != null) spring.close();
     }
 
     @Test

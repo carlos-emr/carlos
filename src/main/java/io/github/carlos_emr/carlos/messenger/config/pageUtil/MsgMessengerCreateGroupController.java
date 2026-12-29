@@ -35,7 +35,6 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -74,10 +73,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
  */
 @PageController
 public class MsgMessengerCreateGroupController extends PageSupport {
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
-
     private final transient MessengerGroupManager messengerGroupManager;
     private final transient SecurityInfoManager securityInfoManager;
 
@@ -109,7 +104,8 @@ public class MsgMessengerCreateGroupController extends PageSupport {
      */
     @RequestMapping(path = "/messenger/AddGroup", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/messenger/config/MessengerAdmin.jsp")
-    public String execute() throws IOException, ServletException {
+    public String execute(HttpServletRequest request, HttpServletResponse response)
+            throws IOException, ServletException {
 
         // Enforce security: only administrators can create or modify groups
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_admin", "w", null)) {

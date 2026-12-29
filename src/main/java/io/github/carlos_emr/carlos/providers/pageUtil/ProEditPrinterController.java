@@ -28,8 +28,8 @@
 package io.github.carlos_emr.carlos.providers.pageUtil;
 
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -53,7 +53,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
 public class ProEditPrinterController extends PageSupport {
     private final SecurityInfoManager securityInfoManager;
 
-    private HttpServletRequest request = CurrentRequest.getRequest();
     private final UserPropertyDAO propertyDao;
 
     public ProEditPrinterController(SecurityInfoManager securityInfoManager, UserPropertyDAO propertyDao) {
@@ -70,7 +69,7 @@ public class ProEditPrinterController extends PageSupport {
      */
     @RequestMapping(path = "/EditPrinter", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/provider/providerPrinter.jsp")
-    public String execute() throws Exception {
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_pref", "w", null)) {
             throw new SecurityException("missing required sec object (_pref)");
@@ -81,7 +80,7 @@ public class ProEditPrinterController extends PageSupport {
             return SUCCESS;
         }
         if (!"POST".equals(request.getMethod())) {
-            CurrentRequest.getResponse().sendError(405, "POST required");
+            response.sendError(405, "POST required");
             return NONE;
         }
         String providerNo = loggedInInfo.getLoggedInProviderNo();

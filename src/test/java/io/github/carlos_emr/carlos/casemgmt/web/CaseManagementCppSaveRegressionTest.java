@@ -329,7 +329,7 @@ class CaseManagementCppSaveRegressionTest {
                 .isGreaterThan(-1);
         int blockEnd = action.indexOf("if (strNote.equals(note.getNote())", blockStart);
         String block = action.substring(blockStart, blockEnd);
-        int actionStart = action.indexOf("public String issueNoteSave()");
+        int actionStart = action.indexOf("public String issueNoteSave(");
         assertThat(action.substring(actionStart, blockStart))
                 .as("the existing note named by the request's noteId must belong to the chart whose "
                         + "lock was checked before anything rewrites it")

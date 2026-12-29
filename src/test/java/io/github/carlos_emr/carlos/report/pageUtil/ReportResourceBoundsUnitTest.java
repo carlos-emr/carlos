@@ -28,7 +28,6 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockConstruction;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -38,7 +37,6 @@ import java.util.List;
 import java.util.Properties;
 import java.util.function.Consumer;
 
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -46,11 +44,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedConstruction;
-import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.appointment.dto.PatientAppointmentExportRow;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
@@ -80,7 +76,6 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 @DisplayName("Reporting resource and pagination bounds (#6660)")
 class ReportResourceBoundsUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<CurrentRequest> servletContextMock;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
     private SecurityInfoManager securityInfoManager;
@@ -94,30 +89,19 @@ class ReportResourceBoundsUnitTest extends CarlosUnitTestBase {
         loggedInInfo = mock(LoggedInInfo.class);
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), loggedInInfo);
-
-        servletContextMock = mockStatic(CurrentRequest.class);
-        servletContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-        servletContextMock.when(CurrentRequest::getResponse).thenReturn(response);
-    }
-
-    @AfterEach
-    void tearDown() {
-        if (servletContextMock != null) {
-            servletContextMock.close();
-        }
     }
 
     @Test
     @DisplayName("RptCreateDemographicSetController rejects GET with 405 and missing write right")
     void shouldEnforcePostAndWritePrivilege_inRptCreateDemographicSetController() throws Exception {
         request.setMethod("GET");
-        assertThat(newController(RptCreateDemographicSetController.class).execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(RptCreateDemographicSetController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
 
         request.setMethod("POST");
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_report", "w", null)).thenReturn(false);
-        assertThatThrownBy(() -> newController(RptCreateDemographicSetController.class).execute())
+        assertThatThrownBy(() -> newController(RptCreateDemographicSetController.class).execute(request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_report)");
     }
@@ -131,7 +115,7 @@ class ReportResourceBoundsUnitTest extends CarlosUnitTestBase {
         request.setParameter("size", sizeParam);
 
         try (MockedConstruction<DemographicSets> sets = mockConstruction(DemographicSets.class)) {
-            assertThat(newController(RptCreateDemographicSetController.class).execute()).isEqualTo(PageSupport.NONE);
+            assertThat(newController(RptCreateDemographicSetController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(400);
             assertThat(sets.constructed()).isEmpty();
         }
@@ -147,7 +131,7 @@ class ReportResourceBoundsUnitTest extends CarlosUnitTestBase {
         request.setParameter("demoNo1", "102");
 
         try (MockedConstruction<DemographicSets> sets = mockConstruction(DemographicSets.class)) {
-            assertThat(newController(RptCreateDemographicSetController.class).execute()).isEqualTo(PageSupport.SUCCESS);
+            assertThat(newController(RptCreateDemographicSetController.class).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
             verify(sets.constructed().getFirst()).addDemographicSet(eq("MySet"), eq(List.of("101", "102")));
         }
     }
@@ -177,7 +161,7 @@ class ReportResourceBoundsUnitTest extends CarlosUnitTestBase {
         action.setXml_vdate("2026-08-01");
         action.setNumDays(days);
 
-        assertThat(action.execute()).isEqualTo(PageSupport.INPUT);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.INPUT);
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(action.getActionErrors()).isNotEmpty();
     }

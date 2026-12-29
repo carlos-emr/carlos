@@ -31,20 +31,17 @@ import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.form.FormBinder;
 import io.github.carlos_emr.carlos.app.mvc.form.FormShape;
 import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.BeanWrapper;
 import org.springframework.beans.PropertyAccessorFactory;
 import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.mock.web.MockHttpServletResponse;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -85,7 +82,6 @@ class SitesAdminJspRegressionTest extends CarlosUnitTestBase {
         createAndRegisterMock(SiteDao.class);
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/carlos/admin/ManageSites");
         fields.forEach(field -> request.setParameter("site." + field, "7"));
-        PageRequests.open(request, new MockHttpServletResponse());
         SitesManageController action = newController(SitesManageController.class);
 
         assertThat(FormBinder.bind(action, request, Locale.CANADA)).as("fields without a readable value").isEmpty();
@@ -96,11 +92,6 @@ class SitesAdminJspRegressionTest extends CarlosUnitTestBase {
         }
         assertThat(FormShape.of(SitesManageController.class).names().keySet()).isNotEmpty()
                 .allMatch(name -> name.matches("site\\.\\w+"));
-    }
-
-    @AfterEach
-    void leaveThePageRequest() {
-        PageRequests.clear();
     }
 
     /** An opened site shows its stored values, and its hidden id makes Save update it instead of adding one. */

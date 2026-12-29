@@ -9,7 +9,6 @@
 package io.github.carlos_emr.carlos.provider.web;
 
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
@@ -61,7 +60,6 @@ class ProviderSignatureImageControllerUnitTest extends CarlosUnitTestBase {
     @Mock
     private CarlosProperties mockProperties;
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private MockedStatic<CarlosProperties> carlosPropertiesMock;
 
@@ -78,10 +76,6 @@ class ProviderSignatureImageControllerUnitTest extends CarlosUnitTestBase {
 
         mockRequest = new MockHttpServletRequest();
         mockResponse = new MockHttpServletResponse();
-
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
 
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
@@ -108,9 +102,6 @@ class ProviderSignatureImageControllerUnitTest extends CarlosUnitTestBase {
         if (loggedInInfoMock != null) {
             loggedInInfoMock.close();
         }
-        if (servletActionContextMock != null) {
-            servletActionContextMock.close();
-        }
         if (tempDir != null) {
             try (var paths = Files.walk(tempDir)) {
                 paths.sorted(Comparator.reverseOrder()).forEach(path -> {
@@ -132,7 +123,7 @@ class ProviderSignatureImageControllerUnitTest extends CarlosUnitTestBase {
     void shouldServeOwnStamp_whenPreferenceReadGranted() throws Exception {
         Files.write(tempDir.resolve("consult_sig_999998.png"), new byte[] {1, 2, 3});
 
-        String result = action.execute();
+        String result = action.execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
@@ -150,7 +141,7 @@ class ProviderSignatureImageControllerUnitTest extends CarlosUnitTestBase {
         when(mockSecurityInfoManager.hasPrivilege(eq(mockLoggedInInfo), eq("_rx"), eq("r"), isNull()))
                 .thenReturn(true);
 
-        String result = action.execute();
+        String result = action.execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
@@ -165,7 +156,7 @@ class ProviderSignatureImageControllerUnitTest extends CarlosUnitTestBase {
         when(mockSecurityInfoManager.hasPrivilege(eq(mockLoggedInInfo), eq("_rx"), eq("r"), isNull()))
                 .thenReturn(true);
 
-        String result = action.execute();
+        String result = action.execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
@@ -186,7 +177,7 @@ class ProviderSignatureImageControllerUnitTest extends CarlosUnitTestBase {
         when(mockSecurityInfoManager.hasPrivilege(eq(mockLoggedInInfo), eq("_eform"), eq("r"), isNull()))
                 .thenReturn(true);
 
-        String result = action.execute();
+        String result = action.execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
@@ -203,7 +194,7 @@ class ProviderSignatureImageControllerUnitTest extends CarlosUnitTestBase {
         when(mockSecurityInfoManager.hasPrivilege(eq(mockLoggedInInfo), eq("_con"), eq("r"), isNull()))
                 .thenReturn(true);
 
-        String result = action.execute();
+        String result = action.execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
@@ -222,7 +213,7 @@ class ProviderSignatureImageControllerUnitTest extends CarlosUnitTestBase {
         when(mockSecurityInfoManager.hasPrivilege(eq(mockLoggedInInfo), eq("_con"), eq("w"), isNull()))
                 .thenReturn(true);
 
-        String result = action.execute();
+        String result = action.execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
@@ -242,7 +233,7 @@ class ProviderSignatureImageControllerUnitTest extends CarlosUnitTestBase {
         when(mockSecurityInfoManager.hasPrivilege(eq(mockLoggedInInfo), eq("_eform"), eq("r"), isNull()))
                 .thenReturn(false);
 
-        String result = action.execute();
+        String result = action.execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
@@ -263,7 +254,7 @@ class ProviderSignatureImageControllerUnitTest extends CarlosUnitTestBase {
         when(mockSecurityInfoManager.hasPrivilege(eq(mockLoggedInInfo), eq("_eform"), eq("r"), isNull()))
                 .thenReturn(false);
 
-        assertThatThrownBy(() -> action.execute())
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_pref, _rx, _con, or _eform)");
     }
@@ -287,7 +278,7 @@ class ProviderSignatureImageControllerUnitTest extends CarlosUnitTestBase {
         when(mockSecurityInfoManager.hasPrivilege(eq(mockLoggedInInfo), eq("_admin.eform"), eq("w"), isNull()))
                 .thenReturn(true);
 
-        String result = action.execute();
+        String result = action.execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
@@ -301,7 +292,7 @@ class ProviderSignatureImageControllerUnitTest extends CarlosUnitTestBase {
         when(mockSecurityInfoManager.hasPrivilege(eq(mockLoggedInInfo), eq("_rx"), eq("r"), isNull()))
                 .thenReturn(true);
 
-        String result = action.execute();
+        String result = action.execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_NO_CONTENT);
@@ -316,7 +307,7 @@ class ProviderSignatureImageControllerUnitTest extends CarlosUnitTestBase {
         Path configuredFile = Files.createTempFile(tempDir, "eform-images-", ".txt");
         when(mockProperties.getEformImageDirectory()).thenReturn(configuredFile.toString());
 
-        String result = action.execute();
+        String result = action.execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
@@ -335,7 +326,7 @@ class ProviderSignatureImageControllerUnitTest extends CarlosUnitTestBase {
                             configuredDirectory, "EFORM_IMAGES_DIR"))
                     .thenThrow(new SecurityException("not allowed"));
 
-            String result = action.execute();
+            String result = action.execute(mockRequest, mockResponse);
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
@@ -350,7 +341,7 @@ class ProviderSignatureImageControllerUnitTest extends CarlosUnitTestBase {
     void shouldReturnBadRequest_whenLoggedInProviderNoIsInvalid() {
         when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("provider-x");
 
-        String result = action.execute();
+        String result = action.execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
@@ -362,7 +353,7 @@ class ProviderSignatureImageControllerUnitTest extends CarlosUnitTestBase {
     void shouldReturnBadRequest_whenRequestedProviderNoIsNotNumeric() {
         mockRequest.setParameter("providerNo", "abc123");
 
-        String result = action.execute();
+        String result = action.execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
@@ -418,9 +409,8 @@ class ProviderSignatureImageControllerUnitTest extends CarlosUnitTestBase {
                 };
             }
         };
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
         try (LogCapture log = LogCapture.forLogger(ProviderSignatureImageController.class)) {
-            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+            assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
 
             var errors = log.events().stream().filter(event -> event.getLevel() == Level.ERROR).toList();
             if (clientAbort) {

@@ -22,7 +22,6 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOnCorrectionViewModel;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -74,7 +73,6 @@ import io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationExc
 @Tag("billing")
 class AddThirdPartyPaymentControllerUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private AutoCloseable mockitoCloseable;
 
@@ -101,10 +99,6 @@ class AddThirdPartyPaymentControllerUnitTest extends CarlosUnitTestBase {
         mockResponse = new MockHttpServletResponse();
         mockRequest.setMethod("POST");
 
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
-
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(mockLoggedInInfo);
@@ -118,7 +112,6 @@ class AddThirdPartyPaymentControllerUnitTest extends CarlosUnitTestBase {
     @AfterEach
     void tearDown() throws Exception {
         if (loggedInInfoMock != null) loggedInInfoMock.close();
-        if (servletActionContextMock != null) servletActionContextMock.close();
         if (mockitoCloseable != null) mockitoCloseable.close();
     }
 
@@ -145,8 +138,6 @@ class AddThirdPartyPaymentControllerUnitTest extends CarlosUnitTestBase {
         repeat.setParameters(mockRequest.getParameterMap());
         mockRequest = repeat;
         mockResponse = new MockHttpServletResponse();
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
     }
 
     @Test
@@ -159,7 +150,7 @@ class AddThirdPartyPaymentControllerUnitTest extends CarlosUnitTestBase {
         when(mockService.addThirdPartyPayment(any(LoggedInInfo.class), any(HttpServletRequest.class)))
                 .thenReturn("success");
 
-        String result = newAction().execute();
+        String result = newAction().execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo("success");
         verify(mockService).addThirdPartyPayment(eq(mockLoggedInInfo), eq(mockRequest));
@@ -173,9 +164,9 @@ class AddThirdPartyPaymentControllerUnitTest extends CarlosUnitTestBase {
         when(mockService.addThirdPartyPayment(any(LoggedInInfo.class), any(HttpServletRequest.class)))
                 .thenReturn("success");
 
-        newAction().execute();
+        newAction().execute(mockRequest, mockResponse);
         resend();
-        String repeat = newAction().execute();
+        String repeat = newAction().execute(mockRequest, mockResponse);
 
         // The repeat ends on the same page and records nothing more.
         assertThat(repeat).isEqualTo("success");
@@ -188,7 +179,7 @@ class AddThirdPartyPaymentControllerUnitTest extends CarlosUnitTestBase {
     void shouldRefuseWithoutRecording_whenThePostCarriesNoToken() {
         mockRequest.setParameter("billing_no", "4242");
 
-        String result = newAction().execute();
+        String result = newAction().execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(FormSubmissionGuard.REFUSED_RESULT);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
@@ -199,7 +190,7 @@ class AddThirdPartyPaymentControllerUnitTest extends CarlosUnitTestBase {
     void shouldRefuseWithoutRecording_whenTheTokenWasIssuedForAnotherInvoice() {
         paymentFormFor("9999");
 
-        String result = newAction().execute();
+        String result = newAction().execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(FormSubmissionGuard.REFUSED_RESULT);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
@@ -214,10 +205,10 @@ class AddThirdPartyPaymentControllerUnitTest extends CarlosUnitTestBase {
                 .thenReturn("success");
 
         AddThirdPartyPaymentController first = newAction();
-        assertThatThrownBy(first::execute).isInstanceOf(BillingValidationException.class);
+        assertThatThrownBy(() -> first.execute(mockRequest, mockResponse)).isInstanceOf(BillingValidationException.class);
         org.mockito.Mockito.verifyNoInteractions(mockAssembler);
         resend();
-        String retry = newAction().execute();
+        String retry = newAction().execute(mockRequest, mockResponse);
 
         // The rejection rolled back, so the same form may be sent again once corrected.
         assertThat(transactions.rollbacks).isEqualTo(1);
@@ -230,7 +221,7 @@ class AddThirdPartyPaymentControllerUnitTest extends CarlosUnitTestBase {
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(null);
 
-        assertThatThrownBy(() -> newAction().execute())
+        assertThatThrownBy(() -> newAction().execute(mockRequest, mockResponse))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("missing session");
 
@@ -242,7 +233,7 @@ class AddThirdPartyPaymentControllerUnitTest extends CarlosUnitTestBase {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_billing"), eq("w"), isNull()))
                 .thenReturn(false);
 
-        assertThatThrownBy(() -> newAction().execute())
+        assertThatThrownBy(() -> newAction().execute(mockRequest, mockResponse))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_billing");
 
@@ -253,7 +244,7 @@ class AddThirdPartyPaymentControllerUnitTest extends CarlosUnitTestBase {
     void shouldReturn405WithAllowHeader_whenNotPost() {
         mockRequest.setMethod("GET");
 
-        String result = newAction().execute();
+        String result = newAction().execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -267,11 +258,11 @@ class AddThirdPartyPaymentControllerUnitTest extends CarlosUnitTestBase {
         when(mockService.addThirdPartyPayment(mockLoggedInInfo, mockRequest)).thenReturn("success");
         when(mockAssembler.assemble(any(HttpServletRequest.class), eq(mockLoggedInInfo)))
                 .thenThrow(new IllegalStateException("read unavailable"));
-        assertThat(newAction().execute()).isEqualTo("correctionSaved");
+        assertThat(newAction().execute(mockRequest, mockResponse)).isEqualTo("correctionSaved");
         assertThat(mockResponse.getHeader("Cache-Control")).isEqualTo("no-store");
         assertThat(mockRequest.getAttribute("correctionBillingNo")).isEqualTo(4242);
         resend();
-        assertThat(newAction().execute()).isEqualTo("correctionSaved");
+        assertThat(newAction().execute(mockRequest, mockResponse)).isEqualTo("correctionSaved");
         assertThat(transactions.commits).isOne();
         verify(mockService, times(1)).addThirdPartyPayment(eq(mockLoggedInInfo), any(HttpServletRequest.class));
     }

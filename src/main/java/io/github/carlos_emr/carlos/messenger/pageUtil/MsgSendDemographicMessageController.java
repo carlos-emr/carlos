@@ -34,9 +34,7 @@ import java.io.IOException;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -77,16 +75,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
 @PageController
 public class MsgSendDemographicMessageController extends PageSupport {
     /**
-     * HTTP request object for accessing session and parameters.
-     */
-    HttpServletRequest request = CurrentRequest.getRequest();
-    
-    /**
-     * HTTP response object, maintained for consistency but not actively used.
-     */
-    HttpServletResponse response = CurrentRequest.getResponse();
-
-    /**
      * Security manager for enforcing write permissions on messaging operations.
      */
     private final transient SecurityInfoManager securityInfoManager;
@@ -119,7 +107,7 @@ public class MsgSendDemographicMessageController extends PageSupport {
      */
     @RequestMapping(path = "/messenger/SendDemoMessage", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/messenger/CreateMessage.jsp")
-    public String execute() throws IOException, ServletException {
+    public String execute(HttpServletRequest request) throws IOException, ServletException {
         // Get current provider number from session
         String provNo = (String) request.getSession().getAttribute("user");
 

@@ -2,7 +2,6 @@
 // Copyright (c) 2026 CARLOS Contributors
 package io.github.carlos_emr.carlos.documentManager.actions;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.documentManager.EDoc;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
@@ -248,15 +247,11 @@ class AnnotateDocumentControllerUnitTest extends CarlosUnitTestBase {
     }
 
     private AnnotateDocumentController execute() {
-        try (MockedStatic<CurrentRequest> context = mockStatic(CurrentRequest.class)) {
-            context.when(CurrentRequest::getRequest).thenReturn(request);
-            context.when(CurrentRequest::getResponse).thenReturn(response);
-            AnnotateDocumentController action = new AnnotateDocumentController(security, links);
-            // The result is represented by the message (for noAnnotate) or populated viewer fields.
-            String result = action.execute();
-            assertThat(result).isEqualTo(action.getMessage() == null ? PageSupport.SUCCESS : "noAnnotate");
-            return action;
-        }
+        AnnotateDocumentController action = new AnnotateDocumentController(security, links);
+        // The result is represented by the message (for noAnnotate) or populated viewer fields.
+        String result = action.execute(request, response);
+        assertThat(result).isEqualTo(action.getMessage() == null ? PageSupport.SUCCESS : "noAnnotate");
+        return action;
     }
 
     private static EDoc document(String contentType) {

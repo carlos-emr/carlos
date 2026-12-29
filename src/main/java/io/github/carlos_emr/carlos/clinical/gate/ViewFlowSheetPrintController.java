@@ -1,7 +1,6 @@
 /* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 package io.github.carlos_emr.carlos.clinical.gate;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -25,9 +24,7 @@ public final class ViewFlowSheetPrintController extends PageSupport {
     @RequestMapping(path = "/encounter/oscarMeasurements/ViewTemplateFlowSheetPrint",
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/encounter/oscarMeasurements/TemplateFlowSheetPrint.jsp")
-    public String execute() throws Exception {
-        HttpServletRequest request = CurrentRequest.getRequest();
-        HttpServletResponse response = CurrentRequest.getResponse();
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         String method = request.getMethod();
         if (!"GET".equals(method) && !"HEAD".equals(method) && !"POST".equals(method)) {
             response.setHeader("Allow", "GET, HEAD, POST");

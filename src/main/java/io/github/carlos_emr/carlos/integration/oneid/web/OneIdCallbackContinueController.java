@@ -64,10 +64,7 @@ public final class OneIdCallbackContinueController extends OneIdControllerSuppor
     }
 
     @RequestMapping(path = "/oneId/callbackContinue", method = {RequestMethod.GET, RequestMethod.POST})
-    public String execute() throws Exception {
-        HttpServletRequest req = request();
-        HttpServletResponse resp = response();
-
+    public String execute(HttpServletRequest req, HttpServletResponse resp) throws Exception {
         if (!"GET".equalsIgnoreCase(req.getMethod())) {
             return rejectMethod(resp, "GET");
         }

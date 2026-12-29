@@ -42,7 +42,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
 import io.github.carlos_emr.carlos.commn.dao.ProviderInboxRoutingDao;
@@ -107,7 +106,6 @@ class DocumentUploadCleanRoomUnitTest extends CarlosUnitTestBase {
 
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
-    private MockedStatic<CurrentRequest> servletContextMock;
     private LoggedInInfo loggedInInfo;
     private String prevDocDir;
     private String prevIncomingDir;
@@ -140,19 +138,12 @@ class DocumentUploadCleanRoomUnitTest extends CarlosUnitTestBase {
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), loggedInInfo);
 
-        servletContextMock = mockStatic(CurrentRequest.class);
-        servletContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-        servletContextMock.when(CurrentRequest::getResponse).thenReturn(response);
-
         prevDocDir = CarlosProperties.getInstance().getProperty("DOCUMENT_DIR");
         prevIncomingDir = CarlosProperties.getInstance().getProperty("INCOMINGDOCUMENT_DIR");
     }
 
     @AfterEach
     void tearDown() {
-        if (servletContextMock != null) {
-            servletContextMock.close();
-        }
         restoreProperty("DOCUMENT_DIR", prevDocDir);
         restoreProperty("INCOMINGDOCUMENT_DIR", prevIncomingDir);
     }
@@ -184,7 +175,7 @@ class DocumentUploadCleanRoomUnitTest extends CarlosUnitTestBase {
 
         ViewDocumentUploaderController action = new ViewDocumentUploaderController(
                 securityInfoManager, providerDao, queueDao, userPropertyDao);
-        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(request)).isEqualTo(PageSupport.SUCCESS);
 
         DocumentUploaderViewModel vm =
                 (DocumentUploaderViewModel) request.getAttribute(ViewDocumentUploaderController.VIEW_MODEL_ATTRIBUTE);
@@ -210,7 +201,7 @@ class DocumentUploadCleanRoomUnitTest extends CarlosUnitTestBase {
         when(queueDao.getHashMapOfQueues()).thenReturn(queues);
         request.getSession().setAttribute("preferredQueue", "2");
 
-        new ViewDocumentUploaderController(securityInfoManager, providerDao, queueDao, userPropertyDao).execute();
+        new ViewDocumentUploaderController(securityInfoManager, providerDao, queueDao, userPropertyDao).execute(request);
 
         DocumentUploaderViewModel vm =
                 (DocumentUploaderViewModel) request.getAttribute(ViewDocumentUploaderController.VIEW_MODEL_ATTRIBUTE);
@@ -228,7 +219,7 @@ class DocumentUploadCleanRoomUnitTest extends CarlosUnitTestBase {
 
         ViewDocumentUploaderController action = new ViewDocumentUploaderController(
                 securityInfoManager, providerDao, queueDao, userPropertyDao);
-        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(request)).isEqualTo(PageSupport.SUCCESS);
 
         DocumentUploaderViewModel vm =
                 (DocumentUploaderViewModel) request.getAttribute(ViewDocumentUploaderController.VIEW_MODEL_ATTRIBUTE);
@@ -251,7 +242,7 @@ class DocumentUploadCleanRoomUnitTest extends CarlosUnitTestBase {
         when(userPropertyDao.getProp("999998", UserProperty.UPLOAD_DOCUMENT_DESTINATION)).thenReturn(existing);
 
         DocumentIntakeUploadController action = newController(DocumentIntakeUploadController.class);
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(200);
         verify(userPropertyDao, never()).saveProp(any(UserProperty.class));
         verify(userPropertyDao, never()).saveProp(anyString(), anyString(), anyString());
@@ -270,7 +261,7 @@ class DocumentUploadCleanRoomUnitTest extends CarlosUnitTestBase {
         DocumentIntakeUploadController action = newController(DocumentIntakeUploadController.class);
         action.withUploadedFiles(List.of(badUpload));
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
         JsonNode root = JSON.readTree(response.getContentAsString());
         assertThat(root.isArray()).isTrue();
         assertThat(root).hasSize(1);
@@ -297,7 +288,7 @@ class DocumentUploadCleanRoomUnitTest extends CarlosUnitTestBase {
             DocumentIntakeUploadController action = newController(DocumentIntakeUploadController.class);
             action.withUploadedFiles(List.of(uploaded));
 
-            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+            assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(200);
             JsonNode root = JSON.readTree(response.getContentAsString());
             assertThat(root.get(0).get("name").asText()).isEqualTo("lab_scan_1.pdf");
@@ -308,10 +299,9 @@ class DocumentUploadCleanRoomUnitTest extends CarlosUnitTestBase {
 
             // Second identical upload triggers CREATE_NEW collision error.
             response = new MockHttpServletResponse();
-            servletContextMock.when(CurrentRequest::getResponse).thenReturn(response);
             DocumentIntakeUploadController dupAction = newController(DocumentIntakeUploadController.class);
             dupAction.withUploadedFiles(List.of(uploaded));
-            dupAction.execute();
+            dupAction.execute(request, response);
             JsonNode dupRoot = JSON.readTree(response.getContentAsString());
             assertThat(dupRoot.get(0).get("error").asText()).contains("lab_scan_1.pdf");
         } finally {
@@ -334,15 +324,14 @@ class DocumentUploadCleanRoomUnitTest extends CarlosUnitTestBase {
 
             DocumentIntakeUploadController nonPdfAction = newController(DocumentIntakeUploadController.class);
             nonPdfAction.withUploadedFiles(List.of(mockUploadedFile("filedata", emptyPdf.toFile(), "note.txt")));
-            nonPdfAction.execute();
+            nonPdfAction.execute(request, response);
             assertThat(JSON.readTree(response.getContentAsString()).get(0).get("error").asText())
                     .contains(".pdf");
 
             response = new MockHttpServletResponse();
-            servletContextMock.when(CurrentRequest::getResponse).thenReturn(response);
             DocumentIntakeUploadController emptyAction = newController(DocumentIntakeUploadController.class);
             emptyAction.withUploadedFiles(List.of(mockUploadedFile("filedata", emptyPdf.toFile(), "empty.pdf")));
-            emptyAction.execute();
+            emptyAction.execute(request, response);
             assertThat(JSON.readTree(response.getContentAsString()).get(0).get("error").asText())
                     .contains("Empty files");
         } finally {
@@ -367,7 +356,7 @@ class DocumentUploadCleanRoomUnitTest extends CarlosUnitTestBase {
 
             DocumentIntakeUploadController action = newController(DocumentIntakeUploadController.class);
             action.withUploadedFiles(List.of(mockUploadedFile("filedata", uploadTmp.toFile(), "report.pdf")));
-            action.execute();
+            action.execute(request, response);
 
             assertThat(response.getStatus()).isEqualTo(403);
             // The page shows this reason, so it is in the user's language.
@@ -400,7 +389,7 @@ class DocumentUploadCleanRoomUnitTest extends CarlosUnitTestBase {
 
             DocumentIntakeUploadController action = newController(DocumentIntakeUploadController.class);
             action.withUploadedFiles(List.of(mockUploadedFile("filedata", uploadTmp.toFile(), "orphan.pdf")));
-            action.execute();
+            action.execute(request, response);
 
             assertThat(response.getStatus()).isEqualTo(200);
             assertThat(JSON.readTree(response.getContentAsString()).get(0).hasNonNull("error")).isTrue();
@@ -440,7 +429,7 @@ class DocumentUploadCleanRoomUnitTest extends CarlosUnitTestBase {
 
             DocumentIntakeUploadController action = newController(DocumentIntakeUploadController.class);
             action.withUploadedFiles(List.of(mockUploadedFile("filedata", uploadTmp.toFile(), "scan.pdf")));
-            action.execute();
+            action.execute(request, response);
 
             assertThat(response.getStatus()).isEqualTo(200);
             JsonNode root = JSON.readTree(response.getContentAsString());

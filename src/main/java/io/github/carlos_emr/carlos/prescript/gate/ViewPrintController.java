@@ -14,7 +14,6 @@ package io.github.carlos_emr.carlos.prescript.gate;
 
 import jakarta.servlet.http.HttpServletRequest;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -44,14 +43,14 @@ public final class ViewPrintController extends PageSupport {
 
     @RequestMapping(path = "/carlosrx/ViewPrint", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/carlosrx/Print.jsp")
-    public String viewPrint() throws Exception {
-        return execute();
+    public String viewPrint(HttpServletRequest request) throws Exception {
+        return execute(request);
     }
 
     @RequestMapping(path = "/rx/ViewPrint", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/rx/Print.jsp")
-    public String rxViewPrint() throws Exception {
-        return execute();
+    public String rxViewPrint(HttpServletRequest request) throws Exception {
+        return execute(request);
     }
 
     /**
@@ -61,8 +60,7 @@ public final class ViewPrintController extends PageSupport {
      * @return {@code success} to render the chooser
      * @throws SecurityException when the caller may not use Rx or the named patient
      */
-    public String execute() throws Exception {
-        HttpServletRequest request = CurrentRequest.getRequest();
+    public String execute(HttpServletRequest request) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_rx", "r", null)) {

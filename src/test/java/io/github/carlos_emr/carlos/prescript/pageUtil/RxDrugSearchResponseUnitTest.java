@@ -53,7 +53,6 @@ class RxDrugSearchResponseUnitTest extends CarlosWebTestBase {
 
     private void startRequest() {
         mockResponse = new MockHttpServletResponse();
-        setUpPageRequest();
         action = newController(RxSearchDrugController.class);
         ReflectionTestUtils.setField(action, "drugref", catalogue);
     }
@@ -64,7 +63,7 @@ class RxDrugSearchResponseUnitTest extends CarlosWebTestBase {
         mockRequest.removeParameter("query");
         mockRequest.setParameter("demographicNo", "1001");
         try (var data = mockConstruction(RxDrugData.class)) {
-            assertThat(action.execute()).isEqualTo("success");
+            assertThat(action.execute(mockRequest, mockResponse)).isEqualTo("success");
             assertThat(mockRequest.getAttribute("demoNo")).isEqualTo("1001");
             data.constructed().forEach(drugData -> verifyNoInteractions(drugData));
             assertThat(mockRequest.getAttribute("rxSearchNotSubmitted")).isEqualTo(Boolean.TRUE);
@@ -78,11 +77,11 @@ class RxDrugSearchResponseUnitTest extends CarlosWebTestBase {
         mockRequest.removeParameter("query");
         try (var data = mockConstruction(RxDrugData.class)) {
             action.setSearchRoute("Oral");
-            assertThat(action.execute()).isEqualTo("success");
+            assertThat(action.execute(mockRequest, mockResponse)).isEqualTo("success");
             verify(data.constructed().getFirst()).listDrugByRoute(null, "Oral");
             startRequest();
             action.setGenericSearch("1234");
-            assertThat(action.execute()).isEqualTo("success");
+            assertThat(action.execute(mockRequest, mockResponse)).isEqualTo("success");
             verify(data.constructed().getLast()).listDrugFromElement("1234");
             assertThat(mockRequest.getAttribute("rxSearchNotSubmitted")).isNull();
         }
@@ -96,7 +95,7 @@ class RxDrugSearchResponseUnitTest extends CarlosWebTestBase {
         when(catalogue.searchDrugSuggestions("SYNTH + &", exact)).thenAnswer(call -> List.of(row));
         for (int i = 0; i < 2; i++) {
             startRequest();
-            assertThat(action.execute()).isEqualTo("none");
+            assertThat(action.execute(mockRequest, mockResponse)).isEqualTo("none");
             assertThat(mockResponse.getStatus()).isEqualTo(200);
             assertThat(mockResponse.getHeader("Cache-Control")).isEqualTo("no-store");
             assertThat(json.readTree(mockResponse.getContentAsString()).get("results").get(0)).isEqualTo(json.valueToTree(row));
@@ -109,7 +108,7 @@ class RxDrugSearchResponseUnitTest extends CarlosWebTestBase {
     void shouldKeepTheNoMatchSentinel_whenDrugRefCompletesTheSearch() throws Exception {
         var sentinel = new Hashtable<String, Object>(Map.of("id", 0, "name", "None found"));
         when(catalogue.searchDrugSuggestions("SYNTH + &", false)).thenAnswer(call -> List.of(sentinel));
-        assertThat(action.execute()).isEqualTo("none");
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo("none");
         assertThat(mockResponse.getStatus()).isEqualTo(200);
         assertThat(json.readTree(mockResponse.getContentAsString()).at("/results/0/id").asInt()).isZero();
     }
@@ -120,7 +119,7 @@ class RxDrugSearchResponseUnitTest extends CarlosWebTestBase {
         when(catalogue.searchDrugSuggestions("SYNTH + &", false)).thenThrow(new Exception("private diagnostic"))
                 .thenReturn(null).thenReturn(new Vector<>()).thenAnswer(call -> List.of(sentinel));
         for (int i = 0; i < 3; i++) {
-            assertThat(action.execute()).isEqualTo("none");
+            assertThat(action.execute(mockRequest, mockResponse)).isEqualTo("none");
             assertThat(mockResponse.getStatus()).isEqualTo(503);
             assertThat(mockResponse.getContentType()).startsWith("application/json");
             assertThat(mockResponse.getCharacterEncoding()).isEqualTo("UTF-8");
@@ -128,7 +127,7 @@ class RxDrugSearchResponseUnitTest extends CarlosWebTestBase {
             assertThat(json.readTree(mockResponse.getContentAsString())).isEqualTo(json.readTree("{\"error\":\"search_unavailable\"}"));
             startRequest();
         }
-        assertThat(action.execute()).isEqualTo("none");
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo("none");
         assertThat(mockResponse.getStatus()).isEqualTo(200);
         verify(catalogue, times(4)).searchDrugSuggestions("SYNTH + &", false);
     }
@@ -142,7 +141,7 @@ class RxDrugSearchResponseUnitTest extends CarlosWebTestBase {
             startRequest();
             var rows = new Vector<>(Arrays.asList(valid, malformed));
             when(catalogue.searchDrugSuggestions("SYNTH + &", false)).thenAnswer(call -> rows);
-            assertThat(action.execute()).isEqualTo("none");
+            assertThat(action.execute(mockRequest, mockResponse)).isEqualTo("none");
             assertThat(mockResponse.getStatus()).isEqualTo(503);
             assertThat(json.readTree(mockResponse.getContentAsString()).get("error").asText()).isEqualTo("search_unavailable");
         }
@@ -156,7 +155,7 @@ class RxDrugSearchResponseUnitTest extends CarlosWebTestBase {
                 List.of(sentinel, product), List.of(product, sentinel), List.of(sentinel, sentinel))) {
             startRequest();
             when(catalogue.searchDrugSuggestions("SYNTH + &", false)).thenAnswer(call -> rows);
-            assertThat(action.execute()).isEqualTo("none");
+            assertThat(action.execute(mockRequest, mockResponse)).isEqualTo("none");
             assertThat(mockResponse.getStatus()).isEqualTo(503);
             assertThat(json.readTree(mockResponse.getContentAsString()).get("error").asText()).isEqualTo("search_unavailable");
         }
@@ -172,7 +171,7 @@ class RxDrugSearchResponseUnitTest extends CarlosWebTestBase {
                 eq("SYNTH + &"), eq(new Vector<>(List.of(category))), eq(false)))
                 .thenReturn(null).thenReturn(new Vector<>());
 
-        assertThat(action.execute()).isEqualTo("none");
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo("none");
         assertThat(mockResponse.getStatus()).isEqualTo(503);
         assertThat(mockResponse.getHeader("Cache-Control")).isEqualTo("no-store");
         assertThat(mockResponse.getContentType()).startsWith("application/json");
@@ -180,7 +179,7 @@ class RxDrugSearchResponseUnitTest extends CarlosWebTestBase {
                 .isEqualTo(json.readTree("{\"error\":\"search_unavailable\"}"));
 
         startRequest();
-        assertThat(action.execute()).isNull();
+        assertThat(action.execute(mockRequest, mockResponse)).isNull();
         assertThat(mockResponse.getStatus()).isEqualTo(200);
         assertThat(json.readTree(mockResponse.getContentAsString())).isEqualTo(json.readTree("{\"results\":[]}"));
     }
@@ -193,18 +192,16 @@ class RxDrugSearchResponseUnitTest extends CarlosWebTestBase {
         when(catalogue.list_search_element_select_categories(eq("SYNTH + &"), any(), eq(false))).thenReturn(new Vector<>());
         var failedResponse = mock(HttpServletResponse.class);
         when(failedResponse.getWriter()).thenThrow(new IOException("Synthetic response write failure"));
-        action.response = failedResponse;
 
-        assertThat(action.execute()).isEqualTo("error");
+        assertThat(action.execute(mockRequest, failedResponse)).isEqualTo("error");
         verify(failedResponse).getWriter();
     }
 
     @Test
     void shouldReturnForbiddenJsonWithoutReadingTheCatalogue_whenRxAccessIsDenied() throws Exception {
         var observed = spy(mockRequest);
-        action.request = observed;
         when(mockSecurityInfoManager.hasPrivilege(any(), eq("_rx"), eq("r"), isNull())).thenReturn(false);
-        assertThat(action.execute()).isEqualTo("none");
+        assertThat(action.execute(observed, mockResponse)).isEqualTo("none");
         var order = inOrder(mockSecurityInfoManager, observed);
         order.verify(mockSecurityInfoManager).hasPrivilege(any(), eq("_rx"), eq("r"), isNull());
         order.verify(observed).getParameter("method");

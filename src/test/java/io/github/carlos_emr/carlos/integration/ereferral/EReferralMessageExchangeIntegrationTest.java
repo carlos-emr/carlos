@@ -3157,13 +3157,6 @@ class EReferralMessageExchangeIntegrationTest {
         LoggedInInfo clinician = new LoggedInInfo();
         clinician.setLoggedInProvider(new Provider("999998"));
         request.getSession(true).setAttribute(clinician.LOGGED_IN_INFO_KEY, clinician);
-        PageRequests.clear();
-        try {
-            PageRequests.request(request);
-            PageRequests.response(response);
-            return PageRequests.call(action, "execute");
-        } finally {
-            PageRequests.clear();
-        }
+        return PageRequests.call(action, "execute", request, response);
     }
 }

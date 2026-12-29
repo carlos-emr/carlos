@@ -76,7 +76,7 @@ class DelEFormControllerTest extends CarlosWebTestBase {
         allowPrivilege("_admin.eform", SecurityInfoManager.WRITE);
 
         try (MockedStatic<EFormUtil> eformUtils = mockStatic(EFormUtil.class)) {
-            String result = action.execute();
+            String result = action.execute(mockRequest, mockResponse);
             assertThat(result).isEqualTo(PageSupport.SUCCESS);
             eformUtils.verify(() -> EFormUtil.delEForm(FID));
         }
@@ -85,7 +85,7 @@ class DelEFormControllerTest extends CarlosWebTestBase {
     @Test
     @DisplayName("should reject delete when provider lacks _admin.eform write privilege")
     void shouldRejectDelete_whenProviderLacksAdminEFormPrivilege() {
-        assertThatThrownBy(() -> action.execute())
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("missing required sec object (_admin.eform or _admin)");
     }
@@ -95,7 +95,7 @@ class DelEFormControllerTest extends CarlosWebTestBase {
     void shouldReturn400_whenFidIsMissing() throws Exception {
         mockRequest.removeParameter("fid");
 
-        String result = action.execute();
+        String result = action.execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(jakarta.servlet.http.HttpServletResponse.SC_BAD_REQUEST);
@@ -107,7 +107,7 @@ class DelEFormControllerTest extends CarlosWebTestBase {
     void shouldReturn400_whenFidIsNonNumeric() throws Exception {
         mockRequest.setParameter("fid", "not-a-number");
 
-        String result = action.execute();
+        String result = action.execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(jakarta.servlet.http.HttpServletResponse.SC_BAD_REQUEST);
@@ -119,7 +119,7 @@ class DelEFormControllerTest extends CarlosWebTestBase {
     void shouldReturn400_whenFidOverflowsIntegerRange() throws Exception {
         mockRequest.setParameter("fid", "9999999999999");
 
-        String result = action.execute();
+        String result = action.execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(jakarta.servlet.http.HttpServletResponse.SC_BAD_REQUEST);
@@ -131,7 +131,7 @@ class DelEFormControllerTest extends CarlosWebTestBase {
     void shouldReturn405_whenMethodIsGet() throws Exception {
         mockRequest.setMethod("GET");
 
-        String result = action.execute();
+        String result = action.execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(jakarta.servlet.http.HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -143,7 +143,7 @@ class DelEFormControllerTest extends CarlosWebTestBase {
     void shouldReturn405_whenMethodIsHead() throws Exception {
         mockRequest.setMethod("HEAD");
 
-        String result = action.execute();
+        String result = action.execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(jakarta.servlet.http.HttpServletResponse.SC_METHOD_NOT_ALLOWED);

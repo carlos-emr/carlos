@@ -21,7 +21,6 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingInrReportViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.GstReportViewModelAssembler;
@@ -61,7 +60,6 @@ import static org.mockito.Mockito.when;
 @Tag("billing")
 class BillingReportViewActionsAuthorizedUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
 
     private MockHttpServletRequest request;
@@ -76,10 +74,6 @@ class BillingReportViewActionsAuthorizedUnitTest extends CarlosUnitTestBase {
         securityInfoManager = mock(SecurityInfoManager.class);
         loggedInInfo = mock(LoggedInInfo.class);
 
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
-
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
@@ -88,7 +82,6 @@ class BillingReportViewActionsAuthorizedUnitTest extends CarlosUnitTestBase {
     @AfterEach
     void tearDown() {
         if (loggedInInfoMock != null) loggedInInfoMock.close();
-        if (servletActionContextMock != null) servletActionContextMock.close();
     }
 
     @Test
@@ -101,7 +94,7 @@ class BillingReportViewActionsAuthorizedUnitTest extends CarlosUnitTestBase {
                 BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO);
         when(assembler.assemble(request, loggedInInfo)).thenReturn(model);
 
-        String result = new GstReportController(securityInfoManager, assembler).execute();
+        String result = new GstReportController(securityInfoManager, assembler).execute(request);
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute("gstReportModel")).isSameAs(model);
@@ -119,7 +112,7 @@ class BillingReportViewActionsAuthorizedUnitTest extends CarlosUnitTestBase {
                 .build();
         when(assembler.assemble(request, loggedInInfo)).thenReturn(model);
 
-        String result = new ViewInrReportController(securityInfoManager, assembler).execute();
+        String result = new ViewInrReportController(securityInfoManager, assembler).execute(request);
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute("reportInrModel")).isSameAs(model);
@@ -131,7 +124,7 @@ class BillingReportViewActionsAuthorizedUnitTest extends CarlosUnitTestBase {
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(null);
 
-        assertThatThrownBy(() -> new ViewBillingOhipReportController(securityInfoManager).execute())
+        assertThatThrownBy(() -> new ViewBillingOhipReportController(securityInfoManager).execute(request))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_billing");
 
@@ -143,7 +136,7 @@ class BillingReportViewActionsAuthorizedUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_billing"), eq("r"), isNull()))
                 .thenReturn(false);
 
-        assertThatThrownBy(() -> new ViewBillingOhipReportController(securityInfoManager).execute())
+        assertThatThrownBy(() -> new ViewBillingOhipReportController(securityInfoManager).execute(request))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_billing");
     }
@@ -153,7 +146,7 @@ class BillingReportViewActionsAuthorizedUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_billing"), eq("r"), isNull()))
                 .thenReturn(true);
 
-        String result = new ViewBillingOhipReportController(securityInfoManager).execute();
+        String result = new ViewBillingOhipReportController(securityInfoManager).execute(request);
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
         assertThat(Collections.list(request.getAttributeNames())).isEmpty();

@@ -21,7 +21,6 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -58,7 +57,6 @@ import static org.mockito.Mockito.when;
 @Tag("billing")
 class ViewBillingCalendarPopupControllerUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private AutoCloseable mockitoCloseable;
 
@@ -79,10 +77,6 @@ class ViewBillingCalendarPopupControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("year", "2026");
         request.setParameter("month", "4");
 
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
-
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
@@ -94,7 +88,6 @@ class ViewBillingCalendarPopupControllerUnitTest extends CarlosUnitTestBase {
     @AfterEach
     void tearDown() throws Exception {
         if (loggedInInfoMock != null) loggedInInfoMock.close();
-        if (servletActionContextMock != null) servletActionContextMock.close();
         if (mockitoCloseable != null) mockitoCloseable.close();
     }
 
@@ -103,7 +96,7 @@ class ViewBillingCalendarPopupControllerUnitTest extends CarlosUnitTestBase {
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(null);
 
-        assertThatThrownBy(() -> new ViewBillingCalendarPopupController(securityInfoManager).execute())
+        assertThatThrownBy(() -> new ViewBillingCalendarPopupController(securityInfoManager).execute(request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("session");
 
@@ -114,7 +107,7 @@ class ViewBillingCalendarPopupControllerUnitTest extends CarlosUnitTestBase {
     void shouldReturnBadRequest_whenCalendarParameterIsMalformed() throws Exception {
         request.setParameter("year", "bad-year");
 
-        String result = new ViewBillingCalendarPopupController(securityInfoManager).execute();
+        String result = new ViewBillingCalendarPopupController(securityInfoManager).execute(request, response);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);

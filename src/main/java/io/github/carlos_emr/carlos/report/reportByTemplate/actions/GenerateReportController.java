@@ -31,10 +31,8 @@
 package io.github.carlos_emr.carlos.report.reportByTemplate.actions;
 
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -63,9 +61,6 @@ public class GenerateReportController extends PageSupport {
     private final SecurityInfoManager securityInfoManager;
     private final ReportTemplatesDao reportTemplatesDao;
 
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     GenerateReportController(SecurityInfoManager securityInfoManager, ReportTemplatesDao reportTemplatesDao) {
         this.securityInfoManager = securityInfoManager;
         this.reportTemplatesDao = reportTemplatesDao;
@@ -84,7 +79,7 @@ public class GenerateReportController extends PageSupport {
     @Outcome(view = "/WEB-INF/jsp/oscarReport/reportByTemplate/resultReport.jsp")
     @Outcome(name = "fail", view = "/WEB-INF/jsp/oscarReport/reportByTemplate/reportConfiguration.jsp")
     @Outcome(name = "unavailable", view = "/WEB-INF/jsp/oscarReport/reportByTemplate/resultUnavailable.jsp")
-    public String execute() {
+    public String execute(HttpServletRequest request) {
 
         HttpSession session = request.getSession(false);
         LoggedInInfo loggedInInfo;

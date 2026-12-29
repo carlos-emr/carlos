@@ -25,7 +25,6 @@ package io.github.carlos_emr.carlos.admin.web;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -53,8 +52,7 @@ public final class FixRolesOnNotesController extends PageSupport {
 
     @RequestMapping(path = "/admin/FixRolesOnNotes", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/admin/fixRolesOnNotes.jsp")
-    public String execute() {
-        HttpServletRequest request = CurrentRequest.getRequest();
+    public String execute(HttpServletRequest request, HttpServletResponse response) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "w", null)) {
@@ -62,7 +60,6 @@ public final class FixRolesOnNotesController extends PageSupport {
         }
 
         if ("run".equals(request.getParameter("action")) && !"POST".equals(request.getMethod())) {
-            HttpServletResponse response = CurrentRequest.getResponse();
             response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             response.setHeader("Allow", "POST");
             return NONE;

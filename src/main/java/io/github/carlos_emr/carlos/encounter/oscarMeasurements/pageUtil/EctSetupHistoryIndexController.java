@@ -33,7 +33,6 @@ package io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageAttribute;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
@@ -50,9 +49,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
 
 @PageController
 public final class EctSetupHistoryIndexController extends PageSupport {
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     private EctMeasurementsDataBeanHandler measurementsData;
 
     private final SecurityInfoManager securityInfoManager;
@@ -64,7 +60,7 @@ public final class EctSetupHistoryIndexController extends PageSupport {
     @RequestMapping(path = "/encounter/oscarMeasurements/SetupHistoryIndex",
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "continue", view = "/WEB-INF/jsp/encounter/oscarMeasurements/HistoryIndex.jsp")
-    public String execute() throws Exception {
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
 
         String demographicNo;
         try {

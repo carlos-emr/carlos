@@ -23,7 +23,6 @@
 package io.github.carlos_emr.carlos.provider.web;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.managers.ProviderManager2;
@@ -56,7 +55,6 @@ class ProviderPropertyControllerOntarioMdUnitTest extends CarlosUnitTestBase {
     private static final String PASSWORD = "FAKE-omd-secret-7c1";
     private MockHttpServletRequest request;
     private UserPropertyDAO properties;
-    private MockedStatic<CurrentRequest> servlet;
     private MockedStatic<LoggedInInfo> loggedIn;
     private ProviderPropertyController action;
 
@@ -71,9 +69,6 @@ class ProviderPropertyControllerOntarioMdUnitTest extends CarlosUnitTestBase {
         registerMock(ProviderDao.class, mock(ProviderDao.class));
         registerMock(ProviderManager2.class, mock(ProviderManager2.class));
         registerMock(SecurityInfoManager.class, mock(SecurityInfoManager.class));
-        servlet = mockStatic(CurrentRequest.class);
-        servlet.when(CurrentRequest::getRequest).thenReturn(request);
-        servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
         loggedIn = mockStatic(LoggedInInfo.class);
         loggedIn.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(login);
         action = newController(ProviderPropertyController.class);
@@ -82,7 +77,6 @@ class ProviderPropertyControllerOntarioMdUnitTest extends CarlosUnitTestBase {
     @AfterEach
     void tearDown() {
         if (loggedIn != null) loggedIn.close();
-        if (servlet != null) servlet.close();
     }
 
     private int ids = 40;
@@ -106,7 +100,7 @@ class ProviderPropertyControllerOntarioMdUnitTest extends CarlosUnitTestBase {
     private void submit(String username, UserProperty passwordBox) {
         action.setDateProperty(typed(username));
         action.setDateProperty2(passwordBox);
-        assertThat(action.saveOntarioMDId()).isEqualTo("gen");
+        assertThat(action.saveOntarioMDId(request, new MockHttpServletResponse())).isEqualTo("gen");
         assertThat(request.getAttribute("status")).isEqualTo("success");
     }
 
@@ -174,7 +168,7 @@ class ProviderPropertyControllerOntarioMdUnitTest extends CarlosUnitTestBase {
 
         action.setDateProperty(username);
         action.setDateProperty2(password);
-        assertThat(action.saveOntarioMDId()).isEqualTo("gen");
+        assertThat(action.saveOntarioMDId(request, new MockHttpServletResponse())).isEqualTo("gen");
 
         ArgumentCaptor<UserProperty> saved = ArgumentCaptor.forClass(UserProperty.class);
         verify(properties, times(2)).saveProp(saved.capture());

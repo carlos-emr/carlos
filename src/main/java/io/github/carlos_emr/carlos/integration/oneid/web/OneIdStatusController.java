@@ -105,9 +105,7 @@ public final class OneIdStatusController extends OneIdControllerSupport {
     @RequestMapping(path = "/oneId/status", method = {RequestMethod.GET, RequestMethod.POST})
     @BarePage
     @Outcome(view = "/WEB-INF/jsp/login/oneIdStatus.jsp")
-    public String execute() throws Exception {
-        HttpServletRequest req = request();
-        HttpServletResponse resp = response();
+    public String execute(HttpServletRequest req, HttpServletResponse resp) throws Exception {
         String method = req.getMethod();
 
         if (!"GET".equalsIgnoreCase(method) && !"HEAD".equalsIgnoreCase(method)) {

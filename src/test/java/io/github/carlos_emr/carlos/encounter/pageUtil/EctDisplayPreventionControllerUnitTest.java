@@ -29,7 +29,6 @@ import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.CVCMappingDao;
 import io.github.carlos_emr.carlos.commn.model.CVCMapping;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
@@ -477,7 +476,6 @@ class EctDisplayPreventionControllerUnitTest {
             // SpringUtils is mocked first: PreventionData and PreventionDisplayConfig resolve beans in
             // their static initializers, and a failed class initialization poisons the whole fork.
             try (MockedStatic<SpringUtils> spring = mockStatic(SpringUtils.class);
-                 MockedStatic<CurrentRequest> servlet = mockStatic(CurrentRequest.class);
                  MockedStatic<PreventionData> data = mockStatic(PreventionData.class);
                  MockedStatic<PreventionDisplayConfig> display = mockStatic(PreventionDisplayConfig.class)) {
                 Prevention prevention = mock(Prevention.class);
@@ -511,7 +509,6 @@ class EctDisplayPreventionControllerUnitTest {
                 when(patients.getDemographic(loggedInInfo, "42")).thenReturn(preloadedDemographic);
                 PreventionManager preventions = mock(PreventionManager.class);
                 when(preventions.getCustomPreventionItems()).thenReturn(customHiddenItems);
-                servlet.when(CurrentRequest::getRequest).thenReturn(request);
                 display.when(PreventionDisplayConfig::getInstance).thenReturn(config);
                 data.when(() -> PreventionData.getPrevention(loggedInInfo, 42)).thenReturn(prevention);
                 ArrayList<Map<String, Object>> combined = new ArrayList<>();

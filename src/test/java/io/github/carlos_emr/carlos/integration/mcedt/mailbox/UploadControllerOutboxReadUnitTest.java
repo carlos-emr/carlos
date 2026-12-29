@@ -22,7 +22,6 @@ import ca.ontario.health.edt.EDTDelegate;
 import ca.ontario.health.edt.ResourceResult;
 import ca.ontario.health.edt.ResponseResult;
 import ca.ontario.health.edt.UploadData;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.integration.mcedt.DelegateFactory;
 import io.github.carlos_emr.carlos.integration.mcedt.McedtConstants;
 import java.math.BigInteger;
@@ -44,7 +43,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.mock.web.MockHttpServletResponse;
 
 /**
  * An MCEDT upload sends the outbox file as it is on disk. Both builders sized the buffer from
@@ -63,15 +61,13 @@ class UploadControllerOutboxReadUnitTest extends CarlosUnitTestBase {
     @TempDir
     Path outbox;
 
-    private MockedStatic<CurrentRequest> servlet;
     private MockedStatic<CarlosProperties> properties;
+    private MockHttpServletRequest request;
 
     @BeforeEach
     void setUp() {
         createAndRegisterMock(UserPropertyDAO.class);
-        servlet = mockStatic(CurrentRequest.class);
-        servlet.when(CurrentRequest::getRequest).thenReturn(new MockHttpServletRequest());
-        servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
+        request = new MockHttpServletRequest();
         CarlosProperties config = mock(CarlosProperties.class);
         when(config.getProperty("ONEDT_OUTBOX", "")).thenReturn(outbox.toString());
         when(config.getProperty("ONEDT_SENT", "")).thenReturn(outbox.resolve("sent").toString());
@@ -84,9 +80,6 @@ class UploadControllerOutboxReadUnitTest extends CarlosUnitTestBase {
     void tearDown() {
         if (properties != null) {
             properties.close();
-        }
-        if (servlet != null) {
-            servlet.close();
         }
     }
 
@@ -123,7 +116,7 @@ class UploadControllerOutboxReadUnitTest extends CarlosUnitTestBase {
             action.setResourceType("CL");
             doReturn("Synthetic disposition").when(action).getText(anyString(), any(String[].class));
 
-            action.uploadSubmitToMcedt();
+            action.uploadSubmitToMcedt(request);
 
             verify(delegate).submit(List.of(BigInteger.valueOf(73)));
             assertThat(Files.exists(outbox.resolve(filename))).isEqualTo(!sent);
@@ -139,7 +132,6 @@ class UploadControllerOutboxReadUnitTest extends CarlosUnitTestBase {
         String filename = "FAKE.CLAIM";
         Files.write(outbox.resolve(filename), pattern(90, 4));
         MockHttpServletRequest request = new MockHttpServletRequest();
-        servlet.when(CurrentRequest::getRequest).thenReturn(request);
         EDTDelegate delegate = mock(EDTDelegate.class);
         ResourceResult receipt = receipt(73, code, null);
         when(delegate.submit(List.of(BigInteger.valueOf(73)))).thenReturn(receipt);
@@ -149,7 +141,7 @@ class UploadControllerOutboxReadUnitTest extends CarlosUnitTestBase {
             action.setFileName(filename);
             action.setResourceId(BigInteger.valueOf(73));
 
-            assertThat(action.submitToMcedt()).isEqualTo("success");
+            assertThat(action.submitToMcedt(request)).isEqualTo("success");
 
             assertThat(request.getSession().getAttribute(McedtConstants.SESSION_KEY_UPLOAD_RESOURCE_ID)).isEqualTo(BigInteger.valueOf(-1));
             assertThat(ActionUtils.getSubmitResponseResults(request)).containsExactly(receipt.getResponse().get(0));
@@ -170,7 +162,6 @@ class UploadControllerOutboxReadUnitTest extends CarlosUnitTestBase {
         String filename = "FAKE.CLAIM";
         Files.write(outbox.resolve(filename), pattern(90, 4));
         MockHttpServletRequest request = new MockHttpServletRequest();
-        servlet.when(CurrentRequest::getRequest).thenReturn(request);
         ResourceResult reply = switch (shape) {
             case "none" -> null;
             case "empty" -> new ResourceResult();
@@ -200,7 +191,7 @@ class UploadControllerOutboxReadUnitTest extends CarlosUnitTestBase {
             action.setResourceId(BigInteger.valueOf(73));
             doReturn("Synthetic refusal").when(action).getText(anyString(), any(String[].class));
 
-            assertThat(action.submitToMcedt()).isEqualTo("failure");
+            assertThat(action.submitToMcedt(request)).isEqualTo("failure");
 
             assertThat(action.getActionErrors()).containsExactly("Synthetic refusal");
             assertThat(ActionUtils.getSuccessfulUploads(request)).isNull();
@@ -239,7 +230,7 @@ class UploadControllerOutboxReadUnitTest extends CarlosUnitTestBase {
             action.setResourceType("CL");
             doReturn("Synthetic disposition").when(action).getText(anyString(), any(String[].class));
 
-            assertThat(action.uploadSubmitToMcedt()).isEqualTo("success");
+            assertThat(action.uploadSubmitToMcedt(request)).isEqualTo("success");
 
             verify(delegate, never()).submit(anyList());
             assertThat(action.getActionErrors()).isNotEmpty();
@@ -252,12 +243,11 @@ class UploadControllerOutboxReadUnitTest extends CarlosUnitTestBase {
     @DisplayName("should skip the submission when the upload already failed")
     void shouldSkipSubmission_whenTheUploadAlreadyFailed() {
         MockHttpServletRequest request = new MockHttpServletRequest();
-        servlet.when(CurrentRequest::getRequest).thenReturn(request);
         try (var factory = mockStatic(DelegateFactory.class)) {
             UploadController action = new UploadController();
             action.setResourceId(BigInteger.valueOf(-2));
 
-            assertThat(action.submitToMcedt()).isEqualTo("success");
+            assertThat(action.submitToMcedt(request)).isEqualTo("success");
 
             assertThat(request.getSession().getAttribute(McedtConstants.SESSION_KEY_UPLOAD_RESOURCE_ID)).isEqualTo(BigInteger.valueOf(-1));
             factory.verifyNoInteractions();
@@ -287,7 +277,7 @@ class UploadControllerOutboxReadUnitTest extends CarlosUnitTestBase {
         action.setDescription("FAKE-CLAIM.txt");
         action.setResourceType("CL");
 
-        UploadData upload = action.toUpload();
+        UploadData upload = action.toUpload(request);
 
         assertThat(upload.getContent()).isEqualTo(content);
         assertThat(upload.getDescription()).isEqualTo("FAKE-CLAIM.txt");
@@ -305,7 +295,7 @@ class UploadControllerOutboxReadUnitTest extends CarlosUnitTestBase {
         action.setFileName("FAKE-A.txt,FAKE-B.txt");
         action.setResourceType("CL,ER");
 
-        List<UploadData> uploads = action.toUploadMultipe();
+        List<UploadData> uploads = action.toUploadMultipe(request);
 
         assertThat(uploads).hasSize(2);
         assertThat(uploads.get(0).getContent()).isEqualTo(first);
@@ -323,10 +313,10 @@ class UploadControllerOutboxReadUnitTest extends CarlosUnitTestBase {
         multiple.setFileName("FAKE-MISSING.txt");
         multiple.setResourceType("CL");
 
-        assertThatThrownBy(single::toUpload)
+        assertThatThrownBy(() -> single.toUpload(request))
                 .isInstanceOf(RuntimeException.class)
                 .hasMessage("Unable to read upload file");
-        assertThatThrownBy(multiple::toUploadMultipe)
+        assertThatThrownBy(() -> multiple.toUploadMultipe(request))
                 .isInstanceOf(RuntimeException.class)
                 .hasMessage("Unable to read upload file");
     }
@@ -405,13 +395,12 @@ class UploadControllerOutboxReadUnitTest extends CarlosUnitTestBase {
         Files.write(outbox.resolve("FAKE-PARAM.txt"), content);
         MockHttpServletRequest req = new MockHttpServletRequest();
         req.setParameter("fileName", "FAKE-PARAM.txt");
-        servlet.when(CurrentRequest::getRequest).thenReturn(req);
 
         UploadController action = new UploadController();
         action.setDescription("FAKE-PARAM.txt");
         action.setResourceType("CL");
 
-        UploadData upload = action.toUpload();
+        UploadData upload = action.toUpload(req);
         assertThat(upload.getContent()).isEqualTo(content);
     }
 
@@ -422,11 +411,10 @@ class UploadControllerOutboxReadUnitTest extends CarlosUnitTestBase {
         Files.writeString(victim, "sample");
         MockHttpServletRequest req = new MockHttpServletRequest();
         req.setParameter("fileName", "FAKE-DEL.txt");
-        servlet.when(CurrentRequest::getRequest).thenReturn(req);
 
         UploadController action = newTestableUploadAction();
 
-        assertThat(action.deleteUpload()).isEqualTo("success");
+        assertThat(action.deleteUpload(req)).isEqualTo("success");
         assertThat(victim).doesNotExist();
     }
 
@@ -435,12 +423,12 @@ class UploadControllerOutboxReadUnitTest extends CarlosUnitTestBase {
     void shouldRecordActionError_whenDeleteUploadOmitsFileName() {
         UploadController action = newTestableUploadAction();
 
-        assertThat(action.deleteUpload()).isEqualTo("success");
+        assertThat(action.deleteUpload(request)).isEqualTo("success");
         assertThat(action.getActionErrors()).isNotEmpty();
 
         UploadController blankAction = newTestableUploadAction();
         blankAction.setFileName("   ");
-        assertThat(blankAction.deleteUpload()).isEqualTo("success");
+        assertThat(blankAction.deleteUpload(request)).isEqualTo("success");
         assertThat(blankAction.getActionErrors()).isNotEmpty();
     }
 
@@ -448,23 +436,23 @@ class UploadControllerOutboxReadUnitTest extends CarlosUnitTestBase {
     @DisplayName("should reject toUploadMultipe with IllegalArgumentException when fileName or resourceType is missing")
     void shouldRejectMultipleUpload_whenFileNameOrResourceTypeMissing() {
         UploadController missingFile = new UploadController();
-        assertThatThrownBy(missingFile::toUpload).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> missingFile.toUpload(request)).isInstanceOf(SecurityException.class);
         missingFile.setResourceType("CL");
-        assertThatThrownBy(missingFile::toUploadMultipe).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> missingFile.toUploadMultipe(request)).isInstanceOf(IllegalArgumentException.class);
 
         UploadController blankFile = new UploadController();
         blankFile.setFileName("   ");
         blankFile.setResourceType("CL");
-        assertThatThrownBy(blankFile::toUploadMultipe).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> blankFile.toUploadMultipe(request)).isInstanceOf(IllegalArgumentException.class);
 
         UploadController missingType = new UploadController();
         missingType.setFileName("FAKE-A.txt");
-        assertThatThrownBy(missingType::toUploadMultipe).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> missingType.toUploadMultipe(request)).isInstanceOf(IllegalArgumentException.class);
 
         UploadController blankType = new UploadController();
         blankType.setFileName("FAKE-A.txt");
         blankType.setResourceType("   ");
-        assertThatThrownBy(blankType::toUploadMultipe).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> blankType.toUploadMultipe(request)).isInstanceOf(IllegalArgumentException.class);
     }
 
     /** Non-zero bytes, so a zero-filled tail cannot pass for the real content. */

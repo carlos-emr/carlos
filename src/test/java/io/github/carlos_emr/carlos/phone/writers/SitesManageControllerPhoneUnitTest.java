@@ -32,6 +32,6 @@ class SitesManageControllerPhoneUnitTest extends DirectoryPhoneWriterTestBase {
         bound.setPhone(typed);
         action.setSite(bound);
         request.setParameter("method", "save"); request.setParameter(input(), typed);
-        return action.execute();
+        return action.execute(request, response);
     }
 }

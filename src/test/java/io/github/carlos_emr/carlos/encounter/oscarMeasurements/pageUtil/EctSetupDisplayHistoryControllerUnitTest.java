@@ -31,7 +31,6 @@ import org.mockito.MockitoAnnotations;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
 import io.github.carlos_emr.carlos.commn.model.MeasurementType;
@@ -61,7 +60,6 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 class EctSetupDisplayHistoryControllerUnitTest extends CarlosUnitTestBase {
 
     private AutoCloseable mocks;
-    private MockedStatic<CurrentRequest> servletActionContext;
     private MockedStatic<LoggedInInfo> loggedInInfoStatic;
     @Mock
     private SecurityInfoManager securityInfoManager;
@@ -80,9 +78,6 @@ class EctSetupDisplayHistoryControllerUnitTest extends CarlosUnitTestBase {
         request = new MockHttpServletRequest("GET", "/encounter/oscarMeasurements/SetupDisplayHistory");
         request.setParameter("demographicNo", "42");
         response = new MockHttpServletResponse();
-        servletActionContext = mockStatic(CurrentRequest.class);
-        servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
-        servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
         loggedInInfoStatic = mockStatic(LoggedInInfo.class);
         loggedInInfoStatic.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
@@ -94,7 +89,6 @@ class EctSetupDisplayHistoryControllerUnitTest extends CarlosUnitTestBase {
     @AfterEach
     void tearDown() throws Exception {
         if (loggedInInfoStatic != null) loggedInInfoStatic.close();
-        if (servletActionContext != null) servletActionContext.close();
         if (mocks != null) mocks.close();
     }
 
@@ -105,7 +99,7 @@ class EctSetupDisplayHistoryControllerUnitTest extends CarlosUnitTestBase {
 
         EctSetupDisplayHistoryController action = newController(EctSetupDisplayHistoryController.class);
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         assertThat(request.getAttribute("type")).isNull();
     }
@@ -116,7 +110,7 @@ class EctSetupDisplayHistoryControllerUnitTest extends CarlosUnitTestBase {
 
         EctSetupDisplayHistoryController action = newController(EctSetupDisplayHistoryController.class);
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
     }
 
@@ -126,7 +120,7 @@ class EctSetupDisplayHistoryControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("type", "BP");
         when(measurementTypeDao.findByType("BP")).thenReturn(List.of(new MeasurementType()));
         request.setParameter("historyPage", page);
-        assertThat(newController(EctSetupDisplayHistoryController.class).execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(EctSetupDisplayHistoryController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
     }
 
@@ -141,7 +135,7 @@ class EctSetupDisplayHistoryControllerUnitTest extends CarlosUnitTestBase {
                 mockConstruction(EctMeasurementsDataBeanHandler.class)) {
             EctSetupDisplayHistoryController action = newController(EctSetupDisplayHistoryController.class);
 
-            assertThat(action.execute()).isEqualTo("continue");
+            assertThat(action.execute(request, response)).isEqualTo("continue");
             assertThat(request.getAttribute("type")).isEqualTo("BP");
             assertThat(action.getMeasurementsData()).isSameAs(handler.constructed().getFirst());
         }
@@ -151,7 +145,7 @@ class EctSetupDisplayHistoryControllerUnitTest extends CarlosUnitTestBase {
     void shouldProceed_whenTypeIsOmitted() throws Exception {
         EctSetupDisplayHistoryController action = newController(EctSetupDisplayHistoryController.class);
 
-        assertThat(action.execute()).isEqualTo("continue");
+        assertThat(action.execute(request, response)).isEqualTo("continue");
         assertThat(request.getAttribute("demographicNo")).isEqualTo(42);
         assertThat(request.getAttribute("type")).isNull();
     }
@@ -162,7 +156,7 @@ class EctSetupDisplayHistoryControllerUnitTest extends CarlosUnitTestBase {
 
         EctSetupDisplayHistoryController action = newController(EctSetupDisplayHistoryController.class);
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
     }
 
@@ -170,7 +164,7 @@ class EctSetupDisplayHistoryControllerUnitTest extends CarlosUnitTestBase {
     void shouldSupportExplicitConstructorInjection_whenCollaboratorsProvided() throws Exception {
         EctSetupDisplayHistoryController action = new EctSetupDisplayHistoryController(securityInfoManager, measurementTypeDao);
 
-        assertThat(action.execute()).isEqualTo("continue");
+        assertThat(action.execute(request, response)).isEqualTo("continue");
         assertThat(request.getAttribute("demographicNo")).isEqualTo(42);
     }
 }

@@ -44,7 +44,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.time.Instant;
 import java.util.Set;
 import java.util.UUID;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -81,12 +80,6 @@ class CdsExportWebActionsUnitTest {
         security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(), anyString(), anyString(), nullable(String.class)))
                 .thenReturn(true);
-        PageRequests.open(request, response);
-    }
-
-    @AfterEach
-    void clear() {
-        PageRequests.clear();
     }
 
     @ParameterizedTest
@@ -111,14 +104,13 @@ class CdsExportWebActionsUnitTest {
                         new CdsExportReportController(web, exports, security))) {
             request.setMethod(action instanceof CdsExportStatusController ? "GET" : "POST");
             response = new MockHttpServletResponse();
-            PageRequests.response(response);
-            assertThat(PageRequests.call(action, "execute")).isEqualTo(PageSupport.NONE);
+            assertThat(PageRequests.call(action, "execute", request, response)).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(403);
             assertThat(response.getContentAsString()).doesNotContain("private identity context");
         }
         request.setMethod("GET");
         var assembler = mock(CdsExportViewModelAssembler.class);
-        assertThatThrownBy(() -> new ViewCdsExportController(web, assembler, security).execute())
+        assertThatThrownBy(() -> new ViewCdsExportController(web, assembler, security).execute(request, response))
                 .isInstanceOf(SecurityException.class);
         verifyNoInteractions(exports, artifacts, assembler);
         if (state.equals("absent")) verifyNoInteractions(access, security);
@@ -150,7 +142,7 @@ class CdsExportWebActionsUnitTest {
         action.setOperation("resume");
         action.setExpectedRevision(12);
         when(exports.resume(viewer, job.id(), 12)).thenReturn(job);
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getContentAsString()).contains("\"ok\":true", job.id());
         verify(exports).resume(viewer, job.id(), 12);
@@ -181,7 +173,7 @@ class CdsExportWebActionsUnitTest {
         when(exports.report(viewer, id)).thenReturn(report);
         var action = new CdsExportReportController(web, exports, security);
         action.setRunId(id);
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getHeader("Content-Disposition"))
                 .isEqualTo("attachment; filename=\"cds-export-diagnostic.json\"");
@@ -228,12 +220,11 @@ class CdsExportWebActionsUnitTest {
     void shouldRejectNonPostSubmissionAndControl_beforeAnyService(String method) throws Exception {
         request.setMethod(method);
         var parser = mock(CdsExportWebCommandParser.class);
-        assertThat(new SubmitCdsExportController(web, parser, exports, security).execute())
+        assertThat(new SubmitCdsExportController(web, parser, exports, security).execute(request, response))
                 .isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         response = new MockHttpServletResponse();
-        PageRequests.response(response);
-        assertThat(new CdsExportControlController(web, exports, security).execute())
+        assertThat(new CdsExportControlController(web, exports, security).execute(request, response))
                 .isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         verifyNoInteractions(exports, access, parser, security);
@@ -265,13 +256,12 @@ class CdsExportWebActionsUnitTest {
                         new CdsExportReportController(web, exports, security))) {
             request.setMethod(action instanceof CdsExportStatusController ? "GET" : "POST");
             response = new MockHttpServletResponse();
-            PageRequests.response(response);
-            assertThat(PageRequests.call(action, "execute")).isEqualTo(PageSupport.NONE);
+            assertThat(PageRequests.call(action, "execute", request, response)).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(403);
         }
         request.setMethod("GET");
         var assembler = mock(CdsExportViewModelAssembler.class);
-        assertThatThrownBy(() -> new ViewCdsExportController(web, assembler, security).execute())
+        assertThatThrownBy(() -> new ViewCdsExportController(web, assembler, security).execute(request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (" + denied + ")");
         verifyNoInteractions(exports, access, artifacts, assembler);
@@ -350,7 +340,7 @@ class CdsExportWebActionsUnitTest {
         var action = new CdsExportDownloadController(web, exports, artifacts, security);
         action.setRunId(job().id());
         action.setArtifact("package");
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getContentAsByteArray()).containsExactly(1, 2, 3);
         verify(download).close();
         if (phase.equals("write"))
@@ -363,7 +353,7 @@ class CdsExportWebActionsUnitTest {
         var job = job();
         var action = submission();
         when(exports.submit(any(), any())).thenReturn(job);
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(202);
         assertThat(response.getHeader(CdsExportWebService.API_HEADER)).isEqualTo("1");
         assertThat(response.getContentAsString())
@@ -442,7 +432,7 @@ class CdsExportWebActionsUnitTest {
         request.setMethod("POST");
         request.addParameter("patientNos", "27", "28");
         var action = submission();
-        action.execute();
+        action.execute(request, response);
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(exports);
     }
@@ -468,7 +458,7 @@ class CdsExportWebActionsUnitTest {
                         io.github.carlos_emr.carlos.demographic.cdsexport.command.CdsExportCommand
                                 .class);
         when(exports.submit(any(), submitted.capture())).thenReturn(job());
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(202);
         assertThat(submitted.getValue().patientNos()).containsExactlyElementsOf(listed);
     }
@@ -478,7 +468,7 @@ class CdsExportWebActionsUnitTest {
         request.setMethod("POST");
         request.addParameter("patientLimit", "1");
         var action = submission();
-        action.execute();
+        action.execute(request, response);
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(exports);
     }
@@ -487,7 +477,7 @@ class CdsExportWebActionsUnitTest {
     void shouldRequireExplicitApiVersion_beforeSubmitting() throws Exception {
         request.setMethod("POST");
         request.removeParameter("apiVersion");
-        submission().execute();
+        submission().execute(request, response);
         assertThat(response.getStatus()).isEqualTo(409);
         verifyNoInteractions(exports);
     }
@@ -497,7 +487,7 @@ class CdsExportWebActionsUnitTest {
         request.setMethod("POST");
         when(exports.submit(any(), any()))
                 .thenThrow(new SecurityException("Patient 27 at /private/clinical-store"));
-        submission().execute();
+        submission().execute(request, response);
         assertThat(response.getStatus()).isEqualTo(403);
         assertThat(response.getContentAsString())
                 .contains("CDS_EXPORT_ACCESS_DENIED")
@@ -510,7 +500,7 @@ class CdsExportWebActionsUnitTest {
         var action = new CdsExportControlController(web, exports, security);
         action.setRunId(job().id());
         action.setOperation("cancel");
-        action.execute();
+        action.execute(request, response);
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(exports);
     }
@@ -527,7 +517,7 @@ class CdsExportWebActionsUnitTest {
                 .thenThrow(
                         new io.github.carlos_emr.carlos.demographic.cdsexport.support
                                 .CdsExportStaleControlException());
-        action.execute();
+        action.execute(request, response);
         verify(exports).cancel(viewer, job.id(), 3);
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(response.getContentAsString())
@@ -539,7 +529,7 @@ class CdsExportWebActionsUnitTest {
         var action = new CdsExportStatusController(web, exports, security);
         action.setSubmissionKey("saved-key");
         when(exports.submission(viewer, "saved-key")).thenReturn(job());
-        action.execute();
+        action.execute(request, response);
         verify(exports).submission(viewer, "saved-key");
         assertThat(response.getStatus()).isEqualTo(200);
     }
@@ -549,7 +539,7 @@ class CdsExportWebActionsUnitTest {
         var action = new CdsExportStatusController(web, exports, security);
         action.setSubmissionKey("saved-key");
         action.setRunId(job().id());
-        action.execute();
+        action.execute(request, response);
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(exports);
     }
@@ -564,7 +554,7 @@ class CdsExportWebActionsUnitTest {
         var action = new CdsExportStatusController(web, exports, security);
         action.setRunId(job.id());
         when(exports.observe(viewer, job.id())).thenReturn(job);
-        action.execute();
+        action.execute(request, response);
         assertThat(response.getStatus()).isEqualTo(200);
         verify(exports).observe(viewer, job.id());
         assertThat(response.getContentAsString())
@@ -577,7 +567,7 @@ class CdsExportWebActionsUnitTest {
         request.addParameter("autoRefresh", flag);
         var action = new CdsExportStatusController(web, exports, security);
         action.setRunId(job().id());
-        action.execute();
+        action.execute(request, response);
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(exports);
     }
@@ -587,7 +577,7 @@ class CdsExportWebActionsUnitTest {
         request.addParameter("autoRefresh", "true", "false");
         var action = new CdsExportStatusController(web, exports, security);
         action.setRunId(job().id());
-        action.execute();
+        action.execute(request, response);
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(exports);
     }
@@ -605,7 +595,7 @@ class CdsExportWebActionsUnitTest {
                         java.util.List.of(),
                         java.util.List.of());
         when(assembler.assemble(viewer)).thenReturn(model);
-        assertThat(new ViewCdsExportController(web, assembler, security).execute())
+        assertThat(new ViewCdsExportController(web, assembler, security).execute(request, response))
                 .isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute("model")).isSameAs(model);
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
@@ -674,11 +664,10 @@ class CdsExportWebActionsUnitTest {
                 mock(
                         io.github.carlos_emr.carlos.demographic.cdsexport.service
                                 .CdsExportArtifactService.class);
-        new CdsExportDownloadController(web, exports, artifacts, security).execute();
+        new CdsExportDownloadController(web, exports, artifacts, security).execute(request, response);
         assertThat(response.getStatus()).isEqualTo(405);
         response = new MockHttpServletResponse();
-        PageRequests.response(response);
-        new CdsExportReportController(web, exports, security).execute();
+        new CdsExportReportController(web, exports, security).execute(request, response);
         assertThat(response.getStatus()).isEqualTo(405);
         verifyNoInteractions(exports, access, artifacts);
     }
@@ -712,7 +701,7 @@ class CdsExportWebActionsUnitTest {
         var action = new CdsExportDownloadController(web, exports, artifacts, security);
         action.setRunId(id);
         action.setArtifact("package");
-        action.execute();
+        action.execute(request, response);
         assertThat(response.getContentAsByteArray()).containsExactly(1, 2, 3);
         assertThat(response.getContentType()).isEqualTo("application/pkcs7-mime");
         assertThat(response.getHeader("Content-Disposition"))
@@ -740,7 +729,7 @@ class CdsExportWebActionsUnitTest {
         var action = new CdsExportDownloadController(web, exports, artifacts, security);
         action.setRunId(id);
         action.setArtifact("package");
-        action.execute();
+        action.execute(request, response);
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(response.getHeader("Content-Disposition")).isNull();
         assertThat(response.getContentAsString()).contains("CDS_EXPORT_ARTIFACT_UNAVAILABLE");

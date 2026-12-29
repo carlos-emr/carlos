@@ -23,7 +23,6 @@
 package io.github.carlos_emr.carlos.chartspace;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -128,10 +127,7 @@ public class ChartSpaceLayoutController extends PageSupport {
     }
 
     @RequestMapping(path = "/encounter/chartspace/layout", method = {RequestMethod.GET, RequestMethod.POST})
-    public String execute() throws IOException {
-        HttpServletRequest request = CurrentRequest.getRequest();
-        HttpServletResponse response = CurrentRequest.getResponse();
-
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
         // A write: refuse every other method before any other work, GET and HEAD included.
         // HTTP method names are case-sensitive tokens (RFC 9110), so an exact match is the right test.
         if (!"POST".equals(request.getMethod())) {

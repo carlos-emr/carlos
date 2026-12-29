@@ -33,7 +33,6 @@ import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramAccessDAO;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramProviderDAO;
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.bc.administration.GstReport;
@@ -217,8 +216,7 @@ class Batch8b2CharacterizationTest extends CarlosUnitTestBase {
             // 1. Non-POST rejected with 405 + Allow: POST before privilege checks
             MockHttpServletRequest getReq = new MockHttpServletRequest("GET", "/" + EREFER_ACTION);
             MockHttpServletResponse getResp = new MockHttpServletResponse();
-            PageRequests.open(getReq, getResp);
-            assertThat(route.call(ctx.getBean(route.controllerType()))).isEqualTo(PageSupport.NONE);
+            assertThat(route.call(ctx.getBean(route.controllerType()), getReq, getResp)).isEqualTo(PageSupport.NONE);
             assertThat(getResp.getStatus()).isEqualTo(405);
             assertThat(getResp.getHeader("Allow")).isEqualTo("POST");
             verifyNoInteractions(securityInfoManager);
@@ -230,11 +228,8 @@ class Batch8b2CharacterizationTest extends CarlosUnitTestBase {
             LoggedInInfo.setLoggedInInfoIntoSession(postReq.getSession(), actor);
             when(securityInfoManager.hasPrivilege(eq(actor), eq("_con"), eq(SecurityInfoManager.WRITE), isNull()))
                     .thenReturn(false);
-            PageRequests.open(postReq, postResp);
             Object controller = ctx.getBean(route.controllerType());
-            assertThatThrownBy(() -> route.call(controller)).isInstanceOf(SecurityException.class);
-        } finally {
-            PageRequests.clear();
+            assertThatThrownBy(() -> route.call(controller, postReq, postResp)).isInstanceOf(SecurityException.class);
         }
     }
 

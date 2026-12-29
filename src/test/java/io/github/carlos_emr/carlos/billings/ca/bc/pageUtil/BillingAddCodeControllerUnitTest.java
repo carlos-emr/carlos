@@ -16,7 +16,6 @@ import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.BillingServiceDao;
 import io.github.carlos_emr.carlos.commn.model.BillingService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -45,7 +44,6 @@ class BillingAddCodeControllerUnitTest extends CarlosUnitTestBase {
 
     private final MockHttpServletRequest request = new MockHttpServletRequest("POST", "/billing/CA/BC/billingAddCode");
     private final BillingServiceDao services = mock(BillingServiceDao.class);
-    private MockedStatic<CurrentRequest> servlet;
     private MockedStatic<LoggedInInfo> loggedIn;
 
     @BeforeEach
@@ -53,9 +51,6 @@ class BillingAddCodeControllerUnitTest extends CarlosUnitTestBase {
         SecurityInfoManager security = createAndRegisterMock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(), eq("_billing"), eq("w"), isNull())).thenReturn(true);
         registerMock(BillingServiceDao.class, services);
-        servlet = mockStatic(CurrentRequest.class);
-        servlet.when(CurrentRequest::getRequest).thenReturn(request);
-        servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
         loggedIn = mockStatic(LoggedInInfo.class);
         LoggedInInfo user = mock(LoggedInInfo.class);
         loggedIn.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class))).thenReturn(user);
@@ -65,7 +60,6 @@ class BillingAddCodeControllerUnitTest extends CarlosUnitTestBase {
     @AfterEach
     void tearDown() {
         loggedIn.close();
-        servlet.close();
     }
 
     @ParameterizedTest
@@ -97,6 +91,6 @@ class BillingAddCodeControllerUnitTest extends CarlosUnitTestBase {
         action.setCode("FAKE1");
         action.setDesc("FAKE service");
         action.setValue(price);
-        return action.execute();
+        return action.execute(request, new MockHttpServletResponse());
     }
 }

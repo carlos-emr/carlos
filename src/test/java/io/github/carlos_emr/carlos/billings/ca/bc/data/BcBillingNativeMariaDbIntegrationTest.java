@@ -2,7 +2,6 @@
 package io.github.carlos_emr.carlos.billings.ca.bc.data;
 
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanC12Dao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanS21Dao;
 import io.github.carlos_emr.carlos.billings.ca.bc.MSP.GenTaController;
@@ -272,25 +271,20 @@ class BcBillingNativeMariaDbIntegrationTest extends CarlosTestBase {
         var response = new MockHttpServletResponse();
         var security = Mockito.mock(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class);
         Mockito.when(security.hasPrivilege(Mockito.any(), Mockito.eq("_billing"), Mockito.eq("r"), Mockito.isNull())).thenReturn(true);
-        try (var context = Mockito.mockStatic(CurrentRequest.class)) {
-            context.when(CurrentRequest::getRequest).thenReturn(request);
-            context.when(CurrentRequest::getResponse).thenReturn(response);
-            context.when(CurrentRequest::getServletContext).thenReturn(request.getServletContext());
-            var action = newController(io.github.carlos_emr.carlos.billings.ca.bc.MSP.CreateBillingReportController.class);
-            org.springframework.test.util.ReflectionTestUtils.setField(action, "securityInfoManager", security);
-            action.setDocFormat("pdf");
-            action.setRepType(report);
-            action.setSelAccount("ALL");
-            action.setSelProv("ALL");
-            action.setSelPayee("81234");
-            action.setXml_vdate("");
-            action.setXml_appointment_date("");
-            for (var show : java.util.List.<java.util.function.Consumer<String>>of(action::setShowMSP, action::setShowPRIV,
-                    action::setShowWCB, action::setShowICBC)) {
-                show.accept("true");
-            }
-            action.execute();
+        var action = newController(io.github.carlos_emr.carlos.billings.ca.bc.MSP.CreateBillingReportController.class);
+        org.springframework.test.util.ReflectionTestUtils.setField(action, "securityInfoManager", security);
+        action.setDocFormat("pdf");
+        action.setRepType(report);
+        action.setSelAccount("ALL");
+        action.setSelProv("ALL");
+        action.setSelPayee("81234");
+        action.setXml_vdate("");
+        action.setXml_appointment_date("");
+        for (var show : java.util.List.<java.util.function.Consumer<String>>of(action::setShowMSP, action::setShowPRIV,
+                action::setShowWCB, action::setShowICBC)) {
+            show.accept("true");
         }
+        action.execute(request, response);
         assertThat(response.getStatus()).as(report).isEqualTo(200);
         try (var pdf = org.apache.pdfbox.Loader.loadPDF(response.getContentAsByteArray())) {
             return new org.apache.pdfbox.text.PDFTextStripper().getText(pdf).replaceAll("\\s+", "");
@@ -355,12 +349,10 @@ class BcBillingNativeMariaDbIntegrationTest extends CarlosTestBase {
         request.setAttribute("filename", filename);
         var properties = CarlosProperties.getInstance();
         Object previous = properties.setProperty("DOCUMENT_DIR", documents.toString());
-        try (var context = Mockito.mockStatic(CurrentRequest.class)) {
-            context.when(CurrentRequest::getRequest).thenReturn(request);
-            context.when(CurrentRequest::getResponse).thenReturn(response);
+        try {
             var importer = newController(GenTaController.class);
             org.springframework.test.util.ReflectionTestUtils.setField(importer, "s21Dao", headers);
-            importer.execute();
+            importer.execute(request, response);
             return response;
         } finally {
             if (previous == null) properties.remove("DOCUMENT_DIR");

@@ -2,7 +2,6 @@
 package io.github.carlos_emr.carlos.integration.oneid.web;
 
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Security;
@@ -221,12 +220,7 @@ class OneIdLinkStartControllerUnitTest extends CarlosUnitTestBase {
         OneIdLinkStartController action = newController(OneIdLinkStartController.class,
                 privileges, securityManager, securityDao, mfaManager, OneIdActionScenario.ontario(), flow, rateLimiter, CLOCK);
         action.setLocalPassword(password);
-        PageRequests.open(request, response);
-        try {
-            action.execute();
-        } finally {
-            PageRequests.clear();
-        }
+        action.execute(request, response);
         return response;
     }
 

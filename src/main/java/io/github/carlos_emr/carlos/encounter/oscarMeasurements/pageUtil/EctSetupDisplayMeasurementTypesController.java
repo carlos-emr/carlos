@@ -31,10 +31,8 @@
 package io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil;
 
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -48,10 +46,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
 
 @PageController
 public final class EctSetupDisplayMeasurementTypesController extends PageSupport {
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
-
     private final SecurityInfoManager securityInfoManager;
 
     public EctSetupDisplayMeasurementTypesController(SecurityInfoManager securityInfoManager) {
@@ -61,7 +55,7 @@ public final class EctSetupDisplayMeasurementTypesController extends PageSupport
     @RequestMapping(path = "/encounter/oscarMeasurements/SetupDisplayMeasurementTypes",
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "continue", view = "/WEB-INF/jsp/encounter/oscarMeasurements/DisplayMeasurementTypes.jsp")
-    public String execute()
+    public String execute(HttpServletRequest request)
             throws Exception {
 
         if (securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_admin", "w", null) || securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_admin.measurements", "w", null)) {

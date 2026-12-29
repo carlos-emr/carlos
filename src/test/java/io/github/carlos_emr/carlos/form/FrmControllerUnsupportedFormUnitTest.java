@@ -22,7 +22,6 @@
  */
 package io.github.carlos_emr.carlos.form;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -66,7 +65,6 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 @Tag("form")
 class FrmControllerUnsupportedFormUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private AutoCloseable mocks;
 
@@ -83,10 +81,6 @@ class FrmControllerUnsupportedFormUnitTest extends CarlosUnitTestBase {
         mockResponse = new MockHttpServletResponse();
         mockRequest.setMethod("POST");
 
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
-
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(mockLoggedInInfo);
@@ -99,7 +93,6 @@ class FrmControllerUnsupportedFormUnitTest extends CarlosUnitTestBase {
     @AfterEach
     void tearDown() throws Exception {
         if (loggedInInfoMock != null) loggedInInfoMock.close();
-        if (servletActionContextMock != null) servletActionContextMock.close();
         if (mocks != null) mocks.close();
     }
 
@@ -111,7 +104,7 @@ class FrmControllerUnsupportedFormUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("demographic_no", "1");
         mockRequest.setParameter("formId", "1");
 
-        assertThat(newController(FrmController.class).execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(FrmController.class).execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(400);
     }
 
@@ -121,7 +114,7 @@ class FrmControllerUnsupportedFormUnitTest extends CarlosUnitTestBase {
         // factory(null) is refused by the same guard, so this must not become a 500 either.
         mockRequest.setParameter("demographic_no", "1");
 
-        assertThat(newController(FrmController.class).execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(FrmController.class).execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(400);
     }
 
@@ -132,7 +125,7 @@ class FrmControllerUnsupportedFormUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("form_class", "Ecares");
         mockRequest.setParameter("formId", "not-a-number");
 
-        assertThat(newController(FrmController.class).execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(FrmController.class).execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(400);
     }
 
@@ -143,7 +136,7 @@ class FrmControllerUnsupportedFormUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("form_class", "BCAR2007");
         mockRequest.setParameter("demographic_no", "1");
 
-        assertThat(newController(FrmController.class).execute()).isEqualTo("failure");
+        assertThat(newController(FrmController.class).execute(mockRequest, mockResponse)).isEqualTo("failure");
         assertThat(mockResponse.getStatus()).isNotEqualTo(400);
     }
 
@@ -155,7 +148,7 @@ class FrmControllerUnsupportedFormUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("form_class", "<script>alert(1)</script>");
         mockRequest.setParameter("demographic_no", "1");
 
-        newController(FrmController.class).execute();
+        newController(FrmController.class).execute(mockRequest, mockResponse);
 
         assertThat(mockResponse.getStatus()).isEqualTo(400);
         assertThat(mockResponse.getErrorMessage()).doesNotContain("script");
@@ -169,7 +162,7 @@ class FrmControllerUnsupportedFormUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("form_class", "Ecares");
         mockRequest.setParameter("demographic_no", "1");
 
-        assertThatThrownBy(() -> newController(FrmController.class).execute())
+        assertThatThrownBy(() -> newController(FrmController.class).execute(mockRequest, mockResponse))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_form");
 

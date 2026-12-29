@@ -22,7 +22,6 @@
 package io.github.carlos_emr.carlos.programs.service;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
 import io.github.carlos_emr.carlos.commn.dao.ClinicalProgramDao;
@@ -213,18 +212,15 @@ class ClinicalProgramsAndWaitlistUnitTest extends CarlosUnitTestBase {
 
             MockHttpServletRequest request = new MockHttpServletRequest("POST", "/programs/ProgramReferral");
             attachLoggedInInfo(request, loggedInInfo);
-            try (MockedStatic<IsPropertiesOn> props = mockStatic(IsPropertiesOn.class);
-                 MockedStatic<CurrentRequest> context = mockStatic(CurrentRequest.class)) {
+            try (MockedStatic<IsPropertiesOn> props = mockStatic(IsPropertiesOn.class)) {
                 props.when(IsPropertiesOn::isMultisitesEnable).thenReturn(false);
-                context.when(CurrentRequest::getRequest).thenReturn(request);
-                context.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
                 ProgramReferralController action = newController(ProgramReferralController.class);
                 action.setMethod("refer");
                 action.getReferralForm().setProgramId(10);
                 action.getReferralForm().setDemographicNo(100);
                 action.getReferralForm().setReason("Follow up");
 
-                assertThat(action.execute()).isEqualTo("form");
+                assertThat(action.execute(request, new MockHttpServletResponse())).isEqualTo("form");
                 assertThat(request.getAttribute("referralSaved")).isNull();
                 assertThat(action.getActionMessages()).isEmpty();
                 assertThat(action.getActionErrors()).containsExactly("The referral could not be saved. Please try again.");
@@ -1206,25 +1202,19 @@ class ClinicalProgramsAndWaitlistUnitTest extends CarlosUnitTestBase {
                 MockHttpServletRequest req = new MockHttpServletRequest("GET", "/programs/ProgramAdmin");
                 attachLoggedInInfo(req, loggedInInfo);
                 MockHttpServletResponse resp = new MockHttpServletResponse();
-                try (MockedStatic<CurrentRequest> sac = mockStatic(CurrentRequest.class)) {
-                    sac.when(CurrentRequest::getRequest).thenReturn(req);
-                    sac.when(CurrentRequest::getResponse).thenReturn(resp);
-                    ProgramAdminController action = newController(ProgramAdminController.class);
-                    action.setMethod(method);
-                    assertThat(action.execute()).isEqualTo(PageSupport.NONE);
-                    assertThat(resp.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-                }
+                ProgramAdminController action = newController(ProgramAdminController.class);
+                action.setMethod(method);
+                assertThat(action.execute(req, resp)).isEqualTo(PageSupport.NONE);
+                assertThat(resp.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             }
 
             MockHttpServletRequest refReq = new MockHttpServletRequest("GET", "/programs/ProgramReferral");
             attachLoggedInInfo(refReq, loggedInInfo);
             MockHttpServletResponse refResp = new MockHttpServletResponse();
-            try (MockedStatic<CurrentRequest> sac = mockStatic(CurrentRequest.class)) {
-                sac.when(CurrentRequest::getRequest).thenReturn(refReq);
-                sac.when(CurrentRequest::getResponse).thenReturn(refResp);
+            {
                 ProgramReferralController action = newController(ProgramReferralController.class);
                 action.setMethod("refer");
-                assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+                assertThat(action.execute(refReq, refResp)).isEqualTo(PageSupport.NONE);
                 assertThat(refResp.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             }
 
@@ -1232,14 +1222,10 @@ class ClinicalProgramsAndWaitlistUnitTest extends CarlosUnitTestBase {
                 MockHttpServletRequest wlReq = new MockHttpServletRequest("GET", "/programs/ProgramWaitlist");
                 attachLoggedInInfo(wlReq, loggedInInfo);
                 MockHttpServletResponse wlResp = new MockHttpServletResponse();
-                try (MockedStatic<CurrentRequest> sac = mockStatic(CurrentRequest.class)) {
-                    sac.when(CurrentRequest::getRequest).thenReturn(wlReq);
-                    sac.when(CurrentRequest::getResponse).thenReturn(wlResp);
-                    ProgramWaitlistController action = newController(ProgramWaitlistController.class);
-                    action.setMethod(method);
-                    assertThat(action.execute()).isEqualTo(PageSupport.NONE);
-                    assertThat(wlResp.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-                }
+                ProgramWaitlistController action = newController(ProgramWaitlistController.class);
+                action.setMethod(method);
+                assertThat(action.execute(wlReq, wlResp)).isEqualTo(PageSupport.NONE);
+                assertThat(wlResp.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             }
         }
     }

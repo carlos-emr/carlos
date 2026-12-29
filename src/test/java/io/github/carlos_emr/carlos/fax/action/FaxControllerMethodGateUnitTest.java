@@ -26,11 +26,9 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManager;
 import io.github.carlos_emr.carlos.managers.FaxManager;
@@ -44,14 +42,13 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 
 /**
- * Unit tests for {@link FaxController#execute()}'s HTTP-method gate.
+ * Unit tests for {@link FaxController#execute}'s HTTP-method gate.
  *
  * <p>{@code queue} persists {@link io.github.carlos_emr.carlos.commn.model.FaxJob} rows and
  * promotes files into the outgoing fax queue; {@code cancel} -- including the no-{@code method}
@@ -93,16 +90,11 @@ class FaxControllerMethodGateUnitTest extends CarlosUnitTestBase {
         request.setMethod("GET");
         request.setParameter("method", "queue");
 
-        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
-            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
+        String result = newController(FaxController.class).execute(request, response);
 
-            String result = newController(FaxController.class).execute();
-
-            assertThat(result).isEqualTo(PageSupport.NONE);
-            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            verifyNoInteractions(faxManager);
-        }
+        assertThat(result).isEqualTo(PageSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+        verifyNoInteractions(faxManager);
     }
 
     @org.junit.jupiter.params.ParameterizedTest
@@ -114,14 +106,10 @@ class FaxControllerMethodGateUnitTest extends CarlosUnitTestBase {
             request.setMethod(verb);
             if (!method.isEmpty()) request.setParameter("method", method);
             if ("prepareFax".equals(method)) request.setParameter("renderApproval", "fixture-token");
-            try (MockedStatic<CurrentRequest> servlet = mockStatic(CurrentRequest.class)) {
-                servlet.when(CurrentRequest::getRequest).thenReturn(request);
-                servlet.when(CurrentRequest::getResponse).thenReturn(response);
-                assertThat(newController(FaxController.class).execute()).isEqualTo(PageSupport.NONE);
-                assertThat(response.getStatus()).isEqualTo(405);
-                assertThat(response.getHeader("Allow")).isEqualTo("POST");
-                verifyNoInteractions(faxManager, documentAttachmentManager, securityInfoManager);
-            }
+            assertThat(newController(FaxController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
+            assertThat(response.getStatus()).isEqualTo(405);
+            assertThat(response.getHeader("Allow")).isEqualTo("POST");
+            verifyNoInteractions(faxManager, documentAttachmentManager, securityInfoManager);
         }
     }
 
@@ -130,14 +118,10 @@ class FaxControllerMethodGateUnitTest extends CarlosUnitTestBase {
     void shouldRejectDirectPreparationBeforeAnySideEffect(String verb) {
         setUpCommonMocks();
         request.setMethod(verb);
-        try (MockedStatic<CurrentRequest> servlet = mockStatic(CurrentRequest.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            assertThat(newController(FaxController.class).prepareFax()).isEqualTo(PageSupport.NONE);
-            assertThat(response.getStatus()).isEqualTo(405);
-            assertThat(response.getHeader("Allow")).isEqualTo("POST");
-            verifyNoInteractions(faxManager, documentAttachmentManager, securityInfoManager);
-        }
+        assertThat(newController(FaxController.class).prepareFax(request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(405);
+        assertThat(response.getHeader("Allow")).isEqualTo("POST");
+        verifyNoInteractions(faxManager, documentAttachmentManager, securityInfoManager);
     }
 
     @Test
@@ -147,16 +131,11 @@ class FaxControllerMethodGateUnitTest extends CarlosUnitTestBase {
         request.setMethod("HEAD");
         request.setParameter("method", "queue");
 
-        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
-            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
+        String result = newController(FaxController.class).execute(request, response);
 
-            String result = newController(FaxController.class).execute();
-
-            assertThat(result).isEqualTo(PageSupport.NONE);
-            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            verifyNoInteractions(faxManager);
-        }
+        assertThat(result).isEqualTo(PageSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+        verifyNoInteractions(faxManager);
     }
 
     @Test
@@ -165,16 +144,11 @@ class FaxControllerMethodGateUnitTest extends CarlosUnitTestBase {
         setUpCommonMocks();
         request.setMethod("GET"); // no method param -- execute() falls through to cancel()
 
-        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
-            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
+        String result = newController(FaxController.class).execute(request, response);
 
-            String result = newController(FaxController.class).execute();
-
-            assertThat(result).isEqualTo(PageSupport.NONE);
-            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            verifyNoInteractions(faxManager);
-        }
+        assertThat(result).isEqualTo(PageSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+        verifyNoInteractions(faxManager);
     }
 
     @Test
@@ -183,16 +157,11 @@ class FaxControllerMethodGateUnitTest extends CarlosUnitTestBase {
         setUpCommonMocks();
         request.setMethod("HEAD"); // no method param -- execute() falls through to cancel()
 
-        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
-            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
+        String result = newController(FaxController.class).execute(request, response);
 
-            String result = newController(FaxController.class).execute();
-
-            assertThat(result).isEqualTo(PageSupport.NONE);
-            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            verifyNoInteractions(faxManager);
-        }
+        assertThat(result).isEqualTo(PageSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+        verifyNoInteractions(faxManager);
     }
 
     @Test
@@ -207,17 +176,12 @@ class FaxControllerMethodGateUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         request.setParameter("method", "queue");
 
-        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
-            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
+        assertThatThrownBy(() -> newController(FaxController.class).execute(request, response))
+                .isInstanceOf(SecurityException.class);
 
-            assertThatThrownBy(() -> newController(FaxController.class).execute())
-                    .isInstanceOf(SecurityException.class);
-
-            assertThat(response.getStatus())
-                    .as("POST must not be rejected by the verb gate with a 405")
-                    .isNotEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-        }
+        assertThat(response.getStatus())
+                .as("POST must not be rejected by the verb gate with a 405")
+                .isNotEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
     }
 
     @Test
@@ -231,21 +195,16 @@ class FaxControllerMethodGateUnitTest extends CarlosUnitTestBase {
                 .thenReturn(true);
         request.setMethod("POST"); // no method param -- execute() falls through to cancel()
 
-        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
-            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
+        String result = newController(FaxController.class).execute(request, response);
 
-            String result = newController(FaxController.class).execute();
-
-            assertThat(response.getStatus())
-                    .as("POST must not be rejected by the verb gate with a 405")
-                    .isNotEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            // cancel() with no faxFilePath/transactionType set has nowhere to return to and says
-            // so -- the point under test is only that dispatch reached cancel() rather than being
-            // rejected at the verb gate.
-            assertThat(result).isEqualTo(FaxController.NONE);
-            assertThat(response.getErrorMessage()).isEqualTo("Unknown transaction type");
-        }
+        assertThat(response.getStatus())
+                .as("POST must not be rejected by the verb gate with a 405")
+                .isNotEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+        // cancel() with no faxFilePath/transactionType set has nowhere to return to and says
+        // so -- the point under test is only that dispatch reached cancel() rather than being
+        // rejected at the verb gate.
+        assertThat(result).isEqualTo(FaxController.NONE);
+        assertThat(response.getErrorMessage()).isEqualTo("Unknown transaction type");
     }
 
     @Test
@@ -255,21 +214,16 @@ class FaxControllerMethodGateUnitTest extends CarlosUnitTestBase {
         request.setMethod("GET");
         request.setParameter("method", "getPreview");
 
-        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
-            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
+        String result = newController(FaxController.class).execute(request, response);
 
-            String result = newController(FaxController.class).execute();
-
-            // getPreview streams directly to the response and always returns NONE; the gate must
-            // not have short-circuited it with a 405 (the missing-privilege 403 below proves
-            // getPreview() itself ran).
-            assertThat(result).isEqualTo(PageSupport.NONE);
-            assertThat(response.getStatus())
-                    .as("getPreview must stay verb-open on GET")
-                    .isNotEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
-        }
+        // getPreview streams directly to the response and always returns NONE; the gate must
+        // not have short-circuited it with a 405 (the missing-privilege 403 below proves
+        // getPreview() itself ran).
+        assertThat(result).isEqualTo(PageSupport.NONE);
+        assertThat(response.getStatus())
+                .as("getPreview must stay verb-open on GET")
+                .isNotEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
     }
 
     @Test
@@ -279,18 +233,13 @@ class FaxControllerMethodGateUnitTest extends CarlosUnitTestBase {
         request.setMethod("GET");
         request.setParameter("method", "getPageCount");
 
-        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
-            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
+        String result = newController(FaxController.class).execute(request, response);
 
-            String result = newController(FaxController.class).execute();
-
-            assertThat(result).isEqualTo(PageSupport.NONE);
-            assertThat(response.getStatus())
-                    .as("getPageCount must stay verb-open on GET")
-                    .isNotEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
-        }
+        assertThat(result).isEqualTo(PageSupport.NONE);
+        assertThat(response.getStatus())
+                .as("getPageCount must stay verb-open on GET")
+                .isNotEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
     }
 
     @Test
@@ -300,18 +249,13 @@ class FaxControllerMethodGateUnitTest extends CarlosUnitTestBase {
         request.setMethod("GET");
         request.setParameter("method", "prepareFax");
 
-        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
-            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
+        // The eForm handoff now preserves POST through a 307 redirect.
+        String result = newController(FaxController.class).execute(request, response);
 
-            // The eForm handoff now preserves POST through a 307 redirect.
-            String result = newController(FaxController.class).execute();
-
-            assertThat(result).isEqualTo(PageSupport.NONE);
-            assertThat(response.getStatus())
-                    .isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            assertThat(response.getHeader("Allow")).isEqualTo("POST");
-            verifyNoInteractions(documentAttachmentManager);
-        }
+        assertThat(result).isEqualTo(PageSupport.NONE);
+        assertThat(response.getStatus())
+                .isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+        assertThat(response.getHeader("Allow")).isEqualTo("POST");
+        verifyNoInteractions(documentAttachmentManager);
     }
 }

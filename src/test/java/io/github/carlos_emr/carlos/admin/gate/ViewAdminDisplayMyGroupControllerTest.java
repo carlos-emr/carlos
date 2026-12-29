@@ -15,7 +15,6 @@ package io.github.carlos_emr.carlos.admin.gate;
 
 import jakarta.servlet.http.HttpServletRequest;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -48,19 +47,16 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 @Tag("gate")
 class ViewAdminDisplayMyGroupControllerTest extends CarlosUnitTestBase {
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     @Mock private SecurityInfoManager securityInfoManager;
     @Mock private LoggedInInfo loggedInInfo;
     private ViewAdminDisplayMyGroupController action;
+    private MockHttpServletRequest request;
 
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        MockHttpServletRequest request = new MockHttpServletRequest();
-
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+        request = new MockHttpServletRequest();
 
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
@@ -75,9 +71,6 @@ class ViewAdminDisplayMyGroupControllerTest extends CarlosUnitTestBase {
         if (loggedInInfoMock != null) {
             loggedInInfoMock.close();
         }
-        if (servletActionContextMock != null) {
-            servletActionContextMock.close();
-        }
     }
 
     @ParameterizedTest
@@ -86,7 +79,7 @@ class ViewAdminDisplayMyGroupControllerTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(loggedInInfo, object, "r", null))
                 .thenReturn(true);
 
-        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(request)).isEqualTo(PageSupport.SUCCESS);
 
         verify(securityInfoManager).hasPrivilege(loggedInInfo, object, "r", null);
     }
@@ -97,7 +90,7 @@ class ViewAdminDisplayMyGroupControllerTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_site_access_privacy", "r", null))
                 .thenReturn(true);
 
-        assertThatThrownBy(() -> action.execute())
+        assertThatThrownBy(() -> action.execute(request))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_admin.schedule");
     }

@@ -16,12 +16,12 @@ import java.io.IOException;
 import java.util.List;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -41,9 +41,7 @@ public class MasterRecordAddressController extends PageSupport {
     }
 
     @RequestMapping(path = "/demographic/MasterRecordAddress", method = {RequestMethod.GET, RequestMethod.POST})
-    public String execute() throws IOException {
-        var request = CurrentRequest.getRequest();
-        var response = CurrentRequest.getResponse();
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
         response.setHeader("Cache-Control", "private, no-store");
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");

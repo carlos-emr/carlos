@@ -24,7 +24,6 @@ import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
 import io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager;
 import io.github.carlos_emr.carlos.PMmodule.utility.ProgramAccessCache;
 import io.github.carlos_emr.carlos.PMmodule.utility.RoleCache;
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDaoBaseIntegrationTest;
 import io.github.carlos_emr.carlos.casemgmt.dao.RoleProgramAccessDAO;
@@ -449,18 +448,13 @@ class ChartOpenedOnNoteIntegrationTest extends CaseManagementNoteDaoBaseIntegrat
     private String edit(MockHttpServletRequest chart) throws Exception {
         request = chart;
         response = new MockHttpServletResponse();
-        PageRequests.open(request, response);
         // The issue list of the page has tests of its own; the note and its text are not built there.
         CaseManagementEntryController action = spy(newController(CaseManagementEntryController.class, manager, locks, security,
                 mock(CaseManagementIssueListLoader.class)));
         doReturn("FAKE-Last, FAKE-First").when(action).getDemoName(anyString());
         doReturn("40").when(action).getDemoAge(anyString());
         doReturn("1986-01-01").when(action).getDemoDOB(anyString());
-        try {
-            return action.edit();
-        } finally {
-            PageRequests.clear();
-        }
+        return action.edit(request, response);
     }
 
     private void useProgram(String program) {

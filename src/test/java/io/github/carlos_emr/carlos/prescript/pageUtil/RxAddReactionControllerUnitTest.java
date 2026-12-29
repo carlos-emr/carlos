@@ -13,7 +13,6 @@
  */
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -30,7 +29,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.mock.web.MockHttpServletResponse;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -54,7 +52,6 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 @Tag("rx")
 class RxAddReactionControllerUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private SecurityInfoManager securityInfoManager;
     private MockHttpServletRequest request;
@@ -73,14 +70,10 @@ class RxAddReactionControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("ID", "");
         request.setParameter("type", "8");
         request.setParameter("name", "PENICILLINS");
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
     }
 
     @AfterEach
     void tearDown() {
-        servletActionContextMock.close();
         loggedInInfoMock.close();
     }
 
@@ -89,7 +82,7 @@ class RxAddReactionControllerUnitTest extends CarlosUnitTestBase {
     void shouldCarryAtcClass_whenShortcutSendsClassCode() throws Exception {
         request.setParameter("atc", " J01C ");
 
-        assertThat(newController(RxAddReactionController.class).execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(RxAddReactionController.class).execute(request)).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(request.getAttribute("atc")).isEqualTo("J01C");
         assertThat(request.getAttribute("type")).isEqualTo("8");
@@ -102,7 +95,7 @@ class RxAddReactionControllerUnitTest extends CarlosUnitTestBase {
     void shouldCarryNoAtcClass_whenCodeIsNotAClassCode(String atc) throws Exception {
         request.setParameter("atc", atc);
 
-        newController(RxAddReactionController.class).execute();
+        newController(RxAddReactionController.class).execute(request);
 
         assertThat(request.getAttribute("atc")).isNull();
     }
@@ -110,7 +103,7 @@ class RxAddReactionControllerUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should carry no ATC class when none was sent, as for a search result")
     void shouldCarryNoAtcClass_whenNoneWasSent() throws Exception {
-        newController(RxAddReactionController.class).execute();
+        newController(RxAddReactionController.class).execute(request);
 
         assertThat(request.getAttribute("atc")).isNull();
     }
@@ -120,7 +113,7 @@ class RxAddReactionControllerUnitTest extends CarlosUnitTestBase {
     void shouldThrowSecurityException_whenRxWriteIsMissing() {
         when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_rx"), eq("w"), isNull())).thenReturn(false);
 
-        assertThatThrownBy(() -> newController(RxAddReactionController.class).execute())
+        assertThatThrownBy(() -> newController(RxAddReactionController.class).execute(request))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_rx)");
     }

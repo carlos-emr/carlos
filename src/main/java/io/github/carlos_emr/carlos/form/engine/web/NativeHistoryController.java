@@ -19,7 +19,6 @@
  */
 package io.github.carlos_emr.carlos.form.engine.web;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -52,9 +51,8 @@ public class NativeHistoryController extends PageSupport {
 
     @RequestMapping(path = "/form/nativeHistory", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/form/engine/history.jsp")
-    public String execute() throws IOException, ServletException {
-        HttpServletRequest request = CurrentRequest.getRequest();
-        HttpServletResponse response = CurrentRequest.getResponse();
+    public String execute(HttpServletRequest request, HttpServletResponse response)
+            throws IOException, ServletException {
         if (!FormRouteController.reads(request)) {
             JsonReply.allowOnly(response, "GET, HEAD");
             return NONE;

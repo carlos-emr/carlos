@@ -43,7 +43,6 @@ import java.util.Map;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -83,10 +82,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
 public class GenTaController extends PageSupport {
     private final SecurityInfoManager securityInfoManager;
 
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
-
     private final TeleplanS21Dao s21Dao;
     private final TeleplanS00Dao s00Dao;
     private final TeleplanS23Dao s23Dao;
@@ -116,7 +111,7 @@ public class GenTaController extends PageSupport {
     @RequestMapping(path = "/billing/CA/BC/ProcessRemittance", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "C12", view = "/WEB-INF/jsp/billing/CA/BC/billStatus.jsp")
     @Outcome(name = "S21", view = "/WEB-INF/jsp/billing/CA/BC/viewReconcileReports.jsp")
-    public String execute() throws Exception {
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin.billing", "w", null)) {
             throw new SecurityException("missing required sec object (_admin.billing)");
@@ -132,7 +127,7 @@ public class GenTaController extends PageSupport {
         try {
             return transactions.execute(status -> {
                 try {
-                    return importFile();
+                    return importFile(request);
                 } catch (IOException failed) {
                     throw new UncheckedIOException(failed);
                 }
@@ -174,7 +169,7 @@ public class GenTaController extends PageSupport {
 
     // FindSecBugs PATH_TRAVERSAL_IN: path validated for directory containment via PathValidationUtils before use
     @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "path validated for directory containment via PathValidationUtils before use")
-    private String importFile() throws IOException {
+    private String importFile(HttpServletRequest request) throws IOException {
         MSPReconcile mspReconcile = new MSPReconcile();
         var summaries = new TeleplanRemittanceFields.Summaries();
         // C12 has a payee but no payment date. Remember the most recent header for each

@@ -25,7 +25,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.documentManager.EDoc;
@@ -112,10 +111,7 @@ public class DocumentTextBoxesController extends PageSupport {
             justification = "application/json body serialised by Jackson with no caller-supplied content; "
                     + "case-insensitive comparison of an ASCII protocol constant is locale-independent; "
                     + "the path is confined to the document directory by PathValidationUtils before any read")
-    public String execute() throws Exception {
-        HttpServletRequest request = CurrentRequest.getRequest();
-        HttpServletResponse response = CurrentRequest.getResponse();
-
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         // Read-scope, so GET and HEAD only. This endpoint carries no CSRF token because it
         // mutates nothing; accepting POST would widen a token-free surface for no gain.
         String method = request.getMethod();

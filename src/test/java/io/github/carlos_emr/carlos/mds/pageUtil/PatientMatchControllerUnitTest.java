@@ -45,7 +45,6 @@ import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
@@ -68,7 +67,6 @@ class PatientMatchControllerUnitTest extends CarlosUnitTestBase {
     private SecurityInfoManager security;
     private MrpRoutingService mrpRouting;
     private LoggedInInfo loggedInInfo;
-    private MockedStatic<CurrentRequest> servlet;
     private MockedStatic<LoggedInInfo> login;
     private MockedStatic<CommonLabResultData> labResults;
 
@@ -90,9 +88,6 @@ class PatientMatchControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("demographicNo", "42");
         response = new MockHttpServletResponse();
 
-        servlet = mockStatic(CurrentRequest.class);
-        servlet.when(CurrentRequest::getRequest).thenReturn(request);
-        servlet.when(CurrentRequest::getResponse).thenReturn(response);
         login = mockStatic(LoggedInInfo.class);
         login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(loggedInInfo);
         labResults = mockStatic(CommonLabResultData.class);
@@ -102,7 +97,6 @@ class PatientMatchControllerUnitTest extends CarlosUnitTestBase {
     void tearDown() {
         labResults.close();
         login.close();
-        servlet.close();
     }
 
     @ParameterizedTest
@@ -111,7 +105,7 @@ class PatientMatchControllerUnitTest extends CarlosUnitTestBase {
     void shouldRejectReadMethod_beforeAnyRoutingChange(String method) throws Exception {
         request.setMethod(method);
 
-        assertThat(new PatientMatchController(mrpRouting, registered(SecurityInfoManager.class)).execute()).isEqualTo(PageSupport.NONE);
+        assertThat(new PatientMatchController(mrpRouting, registered(SecurityInfoManager.class)).execute(request, response)).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
@@ -122,7 +116,7 @@ class PatientMatchControllerUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should require _lab write")
     void shouldThrowSecurityException_whenLabWriteMissing() {
-        assertThatThrownBy(() -> new PatientMatchController(mrpRouting, registered(SecurityInfoManager.class)).execute())
+        assertThatThrownBy(() -> new PatientMatchController(mrpRouting, registered(SecurityInfoManager.class)).execute(request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_lab)");
         labResults.verifyNoInteractions();
@@ -134,7 +128,7 @@ class PatientMatchControllerUnitTest extends CarlosUnitTestBase {
     void shouldRouteToMrp_afterSavedMatch() throws Exception {
         when(security.hasPrivilege(loggedInInfo, "_lab", "w", null)).thenReturn(true);
 
-        assertThat(new PatientMatchController(mrpRouting, registered(SecurityInfoManager.class)).execute()).isEqualTo(PageSupport.NONE);
+        assertThat(new PatientMatchController(mrpRouting, registered(SecurityInfoManager.class)).execute(request, response)).isEqualTo(PageSupport.NONE);
 
         verify(mrpRouting).matchSelectedPatientLab("555", "HL7", 42, "visible-revision", loggedInInfo);
         assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/oscarMDS/ViewOpenEChart?demographicNo=42");
@@ -148,7 +142,7 @@ class PatientMatchControllerUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(loggedInInfo, "_lab", "w", null)).thenReturn(true);
         request.addHeader("Accept", accept);
 
-        assertThat(new PatientMatchController(mrpRouting, registered(SecurityInfoManager.class)).execute()).isEqualTo(PageSupport.NONE);
+        assertThat(new PatientMatchController(mrpRouting, registered(SecurityInfoManager.class)).execute(request, response)).isEqualTo(PageSupport.NONE);
 
         verify(mrpRouting).matchSelectedPatientLab("555", "HL7", 42, "visible-revision", loggedInInfo);
         assertThat(response.getStatus()).isEqualTo(200);
@@ -162,7 +156,7 @@ class PatientMatchControllerUnitTest extends CarlosUnitTestBase {
     void shouldRetainFormRedirect_whenJsonIsNotExplicitlyAccepted(String accept) throws Exception {
         when(security.hasPrivilege(loggedInInfo, "_lab", "w", null)).thenReturn(true);
         request.addHeader("Accept", accept);
-        new PatientMatchController(mrpRouting, registered(SecurityInfoManager.class)).execute();
+        new PatientMatchController(mrpRouting, registered(SecurityInfoManager.class)).execute(request, response);
         assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/oscarMDS/ViewOpenEChart?demographicNo=42");
         verify(mrpRouting).matchSelectedPatientLab("555", "HL7", 42, "visible-revision", loggedInInfo);
     }
@@ -172,7 +166,7 @@ class PatientMatchControllerUnitTest extends CarlosUnitTestBase {
     void shouldRejectMalformedPatient_whenNoMatchCanBeMade() throws Exception {
         when(security.hasPrivilege(loggedInInfo, "_lab", "w", null)).thenReturn(true);
         request.setParameter("demographicNo", "not-a-patient");
-        assertThat(new PatientMatchController(mrpRouting, registered(SecurityInfoManager.class)).execute()).isEqualTo(PageSupport.NONE);
+        assertThat(new PatientMatchController(mrpRouting, registered(SecurityInfoManager.class)).execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(response.getRedirectedUrl()).isNull();
         verifyNoInteractions(mrpRouting);
@@ -183,7 +177,7 @@ class PatientMatchControllerUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(loggedInInfo, "_lab", "w", null)).thenReturn(true);
         doThrow(new io.github.carlos_emr.carlos.lab.service.LabAssignmentReviewService.Changed())
                 .when(mrpRouting).matchSelectedPatientLab("555", "HL7", 42, "visible-revision", loggedInInfo);
-        new PatientMatchController(mrpRouting, registered(SecurityInfoManager.class)).execute();
+        new PatientMatchController(mrpRouting, registered(SecurityInfoManager.class)).execute(request, response);
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(response.getRedirectedUrl()).isNull();
     }
@@ -195,7 +189,7 @@ class PatientMatchControllerUnitTest extends CarlosUnitTestBase {
         doThrow(new IllegalStateException("database down"))
                 .when(mrpRouting).matchSelectedPatientLab("555", "HL7", 42, "visible-revision", loggedInInfo);
 
-        assertThat(new PatientMatchController(mrpRouting, registered(SecurityInfoManager.class)).execute()).isEqualTo(PageSupport.NONE);
+        assertThat(new PatientMatchController(mrpRouting, registered(SecurityInfoManager.class)).execute(request, response)).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(500);
         assertThat(response.getRedirectedUrl()).isNull();

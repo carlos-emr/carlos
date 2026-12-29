@@ -51,6 +51,7 @@ import io.github.carlos_emr.carlos.utility.SafeEncode;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.*;
 
@@ -309,7 +310,8 @@ public class EctDisplayLabController extends EctDisplayController {
     @RequestMapping(path = "/encounter/displayLabs", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/encounter/LeftNavBarDisplay.jsp")
     @Outcome(name = "error", view = "/WEB-INF/jsp/encounter/LeftNavBarError.jsp", onFailure = true)
-    public String displayLabs() throws IOException, ServletException {
-        return execute();
+    public String displayLabs(HttpServletRequest request, HttpServletResponse response)
+            throws IOException, ServletException {
+        return execute(request, response);
     }
 }

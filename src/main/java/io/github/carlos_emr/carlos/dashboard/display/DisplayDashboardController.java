@@ -31,7 +31,6 @@ package io.github.carlos_emr.carlos.dashboard.display;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -54,9 +53,6 @@ import io.github.carlos_emr.carlos.utility.LogSafe;
 
 @PageController
 public class DisplayDashboardController extends PageSupport {
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     private final SecurityInfoManager securityInfoManager;
     private final DashboardManager dashboardManager;
     private final ProviderManager2 providerManager;
@@ -72,12 +68,12 @@ public class DisplayDashboardController extends PageSupport {
     @RequestMapping(path = "/web/dashboard/display/DashboardDisplay", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/web/dashboard/display/DashboardDisplay.jsp")
     @Outcome(name = "unauthorized", view = "/WEB-INF/jsp/error/securityError.jsp")
-    public String execute() throws IOException {
-        return getDashboard();
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        return getDashboard(request, response);
     }
 
     @SuppressWarnings("unused")
-    public String getDashboard() throws IOException {
+    public String getDashboard(HttpServletRequest request, HttpServletResponse response) throws IOException {
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 

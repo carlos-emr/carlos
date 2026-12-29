@@ -21,7 +21,6 @@
  */
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
@@ -69,7 +68,6 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 @Tag("prescript")
 class RxWriteScriptControllerListPreviousInstructionsUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private AutoCloseable mocks;
 
@@ -106,10 +104,6 @@ class RxWriteScriptControllerListPreviousInstructionsUnitTest extends CarlosUnit
         registerMock(DemographicManager.class, mockDemographicManager);
         registerMock(RxManager.class, mockRxManager);
 
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
-
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(mockLoggedInInfo);
@@ -144,9 +138,6 @@ class RxWriteScriptControllerListPreviousInstructionsUnitTest extends CarlosUnit
         if (loggedInInfoMock != null) {
             loggedInInfoMock.close();
         }
-        if (servletActionContextMock != null) {
-            servletActionContextMock.close();
-        }
         if (mocks != null) {
             mocks.close();
         }
@@ -158,7 +149,7 @@ class RxWriteScriptControllerListPreviousInstructionsUnitTest extends CarlosUnit
         when(mockRequest.getMethod()).thenReturn("GET");
         when(mockRequest.getParameter("randomId")).thenReturn("42");
 
-        String result = action.listPreviousInstructions();
+        String result = action.listPreviousInstructions(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(RxWriteScriptController.NONE);
         verify(mockResponse).setHeader("Allow", "POST");
@@ -175,7 +166,7 @@ class RxWriteScriptControllerListPreviousInstructionsUnitTest extends CarlosUnit
     void shouldClearHistory_whenRandomIdIsInvalidOrMissing(String randomId) throws Exception {
         when(mockRequest.getParameter("randomId")).thenReturn(randomId);
 
-        String result = action.listPreviousInstructions();
+        String result = action.listPreviousInstructions(mockRequest, mockResponse);
 
         assertThat(result).isNull();
         assertThat(bean.getListMedHistory()).isEmpty();
@@ -195,7 +186,7 @@ class RxWriteScriptControllerListPreviousInstructionsUnitTest extends CarlosUnit
             when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
             rxUtilMock.when(() -> RxUtil.getPreviousInstructions(prescription, 123, "999998")).thenReturn(history);
 
-            String result = action.listPreviousInstructions();
+            String result = action.listPreviousInstructions(mockRequest, mockResponse);
 
             assertThat(result).isNull();
             assertThat(bean.getListMedHistory()).containsExactlyElementsOf(history);

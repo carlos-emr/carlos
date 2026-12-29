@@ -5,7 +5,6 @@
  */
 package io.github.carlos_emr.carlos.billing.web;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingFormConfigurationService;
 import io.github.carlos_emr.carlos.commn.model.CtlBillingService;
@@ -58,7 +57,7 @@ class DbManageBillingformServiceControllerUnitTest extends CarlosUnitTestBase {
                 new IllegalArgumentException("PRIVATE_BILLING_CAUSE")))
                 .when(billingFormConfigurationService).replaceServiceCodes(eq("42"), any());
         try (var logs = io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(DbManageBillingformServiceController.class)) {
-            assertThat(newController(DbManageBillingformServiceController.class).execute()).isEqualTo(PageSupport.NONE);
+            assertThat(newController(DbManageBillingformServiceController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(persistenceFailure ? 500 : 400);
             // parseServiceOrder wraps the numeric exception; neither its sensitive cause
             // nor its message may be attached to the emitted validation diagnostic.
@@ -69,7 +68,6 @@ class DbManageBillingformServiceControllerUnitTest extends CarlosUnitTestBase {
         }
     }
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private SecurityInfoManager securityInfoManager;
     private BillingFormConfigurationService billingFormConfigurationService;
@@ -92,10 +90,6 @@ class DbManageBillingformServiceControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("type", "Family Medicine");
         response = new MockHttpServletResponse();
 
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
-
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
@@ -108,9 +102,6 @@ class DbManageBillingformServiceControllerUnitTest extends CarlosUnitTestBase {
         if (loggedInInfoMock != null) {
             loggedInInfoMock.close();
         }
-        if (servletActionContextMock != null) {
-            servletActionContextMock.close();
-        }
     }
 
     @Test
@@ -122,7 +113,7 @@ class DbManageBillingformServiceControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("group1_service1", "K005A");
         request.setParameter("group1_service1_order", "bad");
 
-        String result = newController(DbManageBillingformServiceController.class).execute();
+        String result = newController(DbManageBillingformServiceController.class).execute(request, response);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
@@ -138,7 +129,7 @@ class DbManageBillingformServiceControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("group1_service1", "K005A");
         request.setParameter("group1_service1_order", "2");
 
-        String result = newController(DbManageBillingformServiceController.class).execute();
+        String result = newController(DbManageBillingformServiceController.class).execute(request, response);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/billing/CA/ON/ManageBillingform");
@@ -153,7 +144,7 @@ class DbManageBillingformServiceControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("group3_service19", serviceCode);
         request.setParameter("group3_service19_order", "7");
 
-        newController(DbManageBillingformServiceController.class).execute();
+        newController(DbManageBillingformServiceController.class).execute(request, response);
 
         ArgumentCaptor<List<CtlBillingService>> rows = ArgumentCaptor.captor();
         verify(billingFormConfigurationService).replaceServiceCodes(eq("42"), rows.capture());
@@ -176,7 +167,7 @@ class DbManageBillingformServiceControllerUnitTest extends CarlosUnitTestBase {
         }
         request.setParameter("group1_service0_order", "invalid");
 
-        newController(DbManageBillingformServiceController.class).execute();
+        newController(DbManageBillingformServiceController.class).execute(request, response);
 
         ArgumentCaptor<List<CtlBillingService>> rows = ArgumentCaptor.captor();
         verify(billingFormConfigurationService).replaceServiceCodes(eq("42"), rows.capture());

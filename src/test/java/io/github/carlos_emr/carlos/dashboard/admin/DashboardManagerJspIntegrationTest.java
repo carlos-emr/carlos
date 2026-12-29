@@ -9,7 +9,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.model.Dashboard;
 import io.github.carlos_emr.carlos.managers.DashboardManager;
@@ -143,11 +142,9 @@ class DashboardManagerJspIntegrationTest {
 
     private void runAction(HttpServletRequest request, int expectedStatus) throws Exception {
         var response = new MockHttpServletResponse();
-        try (var servlet = mockStatic(CurrentRequest.class); var login = mockStatic(LoggedInInfo.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            servlet.when(CurrentRequest::getResponse).thenReturn(response);
+        try (var login = mockStatic(LoggedInInfo.class)) {
             login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(info);
-            assertThat(new DashboardManagerController(manager, security, mock(PlatformTransactionManager.class)).execute()).isEqualTo(PageSupport.SUCCESS);
+            assertThat(new DashboardManagerController(manager, security, mock(PlatformTransactionManager.class)).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
         }
         assertThat(response.getStatus()).isEqualTo(expectedStatus);
     }

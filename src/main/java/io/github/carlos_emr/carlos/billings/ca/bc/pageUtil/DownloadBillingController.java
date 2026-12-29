@@ -28,7 +28,6 @@ import java.util.List;
 import java.util.Optional;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billing.CA.dao.BillActivityDao;
@@ -108,9 +107,7 @@ public final class DownloadBillingController extends PageSupport {
     // and the resolved file is checked to lie inside the canonical HOME_DIR before it is read.
     @RequestMapping(path = "/billing/CA/BC/DownloadBilling", method = {RequestMethod.GET, RequestMethod.POST})
     @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "the name is a single validated path component that a billactivity row names, and the resolved file is checked to lie inside the canonical HOME_DIR before it is read")
-    public String execute() throws IOException {
-        HttpServletRequest request = CurrentRequest.getRequest();
-        HttpServletResponse response = CurrentRequest.getResponse();
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (loggedInInfo == null || !BcTeleplanAccessValidator.hasBillingReadPrivilege(securityInfoManager, loggedInInfo)) {
             throw new SecurityException("missing required sec object (_billing)");

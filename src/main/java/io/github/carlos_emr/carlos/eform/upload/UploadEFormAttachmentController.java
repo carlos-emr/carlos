@@ -35,7 +35,6 @@ import java.nio.charset.StandardCharsets;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.form.FormField;
@@ -52,10 +51,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
 
 @PageController
 public class UploadEFormAttachmentController extends PageSupport {
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
-
     private final SecurityInfoManager securityInfoManager;
 
     public UploadEFormAttachmentController(SecurityInfoManager securityInfoManager) {
@@ -63,13 +58,13 @@ public class UploadEFormAttachmentController extends PageSupport {
     }
 
     @RequestMapping(path = "/eform/eFormAttachmentForm", method = {RequestMethod.GET, RequestMethod.POST})
-    public String execute() {
+    public String execute(HttpServletRequest request, HttpServletResponse response) {
 
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_edoc", "w", null)) {
             throw new SecurityException("missing required sec object (_edoc)");
         }
         if (uploadValidationError != null) {
-            writeError("Invalid filename");
+            writeError(response, "Invalid filename");
             return NONE;
         }
         // This action has NO uploaded-file binding, so the attachment bytes were never stored: the
@@ -80,7 +75,7 @@ public class UploadEFormAttachmentController extends PageSupport {
         // PathValidationUtils.validateUpload before persisting any metadata.
         MiscUtils.getLogger().warn("eForm attachment upload invoked but is not implemented (no file storage); rejecting without persisting metadata");
         response.setStatus(HttpServletResponse.SC_NOT_IMPLEMENTED);
-        writeError("eForm attachment upload is not available.");
+        writeError(response, "eForm attachment upload is not available.");
         return NONE;
     }
     @FormField
@@ -100,7 +95,7 @@ public class UploadEFormAttachmentController extends PageSupport {
         }
     }
 
-    private void writeError(String message) {
+    private void writeError(HttpServletResponse response, String message) {
         String errorMsg = "<div id=\"error\">error</div><div id=\"message\">" + SafeEncode.forHtmlContent(message) + "</div>";
         try {
             // Explicit type + charset so the fragment is deterministic across JVMs: getBytes() with

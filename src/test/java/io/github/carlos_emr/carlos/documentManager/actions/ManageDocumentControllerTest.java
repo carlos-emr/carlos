@@ -21,7 +21,6 @@ package io.github.carlos_emr.carlos.documentManager.actions;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDAO;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteLinkDAO;
@@ -159,7 +158,6 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
     private SecurityInfoManager securityInfoManager;
 
     private AutoCloseable mocks;
-    private MockedStatic<CurrentRequest> servletActionContext;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
     private TestManageDocumentController action;
@@ -196,9 +194,6 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
         registerMock(SecurityInfoManager.class, securityInfoManager);
         request = new MockHttpServletRequest();
         response = spy(new MockHttpServletResponse());
-        servletActionContext = mockStatic(CurrentRequest.class);
-        servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
-        servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
         action = new TestManageDocumentController();
     }
 
@@ -206,9 +201,6 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
     void tearDown() throws Exception {
         restoreProperty("INCOMINGDOCUMENT_DIR", previousIncomingDocumentDir);
         restoreProperty("DOCUMENT_DIR", previousDocumentDir);
-        if (servletActionContext != null) {
-            servletActionContext.close();
-        }
         if (mocks != null) {
             mocks.close();
         }
@@ -235,9 +227,9 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
 
     private void metadata(String route) {
         try (MockedStatic<EDocUtil> edoc = mockStatic(EDocUtil.class)) {
-            if ("ajax".equals(route)) action.documentUpdateAjax();
-            else if ("legacy".equals(route)) action.documentUpdate();
-            else {request.removeParameter("method"); action.execute();}
+            if ("ajax".equals(route)) action.documentUpdateAjax(request, response);
+            else if ("legacy".equals(route)) action.documentUpdate(request, response);
+            else {request.removeParameter("method"); action.execute(request, response);}
         }
     }
 
@@ -622,17 +614,17 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
 
     @ParameterizedTest @ValueSource(strings = {"GET", "HEAD"})
     void providerUnlinkRequiresPost(String verb) {
-        prepareMetadata(); request.setMethod(verb); action.removeLinkFromDocument();
+        prepareMetadata(); request.setMethod(verb); action.removeLinkFromDocument(request, response);
         assertThat(response.getStatus()).isEqualTo(405); assertNoMetadataWrites();
     }
 
     @Test void providerUnlinkChecksTypeAndActualSourceBeforeRemovingAnything() throws Exception {
         Document document = prepareMetadata(); request.setParameter("docId", "42"); request.setParameter("providerNo", "999998");
-        request.setParameter("docType", "HL7"); action.removeLinkFromDocument();
+        request.setParameter("docType", "HL7"); action.removeLinkFromDocument(request, response);
         assertThat(response.getStatus()).isEqualTo(403); verifyNoInteractions(providerInboxRoutingDao);
         response.reset(); request.setParameter("docType", "DOC"); document.setRestrictToProgram(true); document.setProgramId(99);
-        action.removeLinkFromDocument(); assertThat(response.getStatus()).isEqualTo(403); verifyNoInteractions(providerInboxRoutingDao);
-        response.reset(); document.setRestrictToProgram(false); action.removeLinkFromDocument();
+        action.removeLinkFromDocument(request, response); assertThat(response.getStatus()).isEqualTo(403); verifyNoInteractions(providerInboxRoutingDao);
+        response.reset(); document.setRestrictToProgram(false); action.removeLinkFromDocument(request, response);
         assertThat(response.getStatus()).isEqualTo(200); verify(providerInboxRoutingDao).removeLinkFromDocument("DOC", 42, "999998");
         var data = new com.fasterxml.jackson.databind.ObjectMapper().readTree(response.getContentAsString());
         assertThat(data.path("success").asBoolean()).isTrue(); assertThat(data.path("document").asInt()).isEqualTo(42);
@@ -642,7 +634,7 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
     @Test void providerUnlinkFailureCannotClaimSuccess() throws Exception {
         prepareMetadata(); request.setParameter("docId", "42"); request.setParameter("providerNo", "999998"); request.setParameter("docType", "DOC");
         when(providerInboxRoutingDao.removeLinkFromDocument("DOC", 42, "999998")).thenReturn(false);
-        action.removeLinkFromDocument();
+        action.removeLinkFromDocument(request, response);
         assertThat(response.getStatus()).isEqualTo(500); assertThat(metadataTransactions.rollbacks).isEqualTo(1);
         var data = new com.fasterxml.jackson.databind.ObjectMapper().readTree(response.getContentAsString());
         assertThat(data.path("success").asBoolean()).isFalse(); assertThat(data.path("accepted").asBoolean()).isFalse();
@@ -655,7 +647,7 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
         var remaining = new io.github.carlos_emr.carlos.commn.model.ProviderInboxItem();
         remaining.setProviderNo("999997"); remaining.setStatus("N");
         when(providerInboxRoutingDao.getProvidersWithRoutingForDocument("DOC", 42)).thenReturn(List.of(removed, remaining));
-        action.removeLinkFromDocument();
+        action.removeLinkFromDocument(request, response);
         assertThat(response.getStatus()).isEqualTo(200);
         var data = new com.fasterxml.jackson.databind.ObjectMapper().readTree(response.getContentAsString());
         assertThat(data.path("linkedProviders")).hasSize(1);
@@ -680,7 +672,7 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
         request.setParameter("method", "viewDocumentInfo");
         doThrow(new IllegalStateException("writer failed")).when(response).getWriter();
 
-        String result = action.execute();
+        String result = action.execute(request, response);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
@@ -690,10 +682,9 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
     void shouldReturnNone_whenDirectResponseHandlerFailsAfterCommit() {
         request.setParameter("method", "viewDocumentInfo");
         CommittedFailingResponse committedResponse = new CommittedFailingResponse();
-        servletActionContext.when(CurrentRequest::getResponse).thenReturn(committedResponse);
         action = new TestManageDocumentController();
 
-        String result = action.execute();
+        String result = action.execute(request, committedResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(action.getActionErrors()).isEmpty();
@@ -703,7 +694,7 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
     void shouldReturnNoneAndSendForbidden_whenDirectResponseHandlerDeniesAuthorization() {
         request.setParameter("method", "display");
 
-        String result = action.execute();
+        String result = action.execute(request, response);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
@@ -715,7 +706,7 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
     void shouldReturnNoneAndSendForbidden_whenNonDirectHandlerDeniesAuthorization() {
         request.setParameter("method", "refileDocumentAjax");
 
-        String result = action.execute();
+        String result = action.execute(request, response);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
@@ -739,7 +730,7 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
             edocUtil.when(() -> EDocUtil.refileDocument("42", "7"))
                     .thenThrow(new IOException("destination exists"));
 
-            String result = action.execute();
+            String result = action.execute(request, response);
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
@@ -755,7 +746,7 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
         request.setParameter("documentId", "42");
         request.setParameter("queueId", "2");
         try (MockedStatic<EDocUtil> edocUtil = mockStatic(EDocUtil.class)) {
-            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+            assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(403);
             edocUtil.verifyNoInteractions();
         }
@@ -771,7 +762,7 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
         request.setParameter("queueId", "1");
         when(ctlDocumentDao.findByDocumentNoAndModule(42, "demographic")).thenReturn(List.of(patientLink(100)));
         try (MockedStatic<EDocUtil> edocUtil = mockStatic(EDocUtil.class)) {
-            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+            assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(403);
             edocUtil.verifyNoInteractions();
         }
@@ -787,7 +778,7 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
         request.setParameter("queueId", "../other");
 
         try (MockedStatic<EDocUtil> edocUtil = mockStatic(EDocUtil.class)) {
-            String result = action.execute();
+            String result = action.execute(request, response);
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
@@ -806,7 +797,7 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(any(), eq("_queue.7"), eq("r"), isNull())).thenReturn(true);
 
         try (MockedStatic<EDocUtil> edocUtil = mockStatic(EDocUtil.class)) {
-            String result = action.execute();
+            String result = action.execute(request, response);
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -829,7 +820,7 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
         when(queueDao.find(7)).thenReturn(null);
 
         try (MockedStatic<EDocUtil> edocUtil = mockStatic(EDocUtil.class)) {
-            String result = action.execute();
+            String result = action.execute(request, response);
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
@@ -853,7 +844,7 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
         doThrow(new IOException("client went away")).when(response).sendError(anyInt(), anyString());
 
         try (MockedStatic<EDocUtil> edocUtil = mockStatic(EDocUtil.class)) {
-            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+            assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
 
             verify(response).sendError(HttpServletResponse.SC_NOT_FOUND, "document or queue not found");
             edocUtil.verifyNoInteractions();
@@ -873,7 +864,7 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
         doThrow(new IOException("client went away")).when(response).sendError(anyInt(), anyString());
 
         try (MockedStatic<EDocUtil> edocUtil = mockStatic(EDocUtil.class)) {
-            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+            assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
 
             verify(response).sendError(eq(status), anyString());
             verifyNoInteractions(documentDao, queueDao);
@@ -892,7 +883,7 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
         when(documentDao.find(42)).thenReturn(new Document());
 
         try (MockedStatic<EDocUtil> edocUtil = mockStatic(EDocUtil.class)) {
-            String result = action.execute();
+            String result = action.execute(request, response);
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
@@ -905,7 +896,7 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
         request.setParameter("method", "showPage");
         request.setParameter("page", "1");
 
-        String result = action.execute();
+        String result = action.execute(request, response);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
@@ -926,7 +917,7 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
 
         try (MockedStatic<EDocUtil> metadata = mockStatic(EDocUtil.class);
              MockedStatic<PathValidationUtils> paths = mockStatic(PathValidationUtils.class)) {
-            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+            assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(403);
             assertThat(response.getContentAsByteArray()).isEmpty();
             assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
@@ -951,7 +942,7 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
         request.setParameter("demoNo", "10"); // A caller's different patient cannot authorize this routing.
         try (MockedStatic<EDocUtil> metadata = mockStatic(EDocUtil.class);
              MockedStatic<PathValidationUtils> paths = mockStatic(PathValidationUtils.class)) {
-            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+            assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(403);
             assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
             assertThat(response.getContentAsByteArray()).isEmpty();
@@ -971,7 +962,7 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
         route.setDemographicNo(20); route.setLabType("DOC");
         when(patientLabRoutingDao.findDocByDemographic(42)).thenReturn(List.of(route));
         request.setParameter("method", "showPage"); request.setParameter("page", "1"); request.setParameter("doc_no", "42");
-        action.execute();
+        action.execute(request, response);
         assertThat(response.getStatus()).isEqualTo(403);
         verify(documentDao, Mockito.never()).getDocument(anyString());
         verify(securityInfoManager).isAllowedAccessToPatientRecord(any(), eq(20));
@@ -986,7 +977,7 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
         route.setDemographicNo(20); route.setLabType("DOC");
         when(patientLabRoutingDao.findDocByDemographic(42)).thenReturn(List.of(route));
         request.setParameter("method", "showPage"); request.setParameter("page", "1"); request.setParameter("doc_no", "42");
-        action.execute();
+        action.execute(request, response);
         assertThat(response.getStatus()).isEqualTo(403);
         verify(securityInfoManager).hasPrivilege(any(), eq("_edoc"), eq("r"), eq("20"));
         verify(documentDao, Mockito.never()).getDocument(anyString());
@@ -1002,7 +993,7 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
         when(queues.getQueueFromDocument(42)).thenReturn(List.of(queue));
         request.setParameter("method", "showPage"); request.setParameter("page", "1"); request.setParameter("doc_no", "42");
         request.setParameter("queueId", "1");
-        action.execute();
+        action.execute(request, response);
         assertThat(response.getStatus()).isEqualTo(403);
         verify(documentDao, Mockito.never()).getDocument(anyString());
     }
@@ -1023,15 +1014,13 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
         when(securityInfoManager.isAllowedAccessToPatientRecord(allowed, 20)).thenReturn(true);
         request.setParameter("method", "showPage"); request.setParameter("page", "1"); request.setParameter("doc_no", "42");
         try (MockedStatic<PathValidationUtils> paths = cachePaths()) {
-            action.execute();
+            action.execute(request, response);
             assertThat(response.getStatus()).isEqualTo(200);
             assertThat(response.getContentAsByteArray()).isEqualTo(cached);
             request = new MockHttpServletRequest(); response = new MockHttpServletResponse();
-            servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
-            servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
             LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), new LoggedInInfo());
             request.setParameter("method", "showPage"); request.setParameter("page", "1"); request.setParameter("doc_no", "42");
-            action = new TestManageDocumentController(); action.execute();
+            action = new TestManageDocumentController(); action.execute(request, response);
             assertThat(response.getStatus()).isEqualTo(403);
             assertThat(response.getContentAsByteArray()).isEmpty();
             assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
@@ -1051,7 +1040,7 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
         request.setParameter("doc_no", "42");
         request.setParameter("demoNo", "10");
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(403);
         Mockito.verifyNoInteractions(documentDao);
         verify(securityInfoManager).isAllowedAccessToPatientRecord(any(), eq(20));
@@ -1071,7 +1060,7 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
         request.setParameter("programId", "18");
         try (MockedStatic<EDocUtil> metadata = mockStatic(EDocUtil.class);
              MockedStatic<PathValidationUtils> paths = mockStatic(PathValidationUtils.class)) {
-            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+            assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(403);
             assertThat(response.getContentAsByteArray()).isEmpty();
             metadata.verifyNoInteractions(); paths.verifyNoInteractions();
@@ -1097,21 +1086,19 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
         request.setParameter("page", "1");
         request.setParameter("doc_no", "42");
         try (MockedStatic<PathValidationUtils> paths = cachePaths()) {
-            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+            assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(200);
             assertThat(response.getContentAsByteArray()).isEqualTo(cached);
             assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
 
             request = new MockHttpServletRequest();
             response = new MockHttpServletResponse();
-            servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
-            servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
             LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), new LoggedInInfo());
             request.setParameter("method", "showPage");
             request.setParameter("page", "1");
             request.setParameter("doc_no", "42");
             action = new TestManageDocumentController();
-            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+            assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(403);
             assertThat(response.getContentAsByteArray()).isEmpty();
             verify(documentDao, Mockito.times(1)).getDocument("42");
@@ -1132,7 +1119,7 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
         request.setParameter("page", "1");
         request.setParameter("doc_no", "42");
         try (MockedStatic<PathValidationUtils> paths = cachePaths()) {
-            action.execute();
+            action.execute(request, response);
             assertThat(response.getStatus()).isEqualTo(200);
             assertThat(response.getContentAsByteArray()).containsExactly((byte) 9);
             verify(securityInfoManager, Mockito.never()).isAllowedAccessToPatientRecord(any(), anyInt());
@@ -1155,7 +1142,7 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
              MockedStatic<BoundedPdfTask> workers = mockStatic(BoundedPdfTask.class)) {
             workers.when(() -> BoundedPdfTask.runWithin(anyInt(), anyString(), any()))
                     .thenThrow(new BoundedPdfTask.BusyException());
-            action.execute();
+            action.execute(request, response);
             assertThat(response.getStatus()).isEqualTo(503);
             assertThat(response.getHeader("Retry-After")).isEqualTo("1");
             assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
@@ -1177,7 +1164,7 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
         request.setParameter("doc_no", "42");
 
         try (MockedStatic<PathValidationUtils> paths = mockStatic(PathValidationUtils.class)) {
-            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+            assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(404);
             assertThat(response.getContentAsByteArray()).isEmpty();
             assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
@@ -1211,7 +1198,7 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
         CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", tempDir.toString());
         Files.delete(tempDir.resolve("stored.pdf"));
 
-        assertThatThrownBy(action::display).isInstanceOf(IllegalStateException.class)
+        assertThatThrownBy(() -> action.display(request, response)).isInstanceOf(IllegalStateException.class)
                 .hasMessage("Local document file is missing");
         assertThat(response.getHeader("Content-Disposition")).isNull();
         assertThat(response.getContentAsByteArray()).isEmpty();
@@ -1228,7 +1215,7 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
         assertThat(imported.getDocxml()).isNotBlank();
         documentDao.getDocument("42").setDocxml(imported.getDocxml());
 
-        action.display();
+        action.display(request, response);
 
         assertThat(response.getContentType()).isEqualTo("application/pdf");
         assertThat(response.getContentAsString()).isEqualTo("%PDF-1.4 synthetic");
@@ -1241,7 +1228,7 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
         CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", tempDir.toString());
         documentDao.getDocument("42").setDocxml("<otn-import sha256=\"" + "0".repeat(64) + "\"/><p>FAKE note</p>");
 
-        action.display();
+        action.display(request, response);
 
         assertThat(response.getContentType()).startsWith("text/html");
         assertThat(response.getContentAsString()).contains("FAKE note");
@@ -1254,7 +1241,7 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
         try (MockedStatic<PathValidationUtils> paths = cachePaths()) {
             paths.when(() -> PathValidationUtils.validateExistingPath(any(File.class), any(File.class)))
                     .thenReturn(tempDir.resolve("stored.pdf").toFile());
-            action.execute();
+            action.execute(request, response);
         }
 
         assertThat(response.getStatus()).isEqualTo(200);
@@ -1277,7 +1264,7 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
         request.setParameter("curPage", "1");
 
         try (MockedStatic<PathValidationUtils> paths = cachePaths()) {
-            action.execute();
+            action.execute(request, response);
         }
 
         assertThat(response.getStatus()).isEqualTo(200);
@@ -1301,7 +1288,7 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
         request.setParameter("curPage", "1");
 
         try (MockedStatic<PathValidationUtils> paths = cachePaths()) {
-            action.execute();
+            action.execute(request, response);
         }
 
         assertThat(response.getStatus()).isEqualTo(200);
@@ -1324,7 +1311,7 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
         try (MockedStatic<PathValidationUtils> paths = cachePaths()) {
             paths.when(() -> PathValidationUtils.validateExistingPath(any(File.class), any(File.class)))
                     .thenReturn(tempDir.resolve("stored.png").toFile());
-            action.execute();
+            action.execute(request, response);
         }
 
         assertThat(response.getStatus()).isEqualTo(200);
@@ -1343,7 +1330,7 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
         try (MockedStatic<PathValidationUtils> paths = cachePaths()) {
             paths.when(() -> PathValidationUtils.validateExistingPath(any(File.class), any(File.class)))
                     .thenReturn(tempDir.resolve("stored.pdf").toFile());
-            action.execute();
+            action.execute(request, response);
         }
 
         logActionMock.verify(() -> LogAction.addLog("999998", LogConst.READ, LogConst.CON_DOCUMENT, "42",
@@ -1360,7 +1347,7 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
         CarlosProperties.getInstance().setProperty("INCOMINGDOCUMENT_DIR", incoming.toString());
         authorizeIncomingPreview("scan.png");
 
-        action.execute();
+        action.execute(request, response);
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getContentType()).isEqualTo("image/png");
@@ -1380,7 +1367,7 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
         TestManageDocumentController preview = spy(action);
         Mockito.doReturn(supplied.toFile()).when(preview).createIncomingCacheVersion("1", "Fax", "scan.pdf", 1);
 
-        preview.execute();
+        preview.execute(request, response);
 
         assertThat(response.getStatus()).isEqualTo(insideIncomingRoot ? 200 : 500);
         assertThat(response.getContentAsByteArray()).isEqualTo(insideIncomingRoot ? bytes : new byte[0]);
@@ -1396,7 +1383,7 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
         CarlosProperties.getInstance().setProperty("INCOMINGDOCUMENT_DIR", incoming.toString());
         authorizeIncomingPreview("scan.png");
 
-        action.execute();
+        action.execute(request, response);
 
         assertThat(response.getStatus()).isEqualTo(500);
         assertThat(response.getContentAsByteArray()).isEmpty();
@@ -1414,7 +1401,7 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
         try (MockedStatic<BoundedPdfTask> workers = mockStatic(BoundedPdfTask.class)) {
             workers.when(() -> BoundedPdfTask.runWithin(anyInt(), anyString(), any()))
                     .thenThrow(new BoundedPdfTask.BusyException());
-            action.execute();
+            action.execute(request, response);
             assertThat(response.getStatus()).isEqualTo(503);
             assertThat(response.getHeader("Retry-After")).isEqualTo("1");
             assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
@@ -1436,7 +1423,7 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
         try (MockedStatic<BoundedPdfTask> workers = mockStatic(BoundedPdfTask.class)) {
             workers.when(() -> BoundedPdfTask.runWithin(anyInt(), anyString(), any()))
                     .thenThrow(new BoundedPdfTask.BusyException());
-            action.execute();
+            action.execute(request, response);
             assertThat(response.getStatus()).isEqualTo(503);
             org.jsoup.nodes.Document html = org.jsoup.Jsoup.parse(response.getContentAsString());
             assertThat(html.select("script")).hasSize(1);
@@ -1479,7 +1466,7 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
             edoc.when(() -> EDocUtil.getHtmlTicklers(any(), eq("42"))).thenReturn("");
             edoc.when(() -> EDocUtil.getHtmlAcknowledgement(any(), eq("42"))).thenReturn(null);
 
-            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+            assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
         }
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
@@ -1500,7 +1487,7 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
         authorizeIncomingPreview("scan.pdf");
         request.setMethod("GET");
         request.setParameter("method", method);
-        action.execute();
+        action.execute(request, response);
         assertThat(response.getStatus()).isEqualTo(500);
         assertThat(response.getHeader("Retry-After")).isNull();
         assertThat(response.getContentAsString()).doesNotContain("incomingDocumentCapacityWait");
@@ -1512,7 +1499,7 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
         authorizeIncomingPreview("scan.pdf");
         request.setParameter("method", "viewIncomingDocPageAsPdf");
         request.setParameter("curPage", "2");
-        action.execute();
+        action.execute(request, response);
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getContentType()).isEqualTo("application/pdf");
         try (org.apache.pdfbox.pdmodel.PDDocument extracted = org.apache.pdfbox.Loader.loadPDF(response.getContentAsByteArray())) {
@@ -1528,10 +1515,9 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
         authorizeIncomingPreview("scan.pdf");
         request.setParameter("method", "viewIncomingDocPageAsPdf");
         response = new FailingBinaryResponse();
-        servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
         action = new TestManageDocumentController();
 
-        action.execute();
+        action.execute(request, response);
 
         assertThat(response.getStatus()).isEqualTo(500);
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
@@ -1550,7 +1536,7 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
                 delayed.set(invocation.getArgument(2));
                 throw new IOException("simulated execution timeout");
             });
-            action.execute();
+            action.execute(request, response);
         }
         assertThat(response.getStatus()).isEqualTo(500);
         byte[] failure = response.getContentAsByteArray();
@@ -1565,7 +1551,7 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
     void shouldRejectOversizedIncomingRasterBeforeAllocatingPixels(float width, float height) throws Exception {
         createIncomingPdf(new org.apache.pdfbox.pdmodel.common.PDRectangle(width, height));
         authorizeIncomingPreview("scan.pdf");
-        action.execute();
+        action.execute(request, response);
         assertThat(response.getStatus()).isEqualTo(500);
         assertThat(response.getContentAsByteArray()).isEmpty();
         assertThat(Files.exists(tempDir.resolve("incoming/1/Fax_cache/scan_1.png"))).isFalse();
@@ -1675,7 +1661,7 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
         request.setParameter("method", method);
         request.setParameter("queueId", "2");
         try (MockedStatic<io.github.carlos_emr.carlos.documentManager.IncomingDocUtil> incoming = Mockito.mockStatic(io.github.carlos_emr.carlos.documentManager.IncomingDocUtil.class)) {
-            assertThat(action.execute()).isEqualTo("none");
+            assertThat(action.execute(request, response)).isEqualTo("none");
             assertThat(response.getStatus()).isEqualTo(403);
             assertThat(response.getContentAsByteArray()).isEmpty();
             incoming.verifyNoInteractions();
@@ -1784,7 +1770,7 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
                     .getIncomingDocumentFilePathName("1", "Fax", hostileName))
                     .thenReturn(pdfFolder.resolve(hostileName).toString());
 
-            action.displayIncomingDocs();
+            action.displayIncomingDocs(request, response);
         }
 
         String header = response.getHeader("Content-Disposition");
@@ -1821,7 +1807,7 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
         var filedDocument = org.mockito.ArgumentCaptor.forClass(EDoc.class);
         try (MockedStatic<EDocUtil> edocs = Mockito.mockStatic(EDocUtil.class, Mockito.CALLS_REAL_METHODS)) {
             edocs.when(() -> EDocUtil.addDocumentSQL(Mockito.any(EDoc.class))).thenReturn("42");
-            assertThat(action.addIncomingDocument()).isEqualTo("nextIncomingDoc");
+            assertThat(action.addIncomingDocument(request, response)).isEqualTo("nextIncomingDoc");
             edocs.verify(() -> EDocUtil.addDocumentSQL(filedDocument.capture()));
         }
         // Stored under a unique name that still carries the display name for the chart download.
@@ -1838,10 +1824,8 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), new LoggedInInfo());
         request.setParameter("doc_no", "42");
         response = new MockHttpServletResponse();
-        servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
-        servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
 
-        new TestManageDocumentController().display();
+        new TestManageDocumentController().display(request, response);
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getHeader("Content-Disposition")).contains("filename*=UTF-8''%E7%B4%B9%E4%BB%8B%E7%8A%B6.pdf");
@@ -1882,7 +1866,7 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
 
         try (MockedStatic<EDocUtil> edocs = Mockito.mockStatic(EDocUtil.class, Mockito.CALLS_REAL_METHODS)) {
             edocs.when(() -> EDocUtil.addDocumentSQL(Mockito.any(EDoc.class))).thenReturn("42");
-            assertThat(action.addIncomingDocument()).isEqualTo("nextIncomingDoc");
+            assertThat(action.addIncomingDocument(request, response)).isEqualTo("nextIncomingDoc");
             edocs.verify(() -> EDocUtil.addDocumentSQL(filed.capture()));
         }
 
@@ -1906,7 +1890,7 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
             try (MockedStatic<EDocUtil> edocs = Mockito.mockStatic(EDocUtil.class, Mockito.CALLS_REAL_METHODS)) {
                 // The shared CtlDocumentDao stub links document 42; each filing is a separate request.
                 edocs.when(() -> EDocUtil.addDocumentSQL(Mockito.any(EDoc.class))).thenReturn("42");
-                assertThat(action.addIncomingDocument()).isEqualTo("nextIncomingDoc");
+                assertThat(action.addIncomingDocument(request, response)).isEqualTo("nextIncomingDoc");
                 edocs.verify(() -> EDocUtil.addDocumentSQL(filed.capture()));
             }
             storedNames.add(filed.getValue().getFileName());
@@ -1931,7 +1915,7 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
         request.setParameter("flagproviders", "999998");
 
         try (MockedStatic<EDocUtil> edocUtil = Mockito.mockStatic(EDocUtil.class, Mockito.CALLS_REAL_METHODS)) {
-            assertThat(action.addIncomingDocument()).isEqualTo(PageSupport.NONE);
+            assertThat(action.addIncomingDocument(request, response)).isEqualTo(PageSupport.NONE);
             edocUtil.verify(() -> EDocUtil.addDocumentSQL(Mockito.any(EDoc.class)), Mockito.never());
         }
 
@@ -1958,7 +1942,7 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
 
         try (MockedStatic<EDocUtil> edocUtil = Mockito.mockStatic(EDocUtil.class, Mockito.CALLS_REAL_METHODS)) {
             edocUtil.when(() -> EDocUtil.addDocumentSQL(Mockito.any(EDoc.class))).thenReturn("42");
-            assertThat(action.addIncomingDocument()).isEqualTo("nextIncomingDoc");
+            assertThat(action.addIncomingDocument(request, response)).isEqualTo("nextIncomingDoc");
         }
 
         String provider = LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo();
@@ -1979,7 +1963,7 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
 
         try (MockedStatic<EDocUtil> edocUtil = Mockito.mockStatic(EDocUtil.class, Mockito.CALLS_REAL_METHODS)) {
             edocUtil.when(() -> EDocUtil.addDocumentSQL(Mockito.any(EDoc.class))).thenReturn("42");
-            assertThat(action.addIncomingDocument()).isEqualTo("nextIncomingDoc");
+            assertThat(action.addIncomingDocument(request, response)).isEqualTo("nextIncomingDoc");
             edocUtil.verify(() -> EDocUtil.addDocumentSQL(filed.capture()));
         }
 
@@ -2001,7 +1985,7 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
 
         try (MockedStatic<EDocUtil> edocUtil = Mockito.mockStatic(EDocUtil.class, Mockito.CALLS_REAL_METHODS)) {
             edocUtil.when(() -> EDocUtil.addDocumentSQL(Mockito.any(EDoc.class))).thenReturn("42");
-            assertThat(action.addIncomingDocument()).isEqualTo(PageSupport.NONE);
+            assertThat(action.addIncomingDocument(request, response)).isEqualTo(PageSupport.NONE);
             edocUtil.verify(() -> EDocUtil.addDocumentSQL(Mockito.any(EDoc.class)), Mockito.never());
         }
 
@@ -2035,7 +2019,7 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
         setupSuccessfulAddIncomingRequest("long.pdf");
         request.setParameter("documentDescription", "d".repeat(Document.DESCRIPTION_MAX_LENGTH + 1));
 
-        assertThat(action.addIncomingDocument()).isEqualTo(PageSupport.NONE);
+        assertThat(action.addIncomingDocument(request, response)).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(422);
         var html = org.jsoup.Jsoup.parse(response.getContentAsString());
@@ -2060,7 +2044,7 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
 
         try (MockedStatic<EDocUtil> edocUtil = Mockito.mockStatic(EDocUtil.class, Mockito.CALLS_REAL_METHODS)) {
             edocUtil.when(() -> EDocUtil.addDocumentSQL(Mockito.any(EDoc.class))).thenReturn("42");
-            assertThat(action.addIncomingDocument()).isEqualTo("nextIncomingDoc");
+            assertThat(action.addIncomingDocument(request, response)).isEqualTo("nextIncomingDoc");
             edocUtil.verify(() -> EDocUtil.addDocumentSQL(filed.capture()));
         }
 
@@ -2074,7 +2058,7 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
         Path sourceFile = createIncomingSource(incomingDir, "note.txt", "plain-text-content");
         setupSuccessfulAddIncomingRequest("note.txt");
 
-        assertThatThrownBy(() -> action.addIncomingDocument())
+        assertThatThrownBy(() -> action.addIncomingDocument(request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("must be a PDF");
         assertThat(sourceFile).exists();
@@ -2087,7 +2071,7 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
     void shouldRejectGet_whenAddingIncomingDocument() throws Exception {
         request.setMethod("GET");
 
-        String result = action.addIncomingDocument();
+        String result = action.addIncomingDocument(request, response);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -2114,7 +2098,7 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
         configureIncomingDocumentDirectories();
         setupSuccessfulAddIncomingRequest(pdfName);
 
-        assertThatThrownBy(() -> action.addIncomingDocument())
+        assertThatThrownBy(() -> action.addIncomingDocument(request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("Invalid filename");
     }
@@ -2126,7 +2110,7 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
         setupSuccessfulAddIncomingRequest("plain.pdf");
         request.removeParameter("pdfName");
 
-        assertThatThrownBy(() -> action.addIncomingDocument())
+        assertThatThrownBy(() -> action.addIncomingDocument(request, response))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("Invalid parameters");
     }
@@ -2145,7 +2129,7 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
         request.setParameter("queueId", queueId);
         request.setParameter("pdfDir", pdfDir);
 
-        assertThatThrownBy(() -> action.addIncomingDocument())
+        assertThatThrownBy(() -> action.addIncomingDocument(request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("Invalid directory parameters");
     }
@@ -2156,7 +2140,7 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
         configureIncomingDocumentDirectories();
         setupSuccessfulAddIncomingRequest(" ");
 
-        assertThatThrownBy(() -> action.addIncomingDocument())
+        assertThatThrownBy(() -> action.addIncomingDocument(request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("Invalid filename");
     }
@@ -2167,7 +2151,7 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
         configureIncomingDocumentDirectories();
         setupSuccessfulAddIncomingRequest("missing.pdf");
         request.addHeader("X-Carlos-Incoming-Filing", "bounded-v1");
-        assertThat(action.addIncomingDocument()).isEqualTo("none");
+        assertThat(action.addIncomingDocument(request, response)).isEqualTo("none");
         assertThat(response.getStatus()).isEqualTo(422);
         assertThat(response.getContentAsString()).contains("\"accepted\":false", "\"retryable\":false");
         assertThat(action.pageCountRequests).isZero();
@@ -2180,7 +2164,7 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
         Files.createDirectories(incomingDir.resolve("directory.pdf"));
         setupSuccessfulAddIncomingRequest("directory.pdf");
 
-        assertThatThrownBy(() -> action.addIncomingDocument())
+        assertThatThrownBy(() -> action.addIncomingDocument(request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("regular file");
     }
@@ -2192,7 +2176,7 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
         createIncomingSource(incomingDir, ".hidden.pdf", "source-content");
         setupSuccessfulAddIncomingRequest(".hidden.pdf");
 
-        assertThatThrownBy(() -> action.addIncomingDocument())
+        assertThatThrownBy(() -> action.addIncomingDocument(request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("Invalid filename");
     }
@@ -2219,7 +2203,7 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
         }
         setupSuccessfulAddIncomingRequest("link.pdf");
 
-        assertThatThrownBy(() -> action.addIncomingDocument())
+        assertThatThrownBy(() -> action.addIncomingDocument(request, response))
                 .isInstanceOf(SecurityException.class);
         assertThat(outsideFile).exists();
         Files.deleteIfExists(symlink);
@@ -2253,7 +2237,7 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
         CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", documentDir.toString());
         setupSuccessfulAddIncomingRequest("plain.pdf");
 
-        assertThatThrownBy(() -> action.addIncomingDocument())
+        assertThatThrownBy(() -> action.addIncomingDocument(request, response))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("INCOMINGDOCUMENT_DIR");
     }
@@ -2266,7 +2250,7 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
         createIncomingSource(incomingDir, "plain.pdf", "source-content");
         setupSuccessfulAddIncomingRequest("plain.pdf");
 
-        assertThatThrownBy(() -> action.addIncomingDocument())
+        assertThatThrownBy(() -> action.addIncomingDocument(request, response))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("DOCUMENT_DIR not configured");
     }
@@ -2280,7 +2264,7 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
         createIncomingSource(incomingDir, "plain.pdf", "source-content");
         setupSuccessfulAddIncomingRequest("plain.pdf");
 
-        assertThatThrownBy(() -> action.addIncomingDocument())
+        assertThatThrownBy(() -> action.addIncomingDocument(request, response))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("DOCUMENT_DIR is not a directory");
     }
@@ -2294,7 +2278,7 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
         request.addHeader("X-Carlos-Incoming-Filing", "bounded-v1");
         action.capacityBusy = true;
         try (MockedStatic<EDocUtil> edocUtil = Mockito.mockStatic(EDocUtil.class, Mockito.CALLS_REAL_METHODS)) {
-            assertThat(action.addIncomingDocument()).isEqualTo("none");
+            assertThat(action.addIncomingDocument(request, response)).isEqualTo("none");
             edocUtil.verify(() -> EDocUtil.addDocumentSQL(Mockito.any(EDoc.class)), Mockito.never());
         }
         assertThat(response.getStatus()).isEqualTo(503);
@@ -2336,7 +2320,7 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
         request.addHeader("X-Carlos-Incoming-Filing", "bounded-v1");
         action.pageCountFailure = true;
         try (MockedStatic<EDocUtil> edocUtil = Mockito.mockStatic(EDocUtil.class, Mockito.CALLS_REAL_METHODS)) {
-            assertThat(action.addIncomingDocument()).isEqualTo("none");
+            assertThat(action.addIncomingDocument(request, response)).isEqualTo("none");
             edocUtil.verify(() -> EDocUtil.addDocumentSQL(Mockito.any(EDoc.class)), Mockito.never());
         }
         assertThat(response.getStatus()).isEqualTo(422);
@@ -2378,7 +2362,7 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
                     .thenThrow(revisionFailure
                             ? new io.github.carlos_emr.carlos.documentManager.StoredDocumentRevision.ConflictException()
                             : new IllegalStateException("private persistence failure"));
-            assertThat(action.addIncomingDocument()).isEqualTo("none");
+            assertThat(action.addIncomingDocument(request, response)).isEqualTo("none");
         }
         assertThat(sourceFile).doesNotExist();
         assertThat(listStoredDocuments()).hasSize(1);
@@ -2449,15 +2433,15 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
         setupSuccessfulAddIncomingRequest("patient-gate.pdf");
         for (String invalid : new String[] {"0", "-1", "2147483648", "100 OR 1=1"}) {
             request.setParameter("demog", invalid);
-            assertThatThrownBy(() -> action.addIncomingDocument()).isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> action.addIncomingDocument(request, response)).isInstanceOf(IllegalArgumentException.class);
         }
         request.setParameter("demog", "100");
         when(securityInfoManager.isAllowedAccessToPatientRecord(any(), eq(100))).thenReturn(false);
-        assertThatThrownBy(() -> action.addIncomingDocument()).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action.addIncomingDocument(request, response)).isInstanceOf(SecurityException.class);
         when(securityInfoManager.hasPrivilege(any(), eq("_edoc"), eq("w"), eq("100"))).thenReturn(true);
         when(securityInfoManager.isAllowedAccessToPatientRecord(any(), eq(100))).thenReturn(true);
         when(incomingDemographicDao.getDemographic("100")).thenReturn(null);
-        assertThatThrownBy(() -> action.addIncomingDocument()).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> action.addIncomingDocument(request, response)).isInstanceOf(IllegalArgumentException.class);
         assertThat(action.pageCountRequests).isZero();
         assertThat(Files.readString(sourceFile)).isEqualTo("source-content");
         assertThat(listStoredDocuments()).isEmpty();
@@ -2471,7 +2455,7 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
         Path sourceFile = createIncomingSource(incomingDir, "revoked.pdf", "source-content");
         setupSuccessfulAddIncomingRequest("revoked.pdf");
         when(securityInfoManager.isAllowedAccessToPatientRecord(any(), eq(100))).thenReturn(true, false);
-        assertThatThrownBy(() -> action.addIncomingDocument()).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action.addIncomingDocument(request, response)).isInstanceOf(SecurityException.class);
         assertThat(action.pageCountRequests).isEqualTo(1);
         assertThat(Files.readString(sourceFile)).isEqualTo("source-content");
         assertThat(listStoredDocuments()).isEmpty();
@@ -2492,7 +2476,7 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
         setupSuccessfulAddIncomingRequest("missing.pdf");
         request.setParameter("queueId", "../../invalid");
         when(securityInfoManager.hasPrivilege(any(), eq("_edoc"), eq("w"), eq("100"))).thenReturn(false);
-        assertThatThrownBy(() -> action.addIncomingDocument()).isInstanceOf(SecurityException.class)
+        assertThatThrownBy(() -> action.addIncomingDocument(request, response)).isInstanceOf(SecurityException.class)
                 .hasMessageContaining("patient's records");
         assertThat(action.pageCountRequests).isZero();
         verifyNoInteractions(incomingDemographicDao, patientLabRoutingDao, ctlDocumentDao);
@@ -2502,7 +2486,7 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
     void shouldDenyRestrictedQueueBeforeParsingOrMovingSource() throws Exception {
         setupSuccessfulAddIncomingRequest("missing.pdf");
         request.setParameter("queueId", "2");
-        assertThatThrownBy(() -> action.addIncomingDocument()).isInstanceOf(SecurityException.class)
+        assertThatThrownBy(() -> action.addIncomingDocument(request, response)).isInstanceOf(SecurityException.class)
                 .hasMessageContaining("document queue");
         assertThat(action.pageCountRequests).isZero();
         verifyNoInteractions(patientLabRoutingDao, ctlDocumentDao);
@@ -2520,7 +2504,7 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
         if ("malformed".equals(reason)) request.setParameter("sourceRevision", "A".repeat(64));
         if ("changed".equals(reason)) Files.writeString(source, "changed-content");
         byte[] before = Files.readAllBytes(source);
-        assertThat(action.addIncomingDocument()).isEqualTo("none");
+        assertThat(action.addIncomingDocument(request, response)).isEqualTo("none");
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(response.getContentAsString()).contains("\"accepted\":false", "\"sourceChanged\":true", "\"retryable\":false");
         assertThat(action.pageCountRequests).isZero();
@@ -2583,7 +2567,7 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
     private String runAddIncomingDocumentWithEdocMock() throws Exception {
         try (MockedStatic<EDocUtil> edocUtil = Mockito.mockStatic(EDocUtil.class, Mockito.CALLS_REAL_METHODS)) {
             edocUtil.when(() -> EDocUtil.addDocumentSQL(Mockito.any(EDoc.class))).thenReturn("42");
-            return action.addIncomingDocument();
+            return action.addIncomingDocument(request, response);
         }
     }
 
@@ -2727,7 +2711,7 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
                 descriptionCandidate(198, "Shared")));
         when(documentDao.findDocumentDescriptions("%needle%")).thenReturn(List.of("Shared", "Open other"));
         request.setParameter("term", " needle ");
-        action.searchDocumentDescriptions();
+        action.searchDocumentDescriptions(request, response);
         var json = new com.fasterxml.jackson.databind.ObjectMapper().readTree(response.getContentAsString());
         assertThat(json.size()).isEqualTo(2);
         assertThat(json.get(0).get("label").asText()).isEqualTo("Open other");
@@ -2746,7 +2730,7 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
         when(documentDao.findDocumentDescriptionCandidates("%", null, 100)).thenReturn(first);
         when(documentDao.findDocumentDescriptionCandidates("%", 201, 100)).thenReturn(second);
         when(documentDao.findDocumentDescriptions("%")).thenReturn(first.stream().limit(20).map(Document::getDocdesc).toList());
-        action.searchDocumentDescriptions();
+        action.searchDocumentDescriptions(request, response);
         var json = new com.fasterxml.jackson.databind.ObjectMapper().readTree(response.getContentAsString());
         assertThat(json.size()).isEqualTo(20);
         assertThat(json.get(0).get("label").asText()).isEqualTo("Open-200");
@@ -2765,7 +2749,7 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
             for (int id = newest; id > newest - 100; id--) rows.add(descriptionCandidate(id, "LOCKED-" + id));
             when(documentDao.findDocumentDescriptionCandidates("%", page == 0 ? null : newest + 1, 100)).thenReturn(rows);
         }
-        action.searchDocumentDescriptions();
+        action.searchDocumentDescriptions(request, response);
         assertThat(new com.fasterxml.jackson.databind.ObjectMapper().readTree(response.getContentAsString()).size()).isZero();
         verify(documentDao, Mockito.times(ManageDocumentController.DESCRIPTION_SCAN_PAGES))
                 .findDocumentDescriptionCandidates(anyString(), any(), anyInt());
@@ -2778,7 +2762,7 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
         for (int id = 200; id > 150; id--) { owners.put(id, 10); rows.add(descriptionCandidate(id, "Repeated")); }
         authorizeDescriptionSearch(owners);
         when(documentDao.findDocumentDescriptionCandidates("%", null, 100)).thenReturn(rows);
-        action.searchDocumentDescriptions();
+        action.searchDocumentDescriptions(request, response);
         var json = new com.fasterxml.jackson.databind.ObjectMapper().readTree(response.getContentAsString());
         assertThat(json.size()).isEqualTo(1);
         assertThat(json.get(0).get("label").asText()).isEqualTo("Repeated");
@@ -2796,7 +2780,7 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
         when(documentDao.findDocumentDescriptionCandidates("%", null, 100)).thenReturn(List.of(
                 descriptionCandidate(200, "Mixed-owner private"), descriptionCandidate(199, "Open")));
         when(documentDao.findDocumentDescriptions("%")).thenReturn(List.of("Mixed-owner private", "Open"));
-        action.searchDocumentDescriptions();
+        action.searchDocumentDescriptions(request, response);
         assertThat(response.getContentAsString()).contains("Open").doesNotContain("Mixed-owner private");
     }
 
@@ -2807,7 +2791,7 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
                 .thenReturn(List.of(descriptionCandidate(200, "Private")));
         when(ctlDocumentDao.findByDocumentNoAndModule(200, "demographic"))
                 .thenThrow(new IllegalStateException("unavailable"));
-        assertThatThrownBy(() -> action.searchDocumentDescriptions()).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> action.searchDocumentDescriptions(request, response)).isInstanceOf(IllegalStateException.class);
         assertThat(response.getContentAsString()).isEmpty();
     }
 
@@ -2816,14 +2800,14 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
         authorizeDescriptionSearch(java.util.Map.of(200, 10, 201, 10));
         when(documentDao.findDocumentDescriptionCandidates("%", null, 100)).thenReturn(List.of(
                 descriptionCandidate(200, "First"), descriptionCandidate(201, "Out of order")));
-        assertThatThrownBy(() -> action.searchDocumentDescriptions()).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> action.searchDocumentDescriptions(request, response)).isInstanceOf(IllegalStateException.class);
         assertThat(response.getContentAsString()).isEmpty();
     }
 
     @Test
     void descriptionSearchRequiresReadAsWellAsWriteWithoutQueryingAnyPatient() throws Exception {
         authorizeEdocWrite();
-        assertThatThrownBy(() -> action.searchDocumentDescriptions()).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action.searchDocumentDescriptions(request, response)).isInstanceOf(SecurityException.class);
         verify(documentDao, Mockito.never()).findDocumentDescriptionCandidates(anyString(), any(), anyInt());
         assertThat(response.getContentAsString()).isEmpty();
     }
@@ -2853,7 +2837,7 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
         prepareDisplayDocument(filename, "text/html",
                 "<!DOCTYPE html><html><body><script>alert(1)</script><p>Body</p></body></html>");
 
-        action.display();
+        action.display(request, response);
 
         assertThat(response.getHeader("Content-Security-Policy")).isNull();
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
@@ -2883,7 +2867,7 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
                 : io.github.carlos_emr.carlos.documentManager.DocumentLink.toRedirectHtml(url);
         prepareDisplayDocument(filename, "text/html", redirect);
 
-        action.display();
+        action.display(request, response);
 
         assertThat(response.getHeader("Content-Security-Policy"))
                 .isEqualTo(io.github.carlos_emr.carlos.documentManager.DocumentLink.LINK_REDIRECT_CSP);
@@ -2903,7 +2887,7 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
                 "<script type=\"text/javascript\" language=\"Javascript\">\n"
                         + "window.location='http://https://example.org/Shared Documents/a.pdf'\n</script>");
 
-        action.display();
+        action.display(request, response);
 
         assertThat(response.getHeader("Content-Security-Policy"))
                 .isEqualTo(io.github.carlos_emr.carlos.documentManager.DocumentLink.LINK_REDIRECT_CSP);
@@ -2917,7 +2901,7 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
         prepareDisplayDocument("20261207161206link", "text/html",
                 "<script type=\"text/javascript\" language=\"Javascript\">\nwindow.location='http://exa mple.org/x'\n</script>");
 
-        action.display();
+        action.display(request, response);
 
         String notice = java.util.ResourceBundle.getBundle("oscarResources", java.util.Locale.ENGLISH)
                 .getString("dms.link.legacyUnopenable");
@@ -2942,7 +2926,7 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
                 "<script type=\"text/javascript\" language=\"Javascript\">\nwindow.location='http://exa mple.org/x'\n</script>");
         request.addHeader("Accept-Language", acceptLanguage);
 
-        action.display();
+        action.display(request, response);
 
         // Never the server's locale: an unsupported first preference tries the next one, then English.
         String notice = java.util.ResourceBundle.getBundle("oscarResources",
@@ -2958,7 +2942,7 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
         String redirect = io.github.carlos_emr.carlos.documentManager.DocumentLink.toRedirectHtml("https://example.org/report");
         prepareDisplayDocument(filename, "text/html", redirect);
 
-        action.display();
+        action.display(request, response);
 
         assertThat(response.getHeader("Content-Security-Policy")).isNull();
         assertThat(response.getContentAsString()).contains("sandbox=\"allow-same-origin\"", "srcdoc=\"")
@@ -2974,7 +2958,7 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
         Files.writeString(tempDir.resolve("note.html"), "<html><body><script>alert(1)</script></body></html>");
         prepareDisplayDocument("note.html", "text/html; charset=UTF-8", "");
 
-        action.display();
+        action.display(request, response);
 
         assertThat(response.getHeader("Content-Security-Policy")).isNull();
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
@@ -2997,7 +2981,7 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
         Files.write(tempDir.resolve("legacy.html"), document.getBytes(StandardCharsets.ISO_8859_1));
         prepareDisplayDocument("legacy.html", "text/html", "");
 
-        action.display();
+        action.display(request, response);
 
         assertThat(response.getContentAsString())
                 .contains("Ren\u00e9e 37\u00b0C 5\u00b5g")
@@ -3036,7 +3020,7 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
         Files.writeString(tempDir.resolve("payload.svg"), "<svg xmlns='http://www.w3.org/2000/svg'/>");
         prepareDisplayDocument("payload.svg", contentType, "");
 
-        action.display();
+        action.display(request, response);
 
         assertThat(response.getHeader("Content-Security-Policy")).isEqualTo("sandbox");
         assertThat(response.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
@@ -3049,7 +3033,7 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
         Files.writeString(tempDir.resolve("padded.html"), "<html><body><script>alert(1)</script></body></html>");
         prepareDisplayDocument("padded.html", "  text/html; charset=UTF-8  ", "");
 
-        action.display();
+        action.display(request, response);
 
         assertThat(response.getHeader("Content-Security-Policy")).isNull();
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
@@ -3069,7 +3053,7 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
         Files.write(tempDir.resolve("blob.bin"), new byte[]{1, 2, 3});
         prepareDisplayDocument("blob.bin", blankType, "");
 
-        action.display();
+        action.display(request, response);
 
         assertThat(response.getContentType()).isEqualTo("application/octet-stream");
         assertThat(response.getHeader("Content-Security-Policy")).isNull();
@@ -3080,14 +3064,13 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
     void shouldHandleNullContentType_whenDisplayingBinaryOrDocxml() throws Exception {
         Files.write(tempDir.resolve("nulltype.bin"), new byte[]{4, 5});
         prepareDisplayDocument("nulltype.bin", null, "");
-        action.display();
+        action.display(request, response);
         assertThat(response.getContentType()).isEqualTo("application/octet-stream");
 
         response = spy(new MockHttpServletResponse());
-        servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
         action = new TestManageDocumentController();
         prepareDisplayDocument("legacy.html", null, "<html><body>Passive</body></html>");
-        action.display();
+        action.display(request, response);
         assertThat(response.getContentAsString()).contains("sandbox=\"allow-same-origin\"", "Passive");
         assertThat(response.getContentType()).startsWith("text/html");
     }
@@ -3098,7 +3081,7 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
         Files.write(tempDir.resolve("report.pdf"), "%PDF-1.4\n".getBytes(java.nio.charset.StandardCharsets.US_ASCII));
         prepareDisplayDocument("report.pdf", "application/pdf", "");
 
-        action.display();
+        action.display(request, response);
 
         assertThat(response.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
         assertThat(response.getHeader("Content-Security-Policy")).isNull();
@@ -3125,7 +3108,7 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
         setupSuccessfulAddIncomingRequest("nodesc.txt");
         request.removeParameter("documentDescription");
 
-        assertThatThrownBy(() -> action.addIncomingDocument())
+        assertThatThrownBy(() -> action.addIncomingDocument(request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("must be a PDF");
     }
@@ -3135,7 +3118,7 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
     void shouldThrowIllegalStateException_whenLocalFileIsMissingAndDocxmlEmpty() {
         prepareDisplayDocument("missing.pdf", "application/pdf", "");
 
-        assertThatThrownBy(() -> action.display())
+        assertThatThrownBy(() -> action.display(request, response))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("Local document file is missing");
     }
@@ -3146,7 +3129,7 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
         prepareDisplayDocument("missing.png", "image/png", "");
         request.setParameter("curPage", "1");
 
-        action.viewDocPage();
+        action.viewDocPage(request, response);
 
         assertThat(response.getContentAsByteArray()).isEmpty();
     }

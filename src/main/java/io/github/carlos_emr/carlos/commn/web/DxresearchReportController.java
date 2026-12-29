@@ -32,7 +32,6 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -78,9 +77,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 @PageController
 public class DxresearchReportController extends PageSupport {
     private final SecurityInfoManager securityInfoManager;
-
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
 
     private static final String LIST_VIEW = "listview";
     /** Request attribute holding the opaque export draft token for {@code oscarReportDxReg.jsp}. */
@@ -147,7 +143,7 @@ public class DxresearchReportController extends PageSupport {
      * @return list of provider numbers, empty when no such group has providers, or {@code null} if the
      *         parameter is missing or invalid
      */
-    private List<String> getValidatedProviderNoList() {
+    private List<String> getValidatedProviderNoList(HttpServletRequest request) {
         String providerNo = request.getParameter("provider_no");
         if (providerNo == null || providerNo.isEmpty()) {
             return null;
@@ -171,11 +167,11 @@ public class DxresearchReportController extends PageSupport {
     /**
      * Validates the {@code provider_no} request parameter and returns the bare
      * provider number (with {@link #GROUP_PREFIX} stripped if present).
-     * Used by {@link #patientExcelReport()} which needs the single value, not a list.
+     * Used by {@link #patientExcelReport} which needs the single value, not a list.
      *
      * @return validated provider number string, or {@code null} if invalid
      */
-    private String getValidatedProviderNo() {
+    private String getValidatedProviderNo(HttpServletRequest request) {
         String providerNo = request.getParameter("provider_no");
         if (providerNo == null || providerNo.isEmpty()) {
             return null;
@@ -194,7 +190,7 @@ public class DxresearchReportController extends PageSupport {
     @RequestMapping(path = "/report/DxresearchReport", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/oscarReport/oscarReportDxReg.jsp")
     @Outcome(name = "error", view = "/WEB-INF/jsp/error/errorpage.jsp")
-    public String execute() throws Exception {
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_report", "r", null)) {
             throw new SecurityException("missing required sec object (_report)");
@@ -217,7 +213,7 @@ public class DxresearchReportController extends PageSupport {
             }
         }
 
-        String result = dispatch(method);
+        String result = dispatch(request, response, method);
         if (SUCCESS.equals(result)) {
             // Built for every render of oscarReportDxReg.jsp, never kept in the session: see
             // REPORT_QUICK_LISTS. A list created elsewhere appears on the next render.
@@ -232,25 +228,26 @@ public class DxresearchReportController extends PageSupport {
      *
      * @return the handler's result; {@code success} renders {@code oscarReportDxReg.jsp}
      */
-    private String dispatch(String method) throws IOException {
+    private String dispatch(HttpServletRequest request, HttpServletResponse response,
+            String method) throws IOException {
         if ("patientRegistedAll".equals(method)) {
-            return patientRegistedAll();
+            return patientRegistedAll(request);
         } else if ("patientExcelReport".equals(method)) {
-            return patientExcelReport();
+            return patientExcelReport(request, response);
         } else if ("patientRegistedDistincted".equals(method)) {
-            return patientRegistedDistincted();
+            return patientRegistedDistincted(request);
         } else if ("patientRegistedDeleted".equals(method)) {
-            return patientRegistedDeleted();
+            return patientRegistedDeleted(request);
         } else if ("patientRegistedActive".equals(method)) {
-            return patientRegistedActive();
+            return patientRegistedActive(request);
         } else if ("patientRegistedResolve".equals(method)) {
-            return patientRegistedResolve();
+            return patientRegistedResolve(request);
         } else if (EDIT_DESC_METHOD.equals(method)) {
-            return editDesc();
+            return editDesc(request);
         } else if ("addSearchCode".equals(method)) {
-            return addSearchCode();
+            return addSearchCode(request);
         } else if ("clearSearchCode".equals(method)) {
-            return clearSearchCode();
+            return clearSearchCode(request);
         }
 
         request.setAttribute(LIST_VIEW, new ArrayList<DxRegistedPTInfo>());
@@ -270,7 +267,7 @@ public class DxresearchReportController extends PageSupport {
     }
 
     @SuppressWarnings("unchecked")
-    private void publishCohortResults(List patientInfo, String statusValue) {
+    private void publishCohortResults(HttpServletRequest request, List patientInfo, String statusValue) {
         List<DxRegistedPTInfo> rows = new ArrayList<>();
         if (patientInfo != null) {
             for (Object item : patientInfo) {
@@ -285,37 +282,37 @@ public class DxresearchReportController extends PageSupport {
         request.getSession().setAttribute("Counter", rows.size()); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- integer derived from list size
         request.getSession().setAttribute("radiovaluestatus", statusValue); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- hardcoded string literal
         if (!rows.isEmpty()) {
-            ScopedExportDrafts.putDxRegistry(request.getSession(), currentProviderNo(), rows)
+            ScopedExportDrafts.putDxRegistry(request.getSession(), currentProviderNo(request), rows)
                     .ifPresent(token -> request.setAttribute(EXPORT_TOKEN_ATTRIBUTE, token));
         }
     }
 
     /** Shows no results and says why; the DAO would refuse an empty provider list. */
-    private String unknownGroup(String statusValue) {
+    private String unknownGroup(HttpServletRequest request, String statusValue) {
         request.setAttribute(UNKNOWN_GROUP, Boolean.TRUE);
-        publishCohortResults(null, statusValue);
+        publishCohortResults(request, null, statusValue);
         return SUCCESS;
     }
 
-    private String currentProviderNo() {
+    private String currentProviderNo(HttpServletRequest request) {
         return Optional.ofNullable(LoggedInInfo.getLoggedInInfoFromSession(request))
                 .map(LoggedInInfo::getLoggedInProviderNo)
                 .orElse(null);
     }
 
-    public String patientRegistedAll() {
+    public String patientRegistedAll(HttpServletRequest request) {
 
-        List<String> providerNoList = getValidatedProviderNoList();
+        List<String> providerNoList = getValidatedProviderNoList(request);
         if (providerNoList == null) {
             return ERROR;
         }
         if (providerNoList.isEmpty()) {
-            return unknownGroup("patientRegistedAll");
+            return unknownGroup(request, "patientRegistedAll");
         }
 
         List codeSearch = (List) request.getSession().getAttribute("codeSearch");
         List patientInfo = dxresearchdao.patientRegistedAll(codeSearch, providerNoList);
-        publishCohortResults(patientInfo, "patientRegistedAll");
+        publishCohortResults(request, patientInfo, "patientRegistedAll");
         return SUCCESS;
     }
 
@@ -328,8 +325,8 @@ public class DxresearchReportController extends PageSupport {
      * @return String {@link #NONE}, because the response is written directly or an HTTP error is sent
      * @throws IOException if the servlet container cannot send an error response
      */
-    public String patientExcelReport() throws IOException {
-        if (getValidatedProviderNo() == null) {
+    public String patientExcelReport(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        if (getValidatedProviderNo(request) == null) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
@@ -339,7 +336,7 @@ public class DxresearchReportController extends PageSupport {
             return NONE;
         }
         Optional<List<DxRegistedPTInfo>> draft = ScopedExportDrafts.getDxRegistry(
-                request.getSession(false), currentProviderNo(), exportToken);
+                request.getSession(false), currentProviderNo(request), exportToken);
         if (draft.isEmpty()) {
             response.sendError(HttpServletResponse.SC_GONE);
             return NONE;
@@ -377,71 +374,71 @@ public class DxresearchReportController extends PageSupport {
         return NONE;
     }
 
-    public String patientRegistedDistincted() {
+    public String patientRegistedDistincted(HttpServletRequest request) {
 
-        List<String> providerNoList = getValidatedProviderNoList();
+        List<String> providerNoList = getValidatedProviderNoList(request);
         if (providerNoList == null) {
             return ERROR;
         }
         if (providerNoList.isEmpty()) {
-            return unknownGroup("patientRegistedDistincted");
+            return unknownGroup(request, "patientRegistedDistincted");
         }
 
         List codeSearch = (List) request.getSession().getAttribute("codeSearch");
         List patientInfo = dxresearchdao.patientRegistedDistincted(codeSearch, providerNoList);
-        publishCohortResults(patientInfo, "patientRegistedDistincted");
+        publishCohortResults(request, patientInfo, "patientRegistedDistincted");
         return SUCCESS;
     }
 
-    public String patientRegistedDeleted() {
+    public String patientRegistedDeleted(HttpServletRequest request) {
 
-        List<String> providerNoList = getValidatedProviderNoList();
+        List<String> providerNoList = getValidatedProviderNoList(request);
         if (providerNoList == null) {
             return ERROR;
         }
         if (providerNoList.isEmpty()) {
-            return unknownGroup("patientRegistedDeleted");
+            return unknownGroup(request, "patientRegistedDeleted");
         }
 
         List codeSearch = (List) request.getSession().getAttribute("codeSearch");
         List patientInfo = dxresearchdao.patientRegistedDeleted(codeSearch, providerNoList);
-        publishCohortResults(patientInfo, "patientRegistedDeleted");
+        publishCohortResults(request, patientInfo, "patientRegistedDeleted");
         return SUCCESS;
     }
 
-    public String patientRegistedActive() {
+    public String patientRegistedActive(HttpServletRequest request) {
 
-        List<String> providerNoList = getValidatedProviderNoList();
+        List<String> providerNoList = getValidatedProviderNoList(request);
         if (providerNoList == null) {
             return ERROR;
         }
         if (providerNoList.isEmpty()) {
-            return unknownGroup("patientRegistedActive");
+            return unknownGroup(request, "patientRegistedActive");
         }
 
         List codeSearch = (List) request.getSession().getAttribute("codeSearch");
         List patientInfo = dxresearchdao.patientRegistedActive(codeSearch, providerNoList);
-        publishCohortResults(patientInfo, "patientRegistedActive");
+        publishCohortResults(request, patientInfo, "patientRegistedActive");
         return SUCCESS;
     }
 
-    public String patientRegistedResolve() {
+    public String patientRegistedResolve(HttpServletRequest request) {
 
-        List<String> providerNoList = getValidatedProviderNoList();
+        List<String> providerNoList = getValidatedProviderNoList(request);
         if (providerNoList == null) {
             return ERROR;
         }
         if (providerNoList.isEmpty()) {
-            return unknownGroup("patientRegistedResolve");
+            return unknownGroup(request, "patientRegistedResolve");
         }
 
         List codeSearch = (List) request.getSession().getAttribute("codeSearch");
         List patientInfo = dxresearchdao.patientRegistedResolve(codeSearch, providerNoList);
-        publishCohortResults(patientInfo, "patientRegistedResolve");
+        publishCohortResults(request, patientInfo, "patientRegistedResolve");
         return SUCCESS;
     }
 
-    public String editDesc() {
+    public String editDesc(HttpServletRequest request) {
         String editingCodeType = request.getParameter("editingCodeType");
         String editingCodeCode = request.getParameter("editingCodeCode");
         String editingCodeDesc = request.getParameter("editingCodeDesc");
@@ -456,7 +453,7 @@ public class DxresearchReportController extends PageSupport {
     }
 
     @SuppressWarnings("unchecked")
-    public String addSearchCode() {
+    public String addSearchCode(HttpServletRequest request) {
 
         String quickListName = this.getQuickListName();
         List<dxCodeSearchBean> codeSearch = new ArrayList<>(dxresearchdao.getQuickListItems(quickListName));
@@ -514,7 +511,7 @@ public class DxresearchReportController extends PageSupport {
         return SUCCESS;
     }
 
-    public String clearSearchCode() {
+    public String clearSearchCode(HttpServletRequest request) {
 
         List<?> codes = (List<?>) request.getSession().getAttribute("codeSearch");
         if (codes != null && !codes.isEmpty()) {

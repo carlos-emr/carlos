@@ -27,7 +27,6 @@ import java.sql.SQLException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -84,9 +83,7 @@ public class LabDisplaySettingsController extends PageSupport {
 
     @RequestMapping(path = "/admin/LabDisplaySettings", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/admin/labDisplaySettings.jsp")
-    public String execute() {
-        HttpServletRequest request = CurrentRequest.getRequest();
-        HttpServletResponse response = CurrentRequest.getResponse();
+    public String execute(HttpServletRequest request, HttpServletResponse response) {
         String method = request.getMethod();
         boolean saveIntent = "Save".equals(request.getParameter("dboperation"));
         if ((!"GET".equals(method) && !"HEAD".equals(method) && !"POST".equals(method))

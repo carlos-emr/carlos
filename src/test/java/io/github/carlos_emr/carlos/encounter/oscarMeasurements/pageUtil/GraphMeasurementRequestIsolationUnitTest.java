@@ -1,7 +1,6 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementsExtDao;
 import io.github.carlos_emr.carlos.db.LegacyJdbcQuery;
@@ -67,14 +66,10 @@ class GraphMeasurementRequestIsolationUnitTest extends CarlosUnitTestBase {
     void shouldReturn400BeforeAuthorizationOrAnyClinicalLookup(String description, String[] camel, String[] snake) throws Exception {
         if (camel != null) request.setParameter("demographicNo", camel);
         if (snake != null) request.setParameter("demographic_no", snake);
-        try (var servlet = mockStatic(CurrentRequest.class);
-             var names = mockStatic(DemographicNameAgeString.class);
+        try (var names = mockStatic(DemographicNameAgeString.class);
              var jdbc = mockStatic(LegacyJdbcQuery.class);
              var handlers = mockConstruction(EctMeasurementsDataBeanHandler.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            servlet.when(CurrentRequest::getResponse).thenReturn(response);
-
-            assertThat(newController(MeasurementGraphController.class).execute()).isEqualTo("none");
+            assertThat(newController(MeasurementGraphController.class).execute(request, response)).isEqualTo("none");
 
             assertThat(response.getStatus()).isEqualTo(400);
             assertThat(response.getContentType()).isNull();
@@ -110,14 +105,10 @@ class GraphMeasurementRequestIsolationUnitTest extends CarlosUnitTestBase {
         request.setParameter(alias, "00101", "101");
         request.setParameter(alias.equals("demographicNo") ? "demographic_no" : "demographicNo", "101");
         when(security.hasPrivilege(login, "_measurement", "r", "202")).thenReturn(true);
-        try (var servlet = mockStatic(CurrentRequest.class);
-             var names = mockStatic(DemographicNameAgeString.class);
+        try (var names = mockStatic(DemographicNameAgeString.class);
              var jdbc = mockStatic(LegacyJdbcQuery.class);
              var handlers = mockConstruction(EctMeasurementsDataBeanHandler.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            servlet.when(CurrentRequest::getResponse).thenReturn(response);
-
-            assertThatThrownBy(() -> newController(MeasurementGraphController.class).execute())
+            assertThatThrownBy(() -> newController(MeasurementGraphController.class).execute(request, response))
                     .isInstanceOf(SecurityException.class).hasMessageContaining("_measurement");
 
             verify(security).hasPrivilege(login, "_measurement", "r", "101");
@@ -143,13 +134,10 @@ class GraphMeasurementRequestIsolationUnitTest extends CarlosUnitTestBase {
         request.setParameter("demographicNo", "000101");
         when(security.hasPrivilege(login, "_measurement", "r", "101")).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(login, 101)).thenReturn(false);
-        try (var servlet = mockStatic(CurrentRequest.class);
-             var names = mockStatic(DemographicNameAgeString.class);
+        try (var names = mockStatic(DemographicNameAgeString.class);
              var jdbc = mockStatic(LegacyJdbcQuery.class);
              var handlers = mockConstruction(EctMeasurementsDataBeanHandler.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            assertThatThrownBy(() -> newController(MeasurementGraphController.class).execute())
+            assertThatThrownBy(() -> newController(MeasurementGraphController.class).execute(request, response))
                     .isInstanceOf(SecurityException.class).hasMessage("Patient record access denied");
             verify(security).isAllowedAccessToPatientRecord(login, 101);
             names.verifyNoInteractions();
@@ -168,11 +156,8 @@ class GraphMeasurementRequestIsolationUnitTest extends CarlosUnitTestBase {
         DemographicNameAgeString nameLookup = mock(DemographicNameAgeString.class);
         when(nameLookup.getNameAgeString(login, 101)).thenReturn("Allowed patient");
         MeasurementChart graph = mock(MeasurementChart.class);
-        try (var servlet = mockStatic(CurrentRequest.class);
-             var names = mockStatic(DemographicNameAgeString.class);
+        try (var names = mockStatic(DemographicNameAgeString.class);
              var images = mockStatic(BrowserChartRenderer.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             names.when(DemographicNameAgeString::getInstance).thenReturn(nameLookup);
             MeasurementGraphController action = new MeasurementGraphController(registered(SecurityInfoManager.class), registered(MeasurementsExtDao.class)) {
                 @Override
@@ -183,7 +168,7 @@ class GraphMeasurementRequestIsolationUnitTest extends CarlosUnitTestBase {
                     return graph;
                 }
             };
-            assertThat(action.execute()).isEqualTo("none");
+            assertThat(action.execute(request, response)).isEqualTo("none");
             assertThat(response.getContentType()).isEqualTo("image/png");
             // Composed read guards may repeat policy checks; the canonical patient must
             // be authorized before the first identifying or clinical lookup.

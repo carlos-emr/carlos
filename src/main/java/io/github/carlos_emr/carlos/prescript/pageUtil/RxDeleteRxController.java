@@ -30,7 +30,6 @@
 
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -98,9 +97,6 @@ import io.github.carlos_emr.carlos.encounter.data.EctProgram;
  */
 @PageController
 public final class RxDeleteRxController extends PageSupport {
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     private final ObjectMapper objectMapper = new ObjectMapper();
     private final DrugDao drugDao;
     private final SecurityInfoManager securityInfoManager;
@@ -123,15 +119,17 @@ public final class RxDeleteRxController extends PageSupport {
     @RequestMapping(path = "/carlosrx/deleteRx", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/carlosrx/SearchDrug.jsp")
     @Outcome(name = "successClearStash", view = "/WEB-INF/jsp/carlosrx/SearchDrug.jsp")
-    public String deleteRx() throws IOException, ServletException {
-        return execute();
+    public String deleteRx(HttpServletRequest request, HttpServletResponse response)
+            throws IOException, ServletException {
+        return execute(request, response);
     }
 
     @RequestMapping(path = "/rx/deleteRx", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/rx/SearchDrug3.jsp")
     @Outcome(name = "successClearStash", view = "/WEB-INF/jsp/rx/SearchDrug3.jsp")
-    public String rxDeleteRx() throws IOException, ServletException {
-        return execute();
+    public String rxDeleteRx(HttpServletRequest request, HttpServletResponse response)
+            throws IOException, ServletException {
+        return execute(request, response);
     }
 
     /**
@@ -157,23 +155,23 @@ public final class RxDeleteRxController extends PageSupport {
      * @throws IOException if response writing fails
      * @throws ServletException if servlet processing fails
      */
-    public String execute()
+    public String execute(HttpServletRequest request, HttpServletResponse response)
             throws IOException, ServletException {
         // Every dispatch of this action archives drugs or clears staged state: POST-only,
         // refused before anything else (#3908). CSRFGuard does not check GET.
-        if (refuseUnlessPost()) {
+        if (refuseUnlessPost(request, response)) {
             return NONE;
         }
         String method = request.getParameter("parameterValue");
         switch (method == null ? "" : method) {
             case "Delete2":
-                return Delete2();
+                return Delete2(request, response);
             case "clearStash":
-                return clearStash();
+                return clearStash(request, response);
             case "clearReRxDrugList":
-                return clearReRxDrugList();
+                return clearReRxDrugList(request, response);
             case "Discontinue":
-                return Discontinue();
+                return Discontinue(request, response);
             default:
                 break;
         }
@@ -253,9 +251,9 @@ public final class RxDeleteRxController extends PageSupport {
      * @return null (AJAX response, no page navigation)
      * @throws IOException if the response cannot be written
      */
-    public String Delete2()
+    public String Delete2(HttpServletRequest request, HttpServletResponse response)
             throws IOException {
-        if (refuseUnlessPost()) {
+        if (refuseUnlessPost(request, response)) {
             return NONE;
         }
 
@@ -302,9 +300,9 @@ public final class RxDeleteRxController extends PageSupport {
      * @return String "successClearStash" action result
      * @throws IOException if the response cannot be written
      */
-    public String clearStash()
+    public String clearStash(HttpServletRequest request, HttpServletResponse response)
             throws IOException {
-        if (refuseUnlessPost()) {
+        if (refuseUnlessPost(request, response)) {
             return NONE;
         }
         // The other write paths of this action check _rx update; clearing the stash is a write too.
@@ -318,7 +316,7 @@ public final class RxDeleteRxController extends PageSupport {
         synchronized (bean) {
             // The same patient can be open in two windows. Check and clear atomically
             // so Reset cannot discard a card added or replaced since this page loaded.
-            if (CarlosRxFilter.isWorkspace(request) && !matchesDisplayedDrafts(bean)) {
+            if (CarlosRxFilter.isWorkspace(request) && !matchesDisplayedDrafts(request, bean)) {
                 response.sendError(HttpServletResponse.SC_CONFLICT);
                 return NONE;
             }
@@ -327,7 +325,7 @@ public final class RxDeleteRxController extends PageSupport {
         return "successClearStash";
     }
 
-    private boolean matchesDisplayedDrafts(RxSessionBean bean) {
+    private boolean matchesDisplayedDrafts(HttpServletRequest request, RxSessionBean bean) {
         if (!Integer.toString(bean.getStashSize()).equals(request.getParameter("draftCount"))) {
             return false;
         }
@@ -351,9 +349,9 @@ public final class RxDeleteRxController extends PageSupport {
      * @return null (AJAX response, no page navigation)
      * @throws IOException if the response cannot be written
      */
-    public String clearReRxDrugList()
+    public String clearReRxDrugList(HttpServletRequest request, HttpServletResponse response)
             throws IOException {
-        if (refuseUnlessPost()) {
+        if (refuseUnlessPost(request, response)) {
             return NONE;
         }
         checkPrivilege(request, PRIVILEGE_UPDATE);
@@ -405,8 +403,8 @@ public final class RxDeleteRxController extends PageSupport {
      * @throws SecurityException when the caller may not update Rx for the patient
      */
     @SuppressFBWarnings(value = "XSS_SERVLET", justification = "response is JSON/encoded/static/binary/text content, not an HTML XSS sink")
-    public String Discontinue() throws IOException {
-        if (refuseUnlessPost()) {
+    public String Discontinue(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        if (refuseUnlessPost(request, response)) {
             return NONE;
         }
         String providerNo = checkPrivilege(request, PRIVILEGE_UPDATE);
@@ -582,7 +580,7 @@ public final class RxDeleteRxController extends PageSupport {
      * @return {@code true} when the request was refused and the caller must return {@code NONE}
      * @throws IOException when the error cannot be sent
      */
-    private boolean refuseUnlessPost() throws IOException {
+    private boolean refuseUnlessPost(HttpServletRequest request, HttpServletResponse response) throws IOException {
         if ("POST".equals(request.getMethod())) {
             return false;
         }

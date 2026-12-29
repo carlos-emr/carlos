@@ -47,7 +47,6 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
 
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -76,7 +75,6 @@ class ViewProviderUpdatePasswordControllerUnitTest extends CarlosUnitTestBase {
     private final SecurityInfoManager securityInfoManager = mock(SecurityInfoManager.class);
     private final LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
     private final CarlosProperties properties = mock(CarlosProperties.class);
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
@@ -90,9 +88,6 @@ class ViewProviderUpdatePasswordControllerUnitTest extends CarlosUnitTestBase {
         session.setAttribute("user", "999998");
         request.setSession(session);
         response = new MockHttpServletResponse();
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenAnswer(invocation -> request);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenAnswer(invocation -> response);
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
@@ -108,7 +103,6 @@ class ViewProviderUpdatePasswordControllerUnitTest extends CarlosUnitTestBase {
     @AfterEach
     void tearDown() {
         loggedInInfoMock.close();
-        servletActionContextMock.close();
     }
 
     @Test
@@ -239,7 +233,7 @@ class ViewProviderUpdatePasswordControllerUnitTest extends CarlosUnitTestBase {
             CarlosProperties properties() {
                 return properties;
             }
-        }.execute();
+        }.execute(request, response);
     }
 
     private void submitPassword(String candidate) {

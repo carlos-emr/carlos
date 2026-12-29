@@ -4,7 +4,6 @@
  */
 package io.github.carlos_emr.carlos.commn.web;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.FlowSheetCustomizationDao;
 import io.github.carlos_emr.carlos.commn.dao.FlowSheetUserCreatedDao;
@@ -105,14 +104,11 @@ class FlowSheetCustomTemplateUnitTest extends CarlosUnitTestBase {
         var config = mock(MeasurementTemplateFlowSheetConfig.class);
         when(config.getFlowSheet(eq("Synthetic template"), any(), any())).thenReturn(exists ? mock(MeasurementFlowSheet.class) : null);
         when(config.getItemFromObject(any())).thenReturn(new XmlElement("measurement"));
-        try (var servlet = mockStatic(CurrentRequest.class);
-             var templates = mockStatic(MeasurementTemplateFlowSheetConfig.class);
+        try (var templates = mockStatic(MeasurementTemplateFlowSheetConfig.class);
              var types = mockConstruction(EctMeasurementTypeBeanHandler.class, (known, context) ->
                      when(known.getMeasurementType("BP")).thenReturn(mock(EctMeasurementTypesBean.class)))) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             templates.when(MeasurementTemplateFlowSheetConfig::getInstance).thenReturn(config);
-            String result = newController(FlowSheetCustomController.class).execute();
+            String result = newController(FlowSheetCustomController.class).execute(request, response);
             if (exists) {
                 assertThat(result).isEqualTo(PageSupport.SUCCESS);
                 assertThat(response.getStatus()).isEqualTo(200);

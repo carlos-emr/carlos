@@ -34,7 +34,6 @@ import java.util.List;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -62,8 +61,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
 public class EpisodeController extends PageSupport {
     private static final String INVALID_PATIENT_IDENTIFIER = "Invalid patient identifier";
     private static final String DEMOGRAPHIC_NO = "demographicNo";
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
 
 
     private final EpisodeDao episodeDao;
@@ -79,22 +76,22 @@ public class EpisodeController extends PageSupport {
     @Outcome(name = "list", view = "/WEB-INF/jsp/episode/episodeList.jsp")
     @Outcome(name = "form", view = "/WEB-INF/jsp/episode/episodeForm.jsp")
     @Outcome(view = "/WEB-INF/jsp/episode/success.jsp")
-    public String execute() throws IOException {
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
         if ("save".equals(request.getParameter("method"))) {
-            return save();
+            return save(request, response);
         }
         if ("edit".equals(request.getParameter("method"))) {
-            return edit();
+            return edit(request, response);
         }
-        return this.list();
+        return this.list(request, response);
     }
 
     /** Lists episodes only after validating the patient ID and the patient and chart read rights. */
-    public String list() throws IOException {
+    public String list(HttpServletRequest request, HttpServletResponse response) throws IOException {
         Integer demographicNo = positiveInteger(request.getParameter(DEMOGRAPHIC_NO));
-        if (demographicNo == null) return reject(400, INVALID_PATIENT_IDENTIFIER);
+        if (demographicNo == null) return reject(response, 400, INVALID_PATIENT_IDENTIFIER);
 
-        requirePatientAccess(demographicNo, "r");
+        requirePatientAccess(request, demographicNo, "r");
 
         List<Episode> episodes = episodeDao.findAll(demographicNo);
         request.setAttribute("episodes", episodes);
@@ -105,32 +102,32 @@ public class EpisodeController extends PageSupport {
      * Opens an episode form after patient read authorization and stored ownership checks.
      * Links containing only episode.id authorize the patient recorded on that episode.
      */
-    public String edit() throws IOException {
+    public String edit(HttpServletRequest request, HttpServletResponse response) throws IOException {
         String requestedPatient = request.getParameter(DEMOGRAPHIC_NO);
         Integer demographicNo = positiveInteger(requestedPatient);
-        if (requestedPatient != null && demographicNo == null) return reject(400, INVALID_PATIENT_IDENTIFIER);
-        if (demographicNo != null) requirePatientAccess(demographicNo, "r");
+        if (requestedPatient != null && demographicNo == null) return reject(response, 400, INVALID_PATIENT_IDENTIFIER);
+        if (demographicNo != null) requirePatientAccess(request, demographicNo, "r");
         String rawId = request.getParameter("episode.id");
         if (rawId != null && !rawId.isBlank()) {
             Integer id = positiveInteger(rawId);
-            if (id == null) return reject(400, "Invalid episode identifier");
+            if (id == null) return reject(response, 400, "Invalid episode identifier");
             Episode stored = episodeDao.find(id);
             if (stored == null || (demographicNo != null && stored.getDemographicNo() != demographicNo)) {
-                return reject(404, "Episode not found");
+                return reject(response, 404, "Episode not found");
             }
             // Existing list/navbar links carry only episode.id. Authorize the
             // stored patient before exposing the record through those links.
             if (demographicNo == null) {
                 demographicNo = stored.getDemographicNo();
                 try {
-                    requirePatientAccess(demographicNo, "r");
+                    requirePatientAccess(request, demographicNo, "r");
                 } catch (SecurityException hidden) {
-                    return reject(404, "Episode not found");
+                    return reject(response, 404, "Episode not found");
                 }
             }
             request.setAttribute("episode", stored);
         } else if (demographicNo == null) {
-            return reject(400, INVALID_PATIENT_IDENTIFIER);
+            return reject(response, 400, INVALID_PATIENT_IDENTIFIER);
         }
         String[] codingSystems = CarlosProperties.getInstance().getProperty("dxResearch_coding_sys", "").split(",");
         request.setAttribute("codingSystems", Arrays.asList(codingSystems));
@@ -143,19 +140,20 @@ public class EpisodeController extends PageSupport {
      * status and calendar dates must be valid before copying submitted fields.
      * Existing episodes cannot move to another patient; audit ownership is server-set.
      */
-    public String save() throws IOException {
-        if (!"POST".equals(request.getMethod())) return reject(405, "POST required");
-        if (episode == null || episode.getDemographicNo() <= 0) return reject(400, INVALID_PATIENT_IDENTIFIER);
-        requirePatientAccess(episode.getDemographicNo(), "w");
+    public String save(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        if (!"POST".equals(request.getMethod())) return reject(response, 405, "POST required");
+        if (episode == null || episode.getDemographicNo() <= 0) return reject(response,
+                400, INVALID_PATIENT_IDENTIFIER);
+        requirePatientAccess(request, episode.getDemographicNo(), "w");
         String rawId = request.getParameter("episode.id");
         boolean creating = rawId == null || rawId.isBlank() || "0".equals(rawId);
         Integer id = creating ? null : positiveInteger(rawId);
-        if (!creating && id == null) return reject(400, "Invalid episode identifier");
+        if (!creating && id == null) return reject(response, 400, "Invalid episode identifier");
         Episode stored = creating ? new Episode() : episodeDao.find(id);
         if (stored == null || (!creating && stored.getDemographicNo() != episode.getDemographicNo())) {
-            return reject(404, "Episode not found");
+            return reject(response, 404, "Episode not found");
         }
-        if (!validEpisode()) return reject(400, "Check the episode description, status and dates");
+        if (!validEpisode(request)) return reject(response, 400, "Check the episode description, status and dates");
 
         // Do not copy bound properties onto a managed entity until ownership,
         // permission and validation have all succeeded. Patient identity is immutable.
@@ -174,16 +172,16 @@ public class EpisodeController extends PageSupport {
         return SUCCESS;
     }
 
-    private boolean validEpisode() {
+    private boolean validEpisode(HttpServletRequest request) {
         if (episode.getDescription() == null || episode.getDescription().isBlank() || episode.getStartDate() == null) return false;
         if (episode.getStatus() == null || !List.of("Current", "Complete", "Deleted").contains(episode.getStatus())) return false;
         if ("Complete".equals(episode.getStatus()) && episode.getEndDate() == null) return false;
         if (episode.getEndDate() != null && episode.getEndDate().before(episode.getStartDate())) return false;
-        return validDateInput("episode.startDateStr", episode.getStartDateStr())
-                && validDateInput("episode.endDateStr", episode.getEndDateStr());
+        return validDateInput(request, "episode.startDateStr", episode.getStartDateStr())
+                && validDateInput(request, "episode.endDateStr", episode.getEndDateStr());
     }
 
-    private boolean validDateInput(String parameter, String formatted) {
+    private boolean validDateInput(HttpServletRequest request, String parameter, String formatted) {
         String value = request.getParameter(parameter);
         if (value == null) return true;
         if (value.isBlank()) return formatted.isEmpty();
@@ -194,7 +192,7 @@ public class EpisodeController extends PageSupport {
         }
     }
 
-    private void requirePatientAccess(int demographicNo, String right) {
+    private void requirePatientAccess(HttpServletRequest request, int demographicNo, String right) {
         LoggedInInfo login = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(login, "_demographic", right, demographicNo)) {
             throw new SecurityException("missing required sec object (_demographic)");
@@ -212,7 +210,7 @@ public class EpisodeController extends PageSupport {
         }
     }
 
-    private String reject(int status, String message) throws IOException {
+    private String reject(HttpServletResponse response, int status, String message) throws IOException {
         response.sendError(status, message);
         return NONE;
     }

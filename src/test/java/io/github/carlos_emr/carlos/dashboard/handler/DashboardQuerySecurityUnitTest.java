@@ -62,7 +62,6 @@ import org.springframework.test.util.ReflectionTestUtils;
 import org.w3c.dom.Document;
 
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
@@ -467,45 +466,37 @@ class DashboardQuerySecurityUnitTest extends CarlosUnitTestBase {
         when(dashboardManager.getRequestedProviderNo(loggedInInfo))
                 .thenThrow(new IllegalArgumentException("Invalid dashboard providerNo"));
 
-        try {
-            // DisplayDashboardController
-            MockHttpServletRequest req1 = new MockHttpServletRequest("GET", "/web/dashboard/display/DashboardDisplay");
-            MockHttpServletResponse resp1 = new MockHttpServletResponse();
-            LoggedInInfo.setLoggedInInfoIntoSession(req1.getSession(), loggedInInfo);
-            req1.setParameter("dashboardId", "1");
-            PageRequests.open(req1, resp1);
-            assertThat(newController(DisplayDashboardController.class).execute()).isEqualTo(PageSupport.NONE);
-            assertThat(resp1.getStatus()).isEqualTo(400);
+        // DisplayDashboardController
+        MockHttpServletRequest req1 = new MockHttpServletRequest("GET", "/web/dashboard/display/DashboardDisplay");
+        MockHttpServletResponse resp1 = new MockHttpServletResponse();
+        LoggedInInfo.setLoggedInInfoIntoSession(req1.getSession(), loggedInInfo);
+        req1.setParameter("dashboardId", "1");
+        assertThat(newController(DisplayDashboardController.class).execute(req1, resp1)).isEqualTo(PageSupport.NONE);
+        assertThat(resp1.getStatus()).isEqualTo(400);
 
-            // DisplayDrilldownController
-            MockHttpServletRequest req2 = new MockHttpServletRequest("GET", "/web/dashboard/display/DrilldownDisplay");
-            MockHttpServletResponse resp2 = new MockHttpServletResponse();
-            LoggedInInfo.setLoggedInInfoIntoSession(req2.getSession(), loggedInInfo);
-            req2.setParameter("indicatorTemplateId", "not-a-number");
-            PageRequests.open(req2, resp2);
-            assertThat(newController(DisplayDrilldownController.class).execute()).isEqualTo(PageSupport.NONE);
-            assertThat(resp2.getStatus()).isEqualTo(400);
+        // DisplayDrilldownController
+        MockHttpServletRequest req2 = new MockHttpServletRequest("GET", "/web/dashboard/display/DrilldownDisplay");
+        MockHttpServletResponse resp2 = new MockHttpServletResponse();
+        LoggedInInfo.setLoggedInInfoIntoSession(req2.getSession(), loggedInInfo);
+        req2.setParameter("indicatorTemplateId", "not-a-number");
+        assertThat(newController(DisplayDrilldownController.class).execute(req2, resp2)).isEqualTo(PageSupport.NONE);
+        assertThat(resp2.getStatus()).isEqualTo(400);
 
-            // DisplayIndicatorController
-            MockHttpServletRequest req3 = new MockHttpServletRequest("GET", "/web/dashboard/display/DisplayIndicator");
-            MockHttpServletResponse resp3 = new MockHttpServletResponse();
-            LoggedInInfo.setLoggedInInfoIntoSession(req3.getSession(), loggedInInfo);
-            req3.setParameter("indicatorId", "1");
-            PageRequests.open(req3, resp3);
-            assertThat(newController(DisplayIndicatorController.class).execute()).isEqualTo(PageSupport.NONE);
-            assertThat(resp3.getStatus()).isEqualTo(400);
+        // DisplayIndicatorController
+        MockHttpServletRequest req3 = new MockHttpServletRequest("GET", "/web/dashboard/display/DisplayIndicator");
+        MockHttpServletResponse resp3 = new MockHttpServletResponse();
+        LoggedInInfo.setLoggedInInfoIntoSession(req3.getSession(), loggedInInfo);
+        req3.setParameter("indicatorId", "1");
+        assertThat(newController(DisplayIndicatorController.class).execute(req3, resp3)).isEqualTo(PageSupport.NONE);
+        assertThat(resp3.getStatus()).isEqualTo(400);
 
-            // ExportResultsController
-            MockHttpServletRequest req4 = new MockHttpServletRequest("POST", "/web/dashboard/display/ExportResults");
-            MockHttpServletResponse resp4 = new MockHttpServletResponse();
-            LoggedInInfo.setLoggedInInfoIntoSession(req4.getSession(), loggedInInfo);
-            req4.setParameter("indicatorId", "1");
-            PageRequests.open(req4, resp4);
-            assertThat(newController(ExportResultsController.class).execute()).isEqualTo(PageSupport.NONE);
-            assertThat(resp4.getStatus()).isEqualTo(400);
-        } finally {
-            PageRequests.clear();
-        }
+        // ExportResultsController
+        MockHttpServletRequest req4 = new MockHttpServletRequest("POST", "/web/dashboard/display/ExportResults");
+        MockHttpServletResponse resp4 = new MockHttpServletResponse();
+        LoggedInInfo.setLoggedInInfoIntoSession(req4.getSession(), loggedInInfo);
+        req4.setParameter("indicatorId", "1");
+        assertThat(newController(ExportResultsController.class).execute(req4, resp4)).isEqualTo(PageSupport.NONE);
+        assertThat(resp4.getStatus()).isEqualTo(400);
     }
 
     @Test
@@ -517,15 +508,10 @@ class DashboardQuerySecurityUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(loggedInInfo, "_tickler", SecurityInfoManager.WRITE, null)).thenReturn(true);
         when(security.hasPrivilege(loggedInInfo, "_demographic", SecurityInfoManager.READ, null)).thenReturn(false);
 
-        try {
-            MockHttpServletRequest req = new MockHttpServletRequest("POST", "/web/dashboard/display/ExportResults");
-            MockHttpServletResponse resp = new MockHttpServletResponse();
-            LoggedInInfo.setLoggedInInfoIntoSession(req.getSession(), loggedInInfo);
-            PageRequests.open(req, resp);
-            assertThat(newController(ExportResultsController.class).execute()).isEqualTo("unauthorized");
-        } finally {
-            PageRequests.clear();
-        }
+        MockHttpServletRequest req = new MockHttpServletRequest("POST", "/web/dashboard/display/ExportResults");
+        MockHttpServletResponse resp = new MockHttpServletResponse();
+        LoggedInInfo.setLoggedInInfoIntoSession(req.getSession(), loggedInInfo);
+        assertThat(newController(ExportResultsController.class).execute(req, resp)).isEqualTo("unauthorized");
     }
 
     @Test

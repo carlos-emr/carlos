@@ -23,7 +23,6 @@
 package io.github.carlos_emr.carlos.encounter.pageUtil;
 
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDAO;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
@@ -310,8 +309,7 @@ class IncomingEncounterAppointmentOwnershipIntegrationTest extends CarlosTestBas
     }
 
     private String execute(MockHttpServletRequest request, MockHttpServletResponse response) throws Exception {
-        try (var spring = mockStatic(SpringUtils.class, CALLS_REAL_METHODS);
-             var servlet = mockStatic(CurrentRequest.class)) {
+        try (var spring = mockStatic(SpringUtils.class, CALLS_REAL_METHODS)) {
             spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
             spring.when(() -> SpringUtils.getBean(DemographicManager.class)).thenReturn(demographics);
             // The provider has never saved a display setting, so the chart opens in the legacy eChart.
@@ -320,9 +318,7 @@ class IncomingEncounterAppointmentOwnershipIntegrationTest extends CarlosTestBas
                     io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferences.fromStoredValues(java.util.Map.of()));
             spring.when(() -> SpringUtils.getBean(io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceResolver.class))
                     .thenReturn(displayPreferences);
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            return newController(EctIncomingEncounterController.class).execute();
+            return newController(EctIncomingEncounterController.class).execute(request, response);
         }
     }
 

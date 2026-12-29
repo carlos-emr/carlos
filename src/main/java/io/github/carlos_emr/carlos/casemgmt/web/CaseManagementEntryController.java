@@ -54,7 +54,6 @@ import io.github.carlos_emr.carlos.appt.ApptStatusData;
 import io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ProviderManager;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageAttribute;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
@@ -107,8 +106,6 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 @SuppressFBWarnings(value = "DESERIALIZATION_GADGET", justification = "class-level heuristic triggered only because Struts ActionSupport implements Serializable, this action has a String 'method' field, and calls Spring BeanUtils.copyProperties on CaseManagementEntryFormBean; defines no readObject/readResolve/InvocationHandler and is never serialized")
 public class CaseManagementEntryController extends PageSupport {
 
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
     private static Logger logger = MiscUtils.getLogger();
 
     private final CaseManagementNoteDAO caseManagementNoteDao;
@@ -265,11 +262,11 @@ public class CaseManagementEntryController extends PageSupport {
     @Outcome(name = "showHistory", view = "/WEB-INF/jsp/casemgmt/showHistory.jsp")
     @Outcome(name = "issueList_ajax", view = "/WEB-INF/jsp/casemgmt/noteIssueList.jsp")
     @Outcome(name = "expired", view = "/WEB-INF/jsp/casemgmt/expired.jsp")
-    public String execute() throws Exception {
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         String operation = request.getParameter("method") != null ? request.getParameter("method")
                 : (String) request.getAttribute("method");
-        if ("releaseNoteLock".equals(operation) && !requireNoteReleasePost()) return NONE;
-        if (NOTE_LOCK_METHODS.contains(operation == null ? "" : operation) && !requireNoteLockAccess()) return NONE;
+        if ("releaseNoteLock".equals(operation) && !requireNoteReleasePost(request, response)) return NONE;
+        if (NOTE_LOCK_METHODS.contains(operation == null ? "" : operation) && !requireNoteLockAccess(request, response)) return NONE;
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (loggedInInfo == null) {
             logger.error("Illegal operation! Empty user session");
@@ -280,24 +277,24 @@ public class CaseManagementEntryController extends PageSupport {
             throw new SecurityException("missing required security object (_demographic)");
         }
 
-        if (NOTE_WRITE_METHODS.contains(operation == null ? "" : operation) && !requireNoteWriteAccess()) {
+        if (NOTE_WRITE_METHODS.contains(operation == null ? "" : operation) && !requireNoteWriteAccess(request, response)) {
             return NONE;
         }
         if (Set.of("makeIssue", "issueAdd", "issueDelete", "issueChange",
                 "submitChangeDiagnosis", "ajaxChangeDiagnosis").contains(operation == null ? "" : operation)) {
-            if (!requireIssueWriteAccess()) return NONE;
+            if (!requireIssueWriteAccess(request, response)) return NONE;
         }
-        if (!restoreFromSession()) return NONE;
+        if (!restoreFromSession(request, response)) return NONE;
 
-        String result = dispatchRequest();
+        String result = dispatchRequest(request, response);
         if ("view".equals(result)) {
-            prepareBillingUrl(getDemographicNo(request));
+            prepareBillingUrl(request, getDemographicNo(request));
         }
         return result;
     }
 
     /** Refuse note writes before restoring or mutating a patient-scoped session form. */
-    private boolean requireNoteWriteAccess() {
+    private boolean requireNoteWriteAccess(HttpServletRequest request, HttpServletResponse response) {
         if (!"POST".equals(request.getMethod())) {
             response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             response.setHeader("Allow", "POST");
@@ -334,8 +331,8 @@ public class CaseManagementEntryController extends PageSupport {
     }
 
     /** Lock probes can create rows, and recovery changes their owner session. */
-    private boolean requireNoteLockAccess() {
-        if (!requireNoteWriteAccess()) return false;
+    private boolean requireNoteLockAccess(HttpServletRequest request, HttpServletResponse response) {
+        if (!requireNoteWriteAccess(request, response)) return false;
         LoggedInInfo login = LoggedInInfo.getLoggedInInfoFromSession(request);
         String patient = EncounterPatientContext.requireDemographicNo(request);
         for (String module : List.of("_demographic", "_eChart", "_casemgmt.notes")) {
@@ -348,7 +345,8 @@ public class CaseManagementEntryController extends PageSupport {
     }
 
     /** Authorizes stored notes before a native lock probe or recovery can touch a lock row. */
-    private Long authorizedNoteLockReference(String value, String patient, LoggedInInfo login) {
+    private Long authorizedNoteLockReference(HttpServletRequest request, HttpServletResponse response,
+            String value, String patient, LoggedInInfo login) {
         long noteId;
         try {
             if (value == null || !("-1".equals(value) || value.matches("[0-9]+"))) {
@@ -367,13 +365,13 @@ public class CaseManagementEntryController extends PageSupport {
                 return null;
             }
             String program = (String) request.getAttribute(AUTHORIZED_NOTE_PROGRAM);
-            if (!authorizeEditorNoteReference(login, patient, program, note)) return null;
+            if (!authorizeEditorNoteReference(response, login, patient, program, note)) return null;
         }
         return noteId;
     }
 
     /** Match the issue editor's permission and enforce access before session or database writes. */
-    private boolean requireIssueWriteAccess() {
+    private boolean requireIssueWriteAccess(HttpServletRequest request, HttpServletResponse response) {
         if (!"POST".equals(request.getMethod())) {
             response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             response.setHeader("Allow", "POST");
@@ -415,11 +413,12 @@ public class CaseManagementEntryController extends PageSupport {
     }
 
     /** Authorize the current stored issue, rather than a rendered/session permission snapshot. */
-    private CaseManagementIssue requireCurrentIssueWriteAccess(CaseManagementIssue selected, String patient) {
+    private CaseManagementIssue requireCurrentIssueWriteAccess(HttpServletRequest request,
+            CaseManagementIssue selected, String patient) {
         Long issueId = selected == null ? null : selected.getId();
         CaseManagementIssue current = issueId == null ? null : caseManagementIssueDao.findById(issueId);
         LoggedInInfo user = LoggedInInfo.getLoggedInInfoFromSession(request);
-        int programId = currentIssueProgram(user);
+        int programId = currentIssueProgram(request, user);
         if (current == null || !Integer.valueOf(patient).equals(current.getDemographic_no())
                 || !caseManagementMgr.canWriteIssue(user, current, programId)) {
             throw new SecurityException("missing required sec object (_casemgmt.issues)");
@@ -428,7 +427,8 @@ public class CaseManagementEntryController extends PageSupport {
     }
 
     /** Match the clicked patient issue against the current chart checklist by persisted identity. */
-    private CheckBoxBean findIssueMutationTarget(List<CheckBoxBean> checklist, String parameter) {
+    private CheckBoxBean findIssueMutationTarget(HttpServletRequest request,
+            List<CheckBoxBean> checklist, String parameter) {
         String[] values = request.getParameterValues(parameter);
         if (checklist == null || values == null || values.length != 1) return null;
         try {
@@ -446,7 +446,7 @@ public class CaseManagementEntryController extends PageSupport {
         return null;
     }
 
-    private int currentIssueProgram(LoggedInInfo user) {
+    private int currentIssueProgram(HttpServletRequest request, LoggedInInfo user) {
         String program = ChartProgramContext.resolve(request);
         if (program == null || program.isBlank()) {
             program = new EctProgram(request.getSession()).getProgram(user.getLoggedInProviderNo());
@@ -455,11 +455,11 @@ public class CaseManagementEntryController extends PageSupport {
     }
 
     /**
-     * The caller's login. {@link #execute()} already answers a session without one before it
+     * The caller's login. {@link #execute} already answers a session without one before it
      * dispatches, but these methods are public and reached directly in tests and by legacy
      * callers, so refuse here instead of failing with a NullPointerException.
      */
-    private LoggedInInfo requireLoggedInInfo() {
+    private LoggedInInfo requireLoggedInInfo(HttpServletRequest request) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (loggedInInfo == null) {
             throw new SecurityException("missing required sec object (_demographic)");
@@ -468,87 +468,88 @@ public class CaseManagementEntryController extends PageSupport {
     }
 
     /** Check the replacement role before mutating either the stored issue or the session. */
-    private void requireReplacementIssueWriteAccess(CaseManagementIssue current, Issue replacement) {
+    private void requireReplacementIssueWriteAccess(HttpServletRequest request,
+            CaseManagementIssue current, Issue replacement) {
         CaseManagementIssue candidate = new CaseManagementIssue(current);
         candidate.setIssue(replacement);
-        LoggedInInfo user = requireLoggedInInfo();
-        if (!caseManagementMgr.canWriteIssue(user, candidate, currentIssueProgram(user))) {
+        LoggedInInfo user = requireLoggedInInfo(request);
+        if (!caseManagementMgr.canWriteIssue(user, candidate, currentIssueProgram(request, user))) {
             throw new SecurityException("missing required sec object (_casemgmt.issues)");
         }
     }
 
-    private String dispatchRequest() throws Exception {
+    private String dispatchRequest(HttpServletRequest request, HttpServletResponse response) throws Exception {
         String method = request.getParameter("method") != null ? request.getParameter("method") : (String) request.getAttribute("method");
         
         if ("setUpMainEncounter".equals(method)) {
-            return setUpMainEncounter();
+            return setUpMainEncounter(request, response);
         } else if ("isNoteEdited".equals(method)) {
-            return isNoteEdited();
+            return isNoteEdited(request, response);
         } else if ("updateNoteLock".equals(method)) {
-            return updateNoteLock();
+            return updateNoteLock(request, response);
         } else if ("renewNoteLock".equals(method)) {
-            return renewNoteLock();
+            return renewNoteLock(request, response);
         } else if ("issueNoteSaveJson".equals(method)) {
-            return issueNoteSaveJson();
+            return issueNoteSaveJson(request, response);
         } else if ("issueNoteSave".equals(method)) {
-            return issueNoteSave();
+            return issueNoteSave(request, response);
         } else if ("save".equals(method)) {
-            return save();
+            return save(request, response);
         } else if ("ajaxsave".equals(method)) {
-            return ajaxsave();
+            return ajaxsave(request, response);
         } else if ("releaseNoteLock".equals(method)) {
-            return releaseNoteLock();
+            return releaseNoteLock(request, response);
         } else if ("saveAndExit".equals(method)) {
-            return saveAndExit();
+            return saveAndExit(request, response);
         } else if ("cancel".equals(method)) {
-            return cancel();
+            return cancel(request, response);
         } else if ("exit".equals(method)) {
-            return exit();
+            return exit(request);
         } else if ("addNewIssue".equals(method)) {
-            return addNewIssue();
+            return addNewIssue(request);
         } else if ("issueList".equals(method)) {
-            return issueList();
+            return issueList(request, response);
         } else if ("issueSearch".equals(method)) {
-            return issueSearch();
+            return issueSearch(request);
         } else if ("makeIssue".equals(method)) {
-            return makeIssue();
+            return makeIssue(request, response);
         } else if ("issueAdd".equals(method)) {
-            tickPostedRows();
-            return issueAdd();
+            tickPostedRows(request);
+            return issueAdd(request, response);
         } else if ("changeDiagnosis".equals(method)) {
-            return changeDiagnosis();
+            return changeDiagnosis(request);
         } else if ("submitChangeDiagnosis".equals(method)) {
-            return submitChangeDiagnosis();
+            return submitChangeDiagnosis(request, response);
         } else if ("ajaxChangeDiagnosis".equals(method)) {
-            return ajaxChangeDiagnosis();
+            return ajaxChangeDiagnosis(request, response);
         } else if ("issueDelete".equals(method)) {
-            return issueDelete();
+            return issueDelete(request, response);
         } else if ("issueChange".equals(method)) {
-            return issueChange();
+            return issueChange(request, response);
         } else if ("notehistory".equals(method)) {
-            return notehistory();
+            return notehistory(request, response);
         } else if ("issuehistory".equals(method)) {
-            return issuehistory();
+            return issuehistory(request, response);
         } else if ("history".equals(method)) {
-            return history();
+            return history(request, response);
         } else if ("autosave".equals(method)) {
-            return autosave();
+            return autosave(request, response);
         } else if ("restore".equals(method)) {
-            return restore();
+            return restore(request, response);
         } else if ("cleanup".equals(method)) {
-            return cleanup();
+            return cleanup(request);
         } else if ("displayNotes".equals(method)) {
-            return displayNotes();
+            return displayNotes(request, response);
         } else if ("print".equals(method)) {
-            return print();
+            return print(request, response);
         } else if ("ticklerSaveNote".equals(method)) {
-            return ticklerSaveNote();
+            return ticklerSaveNote(request, response);
         } else if ("ticklerGetNote".equals(method)) {
-            return ticklerGetNote();
+            return ticklerGetNote(request, response);
         }
 
         // Defaulting to edit method
-        return edit();
+        return edit(request, response);
     }
 
     static Integer parseEncounterMessageId(String value) {
@@ -558,7 +559,7 @@ public class CaseManagementEntryController extends PageSupport {
         return id;
     }
 
-    private boolean requireNoteReleasePost() {
+    private boolean requireNoteReleasePost(HttpServletRequest request, HttpServletResponse response) {
         if ("POST".equals(request.getMethod())) return true;
         response.setHeader("Allow", "POST");
         response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -571,7 +572,8 @@ public class CaseManagementEntryController extends PageSupport {
      * @return chart layout result, or NONE after a controlled invalid/missing-message response
      * @throws java.io.IOException if sending an error response fails
      */
-    public String setUpMainEncounter() throws java.io.IOException {
+    public String setUpMainEncounter(HttpServletRequest request, HttpServletResponse response)
+            throws java.io.IOException {
         String demono = getDemographicNo(request);
         Integer messageId;
         try {
@@ -603,7 +605,7 @@ public class CaseManagementEntryController extends PageSupport {
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public String edit() throws Exception {
+    public String edit(HttpServletRequest request, HttpServletResponse response) throws Exception {
         logger.debug("Edit Starts");
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
@@ -678,7 +680,7 @@ public class CaseManagementEntryController extends PageSupport {
             request.setAttribute("from", sanitizeFromParam(request.getParameter("from")));
         }
 
-        prepareBillingUrl(demono);
+        prepareBillingUrl(request, demono);
 
         /* remove this patient's remembered echart string; other open charts keep theirs */
         session.removeAttribute(ChartSessionKeys.lastSavedNoteText(demono)); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- ChartSessionKeys accepts only a digits-only patient number
@@ -715,7 +717,7 @@ public class CaseManagementEntryController extends PageSupport {
                 response.setStatus(HttpServletResponse.SC_NOT_FOUND);
                 return NONE;
             }
-            if (!authorizeEditorNoteReference(loggedInInfo, demono, programIdString, named)) return NONE;
+            if (!authorizeEditorNoteReference(response, loggedInInfo, demono, programIdString, named)) return NONE;
             requestedNoteId = editableRevisionOf(loggedInInfo, demono, programIdString, named);
             nId = String.valueOf(requestedNoteId);
             openedOnNoteId = requestedNoteId;
@@ -737,7 +739,7 @@ public class CaseManagementEntryController extends PageSupport {
             // The draft was typed for a revision that has been replaced since. No save is accepted
             // there, and the chart asks for one before it opens another note, so an editor holding
             // the draft could not be left. Open the newest revision instead and show the text beside it.
-            if (mayReadChartNotes(loggedInInfo, demono)) publishOutdatedDraft(tmpsavenote);
+            if (mayReadChartNotes(loggedInInfo, demono)) publishOutdatedDraft(request, tmpsavenote);
             if (opensOnDraft && mayOpenNewestRevision(loggedInInfo, demono, programIdString, newerRevision)) {
                 requestedNoteId = Math.toIntExact(newerRevision.getId());
                 nId = String.valueOf(requestedNoteId);
@@ -791,7 +793,8 @@ public class CaseManagementEntryController extends PageSupport {
             logger.debug("tempsavenote is NOT NULL");
             CaseManagementNote original = tmpsavenote.getNoteId() != null && tmpsavenote.getNoteId() > 0
                     ? caseManagementMgr.getNote(String.valueOf(tmpsavenote.getNoteId())) : null;
-            if (original != null && !authorizeEditorNoteReference(loggedInInfo, demono, programIdString, original)) return NONE;
+            if (original != null && !authorizeEditorNoteReference(response,
+                    loggedInInfo, demono, programIdString, original)) return NONE;
             note = restoreDraftNote(original, tmpsavenote.getNote(), providerNo, demono);
             restoredDraft = note.getNote();
             if (original != null) savedText = StringUtils.defaultString(original.getNote());
@@ -826,7 +829,7 @@ public class CaseManagementEntryController extends PageSupport {
                 response.setStatus(HttpServletResponse.SC_NOT_FOUND);
                 return NONE;
             }
-            if (!authorizeEditorNoteReference(loggedInInfo, demono, programIdString, note)) return NONE;
+            if (!authorizeEditorNoteReference(response, loggedInInfo, demono, programIdString, note)) return NONE;
 
             if (StringUtils.isEmpty(note.getHistory())) {
                 if (openedByLink) note.setHistory(note.getNote()); // for the editor's next save only
@@ -843,7 +846,7 @@ public class CaseManagementEntryController extends PageSupport {
                 request.setAttribute("issueStatusChanged", "false"); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep
                 note = this.makeNewNote(providerNo, demono, request);
             } else {
-                if (!authorizeEditorNoteReference(loggedInInfo, demono, programIdString, note)) return NONE;
+                if (!authorizeEditorNoteReference(response, loggedInInfo, demono, programIdString, note)) return NONE;
                 request.setAttribute("newNote", "false"); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- hardcoded literal
             }
         }
@@ -875,7 +878,7 @@ public class CaseManagementEntryController extends PageSupport {
 
         current = System.currentTimeMillis();
 
-        cform.setIssueCheckList(issueCheckList(useNewCaseMgmt, note, providerNo, demographicNo, programId));
+        cform.setIssueCheckList(issueCheckList(request, useNewCaseMgmt, note, providerNo, demographicNo, programId));
 
         cform.setSign("off");
         cform.setIncludeIssue(includeIssueSetting(note));
@@ -929,7 +932,8 @@ public class CaseManagementEntryController extends PageSupport {
             // issues or its include-issues setting, and the page has to treat it as a new note.
             caseManagementMgr.getEditors(note);
             cform.setCaseNote(note);
-            cform.setIssueCheckList(issueCheckList(useNewCaseMgmt, note, providerNo, demographicNo, programId));
+            cform.setIssueCheckList(issueCheckList(request,
+                    useNewCaseMgmt, note, providerNo, demographicNo, programId));
             cform.setIncludeIssue(includeIssueSetting(note));
             request.setAttribute("newNote", "true"); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- a literal, not user input
             request.setAttribute("issueStatusChanged", "false"); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- a literal, not user input
@@ -994,7 +998,8 @@ public class CaseManagementEntryController extends PageSupport {
     }
 
     /** Authorizes a referenced note before its history, editor model or links can be changed. */
-    private boolean authorizeEditorNoteReference(LoggedInInfo login, String patient, String program, CaseManagementNote note) {
+    private boolean authorizeEditorNoteReference(HttpServletResponse response,
+            LoggedInInfo login, String patient, String program, CaseManagementNote note) {
         if (!mayReadEditorNote(login, patient, program, note)) {
             response.setStatus(HttpServletResponse.SC_FORBIDDEN);
             return false;
@@ -1076,7 +1081,7 @@ public class CaseManagementEntryController extends PageSupport {
     }
 
     /** Hands the text of a draft that can no longer be saved to the page, which shows it for copying. */
-    private void publishOutdatedDraft(CaseManagementTmpSave draft) {
+    private void publishOutdatedDraft(HttpServletRequest request, CaseManagementTmpSave draft) {
         if (draft.getId() == null) return;
         request.setAttribute("outdatedDraftId", draft.getId());
         request.setAttribute("outdatedDraftText", draft.getNote());
@@ -1236,13 +1241,14 @@ public class CaseManagementEntryController extends PageSupport {
 
     // FindSecBugs XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink.
     @SuppressFBWarnings(value = "XSS_SERVLET", justification = "response is JSON/encoded/static/binary/text content, not an HTML XSS sink")
-    public String isNoteEdited() throws Exception {
-        if (!requireNoteLockAccess()) return NONE;
+    public String isNoteEdited(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        if (!requireNoteLockAccess(request, response)) return NONE;
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
         String demoNo = getDemographicNo(request);
-        Long noteId = authorizedNoteLockReference(request.getParameter("noteId"), demoNo, loggedInInfo);
+        Long noteId = authorizedNoteLockReference(request, response,
+                request.getParameter("noteId"), demoNo, loggedInInfo);
         if (noteId == null) return NONE;
         String ipAddress = request.getRemoteAddr();
         String sessionId = request.getSession().getId();
@@ -1271,8 +1277,8 @@ public class CaseManagementEntryController extends PageSupport {
     //Change IP Address and Session Id of note lock
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public String updateNoteLock() {
-        if (!requireNoteLockAccess()) return NONE;
+    public String updateNoteLock(HttpServletRequest request, HttpServletResponse response) {
+        if (!requireNoteLockAccess(request, response)) return NONE;
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "w", null)) {
             throw new SecurityException("missing required security object (_demographic)");
@@ -1294,7 +1300,7 @@ public class CaseManagementEntryController extends PageSupport {
             }
             value = cached.getNoteId() == null ? null : cached.getNoteId().toString();
         }
-        Long noteId = authorizedNoteLockReference(value, demoNo, loggedInInfo);
+        Long noteId = authorizedNoteLockReference(request, response, value, demoNo, loggedInInfo);
         if (noteId == null) return NONE;
         CasemgmtNoteLock casemgmtNoteLock;
         if (cached != null) {
@@ -1354,10 +1360,10 @@ public class CaseManagementEntryController extends PageSupport {
      *
      * @return NONE after setting the HTTP status
      */
-    public String renewNoteLock() {
-        if (!requireNoteLockAccess()) return NONE;
+    public String renewNoteLock(HttpServletRequest request, HttpServletResponse response) {
+        if (!requireNoteLockAccess(request, response)) return NONE;
         String demoNo = EncounterPatientContext.requireDemographicNo(request);
-        Long noteId = compactNoteReference(request.getParameter("noteId"));
+        Long noteId = compactNoteReference(response, request.getParameter("noteId"));
         if (noteId == null) return NONE;
         if (request.getSession().getAttribute(ChartProgramContext.formKey(request, demoNo)) // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- own-session editor selected by authenticated chart context
                 instanceof CaseManagementEntryFormBean form) form.touch();
@@ -1378,7 +1384,8 @@ public class CaseManagementEntryController extends PageSupport {
      * @param programId the chart's program, or null
      * @return a new list on every call, so a second note never inherits the first one's ticks
      */
-    private List<CheckBoxBean> issueCheckList(boolean useNewCaseMgmt, CaseManagementNote note, String providerNo,
+    private List<CheckBoxBean> issueCheckList(HttpServletRequest request,
+            boolean useNewCaseMgmt, CaseManagementNote note, String providerNo,
                                               Integer demographicNo, Integer programId) {
         ArrayList<CheckBoxBean> checkedList = new ArrayList<CheckBoxBean>();
         issueListLoader.addLocalIssues(LoggedInInfo.getLoggedInInfoFromSession(request), providerNo, checkedList, demographicNo,
@@ -1421,15 +1428,15 @@ public class CaseManagementEntryController extends PageSupport {
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     // FindSecBugs XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink.
     @SuppressFBWarnings(value = {"XSS_SERVLET", "IMPROPER_UNICODE"}, justification = "XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink. case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public String issueNoteSaveJson() throws Exception {
-        if (!requireNoteWriteAccess()) {
+    public String issueNoteSaveJson(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        if (!requireNoteWriteAccess(request, response)) {
             return NONE;
         }
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
         String demographicNo = getDemographicNo(request);
 
-        if (!hasNoteLock(demographicNo)) {
+        if (!hasNoteLock(request, demographicNo)) {
             logger.debug("JSON note save skipped because note lock is not held for demographic {}",
                     LogSafe.sanitize(demographicNo));
             return null;
@@ -1622,8 +1629,8 @@ public class CaseManagementEntryController extends PageSupport {
      */
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public String issueNoteSave() throws Exception {
-        if (!requireNoteWriteAccess()) return NONE;
+    public String issueNoteSave(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        if (!requireNoteWriteAccess(request, response)) return NONE;
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
@@ -1642,7 +1649,7 @@ public class CaseManagementEntryController extends PageSupport {
 
         String demo = getDemographicNo(request);
 
-        if (!hasNoteLock(demo)) {
+        if (!hasNoteLock(request, demo)) {
             logger.debug("issueNoteSave rejected: no valid lock for demographic {}", demo);
             return "windowCloseError";
         }
@@ -1967,7 +1974,7 @@ public class CaseManagementEntryController extends PageSupport {
         // This patient's own last eChart text: another chart's would be looked for, and removed,
         // in this patient's eChart record (issue #4673).
         String lastSavedNoteString = (String) session.getAttribute(ChartSessionKeys.lastSavedNoteText(demo)); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- ChartSessionKeys accepts only a digits-only patient number
-        List<CaseManagementNoteExt> submittedExtensions = readSubmittedCppExtensions(extNames, extKeys);
+        List<CaseManagementNoteExt> submittedExtensions = readSubmittedCppExtensions(request, extNames, extKeys);
         String savedStr;
         try {
             var savedRevision = caseManagementMgr.saveCppNoteRevision(
@@ -2023,7 +2030,8 @@ public class CaseManagementEntryController extends PageSupport {
     }
 
     /** Resolve CPP form fields without writing or changing persisted extension rows. */
-    private List<CaseManagementNoteExt> readSubmittedCppExtensions(String[] names, String[] keys) {
+    private List<CaseManagementNoteExt> readSubmittedCppExtensions(HttpServletRequest request,
+            String[] names, String[] keys) {
         List<CaseManagementNoteExt> submitted = new ArrayList<>();
         for (int i = 0; i < names.length; i++) {
             String value = request.getParameter(names[i]);
@@ -2054,14 +2062,15 @@ public class CaseManagementEntryController extends PageSupport {
 
     /** Rebuilds a patient-bound billing link for every full editor response. */
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "Canonicalizes a configured province code, not a patient/provider identity or an authorization decision")
-    private void prepareBillingUrl(String demono) throws java.io.UnsupportedEncodingException {
+    private void prepareBillingUrl(HttpServletRequest request,
+            String demono) throws java.io.UnsupportedEncodingException {
         HttpSession session = request.getSession();
         String url = "";
         if ("casemgmt".equals(request.getAttribute("from"))) {
 
             String province = CarlosProperties.getInstance().getProperty("billregion", "").trim().toUpperCase(java.util.Locale.ROOT);
 
-            EctSessionBean bean = encounterForPatient(demono);
+            EctSessionBean bean = encounterForPatient(request, demono);
 
             if (bean.appointmentNo == null) {
                 bean.appointmentNo = "0";
@@ -2085,7 +2094,7 @@ public class CaseManagementEntryController extends PageSupport {
     }
 
     /** Builds missing legacy billing metadata from this request's patient, never another window. */
-    private EctSessionBean encounterForPatient(String demographicNo) {
+    private EctSessionBean encounterForPatient(HttpServletRequest request, String demographicNo) {
         EctSessionBean bean = EncounterPatientContext.findEncounter(request, demographicNo);
         if (bean == null) {
             LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
@@ -2117,22 +2126,23 @@ public class CaseManagementEntryController extends PageSupport {
         return bean;
     }
 
-    private void bindNoteAppointment(CaseManagementNote note) {
+    private void bindNoteAppointment(HttpServletRequest request, CaseManagementNote note) {
         EctSessionBean encounter = EncounterPatientContext.findEncounter(request, note.getDemographic_no());
         note.setAppointmentNo(resolveNoteAppointmentNo(note, request.getParameter("appointmentNo"),
                 encounter == null ? null : encounter.appointmentNo,
                 id -> appointmentDao.find(id)));
     }
 
-    private long noteSave() throws Exception {
-        return noteSave(null, null, null);
+    private long noteSave(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        return noteSave(request, response, null, null, null);
     }
 
     // FindSecBugs IMPROPER_UNICODE: compares on/persist/null/empty form flags and sentinels, not provider identities or secrets.
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive form flags and null/empty sentinels; provider identities and secrets are not case-folded")
-    private long noteSave(CaseManagementEntryFormBean stagedForm, CaseManagementIssue removedIssue,
+    private long noteSave(HttpServletRequest request, HttpServletResponse response,
+            CaseManagementEntryFormBean stagedForm, CaseManagementIssue removedIssue,
                           FormSubmissionGuard.Claim claim) throws Exception {
-        if (!requireNoteWriteAccess()) return -1L;
+        if (!requireNoteWriteAccess(request, response)) return -1L;
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
@@ -2165,11 +2175,11 @@ public class CaseManagementEntryController extends PageSupport {
             note = opened.copyForRevision();
             note.setId(opened.getId());
         }
-        CasemgmtNoteLock selectedLock = fullFormNoteLock(demo, note);
+        CasemgmtNoteLock selectedLock = fullFormNoteLock(request, response, demo, note);
         if (selectedLock == null) return -1L;
         List<CheckBoxBean> checklist = sessionFrm.getIssueCheckList();
         List<CheckBoxBean> checkedlist = checklist == null ? null : new ArrayList<>(checklist);
-        if (!matchesRenderedIssueChecklist(checkedlist)) {
+        if (!matchesRenderedIssueChecklist(request, checkedlist)) {
             response.setStatus(HttpServletResponse.SC_CONFLICT);
             return -1L;
         }
@@ -2182,16 +2192,16 @@ public class CaseManagementEntryController extends PageSupport {
         Date dateObserve;
         try {
             dateObserve = NoteObservationDate.parse(this.getObservation_date(), LocaleUtils.resolveBundleLocale(request));
-            if (rejectFutureObservationDate(dateObserve)) return -1L;
+            if (rejectFutureObservationDate(request, response, dateObserve)) return -1L;
         } catch (ParseException unreadable) {
-            rejectObservationDate();
+            rejectObservationDate(request, response);
             return -1L;
         }
 
-        NoteTimes times = readNoteTimes(true);
+        NoteTimes times = readNoteTimes(request, response, true);
         if (times == null) return -1L;
 
-        bindNoteAppointment(note);
+        bindNoteAppointment(request, note);
         note.setNote(noteTxt);
 
         Provider provider = loggedInInfo.getLoggedInProvider();
@@ -2347,8 +2357,9 @@ public class CaseManagementEntryController extends PageSupport {
             String ongoingIssues = ongoing;
             boolean verified = verify;
             String draftProgram = ChartProgramContext.resolve(request);
-            Integer openedDraftId = openedDraftId(demo);
-            note = caseManagementMgr.saveWithOwnedNoteLock(selectedLock, replacingGroupNoteCopies(note.getId(), () -> {
+            Integer openedDraftId = openedDraftId(request, demo);
+            note = caseManagementMgr.saveWithOwnedNoteLock(selectedLock, replacingGroupNoteCopies(request,
+                    note.getId(), () -> {
                 if (claim != null) claim.storageStarted();
                 if (openedDraftId != null) {
                     return caseManagementMgr.saveCaseManagementNote(loggedInInfo, submitted, issuelist, chartSummary, ongoingIssues,
@@ -2407,7 +2418,8 @@ public class CaseManagementEntryController extends PageSupport {
      * The save itself, followed by replacing the version other charts show of this group note when the user chose
      * that for this save. Both run in the save's transaction, so the links move with the revision or not at all.
      */
-    private <T> java.util.concurrent.Callable<T> replacingGroupNoteCopies(Long openedNoteId, java.util.concurrent.Callable<T> save,
+    private <T> java.util.concurrent.Callable<T> replacingGroupNoteCopies(HttpServletRequest request,
+            Long openedNoteId, java.util.concurrent.Callable<T> save,
             java.util.function.Function<T, Long> savedNoteId) {
         if (openedNoteId == null || openedNoteId <= 0 || !"true".equals(request.getParameter("replaceGroupNote"))) return save;
         LoggedInInfo login = LoggedInInfo.getLoggedInInfoFromSession(request);
@@ -2436,7 +2448,7 @@ public class CaseManagementEntryController extends PageSupport {
     }
 
     /** Validates the rendered order before applying positional issue selections. */
-    private boolean matchesRenderedIssueChecklist(List<CheckBoxBean> checklist) {
+    private boolean matchesRenderedIssueChecklist(HttpServletRequest request, List<CheckBoxBean> checklist) {
         String[] rendered = request.getParameterValues("renderedIssueIdentity");
         if (rendered == null) {
             // A missing checkbox can clear a link, so a nonempty checklist always needs its identities.
@@ -2487,7 +2499,8 @@ public class CaseManagementEntryController extends PageSupport {
                     || (legacy && checkBoxBean.getIssue().getId() != null && checkBoxBean.getIssue().getId() > 0
                         && "on".equalsIgnoreCase(checkBoxBean.getChecked()));
 
-            CaseManagementIssue caseManagementIssue = findCheckedIssue(demo, issueDisplay, isChecked, issuelist);
+            CaseManagementIssue caseManagementIssue = findCheckedIssue(request,
+                    demo, issueDisplay, isChecked, issuelist);
 
             if (caseManagementIssue == null) continue;
             copyIssueDisplayToCaseManagementIssue(caseManagementIssue, issueDisplay);
@@ -2513,16 +2526,18 @@ public class CaseManagementEntryController extends PageSupport {
         return ongoing;
     }
 
-    private CaseManagementIssue findCheckedIssue(String demo, IssueDisplay display, boolean checked,
+    private CaseManagementIssue findCheckedIssue(HttpServletRequest request,
+            String demo, IssueDisplay display, boolean checked,
                                                  List<CaseManagementIssue> pending) {
         CaseManagementIssue existing = caseManagementIssueDao.getIssuebyIssueCode(demo, display.code);
         if (existing != null) return copyIssueForRevision(existing);
         if (!checked) return null;
         Issue issue = issueDao.findIssueByCode(display.code);
-        return issue == null ? null : prepareCheckedIssue(demo, issue, pending);
+        return issue == null ? null : prepareCheckedIssue(request, demo, issue, pending);
     }
 
-    private CaseManagementIssue prepareCheckedIssue(String demo, Issue issue, List<CaseManagementIssue> pending) {
+    private CaseManagementIssue prepareCheckedIssue(HttpServletRequest request,
+            String demo, Issue issue, List<CaseManagementIssue> pending) {
         CaseManagementIssue existing = caseManagementIssueDao.getIssuebyId(demo, String.valueOf(issue.getId()));
         if (existing != null) return copyIssueForRevision(existing);
         for (CaseManagementIssue prepared : pending) {
@@ -2542,8 +2557,8 @@ public class CaseManagementEntryController extends PageSupport {
         return copy;
     }
 
-    public String save() throws Exception {
-        if (!requireNoteWriteAccess()) return NONE;
+    public String save(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        if (!requireNoteWriteAccess(request, response)) return NONE;
         HttpSession session = request.getSession();
         if (session == null || session.getAttribute("userrole") == null) return "expired";
 
@@ -2558,8 +2573,8 @@ public class CaseManagementEntryController extends PageSupport {
         // Capture the raw draft before noteSave trims text or adds a signature.
         String unsavedNoteText = request.getParameter("caseNote_note");
         if (unsavedNoteText == null) unsavedNoteText = this.getCaseNote_note();
-        long noteId = noteSave();
-        if (noteId < 0) return rejectedFullFormSave(unsavedNoteText, "view");
+        long noteId = noteSave(request, response);
+        if (noteId < 0) return rejectedFullFormSave(request, response, unsavedNoteText, "view");
 
         /* prepare the message */
         addActionMessage(getText("note.saved"));
@@ -2580,14 +2595,14 @@ public class CaseManagementEntryController extends PageSupport {
      * with 400 instead of the unhandled {@code ParseException} that answered 500. The posted value
      * is not logged: it is client-supplied text about a patient's visit.
      */
-    private void rejectObservationDate() {
+    private void rejectObservationDate(HttpServletRequest request, HttpServletResponse response) {
         logger.warn("Note save refused: the posted encounter date could not be read");
         response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
         request.setAttribute(OBSERVATION_DATE_REJECTED, Boolean.TRUE);
     }
 
     /** A future clinical date is invalid; refuse before touching the draft or persistent state. */
-    private boolean rejectFutureObservationDate(Date date) {
+    private boolean rejectFutureObservationDate(HttpServletRequest request, HttpServletResponse response, Date date) {
         if (date == null || !date.after(new Date())) return false;
         response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
         request.setAttribute(OBSERVATION_DATE_REJECTED, Boolean.TRUE);
@@ -2597,7 +2612,8 @@ public class CaseManagementEntryController extends PageSupport {
     }
 
     /** Keep a rejected full-form draft available when the response replaces the editor page. */
-    private String rejectedFullFormSave(String unsavedNoteText, String fallbackResult) {
+    private String rejectedFullFormSave(HttpServletRequest request, HttpServletResponse response,
+            String unsavedNoteText, String fallbackResult) {
         if (Boolean.TRUE.equals(request.getAttribute(OBSERVATION_DATE_REJECTED))
                 || Boolean.TRUE.equals(request.getAttribute(NOTE_INPUT_REJECTED))) {
             request.setAttribute("unsavedNoteText", unsavedNoteText);
@@ -2610,12 +2626,13 @@ public class CaseManagementEntryController extends PageSupport {
     }
 
     /** Preserve missing fields, clear explicit blanks, and validate every value before applying any. */
-    private NoteTimes readNoteTimes() {
-        return readNoteTimes(false);
+    private NoteTimes readNoteTimes(HttpServletRequest request, HttpServletResponse response) {
+        return readNoteTimes(request, response, false);
     }
 
     /** Preserve missing fields, clear explicit blanks, and validate encounter duration (enforcing mandatory duration on note saves). */
-    private NoteTimes readNoteTimes(boolean enforceMandatory) {
+    private NoteTimes readNoteTimes(HttpServletRequest request, HttpServletResponse response,
+            boolean enforceMandatory) {
         String[] fields = {"hourOfEncounterTime", "minuteOfEncounterTime"};
         Integer[] values = new Integer[fields.length];
         boolean[] supplied = new boolean[fields.length];
@@ -2683,8 +2700,8 @@ public class CaseManagementEntryController extends PageSupport {
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public String ajaxsave() throws Exception {
-        if (!requireNoteWriteAccess()) return NONE;
+    public String ajaxsave(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        if (!requireNoteWriteAccess(request, response)) return NONE;
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
         HttpSession session = request.getSession();
@@ -2697,13 +2714,13 @@ public class CaseManagementEntryController extends PageSupport {
         Date dateObserve;
         try {
             dateObserve = NoteObservationDate.parse(request.getParameter("obsDate"), LocaleUtils.resolveBundleLocale(request));
-            if (rejectFutureObservationDate(dateObserve)) return null;
+            if (rejectFutureObservationDate(request, response, dateObserve)) return null;
         } catch (ParseException unreadable) {
-            rejectObservationDate();
+            rejectObservationDate(request, response);
             return null;
         }
         String noteId = request.getParameter("nId");
-        Long reference = compactNoteReference(noteId);
+        Long reference = compactNoteReference(response, noteId);
         if (reference == null) return null;
         boolean newNote = reference == 0;
         String program = (String) request.getAttribute(AUTHORIZED_NOTE_PROGRAM);
@@ -2749,17 +2766,17 @@ public class CaseManagementEntryController extends PageSupport {
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
             return null;
         }
-        if (!matchesRenderedIssueChecklist(checkedlist)) {
+        if (!matchesRenderedIssueChecklist(request, checkedlist)) {
             response.setStatus(HttpServletResponse.SC_CONFLICT);
             return null;
         }
-        NoteTimes times = readNoteTimes(true);
+        NoteTimes times = readNoteTimes(request, response, true);
         if (times == null) return null;
         Date now = new Date();
         CaseManagementNote note = newNote ? new CaseManagementNote() : source.copyForRevision();
         if (!newNote) note.setId(source.getId());
         note.setDemographic_no(demo);
-        bindNoteAppointment(note);
+        bindNoteAppointment(request, note);
         if (dateObserve != null) note.setObservation_date(dateObserve);
         else if (newNote && note.getObservation_date() == null) note.setObservation_date(now);
         String history = newNote ? "" : "---------History Record---------" + StringUtils.defaultString(source.getHistory());
@@ -2809,8 +2826,8 @@ public class CaseManagementEntryController extends PageSupport {
         try {
             // As for the full form: the lock is checked again inside the save's transaction.
             CaseManagementNote submitted = note;
-            Integer openedDraftId = openedDraftId(demo);
-            saved = caseManagementMgr.saveWithOwnedNoteLock(selectedLock, replacingGroupNoteCopies(selectedId,
+            Integer openedDraftId = openedDraftId(request, demo);
+            saved = caseManagementMgr.saveWithOwnedNoteLock(selectedLock, replacingGroupNoteCopies(request, selectedId,
                     () -> openedDraftId == null
                             ? caseManagementMgr.saveCompactNoteRevision(loggedInInfo, submitted, issues, program)
                             : caseManagementMgr.saveCompactNoteRevision(loggedInInfo, submitted, issues, program, openedDraftId),
@@ -2872,7 +2889,7 @@ public class CaseManagementEntryController extends PageSupport {
     }
 
     /** New editor DOM IDs are zero-prefixed counters (01) or legacy decimal IDs (0.1). */
-    private Long compactNoteReference(String raw) {
+    private Long compactNoteReference(HttpServletResponse response, String raw) {
         if (raw != null && raw.matches("0[0-9]*(?:\\.[0-9]+)?")) return 0L;
         try {
             if (raw == null || !raw.matches("[1-9][0-9]*")) throw new NumberFormatException();
@@ -2884,7 +2901,8 @@ public class CaseManagementEntryController extends PageSupport {
     }
 
     /** A stale full form must never replace the note another window selected in this session. */
-    private CasemgmtNoteLock fullFormNoteLock(String patient, CaseManagementNote selected) {
+    private CasemgmtNoteLock fullFormNoteLock(HttpServletRequest request, HttpServletResponse response,
+            String patient, CaseManagementNote selected) {
         long selectedId = selected.getId() == null ? 0L : Math.max(0L, selected.getId());
         String[] references = request.getParameterValues("noteId");
         // Older unsaved legacy forms did not post an ID. They remain new-note writes;
@@ -2896,7 +2914,7 @@ public class CaseManagementEntryController extends PageSupport {
             }
         } else {
             for (String raw : references) {
-                Long reference = compactNoteReference(raw);
+                Long reference = compactNoteReference(response, raw);
                 if (reference == null || reference != selectedId) {
                     response.setStatus(HttpServletResponse.SC_CONFLICT);
                     return null;
@@ -2917,7 +2935,7 @@ public class CaseManagementEntryController extends PageSupport {
      * @param demo String the demographic number to check lock ownership for
      * @return boolean true if this session owns the lock, false otherwise
      */
-    private boolean hasNoteLock(String demo) {
+    private boolean hasNoteLock(HttpServletRequest request, String demo) {
         HttpSession session = request.getSession();
         CasemgmtNoteLock casemgmtNoteLockSession = (CasemgmtNoteLock) session.getAttribute("casemgmtNoteLock" + demo); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- FP (CWE-501): read of own-session lock keyed by demographic scope
         try {
@@ -2940,7 +2958,7 @@ public class CaseManagementEntryController extends PageSupport {
         }
     }
 
-    private void releaseNoteLock(String providerNo, Integer demographicNo, Long noteId) {
+    private void releaseNoteLock(HttpServletRequest request, String providerNo, Integer demographicNo, Long noteId) {
         logger.debug("REMOVING LOCK FOR PROVIDER " + providerNo + " DEMO " + demographicNo + " NOTE ID " + noteId);
         String sessionId = request.getSession().getId(); // NOSONAR javabugs:S2259 - getSession() never returns null
         casemgmtNoteLockDao.removeForSession(providerNo, demographicNo, noteId, sessionId); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- deletes only the current HTTP session's own lock row
@@ -2953,9 +2971,9 @@ public class CaseManagementEntryController extends PageSupport {
      *
      * @return null after release, or NONE after a controlled method-not-allowed response
      */
-    public String releaseNoteLock() {
-        if (!requireNoteReleasePost()) return NONE;
-        LoggedInInfo loggedInInfo = requireLoggedInInfo();
+    public String releaseNoteLock(HttpServletRequest request, HttpServletResponse response) {
+        if (!requireNoteReleasePost(request, response)) return NONE;
+        LoggedInInfo loggedInInfo = requireLoggedInInfo(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
         String demoNo = getDemographicNo(request);
         String noteId = request.getParameter("noteId");
@@ -3021,7 +3039,7 @@ public class CaseManagementEntryController extends PageSupport {
      * note had unsaved text gives that lock back when the user keeps the open note
      * (newCaseManagementView.js.jsp, abandonSwitch), and another program window's editor shares
      * the patient's cache. CPP saves and issue deletes find the chart's lock only through that
-     * cache ({@link #hasNoteLock(String)}), so the cache is pointed at the row that editor still holds
+     * cache ({@link #hasNoteLock(HttpServletRequest, String)}), so the cache is pointed at the row that editor still holds
      * rather than left empty. Each open editor renews its row about once a minute, which keeps it
      * the newest. Under NoteLockLease, idleness permits another editor to take over.
      * An undisplaced holder can still save after an idle period.
@@ -3036,8 +3054,8 @@ public class CaseManagementEntryController extends PageSupport {
                 .orElse(null);
     }
 
-    public String saveAndExit() throws Exception {
-        if (!requireNoteWriteAccess()) return NONE;
+    public String saveAndExit(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        if (!requireNoteWriteAccess(request, response)) return NONE;
         logger.debug("saveandexit");
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
@@ -3062,10 +3080,10 @@ public class CaseManagementEntryController extends PageSupport {
         FormSubmissionGuard.Attempt attempt = FormSubmissionGuard.attempt(session,
                 request.getParameter(FormSubmissionGuard.PARAMETER), FormSubmissionGuard.Scope.CHART_NOTE_EXIT,
                 demoNo, FormSubmissionGuard.DEFAULT_WAIT_MILLIS);
-        String repeated = answerRepeatedExit(attempt, demoNo, unsavedNoteText);
+        String repeated = answerRepeatedExit(request, response, attempt, demoNo, unsavedNoteText);
         if (repeated != null) return repeated;
         try (FormSubmissionGuard.Claim claim = attempt.claim()) {
-            return saveNoteAndExit(claim, session, providerNo, demoNo, unsavedNoteText);
+            return saveNoteAndExit(request, response, claim, session, providerNo, demoNo, unsavedNoteText);
         }
     }
 
@@ -3077,7 +3095,8 @@ public class CaseManagementEntryController extends PageSupport {
      * @return null when the request has to save its note itself: the page sent no token the session knows, its
      *         first save stored nothing, or the page has gone on to another editor since
      */
-    private String answerRepeatedExit(FormSubmissionGuard.Attempt attempt, String demoNo, String unsavedNoteText)
+    private String answerRepeatedExit(HttpServletRequest request, HttpServletResponse response,
+            FormSubmissionGuard.Attempt attempt, String demoNo, String unsavedNoteText)
             throws IOException {
         FormSubmissionGuard.Verdict reason = attempt.verdict();
         if (reason == FormSubmissionGuard.Verdict.ALREADY_SAVED) {
@@ -3086,40 +3105,42 @@ public class CaseManagementEntryController extends PageSupport {
             CaseManagementNote stored = saved.isRepeatedBy(request) ? caseManagementMgr.getNote(saved.noteId()) : null;
             if (stored != null) {
                 this.setCaseNote(stored);
-                return leaveSavedChart(demoNo);
+                return leaveSavedChart(request, response, demoNo);
             }
             reason = FormSubmissionGuard.Verdict.UNCONFIRMED;
         } else if (reason != FormSubmissionGuard.Verdict.IN_PROGRESS && reason != FormSubmissionGuard.Verdict.UNCONFIRMED) {
             return null;
         }
         FormSubmissionGuard.refuse(request, response, reason);
-        return rejectedFullFormSave(unsavedNoteText, "windowCloseError");
+        return rejectedFullFormSave(request, response, unsavedNoteText, "windowCloseError");
     }
 
-    private String saveNoteAndExit(FormSubmissionGuard.Claim claim, HttpSession session, String providerNo, String demoNo,
+    private String saveNoteAndExit(HttpServletRequest request, HttpServletResponse response,
+            FormSubmissionGuard.Claim claim, HttpSession session, String providerNo, String demoNo,
                                    String unsavedNoteText) throws Exception {
-        long noteId = noteSave(null, null, claim);
+        long noteId = noteSave(request, response, null, null, claim);
         if (noteId < 0) {
-            return rejectedFullFormSave(unsavedNoteText, "windowCloseError");
+            return rejectedFullFormSave(request, response, unsavedNoteText, "windowCloseError");
         }
         CasemgmtNoteLock cached = (CasemgmtNoteLock) session.getAttribute("casemgmtNoteLock" + demoNo); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- own-session patient lock cache
         if (cached != null && Objects.equals(cached.getNoteId(), noteId)) {
             removeCachedNoteLockIfCurrent(session, "casemgmtNoteLock" + demoNo, cached);
         }
 
-        releaseNoteLock(providerNo, Integer.parseInt(demoNo), noteId);
+        releaseNoteLock(request, providerNo, Integer.parseInt(demoNo), noteId);
         this.setMethod("view");
         String error = (String) request.getAttribute("DateError");
         if (error != null) {
             return "windowCloseError";
         }
-        return leaveSavedChart(demoNo);
+        return leaveSavedChart(request, response, demoNo);
     }
 
     /** Closes the window of a chart whose note is stored, or goes on to billing or the list as this request asks. */
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    private String leaveSavedChart(String demoNo) throws IOException {
+    private String leaveSavedChart(HttpServletRequest request, HttpServletResponse response,
+            String demoNo) throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo(); // NOSONAR javabugs:S2259 - saveAndExit asked for the signed-in provider before it came here
         HttpSession session = request.getSession();
@@ -3180,7 +3201,7 @@ public class CaseManagementEntryController extends PageSupport {
                     + "&bNewForm=1" + dxCodes.toString();
             logger.debug("Redirecting to billing form for appointment_no={}, demographic_no={}",
                     appointmentNo, demoNo);
-            sendBillingRedirect(url);
+            sendBillingRedirect(response, url);
             return NONE;
         }
 
@@ -3201,12 +3222,12 @@ public class CaseManagementEntryController extends PageSupport {
 
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a fixed same-origin billing path (contextPath + "/billing"); only query parameters (billing/appointment request and session values) vary and cannot alter the host or scheme.
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "redirect target is a fixed same-origin billing path (contextPath + \"/billing\"); only query parameters (billing/appointment request and session values) vary and cannot alter the host or scheme")
-    private void sendBillingRedirect(String url) throws IOException {
+    private void sendBillingRedirect(HttpServletResponse response, String url) throws IOException {
         response.sendRedirect(url);
     }
 
-    public String cancel() {
-        LoggedInInfo loggedInInfo = requireLoggedInInfo();
+    public String cancel(HttpServletRequest request, HttpServletResponse response) {
+        LoggedInInfo loggedInInfo = requireLoggedInInfo(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
         HttpSession session = request.getSession();
@@ -3221,14 +3242,14 @@ public class CaseManagementEntryController extends PageSupport {
             logger.debug("CANCEL P:" + providerNo + " D:" + demo + " PROG:" + programNo);
             if (StringUtils.isBlank(draftId) && StringUtils.isNotBlank(demo)) {
                 // The editor may have stored a draft without hearing of it.
-                Integer unheardOf = openedDraftId(demo);
+                Integer unheardOf = openedDraftId(request, demo);
                 if (unheardOf != null) draftId = unheardOf > 0 ? unheardOf.toString() : "";
             }
             if (StringUtils.isNotBlank(draftId)) {
-                if (!requireNoteWriteAccess()) return NONE;
+                if (!requireNoteWriteAccess(request, response)) return NONE;
                 if (Integer.parseInt(draftId) <= 0) throw new NumberFormatException("Invalid draft identifier");
                 String patient = (String) request.getAttribute("casemgmt_DemoNo");
-                int requestedDraft = openedDraftId(patient);
+                int requestedDraft = openedDraftId(request, patient);
                 CaseManagementEntryFormBean editor = (CaseManagementEntryFormBean) session.getAttribute(
                         ChartProgramContext.formKey(request, patient));
                 this.caseManagementMgr.discardTmpSave(providerNo, patient,
@@ -3249,12 +3270,12 @@ public class CaseManagementEntryController extends PageSupport {
         return "windowClose";
     }
 
-    public String exit() {
+    public String exit(HttpServletRequest request) {
         request.setAttribute("change_flag", "false");
         return "list";
     }
 
-    public String addNewIssue() {
+    public String addNewIssue(HttpServletRequest request) {
         logger.debug("addNewIssue");
 
         HttpSession session = request.getSession();
@@ -3277,7 +3298,7 @@ public class CaseManagementEntryController extends PageSupport {
         return "IssueSearch";
     }
 
-    public String issueList() throws Exception {
+    public String issueList(HttpServletRequest request, HttpServletResponse response) throws Exception {
         HttpSession session = request.getSession();
         if (session.getAttribute("userrole") == null) {
             response.sendError(HttpServletResponse.SC_FORBIDDEN);
@@ -3300,10 +3321,10 @@ public class CaseManagementEntryController extends PageSupport {
         return null;
     }
 
-    public String issueSearch() {
+    public String issueSearch(HttpServletRequest request) {
         logger.debug("issueSearch");
 
-        LoggedInInfo loggedInInfo = requireLoggedInInfo();
+        LoggedInInfo loggedInInfo = requireLoggedInInfo(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
         HttpSession session = request.getSession();
@@ -3360,9 +3381,9 @@ public class CaseManagementEntryController extends PageSupport {
     }
 
     // we need to convert single issue into checkbox array so we can play nicely with CaseManagementEntryFormBean
-    public String makeIssue() throws Exception {
-        if (!requireIssueWriteAccess()) return NONE;
-        if (readNoteTimes() == null) return NONE;
+    public String makeIssue(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        if (!requireIssueWriteAccess(request, response)) return NONE;
+        if (readNoteTimes(request, response) == null) return NONE;
         HttpSession session = request.getSession();
         // grab the issue we want to add
         String issueId = request.getParameter("newIssueId");
@@ -3391,11 +3412,11 @@ public class CaseManagementEntryController extends PageSupport {
         caseIssueList[0].setChecked(true);
         sessionFrm.setNewIssueCheckList(caseIssueList);
 
-        return issueAdd();
+        return issueAdd(request, response);
     }
 
     /** The issue search page sends the ticked rows by their position in the list of the last search. */
-    private void tickPostedRows() {
+    private void tickPostedRows(HttpServletRequest request) {
         if (newIssueCheckList == null) return;
         for (int row = 0; row < newIssueCheckList.length; row++) {
             newIssueCheckList[row].setChecked(WebUtils.isChecked(request, "newIssueCheckList[" + row + "].checked"));
@@ -3404,9 +3425,9 @@ public class CaseManagementEntryController extends PageSupport {
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public String issueAdd() throws Exception {
-        if (!requireIssueWriteAccess()) return NONE;
-        NoteTimes times = readNoteTimes();
+    public String issueAdd(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        if (!requireIssueWriteAccess(request, response)) return NONE;
+        NoteTimes times = readNoteTimes(request, response);
         if (times == null) return NONE;
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
@@ -3416,12 +3437,12 @@ public class CaseManagementEntryController extends PageSupport {
 
         String changeDiagnosis = request.getParameter("change_diagnosis");
         if (changeDiagnosis != null && changeDiagnosis.equalsIgnoreCase("true")) {
-            return submitChangeDiagnosis();
+            return submitChangeDiagnosis(request, response);
         }
         try {
-            if (rejectFutureObservationDate(NoteObservationDate.parse(this.getObservation_date(),
+            if (rejectFutureObservationDate(request, response, NoteObservationDate.parse(this.getObservation_date(),
                     LocaleUtils.resolveBundleLocale(request)))) {
-                return rejectedFullFormSave(this.getCaseNote_note(), "view");
+                return rejectedFullFormSave(request, response, this.getCaseNote_note(), "view");
             }
         } catch (ParseException unreadable) {
             // IssueSearch sends no encounter date; keep the existing draft date in this path.
@@ -3546,7 +3567,7 @@ public class CaseManagementEntryController extends PageSupport {
         } else return "view";
     }
 
-    public String changeDiagnosis() {
+    public String changeDiagnosis(HttpServletRequest request) {
         logger.debug("changeDiagnosis");
         if (request.getSession().getAttribute("userrole") == null) return "expired";
 
@@ -3562,8 +3583,8 @@ public class CaseManagementEntryController extends PageSupport {
         return "IssueSearch";
     }
 
-    public String submitChangeDiagnosis() {
-        if (!requireIssueWriteAccess()) return NONE;
+    public String submitChangeDiagnosis(HttpServletRequest request, HttpServletResponse response) {
+        if (!requireIssueWriteAccess(request, response)) return NONE;
         logger.debug("submitChangeDiagnosis");
         if (request.getSession().getAttribute("userrole") == null) return "expired";
 
@@ -3576,12 +3597,12 @@ public class CaseManagementEntryController extends PageSupport {
         request.setAttribute("demoDOB", getDemoDOB(demono));
 
         List<CheckBoxBean> oldList = this.getIssueCheckList();
-        CheckBoxBean selected = findIssueMutationTarget(oldList, CHANGE_DIAGNOSIS_ISSUE_ID);
+        CheckBoxBean selected = findIssueMutationTarget(request, oldList, CHANGE_DIAGNOSIS_ISSUE_ID);
         if (selected == null) {
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
-        CaseManagementIssue currentIssue = requireCurrentIssueWriteAccess(selected.getIssue(), demono);
+        CaseManagementIssue currentIssue = requireCurrentIssueWriteAccess(request, selected.getIssue(), demono);
 
         CheckIssueBoxBean substitution = selectedDiagnosis();
         String origIssueDesc = null;
@@ -3596,7 +3617,7 @@ public class CaseManagementEntryController extends PageSupport {
                 response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
                 return NONE;
             }
-            requireReplacementIssueWriteAccess(currentIssue, newIssue);
+            requireReplacementIssueWriteAccess(request, currentIssue, newIssue);
             newIssueDesc = newIssue.getDescription();
 
             selected.setIssue(currentIssue);
@@ -3629,8 +3650,8 @@ public class CaseManagementEntryController extends PageSupport {
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public String ajaxChangeDiagnosis() {
-        if (!requireIssueWriteAccess()) return NONE;
+    public String ajaxChangeDiagnosis(HttpServletRequest request, HttpServletResponse response) {
+        if (!requireIssueWriteAccess(request, response)) return NONE;
         logger.debug("ajaxChangeDiagnosis");
 
         HttpSession session = request.getSession();
@@ -3641,12 +3662,13 @@ public class CaseManagementEntryController extends PageSupport {
         CaseManagementEntryFormBean sessionFrm = (CaseManagementEntryFormBean) session.getAttribute(sessionFrmName); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- FP (CWE-501): read of own-session form bean keyed by validated demographic scope
 
         List<CheckBoxBean> curIssues = sessionFrm == null ? null : sessionFrm.getIssueCheckList();
-        CheckBoxBean selected = findIssueMutationTarget(curIssues, CHANGE_DIAGNOSIS_ISSUE_ID);
+        CheckBoxBean selected = findIssueMutationTarget(request, curIssues, CHANGE_DIAGNOSIS_ISSUE_ID);
         if (selected == null || sessionFrm.getCaseNote() == null) {
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
-        CaseManagementIssue currentIssue = requireCurrentIssueWriteAccess(selected.getIssue(), getDemographicNo(request));
+        CaseManagementIssue currentIssue = requireCurrentIssueWriteAccess(request,
+                selected.getIssue(), getDemographicNo(request));
 
         if (substitution != null) {
 
@@ -3655,7 +3677,7 @@ public class CaseManagementEntryController extends PageSupport {
                 response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
                 return NONE;
             }
-            requireReplacementIssueWriteAccess(currentIssue, iss);
+            requireReplacementIssueWriteAccess(request, currentIssue, iss);
             selected.setIssue(currentIssue);
             currentIssue.setIssue(iss);
             currentIssue.setIssue_id(iss.getId());
@@ -3682,21 +3704,21 @@ public class CaseManagementEntryController extends PageSupport {
     @SuppressFBWarnings(
             value = {"IMPROPER_UNICODE", "BEAN_PROPERTY_INJECTION"},
             justification = "IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value; BEAN_PROPERTY_INJECTION: Copies server-owned CaseManagementEntryFormBean session state to a same-type staging copy")
-    public String issueDelete() throws Exception {
-        if (!requireIssueWriteAccess()) return NONE;
+    public String issueDelete(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        if (!requireIssueWriteAccess(request, response)) return NONE;
         // Validate the submitted editor before staging either an issue-only deletion
         // or the transaction that also saves its required note revision.
         try {
-            if (rejectFutureObservationDate(NoteObservationDate.parse(this.getObservation_date(),
+            if (rejectFutureObservationDate(request, response, NoteObservationDate.parse(this.getObservation_date(),
                     LocaleUtils.resolveBundleLocale(request)))) {
-                return rejectedFullFormSave(this.getCaseNote_note(), "view");
+                return rejectedFullFormSave(request, response, this.getCaseNote_note(), "view");
             }
         } catch (ParseException unreadable) {
-            rejectObservationDate();
-            return rejectedFullFormSave(this.getCaseNote_note(), "view");
+            rejectObservationDate(request, response);
+            return rejectedFullFormSave(request, response, this.getCaseNote_note(), "view");
         }
-        NoteTimes times = readNoteTimes();
-        if (times == null) return rejectedFullFormSave(this.getCaseNote_note(), "view");
+        NoteTimes times = readNoteTimes(request, response);
+        if (times == null) return rejectedFullFormSave(request, response, this.getCaseNote_note(), "view");
         logger.debug("issueDelete");
 
         HttpSession session = request.getSession();
@@ -3717,11 +3739,12 @@ public class CaseManagementEntryController extends PageSupport {
         Long openedNoteId = sessionFrm.getCaseNote().getId();
         boolean savesNote = openedNoteId != null;
         if (savesNote) {
-            if (!requireNoteWriteAccess()) return NONE;
-            if (!encounterDrafts.takeLockOnFirstEdit(request, response, demono, openedNoteId) || !hasNoteLock(demono)) {
+            if (!requireNoteWriteAccess(request, response)) return NONE;
+            if (!encounterDrafts.takeLockOnFirstEdit(request, response, demono, openedNoteId) || !hasNoteLock(request,
+                    demono)) {
                 response.setStatus(HttpServletResponse.SC_CONFLICT);
                 return Boolean.parseBoolean(request.getParameter("ajax")) ? NONE
-                        : rejectedFullFormSave(request.getParameter("caseNote_note"), "view");
+                        : rejectedFullFormSave(request, response, request.getParameter("caseNote_note"), "view");
             }
             if (!demono.equals(sessionFrm.getCaseNote().getDemographic_no())) {
                 response.setStatus(HttpServletResponse.SC_FORBIDDEN);
@@ -3733,12 +3756,12 @@ public class CaseManagementEntryController extends PageSupport {
             }
         }
         List<CheckBoxBean> oldList = sessionFrm.getIssueCheckList();
-        CheckBoxBean selected = findIssueMutationTarget(oldList, "caseIssueId");
+        CheckBoxBean selected = findIssueMutationTarget(request, oldList, "caseIssueId");
         if (selected == null) {
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
-        CaseManagementIssue removedIssue = requireCurrentIssueWriteAccess(selected.getIssue(), demono);
+        CaseManagementIssue removedIssue = requireCurrentIssueWriteAccess(request, selected.getIssue(), demono);
         if (savesNote) {
             CaseManagementEntryFormBean staged = new CaseManagementEntryFormBean();
             org.springframework.beans.BeanUtils.copyProperties(sessionFrm, staged);
@@ -3759,9 +3782,9 @@ public class CaseManagementEntryController extends PageSupport {
             staged.setIssueCheckList(stagedIssues);
             // Preserve the original indexes while reading native checkbox parameters.
             // noteSave excludes the deleted issue and publishes only committed identities.
-            if (noteSave(staged, removedIssue, null) < 0) {
+            if (noteSave(request, response, staged, removedIssue, null) < 0) {
                 return Boolean.parseBoolean(request.getParameter("ajax")) ? NONE
-                        : rejectedFullFormSave(request.getParameter("caseNote_note"), "view");
+                        : rejectedFullFormSave(request, response, request.getParameter("caseNote_note"), "view");
             }
             publishCommittedEditor(session, sessionFrmName, sessionFrm, staged);
             sessionFrm = staged;
@@ -3799,9 +3822,9 @@ public class CaseManagementEntryController extends PageSupport {
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public String issueChange() throws Exception {
-        if (!requireIssueWriteAccess()) return NONE;
-        NoteTimes times = readNoteTimes();
+    public String issueChange(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        if (!requireIssueWriteAccess(request, response)) return NONE;
+        NoteTimes times = readNoteTimes(request, response);
         if (times == null) return NONE;
         logger.debug("issueChange");
 
@@ -3817,7 +3840,8 @@ public class CaseManagementEntryController extends PageSupport {
         String sessionFrmName = ChartProgramContext.formKey(request, demono);
         CaseManagementEntryFormBean sessionFrm = (CaseManagementEntryFormBean) session.getAttribute(sessionFrmName); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- FP (CWE-501): read of own-session form bean keyed by validated demographic scope
 
-        CheckBoxBean selected = findIssueMutationTarget(sessionFrm == null ? null : sessionFrm.getIssueCheckList(), "caseIssueId");
+        CheckBoxBean selected = findIssueMutationTarget(request,
+                sessionFrm == null ? null : sessionFrm.getIssueCheckList(), "caseIssueId");
         String acute = request.getParameter("issueAcute");
         String certain = request.getParameter("issueCertain");
         String major = request.getParameter("issueMajor");
@@ -3829,7 +3853,7 @@ public class CaseManagementEntryController extends PageSupport {
         }
         // Re-read the issue and its current role/program grants. The rendered
         // IssueDisplay and the session's issue may predate a permission change.
-        CaseManagementIssue currentIssue = requireCurrentIssueWriteAccess(selected.getIssue(), demono);
+        CaseManagementIssue currentIssue = requireCurrentIssueWriteAccess(request, selected.getIssue(), demono);
         request.setAttribute("from", sanitizeFromParam(request.getParameter("from")));
         request.setAttribute("change_flag", "true");
         request.setAttribute("issueStatusChanged", "true"); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep
@@ -3864,17 +3888,17 @@ public class CaseManagementEntryController extends PageSupport {
         return value != null && !"true".equals(value) && !"false".equals(value);
     }
 
-    public String notehistory() {
+    public String notehistory(HttpServletRequest request, HttpServletResponse response) {
         if (request.getSession().getAttribute("userrole") == null) return "expired";
-        AuthorizedNoteHistory access = authorizedNoteHistory();
-        return access == null ? refuseNoteHistory() : prepareNoteHistoryView(access);
+        AuthorizedNoteHistory access = authorizedNoteHistory(request);
+        return access == null ? refuseNoteHistory(response) : prepareNoteHistoryView(request, response, access);
     }
 
     /** Both revision-history entry points enforce the chart's patient, domain and program boundary. */
-    private AuthorizedNoteHistory authorizedNoteHistory() {
+    private AuthorizedNoteHistory authorizedNoteHistory(HttpServletRequest request) {
         Long noteId = parseExistingNoteId(request.getParameter("noteId"));
         if (noteId == null || noteId <= 0) return null;
-        String demono = authorizedHistoryPatient();
+        String demono = authorizedHistoryPatient(request);
         if (demono == null) return null;
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         CaseManagementNote selectedNote = caseManagementMgr.getNote(noteId.toString());
@@ -3911,7 +3935,7 @@ public class CaseManagementEntryController extends PageSupport {
     }
 
     /** Shared patient, record and domain boundary for individual-note and issue histories. */
-    private String authorizedHistoryPatient() {
+    private String authorizedHistoryPatient(HttpServletRequest request) {
         Long demographicId = parseExistingNoteId(getDemographicNo(request));
         LoggedInInfo login = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (login == null || demographicId == null || demographicId <= 0 || demographicId > Integer.MAX_VALUE) {
@@ -3931,7 +3955,8 @@ public class CaseManagementEntryController extends PageSupport {
     private record AuthorizedNoteHistory(String patient, long noteId, CaseManagementNote selectedNote,
                                          List<CaseManagementNote> history, boolean linkedGroupNote) { }
 
-    private String prepareNoteHistoryView(AuthorizedNoteHistory access) {
+    private String prepareNoteHistoryView(HttpServletRequest request, HttpServletResponse response,
+            AuthorizedNoteHistory access) {
         try {
             LogAction.addLogStrict(LoggedInInfo.getLoggedInInfoFromSession(request),
                     LogConst.READ, LogConst.CON_CME_NOTE,
@@ -3986,16 +4011,16 @@ public class CaseManagementEntryController extends PageSupport {
      * Refuses note, issue or revision history before any clinical text or demographic name is
      * exposed to the view. The bare 403 carries no patient identifier or reason.
      */
-    private String refuseNoteHistory() {
+    private String refuseNoteHistory(HttpServletResponse response) {
         response.setStatus(HttpServletResponse.SC_FORBIDDEN);
         return NONE;
     }
 
-    public String issuehistory() {
+    public String issuehistory(HttpServletRequest request, HttpServletResponse response) {
         if (request.getSession().getAttribute("userrole") == null) return "expired";
 
-        String demono = authorizedHistoryPatient();
-        if (demono == null) return refuseNoteHistory();
+        String demono = authorizedHistoryPatient(request);
+        if (demono == null) return refuseNoteHistory(response);
         LoggedInInfo login = LoggedInInfo.getLoggedInInfoFromSession(request);
         String program = ChartProgramContext.resolve(request);
         String issueIds = request.getParameter("issueIds");
@@ -4003,9 +4028,9 @@ public class CaseManagementEntryController extends PageSupport {
         List<CaseManagementNote> history = new ArrayList<CaseManagementNote>();
         List<CaseManagementNote> temp = caseManagementMgr.getIssueHistory(issueIds, demono);
         if (temp == null || temp.stream().anyMatch(note -> note == null
-                || !demono.equals(note.getDemographic_no()))) return refuseNoteHistory();
+                || !demono.equals(note.getDemographic_no()))) return refuseNoteHistory(response);
         if (caseManagementMgr.filterNotes(login, login.getLoggedInProviderNo(), temp, program).size() != temp.size()) {
-            return refuseNoteHistory();
+            return refuseNoteHistory(response);
         }
 
         ArrayList<Boolean> current = new ArrayList<Boolean>(history.size());
@@ -4043,15 +4068,15 @@ public class CaseManagementEntryController extends PageSupport {
         return "showHistory";
     }
 
-    public String history() {
+    public String history(HttpServletRequest request, HttpServletResponse response) {
         HttpSession session = request.getSession();
         if (session.getAttribute("userrole") == null) return "expired";
 
-        AuthorizedNoteHistory access = authorizedNoteHistory();
-        if (access == null) return refuseNoteHistory();
+        AuthorizedNoteHistory access = authorizedNoteHistory(request);
+        if (access == null) return refuseNoteHistory(response);
         // A shared group-note link grants only its explicitly shared revisions. Its stored
         // cumulative history can include private owner revisions, so use the bounded view.
-        if (access.linkedGroupNote()) return prepareNoteHistoryView(access);
+        if (access.linkedGroupNote()) return prepareNoteHistoryView(request, response, access);
         String demono = access.patient();
         request.setAttribute("demoName", getDemoName(demono));
         request.setAttribute("demoAge", getDemoAge(demono));
@@ -4074,7 +4099,7 @@ public class CaseManagementEntryController extends PageSupport {
      *
      * @return null after setting the HTTP status
      */
-    public String autosave() {
+    public String autosave(HttpServletRequest request, HttpServletResponse response) {
         logger.debug("autosave");
 
         var writer = encounterDrafts.authorizedDraftWriter(request, response);
@@ -4093,11 +4118,11 @@ public class CaseManagementEntryController extends PageSupport {
     }
 
     // Only older clients omit the field. A blank or invalid selection never identifies a draft to delete.
-    private Integer openedDraftId(String patient) {
+    private Integer openedDraftId(HttpServletRequest request, String patient) {
         return EncounterEditorDraft.of(request, patient).opened(request.getParameter("encounterDraftId"));
     }
 
-    public String restore() throws Exception {
+    public String restore(HttpServletRequest request, HttpServletResponse response) throws Exception {
 
         // Tell this patient's next chart view that its unsaved draft is being restored. Keyed by
         // patient: another chart's view must not consume the signal and withhold its own prompt.
@@ -4107,7 +4132,7 @@ public class CaseManagementEntryController extends PageSupport {
         }
         request.setAttribute("restore", Boolean.valueOf(true));
 
-        return edit();
+        return edit(request, response);
     }
 
     /**
@@ -4121,13 +4146,13 @@ public class CaseManagementEntryController extends PageSupport {
      *
      * @return NONE: cleanup does not render a view
      */
-    public String cleanup() {
-        clearPatientChartSession();
+    public String cleanup(HttpServletRequest request) {
+        clearPatientChartSession(request);
         return NONE;
     }
 
     /** Session cleanup is a void operation; its action wrapper supplies the Struts result. */
-    private void clearPatientChartSession() {
+    private void clearPatientChartSession(HttpServletRequest request) {
         String demoNo;
         try {
             demoNo = EncounterPatientContext.requireDemographicNo(request);
@@ -4164,14 +4189,15 @@ public class CaseManagementEntryController extends PageSupport {
         return issueIds;
     }
 
-    public String displayNotes() throws Exception {
+    public String displayNotes(HttpServletRequest request, HttpServletResponse response) throws Exception {
         response.setCharacterEncoding(java.nio.charset.StandardCharsets.UTF_8.name());
-        doDisplayNotes(request, response.getWriter());
+        doDisplayNotes(request, response, response.getWriter());
         return null;
     }
 
-    public void doDisplayNotes(HttpServletRequest request, PrintWriter out) throws Exception {
-        String patient = requirePrintReadAccess(request);
+    public void doDisplayNotes(HttpServletRequest request, HttpServletResponse response,
+            PrintWriter out) throws Exception {
+        String patient = requirePrintReadAccess(request, response);
         if (patient == null) return;
         LoggedInInfo login = LoggedInInfo.getLoggedInInfoFromSession(request);
         String ids = request.getParameter("notes2print");
@@ -4189,7 +4215,7 @@ public class CaseManagementEntryController extends PageSupport {
         String program = ChartProgramContext.resolveForPrint(request, login);
         for (Long id : selectedIds) {
             CaseManagementNote note = caseManagementMgr.getNote(id.toString());
-            if (note == null || !authorizeEditorNoteReference(login, patient, program, note)) {
+            if (note == null || !authorizeEditorNoteReference(response, login, patient, program, note)) {
                 response.setStatus(HttpServletResponse.SC_FORBIDDEN);
                 return;
             }
@@ -4222,8 +4248,8 @@ public class CaseManagementEntryController extends PageSupport {
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public String print() throws Exception {
-        String patient = requirePrintReadAccess(request);
+    public String print(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String patient = requirePrintReadAccess(request, response);
         if (patient == null) return NONE;
         String printProvider = LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo();
         if (!caseManagementMgr.isClientInProgramDomain(printProvider, patient)) {
@@ -4258,7 +4284,7 @@ public class CaseManagementEntryController extends PageSupport {
                 ChartPrintDateRange.from(cStartDate, cEndDate);
             }
         } catch (IllegalArgumentException _) {
-            sendPrintError(HttpServletResponse.SC_BAD_REQUEST, "Invalid print date range");
+            sendPrintError(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid print date range");
             return null;
         }
 
@@ -4281,7 +4307,8 @@ public class CaseManagementEntryController extends PageSupport {
                 object -> securityInfoManager.hasPrivilege(loggedInInfo, object, SecurityInfoManager.READ, patient),
                 printRx, printLabs, printPreventions, printAllergies);
         if (unreadableSection != null) {
-            sendPrintError(HttpServletResponse.SC_FORBIDDEN, "missing required sec object (" + unreadableSection + ")");
+            sendPrintError(response,
+                    HttpServletResponse.SC_FORBIDDEN, "missing required sec object (" + unreadableSection + ")");
             return NONE;
         }
 
@@ -4305,12 +4332,13 @@ public class CaseManagementEntryController extends PageSupport {
             cmp.doPrint(loggedInInfo, demographicNo, printAllNotes, noteIds, printCPP, printRx, printLabs, printPreventions, printAllergies, "dates".equals(pType), cStartDate, cEndDate, request,
                     auditedChartPrintOutput(loggedInInfo, patient, response.getOutputStream()));
         } catch (CaseManagementPrint.NoteAccessDeniedException deniedNote) {
-            sendPrintError(HttpServletResponse.SC_FORBIDDEN, "Selected note access denied");
+            sendPrintError(response, HttpServletResponse.SC_FORBIDDEN, "Selected note access denied");
         } catch (Exception e) {
             // Replace an uncommitted PDF with the container error page. A merge that has already
             // committed bytes can only be logged; an error page would corrupt the partial PDF.
             logger.error("Encounter chart print failed ({})", e.getClass().getSimpleName());
-            sendPrintError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Unable to generate the chart print");
+            sendPrintError(response,
+                    HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Unable to generate the chart print");
         }
 
         return null;
@@ -4341,7 +4369,7 @@ public class CaseManagementEntryController extends PageSupport {
     }
 
     /** Clears failed PDF output while retaining the request's security, cache and session headers. */
-    private void sendPrintError(int status, String message) throws IOException {
+    private void sendPrintError(HttpServletResponse response, int status, String message) throws IOException {
         if (response.isCommitted()) return;
         response.resetBuffer();
         for (String header : List.of("Content-Type", "Content-Disposition", "Content-Length", "Content-Encoding")) {
@@ -4353,7 +4381,7 @@ public class CaseManagementEntryController extends PageSupport {
     }
 
     /** Direct print routes need the same patient boundary as the chart that normally opens them. */
-    private String requirePrintReadAccess(HttpServletRequest printRequest) {
+    private String requirePrintReadAccess(HttpServletRequest printRequest, HttpServletResponse response) {
         String patient;
         try {
             patient = EncounterPatientContext.requireDemographicNo(printRequest);
@@ -4549,7 +4577,7 @@ public class CaseManagementEntryController extends PageSupport {
     }
 
     /**
-     * Parses the {@code noteId} request parameter for {@link #ticklerSaveNote()} into an existing
+     * Parses the {@code noteId} request parameter for {@link #ticklerSaveNote} into an existing
      * note's primary key, or {@code null} when there is no existing note to revise.
      * <p>The tickler-note dialog's hidden {@code noteId} field is client-populated; a stale or
      * malformed value (historically the literal string {@code "undefined"}, see the tickler-note
@@ -4568,7 +4596,7 @@ public class CaseManagementEntryController extends PageSupport {
     }
 
     /**
-     * Computes the next revision number for {@link #ticklerSaveNote()} from the prior note's
+     * Computes the next revision number for {@link #ticklerSaveNote} from the prior note's
      * stored revision. A non-numeric {@code priorRevision} must not throw an uncaught
      * {@link NumberFormatException} and abort the save; it is treated as if this were the first
      * revision instead.
@@ -4582,7 +4610,7 @@ public class CaseManagementEntryController extends PageSupport {
     }
 
     /**
-     * Prepends the new note text to the prior note's history for {@link #ticklerSaveNote()}.
+     * Prepends the new note text to the prior note's history for {@link #ticklerSaveNote}.
      * Legacy notes can have a {@code null} or empty stored history; concatenating that directly
      * would persist the literal text {@code "null"} into the new note's history instead of
      * being treated as "no prior history".
@@ -4594,12 +4622,12 @@ public class CaseManagementEntryController extends PageSupport {
     }
 
     /** Appends a visible note and its tickler link in one transaction. */
-    public String ticklerSaveNote() {
-        if (!requireNoteWriteAccess()) return NONE;
+    public String ticklerSaveNote(HttpServletRequest request, HttpServletResponse response) {
+        if (!requireNoteWriteAccess(request, response)) return NONE;
         String strNote = request.getParameter("value");
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         String demographicNo = getDemographicNo(request);
-        AuthorizedTickler tickler = authorizedTickler();
+        AuthorizedTickler tickler = authorizedTickler(request, response);
         if (tickler == null) return NONE;
         if (!Integer.valueOf(demographicNo).equals(tickler.demographicNo())
                 || !securityInfoManager.hasPrivilege(loggedInInfo, "_tickler", "w", demographicNo)) {
@@ -4615,10 +4643,12 @@ public class CaseManagementEntryController extends PageSupport {
         var transactions = new org.springframework.transaction.support.TransactionTemplate(
                 transactionManager);
         transactions.setIsolationLevel(org.springframework.transaction.TransactionDefinition.ISOLATION_READ_COMMITTED);
-        return transactions.execute(status -> persistTicklerNote(loggedInInfo, tickler, program, strNote, noteId));
+        return transactions.execute(status -> persistTicklerNote(response,
+                loggedInInfo, tickler, program, strNote, noteId));
     }
 
-    private String persistTicklerNote(LoggedInInfo login, AuthorizedTickler tickler, String program,
+    private String persistTicklerNote(HttpServletResponse response,
+            LoggedInInfo login, AuthorizedTickler tickler, String program,
             String strNote, Long existingNoteId) {
         String demographicNo = Integer.toString(tickler.demographicNo());
         var locked = ticklerDao.findForUpdate(tickler.id());
@@ -4712,8 +4742,8 @@ public class CaseManagementEntryController extends PageSupport {
 
     // FindSecBugs XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink.
     @SuppressFBWarnings(value = "XSS_SERVLET", justification = "response is JSON/encoded/static/binary/text content, not an HTML XSS sink")
-    public String ticklerGetNote() throws IOException {
-        AuthorizedTickler tickler = authorizedTickler();
+    public String ticklerGetNote(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        AuthorizedTickler tickler = authorizedTickler(request, response);
         if (tickler == null) return NONE;
         String patient = Integer.toString(tickler.demographicNo());
         LoggedInInfo login = LoggedInInfo.getLoggedInInfoFromSession(request);
@@ -4758,7 +4788,7 @@ public class CaseManagementEntryController extends PageSupport {
     private record AuthorizedTickler(int id, int demographicNo) { }
 
     /** Resolves scalar identifiers before any patient entity or note link can be loaded. */
-    private AuthorizedTickler authorizedTickler() {
+    private AuthorizedTickler authorizedTickler(HttpServletRequest request, HttpServletResponse response) {
         String raw = request.getParameter("ticklerNo");
         Integer id;
         try {
@@ -4982,7 +5012,7 @@ public class CaseManagementEntryController extends PageSupport {
         }
     }
 
-    private boolean restoreFromSession() {
+    private boolean restoreFromSession(HttpServletRequest request, HttpServletResponse response) {
         String patient = null;
         if (request.getParameterValues("demographicNo") != null
                 || request.getParameterValues("demographic_no") != null) {

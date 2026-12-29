@@ -38,7 +38,6 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
@@ -62,8 +61,6 @@ import io.github.carlos_emr.carlos.util.LabelValueBean;
 
 @PageController
 public class DemographicExtServiceController extends PageSupport {
-    private HttpServletRequest request = CurrentRequest.getRequest();
-    private HttpServletResponse response = CurrentRequest.getResponse();
     private final DemographicExtDao demographicExtDao;
     private final SecurityInfoManager securityInfoManager;
     private static final ObjectMapper objectMapper = new ObjectMapper();
@@ -81,7 +78,7 @@ public class DemographicExtServiceController extends PageSupport {
     // FindSecBugs XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink.
     @RequestMapping(path = "/DemographicExtService", method = {RequestMethod.GET, RequestMethod.POST})
     @SuppressFBWarnings(value = "XSS_SERVLET", justification = "response is JSON/encoded/static/binary/text content, not an HTML XSS sink")
-    public String execute() throws IOException {
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);

@@ -9,13 +9,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
 import io.github.carlos_emr.carlos.managers.ProfessionalSpecialistsManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -64,7 +62,7 @@ class ProfessionalSpecialistControllerUnitTest extends CarlosUnitTestBase {
         consultant.setPagerNumber("416-555-0113");
         when(specialists.getProfessionalSpecialist(user, 9001)).thenReturn(consultant);
 
-        call(ProfessionalSpecialistController::get);
+        call(controller -> controller.get(request, response));
 
         JsonNode details = new ObjectMapper().readTree(response.getContentAsString());
         assertThat(details.fieldNames()).toIterable()
@@ -82,7 +80,7 @@ class ProfessionalSpecialistControllerUnitTest extends CarlosUnitTestBase {
         allow("_con");
         when(specialists.getProfessionalSpecialist(user, 9001)).thenReturn(new ProfessionalSpecialist(9001));
 
-        call(ProfessionalSpecialistController::get);
+        call(controller -> controller.get(request, response));
 
         JsonNode details = new ObjectMapper().readTree(response.getContentAsString());
         assertThat(details.get("annotation").isNull()).isTrue();
@@ -93,7 +91,7 @@ class ProfessionalSpecialistControllerUnitTest extends CarlosUnitTestBase {
     void shouldRefuseDetails_withoutConsultationRead() {
         allow("_admin");
 
-        assertThatThrownBy(() -> call(ProfessionalSpecialistController::get)).isInstanceOf(SecurityException.class)
+        assertThatThrownBy(() -> call(controller -> controller.get(request, response))).isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_con)");
         verifyNoInteractions(specialists);
     }
@@ -103,7 +101,7 @@ class ProfessionalSpecialistControllerUnitTest extends CarlosUnitTestBase {
         allow("_con");
         request.setParameter("keyword", "FAKE");
 
-        assertThatThrownBy(() -> call(ProfessionalSpecialistController::search)).isInstanceOf(SecurityException.class)
+        assertThatThrownBy(() -> call(controller -> controller.search(request, response))).isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_admin)");
         verifyNoInteractions(specialists);
     }
@@ -113,10 +111,6 @@ class ProfessionalSpecialistControllerUnitTest extends CarlosUnitTestBase {
     }
 
     private void call(java.util.function.Consumer<ProfessionalSpecialistController> method) {
-        try (var context = mockStatic(CurrentRequest.class)) {
-            context.when(CurrentRequest::getRequest).thenReturn(request);
-            context.when(CurrentRequest::getResponse).thenReturn(response);
-            method.accept(newController(ProfessionalSpecialistController.class));
-        }
+        method.accept(newController(ProfessionalSpecialistController.class));
     }
 }

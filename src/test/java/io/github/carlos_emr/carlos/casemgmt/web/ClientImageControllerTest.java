@@ -20,7 +20,6 @@
  */
 package io.github.carlos_emr.carlos.casemgmt.web;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
 import io.github.carlos_emr.carlos.casemgmt.model.ClientImage;
 import io.github.carlos_emr.carlos.casemgmt.service.ClientImageManager;
@@ -70,7 +69,6 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 @Tag("casemgmt")
 class ClientImageControllerTest extends CarlosUnitTestBase {
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
 
     @Mock
@@ -102,10 +100,6 @@ class ClientImageControllerTest extends CarlosUnitTestBase {
         registerMock(ClientImageManager.class, clientImageManager);
         registerMock(SecurityInfoManager.class, securityInfoManager);
 
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
-
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
@@ -126,9 +120,6 @@ class ClientImageControllerTest extends CarlosUnitTestBase {
         if (loggedInInfoMock != null) {
             loggedInInfoMock.close();
         }
-        if (servletActionContextMock != null) {
-            servletActionContextMock.close();
-        }
     }
 
     @ParameterizedTest
@@ -146,7 +137,7 @@ class ClientImageControllerTest extends CarlosUnitTestBase {
 
         action.withUploadedFiles(List.of(uploadedFile));
 
-        String result = action.execute();
+        String result = action.execute(request, response);
 
         ArgumentCaptor<ClientImage> imageCaptor = ArgumentCaptor.forClass(ClientImage.class);
         verify(clientImageManager).saveClientImage(imageCaptor.capture());
@@ -173,7 +164,7 @@ class ClientImageControllerTest extends CarlosUnitTestBase {
 
         action.withUploadedFiles(List.of(uploadedFile));
 
-        String result = action.execute();
+        String result = action.execute(request, response);
 
         ArgumentCaptor<ClientImage> imageCaptor = ArgumentCaptor.forClass(ClientImage.class);
         verify(clientImageManager).saveClientImage(imageCaptor.capture());
@@ -193,7 +184,7 @@ class ClientImageControllerTest extends CarlosUnitTestBase {
         // A clientId left in the session by another photo manager must not stand in for the patient.
         request.getSession().setAttribute("clientId", "123");
 
-        String result = action.execute();
+        String result = action.execute(request, response);
 
         assertThat(result).isEqualTo("photoError");
         assertThat(response.getStatus()).isEqualTo(400);
@@ -209,7 +200,7 @@ class ClientImageControllerTest extends CarlosUnitTestBase {
         request.setParameter("demographicNo", value);
         request.setParameter("method", "deleteImage");
 
-        String result = action.execute();
+        String result = action.execute(request, response);
 
         assertThat(result).isEqualTo("photoError");
         assertThat(response.getStatus()).isEqualTo(400);
@@ -224,7 +215,7 @@ class ClientImageControllerTest extends CarlosUnitTestBase {
         request.setParameter("demographicNo", "123", "456");
         request.setParameter("method", "deleteImage");
 
-        String result = action.execute();
+        String result = action.execute(request, response);
 
         assertThat(result).isEqualTo("photoError");
         assertThat(response.getStatus()).isEqualTo(400);
@@ -246,7 +237,7 @@ class ClientImageControllerTest extends CarlosUnitTestBase {
 
         action.withUploadedFiles(List.of(uploadedFile));
 
-        String result = action.execute();
+        String result = action.execute(request, response);
 
         assertThat(result).isEqualTo("photoError");
         assertThat(response.getStatus()).isEqualTo(400);
@@ -271,7 +262,7 @@ class ClientImageControllerTest extends CarlosUnitTestBase {
 
         assertThat(action.getActionErrors()).containsExactly("Only GIF and JPG image types are allowed for the client photo.");
         // Even a controller that is asked in spite of the refusal does not have the file.
-        assertThat(action.execute()).isEqualTo("photoError");
+        assertThat(action.execute(request, response)).isEqualTo("photoError");
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(clientImageManager);
     }
@@ -279,7 +270,7 @@ class ClientImageControllerTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should return error when no image is uploaded")
     void shouldReturnError_whenNoImageUploaded() {
-        String result = action.execute();
+        String result = action.execute(request, response);
 
         assertThat(result).isEqualTo("photoError");
         assertThat(response.getStatus()).isEqualTo(400);
@@ -294,9 +285,9 @@ class ClientImageControllerTest extends CarlosUnitTestBase {
         request.setMethod("GET");
         request.setParameter("method", entry.equals("execute-delete") ? "deleteImage" : "saveImage");
         String result = switch (entry) {
-            case "saveImage" -> action.saveImage();
-            case "deleteImage" -> action.deleteImage();
-            default -> action.execute();
+            case "saveImage" -> action.saveImage(request, response);
+            case "deleteImage" -> action.deleteImage(request, response);
+            default -> action.execute(request, response);
         };
         assertThat(result).isEqualTo("none");
         assertThat(response.getStatus()).isEqualTo(405);
@@ -309,7 +300,7 @@ class ClientImageControllerTest extends CarlosUnitTestBase {
     @DisplayName("should clear the selected patient photo on authorized POST")
     void shouldDeleteSelectedPhoto_whenPosted() {
         request.setParameter("method", "deleteImage");
-        assertThat(action.execute()).isEqualTo("success");
+        assertThat(action.execute(request, response)).isEqualTo("success");
         verify(clientImageManager).deleteClientImage(123);
         assertThat(request.getAttribute("success")).isEqualTo(true);
     }
@@ -320,7 +311,7 @@ class ClientImageControllerTest extends CarlosUnitTestBase {
     void shouldReturnBadRequest_whenDirectEntryPointHasNoPatient(String method) {
         request.removeParameter("demographicNo");
 
-        String result = "deleteImage".equals(method) ? action.deleteImage() : action.saveImage();
+        String result = "deleteImage".equals(method) ? action.deleteImage(request, response) : action.saveImage(request, response);
 
         assertThat(result).isEqualTo("photoError");
         assertThat(response.getStatus()).isEqualTo(400);
@@ -336,7 +327,7 @@ class ClientImageControllerTest extends CarlosUnitTestBase {
         request.setParameter("method", "deleteImage");
         doThrow(new DataAccessResourceFailureException("storage unavailable")).when(clientImageManager).deleteClientImage(123);
 
-        String result = "execute".equals(entry) ? action.execute() : action.deleteImage();
+        String result = "execute".equals(entry) ? action.execute(request, response) : action.deleteImage(request, response);
 
         assertThat(result).isEqualTo("photoError");
         assertThat(response.getStatus()).isEqualTo(500);
@@ -356,7 +347,7 @@ class ClientImageControllerTest extends CarlosUnitTestBase {
                 ? new PersistenceException("storage unavailable") : new DataAccessResourceFailureException("storage unavailable");
         doThrow(exception).when(clientImageManager).saveClientImage(any(ClientImage.class));
 
-        assertThat(action.execute()).isEqualTo("photoError");
+        assertThat(action.execute(request, response)).isEqualTo("photoError");
         assertThat(response.getStatus()).isEqualTo(500);
         assertThat(action.getActionErrors()).containsExactly("Error saving image.");
         assertThat(request.getAttribute("success")).isNull();
@@ -375,7 +366,7 @@ class ClientImageControllerTest extends CarlosUnitTestBase {
         }
         action.setClientImageFileName("photo.jpg");
 
-        assertThat(action.execute()).isEqualTo("photoError");
+        assertThat(action.execute(request, response)).isEqualTo("photoError");
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(action.getActionErrors()).containsExactly("Invalid image upload.");
         assertThat(request.getAttribute("success")).isNull();
@@ -399,7 +390,7 @@ class ClientImageControllerTest extends CarlosUnitTestBase {
             action.setClientImageFileName("photo.jpg");
         }
 
-        assertThat(action.execute()).isEqualTo("photoError");
+        assertThat(action.execute(request, response)).isEqualTo("photoError");
         assertThat(response.getStatus()).isEqualTo("framework".equals(source) ? 500 : 400);
         assertThat(action.getActionErrors()).containsExactly("framework".equals(source)
                 ? "Error saving image." : "Invalid image upload.");
@@ -423,7 +414,7 @@ class ClientImageControllerTest extends CarlosUnitTestBase {
             doThrow(failure).when(clientImageManager).deleteClientImage(123);
         }
 
-        assertThatThrownBy(() -> action.execute()).isSameAs(failure);
+        assertThatThrownBy(() -> action.execute(request, response)).isSameAs(failure);
         assertThat(action.getActionErrors()).isEmpty();
         assertThat(request.getAttribute("success")).isNull();
     }
@@ -436,7 +427,7 @@ class ClientImageControllerTest extends CarlosUnitTestBase {
         logActionMock.when(() -> LogAction.addLogSynchronous(loggedInInfo,
                 "ClientImage2Action.deleteImage", "clientId=123")).thenThrow(failure);
 
-        assertThatThrownBy(() -> action.execute()).isSameAs(failure);
+        assertThatThrownBy(() -> action.execute(request, response)).isSameAs(failure);
         verify(clientImageManager).deleteClientImage(123);
         assertThat(action.getActionErrors()).isEmpty();
         assertThat(request.getAttribute("success")).isNull();
@@ -453,7 +444,7 @@ class ClientImageControllerTest extends CarlosUnitTestBase {
         request.getSession().setAttribute("clientId", "456");
         request.setParameter("method", "deleteImage");
 
-        assertThat(action.deleteImage()).isEqualTo("success");
+        assertThat(action.deleteImage(request, response)).isEqualTo("success");
 
         verify(clientImageManager).deleteClientImage(123);
         verify(clientImageManager, never()).deleteClientImage(456);
@@ -471,7 +462,7 @@ class ClientImageControllerTest extends CarlosUnitTestBase {
         when(uploadedFile.getContentType()).thenReturn("image/jpeg");
         action.withUploadedFiles(List.of(uploadedFile));
 
-        assertThat(action.saveImage()).isEqualTo("success");
+        assertThat(action.saveImage(request, response)).isEqualTo("success");
 
         ArgumentCaptor<ClientImage> imageCaptor = ArgumentCaptor.forClass(ClientImage.class);
         verify(clientImageManager).saveClientImage(imageCaptor.capture());
@@ -485,7 +476,7 @@ class ClientImageControllerTest extends CarlosUnitTestBase {
         request.setParameter("method", method);
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "w", "123")).thenReturn(false);
 
-        assertThatThrownBy(() -> action.execute())
+        assertThatThrownBy(() -> action.execute(request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_demographic)");
         verifyNoInteractions(clientImageManager);
@@ -498,7 +489,7 @@ class ClientImageControllerTest extends CarlosUnitTestBase {
         request.setParameter("method", method);
         when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, 123)).thenReturn(false);
 
-        assertThatThrownBy(() -> action.execute())
+        assertThatThrownBy(() -> action.execute(request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("Unauthorized access to patient record");
         verifyNoInteractions(clientImageManager);
@@ -510,7 +501,7 @@ class ClientImageControllerTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_demographic"), eq("w"), isNull()))
                 .thenReturn(false);
 
-        assertThatThrownBy(() -> action.execute())
+        assertThatThrownBy(() -> action.execute(request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_demographic)");
         verify(securityInfoManager, never()).isAllowedAccessToPatientRecord(any(), anyInt());

@@ -30,7 +30,6 @@ package io.github.carlos_emr.carlos.billing.web;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingFormConfigurationService;
@@ -62,9 +61,6 @@ public class DbManageBillingformServiceController extends PageSupport {
 
     private static final long serialVersionUID = 1L;
 
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     private final SecurityInfoManager securityInfoManager;
     private final BillingFormConfigurationService billingFormConfigurationService;
 
@@ -84,7 +80,7 @@ public class DbManageBillingformServiceController extends PageSupport {
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
     @RequestMapping(path = "/billing/DbManageBillingformService", method = {RequestMethod.GET, RequestMethod.POST})
     @SuppressFBWarnings(value = {"IMPROPER_UNICODE", "UNVALIDATED_REDIRECT"}, justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
-    public String execute() throws Exception {
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "POST required");
@@ -106,7 +102,7 @@ public class DbManageBillingformServiceController extends PageSupport {
 
         List<CtlBillingService> replacementRows;
         try {
-            replacementRows = buildReplacementRows(typeid, type);
+            replacementRows = buildReplacementRows(request, typeid, type);
         } catch (Exception e) {
             MiscUtils.getLogger().warn("Invalid generic billing service code request ({})", e.getClass().getSimpleName());
             response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid service order");
@@ -125,7 +121,7 @@ public class DbManageBillingformServiceController extends PageSupport {
         return NONE;
     }
 
-    private List<CtlBillingService> buildReplacementRows(String typeid, String type) {
+    private List<CtlBillingService> buildReplacementRows(HttpServletRequest request, String typeid, String type) {
         List<CtlBillingService> replacementRows = new ArrayList<>();
         for (BillingFormServiceCodeInput input : BillingFormServiceCodeInput.read(request)) {
             replacementRows.add(input.toRow(typeid, type, parseServiceOrder(input.order())));

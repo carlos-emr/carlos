@@ -43,7 +43,6 @@ import org.openpdf.text.pdf.PdfWriter;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -67,27 +66,24 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 public class PrinterListController extends PageSupport {
     private final SecurityInfoManager securityInfoManager;
 
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     public PrinterListController(SecurityInfoManager securityInfoManager) {
         this.securityInfoManager = securityInfoManager;
     }
 
     /**
-     * Delegates to {@link #generatePrinterListInPDF()}.
+     * Delegates to {@link #generatePrinterListInPDF}.
      *
      * @return String {@code null} (response is written directly)
      * @throws IOException if PDF generation or response writing fails
      */
     @RequestMapping(path = "/PrinterList", method = {RequestMethod.GET, RequestMethod.POST})
-    public String execute() throws IOException {
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "r", null)) {
             throw new SecurityException("missing required sec object (_admin)");
         }
 
-        return generatePrinterListInPDF();
+        return generatePrinterListInPDF(response);
     }
 
     /**
@@ -101,7 +97,7 @@ public class PrinterListController extends PageSupport {
      * @return String {@code null} (response is written directly as PDF)
      * @throws IOException if response output stream writing fails
      */
-    public String generatePrinterListInPDF() throws IOException {
+    public String generatePrinterListInPDF(HttpServletResponse response) throws IOException {
         ByteArrayOutputStream baos = null;
         Document document = null;
         PdfWriter writer = null;

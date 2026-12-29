@@ -35,7 +35,6 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
@@ -251,15 +250,12 @@ class CreateHl7LabLabelControllerUnitTest {
     }
 
     private String invoke(MockHttpServletRequest req, MockHttpServletResponse resp) throws Exception {
-        try (MockedStatic<CurrentRequest> servletMock = mockStatic(CurrentRequest.class);
-             MockedStatic<LoggedInInfo> loginMock = mockStatic(LoggedInInfo.class)) {
-            servletMock.when(CurrentRequest::getRequest).thenReturn(req);
-            servletMock.when(CurrentRequest::getResponse).thenReturn(resp);
+        try (MockedStatic<LoggedInInfo> loginMock = mockStatic(LoggedInInfo.class)) {
             loginMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                     .thenReturn(loggedInInfo);
             CreateHl7LabLabelController action =
                     new CreateHl7LabLabelController(security, patientLabRoutingDao, service);
-            return action.execute();
+            return action.execute(req, resp);
         }
     }
 }

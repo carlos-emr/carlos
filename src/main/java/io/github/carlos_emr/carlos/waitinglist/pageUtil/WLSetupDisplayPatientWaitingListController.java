@@ -31,9 +31,7 @@
 package io.github.carlos_emr.carlos.waitinglist.pageUtil;
 
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -51,9 +49,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
 
 @PageController
 public final class WLSetupDisplayPatientWaitingListController extends PageSupport {
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     private final SecurityInfoManager securityInfoManager;
 
     public WLSetupDisplayPatientWaitingListController(SecurityInfoManager securityInfoManager) {
@@ -64,7 +59,7 @@ public final class WLSetupDisplayPatientWaitingListController extends PageSuppor
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "continue", view = "/WEB-INF/jsp/waitinglist/DisplayPatientWaitingList.jsp")
     @Outcome(name = "error", view = "/WEB-INF/jsp/error/errorpage.jsp")
-    public String execute()
+    public String execute(HttpServletRequest request)
             throws Exception {
 
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_demographic", "r", null)) {

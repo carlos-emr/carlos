@@ -18,6 +18,9 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+
 /**
  * Conditional-POST gate for {@code prevention/PreventionManager.jsp}. The JSP is
  * self-posting: initial GET renders the admin form; form submits to itself
@@ -48,7 +51,7 @@ public final class ViewPreventionManagerController extends AbstractPreventionGat
 
     @RequestMapping(path = "/prevention/ViewPreventionManager", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/prevention/PreventionManager.jsp")
-    public String viewPreventionManager() throws Exception {
-        return execute();
+    public String viewPreventionManager(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        return execute(request, response);
     }
 }

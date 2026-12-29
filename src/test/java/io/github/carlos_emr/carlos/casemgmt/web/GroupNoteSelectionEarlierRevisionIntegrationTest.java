@@ -22,7 +22,6 @@
  */
 package io.github.carlos_emr.carlos.casemgmt.web;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDaoBaseIntegrationTest;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
@@ -87,7 +86,6 @@ class GroupNoteSelectionEarlierRevisionIntegrationTest extends CaseManagementNot
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
     private MockedStatic<SpringUtils> beans;
-    private MockedStatic<CurrentRequest> servlet;
     private Object oldGroups;
     private Object oldDemographics;
     private CaseManagementNote shared;
@@ -138,9 +136,6 @@ class GroupNoteSelectionEarlierRevisionIntegrationTest extends CaseManagementNot
         beans.when(() -> SpringUtils.getBean(DemographicDao.class)).thenReturn(demographics);
         beans.when(() -> SpringUtils.getBean(SystemPreferencesDao.class)).thenReturn(preferences);
         beans.when(() -> SpringUtils.getBean(GroupNoteDao.class)).thenReturn(groups);
-        servlet = mockStatic(CurrentRequest.class);
-        servlet.when(CurrentRequest::getRequest).thenReturn(request);
-        servlet.when(CurrentRequest::getResponse).thenReturn(response);
         // The save's static collaborators may already hold another test's beans; they are put back afterwards.
         oldGroups = ReflectionTestUtils.getField(GroupNoteAction.class, "groupNoteDao");
         oldDemographics = ReflectionTestUtils.getField(GroupNoteAction.class, "demographicDao");
@@ -150,12 +145,9 @@ class GroupNoteSelectionEarlierRevisionIntegrationTest extends CaseManagementNot
 
     @AfterEach
     void restoreStatics() {
-        if (servlet != null) {
+        if (beans != null) {
             ReflectionTestUtils.setField(GroupNoteAction.class, "groupNoteDao", oldGroups);
             ReflectionTestUtils.setField(GroupNoteAction.class, "demographicDao", oldDemographics);
-            servlet.close();
-        }
-        if (beans != null) {
             beans.close();
         }
     }
@@ -166,7 +158,7 @@ class GroupNoteSelectionEarlierRevisionIntegrationTest extends CaseManagementNot
         link(signed, RIGHT);
         request.setMethod("GET");
 
-        assertThat(newController(GroupNoteSelectController.class).execute()).isEqualTo("success");
+        assertThat(newController(GroupNoteSelectController.class).execute(request, response)).isEqualTo("success");
 
         assertThat(currentMembers()).extracting(GroupNoteSelectController.Member::id).containsExactlyInAnyOrder("202", "203");
     }
@@ -176,7 +168,7 @@ class GroupNoteSelectionEarlierRevisionIntegrationTest extends CaseManagementNot
         link(signed, RIGHT);
         request.setMethod("GET");
 
-        assertThat(newController(GroupNoteSelectController.class).execute()).isEqualTo("success");
+        assertThat(newController(GroupNoteSelectController.class).execute(request, response)).isEqualTo("success");
 
         assertThat(currentMembers()).filteredOn(GroupNoteSelectController.Member::earlierVersion)
                 .extracting(GroupNoteSelectController.Member::id).containsExactly("203");
@@ -189,7 +181,7 @@ class GroupNoteSelectionEarlierRevisionIntegrationTest extends CaseManagementNot
         request.setParameter("group_client_id", String.valueOf(RIGHT));
         GroupNoteSelectController action = newController(GroupNoteSelectController.class);
 
-        assertThat(action.save()).isEqualTo("none");
+        assertThat(action.save(request, response)).isEqualTo("none");
 
         assertThat(response.getStatus()).isEqualTo(303);
         assertThat(response.getHeader("Location")).contains("/casemgmt/ViewGroupNoteSelectAction?")
@@ -202,7 +194,7 @@ class GroupNoteSelectionEarlierRevisionIntegrationTest extends CaseManagementNot
     void shouldWithdrawEveryRecipient_whenTheGroupIsClearedAfterTheNoteWasSavedAgain() throws Exception {
         request.setMethod("POST");
 
-        assertThat(newController(GroupNoteSelectController.class).save()).isEqualTo("none");
+        assertThat(newController(GroupNoteSelectController.class).save(request, response)).isEqualTo("none");
         assertThat(response.getStatus()).isEqualTo(303);
 
         assertThat(activeRecipients(shared)).isEmpty();
@@ -215,7 +207,7 @@ class GroupNoteSelectionEarlierRevisionIntegrationTest extends CaseManagementNot
         request.setMethod("POST");
         request.setParameter("group_client_id", String.valueOf(RIGHT));
 
-        assertThat(newController(GroupNoteSelectController.class).save()).isEqualTo("none");
+        assertThat(newController(GroupNoteSelectController.class).save(request, response)).isEqualTo("none");
         assertThat(response.getStatus()).isEqualTo(303);
 
         assertThat(activeRecipients(shared)).isEmpty();
@@ -229,7 +221,7 @@ class GroupNoteSelectionEarlierRevisionIntegrationTest extends CaseManagementNot
         request.setMethod("POST");
         request.setParameter("group_client_id", String.valueOf(RIGHT));
 
-        assertThat(newController(GroupNoteSelectController.class).save()).isEqualTo("none");
+        assertThat(newController(GroupNoteSelectController.class).save(request, response)).isEqualTo("none");
 
         assertThat(response.getStatus()).isEqualTo(403);
         assertThat(activeRecipients(shared)).containsExactlyInAnyOrder(RIGHT, WRONG);

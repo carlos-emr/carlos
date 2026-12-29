@@ -1,7 +1,6 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.report;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.report.data.ReportBusyNotice;
@@ -26,10 +25,7 @@ class PrintFixedDaySheetActionUnitTest extends CarlosUnitTestBase {
     void shouldConstructAnInjectedAction_asTheApplicationDoes() throws Exception {
         var security = mock(SecurityInfoManager.class);
         var service = mock(FixedDaySheetReportService.class);
-        try (var application = new org.springframework.context.annotation.AnnotationConfigApplicationContext();
-             var servlet = mockStatic(CurrentRequest.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(new MockHttpServletRequest());
-            servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
+        try (var application = new org.springframework.context.annotation.AnnotationConfigApplicationContext()) {
             application.registerBean(SecurityInfoManager.class, () -> security);
             application.registerBean(FixedDaySheetReportService.class, () -> service);
             application.refresh();
@@ -64,14 +60,10 @@ class PrintFixedDaySheetActionUnitTest extends CarlosUnitTestBase {
         doThrow(FixedDaySheetReportService.InvalidDateException.class).when(service).writePdf(any(), any(), any(), any());
         var request = new MockHttpServletRequest();
         var response = new MockHttpServletResponse();
-        try (var servlet = mockStatic(CurrentRequest.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            assertThat(new PrintLabDaySheetController(security, service).execute()).isEqualTo("none");
-            assertThat(response.getStatus()).isEqualTo(400);
-            assertThat(response.getContentType()).isNull();
-            assertThat(response.getContentAsByteArray()).isEmpty();
-        }
+        assertThat(new PrintLabDaySheetController(security, service).execute(request, response)).isEqualTo("none");
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(response.getContentType()).isNull();
+        assertThat(response.getContentAsByteArray()).isEmpty();
     }
 
     @Test
@@ -82,11 +74,8 @@ class PrintFixedDaySheetActionUnitTest extends CarlosUnitTestBase {
         doThrow(new ReportCapacityException()).when(service).writePdf(any(), any(), any(), any());
         var request = new MockHttpServletRequest();
         var response = new MockHttpServletResponse();
-        try (var servlet = mockStatic(CurrentRequest.class);
-             var logs = LogCapture.forLogger(PrintLabDaySheetController.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            assertThat(new PrintLabDaySheetController(security, service).execute()).isEqualTo("none");
+        try (var logs = LogCapture.forLogger(PrintLabDaySheetController.class)) {
+            assertThat(new PrintLabDaySheetController(security, service).execute(request, response)).isEqualTo("none");
             assertThat(logs.events()).isEmpty();
         }
         assertThat(response.getStatus()).isEqualTo(503);
@@ -105,21 +94,17 @@ class PrintFixedDaySheetActionUnitTest extends CarlosUnitTestBase {
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), login);
         when(security.hasPrivilege(same(login), eq("_report"), eq("r"), isNull())).thenReturn(allowed);
         if (fails) doThrow(new java.io.IOException("synthetic export failure")).when(service).writePdf(any(), any(), any(), any());
-        try (var context = mockStatic(CurrentRequest.class)) {
-            context.when(CurrentRequest::getRequest).thenReturn(request);
-            context.when(CurrentRequest::getResponse).thenReturn(response);
-            var action = new PrintLabDaySheetController(security, service);
-            if (!allowed) {
-                assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
-                verifyNoInteractions(service);
-            } else {
-                assertThat(action.execute()).isEqualTo("none");
-                verify(service).writePdf(same(login), eq(response), eq("2025-01-01"), eq(FixedDaySheetReportService.Style.LAB));
-                assertThat(response.getStatus()).isEqualTo(fails ? 500 : 200);
-                if (fails) {
-                    assertThat(response.getContentAsByteArray()).isEmpty();
-                    assertThat(response.getContentType()).isNull();
-                }
+        var action = new PrintLabDaySheetController(security, service);
+        if (!allowed) {
+            assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class);
+            verifyNoInteractions(service);
+        } else {
+            assertThat(action.execute(request, response)).isEqualTo("none");
+            verify(service).writePdf(same(login), eq(response), eq("2025-01-01"), eq(FixedDaySheetReportService.Style.LAB));
+            assertThat(response.getStatus()).isEqualTo(fails ? 500 : 200);
+            if (fails) {
+                assertThat(response.getContentAsByteArray()).isEmpty();
+                assertThat(response.getContentType()).isNull();
             }
         }
     }

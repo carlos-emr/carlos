@@ -34,7 +34,6 @@ import org.apache.logging.log4j.Logger;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.model.Prevention;
@@ -82,8 +81,6 @@ public class RtlPreventionsController extends PageSupport {
 
     private static final Logger logger = LogManager.getLogger(RtlPreventionsController.class);
 
-    private final HttpServletRequest request = CurrentRequest.getRequest();
-    private final HttpServletResponse response = CurrentRequest.getResponse();
     private final SecurityInfoManager securityInfoManager;
     private final PreventionManager preventionManager;
     private final PreventionDateService preventionDates;
@@ -106,7 +103,7 @@ public class RtlPreventionsController extends PageSupport {
      */
     @RequestMapping(path = {"/eform/rtlPreventions", "/eform/rtlPreventions.do"},
             method = {RequestMethod.GET, RequestMethod.POST})
-    public String execute() throws IOException {
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
         // Mandatory security check — same _eform privilege used by all eForm endpoints
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_eform", "r", null)) {

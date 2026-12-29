@@ -34,7 +34,6 @@ import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.report.reportByTemplate.ReportManager;
@@ -63,7 +62,6 @@ class ManageTemplatesControllerUnitTest extends CarlosUnitTestBase {
 
     private static final String XML = "<report title=\"FAKE\" description=\"FAKE\"><query>SELECT 1</query></report>";
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private SecurityInfoManager securityInfoManager;
     private ReportManager reportManager;
@@ -78,9 +76,6 @@ class ManageTemplatesControllerUnitTest extends CarlosUnitTestBase {
         loggedInInfo = mock(LoggedInInfo.class);
         request = new MockHttpServletRequest("POST", "/carlos/oscarReport/reportByTemplate/addEditTemplatesAction");
         response = new MockHttpServletResponse();
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
@@ -91,7 +86,6 @@ class ManageTemplatesControllerUnitTest extends CarlosUnitTestBase {
     @AfterEach
     void tearDown() {
         loggedInInfoMock.close();
-        servletActionContextMock.close();
     }
 
     private ManageTemplatesController newAction() {
@@ -112,7 +106,7 @@ class ManageTemplatesControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("templateid", "7");
         request.setParameter("xmltext", XML);
 
-        assertThat(newAction().execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newAction().execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(reportManager);
@@ -128,7 +122,7 @@ class ManageTemplatesControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("action", operation);
         request.setParameter("templateid", "7");
 
-        assertThatThrownBy(() -> newAction().execute())
+        assertThatThrownBy(() -> newAction().execute(request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_admin or _admin.reporting)");
         verifyNoInteractions(reportManager);
@@ -144,7 +138,7 @@ class ManageTemplatesControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("xmltext", XML);
         request.setParameter("done", "Done");
 
-        assertThat(newAction().execute()).isEqualTo("done");
+        assertThat(newAction().execute(request, response)).isEqualTo("done");
         verify(reportManager).updateTemplate("u-1", "7", XML, loggedInInfo);
         assertThat(request.getAttribute("submittedXml")).isNull();
     }
@@ -160,7 +154,7 @@ class ManageTemplatesControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("xmltext", refused);
         request.setParameter("done", "Done");
 
-        assertThat(newAction().execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newAction().execute(request, response)).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute("message")).asString().startsWith("Error: The <query> was refused");
         assertThat(request.getAttribute("submittedXml")).isEqualTo(refused);
     }
@@ -172,7 +166,7 @@ class ManageTemplatesControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("action", "add");
         request.setParameter("xmltext", XML);
 
-        assertThat(newAction().execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newAction().execute(request, response)).isEqualTo(PageSupport.SUCCESS);
         verify(reportManager).addTemplate(null, XML, loggedInInfo);
         assertThat(request.getAttribute("message")).isEqualTo("Saved Successfully");
         assertThat(request.getAttribute("submittedXml")).isNull();
@@ -185,7 +179,7 @@ class ManageTemplatesControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("action", "delete");
         request.setParameter("templateid", "7");
 
-        assertThat(newAction().execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newAction().execute(request, response)).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute("message")).isEqualTo("Error: Template not found");
     }
 
@@ -196,7 +190,7 @@ class ManageTemplatesControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("action", "delete");
         request.setParameter("templateid", "7");
 
-        assertThat(newAction().execute()).isEqualTo("deleted");
+        assertThat(newAction().execute(request, response)).isEqualTo("deleted");
         verify(reportManager).deleteTemplate("7", loggedInInfo);
     }
 
@@ -208,7 +202,7 @@ class ManageTemplatesControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("action", "delete");
         request.setParameter("templateid", "7");
 
-        assertThat(newAction().execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newAction().execute(request, response)).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute("message")).isEqualTo("Deleted Successfully");
     }
 
@@ -217,7 +211,7 @@ class ManageTemplatesControllerUnitTest extends CarlosUnitTestBase {
     void shouldAllowReadOnlyVisit_whenNoOperation() throws Exception {
         request.setMethod("GET");
 
-        assertThat(newAction().execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newAction().execute(request, response)).isEqualTo(PageSupport.SUCCESS);
         verifyNoInteractions(reportManager);
     }
 }

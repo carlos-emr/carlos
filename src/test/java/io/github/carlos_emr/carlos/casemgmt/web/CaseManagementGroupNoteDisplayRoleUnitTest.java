@@ -4,7 +4,6 @@ package io.github.carlos_emr.carlos.casemgmt.web;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
 import io.github.carlos_emr.carlos.PMmodule.model.SecUserRole;
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDAO;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
@@ -26,8 +25,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
-import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.ArrayList;
@@ -65,7 +62,6 @@ class CaseManagementGroupNoteDisplayRoleUnitTest extends CarlosUnitTestBase {
         ReflectionTestUtils.setField(roleDao, "entityManager", storedRoles);
         RolesManagerImpl reporters = new RolesManagerImpl();
         reporters.setSecroleDao(roleDao);
-        PageRequests.open(new MockHttpServletRequest(), new MockHttpServletResponse());
         action = newController(CaseManagementViewController.class, heldRoles, demographics, notes, groups, reporters);
         user = mock(LoggedInInfo.class);
         when(user.getLoggedInProviderNo()).thenReturn("4249");
@@ -97,7 +93,6 @@ class CaseManagementGroupNoteDisplayRoleUnitTest extends CarlosUnitTestBase {
     @AfterEach
     void releasePrograms() {
         if (programsOn != null) programsOn.close();
-        PageRequests.clear();
     }
 
     private SecUserRole role(String name, boolean active) {

@@ -31,7 +31,6 @@ package io.github.carlos_emr.carlos.form.pageUtil;
 
 import java.io.IOException;
 import java.io.InputStream;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.EctFindMeasurementTypeUtil;
@@ -87,10 +86,6 @@ public class FrmFormController extends PageSupport {
     private static final String VASCULAR_TRACKER = "VTForm";
     private static final String VT_REFERENCE = "See Vascular Tracker Template";
 
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
-
     private static Logger logger = MiscUtils.getLogger();
     private final SecurityInfoManager securityInfoManager;
 
@@ -137,7 +132,8 @@ public class FrmFormController extends PageSupport {
      *                               the save must not proceed against an empty rule set, which
      *                               would validate nothing
      */
-    private Vector<EctMeasurementTypesBean> loadMeasurementTypes(String trustedFormName) throws IOException {
+    private Vector<EctMeasurementTypesBean> loadMeasurementTypes(HttpServletRequest request,
+            String trustedFormName) throws IOException {
         String resource = "/form/" + trustedFormName + ".xml";
         InputStream is = request.getSession().getServletContext().getResourceAsStream(resource);
         if (is == null) {
@@ -168,7 +164,7 @@ public class FrmFormController extends PageSupport {
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @RequestMapping(path = "/form/SubmitForm", method = {RequestMethod.GET, RequestMethod.POST})
     @SuppressFBWarnings(value = {"IMPROPER_UNICODE", "UNVALIDATED_REDIRECT"}, justification = "Case folding is limited to form flags; redirects use the fixed local SetupForm route, a registry-validated alphanumeric form name, and canonical numeric patient/form IDs")
-    public String execute()
+    public String execute(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
 
         if (!"POST".equals(request.getMethod())) {
@@ -197,7 +193,7 @@ public class FrmFormController extends PageSupport {
 
         logger.debug("current mem 1 " + currentMem());
 
-        String formName = (String) this.getValue("formName");
+        String formName = (String) this.getValue(request, "formName");
         logger.debug("formNme Top " + formName);
 
         String trustedFormName = validateSetupFormName(formName);
@@ -231,7 +227,7 @@ public class FrmFormController extends PageSupport {
         // apply another form's measurement rules.
         Vector<EctMeasurementTypesBean> measurementTypes;
         try {
-            measurementTypes = loadMeasurementTypes(trustedFormName);
+            measurementTypes = loadMeasurementTypes(request, trustedFormName);
         } catch (IOException | IllegalStateException invalidDefinition) {
             logger.error("Measurement form definition could not be loaded ({})", invalidDefinition.getClass().getSimpleName());
             response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
@@ -262,8 +258,8 @@ public class FrmFormController extends PageSupport {
                 continue;
             }
             validation = (EctValidationsBean) mt.getValidationRules().elementAt(0);
-            String inputValue = (String) this.getValue(mt.getType() + "Value");
-            String observationDate = (String) this.getValue(mt.getType() + "Date");
+            String inputValue = (String) this.getValue(request, mt.getType() + "Value");
+            String observationDate = (String) this.getValue(request, mt.getType() + "Date");
             if (observationDate == null) {
                 observationDate = today;
             } else if (observationDate.compareTo("") == 0) {
@@ -277,7 +273,7 @@ public class FrmFormController extends PageSupport {
             // visit date, is valid. Assigning each result let the last check decide (issue #4674).
             valid &= validate(inputValue, observationDate, mt, validation, request);
         }
-        String visitCod = (String) this.getValue("visitCod");
+        String visitCod = (String) this.getValue(request, "visitCod");
         if (visitCod == null || !ectValidation.isDate(visitCod)) {
             addValidationError("errors.invalidDate", getText("form.vt.visitDate"));
             valid = false;
@@ -291,8 +287,8 @@ public class FrmFormController extends PageSupport {
         if (!valid) {
             // Nothing has been written. Show the form again with what was typed and why it was
             // refused; the redirect to a fresh SetupForm used to drop both (issue #4674).
-            return redisplayInvalid(trustedFormName, formId, demographicNo,
-                    submittedFormValues(trustedFormName, measurementTypes));
+            return redisplayInvalid(request, response, trustedFormName, formId, demographicNo,
+                    submittedFormValues(request, trustedFormName, measurementTypes));
         }
 
         boolean saveAndExit = "exit".equalsIgnoreCase(submit);
@@ -308,18 +304,18 @@ public class FrmFormController extends PageSupport {
         // Store form information as properties for saving to form table
         props.setProperty("demographic_no", demographicNo);
         props.setProperty("provider_no", providerNo);
-        props.setProperty("visitCod", (String) this.getValue("visitCod"));
+        props.setProperty("visitCod", (String) this.getValue(request, "visitCod"));
         props.setProperty("dob", DemographicData.getDob(demo, "-"));
         props.setProperty("gender", StringUtils.defaultString(demo.getSex()));
         props.setProperty("surname", demo.getLastName());
         props.setProperty("givenName", demo.getFirstName());
 
-        String diagnosisVT = (String) this.getValue("diagnosisVT");
+        String diagnosisVT = (String) this.getValue(request, "diagnosisVT");
 
-        String subjective = (String) this.getValue("subjective");
-        String objective = (String) this.getValue("objective");
-        String assessment = (String) this.getValue("assessment");
-        String plan = (String) this.getValue("plan");
+        String subjective = (String) this.getValue(request, "subjective");
+        String objective = (String) this.getValue(request, "objective");
+        String assessment = (String) this.getValue(request, "assessment");
+        String plan = (String) this.getValue(request, "plan");
 
         // for VTForm
         props.setProperty("Diagnosis", diagnosisVT);
@@ -339,18 +335,18 @@ public class FrmFormController extends PageSupport {
                 continue;
             }
             validation = (EctValidationsBean) mt.getValidationRules().elementAt(0);
-            String inputValue = (String) this.getValue(type + "Value");
-            String lastData = (String) this.getValue(type + "LastData");
-            String lastDataEnteredDate = (String) this.getValue(type + "LastDataEnteredDate");
+            String inputValue = (String) this.getValue(request, type + "Value");
+            String lastData = (String) this.getValue(request, type + "LastData");
+            String lastDataEnteredDate = (String) this.getValue(request, type + "LastDataEnteredDate");
 
-            String observationDate = (String) this.getValue(type + "Date");
+            String observationDate = (String) this.getValue(request, type + "Date");
             if (observationDate == null) {
                 observationDate = today;
             } else if (observationDate.compareTo("") == 0) {
                 observationDate = today;
             }
 
-            String comments = (String) this.getValue(type + "Comments");
+            String comments = (String) this.getValue(request, type + "Comments");
 
             logger.debug("type: " + type + " inputValue: " + inputValue);
             // parse the checkbox value
@@ -409,10 +405,11 @@ public class FrmFormController extends PageSupport {
             return NONE;
         }
 
-        return finish(trustedFormName, demographicNo, submit, savedFormId, saveAndExit);
+        return finish(request, response, trustedFormName, demographicNo, submit, savedFormId, saveAndExit);
     }
 
-    private String finish(String trustedFormName, String demographicNo, String submit, int savedFormId,
+    private String finish(HttpServletRequest request, HttpServletResponse response,
+            String trustedFormName, String demographicNo, String submit, int savedFormId,
                           boolean saveAndExit) throws ServletException, IOException {
         logger.debug("current mem 9 " + currentMem());
 
@@ -426,11 +423,12 @@ public class FrmFormController extends PageSupport {
             request.getRequestDispatcher("/WEB-INF/jsp/form/formSaveAndExit.jsp").forward(request, response);
             return NONE;
         }
-        response.sendRedirect(setupLocation(trustedFormName, Integer.toString(savedFormId), demographicNo));
+        response.sendRedirect(setupLocation(request, trustedFormName, Integer.toString(savedFormId), demographicNo));
         return NONE;
     }
 
-    private String setupLocation(String trustedFormName, String formId, String demographicNo) {
+    private String setupLocation(HttpServletRequest request,
+            String trustedFormName, String formId, String demographicNo) {
         return request.getContextPath() + "/form/SetupForm?formName=" + trustedFormName
                 + "&formId=" + formId + "&demographic_no=" + demographicNo;
     }
@@ -500,7 +498,8 @@ public class FrmFormController extends PageSupport {
      * {@code visitCod}, ...), for showing a refused form again. Only the form's own fields are kept;
      * the VT history carriers it has no editor for are left to the stored record.
      */
-    Map<String, String> submittedFormValues(String trustedFormName, List<EctMeasurementTypesBean> measurementTypes) {
+    Map<String, String> submittedFormValues(HttpServletRequest request,
+            String trustedFormName, List<EctMeasurementTypesBean> measurementTypes) {
         List<String> fields = new ArrayList<>(List.of("visitCod", "diagnosisVT", "subjective", "objective",
                 "assessment", "plan"));
         for (EctMeasurementTypesBean mt : measurementTypes) {
@@ -513,7 +512,7 @@ public class FrmFormController extends PageSupport {
         }
         Map<String, String> submitted = new LinkedHashMap<>();
         for (String field : fields) {
-            Object value = getValue(field);
+            Object value = getValue(request, field);
             if (value instanceof String text) {
                 submitted.put(field, text);
             }
@@ -522,7 +521,8 @@ public class FrmFormController extends PageSupport {
     }
 
     /** Renders the refused form with its errors and typed values through the form's setup view. */
-    String redisplayInvalid(String trustedFormName, String formId, String demographicNo,
+    String redisplayInvalid(HttpServletRequest request, HttpServletResponse response,
+            String trustedFormName, String formId, String demographicNo,
                             Map<String, String> submitted) throws ServletException, IOException {
         request.setAttribute("actionErrors", new ArrayList<>(getActionErrors()));
         return setupForms.show(request, response, LoggedInInfo.getLoggedInInfoFromSession(request), demographicNo,
@@ -673,7 +673,7 @@ public class FrmFormController extends PageSupport {
         values.put(key, value);
     }
 
-    public Object getValue(String key) {
+    public Object getValue(HttpServletRequest request, String key) {
         // These legacy controls use literal value(name), not a Struts 2 map property.
         String submitted = request.getParameter("value(" + key + ")");
         return submitted != null ? submitted : values.get(key);

@@ -15,7 +15,6 @@ package io.github.carlos_emr.carlos.mds.gate;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -56,8 +55,7 @@ public final class ViewSegmentDisplayController extends PageSupport {
 
     @RequestMapping(path = "/oscarMDS/ViewSegmentDisplay", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/oscarMDS/SegmentDisplay.jsp")
-    public String execute() {
-        HttpServletRequest request = CurrentRequest.getRequest();
+    public String execute(HttpServletRequest request, HttpServletResponse response) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_lab", "r", null)) {
@@ -67,7 +65,7 @@ public final class ViewSegmentDisplayController extends PageSupport {
         String segment = request.getParameter("segmentID");
         Integer labNo = LabPatientAccess.positiveIdentity(segment);
         if (labNo == null) {
-            CurrentRequest.getResponse().setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
         LabPatientAccess.requireLab(securityInfoManager, patientLabRoutingDao, loggedInInfo, labNo, "MDS");
@@ -76,7 +74,7 @@ public final class ViewSegmentDisplayController extends PageSupport {
         // (CommonLabResultData.getMatchingLabs(segmentID, "MDS")) before forwarding.
         String versions = new MDSResultsData().getMatchingLabs(segment);
         if (!LabPatientAccess.requireOtherVersions(securityInfoManager, patientLabRoutingDao, loggedInInfo, labNo, versions, "MDS")) {
-            CurrentRequest.getResponse().setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
 

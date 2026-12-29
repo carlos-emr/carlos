@@ -17,14 +17,12 @@
  */
 package io.github.carlos_emr.carlos.email.action;
 
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
@@ -35,7 +33,6 @@ import java.util.Map;
 
 import org.mockito.ArgumentCaptor;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.model.EmailAttachment;
 import io.github.carlos_emr.carlos.commn.model.EmailLog;
 import io.github.carlos_emr.carlos.commn.model.EmailLog.EmailStatus;
@@ -55,7 +52,6 @@ import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -76,12 +72,12 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 @DisplayName("EmailSendController compose windows and staged attachments")
 class EmailSendControllerComposeWindowUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private EmailManager emailManager;
     private io.github.carlos_emr.carlos.managers.EmailComposeManager compose;
     private EformDataManager eformDataManager;
     private AttachmentOwnershipService ownership;
     private final MockHttpSession session = new MockHttpSession();
+    private MockHttpServletRequest request;
 
     @BeforeEach
     void setUp() {
@@ -103,17 +99,6 @@ class EmailSendControllerComposeWindowUnitTest extends CarlosUnitTestBase {
         sent.setStatus(EmailStatus.SUCCESS);
         when(emailManager.sendEmail(any(), any())).thenReturn(sent);
         when(ownership.allBelongToDemographic(anyMap(), any())).thenReturn(true);
-        // EmailSendController reads request/response from CurrentRequest in field initializers
-        // (evaluated at construction), so mock the static to keep `new EmailSendController()` from
-        // NPEing before each test assigns action.request/response explicitly.
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-    }
-
-    @AfterEach
-    void tearDown() {
-        if (servletActionContextMock != null) {
-            servletActionContextMock.close();
-        }
     }
 
     @Test
@@ -127,10 +112,8 @@ class EmailSendControllerComposeWindowUnitTest extends CarlosUnitTestBase {
 
         MockHttpServletResponse response = new MockHttpServletResponse();
         EmailSendController action = newController(EmailSendController.class);
-        action.request = request;
-        action.response = response;
 
-        String result = action.cancel();
+        String result = action.cancel(request, response);
 
         assertThat(result).isEqualTo("EFORM");
         assertThat(response.getRedirectedUrl()).isEqualTo(
@@ -144,7 +127,7 @@ class EmailSendControllerComposeWindowUnitTest extends CarlosUnitTestBase {
 
     /** The send the compose page posts, from the window holding {@code key}, for {@code patient}. */
     private EmailSendController sendFrom(String key, String patient) {
-        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/email/emailSendAction");
+        request = new MockHttpServletRequest("POST", "/email/emailSendAction");
         request.setSession(session);
         LoggedInInfo.setLoggedInInfoIntoSession(session, new LoggedInInfo());
         request.setParameter("transactionType", "EFORM");
@@ -158,8 +141,6 @@ class EmailSendControllerComposeWindowUnitTest extends CarlosUnitTestBase {
             request.setParameter(EmailAttachmentStaging.KEY_PARAMETER, key);
         }
         EmailSendController action = newController(EmailSendController.class, ownership);
-        action.request = request;
-        action.response = new MockHttpServletResponse();
         return action;
     }
 
@@ -171,9 +152,9 @@ class EmailSendControllerComposeWindowUnitTest extends CarlosUnitTestBase {
 
     private void assertRefused(EmailSendController action, String result) {
         assertThat(result).isEqualTo("success");
-        assertThat(action.request.getAttribute("isEmailError")).isEqualTo(true);
-        assertThat(action.request.getAttribute("emailErrorMessage")).isEqualTo(EmailSendController.ATTACHMENTS_REFUSED_MESSAGE);
-        assertThat(action.request.getAttribute("isEmailSuccessful")).isNull();
+        assertThat(request.getAttribute("isEmailError")).isEqualTo(true);
+        assertThat(request.getAttribute("emailErrorMessage")).isEqualTo(EmailSendController.ATTACHMENTS_REFUSED_MESSAGE);
+        assertThat(request.getAttribute("isEmailSuccessful")).isNull();
         verify(emailManager, never()).sendEmail(any(), any());
         verifyNoInteractions(eformDataManager);
     }
@@ -181,7 +162,7 @@ class EmailSendControllerComposeWindowUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldIgnorePostedDeletion_whenThisWindowNeverRequestedIt() {
         var key = EmailAttachmentStaging.stage(session, 10001, List.of(), 501, false).key();
-        sendFrom(key, "10001").sendEFormEmail();
+        sendFrom(key, "10001").sendEFormEmail(request);
         verify(ownership).allBelongToDemographic(Map.of(DocumentType.EFORM, List.of(501)), 10001);
         verify(emailManager).sendEmail(any(), any());
         verifyNoInteractions(eformDataManager);
@@ -193,9 +174,9 @@ class EmailSendControllerComposeWindowUnitTest extends CarlosUnitTestBase {
                 .removeEFormData(any(), eq(501), eq(10001));
         var key = EmailAttachmentStaging.stage(session, 10001, List.of(), 501, true).key();
         var action = sendFrom(key, "10001");
-        assertThat(action.sendEFormEmail()).isEqualTo("success");
-        assertThat(action.request.getAttribute("isEmailSuccessful")).isEqualTo(true);
-        assertThat(action.request.getAttribute("emailErrorMessage").toString()).contains("Do not resend");
+        assertThat(action.sendEFormEmail(request)).isEqualTo("success");
+        assertThat(request.getAttribute("isEmailSuccessful")).isEqualTo(true);
+        assertThat(request.getAttribute("emailErrorMessage").toString()).contains("Do not resend");
         assertThat(EmailAttachmentStaging.take(session, key)).isNull();
         verify(emailManager).sendEmail(any(), any());
     }
@@ -207,9 +188,9 @@ class EmailSendControllerComposeWindowUnitTest extends CarlosUnitTestBase {
         var key = EmailAttachmentStaging.stage(session, 10001,
                 List.of(attachment(DocumentType.EFORM, 501)), 501, true).key();
         var action = sendFrom(key, "10001");
-        assertThat(action.sendEFormEmail()).isEqualTo("success");
-        assertThat(action.request.getAttribute("recipientCheckUnavailable")).isEqualTo(true);
-        String retry = (String) action.request.getAttribute(EmailAttachmentStaging.KEY_ATTRIBUTE);
+        assertThat(action.sendEFormEmail(request)).isEqualTo("success");
+        assertThat(request.getAttribute("recipientCheckUnavailable")).isEqualTo(true);
+        String retry = (String) request.getAttribute(EmailAttachmentStaging.KEY_ATTRIBUTE);
         assertThat(retry).isNotNull().isNotEqualTo(key);
         assertThat(EmailAttachmentStaging.take(session, key)).isNull();
         assertThat(EmailAttachmentStaging.take(session, retry).formDataId()).isEqualTo(501);
@@ -225,8 +206,8 @@ class EmailSendControllerComposeWindowUnitTest extends CarlosUnitTestBase {
             var key = EmailAttachmentStaging.stage(session, 10001,
                     List.of(attachment(DocumentType.EFORM, 501)), 501, true).key();
             var action = sendFrom(key, "10001");
-            assertThat(direct ? action.sendDirectEmail() : action.sendEFormEmail()).isEqualTo("success");
-            assertThat(action.request.getAttribute("isEmailError")).isEqualTo(true);
+            assertThat(direct ? action.sendDirectEmail(request) : action.sendEFormEmail(request)).isEqualTo("success");
+            assertThat(request.getAttribute("isEmailError")).isEqualTo(true);
         }
         verify(compose, times(2)).discardPreparedAttachments(any());
         verifyNoInteractions(eformDataManager);
@@ -242,10 +223,9 @@ class EmailSendControllerComposeWindowUnitTest extends CarlosUnitTestBase {
         var key = EmailAttachmentStaging.stage(session, 10001,
                 List.of(attachment(DocumentType.EFORM, 501)), 501, true).key();
         var action = sendFrom(key, "10001");
-        var request = (MockHttpServletRequest) action.request;
         request.setParameter("bodyEmail", "FAKE body");
 
-        assertThat(direct ? action.sendDirectEmail() : action.sendEFormEmail()).isEqualTo("success");
+        assertThat(direct ? action.sendDirectEmail(request) : action.sendEFormEmail(request)).isEqualTo("success");
 
         assertThat(request.getAttribute("emailConsentRefused")).isEqualTo(true);
         assertThat(request.getAttribute("emailConsentStatus")).isEqualTo("Explicit Opt-Out");
@@ -264,9 +244,8 @@ class EmailSendControllerComposeWindowUnitTest extends CarlosUnitTestBase {
         for (boolean direct : List.of(true, false)) {
             var key = EmailAttachmentStaging.stage(session, 10001, List.of()).key();
             var action = sendFrom(key, "10001");
-            var request = (MockHttpServletRequest) action.request;
             request.setParameter("receiverEmailAddress", "fake-10001@example.com", "other@example.com");
-            assertRefused(action, direct ? action.sendDirectEmail() : action.sendEFormEmail());
+            assertRefused(action, direct ? action.sendDirectEmail(request) : action.sendEFormEmail(request));
         }
         verify(compose, org.mockito.Mockito.times(2)).discardPreparedAttachments(any());
     }
@@ -286,14 +265,13 @@ class EmailSendControllerComposeWindowUnitTest extends CarlosUnitTestBase {
         var key = EmailAttachmentStaging.stage(session, 10001,
                 List.of(attachment(DocumentType.EFORM, 501)), 501, true).key();
         var action = sendFrom(key, "10001");
-        var request = (MockHttpServletRequest) action.request;
         request.setParameter("bodyEmail", "FAKE body");
         request.setParameter("encryptedMessage", "FAKE message");
         request.setParameter("emailPDFPassword", "FAKE-password");
         request.setParameter("isEmailEncrypted", "true");
         request.setParameter("isEmailAttachmentEncrypted", "true");
 
-        assertThat(direct ? action.sendDirectEmail() : action.sendEFormEmail()).isEqualTo("success");
+        assertThat(direct ? action.sendDirectEmail(request) : action.sendEFormEmail(request)).isEqualTo("success");
 
         assertThat(request.getAttribute("isEmailSuccessful")).as("the form, not the result panel").isNull();
         assertThat(request.getAttribute("failedEmailLog")).isSameAs(failed);
@@ -321,11 +299,11 @@ class EmailSendControllerComposeWindowUnitTest extends CarlosUnitTestBase {
         when(compose.getEmailConsentStatus(any(), eq(10001))).thenReturn(new String[]{"", ""});
         when(emailManager.sendEmail(any(), any())).thenReturn(failed);
         var action = sendFrom(EmailAttachmentStaging.stage(session, 10001, List.of()).key(), "10001");
-        ((MockHttpServletRequest) action.request).setParameter("unconfirmedEmailCopy", "true");
+        request.setParameter("unconfirmedEmailCopy", "true");
 
-        action.sendDirectEmail();
+        action.sendDirectEmail(request);
 
-        assertThat(action.request.getAttribute("isUnconfirmedEmailCopy")).isEqualTo(true);
+        assertThat(request.getAttribute("isUnconfirmedEmailCopy")).isEqualTo(true);
     }
 
     @ParameterizedTest(name = "direct: {0}")
@@ -339,11 +317,11 @@ class EmailSendControllerComposeWindowUnitTest extends CarlosUnitTestBase {
                 List.of(attachment(DocumentType.EFORM, 501)), 501, true).key();
         var action = sendFrom(key, "10001");
 
-        assertThat(direct ? action.sendDirectEmail() : action.sendEFormEmail()).isEqualTo("success");
+        assertThat(direct ? action.sendDirectEmail(request) : action.sendEFormEmail(request)).isEqualTo("success");
 
-        assertThat(action.request.getAttribute("isEmailSuccessful")).isEqualTo(false);
-        assertThat(action.request.getAttribute("emailLog")).isSameAs(unconfirmed);
-        assertThat(action.request.getAttribute(EmailAttachmentStaging.KEY_ATTRIBUTE)).isNull();
+        assertThat(request.getAttribute("isEmailSuccessful")).isEqualTo(false);
+        assertThat(request.getAttribute("emailLog")).isSameAs(unconfirmed);
+        assertThat(request.getAttribute(EmailAttachmentStaging.KEY_ATTRIBUTE)).isNull();
         verifyNoInteractions(eformDataManager);
     }
 
@@ -353,7 +331,7 @@ class EmailSendControllerComposeWindowUnitTest extends CarlosUnitTestBase {
         String windowX = EmailAttachmentStaging.stage(session, 10001, List.of(attachment(DocumentType.EFORM, 501)), 501, true).key();
         EmailAttachmentStaging.stage(session, 10002, List.of(attachment(DocumentType.EFORM, 502)));
 
-        String result = sendFrom(windowX, "10001").sendEFormEmail();
+        String result = sendFrom(windowX, "10001").sendEFormEmail(request);
 
         assertThat(result).isEqualTo("success");
         EmailData sent = sentEmail();
@@ -371,7 +349,7 @@ class EmailSendControllerComposeWindowUnitTest extends CarlosUnitTestBase {
 
         for (String key : new String[]{null, "not-a-key", "AAAAAAAAAAAAAAAAAAAAAA", windowX}) {
             EmailSendController action = sendFrom(key, "10001");
-            assertRefused(action, action.sendEFormEmail());
+            assertRefused(action, action.sendEFormEmail(request));
         }
     }
 
@@ -384,7 +362,7 @@ class EmailSendControllerComposeWindowUnitTest extends CarlosUnitTestBase {
             String key = patient == null ? windowX
                     : EmailAttachmentStaging.stage(session, 10001, List.of(attachment(DocumentType.EFORM, 501))).key();
             EmailSendController action = sendFrom(key, patient);
-            assertRefused(action, action.sendDirectEmail());
+            assertRefused(action, action.sendDirectEmail(request));
             assertThat(EmailAttachmentStaging.take(session, key)).as("a refused entry cannot be retried").isNull();
         }
         verifyNoInteractions(ownership);
@@ -399,7 +377,7 @@ class EmailSendControllerComposeWindowUnitTest extends CarlosUnitTestBase {
 
         EmailSendController action = sendFrom(windowX, "10001");
 
-        assertRefused(action, action.sendEFormEmail());
+        assertRefused(action, action.sendEFormEmail(request));
     }
 
     @Test
@@ -409,7 +387,7 @@ class EmailSendControllerComposeWindowUnitTest extends CarlosUnitTestBase {
                 attachment(DocumentType.EFORM, 501), attachment(DocumentType.DOC, 601), attachment(DocumentType.DOC, 602),
                 attachment(DocumentType.LAB, 701), attachment(DocumentType.HRM, 801), attachment(DocumentType.FORM, 901))).key();
 
-        sendFrom(windowX, "10001").sendDirectEmail();
+        sendFrom(windowX, "10001").sendDirectEmail(request);
 
         @SuppressWarnings("unchecked")
         ArgumentCaptor<Map<DocumentType, Collection<Integer>>> checked = ArgumentCaptor.forClass(Map.class);
@@ -426,7 +404,7 @@ class EmailSendControllerComposeWindowUnitTest extends CarlosUnitTestBase {
 
         EmailSendController action = sendFrom(windowX, "10001");
 
-        assertRefused(action, action.sendEFormEmail());
+        assertRefused(action, action.sendEFormEmail(request));
     }
 
     @Test
@@ -434,7 +412,7 @@ class EmailSendControllerComposeWindowUnitTest extends CarlosUnitTestBase {
     void shouldSendWithoutAttachments_whenWindowStagedNone() {
         String windowX = EmailAttachmentStaging.stage(session, 10001, List.of()).key();
 
-        sendFrom(windowX, "10001").sendDirectEmail();
+        sendFrom(windowX, "10001").sendDirectEmail(request);
 
         assertThat(sentEmail().getAttachments()).isEmpty();
     }
@@ -445,7 +423,7 @@ class EmailSendControllerComposeWindowUnitTest extends CarlosUnitTestBase {
         String windowX = EmailAttachmentStaging.stage(session, 10001, List.of(attachment(DocumentType.EFORM, 501))).key();
         String windowY = EmailAttachmentStaging.stage(session, 10002, List.of(attachment(DocumentType.EFORM, 502))).key();
 
-        sendFrom(windowX, "10001").cancel();
+        sendFrom(windowX, "10001").cancel(request, new MockHttpServletResponse());
 
         assertThat(EmailAttachmentStaging.take(session, windowX)).isNull();
         assertThat(EmailAttachmentStaging.take(session, windowY).demographicNo()).isEqualTo(10002);
@@ -465,7 +443,7 @@ class EmailSendControllerComposeWindowUnitTest extends CarlosUnitTestBase {
             var key = EmailAttachmentStaging.stage(session, 10001,
                     List.of(attachment(DocumentType.EFORM, 501)), 501, false).key();
             var action = sendFrom(key, "10001");
-            assertThat(direct ? action.sendDirectEmail() : action.sendEFormEmail()).isEqualTo("success");
+            assertThat(direct ? action.sendDirectEmail(request) : action.sendEFormEmail(request)).isEqualTo("success");
         }
         verify(compose, times(4)).discardPreparedAttachments(
                 argThat(files -> files.size() == 1 && files.get(0).getDocumentId() == 501));

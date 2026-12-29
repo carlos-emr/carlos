@@ -5,7 +5,6 @@
 package io.github.carlos_emr.carlos.lab.ca.all.pageUtil;
 
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.utils.AuthUtils;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextMessage;
 import io.github.carlos_emr.carlos.lab.ca.all.upload.MessageUploader;
@@ -31,7 +30,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.parallel.Isolated;
-import org.mockito.MockedStatic;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -41,7 +39,6 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.mockStatic;
 
 import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 
@@ -121,15 +118,11 @@ abstract class LabUploadPageTestBase extends CarlosTestBase {
         request.setParameter("type", type);
         request.getSession().setAttribute("user", "999998");
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), AuthUtils.initLoginContext());
-        try (MockedStatic<CurrentRequest> context = mockStatic(CurrentRequest.class)) {
-            context.when(CurrentRequest::getRequest).thenReturn(request);
-            context.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
-            InsideLabUploadController action = newController(InsideLabUploadController.class);
-            action.setImportFiles(List.of(file.toFile()));
-            action.setImportFilesFileName(List.of(fileName));
-            action.setImportFilesContentType(List.of("text/plain"));
-            assertThat(action.execute()).isEqualTo("success");
-        }
+        InsideLabUploadController action = newController(InsideLabUploadController.class);
+        action.setImportFiles(List.of(file.toFile()));
+        action.setImportFilesFileName(List.of(fileName));
+        action.setImportFilesContentType(List.of("text/plain"));
+        assertThat(action.execute(request, new MockHttpServletResponse())).isEqualTo("success");
         return ((Map<?, ?>) request.getAttribute("filesStatusMap")).get(fileName).toString();
     }
 

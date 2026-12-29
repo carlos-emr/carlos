@@ -15,7 +15,6 @@ package io.github.carlos_emr.carlos.prevention.gate;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -94,8 +93,7 @@ public abstract class AbstractPreventionGateController extends PageSupport {
      */
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public final String execute() throws Exception {
-        HttpServletRequest request = CurrentRequest.getRequest();
+    public final String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_prevention", privilegeType(), null)) {
@@ -106,7 +104,6 @@ public abstract class AbstractPreventionGateController extends PageSupport {
             String formAction = request.getParameter("formAction");
             if (formAction != null && !formAction.isEmpty()
                     && !"POST".equalsIgnoreCase(request.getMethod())) {
-                HttpServletResponse response = CurrentRequest.getResponse();
                 response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "POST required");
                 return NONE;
             }

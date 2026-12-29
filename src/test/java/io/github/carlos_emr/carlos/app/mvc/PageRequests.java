@@ -12,6 +12,8 @@ import java.util.List;
 import jakarta.servlet.ServletContext;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 
 /**
  * Makes a request the current page request of a test, for page controllers that are called without the servlet.
@@ -24,10 +26,13 @@ public final class PageRequests {
     private PageRequests() {
     }
 
-    /** Replaces both. */
+    /** Replaces both. Like the page servlet, this makes the request known to Spring as well. */
     public static void open(HttpServletRequest request, HttpServletResponse response) {
         clear();
         PageRequestContext.open(request, response, contextOf(request));
+        if (request != null) {
+            RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request, response));
+        }
     }
 
     /** Replaces the request and keeps the response. */
@@ -47,31 +52,38 @@ public final class PageRequests {
         for (PageRequestContext page = PageRequestContext.current(); page != null; page = PageRequestContext.current()) {
             page.close();
         }
+        RequestContextHolder.resetRequestAttributes();
     }
 
     /**
-     * Calls a handler of a controller, with the current request and response if it takes them.
+     * Calls a handler of a controller with what it takes of the two.
      *
      * @param handler the name of the method, usually {@code execute}
      * @return the outcome
      */
-    public static String call(Object controller, String handler) throws Exception {
-        List<Method> found = Arrays.stream(controller.getClass().getMethods())
-                .filter(method -> method.getName().equals(handler) && !method.isBridge()).toList();
-        if (found.size() != 1) {
-            throw new AssertionError(found.size() + " methods " + handler + " in " + controller.getClass().getName());
-        }
-        Object[] arguments = Arrays.stream(found.getFirst().getParameterTypes())
-                .map(type -> type == HttpServletRequest.class ? PageRequestContext.current().request()
-                        : PageRequestContext.current().response()).toArray();
+    public static String call(Object controller, String handler, HttpServletRequest request,
+                              HttpServletResponse response) throws Exception {
+        Method method = handler(controller.getClass(), handler);
+        Object[] arguments = Arrays.stream(method.getParameterTypes())
+                .map(type -> type == HttpServletRequest.class ? request : response).toArray();
         try {
-            return (String) found.getFirst().invoke(controller, arguments);
+            return (String) method.invoke(controller, arguments);
         } catch (InvocationTargetException failure) {
             if (failure.getCause() instanceof Error error) {
                 throw error;
             }
             throw (Exception) failure.getCause();
         }
+    }
+
+    /** The only public method of this name. */
+    public static Method handler(Class<?> controller, String name) {
+        List<Method> found = Arrays.stream(controller.getMethods())
+                .filter(method -> method.getName().equals(name) && !method.isBridge()).toList();
+        if (found.size() != 1) {
+            throw new AssertionError(found.size() + " methods " + name + " in " + controller.getName());
+        }
+        return found.getFirst();
     }
 
     private static ServletContext contextOf(HttpServletRequest request) {

@@ -1,7 +1,6 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -20,6 +19,9 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+
 /** Patient-scoped entry point for the authenticated provider's favourite presentation groups. */
 @PageController
 public class RxFavoriteGroupsController extends PageSupport {
@@ -37,20 +39,18 @@ public class RxFavoriteGroupsController extends PageSupport {
     @RequestMapping(path = "/carlosrx/favoriteGroups", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/carlosrx/FavoriteGroups.jsp")
     @Outcome(name = "submissionRefused", view = "/WEB-INF/jsp/common/formSubmissionRefused.jsp")
-    public String favoriteGroups() throws IOException {
-        return execute();
+    public String favoriteGroups(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        return execute(request, response);
     }
 
     @RequestMapping(path = "/rx/favoriteGroups", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/rx/FavoriteGroups.jsp")
     @Outcome(name = "submissionRefused", view = "/WEB-INF/jsp/common/formSubmissionRefused.jsp")
-    public String rxFavoriteGroups() throws IOException {
-        return execute();
+    public String rxFavoriteGroups(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        return execute(request, response);
     }
 
-    public String execute() throws IOException {
-        var request = CurrentRequest.getRequest();
-        var response = CurrentRequest.getResponse();
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
         String command = request.getParameter("command");
         boolean mutation = command != null;
         if (mutation && !"POST".equals(request.getMethod())) {

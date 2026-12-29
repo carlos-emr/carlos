@@ -30,7 +30,6 @@
 
 package io.github.carlos_emr.carlos.commn.web;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -59,9 +58,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
 public class ClinicManageController extends PageSupport {
     private final SecurityInfoManager securityInfoManager;
 
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     private final ClinicDAO clinicDAO;
     private final SystemPreferencesDao systemPreferencesDao;
 
@@ -76,7 +72,7 @@ public class ClinicManageController extends PageSupport {
     @Outcome(name = "phoneError", view = "/WEB-INF/jsp/common/phoneFormError.jsp")
     @Outcome(view = "/WEB-INF/jsp/admin/clinicAdmin.jsp")
     @Outcome(name = "input", status = 400)
-    public String execute() throws Exception {
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         if ("update".equals(request.getParameter("method"))) {
@@ -88,15 +84,15 @@ public class ClinicManageController extends PageSupport {
                 response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
                 return NONE;
             }
-            return update();
+            return update(request, response);
         }
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "r", null)) {
             throw new SecurityException("missing required sec object (_admin)");
         }
-        return view();
+        return view(request, response);
     }
 
-    public String view() {
+    public String view(HttpServletRequest request, HttpServletResponse response) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "r", null)) {
             throw new SecurityException("missing required sec object (_admin)");
@@ -116,7 +112,7 @@ public class ClinicManageController extends PageSupport {
         return SUCCESS;
     }
 
-    public String update() {
+    public String update(HttpServletRequest request, HttpServletResponse response) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "w", null)) {
             throw new SecurityException("missing required sec object (_admin)");

@@ -1,7 +1,6 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.eform.actions;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
 import io.github.carlos_emr.carlos.commn.model.EFormData;
 import io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManager;
@@ -40,7 +39,6 @@ import static org.mockito.Mockito.when;
 @Tag("fast")
 class EFormSavedContinuationActionUnitTest {
     @TempDir Path temporary;
-    private MockedStatic<CurrentRequest> servlet;
     private MockedStatic<LoggedInInfo> login;
     private final MockHttpServletRequest request = new MockHttpServletRequest();
     private final MockHttpServletResponse response = new MockHttpServletResponse();
@@ -66,20 +64,17 @@ class EFormSavedContinuationActionUnitTest {
         EFormData saved = new EFormData();
         saved.setDemographicId(123);
         when(forms.find(42)).thenReturn(saved);
-        servlet = mockStatic(CurrentRequest.class);
-        servlet.when(CurrentRequest::getRequest).thenReturn(request);
-        servlet.when(CurrentRequest::getResponse).thenReturn(response);
         login = mockStatic(LoggedInInfo.class);
         login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(user);
     }
 
     @AfterEach
-    void close() { login.close(); servlet.close(); }
+    void close() { login.close(); }
 
     private String execute(Operation operation) {
         return operation == Operation.EDOC
-                ? new SaveEFormAsEDocController(security, documents, approvals, forms).execute()
-                : new DownloadEFormPdfController(security, documents, approvals, patients, forms).execute();
+                ? new SaveEFormAsEDocController(security, documents, approvals, forms).execute(request, response)
+                : new DownloadEFormPdfController(security, documents, approvals, patients, forms).execute(request, response);
     }
 
     private void ticket(Operation operation) {

@@ -89,7 +89,7 @@ class PrintPDFControllerTest extends CarlosWebTestBase {
         mockRequest.setParameter("submit", "printAll");
         mockRequest.setParameter("demographic_no", "123");
 
-        action.execute();
+        action.execute(mockRequest, mockResponse);
 
         Mockito.verify(mockSecurityInfoManager)
                 .hasPrivilege(any(LoggedInInfo.class), eq("_eform"), eq("r"), eq("123"));
@@ -102,7 +102,7 @@ class PrintPDFControllerTest extends CarlosWebTestBase {
         mockRequest.setParameter("submit", "printAll");
         mockRequest.setParameter("demographic_no", "999");
 
-        assertThatThrownBy(() -> action.execute())
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_eform");
         assertThat(mockResponse.getRedirectedUrl()).isNull();
@@ -113,7 +113,7 @@ class PrintPDFControllerTest extends CarlosWebTestBase {
     void shouldReturnBadRequest_whenSubmitIsMissing() throws Exception {
         mockRequest.setParameter("demographic_no", "123");
 
-        String result = action.execute();
+        String result = action.execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
@@ -127,7 +127,7 @@ class PrintPDFControllerTest extends CarlosWebTestBase {
         mockRequest.setParameter("submit", "delete");
         mockRequest.setParameter("demographic_no", "123");
 
-        String result = action.execute();
+        String result = action.execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
@@ -142,7 +142,7 @@ class PrintPDFControllerTest extends CarlosWebTestBase {
         mockRequest.setParameter("submit", "PrInTaLl");
         mockRequest.setParameter("demographic_no", "123&formId=999");
 
-        String result = action.execute();
+        String result = action.execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_FOUND);
@@ -165,7 +165,7 @@ class PrintPDFControllerTest extends CarlosWebTestBase {
                     any(LoggedInInfo.class), any(Properties.class)))
                     .thenReturn(graphProperties);
 
-            String result = action.execute();
+            String result = action.execute(mockRequest, mockResponse);
 
             // A redirect would drop both the posted __template/__cfgfile parameters and the plot
             // attributes; the OSCAR 19 Rourke Baby Record eForm's graph buttons depend on them.
@@ -197,7 +197,7 @@ class PrintPDFControllerTest extends CarlosWebTestBase {
                     .thenThrow(new GrowthGraphUnavailableException(HttpServletResponse.SC_CONFLICT,
                             "eform.growthChart.noBirthDate", "eform.growthChart.noBirthDateAdvice"));
 
-            String result = action.execute();
+            String result = action.execute(mockRequest, mockResponse);
 
             // The action answers the request itself: no page of its own, and nothing reaches the
             // PDF servlet.
@@ -225,7 +225,7 @@ class PrintPDFControllerTest extends CarlosWebTestBase {
 
         try (MockedStatic<EFormPrintPDFUtil> eformPrintPdfUtilMock = mockStatic(EFormPrintPDFUtil.class)) {
             // Not wrapped in a ServletException: the refusal has to reach the SecurityException mapping.
-            assertThatThrownBy(() -> action.execute())
+            assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
                     .isInstanceOf(SecurityException.class)
                     .hasMessage("missing required sec object (" + secObject + ")");
 
@@ -246,7 +246,7 @@ class PrintPDFControllerTest extends CarlosWebTestBase {
         mockRequest.setParameter("demographic_no", "123");
 
         try (MockedStatic<EFormPrintPDFUtil> eformPrintPdfUtilMock = mockStatic(EFormPrintPDFUtil.class)) {
-            assertThatThrownBy(() -> action.execute())
+            assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
                     .isInstanceOf(SecurityException.class)
                     .hasMessage("Patient record access denied");
 
@@ -269,7 +269,7 @@ class PrintPDFControllerTest extends CarlosWebTestBase {
         }
 
         try (MockedStatic<EFormPrintPDFUtil> eformPrintPdfUtilMock = mockStatic(EFormPrintPDFUtil.class)) {
-            String result = action.execute();
+            String result = action.execute(mockRequest, mockResponse);
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);

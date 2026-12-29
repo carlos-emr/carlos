@@ -41,7 +41,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.appointment.web.NextAppointmentSearchBean;
@@ -118,13 +117,10 @@ public class FindNextAvailableSlotController extends PageSupport {
         return DEFAULT_TARGET_SLOT_ORDINAL;
     }
 
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     private final SecurityInfoManager securityInfoManager;
 
     @RequestMapping(path = "/demographic/FindNextAvailableSlot", method = {RequestMethod.GET, RequestMethod.POST})
-    public String execute() throws Exception {
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_appointment", "r", null)) {
             throw new SecurityException("missing required sec object (_appointment)");
@@ -132,7 +128,7 @@ public class FindNextAvailableSlotController extends PageSupport {
 
         String providerNosParam = StringUtils.trimToNull(request.getParameter("providerNos"));
         if (providerNosParam == null) {
-            writeJson(Map.of("found", false, "error", "providerNos parameter is required"));
+            writeJson(response, Map.of("found", false, "error", "providerNos parameter is required"));
             return null;
         }
 
@@ -161,7 +157,8 @@ public class FindNextAvailableSlotController extends PageSupport {
         }
 
         if (allResults.isEmpty()) {
-            writeJson(Map.of("found", false, "lookaheadDays", NextAppointmentSearchHelper.MAX_DAYS_TO_SEARCH));
+            writeJson(response,
+                    Map.of("found", false, "lookaheadDays", NextAppointmentSearchHelper.MAX_DAYS_TO_SEARCH));
             return null;
         }
 
@@ -179,7 +176,7 @@ public class FindNextAvailableSlotController extends PageSupport {
         result.put("providerNo", slot.getProviderNo());
         result.put("startTime",  slot.getStartTime());
         result.put("duration",   slot.getDuration());
-        writeJson(result);
+        writeJson(response, result);
         return null;
     }
 
@@ -191,7 +188,7 @@ public class FindNextAvailableSlotController extends PageSupport {
      */
     // FindSecBugs XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink.
     @SuppressFBWarnings(value = "XSS_SERVLET", justification = "response is JSON/encoded/static/binary/text content, not an HTML XSS sink")
-    private void writeJson(Object obj) throws Exception {
+    private void writeJson(HttpServletResponse response, Object obj) throws Exception {
         response.setContentType("application/json");
         response.setCharacterEncoding("UTF-8");
         response.getWriter().print(OBJECT_MAPPER.writeValueAsString(obj));

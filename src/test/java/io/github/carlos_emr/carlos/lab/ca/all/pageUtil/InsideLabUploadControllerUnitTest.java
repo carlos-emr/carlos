@@ -22,7 +22,6 @@
 package io.github.carlos_emr.carlos.lab.ca.all.pageUtil;
 
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.FileUploadCheckDao;
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao;
@@ -438,18 +437,14 @@ class InsideLabUploadControllerUnitTest extends CarlosUnitTestBase {
     }
 
     private String execute(Path source) {
-        try (MockedStatic<CurrentRequest> context = mockStatic(CurrentRequest.class)) {
-            context.when(CurrentRequest::getRequest).thenReturn(request);
-            context.when(CurrentRequest::getResponse).thenReturn(response);
-            InsideLabUploadController action = newController(InsideLabUploadController.class);
-            if (source != null) {
-                action.setImportFiles(List.of(source.toFile()));
-                action.setImportFilesFileName(List.of(source.getFileName().toString()));
-                action.setImportFilesContentType(List.of("text/plain"));
-            }
-            String outcome = action.execute();
-            errors = List.copyOf(action.getActionErrors());
-            return outcome;
+        InsideLabUploadController action = newController(InsideLabUploadController.class);
+        if (source != null) {
+            action.setImportFiles(List.of(source.toFile()));
+            action.setImportFilesFileName(List.of(source.getFileName().toString()));
+            action.setImportFilesContentType(List.of("text/plain"));
         }
+        String outcome = action.execute(request, response);
+        errors = List.copyOf(action.getActionErrors());
+        return outcome;
     }
 }

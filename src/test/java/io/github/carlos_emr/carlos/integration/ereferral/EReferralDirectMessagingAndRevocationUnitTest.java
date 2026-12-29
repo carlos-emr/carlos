@@ -2461,14 +2461,7 @@ class EReferralDirectMessagingAndRevocationUnitTest {
         LoggedInInfo clinician = new LoggedInInfo();
         clinician.setLoggedInProvider(new Provider("999998"));
         request.getSession(true).setAttribute(clinician.LOGGED_IN_INFO_KEY, clinician);
-        PageRequests.clear();
-        try {
-            PageRequests.request(request);
-            PageRequests.response(new MockHttpServletResponse());
-            return PageRequests.call(action, "execute");
-        } finally {
-            PageRequests.clear();
-        }
+        return PageRequests.call(action, "execute", request, new MockHttpServletResponse());
     }
 
     private static String jsp(String name) throws Exception {
@@ -2815,14 +2808,7 @@ class EReferralDirectMessagingAndRevocationUnitTest {
         LoggedInInfo clinician = new LoggedInInfo();
         clinician.setLoggedInProvider(new Provider("999998"));
         request.getSession(true).setAttribute(clinician.LOGGED_IN_INFO_KEY, clinician);
-        PageRequests.clear();
-        try {
-            PageRequests.request(request);
-            PageRequests.response(response);
-            return PageRequests.call(action, "execute");
-        } finally {
-            PageRequests.clear();
-        }
+        return PageRequests.call(action, "execute", request, response);
     }
 
     private static String readPage(String name) throws Exception {

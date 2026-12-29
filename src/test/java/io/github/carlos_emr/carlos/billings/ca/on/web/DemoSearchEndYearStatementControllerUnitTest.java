@@ -22,8 +22,6 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.PatientEndYearStatementSummary;
 import io.github.carlos_emr.carlos.billings.ca.on.service.PatientEndYearStatementService;
@@ -43,7 +41,6 @@ import org.mockito.Mock;
 import org.mockito.MockedStatic;
 import org.mockito.MockitoAnnotations;
 import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.mock.web.MockHttpServletResponse;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -65,7 +62,6 @@ import static org.mockito.Mockito.when;
 @Tag("billing")
 class DemoSearchEndYearStatementControllerUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private AutoCloseable mockitoCloseable;
 
@@ -74,18 +70,12 @@ class DemoSearchEndYearStatementControllerUnitTest extends CarlosUnitTestBase {
     @Mock private PatientEndYearStatementService mockService;
 
     private MockHttpServletRequest mockRequest;
-    private MockHttpServletResponse mockResponse;
 
     @BeforeEach
     void setUp() {
         mockitoCloseable = MockitoAnnotations.openMocks(this);
         mockRequest = new MockHttpServletRequest();
-        mockResponse = new MockHttpServletResponse();
         mockRequest.setMethod("GET");
-
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
 
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
@@ -93,15 +83,11 @@ class DemoSearchEndYearStatementControllerUnitTest extends CarlosUnitTestBase {
 
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_billing"), eq("r"), isNull()))
                 .thenReturn(true);
-
-        PageRequests.clear();
     }
 
     @AfterEach
     void tearDown() throws Exception {
-        PageRequests.clear();
         if (loggedInInfoMock != null) loggedInInfoMock.close();
-        if (servletActionContextMock != null) servletActionContextMock.close();
         if (mockitoCloseable != null) mockitoCloseable.close();
     }
 
@@ -124,7 +110,7 @@ class DemoSearchEndYearStatementControllerUnitTest extends CarlosUnitTestBase {
                 new DemoSearchEndYearStatementController(mockSecurityInfoManager, mockService);
         mockRequest.setParameter("demographic_no", "1");
 
-        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(mockRequest)).isEqualTo(PageSupport.SUCCESS);
 
         Object summary = mockRequest.getAttribute("summary");
         assertThat(summary).isInstanceOf(PatientEndYearStatementSummary.class);
@@ -144,7 +130,7 @@ class DemoSearchEndYearStatementControllerUnitTest extends CarlosUnitTestBase {
                 new DemoSearchEndYearStatementController(mockSecurityInfoManager, mockService));
         doReturn("error.billingReport.notSelectivePatientName").when(action).getText(any(String.class));
 
-        assertThat(action.execute()).isEqualTo("failure");
+        assertThat(action.execute(mockRequest)).isEqualTo("failure");
         assertThat(action.getActionErrors()).isNotEmpty();
     }
 
@@ -155,7 +141,7 @@ class DemoSearchEndYearStatementControllerUnitTest extends CarlosUnitTestBase {
 
         DemoSearchEndYearStatementController action =
                 new DemoSearchEndYearStatementController(mockSecurityInfoManager, mockService);
-        assertThatThrownBy(action::execute)
+        assertThatThrownBy(() -> action.execute(mockRequest))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_billing");
     }

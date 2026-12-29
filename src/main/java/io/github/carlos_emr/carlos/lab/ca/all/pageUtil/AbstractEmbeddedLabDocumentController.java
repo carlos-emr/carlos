@@ -33,7 +33,6 @@ import java.util.regex.Pattern;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
@@ -133,9 +132,7 @@ public abstract class AbstractEmbeddedLabDocumentController extends PageSupport 
     // after parsing as an int, so the header carries digits the server formatted, never request text.
     @SuppressFBWarnings(value = "HRS_REQUEST_PARAMETER_TO_HTTP_HEADER",
             justification = "labNo is parsed to an int and re-formatted before it reaches the Content-Disposition filename")
-    public String execute() throws IOException {
-        HttpServletRequest request = CurrentRequest.getRequest();
-        HttpServletResponse response = CurrentRequest.getResponse();
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
         String method = request.getMethod();
         boolean head = "HEAD".equals(method);
         if (!"GET".equals(method) && !head) {

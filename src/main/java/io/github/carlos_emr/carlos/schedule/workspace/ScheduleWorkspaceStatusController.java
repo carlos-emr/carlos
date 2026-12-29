@@ -12,7 +12,6 @@ import org.apache.logging.log4j.Logger;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.appointment.service.AppointmentStatusTransitionException;
@@ -93,9 +92,7 @@ public class ScheduleWorkspaceStatusController extends PageSupport {
      * @throws IOException       if writing the response fails
      */
     @RequestMapping(path = "/schedule/workspace/status", method = {RequestMethod.GET, RequestMethod.POST})
-    public String execute() throws IOException {
-        HttpServletRequest request = CurrentRequest.getRequest();
-        HttpServletResponse response = CurrentRequest.getResponse();
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
         // A write: refuse every other method before any other work, GET and HEAD included.
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");

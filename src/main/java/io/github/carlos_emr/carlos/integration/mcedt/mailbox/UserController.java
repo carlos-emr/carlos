@@ -28,7 +28,6 @@
  */
 package io.github.carlos_emr.carlos.integration.mcedt.mailbox;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -45,13 +44,9 @@ import io.github.carlos_emr.carlos.integration.mcedt.DelegateFactory;
 import io.github.carlos_emr.carlos.utility.EncryptionUtils;
 
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 
 @PageController
 public class UserController extends PageSupport {
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     private static Logger logger = MiscUtils.getLogger();
     private final UserPropertyDAO userPropertyDAO;
 
@@ -62,15 +57,15 @@ public class UserController extends PageSupport {
     @RequestMapping(path = "/mcedt/kaichpass", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/mcedt/mailbox/changepass.jsp")
     @Outcome(name = "cancel", forward = "/mcedt/kaimcedt")
-    public String execute() throws Exception {
+    public String execute(HttpServletRequest request) throws Exception {
         McedtSecurity.requireRead(request);
         if ("changePassword".equals(request.getParameter("method"))) {
             McedtSecurity.requireWrite(request);
             McedtSecurity.requirePost(request);
-            return changePassword();
+            return changePassword(request);
         }
         if ("cancel".equals(request.getParameter("method"))) {
-            return cancel();
+            return cancel(request);
         }
         request.getSession().setAttribute("mcedtUsername", CarlosProperties.getInstance().getProperty("mcedt.service.user")); // nosemgrep: tainted-session-from-http-request -- value from application properties
 
@@ -81,7 +76,7 @@ public class UserController extends PageSupport {
         return SUCCESS;
     }
 
-    public String changePassword() throws Exception {
+    public String changePassword(HttpServletRequest request) throws Exception {
         try {
             if (password == null || password.isBlank()) throw new IllegalArgumentException("Missing MCEDT password");
             userPropertyDAO.replaceMcedtPassword(UserProperty.MCEDT_PASSWORD_PREFIX + EncryptionUtils.encrypt(password));
@@ -97,7 +92,7 @@ public class UserController extends PageSupport {
         return SUCCESS;
     }
 
-    public String cancel() throws Exception {
+    public String cancel(HttpServletRequest request) throws Exception {
         if (request.getSession().getAttribute("isPassChange") != null) {
             request.getSession().removeAttribute("isPassChange");
         }

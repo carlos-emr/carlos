@@ -58,7 +58,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
 import io.github.carlos_emr.carlos.PMmodule.model.SecUserRole;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -102,9 +101,6 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 @PageController
 public class CaseManagementViewController extends PageSupport {
-
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
 
     private static final Integer MAX_INVOICES = 20;
     private static Logger logger = MiscUtils.getLogger();
@@ -196,7 +192,7 @@ public class CaseManagementViewController extends PageSupport {
     @Outcome(name = "listNotes", view = "/WEB-INF/jsp/casemgmt/viewNotes.jsp")
     @Outcome(name = "displayNote", view = "/WEB-INF/jsp/casemgmt/displayNote.jsp")
     @Outcome(name = "clientHistoryPrintPreview", view = "/WEB-INF/jsp/casemgmt/client_history_printPreview.jsp")
-    public String execute() throws Exception {
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         this.setFilter_provider("");
         request.setAttribute("patientCppPrintPreview", "false");
 
@@ -209,57 +205,57 @@ public class CaseManagementViewController extends PageSupport {
         String method = request.getParameter("method") != null ? request.getParameter("method") : (String) request.getAttribute("method");
 
         if ("setViewType".equals(method)) {
-            return setViewType();
+            return setViewType(request, response);
         } else if ("setPrescriptViewType".equals(method)) {
-            return setPrescriptViewType();
+            return setPrescriptViewType(request, response);
         } else if ("setHideActiveIssues".equals(method)) {
-            return setHideActiveIssues();
+            return setHideActiveIssues(request, response);
         } else if ("saveAndExit".equals(method)) {
-            return saveAndExit();
+            return saveAndExit(request, response);
         } else if ("save".equals(method)) {
-            return save();
+            return save(request, response);
         } else if ("patientCPPSave".equals(method)) {
-            return patientCPPSave();
+            return patientCPPSave(request, response);
         } else if ("patientCppPrintPreview".equals(method)) {
-            return patientCppPrintPreview();
+            return patientCppPrintPreview(request, response);
         } else if ("viewNotes".equals(method)) {
-            return viewNotes();
+            return viewNotes(request, response);
         } else if ("viewNote".equals(method)) {
-            return viewNote();
+            return viewNote(request, response);
         } else if ("listNotes".equals(method)) {
-            return listNotes();
+            return listNotes(request, response);
         } else if ("listNotesBatch".equals(method)) {
-            return listNotesBatch();
+            return listNotesBatch(request, response);
         } else if ("search".equals(method)) {
-            return search();
+            return search(request, response);
         } else if ("addToDx".equals(method)) {
-            return addToDx();
+            return addToDx(request, response);
         } else if ("viewNotesOpt".equals(method)) {
-            return viewNotesOpt();
+            return viewNotesOpt(request, response);
         } 
 
         // Default method
-        return view();
+        return view(request, response);
     }
 
-    public String setViewType() throws Exception {
-        return view();
+    public String setViewType(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        return view(request, response);
     }
 
-    public String setPrescriptViewType() throws Exception {
-        return view();
+    public String setPrescriptViewType(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        return view(request, response);
     }
 
-    public String setHideActiveIssues() throws Exception {
-        return view();
+    public String setHideActiveIssues(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        return view(request, response);
     }
 
-    public String saveAndExit() throws Exception {
-        return save();
+    public String saveAndExit(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        return save(request, response);
     }
 
-    public String save() throws Exception {
-        if (!prepareCppWrite()) return NONE;
+    public String save(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        if (!prepareCppWrite(request, response)) return NONE;
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
@@ -276,8 +272,8 @@ public class CaseManagementViewController extends PageSupport {
     }
 
     /* save CPP for patient */
-    public String patientCPPSave() throws Exception {
-        if (!prepareCppWrite()) return NONE;
+    public String patientCPPSave(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        if (!prepareCppWrite(request, response)) return NONE;
         logger.debug("patientCPPSave");
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
@@ -289,17 +285,17 @@ public class CaseManagementViewController extends PageSupport {
         caseManagementMgr.saveCPP(cpp, providerNo);
         addActionMessage(getText("cpp.saved"));
 
-        return view();
+        return view(request, response);
     }
 
     /** Authorizes the named chart and binds CPP identity from storage, never from form fields. */
-    private boolean prepareCppWrite() throws IOException {
+    private boolean prepareCppWrite(HttpServletRequest request, HttpServletResponse response) throws IOException {
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             return false;
         }
-        String patient = requestPatientOrBadRequest();
+        String patient = requestPatientOrBadRequest(request, response);
         if (patient == null) return false;
         LoggedInInfo login = LoggedInInfo.getLoggedInInfoFromSession(request);
         PatientRecordAccess.require(securityInfoManager, login, patient, "_eChart", "w");
@@ -311,14 +307,14 @@ public class CaseManagementViewController extends PageSupport {
         return true;
     }
 
-    public String patientCppPrintPreview() throws Exception {
+    public String patientCppPrintPreview(HttpServletRequest request, HttpServletResponse response) throws Exception {
         logger.debug("patientCPPSave");
 
         request.setAttribute("patientCppPrintPreview", "true");
-        return view();
+        return view(request, response);
     }
 
-    public String viewNotes() throws Exception {
+    public String viewNotes(HttpServletRequest request, HttpServletResponse response) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         logger.debug("Starting VIEW");
@@ -327,7 +323,7 @@ public class CaseManagementViewController extends PageSupport {
         HttpSession se = request.getSession();
         if (se.getAttribute("userrole") == null) return "expired";
 
-        String demoNo = requestPatientOrBadRequest();
+        String demoNo = requestPatientOrBadRequest(request, response);
         if (demoNo == null) return NONE;
         PatientRecordAccess.require(securityInfoManager, loggedInInfo, demoNo, "_eChart", "r");
         PatientRecordAccess.require(securityInfoManager, loggedInInfo, demoNo, "_casemgmt.notes", "r");
@@ -341,7 +337,7 @@ public class CaseManagementViewController extends PageSupport {
         }
         String programId = ChartProgramContext.resolve(request);
 
-        viewCurrentIssuesTab_newCmeNotes(demoNo, programId);
+        viewCurrentIssuesTab_newCmeNotes(request, demoNo, programId);
 
         return "ajaxDisplayNotes";
     }
@@ -356,7 +352,7 @@ public class CaseManagementViewController extends PageSupport {
      */
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public String view() throws Exception {
+    public String view(HttpServletRequest request, HttpServletResponse response) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         long start = System.currentTimeMillis();
@@ -379,7 +375,7 @@ public class CaseManagementViewController extends PageSupport {
         HttpSession se = request.getSession();
         if (se.getAttribute("userrole") == null) return "expired";
 
-        String demoNo = requestPatientOrBadRequest();
+        String demoNo = requestPatientOrBadRequest(request, response);
         if (demoNo == null) return NONE;
         PatientRecordAccess.require(securityInfoManager, loggedInInfo, demoNo, "_eChart", "r");
         PatientRecordAccess.require(securityInfoManager, loggedInInfo, demoNo, "_casemgmt.notes", "r");
@@ -452,8 +448,8 @@ public class CaseManagementViewController extends PageSupport {
         if (tab.equals("Current Issues")) {
             // view() has already refused a missing login (PatientRecordAccess.require), so hand on that login
             // rather than reading the session again.
-            if (useNewCaseMgmt) viewCurrentIssuesTab_newCme(loggedInInfo, demoNo, programId);
-            else viewCurrentIssuesTab_oldCme(loggedInInfo, demoNo, programId);
+            if (useNewCaseMgmt) viewCurrentIssuesTab_newCme(request, loggedInInfo, demoNo, programId);
+            else viewCurrentIssuesTab_oldCme(request, loggedInInfo, demoNo, programId);
         } // end Current Issues Tab
 
         logger.debug("Get CPP");
@@ -507,7 +503,7 @@ public class CaseManagementViewController extends PageSupport {
         }
 
         if (tab != null && tab.equalsIgnoreCase("Search")) {
-            publishRoleChoices();
+            publishRoleChoices(request);
             request.setAttribute("program_domain", CarlosProperties.getInstance().isProgramsEnabled()
                     ? programMgr.getProgramDomain(getProviderNo(request)) : List.of());
         }
@@ -550,12 +546,12 @@ public class CaseManagementViewController extends PageSupport {
             request.setAttribute("patientCppPrintPreview", "false");
             return "clientHistoryPrintPreview";
         } else {
-            return useNewCaseMgmt ? chartPart(request.getParameter("ajaxview")) : "page.casemgmt.view";
+            return useNewCaseMgmt ? chartPart(response, request.getParameter("ajaxview")) : "page.casemgmt.view";
         }
     }
 
     /** The whole chart, or only its notes when the open chart asks for them again. */
-    private String chartPart(String requested) throws IOException {
+    private String chartPart(HttpServletResponse response, String requested) throws IOException {
         if (requested == null || requested.isEmpty() || "null".equals(requested)) {
             return "page.newcasemgmt.view";
         }
@@ -569,7 +565,8 @@ public class CaseManagementViewController extends PageSupport {
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     // Package-private so a unit test can confirm view() hands it the login view() authorized.
-    void viewCurrentIssuesTab_oldCme(LoggedInInfo loggedInInfo, String demoNo, String programId) throws Exception {
+    void viewCurrentIssuesTab_oldCme(HttpServletRequest request,
+            LoggedInInfo loggedInInfo, String demoNo, String programId) throws Exception {
         long startTime = System.currentTimeMillis();
 
         String providerNo = loggedInInfo.getLoggedInProviderNo();
@@ -652,7 +649,7 @@ public class CaseManagementViewController extends PageSupport {
         // apply if we are filtering on role
         logger.debug("Filter on Role");
         startTime = System.currentTimeMillis();
-        publishRoleChoices();
+        publishRoleChoices(request);
         notesToDisplay = applyRoleFilter(notesToDisplay, chosenRoles());
         logger.debug("Filter on Role {}", System.currentTimeMillis() - startTime);
 
@@ -704,7 +701,8 @@ public class CaseManagementViewController extends PageSupport {
      */
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    private void viewCurrentIssuesTab_newCmeNotes(String demoNo, String programId) throws Exception {
+    private void viewCurrentIssuesTab_newCmeNotes(HttpServletRequest request,
+            String demoNo, String programId) throws Exception {
         int demographicId = Integer.parseInt(demoNo);
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
@@ -818,7 +816,8 @@ public class CaseManagementViewController extends PageSupport {
      * New CME
      */
     // Package-private so a unit test can confirm view() hands it the login view() authorized.
-    void viewCurrentIssuesTab_newCme(LoggedInInfo loggedInInfo, String demoNo, String programId) throws Exception {
+    void viewCurrentIssuesTab_newCme(HttpServletRequest request,
+            LoggedInInfo loggedInInfo, String demoNo, String programId) throws Exception {
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
         int demographicId = Integer.parseInt(demoNo);
@@ -842,7 +841,7 @@ public class CaseManagementViewController extends PageSupport {
         Set<Provider> providers = new HashSet<Provider>(caseManagementMgr.getAllEditors(demoNo));
         request.setAttribute("providers", providers);
 
-        publishRoleChoices();
+        publishRoleChoices(request);
     }
 
     /**
@@ -854,7 +853,7 @@ public class CaseManagementViewController extends PageSupport {
     }
 
     /** Hands the pages the roles to choose from; they offer no role filter without them. */
-    private void publishRoleChoices() {
+    private void publishRoleChoices(HttpServletRequest request) {
         if (filtersNotesByRole()) {
             request.setAttribute("roles", roleMgr.getRoles());
         }
@@ -1020,8 +1019,8 @@ public class CaseManagementViewController extends PageSupport {
      */
     // FindSecBugs XSS_SERVLET: JSON response sets application/json, UTF-8, and Cache-Control: no-store and serializes via Jackson ObjectNode; not an HTML XSS sink. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "XSS_SERVLET", justification = "JSON response sets application/json, UTF-8, and Cache-Control: no-store and serializes via Jackson ObjectNode; not an HTML XSS sink")
-    public String viewNote() throws IOException {
-        String patient = requestPatientOrBadRequest();
+    public String viewNote(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        String patient = requestPatientOrBadRequest(request, response);
         if (patient == null) return NONE;
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         PatientRecordAccess.require(securityInfoManager, loggedInInfo, patient, "_eChart", "r");
@@ -1056,7 +1055,7 @@ public class CaseManagementViewController extends PageSupport {
             return NONE;
         }
         if (!patient.equals(note.getDemographic_no())) {
-            if (!canExpandGroupNote(loggedInInfo, Integer.parseInt(patient), note)) {
+            if (!canExpandGroupNote(request, loggedInInfo, Integer.parseInt(patient), note)) {
                 throw new SecurityException("Note patient context mismatch");
             }
         } else if (caseManagementMgr.filterNotes(loggedInInfo, providerNo,
@@ -1103,7 +1102,8 @@ public class CaseManagementViewController extends PageSupport {
     }
 
     /** Matches addGroupNotes eligibility without granting the raw editor path or changing the owner. */
-    private boolean canExpandGroupNote(LoggedInInfo login, int recipient, CaseManagementNote note) {
+    private boolean canExpandGroupNote(HttpServletRequest request,
+            LoggedInInfo login, int recipient, CaseManagementNote note) {
         String[] rawValues = request.getParameterValues("raw");
         if (rawValues == null || rawValues.length == 0) return false;
         for (String raw : rawValues) if (!"false".equals(raw)) return false;
@@ -1138,13 +1138,13 @@ public class CaseManagementViewController extends PageSupport {
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public String listNotes() throws Exception {
+    public String listNotes(HttpServletRequest request, HttpServletResponse response) throws Exception {
         logger.debug("List Notes start");
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         String providerNo = getProviderNo(request);
-        String demoNo = requestPatientOrBadRequest();
+        String demoNo = requestPatientOrBadRequest(request, response);
         if (demoNo == null) {
             return NONE;
         }
@@ -1285,10 +1285,10 @@ public class CaseManagementViewController extends PageSupport {
      * @throws Exception if an unrecoverable servlet I/O error occurs while writing the response
      * @since 2026-12-25
      */
-    public String listNotesBatch() throws Exception {
+    public String listNotesBatch(HttpServletRequest request, HttpServletResponse response) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
-        String demoNo = requestPatientOrBadRequest();
+        String demoNo = requestPatientOrBadRequest(request, response);
         if (demoNo == null) {
             return NONE;
         }
@@ -1361,7 +1361,7 @@ public class CaseManagementViewController extends PageSupport {
                 panelNode.put("id", panelId);
 
                 try {
-                    clearBatchPanelAttributes();
+                    clearBatchPanelAttributes(request);
                     if (!canReadIssueCode(loggedInInfo, demoNo, issueCode)) {
                         panelNode.put("status", HttpServletResponse.SC_FORBIDDEN);
                         continue;
@@ -1442,7 +1442,7 @@ public class CaseManagementViewController extends PageSupport {
                     logger.error("Failed to render batched CPP panel {}", LogSafe.sanitize(panelId), e);
                     panelNode.put("status", HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
                 } finally {
-                    clearBatchPanelAttributes();
+                    clearBatchPanelAttributes(request);
                 }
             }
         } finally {
@@ -1480,7 +1480,7 @@ public class CaseManagementViewController extends PageSupport {
         return extensions;
     }
 
-    private void clearBatchPanelAttributes() {
+    private void clearBatchPanelAttributes(HttpServletRequest request) {
         request.removeAttribute("identUrl");
         request.removeAttribute("addUrl");
         request.removeAttribute("cppIssue");
@@ -1536,14 +1536,14 @@ public class CaseManagementViewController extends PageSupport {
         return joiner.toString();
     }
 
-    public String search() throws Exception {
+    public String search(HttpServletRequest request, HttpServletResponse response) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (loggedInInfo == null) throw new SecurityException("missing session");
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
         String programId = ChartProgramContext.resolve(request);
 
-        String demoNo = requestPatientOrBadRequest();
+        String demoNo = requestPatientOrBadRequest(request, response);
         if (demoNo == null) {
             return NONE;
         }
@@ -1571,7 +1571,7 @@ public class CaseManagementViewController extends PageSupport {
 
         List<CaseManagementNote> sortedResults = sortNotes_old(filteredResults, this.getNote_sort());
         request.setAttribute("search_results", sortedResults);
-        return view();
+        return view(request, response);
     }
 
     private List<CaseManagementNote> sortNotes_old(Collection<CaseManagementNote> notes, String field) {
@@ -1682,7 +1682,7 @@ public class CaseManagementViewController extends PageSupport {
         return issues;
     }
 
-    public String addToDx() throws Exception {
+    public String addToDx(HttpServletRequest request, HttpServletResponse response) throws Exception {
         // This writes a Disease Registry code, so it takes a POST from someone who may write the
         // patient's registry and open the patient's record. No page calls it any more; it answered
         // a GET, with no privilege check at all.
@@ -1692,7 +1692,7 @@ public class CaseManagementViewController extends PageSupport {
             return NONE;
         }
         // Resolved before anything is written: this adds a Disease Registry code to the patient.
-        String demoNo = requestPatientOrBadRequest();
+        String demoNo = requestPatientOrBadRequest(request, response);
         if (demoNo == null) {
             return NONE;
         }
@@ -1713,7 +1713,7 @@ public class CaseManagementViewController extends PageSupport {
 
         this.caseManagementMgr.saveToDx(loggedInInfo, demoNo, request.getParameter("issue_code"), codingSystem, false);
 
-        return view();
+        return view(request, response);
     }
 
     public boolean hasPrivilege(String objectName, String roleName) {
@@ -1907,7 +1907,7 @@ public class CaseManagementViewController extends PageSupport {
         return "";
     }
 
-    public String viewNotesOpt() {
+    public String viewNotesOpt(HttpServletRequest request, HttpServletResponse response) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         HttpSession se = request.getSession();
@@ -1915,7 +1915,7 @@ public class CaseManagementViewController extends PageSupport {
             return "expired";
         }
 
-        String demoNo = requestPatientOrBadRequest();
+        String demoNo = requestPatientOrBadRequest(request, response);
         if (demoNo == null) {
             return NONE;
         }
@@ -1947,15 +1947,15 @@ public class CaseManagementViewController extends PageSupport {
         // The editor's handoff is this patient's own: unkeyed, another chart's note list consumed
         // it (issue #4673). The filters applied here used to be copied into login-wide session
         // attributes too, for chart-print helpers that nothing called; that copy is gone.
-        getParamOrSession("note_sort", demoNo)
+        getParamOrSession(request, "note_sort", demoNo)
             .ifPresent(criteria::setNoteSort);
 
-        getParamsOrSession("filter_roles", demoNo).ifPresent(criteria.getRoles()::addAll);
-        Optional<List<String>> providers = getParamsOrSession("filter_providers", demoNo);
-        Optional<List<String>> legacyProviders = getParamsOrSession("filter_provider", demoNo);
+        getParamsOrSession(request, "filter_roles", demoNo).ifPresent(criteria.getRoles()::addAll);
+        Optional<List<String>> providers = getParamsOrSession(request, "filter_providers", demoNo);
+        Optional<List<String>> legacyProviders = getParamsOrSession(request, "filter_provider", demoNo);
         if (providers.isEmpty()) providers = legacyProviders;
         providers.ifPresent(criteria.getProviders()::addAll);
-        getParamsOrSession("issues", demoNo).ifPresent(criteria.getIssues()::addAll);
+        getParamsOrSession(request, "issues", demoNo).ifPresent(criteria.getIssues()::addAll);
 
         // Only set programId if it's valid (not null, not empty, not "0")
         if (programId != null && !programId.trim().isEmpty() && !programId.equals("0")) {
@@ -2005,7 +2005,7 @@ public class CaseManagementViewController extends PageSupport {
 
     // Gets the parameters or attributes that are connected to the inputted name
     // Works for string outputs
-    private Optional<String> getParamOrSession(String name, String demoNo) {
+    private Optional<String> getParamOrSession(HttpServletRequest request, String name, String demoNo) {
         HttpSession session = request.getSession();
         String handoff = ChartSessionKeys.noteFilterHandoff(name, demoNo);
         String val = request.getParameter(name);
@@ -2019,7 +2019,7 @@ public class CaseManagementViewController extends PageSupport {
 
     // Gets the parameters, or this patient's editor handoff, connected to the inputted name.
     // Works for Array and List string outputs
-    private Optional<List<String>> getParamsOrSession(String name, String demoNo) {
+    private Optional<List<String>> getParamsOrSession(HttpServletRequest request, String name, String demoNo) {
         HttpSession session = request.getSession();
         String handoff = ChartSessionKeys.noteFilterHandoff(name, demoNo);
         String[] vals = request.getParameterValues(name);
@@ -2328,7 +2328,7 @@ public class CaseManagementViewController extends PageSupport {
      * This request's patient, or null after answering 400 Bad Request when the request does not
      * name exactly one valid patient. Callers return {@code NONE} on null.
      */
-    private String requestPatientOrBadRequest() {
+    private String requestPatientOrBadRequest(HttpServletRequest request, HttpServletResponse response) {
         try {
             return getDemographicNo(request);
         } catch (IllegalArgumentException invalidPatient) {

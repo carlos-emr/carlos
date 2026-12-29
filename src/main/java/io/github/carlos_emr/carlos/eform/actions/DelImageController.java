@@ -39,7 +39,6 @@ import jakarta.servlet.http.HttpServletResponse;
 
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.eform.EFormLibraryAccess;
@@ -60,10 +59,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
 
 @PageController
 public class DelImageController extends PageSupport {
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
-
     private final SecurityInfoManager securityInfoManager;
     private final EFormDao eFormDao;
 
@@ -75,7 +70,7 @@ public class DelImageController extends PageSupport {
     // FindSecBugs PATH_TRAVERSAL_IN: path validated for directory containment via PathValidationUtils before use.
     @RequestMapping(path = "/eform/deleteImage", method = {RequestMethod.GET, RequestMethod.POST})
     @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "path validated for directory containment via PathValidationUtils before use")
-    public String execute() throws IOException {
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
 
         // Require a CSRF-protected method before the privilege check and file operations.
         if (!"POST".equals(request.getMethod())) {
@@ -104,7 +99,7 @@ public class DelImageController extends PageSupport {
                 try (var _ = EFormImagePublicationLock.acquire(imageDir)) {
                     deleteRegularImage(image, imageDir);
                 }
-                return REDIRECT + redirectTarget();
+                return REDIRECT + redirectTarget(request);
             }
 
             // Scan templates and date-bounded filed snapshots outside the publication lock so large
@@ -145,7 +140,7 @@ public class DelImageController extends PageSupport {
             return NONE;
         }
         
-        return REDIRECT + redirectTarget();
+        return REDIRECT + redirectTarget(request);
     }
 
     private static void deleteRegularImage(File image, File directory) throws IOException {
@@ -163,7 +158,7 @@ public class DelImageController extends PageSupport {
      *
      * @return the application-relative destination for the POST/redirect/GET result
      */
-    String redirectTarget() {
+    String redirectTarget(HttpServletRequest request) {
         return ScheduleNav.isActive(request)
                 ? ScheduleNav.append("/administration?show=ImageUpload", request)
                 : "/eform/efmimagemanager";

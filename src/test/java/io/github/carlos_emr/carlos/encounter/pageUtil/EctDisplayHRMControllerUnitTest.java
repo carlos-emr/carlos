@@ -40,7 +40,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMUtil;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -91,11 +90,9 @@ class EctDisplayHRMControllerUnitTest {
         reports.add(report(33, "FAKE-REPORT-ODD", "2026-01-03", "12,x"));
         reports.add(report(34, "FAKE-REPORT-UNLISTED", "2026-01-04", null));
 
-        try (MockedStatic<CurrentRequest> servlet = mockStatic(CurrentRequest.class);
-             MockedStatic<io.github.carlos_emr.carlos.utility.SpringUtils> springUtils =
+        try (MockedStatic<io.github.carlos_emr.carlos.utility.SpringUtils> springUtils =
                      mockStatic(io.github.carlos_emr.carlos.utility.SpringUtils.class);
              MockedStatic<HRMUtil> hrm = mockStatic(HRMUtil.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
             springUtils.when(() -> io.github.carlos_emr.carlos.utility.SpringUtils.getBean(SecurityInfoManager.class))
                     .thenReturn(security);
             springUtils.when(() -> io.github.carlos_emr.carlos.utility.SpringUtils.getBean(OscarLogDao.class))
@@ -215,11 +212,9 @@ class EctDisplayHRMControllerUnitTest {
         EctSessionBean chart = new EctSessionBean();
         chart.providerNo = "999998";
         chart.demographicNo = "1";
-        try (MockedStatic<CurrentRequest> servlet = mockStatic(CurrentRequest.class);
-             MockedStatic<io.github.carlos_emr.carlos.utility.SpringUtils> springUtils =
+        try (MockedStatic<io.github.carlos_emr.carlos.utility.SpringUtils> springUtils =
                      mockStatic(io.github.carlos_emr.carlos.utility.SpringUtils.class);
              MockedStatic<HRMUtil> hrm = mockStatic(HRMUtil.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
             springUtils.when(() -> io.github.carlos_emr.carlos.utility.SpringUtils.getBean(SecurityInfoManager.class))
                     .thenReturn(security);
             springUtils.when(() -> io.github.carlos_emr.carlos.utility.SpringUtils.getBean(OscarLogDao.class))

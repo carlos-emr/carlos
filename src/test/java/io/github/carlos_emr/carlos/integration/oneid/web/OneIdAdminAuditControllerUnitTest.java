@@ -153,7 +153,7 @@ class OneIdAdminAuditControllerUnitTest {
             assertThat(new OneIdAdminAuditController(OneIdActionScenario.ontario(), page.securityInfoManager,
                     providerOf(runtimeLoader), providerOf(dao), providerOf(mock(OneIdTokenCleanupQueueDao.class)), providerOf(mock(OneIdNotificationOutboxDao.class)),
                     providerOf(mock(OneIdFederatedDenyLatch.class)), providerOf(new OneIdAccountNameResolver(securityDao, providerDao)))
-                    .execute()).isEqualTo(PageSupport.SUCCESS);
+                    .execute(page.request, page.response)).isEqualTo(PageSupport.SUCCESS);
             return page;
         } catch (Exception | AssertionError failure) {
             // The static mocks left open would fail every later test of the thread.

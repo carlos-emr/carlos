@@ -62,7 +62,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 
 import org.apache.logging.log4j.Logger;
 import org.springframework.stereotype.Service;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 import io.github.carlos_emr.carlos.eform.util.RenderBrowser.LogEntry;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -3085,12 +3086,8 @@ public class EFormBrowserPdfService implements org.springframework.web.context.S
     }
 
     private static HttpServletRequest currentRequestOrNull() {
-        try {
-            return CurrentRequest.getRequest();
-        } catch (RuntimeException e) {
-            // Renders triggered outside a Struts request thread fall back to configured base URL.
-            return null;
-        }
+        // Null for a render that no page asked for: that one derives its base URL without a request.
+        return RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes page ? page.getRequest() : null;
     }
 
     // ---------------------------------------------------------------------------------------------

@@ -25,7 +25,6 @@ package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 import io.github.carlos_emr.BillingBean;
 import io.github.carlos_emr.BillingDataBean;
 import io.github.carlos_emr.BillingPatientDataBean;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -75,7 +74,6 @@ class BcCorrectionGatesUnitTest extends CarlosUnitTestBase {
 
     private static final String STATE = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private AutoCloseable mockitoCloseable;
 
@@ -91,9 +89,6 @@ class BcCorrectionGatesUnitTest extends CarlosUnitTestBase {
     void setUp() {
         mockitoCloseable = MockitoAnnotations.openMocks(this);
         request.setSession(session);
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
         registerMock(SecurityInfoManager.class, securityInfoManager);
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
@@ -105,7 +100,6 @@ class BcCorrectionGatesUnitTest extends CarlosUnitTestBase {
     @AfterEach
     void tearDown() throws Exception {
         loggedInInfoMock.close();
-        servletActionContextMock.close();
         mockitoCloseable.close();
     }
 
@@ -114,7 +108,7 @@ class BcCorrectionGatesUnitTest extends CarlosUnitTestBase {
         request.setParameter("billing_no", "4242");
         when(submitService.rowState(4242)).thenReturn(STATE);
 
-        assertThat(new ViewBillingCorrectionController(securityInfoManager, submitService).execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(new ViewBillingCorrectionController(securityInfoManager, submitService).execute(request)).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute(ViewBillingCorrectionValidController.ROW_STATE_ATTRIBUTE)).isEqualTo(STATE);
         assertThat(request.getAttribute(ViewBillingCorrectionController.INVOICE_NUMBER_ATTRIBUTE)).isEqualTo(4242);
     }
@@ -124,7 +118,7 @@ class BcCorrectionGatesUnitTest extends CarlosUnitTestBase {
         request.setParameter("billing_no", " 2147483647 ");
         when(submitService.rowState(Integer.MAX_VALUE)).thenReturn(STATE);
 
-        assertThat(new ViewBillingCorrectionController(securityInfoManager, submitService).execute())
+        assertThat(new ViewBillingCorrectionController(securityInfoManager, submitService).execute(request))
                 .isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute(ViewBillingCorrectionValidController.ROW_STATE_ATTRIBUTE)).isEqualTo(STATE);
         // The page uses this number, not the posted text, which it could not parse with the spaces.
@@ -136,7 +130,7 @@ class BcCorrectionGatesUnitTest extends CarlosUnitTestBase {
     void shouldReadNoInvoice_whenTheNumberIsPastTheLargestInvoiceNumber() throws Exception {
         request.setParameter("billing_no", "2147483648");
 
-        assertThat(new ViewBillingCorrectionController(securityInfoManager, submitService).execute())
+        assertThat(new ViewBillingCorrectionController(securityInfoManager, submitService).execute(request))
                 .isEqualTo(PageSupport.SUCCESS);
         verify(submitService, never()).rowState(anyInt());
         assertThat(request.getAttribute(ViewBillingCorrectionController.INVOICE_NUMBER_ATTRIBUTE)).isNull();
@@ -146,7 +140,7 @@ class BcCorrectionGatesUnitTest extends CarlosUnitTestBase {
     void shouldReadNoInvoice_whenTheEntryPageOnlySearches() throws Exception {
         request.setParameter("billing_no", "");
 
-        assertThat(new ViewBillingCorrectionController(securityInfoManager, submitService).execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(new ViewBillingCorrectionController(securityInfoManager, submitService).execute(request)).isEqualTo(PageSupport.SUCCESS);
         verify(submitService, never()).rowState(anyInt());
         assertThat(request.getAttribute(ViewBillingCorrectionController.INVOICE_NUMBER_ATTRIBUTE)).isNull();
     }
@@ -161,7 +155,7 @@ class BcCorrectionGatesUnitTest extends CarlosUnitTestBase {
 
         // The page then only asks for an invoice. When it parsed the text itself, most of these failed
         // with HTTP 500; "-5" showed the empty page and "+7" opened invoice 7.
-        assertThat(new ViewBillingCorrectionController(securityInfoManager, submitService).execute())
+        assertThat(new ViewBillingCorrectionController(securityInfoManager, submitService).execute(request))
                 .isEqualTo(PageSupport.SUCCESS);
         verify(submitService, never()).rowState(anyInt());
         assertThat(request.getAttribute(ViewBillingCorrectionController.INVOICE_NUMBER_ATTRIBUTE)).isNull();
@@ -172,7 +166,7 @@ class BcCorrectionGatesUnitTest extends CarlosUnitTestBase {
     void shouldRefuseTheValidation_whenNotPosted() throws Exception {
         request.setMethod("GET");
 
-        assertThat(new ViewBillingCorrectionValidController(securityInfoManager, submitService).execute()).isEqualTo(PageSupport.NONE);
+        assertThat(new ViewBillingCorrectionValidController(securityInfoManager, submitService).execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         verifyNoInteractions(submitService);
     }
@@ -183,7 +177,7 @@ class BcCorrectionGatesUnitTest extends CarlosUnitTestBase {
         request.setParameter("xml_billing_no", "4242");
         request.setParameter(ViewBillingCorrectionValidController.ROW_STATE_ATTRIBUTE, STATE);
 
-        assertThat(new ViewBillingCorrectionValidController(securityInfoManager, submitService).execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(new ViewBillingCorrectionValidController(securityInfoManager, submitService).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute(ViewBillingCorrectionValidController.ROW_STATE_ATTRIBUTE)).isEqualTo(STATE);
         verify(submitService, never()).rowState(anyInt());
     }
@@ -193,7 +187,7 @@ class BcCorrectionGatesUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         request.setParameter("xml_billing_no", "FAKE-NUMBER");
 
-        assertThat(new ViewBillingCorrectionValidController(securityInfoManager, submitService).execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(new ViewBillingCorrectionValidController(securityInfoManager, submitService).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
 
         // No state: the submit refuses the correction as stale instead of applying it unchecked.
         assertThat(request.getAttribute(ViewBillingCorrectionValidController.ROW_STATE_ATTRIBUTE)).isNull();
@@ -207,7 +201,7 @@ class BcCorrectionGatesUnitTest extends CarlosUnitTestBase {
         request.setParameter(ViewBillingCorrectionValidController.ROW_STATE_ATTRIBUTE, "<not a state>");
         when(submitService.rowState(4242)).thenReturn(STATE);
 
-        assertThat(new ViewBillingCorrectionValidController(securityInfoManager, submitService).execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(new ViewBillingCorrectionValidController(securityInfoManager, submitService).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute(ViewBillingCorrectionValidController.ROW_STATE_ATTRIBUTE)).isEqualTo(STATE);
     }
 
@@ -221,7 +215,7 @@ class BcCorrectionGatesUnitTest extends CarlosUnitTestBase {
                 new BcCorrectionStaging.StagedCorrection(lines, data, patient, STATE));
         request.setParameter(BcCorrectionStaging.KEY_PARAMETER, key);
 
-        assertThat(newController(ViewBillingCorrectionReviewController.class).execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(ViewBillingCorrectionReviewController.class).execute(request)).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute("billingDataBean")).isSameAs(data);
         assertThat(request.getAttribute("billing")).isSameAs(lines);
         assertThat(request.getAttribute("billingPatientDataBean")).isSameAs(patient);
@@ -237,7 +231,7 @@ class BcCorrectionGatesUnitTest extends CarlosUnitTestBase {
     void shouldReportAnExpiredCorrection_whenTheReviewKeyNamesNothingStaged() throws Exception {
         request.setParameter(BcCorrectionStaging.KEY_PARAMETER, "AAAAAAAAAAAAAAAAAAAAAA");
 
-        assertThat(newController(ViewBillingCorrectionReviewController.class).execute()).isEqualTo(PageSupport.ERROR);
+        assertThat(newController(ViewBillingCorrectionReviewController.class).execute(request)).isEqualTo(PageSupport.ERROR);
         assertThat(request.getAttribute(BillingCorrectionSubmitController.EXPIRED_ATTRIBUTE)).isEqualTo(Boolean.TRUE);
         assertThat(request.getAttribute("billingDataBean")).isNull();
     }

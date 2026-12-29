@@ -22,7 +22,6 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.BillingPaymentTypeDao;
 import io.github.carlos_emr.carlos.commn.model.BillingPaymentType;
@@ -68,7 +67,6 @@ import static org.mockito.Mockito.when;
 @Tag("billing")
 class UpdatePaymentTypeControllerUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private AutoCloseable mockitoCloseable;
 
@@ -86,10 +84,6 @@ class UpdatePaymentTypeControllerUnitTest extends CarlosUnitTestBase {
         mockResponse = new MockHttpServletResponse();
         mockRequest.setMethod("POST");
 
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
-
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(mockLoggedInInfo);
@@ -101,7 +95,6 @@ class UpdatePaymentTypeControllerUnitTest extends CarlosUnitTestBase {
     @AfterEach
     void tearDown() throws Exception {
         if (loggedInInfoMock != null) loggedInInfoMock.close();
-        if (servletActionContextMock != null) servletActionContextMock.close();
         if (mockitoCloseable != null) mockitoCloseable.close();
     }
 
@@ -116,7 +109,7 @@ class UpdatePaymentTypeControllerUnitTest extends CarlosUnitTestBase {
         when(mockDao.getPaymentTypeByName("BANK_TRANSFER")).thenReturn(null);
 
         UpdatePaymentTypeController action = new UpdatePaymentTypeController(mockSecurityInfoManager, mockDao);
-        assertThat(action.execute()).isNull();
+        assertThat(action.execute(mockRequest, mockResponse)).isNull();
 
         verify(mockDao, times(1)).merge(any(BillingPaymentType.class));
         assertThat(existing.getPaymentType()).isEqualTo("BANK_TRANSFER");
@@ -130,7 +123,7 @@ class UpdatePaymentTypeControllerUnitTest extends CarlosUnitTestBase {
         when(mockDao.getPaymentTypeByName("GHOST")).thenReturn(null);
 
         UpdatePaymentTypeController action = new UpdatePaymentTypeController(mockSecurityInfoManager, mockDao);
-        action.execute();
+        action.execute(mockRequest, mockResponse);
 
         verify(mockDao, never()).merge(any(BillingPaymentType.class));
         assertThat(mockResponse.getContentAsString()).contains("\"ret\":\"1\"");
@@ -150,7 +143,7 @@ class UpdatePaymentTypeControllerUnitTest extends CarlosUnitTestBase {
         when(mockDao.getPaymentTypeByName("CASH")).thenReturn(cash);
 
         UpdatePaymentTypeController action = new UpdatePaymentTypeController(mockSecurityInfoManager, mockDao);
-        action.execute();
+        action.execute(mockRequest, mockResponse);
 
         verify(mockDao, never()).merge(any(BillingPaymentType.class));
         assertThat(mockResponse.getContentAsString()).contains("\"ret\":\"1\"");
@@ -163,7 +156,7 @@ class UpdatePaymentTypeControllerUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("oldPaymentType", "CHEQUE");
         // paymentType missing
         UpdatePaymentTypeController action = new UpdatePaymentTypeController(mockSecurityInfoManager, mockDao);
-        action.execute();
+        action.execute(mockRequest, mockResponse);
         verify(mockDao, never()).merge(any(BillingPaymentType.class));
     }
 
@@ -173,7 +166,7 @@ class UpdatePaymentTypeControllerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(false);
 
         UpdatePaymentTypeController action = new UpdatePaymentTypeController(mockSecurityInfoManager, mockDao);
-        assertThatThrownBy(action::execute)
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_billing");
     }
@@ -186,7 +179,7 @@ class UpdatePaymentTypeControllerUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("paymentType", "BANK_TRANSFER");
 
         UpdatePaymentTypeController action = new UpdatePaymentTypeController(mockSecurityInfoManager, mockDao);
-        String result = action.execute();
+        String result = action.execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);

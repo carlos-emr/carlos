@@ -22,7 +22,6 @@
  */
 package io.github.carlos_emr.carlos.form;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.form.engine.web.RemovedForms;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -78,7 +77,6 @@ class FrmControllerMethodGuardUnitTest extends CarlosUnitTestBase {
     private final MockHttpServletResponse response = new MockHttpServletResponse();
     private final FrmRecord record = mock(FrmRecord.class);
     private final RemovedForms removedForms = mock(RemovedForms.class);
-    private MockedStatic<CurrentRequest> servlet;
     private MockedStatic<LoggedInInfo> loggedIn;
     private MockedConstruction<FrmRecordFactory> factories;
 
@@ -90,9 +88,6 @@ class FrmControllerMethodGuardUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(any(LoggedInInfo.class), eq("_form"), eq("w"), eq("1373"))).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(1373))).thenReturn(true);
         when(security.hasPrivilege(any(LoggedInInfo.class), eq("_form"), eq("w"), isNull())).thenReturn(true);
-        servlet = mockStatic(CurrentRequest.class);
-        servlet.when(CurrentRequest::getRequest).thenReturn(request);
-        servlet.when(CurrentRequest::getResponse).thenReturn(response);
         LoggedInInfo login = mock(LoggedInInfo.class);
         when(login.getLoggedInProviderNo()).thenReturn("999998");
         loggedIn = mockStatic(LoggedInInfo.class);
@@ -109,7 +104,6 @@ class FrmControllerMethodGuardUnitTest extends CarlosUnitTestBase {
     void tearDown() {
         if (factories != null) factories.close();
         if (loggedIn != null) loggedIn.close();
-        if (servlet != null) servlet.close();
     }
 
     @ParameterizedTest
@@ -119,7 +113,7 @@ class FrmControllerMethodGuardUnitTest extends CarlosUnitTestBase {
         request.setMethod(method);
         if (!submit.isEmpty()) request.setParameter("submit", submit);
 
-        assertThat(newController(FrmController.class).execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(FrmController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
@@ -133,7 +127,7 @@ class FrmControllerMethodGuardUnitTest extends CarlosUnitTestBase {
         request.setMethod("GET");
         request.setParameter("update", "true");
 
-        assertThat(newController(FrmController.class).execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(FrmController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(405);
         verify(record, never()).saveFormRecord(any(), any());
@@ -146,7 +140,7 @@ class FrmControllerMethodGuardUnitTest extends CarlosUnitTestBase {
         request.setMethod("GET");
         request.setParameter("submit", "graph");
         var action = newController(FrmController.class);
-        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class);
         verify(security).hasPrivilege(any(LoggedInInfo.class), eq("_form"), eq("r"), isNull());
         verify(record, never()).getGraph(any(LoggedInInfo.class), anyInt(), anyInt());
     }
@@ -160,7 +154,7 @@ class FrmControllerMethodGuardUnitTest extends CarlosUnitTestBase {
         request.setParameter("submit", "graph");
         request.setParameter("formId", id);
 
-        assertThat(newController(FrmController.class).execute()).isEqualTo("graph");
+        assertThat(newController(FrmController.class).execute(request, response)).isEqualTo("graph");
         assertThat(request.getAttribute("saveSuccess")).isNull();
         assertThat(response.getContentAsByteArray()).isEmpty();
         verify(security).hasPrivilege(any(LoggedInInfo.class), eq("_form"), eq("r"), isNull());
@@ -174,7 +168,7 @@ class FrmControllerMethodGuardUnitTest extends CarlosUnitTestBase {
         request.setParameter("submit", "printall");
         request.setParameter("formId", "invalid");
 
-        assertThat(newController(FrmController.class).execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(FrmController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(record);
         logActionMock.verifyNoInteractions();
@@ -195,7 +189,7 @@ class FrmControllerMethodGuardUnitTest extends CarlosUnitTestBase {
                     .thenThrow(new IllegalStateException("The advice of the package is unavailable"));
         }
 
-        assertThat(newController(FrmController.class).execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(FrmController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(response.getContentAsByteArray()).isEmpty();
         logActionMock.verifyNoInteractions();
@@ -209,7 +203,7 @@ class FrmControllerMethodGuardUnitTest extends CarlosUnitTestBase {
                 .thenThrow(new StaleFormRevisionException());
         when(removedForms.explainUnsaved(request, response, "Rourke2017")).thenReturn(true);
 
-        assertThat(newController(FrmController.class).execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(FrmController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).as("the explanation, not an error page").isEqualTo(200);
         verify(removedForms).explainUnsaved(request, response, "Rourke2017");
@@ -221,7 +215,7 @@ class FrmControllerMethodGuardUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         request.setParameter("submit", "saveFormLetter");
 
-        assertThat(newController(FrmController.class).execute()).isEqualTo("failure");
+        assertThat(newController(FrmController.class).execute(request, response)).isEqualTo("failure");
 
         verifyNoInteractions(record);
         assertThat(request.getAttribute("saveSuccess")).isEqualTo(false);
@@ -236,7 +230,7 @@ class FrmControllerMethodGuardUnitTest extends CarlosUnitTestBase {
         if (operation.equals("update")) request.setParameter("update", "true");
         when(record.saveFormRecord(any(LoggedInInfo.class), any(Properties.class))).thenReturn(result);
 
-        assertThat(newController(FrmController.class).execute()).isEqualTo("failure");
+        assertThat(newController(FrmController.class).execute(request, response)).isEqualTo("failure");
 
         assertThat(request.getAttribute("saveSuccess")).isEqualTo(false);
         assertThat(response.getRedirectedUrl()).isNull();
@@ -257,7 +251,7 @@ class FrmControllerMethodGuardUnitTest extends CarlosUnitTestBase {
         when(record.createActionURL("save", "save", "1373", "99"))
                 .thenReturn("save?demographic_no=1373&formId=99");
 
-        assertThat(newController(FrmController.class).execute()).isNull();
+        assertThat(newController(FrmController.class).execute(request, response)).isNull();
 
         assertThat(response.getStatus()).isEqualTo(302);
         assertThat(response.getRedirectedUrl()).isEqualTo(

@@ -23,7 +23,6 @@
 
 package io.github.carlos_emr.carlos.waitinglist.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -47,10 +46,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
 
 @PageController
 public final class WLEditWaitingListNameController extends PageSupport {
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
-
     @FormField
     private String message = "";
 
@@ -65,7 +60,7 @@ public final class WLEditWaitingListNameController extends PageSupport {
     @Outcome(name = "continue", view = "/WEB-INF/jsp/waitinglist/EditWaitingListName.jsp")
     @Outcome(name = "failure", view = "/WEB-INF/jsp/waitinglist/EditWaitingListName.jsp")
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public String execute()
+    public String execute(HttpServletRequest request, HttpServletResponse response)
             throws Exception {
         MiscUtils.getLogger().debug("WLEditWaitingListNameController/execute(): just entering.");
         HttpSession session = request.getSession();

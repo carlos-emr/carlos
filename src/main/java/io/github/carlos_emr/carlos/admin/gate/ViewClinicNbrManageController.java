@@ -25,7 +25,6 @@ package io.github.carlos_emr.carlos.admin.gate;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.admin.gate.ClinicNbrManageViewModel.ClinicNbrOptionDto;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -87,8 +86,7 @@ public class ViewClinicNbrManageController extends PageSupport {
      */
     @RequestMapping(path = "/admin/ViewClinicNbrManage", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/admin/clinicNbrManage.jsp")
-    public String execute() {
-        HttpServletRequest request = CurrentRequest.getRequest();
+    public String execute(HttpServletRequest request) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "r", null)) {

@@ -30,7 +30,6 @@
 package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageAttribute;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
@@ -47,7 +46,6 @@ import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingPreference;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingPreferencesDAO;
 
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 import java.util.*;
 
 /**
@@ -66,10 +64,6 @@ public class ViewBillingPreferencesController
     /** The "Neither" choice of the default referral type. */
     private static final int REFERRAL_NEITHER = 3;
 
-    HttpServletRequest servletRequest = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
-
     private final SecurityInfoManager securityInfoManager;
     private final BillingPreferencesDAO dao;
     private final PropertyDao propertyDao;
@@ -87,7 +81,7 @@ public class ViewBillingPreferencesController
     @RequestMapping(path = "/billing/CA/BC/viewBillingPreferencesAction",
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/billing/CA/BC/billingPreferences.jsp")
-    public String execute() {
+    public String execute(HttpServletRequest servletRequest) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(servletRequest);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)) {
             throw new SecurityException("missing required sec object (_billing)");

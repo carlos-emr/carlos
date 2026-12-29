@@ -22,7 +22,6 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -59,7 +58,6 @@ import static org.mockito.Mockito.when;
 @Tag("billing")
 class BillingOnUploadControllerUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private AutoCloseable mockitoCloseable;
 
@@ -76,9 +74,6 @@ class BillingOnUploadControllerUnitTest extends CarlosUnitTestBase {
         mockitoCloseable = MockitoAnnotations.openMocks(this);
         request = new MockHttpServletRequest();
 
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
@@ -90,7 +85,6 @@ class BillingOnUploadControllerUnitTest extends CarlosUnitTestBase {
     @AfterEach
     void tearDown() throws Exception {
         if (loggedInInfoMock != null) loggedInInfoMock.close();
-        if (servletActionContextMock != null) servletActionContextMock.close();
         if (mockitoCloseable != null) mockitoCloseable.close();
     }
 
@@ -98,7 +92,7 @@ class BillingOnUploadControllerUnitTest extends CarlosUnitTestBase {
     void shouldRenderForm_onGetRequest() {
         request.setMethod("GET");
 
-        String result = new BillingOnUploadController(securityInfoManager).execute();
+        String result = new BillingOnUploadController(securityInfoManager).execute(request);
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
     }
@@ -107,7 +101,7 @@ class BillingOnUploadControllerUnitTest extends CarlosUnitTestBase {
     void shouldRenderForm_onPostRequest() {
         request.setMethod("POST");
 
-        String result = new BillingOnUploadController(securityInfoManager).execute();
+        String result = new BillingOnUploadController(securityInfoManager).execute(request);
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
     }
@@ -117,7 +111,7 @@ class BillingOnUploadControllerUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(any(), eq("_admin.billing"), eq("w"), isNull()))
                 .thenReturn(false);
 
-        assertThatThrownBy(() -> new BillingOnUploadController(securityInfoManager).execute())
+        assertThatThrownBy(() -> new BillingOnUploadController(securityInfoManager).execute(request))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_admin.billing");
     }

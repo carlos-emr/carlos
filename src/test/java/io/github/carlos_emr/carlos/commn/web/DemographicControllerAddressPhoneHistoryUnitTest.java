@@ -29,7 +29,6 @@ import java.util.Map;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.DemographicArchiveDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtArchiveDao;
@@ -38,12 +37,10 @@ import io.github.carlos_emr.carlos.commn.model.DemographicExtArchive;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
@@ -53,7 +50,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
 import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
@@ -72,7 +68,6 @@ class DemographicControllerAddressPhoneHistoryUnitTest extends CarlosUnitTestBas
 
     private static final int DEMOGRAPHIC_NO = 1001;
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockHttpServletResponse response;
     private DemographicArchiveDao archiveDao;
     private DemographicExtArchiveDao extArchiveDao;
@@ -80,6 +75,7 @@ class DemographicControllerAddressPhoneHistoryUnitTest extends CarlosUnitTestBas
 
     private final List<DemographicArchive> archives = new ArrayList<>();
     private List<Map<String, String>> items;
+    private MockHttpServletRequest request;
 
     @BeforeEach
     void setUp() {
@@ -91,7 +87,7 @@ class DemographicControllerAddressPhoneHistoryUnitTest extends CarlosUnitTestBas
                 .thenReturn(true);
         when(archiveDao.findByDemographicNoChronologically(DEMOGRAPHIC_NO)).thenReturn(archives);
 
-        MockHttpServletRequest request = new MockHttpServletRequest();
+        request = new MockHttpServletRequest();
         MockHttpSession session = new MockHttpSession();
         LoggedInInfo.setLoggedInInfoIntoSession(session, mock(LoggedInInfo.class));
         request.setSession(session);
@@ -99,15 +95,7 @@ class DemographicControllerAddressPhoneHistoryUnitTest extends CarlosUnitTestBas
         request.setParameter("demographicNo", String.valueOf(DEMOGRAPHIC_NO));
         response = new MockHttpServletResponse();
 
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
         action = newController(DemographicController.class);
-    }
-
-    @AfterEach
-    void tearDown() {
-        servletActionContextMock.close();
     }
 
     /** Adds an archived version of the FAKE patient with the given address and phones, and its extension rows. */
@@ -140,7 +128,7 @@ class DemographicControllerAddressPhoneHistoryUnitTest extends CarlosUnitTestBas
     /** The listed values of the given type ("address", "phone" or "phone2"), in order; the history is built once. */
     private List<String> history(String type) throws Exception {
         if (items == null) {
-            action.getAddressAndPhoneHistoryAsJson();
+            action.getAddressAndPhoneHistoryAsJson(request, response);
             items = new ObjectMapper().readValue(response.getContentAsString(), new TypeReference<List<Map<String, String>>>() { });
         }
         return items.stream().filter(item -> type.equals(item.get("type"))).map(item -> item.get("name")).toList();

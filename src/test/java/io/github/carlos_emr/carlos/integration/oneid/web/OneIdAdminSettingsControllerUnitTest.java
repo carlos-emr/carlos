@@ -130,7 +130,7 @@ class OneIdAdminSettingsControllerUnitTest {
         try (OneIdActionScenario scenario = new OneIdActionScenario(method)) {
             scenario.grantOnly(CONFIG, "r");
 
-            String result = action(scenario).execute();
+            String result = action(scenario).execute(scenario.request, scenario.response);
 
             assertThat(result).isEqualTo(PageSupport.SUCCESS);
             verify(scenario.securityInfoManager).hasPrivilege(scenario.loggedInInfo, CONFIG, "r", null);
@@ -148,7 +148,7 @@ class OneIdAdminSettingsControllerUnitTest {
         try (OneIdActionScenario scenario = new OneIdActionScenario("GET")) {
             scenario.grantOnly(CONFIG, "r");
 
-            action(scenario).execute();
+            action(scenario).execute(scenario.request, scenario.response);
 
             assertThat(scenario.request.getAttribute("oneIdCanWrite")).isEqualTo(Boolean.FALSE);
         }
@@ -160,7 +160,7 @@ class OneIdAdminSettingsControllerUnitTest {
         try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
             scenario.grantOnly(CONFIG, "w");
 
-            action(scenario).execute();
+            action(scenario).execute(scenario.request, scenario.response);
 
             assertThat(scenario.request.getAttribute("oneIdCanWrite")).isEqualTo(Boolean.TRUE);
         }
@@ -173,7 +173,7 @@ class OneIdAdminSettingsControllerUnitTest {
             scenario.grantEverythingBut(CONFIG, "w");
             scenario.request.setParameter("operation", "activate");
 
-            assertThatThrownBy(() -> action(scenario).execute())
+            assertThatThrownBy(() -> action(scenario).execute(scenario.request, scenario.response))
                     .isInstanceOf(SecurityException.class)
                     .hasMessage("missing required sec object (_admin.oneid.config)");
             verifyNoInteractions(configService);
@@ -186,7 +186,7 @@ class OneIdAdminSettingsControllerUnitTest {
         try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
             scenario.grantOnly(CONFIG, "w");
 
-            action(scenario).execute();
+            action(scenario).execute(scenario.request, scenario.response);
 
             verify(scenario.securityInfoManager, never())
                     .hasPrivilege(any(LoggedInInfo.class), anyString(), eq("r"), isNull());
@@ -199,7 +199,7 @@ class OneIdAdminSettingsControllerUnitTest {
         try (OneIdActionScenario scenario = new OneIdActionScenario("GET")) {
             scenario.grantEverythingBut(CONFIG, "r");
 
-            assertThatThrownBy(() -> action(scenario).execute())
+            assertThatThrownBy(() -> action(scenario).execute(scenario.request, scenario.response))
                     .isInstanceOf(SecurityException.class)
                     .hasMessage("missing required sec object (_admin.oneid.config)");
         }
@@ -212,7 +212,7 @@ class OneIdAdminSettingsControllerUnitTest {
             scenario.withNoSignedInUser();
             scenario.grantOnly(CONFIG, "r");
 
-            assertThatThrownBy(() -> action(scenario).execute())
+            assertThatThrownBy(() -> action(scenario).execute(scenario.request, scenario.response))
                     .isInstanceOf(SecurityException.class)
                     .hasMessage("missing required sec object (_admin.oneid.config)");
         }
@@ -227,7 +227,7 @@ class OneIdAdminSettingsControllerUnitTest {
         try (OneIdActionScenario scenario = new OneIdActionScenario(method)) {
             scenario.grantOnly(CONFIG, "r");
 
-            String result = action(scenario).execute();
+            String result = action(scenario).execute(scenario.request, scenario.response);
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(scenario.response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -241,7 +241,7 @@ class OneIdAdminSettingsControllerUnitTest {
     @DisplayName("should refuse a PUT from a user without the read right before it answers 405")
     void shouldRefuseBeforeAnswering405_whenAPutComesFromAUserWithoutThePrivilege() {
         try (OneIdActionScenario scenario = new OneIdActionScenario("PUT")) {
-            assertThatThrownBy(() -> action(scenario).execute())
+            assertThatThrownBy(() -> action(scenario).execute(scenario.request, scenario.response))
                     .isInstanceOf(SecurityException.class)
                     .hasMessage("missing required sec object (_admin.oneid.config)");
             assertThat(scenario.response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
@@ -263,7 +263,7 @@ class OneIdAdminSettingsControllerUnitTest {
             scenario.grantOnly(CONFIG, "r");
             scenario.request.setParameter(name, value);
 
-            String result = action(scenario).execute();
+            String result = action(scenario).execute(scenario.request, scenario.response);
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(scenario.response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -279,7 +279,7 @@ class OneIdAdminSettingsControllerUnitTest {
             scenario.grantOnly(CONFIG, "r");
             scenario.request.setParameter("issuer", "https://fake.example");
 
-            String result = action(scenario).execute();
+            String result = action(scenario).execute(scenario.request, scenario.response);
 
             assertThat(result).isEqualTo(PageSupport.SUCCESS);
             verifyNoServiceCalls();
@@ -294,7 +294,7 @@ class OneIdAdminSettingsControllerUnitTest {
             scenario.request.setParameter("operation", "activate");
 
             String result = new OneIdAdminSettingsController(OneIdActionScenario.notOntario(),
-                    scenario.securityInfoManager, providerOf(configService), providerOf(runtimeLoader)).execute();
+                    scenario.securityInfoManager, providerOf(configService), providerOf(runtimeLoader)).execute(scenario.request, scenario.response);
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(scenario.response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
@@ -315,7 +315,7 @@ class OneIdAdminSettingsControllerUnitTest {
                 scenario.request.setParameter("validateGateway", raw);
             }
 
-            action(scenario).execute();
+            action(scenario).execute(scenario.request, scenario.response);
 
             verify(configService).validateDraft(expected, OneIdActionScenario.SECURITY_NO,
                     OneIdActionScenario.REMOTE_ADDR);
@@ -334,7 +334,7 @@ class OneIdAdminSettingsControllerUnitTest {
                 scenario.request.setParameter("confirmIssuerMigration", raw);
             }
 
-            action(scenario).execute();
+            action(scenario).execute(scenario.request, scenario.response);
 
             verify(configService).activateDraft(expected, OneIdActionScenario.SECURITY_NO,
                     OneIdActionScenario.PROVIDER_NO, OneIdActionScenario.REMOTE_ADDR);
@@ -354,7 +354,7 @@ class OneIdAdminSettingsControllerUnitTest {
             scenario.request.setParameter("stepUpEnabled", stepUp ? "TRUE" : "false");
             scenario.request.setParameter("gatewayEnabled", gateway ? "true" : "false");
 
-            action(scenario).execute();
+            action(scenario).execute(scenario.request, scenario.response);
 
             verify(configService).updateModeSwitches(direct, stepUp, gateway, OneIdActionScenario.SECURITY_NO,
                     OneIdActionScenario.PROVIDER_NO, OneIdActionScenario.REMOTE_ADDR);
@@ -368,7 +368,7 @@ class OneIdAdminSettingsControllerUnitTest {
             scenario.grantOnly(CONFIG, "w");
             scenario.request.setParameter("operation", "updateModes");
 
-            action(scenario).execute();
+            action(scenario).execute(scenario.request, scenario.response);
 
             verify(configService).updateModeSwitches(false, false, false, OneIdActionScenario.SECURITY_NO,
                     OneIdActionScenario.PROVIDER_NO, OneIdActionScenario.REMOTE_ADDR);
@@ -383,7 +383,7 @@ class OneIdAdminSettingsControllerUnitTest {
             scenario.grantOnly(CONFIG, "w");
             scenario.request.setParameter("operation", operation);
 
-            action(scenario).execute();
+            action(scenario).execute(scenario.request, scenario.response);
 
             verify(configService).saveDraft(anyLong(), any(OneIdRegistrationProfile.class), any(ProfileSecrets.class),
                     eq(OneIdActionScenario.SECURITY_NO), eq(OneIdActionScenario.PROVIDER_NO),
@@ -399,7 +399,7 @@ class OneIdAdminSettingsControllerUnitTest {
         try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
             scenario.grantOnly(CONFIG, "w");
 
-            action(scenario).execute();
+            action(scenario).execute(scenario.request, scenario.response);
 
             verify(configService).saveDraft(anyLong(), any(OneIdRegistrationProfile.class), any(ProfileSecrets.class),
                     any(), anyString(), anyString());
@@ -416,7 +416,7 @@ class OneIdAdminSettingsControllerUnitTest {
                 scenario.request.setParameter("configVersion", raw);
             }
 
-            action(scenario).execute();
+            action(scenario).execute(scenario.request, scenario.response);
 
             verify(configService).saveDraft(eq(expected), any(), any(), any(), anyString(), anyString());
         }
@@ -431,7 +431,7 @@ class OneIdAdminSettingsControllerUnitTest {
             when(configService.validateDraft(anyBoolean(), any(), anyString()))
                     .thenReturn(new ConfigActionOutcome(false, List.of("FAKE error"), null, "REF-8"));
 
-            String result = action(scenario).execute();
+            String result = action(scenario).execute(scenario.request, scenario.response);
 
             assertThat(result).isEqualTo(PageSupport.SUCCESS);
             assertThat(scenario.request.getAttribute("oneIdActionSuccess")).isEqualTo(Boolean.FALSE);
@@ -446,7 +446,7 @@ class OneIdAdminSettingsControllerUnitTest {
         try (OneIdActionScenario scenario = new OneIdActionScenario("GET")) {
             scenario.grantOnly(CONFIG, "r");
 
-            action(scenario).execute();
+            action(scenario).execute(scenario.request, scenario.response);
 
             assertThat(scenario.request.getAttribute("oneIdActionSuccess")).isNull();
             assertThat(scenario.request.getAttribute("oneIdSupportRef")).isNull();
@@ -457,7 +457,7 @@ class OneIdAdminSettingsControllerUnitTest {
 
     private OneIdRegistrationProfile savedDraft(OneIdActionScenario scenario) throws Exception {
         scenario.grantOnly(CONFIG, "w");
-        action(scenario).execute();
+        action(scenario).execute(scenario.request, scenario.response);
         ArgumentCaptor<OneIdRegistrationProfile> draft = ArgumentCaptor.forClass(OneIdRegistrationProfile.class);
         verify(configService).saveDraft(anyLong(), draft.capture(), any(), any(), anyString(), anyString());
         return draft.getValue();
@@ -500,7 +500,7 @@ class OneIdAdminSettingsControllerUnitTest {
             when(storedConfig.getDraftProfileJson()).thenReturn(
                     OneIdProfileRuntimeLoader.serializeProfileJson(stored));
 
-            action(scenario).execute();
+            action(scenario).execute(scenario.request, scenario.response);
 
             OneIdRegistrationProfile shown =
                     (OneIdRegistrationProfile) scenario.request.getAttribute("oneIdDraft");
@@ -789,7 +789,7 @@ class OneIdAdminSettingsControllerUnitTest {
             scenario.request.setParameter("gatewayMtlsKeystorePassword", "fake-6");
             scenario.request.setParameter("gatewayClientSecret", "fake-7");
 
-            action(scenario).execute();
+            action(scenario).execute(scenario.request, scenario.response);
 
             verify(configService).saveDraft(anyLong(), any(), eq(new ProfileSecrets("fake-1", "fake-2", "fake-3",
                     "fake-4", "fake-5", "fake-6", "fake-7")), any(), anyString(), anyString());
@@ -803,7 +803,7 @@ class OneIdAdminSettingsControllerUnitTest {
             scenario.grantOnly(CONFIG, "w");
             scenario.request.setParameter("operation", "validate");
 
-            action(scenario).execute();
+            action(scenario).execute(scenario.request, scenario.response);
 
             assertThat(scenario.response.getStatus()).isNotEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             verify(configService).validateDraft(false, OneIdActionScenario.SECURITY_NO,
@@ -1225,7 +1225,7 @@ class OneIdAdminSettingsControllerUnitTest {
             scenario.request.setParameter("clientId", "fake-client");
             scenario.request.setParameter("gatewaySubscribedProductVersions", raw);
 
-            String result = action(scenario).execute();
+            String result = action(scenario).execute(scenario.request, scenario.response);
 
             assertThat(result).isEqualTo(PageSupport.SUCCESS);
             verify(configService, never()).saveDraft(anyLong(), any(), any(), any(), anyString(), anyString());

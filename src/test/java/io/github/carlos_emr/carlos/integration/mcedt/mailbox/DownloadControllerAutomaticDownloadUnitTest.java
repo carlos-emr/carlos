@@ -20,7 +20,6 @@ import ca.ontario.health.edt.EDTDelegate;
 import ca.ontario.health.edt.ResourceStatus;
 import ca.ontario.health.edt.TypeListResult;
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.integration.mcedt.DelegateFactory;
 import io.github.carlos_emr.carlos.integration.mcedt.McedtConstants;
@@ -279,10 +278,8 @@ class DownloadControllerAutomaticDownloadUnitTest extends CarlosUnitTestBase {
         var request = new MockHttpServletRequest("POST", "/mcedt/kaiautodl");
         request.setSession(session);
         parameters.forEach(request::setParameter);
-        try (var servlet = mockStatic(CurrentRequest.class);
-             var factory = mockStatic(DelegateFactory.class);
+        try (var factory = mockStatic(DelegateFactory.class);
              var security = mockStatic(McedtSecurity.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
             factory.when(DelegateFactory::getEDTDelegateInstance).thenReturn(mailboxes.get(FIRST_NUMBER).delegate);
             factory.when(() -> DelegateFactory.getEDTDelegateInstance(anyString()))
                     .thenAnswer(call -> mailboxes.get(call.<String>getArgument(0)).delegate);
@@ -290,7 +287,7 @@ class DownloadControllerAutomaticDownloadUnitTest extends CarlosUnitTestBase {
             configureAction.accept(action);
             doAnswer(call -> new MessageFormat(texts.getProperty(call.getArgument(0)))
                     .format(call.<String[]>getArgument(1))).when(action).getText(anyString(), any(String[].class));
-            action.execute();
+            action.execute(request);
             Object next = session.getAttribute("resourceID");
             return new Page(List.copyOf(action.getActionErrors()), List.copyOf(action.getActionMessages()),
                     next == null || BigInteger.ZERO.equals(next) ? null : next.toString());

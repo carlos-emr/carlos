@@ -13,7 +13,6 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
 import jakarta.persistence.PersistenceContext;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.dao.DrugDaoImpl;
 import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
@@ -146,8 +145,7 @@ class RxCorrectionSaveRollbackIntegrationTest extends CarlosUnitTestBase {
         request.setParameter("customName", "Metformin 1000 mg");
         var template = new TransactionTemplate(transactions);
         var data = new RxPrescriptionData();
-        try (var servlet = mockStatic(CurrentRequest.class);
-             var login = mockStatic(LoggedInInfo.class);
+        try (var login = mockStatic(LoggedInInfo.class);
              var _ = mockConstruction(RxPrescriptionData.class, (mock, context) ->
                      when(mock.saveScript(any(), any())).thenAnswer(invocation -> {
                          var header = new Prescription();
@@ -156,19 +154,16 @@ class RxCorrectionSaveRollbackIntegrationTest extends CarlosUnitTestBase {
                          entityManager.persist(header);
                          return header.getId().toString();
                      }))) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
             login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(info);
             var signature = mock(PrescriptionSignatureStampService.class);
-            newController(RxWriteScriptController.class, signature).saveCustomName();
+            newController(RxWriteScriptController.class, signature).saveCustomName(request, new MockHttpServletResponse());
             assertThat(card.getQuantity()).isEqualTo("14");
             request.setParameter("drugName_1", "Metformin 1000 mg");
             request.setParameter("draftRevision_1", card.getDraftRevision());
             request.setParameter("calculationAck_1", "1");
             request.setParameter("instructions_1", directions);
             request.setParameter("quantity_1", "14");
-            servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
-            assertThat(newController(RxWriteScriptController.class, signature).updateSaveAllDrugs()).isEqualTo("refresh");
+            assertThat(newController(RxWriteScriptController.class, signature).updateSaveAllDrugs(request, new MockHttpServletResponse())).isEqualTo("refresh");
 
             template.executeWithoutResult(status -> {
                 Drug row = entityManager.createQuery("from Drug", Drug.class).getSingleResult();
@@ -237,13 +232,11 @@ class RxCorrectionSaveRollbackIntegrationTest extends CarlosUnitTestBase {
         registerMock(DrugDao.class, observedDrugs);
         registerMock(PlatformTransactionManager.class, transactions);
         var request = new MockHttpServletRequest();
-        var response = new MockHttpServletResponse();
         var info = mock(LoggedInInfo.class);
         when(info.getLoggedInProviderNo()).thenReturn("999998");
         String firstRevision = first.getDraftRevision();
         String secondRevision = second.getDraftRevision();
-        try (var servlet = mockStatic(CurrentRequest.class);
-             var _ = mockConstruction(RxPrescriptionData.class, (mock, context) ->
+        try (var _ = mockConstruction(RxPrescriptionData.class, (mock, context) ->
                      when(mock.saveScript(any(), any())).thenAnswer(invocation -> {
                          var header = new Prescription();
                          header.setProviderNo("999998");
@@ -251,11 +244,9 @@ class RxCorrectionSaveRollbackIntegrationTest extends CarlosUnitTestBase {
                          entityManager.persist(header);
                          return header.getId().toString();
                      }))) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             var action = newController(RxWriteScriptController.class, mock(PrescriptionSignatureStampService.class));
 
-            var failure = assertThatThrownBy(() -> action.persistStash(info, bean))
+            var failure = assertThatThrownBy(() -> action.persistStash(request, info, bean))
                     .isInstanceOf(RxStashSaveService.PrescriptionSaveException.class)
                     .hasRootCauseInstanceOf(java.sql.SQLException.class);
             if (insertFaultInstalled) failure.rootCause().hasMessageContaining("Synthetic second insert failure");
@@ -274,7 +265,7 @@ class RxCorrectionSaveRollbackIntegrationTest extends CarlosUnitTestBase {
             logActionMock.verifyNoInteractions();
 
             second.setBrandName("Synthetic second drug");
-            assertThat(action.persistStash(info, bean)).isNotBlank();
+            assertThat(action.persistStash(request, info, bean)).isNotBlank();
             template.executeWithoutResult(status -> {
                 assertThat(count("Drug")).isEqualTo(2);
                 assertThat(count("Prescription")).isEqualTo(1);
@@ -333,11 +324,9 @@ class RxCorrectionSaveRollbackIntegrationTest extends CarlosUnitTestBase {
         bean.addRandomIdDrugIdPair(2, second.getId());
 
         MockHttpServletRequest request = new MockHttpServletRequest();
-        MockHttpServletResponse response = new MockHttpServletResponse();
         LoggedInInfo info = mock(LoggedInInfo.class);
         when(info.getLoggedInProviderNo()).thenReturn("999998");
-        try (var servlet = mockStatic(CurrentRequest.class);
-             var _ = mockConstruction(RxPrescriptionData.class, (mock, context) ->
+        try (var _ = mockConstruction(RxPrescriptionData.class, (mock, context) ->
                      when(mock.saveScript(any(), any())).thenAnswer(invocation -> {
                          Prescription header = new Prescription();
                          header.setProviderNo("999998");
@@ -345,13 +334,11 @@ class RxCorrectionSaveRollbackIntegrationTest extends CarlosUnitTestBase {
                          entityManager.persist(header);
                          return header.getId().toString();
                      }))) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             var action = newController(RxWriteScriptController.class, mock(PrescriptionSignatureStampService.class));
             String firstRevision = firstCard.getDraftRevision();
             String secondRevision = secondCard.getDraftRevision();
 
-            assertThatThrownBy(() -> action.persistStash(info, bean))
+            assertThatThrownBy(() -> action.persistStash(request, info, bean))
                     .isInstanceOf(RxStashSaveService.PrescriptionSaveException.class);
 
             template.executeWithoutResult(status -> {
@@ -376,7 +363,7 @@ class RxCorrectionSaveRollbackIntegrationTest extends CarlosUnitTestBase {
                     org.mockito.ArgumentMatchers.anyString()), org.mockito.Mockito.atLeastOnce());
 
             refuseSecond.set(false);
-            assertThat(action.persistStash(info, bean)).isNotBlank();
+            assertThat(action.persistStash(request, info, bean)).isNotBlank();
             template.executeWithoutResult(status -> {
                 assertThat(count("Drug")).isEqualTo(4);
                 assertThat(count("Prescription")).isEqualTo(1);

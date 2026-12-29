@@ -2,7 +2,6 @@
 package io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil;
 
 import io.github.carlos_emr.carlos.commn.dao.*;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.model.Department;
@@ -49,7 +48,6 @@ class EctConConfigurationGuardsUnitTest extends CarlosUnitTestBase {
             EctConAddInstitutionController.class, EctConAddDepartmentController.class,
             EctConEditSpecialistsController.class, EctConEditInstitutionsController.class,
             EctConEditDepartmentsController.class);
-    private MockedStatic<CurrentRequest> context;
     private MockedStatic<LoggedInInfo> sessions;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
@@ -80,9 +78,6 @@ class EctConConfigurationGuardsUnitTest extends CarlosUnitTestBase {
         request = new MockHttpServletRequest("POST", "/carlos/encounter");
         request.setPreferredLocales(List.of(Locale.ENGLISH));
         response = new MockHttpServletResponse();
-        context = mockStatic(CurrentRequest.class);
-        context.when(CurrentRequest::getRequest).thenReturn(request);
-        context.when(CurrentRequest::getResponse).thenReturn(response);
         sessions = mockStatic(LoggedInInfo.class);
         sessions.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(info);
@@ -91,7 +86,6 @@ class EctConConfigurationGuardsUnitTest extends CarlosUnitTestBase {
     @AfterEach
     void restore() {
         if (sessions != null) sessions.close();
-        if (context != null) context.close();
     }
 
     static Stream<Arguments> deniedWriters() {
@@ -145,7 +139,7 @@ class EctConConfigurationGuardsUnitTest extends CarlosUnitTestBase {
                     .thenReturn(null);
         }
         PageSupport action = configuredWrite(type);
-        assertThatThrownBy(() -> PageRequests.call(action, "execute")).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> PageRequests.call(action, "execute", request, response)).isInstanceOf(SecurityException.class);
         assertNoStoredDataAccess();
         if ("anonymous".equals(role)) verifyNoInteractions(security);
         else verify(security).hasPrivilege(info, "_admin,_admin.consult", "w", null);
@@ -157,7 +151,7 @@ class EctConConfigurationGuardsUnitTest extends CarlosUnitTestBase {
                                                  String method) throws Exception {
         when(security.hasPrivilege(eq(info), eq("_con"), anyString(), isNull())).thenReturn(true);
         request.setMethod(method);
-        assertThat(PageRequests.call(configuredWrite(type), "execute")).isEqualTo(PageSupport.NONE);
+        assertThat(PageRequests.call(configuredWrite(type), "execute", request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         assertNoStoredDataAccess();
@@ -170,7 +164,7 @@ class EctConConfigurationGuardsUnitTest extends CarlosUnitTestBase {
         saved.setFirstName("Owned"); saved.setLastName("Consultant");
         when(specialists.find(41)).thenReturn(saved);
         EctConEditSpecialistsController action = newController(EctConEditSpecialistsController.class); action.setSpecId("41");
-        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute("lName")).isEqualTo("Consultant");
         verify(specialists).find(41); verifyNoMoreInteractions(specialists);
         verifyNoInteractions(services, serviceLinks, institutionLinks, institutions, departments, properties);
@@ -182,7 +176,7 @@ class EctConConfigurationGuardsUnitTest extends CarlosUnitTestBase {
         Institution saved = new Institution(); saved.setName("Owned institution");
         when(institutions.find(42)).thenReturn(saved);
         EctConEditInstitutionsController action = newController(EctConEditInstitutionsController.class); action.setId("42");
-        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute("name")).isEqualTo("Owned institution");
         verify(institutions).find(42); verifyNoMoreInteractions(institutions);
         verifyNoInteractions(services, serviceLinks, institutionLinks, specialists, departments, properties);
@@ -194,7 +188,7 @@ class EctConConfigurationGuardsUnitTest extends CarlosUnitTestBase {
         Department saved = new Department(); saved.setName("Owned department");
         when(departments.find(43)).thenReturn(saved);
         EctConEditDepartmentsController action = newController(EctConEditDepartmentsController.class); action.setId("43");
-        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute("name")).isEqualTo("Owned department");
         verify(departments).find(43); verifyNoMoreInteractions(departments);
         verifyNoInteractions(services, serviceLinks, institutionLinks, specialists, institutions, properties);
@@ -204,7 +198,7 @@ class EctConConfigurationGuardsUnitTest extends CarlosUnitTestBase {
     void adminPostCreatesInstitution() throws Exception {
         EctConAddInstitutionController action = newController(EctConAddInstitutionController.class);
         action.setWhichType(1); action.setName("Owned institution");
-        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
         ArgumentCaptor<Institution> stored = ArgumentCaptor.forClass(Institution.class);
         verify(institutions).persist(stored.capture());
         assertThat(stored.getValue().getName()).isEqualTo("Owned institution");
@@ -218,7 +212,7 @@ class EctConConfigurationGuardsUnitTest extends CarlosUnitTestBase {
         EctConAddInstitutionController action = newController(EctConAddInstitutionController.class);
         action.setWhichType(2); action.setId("42"); action.setName("After");
         // The list, not the emptied form: a second Update on that form stored its empty boxes.
-        assertThat(action.execute()).isEqualTo("edited");
+        assertThat(action.execute(request, response)).isEqualTo("edited");
         verify(institutions).find(Integer.valueOf(42)); verify(institutions).merge(saved);
         assertThat(saved.getName()).isEqualTo("After"); verifyNoMoreInteractions(institutions);
     }
@@ -227,7 +221,7 @@ class EctConConfigurationGuardsUnitTest extends CarlosUnitTestBase {
     void adminPostCreatesDepartment() throws Exception {
         EctConAddDepartmentController action = newController(EctConAddDepartmentController.class);
         action.setWhichType(1); action.setName("Owned department");
-        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
         ArgumentCaptor<Department> stored = ArgumentCaptor.forClass(Department.class);
         verify(departments).persist(stored.capture());
         assertThat(stored.getValue().getName()).isEqualTo("Owned department");
@@ -240,7 +234,7 @@ class EctConConfigurationGuardsUnitTest extends CarlosUnitTestBase {
         when(departments.find(Integer.valueOf(43))).thenReturn(saved);
         EctConAddDepartmentController action = newController(EctConAddDepartmentController.class);
         action.setWhichType(2); action.setId("43"); action.setName("After");
-        assertThat(action.execute()).isEqualTo("edited");
+        assertThat(action.execute(request, response)).isEqualTo("edited");
         verify(departments).find(Integer.valueOf(43)); verify(departments).merge(saved);
         assertThat(saved.getName()).isEqualTo("After"); verifyNoMoreInteractions(departments);
     }
@@ -252,7 +246,7 @@ class EctConConfigurationGuardsUnitTest extends CarlosUnitTestBase {
         when(departments.find(Integer.valueOf(43))).thenReturn(saved);
         EctConAddDepartmentController action = newController(EctConAddDepartmentController.class);
         action.setWhichType(whichType); action.setId("43"); action.setName(name); action.setAnnotation("Second floor");
-        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
         assertThat(action.getActionErrors()).containsExactly("Please enter a name. Nothing was saved.");
         assertThat(action.getAnnotation()).isEqualTo("Second floor");
         assertThat(action.getId()).isEqualTo("43");
@@ -269,7 +263,7 @@ class EctConConfigurationGuardsUnitTest extends CarlosUnitTestBase {
         when(institutions.find(Integer.valueOf(42))).thenReturn(saved);
         EctConAddInstitutionController action = newController(EctConAddInstitutionController.class);
         action.setWhichType(whichType); action.setId("42"); action.setName(name); action.setAddress("123 Synthetic Street");
-        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
         assertThat(action.getActionErrors()).containsExactly("Please enter a name. Nothing was saved.");
         assertThat(action.getAddress()).isEqualTo("123 Synthetic Street");
         assertThat(action.getId()).isEqualTo("42");
@@ -283,7 +277,7 @@ class EctConConfigurationGuardsUnitTest extends CarlosUnitTestBase {
     void shouldAnswerNotFound_whenDepartmentToEditIsGone() throws Exception {
         EctConAddDepartmentController action = newController(EctConAddDepartmentController.class);
         action.setWhichType(2); action.setId("43"); action.setName("After");
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(404);
         verify(departments, never()).merge(any());
     }
@@ -292,7 +286,7 @@ class EctConConfigurationGuardsUnitTest extends CarlosUnitTestBase {
     void adminPostEnablesRequestResponseAndReferringDoctor() throws Exception {
         EctConEnableReqRespController action = newController(EctConEnableReqRespController.class);
         action.setConsultRequestEnabled(true); action.setConsultResponseEnabled(true);
-        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
         ArgumentCaptor<Property> flags = ArgumentCaptor.forClass(Property.class);
         verify(properties, times(2)).merge(flags.capture());
         assertThat(flags.getAllValues()).allSatisfy(flag -> assertThat(flag.getValue()).isEqualTo("Y"));
@@ -312,7 +306,7 @@ class EctConConfigurationGuardsUnitTest extends CarlosUnitTestBase {
             request.removeAllParameters();
             request.setMethod("GET");
             request.setParameter("delete", "");
-            assertThat(PageRequests.call(newController(type), "execute")).isEqualTo(PageSupport.NONE);
+            assertThat(PageRequests.call(newController(type), "execute", request, response)).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(405);
             assertThat(response.getHeader("Allow")).isEqualTo("POST");
         }
@@ -349,7 +343,7 @@ class EctConConfigurationGuardsUnitTest extends CarlosUnitTestBase {
                 a.setSpecialists(new String[0]);
                 a.setId("43");
             }
-            assertThat(PageRequests.call(postAction, "execute")).isEqualTo(PageSupport.SUCCESS);
+            assertThat(PageRequests.call(postAction, "execute", request, response)).isEqualTo(PageSupport.SUCCESS);
         }
     }
 }

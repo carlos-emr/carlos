@@ -1,7 +1,6 @@
 /* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 package io.github.carlos_emr.carlos.report.gate;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -34,9 +33,7 @@ public class ReportProviderRolesController extends PageSupport {
 
     @RequestMapping(path = "/report/ViewReportonbilledvisitprovider", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/report/reportonbilledvisitprovider.jsp")
-    public String execute() throws Exception {
-        HttpServletRequest request = CurrentRequest.getRequest();
-        HttpServletResponse response = CurrentRequest.getResponse();
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         LoggedInInfo user = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (user == null || !security.hasPrivilege(user, "_report", "r", null)) {
             throw new SecurityException("missing required sec object (_report r)");

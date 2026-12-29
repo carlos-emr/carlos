@@ -31,7 +31,6 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -39,7 +38,6 @@ import static org.mockito.Mockito.when;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
@@ -70,7 +68,6 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -78,7 +75,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
-import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -118,7 +114,6 @@ class HrmBatch7ModifyCleanRoomUnitTest extends CarlosUnitTestBase {
     private HrmReportModifyController action;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private LoggedInInfo loggedInInfo;
     private String answer;
 
@@ -165,16 +160,6 @@ class HrmBatch7ModifyCleanRoomUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_hrm", SecurityInfoManager.WRITE, null)).thenReturn(true);
 
         resetHttp();
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenAnswer(inv -> request);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenAnswer(inv -> response);
-    }
-
-    @AfterEach
-    void tearDown() {
-        if (servletActionContextMock != null) {
-            servletActionContextMock.close();
-        }
     }
 
     private void resetHttp() {
@@ -197,7 +182,7 @@ class HrmBatch7ModifyCleanRoomUnitTest extends CarlosUnitTestBase {
     void shouldExecuteSignOffAndReturnClearedCount() throws Exception {
         request.setMethod("GET");
         request.setParameter("method", "signOff");
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
 
@@ -208,7 +193,7 @@ class HrmBatch7ModifyCleanRoomUnitTest extends CarlosUnitTestBase {
         request.setParameter("reportId", "77");
         request.setParameter("signedOff", "1");
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(200);
         JsonNode body = JSON.readTree(response.getContentAsString());
         assertThat(body.get("success").asBoolean()).isTrue();
@@ -242,7 +227,7 @@ class HrmBatch7ModifyCleanRoomUnitTest extends CarlosUnitTestBase {
     private int dismissUnknownRecipients() throws Exception {
         request.setParameter("method", "dismissUnknownRecipients");
         request.setParameter("reportId", "77");
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
         int status = response.getStatus();
         answer = response.getContentAsString();
         resetHttp();
@@ -259,7 +244,7 @@ class HrmBatch7ModifyCleanRoomUnitTest extends CarlosUnitTestBase {
         request.setParameter("reportId", "78");
         request.setParameter("signedOff", "1");
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
 
         verify(hrmProviderRoutingService).setSignedOff(eq(78), eq("999998"), eq(1), any(Date.class));
         verify(hrmProviderRoutingService, never()).setSignedOff(eq(77), any(), anyInt(), any());
@@ -275,7 +260,7 @@ class HrmBatch7ModifyCleanRoomUnitTest extends CarlosUnitTestBase {
         request.setParameter("reportId", "77");
         request.setParameter("providerNo", "888888");
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
         verify(hrmProviderRoutingService, never()).assignProvider(anyInt(), anyString(), any());
 
@@ -287,7 +272,7 @@ class HrmBatch7ModifyCleanRoomUnitTest extends CarlosUnitTestBase {
         request.setParameter("reportId", "77");
         request.setParameter("providerNo", "999999");
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(200);
         JsonNode body = JSON.readTree(response.getContentAsString());
         assertThat(body.get("success").asBoolean()).isTrue();
@@ -328,7 +313,7 @@ class HrmBatch7ModifyCleanRoomUnitTest extends CarlosUnitTestBase {
         request.setParameter("reportId", "77");
         request.setParameter("demographicNo", "4242");
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(200);
         JsonNode assignBody = JSON.readTree(response.getContentAsString());
         assertThat(assignBody.get("success").asBoolean()).isTrue();
@@ -345,7 +330,7 @@ class HrmBatch7ModifyCleanRoomUnitTest extends CarlosUnitTestBase {
         request.setParameter("method", "removeDemographic");
         request.setParameter("reportId", "77");
         try (LogCapture log = LogCapture.forLogger(HrmReportMutationService.class)) {
-            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+            assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
             assertThat(log.messages()).singleElement().asString()
                     .contains("java.lang.IllegalStateException").doesNotContain("FAKE clinical text");
             assertThat(log.events()).extracting(LogEvent::getThrown).containsOnlyNulls();
@@ -367,7 +352,7 @@ class HrmBatch7ModifyCleanRoomUnitTest extends CarlosUnitTestBase {
         request.setParameter("reportId", "77");
         request.setParameter("subClassId", "900");
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
         verify(subClassAssignmentRepository, never()).deactivateAllForDocument(anyInt());
 
@@ -382,7 +367,7 @@ class HrmBatch7ModifyCleanRoomUnitTest extends CarlosUnitTestBase {
         request.setParameter("reportId", "77");
         request.setParameter("subClassId", "901");
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(200);
         verify(subClassAssignmentRepository).deactivateAllForDocument(77);
         verify(subClassAssignmentRepository).refresh(ownedSubClass);
@@ -409,7 +394,7 @@ class HrmBatch7ModifyCleanRoomUnitTest extends CarlosUnitTestBase {
         request.setParameter("reportId", "77");
         request.setParameter("subClassId", "901");
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(chosen.isActive()).isTrue();
@@ -454,7 +439,7 @@ class HrmBatch7ModifyCleanRoomUnitTest extends CarlosUnitTestBase {
         request.setParameter("method", "makeIndependent");
         request.setParameter("reportId", "80");
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(root.getParentReport()).isNull();
         assertThat(child1.getParentReport()).isNull();
@@ -475,7 +460,7 @@ class HrmBatch7ModifyCleanRoomUnitTest extends CarlosUnitTestBase {
         request.setParameter("method", "setDescription");
         request.setParameter("reportId", "77");
         request.setParameter("description", exact255);
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(doc.getDescription()).isEqualTo(exact255);
 
@@ -484,7 +469,7 @@ class HrmBatch7ModifyCleanRoomUnitTest extends CarlosUnitTestBase {
         request.setParameter("method", "addComment");
         request.setParameter("reportId", "77");
         request.setParameter("comment", "FAKE <raw> & \"comment\"");
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(200);
         ArgumentCaptor<HRMDocumentComment> commentCaptor = ArgumentCaptor.forClass(HRMDocumentComment.class);
         verify(hrmDocumentCommentDao).persist(commentCaptor.capture());
@@ -500,7 +485,7 @@ class HrmBatch7ModifyCleanRoomUnitTest extends CarlosUnitTestBase {
         when(hrmDocumentCommentDao.find(501)).thenReturn(existing);
         request.setParameter("method", "deleteComment");
         request.setParameter("commentId", "501");
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(existing.getDeleted()).isTrue();
 
@@ -510,7 +495,7 @@ class HrmBatch7ModifyCleanRoomUnitTest extends CarlosUnitTestBase {
         request.setParameter("method", "updateCategory");
         request.setParameter("reportId", "77");
         request.setParameter("categoryId", "999");
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
 
         resetHttp();
@@ -521,7 +506,7 @@ class HrmBatch7ModifyCleanRoomUnitTest extends CarlosUnitTestBase {
         request.setParameter("method", "updateCategory");
         request.setParameter("reportId", "77");
         request.setParameter("categoryId", "2");
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(doc.getHrmCategoryId()).isEqualTo(2);
         assertThat(observedIsolations).containsOnly(TransactionDefinition.ISOLATION_READ_COMMITTED);

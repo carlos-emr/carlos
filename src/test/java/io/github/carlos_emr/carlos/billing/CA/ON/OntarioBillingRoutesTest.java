@@ -48,6 +48,8 @@ import io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationExc
 import io.github.carlos_emr.carlos.billings.ca.on.web.OnMohLReportController;
 import io.github.carlos_emr.carlos.billings.ca.on.web.OntarioBillingFailures;
 
+import static org.mockito.ArgumentMatchers.any;
+
 @DisplayName("Ontario billing routes")
 @Tag("unit")
 @Tag("billing")
@@ -69,7 +71,7 @@ class OntarioBillingRoutesTest {
     void shouldShowItsBillingErrorPage_forAFailureTheOperatorCanActOn(Exception failure, String page) throws Exception {
         String address = PageRoutes.of(OnMohLReportController.class).getFirst().address();
         OnMohLReportController controller = mock(OnMohLReportController.class);
-        when(controller.execute()).thenThrow(failure);
+        when(controller.execute(any(), any())).thenThrow(failure);
 
         try (PageServletFixture pages = PageServletFixture.with(
                 OnMohLReportController.class, () -> controller, OntarioBillingFailures.class)) {

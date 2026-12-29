@@ -30,7 +30,6 @@
 
 package io.github.carlos_emr.carlos.eform.actions;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -54,10 +53,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
 
 @PageController
 public class HtmlEditController extends PageSupport {
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
-
     private final SecurityInfoManager securityInfoManager;
 
     public HtmlEditController(SecurityInfoManager securityInfoManager) {
@@ -76,7 +71,7 @@ public class HtmlEditController extends PageSupport {
     @Outcome(view = "/WEB-INF/jsp/eform/efmformmanageredit.jsp")
     // The Administration panel shows an answer only when its status is 2xx.
     @Outcome(name = Outcome.INPUT, view = "/WEB-INF/jsp/common/uploadRejected.jsp")
-    public String execute() throws IOException {
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
         // This route only saves; the editor view has a separate GET route. CSRFGuard
         // does not validate GET/HEAD, so reject them before reading or storing a form.
         if (!"POST".equals(request.getMethod())) {

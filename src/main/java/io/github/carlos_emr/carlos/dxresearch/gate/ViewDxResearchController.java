@@ -23,7 +23,6 @@ package io.github.carlos_emr.carlos.dxresearch.gate;
 
 import jakarta.servlet.http.HttpServletRequest;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PagePath;
@@ -56,33 +55,32 @@ public final class ViewDxResearchController extends PageSupport {
     @RequestMapping(path = "/oscarResearch/oscarDxResearch/ViewDxResearchCustomization",
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/oscarResearch/oscarDxResearch/dxResearchCustomization.jsp")
-    public String viewDxResearchCustomization() throws Exception {
-        return execute();
+    public String viewDxResearchCustomization(HttpServletRequest request) throws Exception {
+        return execute(request);
     }
 
     @RequestMapping(path = "/oscarResearch/oscarDxResearch/ViewDxResearchNewQuickList",
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/oscarResearch/oscarDxResearch/dxResearchNewQuickList.jsp")
-    public String viewDxResearchNewQuickList() throws Exception {
-        return execute();
+    public String viewDxResearchNewQuickList(HttpServletRequest request) throws Exception {
+        return execute(request);
     }
 
     @RequestMapping(path = "/oscarResearch/oscarDxResearch/ViewCurrentCodeList",
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/oscarResearch/oscarDxResearch/currentCodeList.jsp")
-    public String viewCurrentCodeList() throws Exception {
-        return execute();
+    public String viewCurrentCodeList(HttpServletRequest request) throws Exception {
+        return execute(request);
     }
 
     @RequestMapping(path = "/oscarResearch/oscarDxResearch/ViewQuickCodeList",
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/oscarResearch/oscarDxResearch/quickCodeList.jsp")
-    public String viewQuickCodeList() throws Exception {
-        return execute();
+    public String viewQuickCodeList(HttpServletRequest request) throws Exception {
+        return execute(request);
     }
 
-    public String execute() throws Exception {
-        HttpServletRequest request = CurrentRequest.getRequest();
+    public String execute(HttpServletRequest request) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (loggedInInfo == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_dxresearch", "r", null)) {
             throw new SecurityException("missing required sec object (_dxresearch r)");

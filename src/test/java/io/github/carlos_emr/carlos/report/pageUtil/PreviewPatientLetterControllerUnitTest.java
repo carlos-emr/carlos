@@ -27,7 +27,6 @@ import java.util.Set;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.ReportLettersDao;
 import io.github.carlos_emr.carlos.commn.model.ReportLetters;
@@ -73,7 +72,6 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 @Tag("report")
 class PreviewPatientLetterControllerUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private SecurityInfoManager securityInfoManager;
     private ReportLettersDao reportLettersDao;
@@ -101,10 +99,6 @@ class PreviewPatientLetterControllerUnitTest extends CarlosUnitTestBase {
         request.addParameter("reportID", "7");
         response = new MockHttpServletResponse();
 
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
-
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
@@ -118,9 +112,6 @@ class PreviewPatientLetterControllerUnitTest extends CarlosUnitTestBase {
         if (loggedInInfoMock != null) {
             loggedInInfoMock.close();
         }
-        if (servletActionContextMock != null) {
-            servletActionContextMock.close();
-        }
     }
 
     @Test
@@ -133,7 +124,7 @@ class PreviewPatientLetterControllerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(true);
 
         var action = newController(PreviewPatientLetterController.class);
-        assertThatThrownBy(action::execute)
+        assertThatThrownBy(() -> action.execute(request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage(PatientLetterTemplateAccess.DENIED_MESSAGE);
         verifyNoInteractions(reportLettersDao, pdfService);
@@ -144,7 +135,7 @@ class PreviewPatientLetterControllerUnitTest extends CarlosUnitTestBase {
     void shouldReturn405_whenMethodIsNotGetOrHead(String method) {
         request.setMethod(method);
 
-        assertThat(newController(PreviewPatientLetterController.class).execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(PreviewPatientLetterController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(response.getHeader("Allow")).isEqualTo("GET, HEAD");
         verifyNoInteractions(reportLettersDao, pdfService);
@@ -159,7 +150,7 @@ class PreviewPatientLetterControllerUnitTest extends CarlosUnitTestBase {
             request.addParameter("reportID", id);
         }
 
-        assertThat(newController(PreviewPatientLetterController.class).execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(PreviewPatientLetterController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         verifyNoInteractions(reportLettersDao, pdfService);
     }
@@ -168,7 +159,7 @@ class PreviewPatientLetterControllerUnitTest extends CarlosUnitTestBase {
     void shouldSendNotFound_whenTemplateIsUnknown() {
         when(reportLettersDao.find(7)).thenReturn(null);
 
-        assertThat(newController(PreviewPatientLetterController.class).execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(PreviewPatientLetterController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
         verifyNoInteractions(pdfService);
     }
@@ -183,7 +174,7 @@ class PreviewPatientLetterControllerUnitTest extends CarlosUnitTestBase {
         byte[] pdf = "%PDF-1.4\npreview".getBytes(StandardCharsets.US_ASCII);
         when(pdfService.preview(any(PatientLetterTemplateDto.class))).thenReturn(pdf);
 
-        assertThat(newController(PreviewPatientLetterController.class).execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(PreviewPatientLetterController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
         assertThat(response.getContentType()).isEqualTo("application/pdf");
         assertThat(response.getHeader("Content-Disposition"))
@@ -203,7 +194,7 @@ class PreviewPatientLetterControllerUnitTest extends CarlosUnitTestBase {
         }
         when(reportLettersDao.find(7)).thenReturn(row);
 
-        assertThat(newController(PreviewPatientLetterController.class).execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(PreviewPatientLetterController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
         verifyNoInteractions(pdfService);
     }
@@ -218,7 +209,7 @@ class PreviewPatientLetterControllerUnitTest extends CarlosUnitTestBase {
         when(pdfService.preview(any(PatientLetterTemplateDto.class)))
                 .thenThrow(new PatientLetterRenderException(PatientLetterRenderException.Reason.BUSY));
 
-        assertThat(newController(PreviewPatientLetterController.class).execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(PreviewPatientLetterController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
     }
 
@@ -230,7 +221,7 @@ class PreviewPatientLetterControllerUnitTest extends CarlosUnitTestBase {
         archived.setReportFile("<!DOCTYPE html><html><body><p>${today}</p></body></html>".getBytes(StandardCharsets.UTF_8));
         when(reportLettersDao.find(7)).thenReturn(archived);
 
-        assertThat(newController(PreviewPatientLetterController.class).execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(PreviewPatientLetterController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
         verifyNoInteractions(pdfService);
     }

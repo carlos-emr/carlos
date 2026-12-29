@@ -45,7 +45,6 @@ import jakarta.servlet.http.HttpSession;
 import java.util.Map;
 import java.util.AbstractMap;
 import java.util.Arrays;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.IncidentLog;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
@@ -74,9 +73,6 @@ public class RunClinicalReportController extends PageSupport {
     /** Maximum number of completed {@link ReportEvaluator} entries retained in the user's HTTP session. */
     public static final int MAX_SESSION_HISTORY_ENTRIES = 20;
 
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     private final SecurityInfoManager securityInfoManager;
 
     public RunClinicalReportController(SecurityInfoManager securityInfoManager) {
@@ -86,7 +82,7 @@ public class RunClinicalReportController extends PageSupport {
     @RequestMapping(path = "/RunClinicalReport", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/report/ClinicalReports.jsp")
     @Outcome(name = "error", view = "/WEB-INF/jsp/error/errorpage.jsp")
-    public String execute()
+    public String execute(HttpServletRequest request, HttpServletResponse response)
             throws IOException, ServletException {
 
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_report", "r", null)) {
@@ -132,10 +128,10 @@ public class RunClinicalReportController extends PageSupport {
 
         Denominator d = reports.getDenominatorById(denominatorId);
         if (d == null) {
-            return unknownReport("denominator", denominatorId);
+            return unknownReport(request, "denominator", denominatorId);
         }
         if (d.hasReplaceableValues()) {
-            d.setReplaceableValues(readReplaceableValues("denominator", d.getReplaceableKeys()));
+            d.setReplaceableValues(readReplaceableValues(request, "denominator", d.getReplaceableKeys()));
         }
 
 
@@ -147,11 +143,11 @@ public class RunClinicalReportController extends PageSupport {
         // numerator is selected. // lgtm[java/ssrf]
         Numerator n = reports.getNumeratorById(numeratorId); // nosemgrep: java.lang.security.audit.ssrf.ssrf-java
         if (n == null) {
-            return unknownReport("numerator", numeratorId);
+            return unknownReport(request, "numerator", numeratorId);
         }
         request.setAttribute("numeratorId", numeratorId);
         request.setAttribute("denominatorId", denominatorId);
-        if (!setNumeratorValues("numerator", n)) {
+        if (!setNumeratorValues(request, "numerator", n)) {
             return SUCCESS;
         }
 
@@ -159,13 +155,13 @@ public class RunClinicalReportController extends PageSupport {
             numerators[x] = reports.getNumeratorById(numeratorIds[x]);
             // An extra numerator left at "Select Below" posts an empty id; any other id must be listed.
             if (numerators[x] == null && chosen(numeratorIds[x])) {
-                return unknownReport("numerator" + x, numeratorIds[x]);
+                return unknownReport(request, "numerator" + x, numeratorIds[x]);
             }
             if (numerators[x] != null) {
                 maxNumerator = x;
                 request.setAttribute("numerator" + x + "Id", numeratorIds[x]);
                 request.setAttribute("max_numerator", maxNumerator);
-                if (!setNumeratorValues("numerator" + x, numerators[x])) {
+                if (!setNumeratorValues(request, "numerator" + x, numerators[x])) {
                     return SUCCESS;
                 }
             }
@@ -247,9 +243,9 @@ public class RunClinicalReportController extends PageSupport {
         return SUCCESS;
     }
 
-    private boolean setNumeratorValues(String prefix, Numerator numerator) {
+    private boolean setNumeratorValues(HttpServletRequest request, String prefix, Numerator numerator) {
         if (numerator.hasReplaceableValues()) {
-            numerator.setReplaceableValues(readReplaceableValues(prefix, numerator.getReplaceableKeys()));
+            numerator.setReplaceableValues(readReplaceableValues(request, prefix, numerator.getReplaceableKeys()));
         }
         try {
             numerator.validateReplaceableValues();
@@ -261,7 +257,7 @@ public class RunClinicalReportController extends PageSupport {
         }
     }
 
-    private Hashtable<String, String> readReplaceableValues(String prefix, String[] keys) {
+    private Hashtable<String, String> readReplaceableValues(HttpServletRequest request, String prefix, String[] keys) {
         Hashtable<String, String> values = new Hashtable<>();
         if (keys == null) {
             return values;
@@ -307,7 +303,7 @@ public class RunClinicalReportController extends PageSupport {
      * report removed from the file): the report page says so instead of failing, and the log names the
      * entry so an administrator can find it. The id names a report definition, not a patient.
      */
-    private String unknownReport(String parameter, String id) {
+    private String unknownReport(HttpServletRequest request, String parameter, String id) {
         MiscUtils.getLogger().warn("Clinical report {} is not a usable entry of ClinicalReports.xml: {}", parameter,
                 LogSafe.sanitize(id));
         request.setAttribute("clinicalReportUnknown", Boolean.TRUE);

@@ -22,7 +22,6 @@
  */
 package io.github.carlos_emr.carlos.integration.oneid.web;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -43,8 +42,8 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
 /**
- * One request, one mocked privilege manager and the two static mocks every OneId action reads
- * ({@code CurrentRequest} and {@code LoggedInInfo}). The actions under test take their
+ * One request, one mocked privilege manager and the static mock of {@code LoggedInInfo} every OneId
+ * action reads. The actions under test take their
  * collaborators through the constructor, so nothing here touches {@code SpringUtils}.
  *
  * <p>FAKE data only: the signed-in user is a made-up provider {@code 999998} with security number 42.</p>
@@ -59,7 +58,6 @@ final class OneIdActionScenario implements AutoCloseable {
     final MockHttpServletResponse response = new MockHttpServletResponse();
     final SecurityInfoManager securityInfoManager = mock(SecurityInfoManager.class);
     final LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
-    private final MockedStatic<CurrentRequest> servletContext = mockStatic(CurrentRequest.class);
     private final MockedStatic<LoggedInInfo> loggedInInfoStatic = mockStatic(LoggedInInfo.class);
 
     OneIdActionScenario(String method) {
@@ -70,15 +68,8 @@ final class OneIdActionScenario implements AutoCloseable {
         when(security.getSecurityNo()).thenReturn(SECURITY_NO);
         when(loggedInInfo.getLoggedInSecurity()).thenReturn(security);
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn(PROVIDER_NO);
-        servletContext.when(CurrentRequest::getRequest).thenReturn(request);
-        servletContext.when(CurrentRequest::getResponse).thenReturn(response);
         loggedInInfoStatic.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
-    }
-
-    /** Hands the action this request, for example the one a filter passed on. */
-    void serve(HttpServletRequest filtered) {
-        servletContext.when(CurrentRequest::getRequest).thenReturn(filtered);
     }
 
     /** Makes the session belong to this user instead of the made-up default one. */
@@ -118,6 +109,5 @@ final class OneIdActionScenario implements AutoCloseable {
     @Override
     public void close() {
         loggedInInfoStatic.close();
-        servletContext.close();
     }
 }

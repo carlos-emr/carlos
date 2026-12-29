@@ -10,11 +10,9 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.eform.actions.DisplayImageController;
@@ -318,11 +316,7 @@ class EFormSubfolderAssetUnitTest extends CarlosUnitTestBase {
         MockHttpServletRequest request = signedIn(new MockHttpServletRequest("GET", "/carlos/eform/displayImage"));
         request.setParameter("imagefile", name);
         MockHttpServletResponse response = new MockHttpServletResponse();
-        try (var context = mockStatic(CurrentRequest.class)) {
-            context.when(CurrentRequest::getRequest).thenReturn(request);
-            context.when(CurrentRequest::getResponse).thenReturn(response);
-            assertThat(newController(DisplayImageController.class).execute()).isEqualTo("none");
-        }
+        assertThat(newController(DisplayImageController.class).execute(request, response)).isEqualTo("none");
         return response;
     }
 

@@ -35,7 +35,6 @@ import java.io.IOException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -81,10 +80,6 @@ public class OpenEFormByNameController extends PageSupport {
     /** Says the form the clinician just saved is safe: this route is reached seconds after a save. */
     static final String ALREADY_SAVED_KEY = "eform.openByName.alreadySaved";
 
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
-
     private final SecurityInfoManager securityInfoManager;
     private final EFormDao eformDao;
 
@@ -99,7 +94,7 @@ public class OpenEFormByNameController extends PageSupport {
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "notice", view = "/WEB-INF/jsp/eform/efmNotice.jsp")
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
-    public String execute() throws IOException {
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
         String eform_name = request.getParameter("eform_name");
         String demographic_no = request.getParameter("demographic_no");
 
@@ -108,12 +103,12 @@ public class OpenEFormByNameController extends PageSupport {
         }
 
         if (StringUtils.isBlank(eform_name)) {
-            return unavailable(HttpServletResponse.SC_BAD_REQUEST, NO_FORM_NAME_KEY, null);
+            return unavailable(request, response, HttpServletResponse.SC_BAD_REQUEST, NO_FORM_NAME_KEY, null);
         }
 
         EForm eform = eformDao.findByName(eform_name);
         if (eform == null) {
-            return unavailable(HttpServletResponse.SC_NOT_FOUND, NOT_INSTALLED_KEY, eform_name);
+            return unavailable(request, response, HttpServletResponse.SC_NOT_FOUND, NOT_INSTALLED_KEY, eform_name);
         }
 
         // A positive whole number in canonical form, or the notice: missing, non-numeric, zero and
@@ -121,7 +116,7 @@ public class OpenEFormByNameController extends PageSupport {
         // page this redirects to, which checks the caller's access to that record.
         String demoNo = PatientRecordAccess.canonicalizePositiveDemographicNo(demographic_no);
         if (demoNo == null) {
-            return unavailable(HttpServletResponse.SC_BAD_REQUEST, NO_PATIENT_KEY, eform_name);
+            return unavailable(request, response, HttpServletResponse.SC_BAD_REQUEST, NO_PATIENT_KEY, eform_name);
         }
 
         // Use context path only — avoids host-header spoofing via getRequestURL()
@@ -141,7 +136,8 @@ public class OpenEFormByNameController extends PageSupport {
      * @param formName   the requested form name, or {@code null} when none was given
      * @return {@link #NOTICE}
      */
-    private String unavailable(int status, String messageKey, String formName) {
+    private String unavailable(HttpServletRequest request, HttpServletResponse response,
+            int status, String messageKey, String formName) {
         EFormNotice.describe(request, response, status, TITLE_KEY, messageKey, formName, ALREADY_SAVED_KEY);
         return NOTICE;
     }

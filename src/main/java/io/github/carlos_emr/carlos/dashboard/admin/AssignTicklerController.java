@@ -34,7 +34,6 @@ import java.util.List;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -58,10 +57,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
 
 @PageController
 public class AssignTicklerController extends PageSupport {
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
-
     private final SecurityInfoManager securityInfoManager;
     private final TicklerManager ticklerManager;
     private final ProviderManager2 providerManager;
@@ -80,7 +75,7 @@ public class AssignTicklerController extends PageSupport {
     @Outcome(view = "/WEB-INF/jsp/web/dashboard/display/AssignTickler.jsp")
     @Outcome(name = "unauthorized", view = "/WEB-INF/jsp/error/securityError.jsp")
     @Outcome(name = "error", view = "/WEB-INF/jsp/error/failure.jsp")
-    public String execute() {
+    public String execute(HttpServletRequest request, HttpServletResponse response) {
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
@@ -89,7 +84,7 @@ public class AssignTicklerController extends PageSupport {
         }
 
         if ("saveTickler".equals(request.getParameter("method"))) {
-            return saveTickler();
+            return saveTickler(request, response);
         }
 
         String demographics = request.getParameter("demographics");
@@ -110,7 +105,7 @@ public class AssignTicklerController extends PageSupport {
 
 
     @SuppressWarnings({"unchecked", "unused"})
-    public String saveTickler() {
+    public String saveTickler(HttpServletRequest request, HttpServletResponse response) {
 
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
@@ -135,7 +130,7 @@ public class AssignTicklerController extends PageSupport {
             jsonObject.put("success", "false");
             // Messages come from TicklerRequest's own fixed validation text, never from request data.
             jsonObject.put("message", invalid.getMessage());
-            return writeResult(jsonObject);
+            return writeResult(response, jsonObject);
         }
         parsed.tickler().setCreator(loggedInInfo.getLoggedInProviderNo());
         Boolean saved = TicklerSubmission.execute(request.getSession(false), submission,
@@ -151,10 +146,10 @@ public class AssignTicklerController extends PageSupport {
             jsonObject.put("success", "false");
         }
 
-        return writeResult(jsonObject);
+        return writeResult(response, jsonObject);
     }
 
-    private String writeResult(ObjectNode jsonObject) {
+    private String writeResult(HttpServletResponse response, ObjectNode jsonObject) {
         try {
             JsonResponseWriter.write(response, jsonObject);
         } catch (IOException e) {

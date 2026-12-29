@@ -16,7 +16,6 @@ import jakarta.servlet.RequestDispatcher;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.EFormDao;
 import io.github.carlos_emr.carlos.commn.model.EForm;
@@ -61,7 +60,6 @@ class ViewVisualEFormEditorControllerUnitTest extends CarlosUnitTestBase {
 
     private static final String EDITOR_VIEW = "/WEB-INF/jsp/eform/visualEformEditor.jsp";
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private AutoCloseable mocks;
 
@@ -85,10 +83,6 @@ class ViewVisualEFormEditorControllerUnitTest extends CarlosUnitTestBase {
         mocks = MockitoAnnotations.openMocks(this);
         registerMock(SecurityInfoManager.class, mockSecurityInfoManager);
 
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
-
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(mockLoggedInInfo);
@@ -108,9 +102,6 @@ class ViewVisualEFormEditorControllerUnitTest extends CarlosUnitTestBase {
         if (loggedInInfoMock != null) {
             loggedInInfoMock.close();
         }
-        if (servletActionContextMock != null) {
-            servletActionContextMock.close();
-        }
         if (mocks != null) {
             mocks.close();
         }
@@ -125,7 +116,7 @@ class ViewVisualEFormEditorControllerUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should open the editor blank when no fid is given")
     void shouldForwardBlankEditor_whenNoFidProvided() throws Exception {
-        String result = action.execute();
+        String result = action.execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         verify(mockDispatcher).forward(mockRequest, mockResponse);
@@ -138,7 +129,7 @@ class ViewVisualEFormEditorControllerUnitTest extends CarlosUnitTestBase {
     void shouldForwardBlankEditor_whenFidIsEmpty() throws Exception {
         when(mockRequest.getParameter("fid")).thenReturn("");
 
-        action.execute();
+        action.execute(mockRequest, mockResponse);
 
         verify(mockDispatcher).forward(mockRequest, mockResponse);
         verifyNoInteractions(mockEFormDao);
@@ -150,7 +141,7 @@ class ViewVisualEFormEditorControllerUnitTest extends CarlosUnitTestBase {
         when(mockRequest.getParameter("fid")).thenReturn("42");
         when(mockEFormDao.findById(42)).thenReturn(storedForm(true));
 
-        String result = action.execute();
+        String result = action.execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         verify(mockRequest).setAttribute(ViewVisualEFormEditorController.INITIAL_FID_ATTRIBUTE, 42);
@@ -164,7 +155,7 @@ class ViewVisualEFormEditorControllerUnitTest extends CarlosUnitTestBase {
     void shouldRejectMalformedFid_withBadRequest(String rawFid) throws Exception {
         when(mockRequest.getParameter("fid")).thenReturn(rawFid);
 
-        String result = action.execute();
+        String result = action.execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         verify(mockResponse).sendError(HttpServletResponse.SC_BAD_REQUEST);
@@ -178,7 +169,7 @@ class ViewVisualEFormEditorControllerUnitTest extends CarlosUnitTestBase {
         when(mockRequest.getParameter("fid")).thenReturn("2147483647");
         when(mockEFormDao.findById(Integer.MAX_VALUE)).thenReturn(storedForm(true));
 
-        action.execute();
+        action.execute(mockRequest, mockResponse);
 
         verify(mockRequest).setAttribute(ViewVisualEFormEditorController.INITIAL_FID_ATTRIBUTE, Integer.MAX_VALUE);
         verify(mockDispatcher).forward(mockRequest, mockResponse);
@@ -191,7 +182,7 @@ class ViewVisualEFormEditorControllerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(false);
         when(mockRequest.getParameter("fid")).thenReturn("42");
 
-        assertThatThrownBy(() -> action.execute())
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_eform)");
         verifyNoInteractions(mockEFormDao, mockDispatcher);
@@ -203,7 +194,7 @@ class ViewVisualEFormEditorControllerUnitTest extends CarlosUnitTestBase {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_eform"), eq("r"), isNull()))
                 .thenReturn(false);
 
-        action.execute();
+        action.execute(mockRequest, mockResponse);
 
         verify(mockDispatcher).forward(mockRequest, mockResponse);
     }
@@ -214,7 +205,7 @@ class ViewVisualEFormEditorControllerUnitTest extends CarlosUnitTestBase {
         when(mockRequest.getParameter("fid")).thenReturn("7");
         when(mockEFormDao.findById(7)).thenReturn(null);
 
-        action.execute();
+        action.execute(mockRequest, mockResponse);
 
         verify(mockResponse).sendError(HttpServletResponse.SC_NOT_FOUND);
         verifyNoInteractions(mockDispatcher);
@@ -226,7 +217,7 @@ class ViewVisualEFormEditorControllerUnitTest extends CarlosUnitTestBase {
         when(mockRequest.getParameter("fid")).thenReturn("8");
         when(mockEFormDao.findById(8)).thenReturn(storedForm(false));
 
-        action.execute();
+        action.execute(mockRequest, mockResponse);
 
         verify(mockResponse).sendError(HttpServletResponse.SC_NOT_FOUND);
         verifyNoInteractions(mockDispatcher);
@@ -239,7 +230,7 @@ class ViewVisualEFormEditorControllerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(false);
         when(mockRequest.getParameter("fid")).thenReturn("42");
 
-        assertThatThrownBy(() -> action.execute())
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_admin.eform or _admin)");
         verifyNoInteractions(mockEFormDao, mockDispatcher);
@@ -252,7 +243,7 @@ class ViewVisualEFormEditorControllerUnitTest extends CarlosUnitTestBase {
         when(mockRequest.getMethod()).thenReturn(method);
         when(mockRequest.getParameter("fid")).thenReturn("42");
 
-        String result = action.execute();
+        String result = action.execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         verify(mockResponse).setHeader("Allow", "GET, HEAD");
@@ -265,7 +256,7 @@ class ViewVisualEFormEditorControllerUnitTest extends CarlosUnitTestBase {
     void shouldForwardEditor_forHeadRequest() throws Exception {
         when(mockRequest.getMethod()).thenReturn("HEAD");
 
-        action.execute();
+        action.execute(mockRequest, mockResponse);
 
         verify(mockDispatcher).forward(mockRequest, mockResponse);
     }

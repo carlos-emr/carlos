@@ -3,7 +3,6 @@ package io.github.carlos_emr.carlos.encounter.pageUtil;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.form.engine.catalog.FormCatalog;
@@ -19,6 +18,9 @@ import java.util.Set;
 
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
+
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 
 /** Read-only, chart-specific check before opening a blank longitudinal encounter form. */
 @PageController
@@ -41,9 +43,7 @@ public class FormExistsController extends PageSupport {
     }
 
     @RequestMapping(path = "/encounter/formExists", method = {RequestMethod.GET, RequestMethod.POST})
-    public String execute() throws IOException {
-        var request = CurrentRequest.getRequest();
-        var response = CurrentRequest.getResponse();
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
         response.setHeader("Cache-Control", "no-store");
         if (!"GET".equals(request.getMethod())) {
             response.setHeader("Allow", "GET");

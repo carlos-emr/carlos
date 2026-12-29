@@ -24,7 +24,6 @@ package io.github.carlos_emr.carlos.schedule.web;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -64,8 +63,7 @@ public final class ScheduleCreateDateController extends PageSupport {
     @RequestMapping(path = "/schedule/CreateDate", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/schedule/schedulecreatedate.jsp")
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public String execute() throws Exception {
-        HttpServletRequest request = CurrentRequest.getRequest();
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin.schedule", "w", null)) {
@@ -77,7 +75,7 @@ public final class ScheduleCreateDateController extends PageSupport {
         String bFirstDisp = request.getParameter("bFirstDisp");
         boolean isMutation = bFirstDisp == null || "1".equals(bFirstDisp);
         if (isMutation && !"POST".equalsIgnoreCase(request.getMethod())) {
-            CurrentRequest.getResponse().sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             return NONE;
         }
 

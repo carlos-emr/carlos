@@ -6,7 +6,6 @@
  */
 package io.github.carlos_emr.carlos.email.action;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.model.EmailAttachment;
 import io.github.carlos_emr.carlos.commn.model.enumerator.DocumentType;
 import io.github.carlos_emr.carlos.documentManager.PdfPreviewCapabilityService;
@@ -20,14 +19,12 @@ import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.PDFGenerationException;
 
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
@@ -53,7 +50,6 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 class EmailComposeControllerUnitTest extends CarlosUnitTestBase {
 
     private EmailComposeManager emailComposeManager;
-    private MockedStatic<CurrentRequest> servletActionContext;
     private final MockHttpSession session = new MockHttpSession();
     /** The response of the last {@link #prepare(String)}. */
     private MockHttpServletResponse response;
@@ -75,12 +71,6 @@ class EmailComposeControllerUnitTest extends CarlosUnitTestBase {
         when(emailComposeManager.prepareLabAttachments(any(), any(), any())).thenReturn(List.of());
         when(emailComposeManager.prepareHRMAttachments(any(), any(), any())).thenReturn(List.of());
         when(emailComposeManager.prepareFormAttachments(any(), any(), any(), anyInt())).thenReturn(List.of());
-        servletActionContext = mockStatic(CurrentRequest.class);
-    }
-
-    @AfterEach
-    void tearDown() {
-        servletActionContext.close();
     }
 
     /**
@@ -104,10 +94,8 @@ class EmailComposeControllerUnitTest extends CarlosUnitTestBase {
         if (draftKey != null) {
             request.addParameter(EmailComposeStaging.DRAFT_PARAMETER, draftKey);
         }
-        servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
         response = new MockHttpServletResponse();
-        servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
-        String result = newController(EmailComposeController.class).prepareComposeEFormMailer();
+        String result = newController(EmailComposeController.class).prepareComposeEFormMailer(request, response);
         request.setAttribute("FAKE-result", result);
         return request;
     }

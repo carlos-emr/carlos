@@ -41,7 +41,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Stream;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -52,6 +51,8 @@ import org.springframework.mock.web.MockHttpServletResponse;
 class CdsImportActionPrivilegesUnitTest extends CarlosUnitTestBase {
     private final CdsWebService web =
             new CdsWebService(org.mockito.Mockito.mock(CdsImportAccessService.class));
+    private MockHttpServletRequest request;
+    private MockHttpServletResponse response;
 
     static Stream<Arguments> actions() {
         return Stream.of(
@@ -65,11 +66,6 @@ class CdsImportActionPrivilegesUnitTest extends CarlosUnitTestBase {
                 Arguments.of(LegacyCdsImportLogController.class, "GET", true),
                 Arguments.of(ViewCdsSourceFieldsController.class, "GET", false),
                 Arguments.of(CdsSourceFieldContentController.class, "GET", false));
-    }
-
-    @AfterEach
-    void clearContext() {
-        PageRequests.clear();
     }
 
     static Stream<Arguments> operatorGrants() {
@@ -92,7 +88,7 @@ class CdsImportActionPrivilegesUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(any(), eq(grant), eq("w"), (String) isNull())).thenReturn(true);
         List<Object> services = new ArrayList<>();
         PageSupport action = action(type, method, security, services);
-        PageRequests.call(action, "execute");
+        PageRequests.call(action, "execute", request, response);
         var access =
                 services.stream()
                         .filter(
@@ -115,7 +111,7 @@ class CdsImportActionPrivilegesUnitTest extends CarlosUnitTestBase {
         var security = mock(SecurityInfoManager.class);
         List<Object> services = new ArrayList<>();
         PageSupport action = action(type, method, security, services);
-        assertThatThrownBy(() -> PageRequests.call(action, "execute"))
+        assertThatThrownBy(() -> PageRequests.call(action, "execute", request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_demographic)");
         verifyNoInteractions(services.toArray());
@@ -132,14 +128,14 @@ class CdsImportActionPrivilegesUnitTest extends CarlosUnitTestBase {
         List<Object> services = new ArrayList<>();
         PageSupport action = action(type, method, security, services);
         if (operator) {
-            assertThatThrownBy(() -> PageRequests.call(action, "execute"))
+            assertThatThrownBy(() -> PageRequests.call(action, "execute", request, response))
                     .isInstanceOf(SecurityException.class)
                     .hasMessage("missing required sec object (_cds_import)");
             verifyNoInteractions(services.toArray());
         } else {
             // Source-field routes use the chart service's patient/category gate, not
             // import-operator access.
-            PageRequests.call(action, "execute");
+            PageRequests.call(action, "execute", request, response);
             org.mockito.Mockito.verify(security)
                     .hasPrivilege(any(), eq("_demographic"), eq("r"), (String) isNull());
             org.mockito.Mockito.verifyNoMoreInteractions(security);
@@ -152,7 +148,7 @@ class CdsImportActionPrivilegesUnitTest extends CarlosUnitTestBase {
             SecurityInfoManager security,
             List<Object> services)
             throws Exception {
-        var request = new MockHttpServletRequest();
+        request = new MockHttpServletRequest();
         request.setMethod(method);
         request.addParameter(
                 CdsWebService.API_VERSION_PARAMETER, Integer.toString(CdsWebService.API_VERSION));
@@ -163,7 +159,7 @@ class CdsImportActionPrivilegesUnitTest extends CarlosUnitTestBase {
         when(actor.getLoggedInProviderNo()).thenReturn("999998");
         request.getSession()
                 .setAttribute(LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY", actor);
-        PageRequests.open(request, new MockHttpServletResponse());
+        response = new MockHttpServletResponse();
         var constructor = type.getConstructors()[0];
         List<Object> arguments = new ArrayList<>();
         for (Class<?> dependency : constructor.getParameterTypes()) {

@@ -1,7 +1,6 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.provider.web;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.QueueDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
@@ -30,7 +29,6 @@ class ProviderPropertyControllerDocQueueUnitTest extends CarlosUnitTestBase {
     private final io.github.carlos_emr.carlos.daos.security.SecObjectNameDao securityObjects =
             mock(io.github.carlos_emr.carlos.daos.security.SecObjectNameDao.class);
     private final UserPropertyDAO properties = mock(UserPropertyDAO.class);
-    private MockedStatic<CurrentRequest> servlet;
     private MockedStatic<LoggedInInfo> loggedIn;
     private ProviderPropertyController action;
 
@@ -44,9 +42,6 @@ class ProviderPropertyControllerDocQueueUnitTest extends CarlosUnitTestBase {
                 new io.github.carlos_emr.carlos.commn.service.ProviderDocumentQueueService(queues, securityObjects, properties));
         registerMock(ProviderManager2.class, mock(ProviderManager2.class));
         registerMock(SecurityInfoManager.class, mock(SecurityInfoManager.class));
-        servlet = mockStatic(CurrentRequest.class);
-        servlet.when(CurrentRequest::getRequest).thenReturn(request);
-        servlet.when(CurrentRequest::getResponse).thenReturn(response);
         LoggedInInfo login = mock(LoggedInInfo.class);
         when(login.getLoggedInProviderNo()).thenReturn("owner");
         loggedIn = mockStatic(LoggedInInfo.class);
@@ -60,7 +55,6 @@ class ProviderPropertyControllerDocQueueUnitTest extends CarlosUnitTestBase {
     @AfterEach
     void tearDown() {
         if (loggedIn != null) loggedIn.close();
-        if (servlet != null) servlet.close();
     }
 
     @ParameterizedTest
@@ -74,7 +68,7 @@ class ProviderPropertyControllerDocQueueUnitTest extends CarlosUnitTestBase {
             return 42;
         });
 
-        assertThat(action.saveDefaultDocQueue()).isEqualTo("genDefaultDocQueue");
+        assertThat(action.saveDefaultDocQueue(request, response)).isEqualTo("genDefaultDocQueue");
 
         verify(properties).lockProviderPreferences("owner");
         verify(properties).saveProp(argThat(prop -> "42".equals(prop.getValue())
@@ -96,7 +90,7 @@ class ProviderPropertyControllerDocQueueUnitTest extends CarlosUnitTestBase {
         }
         when(queues.addNewQueueAndGetId("Mine")).thenThrow(new PersistenceException("insert failed"));
 
-        assertThat(action.saveDefaultDocQueue()).isEqualTo("genDefaultDocQueue");
+        assertThat(action.saveDefaultDocQueue(request, response)).isEqualTo("genDefaultDocQueue");
 
         assertThat(previous.getValue()).isEqualTo("7");
         assertNotSaved();
@@ -108,7 +102,7 @@ class ProviderPropertyControllerDocQueueUnitTest extends CarlosUnitTestBase {
         when(properties.lockProviderPreferences("owner")).thenReturn(true);
         when(queues.addNewQueueAndGetId("Mine")).thenReturn(null);
 
-        action.saveDefaultDocQueue();
+        action.saveDefaultDocQueue(request, response);
 
         assertNotSaved();
     }
@@ -131,7 +125,7 @@ class ProviderPropertyControllerDocQueueUnitTest extends CarlosUnitTestBase {
                     .thenReturn(java.util.List.of(previous));
         }
 
-        action.saveDefaultDocQueue();
+        action.saveDefaultDocQueue(request, response);
 
         var writes = inOrder(properties, queues);
         writes.verify(properties).lockProviderPreferences("owner");
@@ -144,7 +138,7 @@ class ProviderPropertyControllerDocQueueUnitTest extends CarlosUnitTestBase {
 
     @Test
     void reportsMissingModeAsNotSaved() {
-        action.saveDefaultDocQueue();
+        action.saveDefaultDocQueue(request, response);
         assertNotSaved();
     }
 
@@ -154,7 +148,7 @@ class ProviderPropertyControllerDocQueueUnitTest extends CarlosUnitTestBase {
         request.setParameter("chooseMode", mode);
         action.setNewDefaultDocQueueProperty(null);
         action.setExistingDefaultDocQueueProperty(null);
-        action.saveDefaultDocQueue();
+        action.saveDefaultDocQueue(request, response);
         assertNotSaved();
         verifyNoInteractions(queues, securityObjects);
     }
@@ -166,7 +160,7 @@ class ProviderPropertyControllerDocQueueUnitTest extends CarlosUnitTestBase {
         queue.put("queue", "Mine");
         when(queues.getQueues()).thenReturn(java.util.List.of(queue));
 
-        assertThat(action.viewDefaultDocQueue()).isEqualTo("genDefaultDocQueue");
+        assertThat(action.viewDefaultDocQueue(request)).isEqualTo("genDefaultDocQueue");
 
         @SuppressWarnings("unchecked")
         java.util.Collection<io.github.carlos_emr.carlos.util.LabelValueBean> choices =
@@ -186,7 +180,7 @@ class ProviderPropertyControllerDocQueueUnitTest extends CarlosUnitTestBase {
         request.setParameter("chooseMode", "new");
         when(properties.lockProviderPreferences("owner")).thenReturn(true);
         when(queues.addNewQueueAndGetId("Mine")).thenReturn(42);
-        assertThat(action.saveDefaultDocQueue()).isEqualTo("genDefaultDocQueue");
+        assertThat(action.saveDefaultDocQueue(request, response)).isEqualTo("genDefaultDocQueue");
         verify(properties).lockProviderPreferences("owner");
         verify(properties).saveProp(argThat(prop -> "42".equals(prop.getValue())));
         verify(securityObjects).saveOrUpdate(argThat(object -> "_queue.42".equals(object.getObjectname())
@@ -200,7 +194,7 @@ class ProviderPropertyControllerDocQueueUnitTest extends CarlosUnitTestBase {
         request.setParameter("chooseMode", "new");
         action.getNewDefaultDocQueueProperty().setValue(blank);
         lenient().when(queues.addNewQueueAndGetId(blank)).thenReturn(42);
-        action.saveDefaultDocQueue();
+        action.saveDefaultDocQueue(request, response);
         assertNotSaved();
         verify(queues, never()).addNewQueueAndGetId(anyString());
         verify(properties, never()).saveProp(any(UserProperty.class));

@@ -30,7 +30,6 @@
 
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -92,9 +91,6 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 @PageController
 public final class RxWriteScriptController extends PageSupport {
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
     private final SecurityInfoManager securityInfoManager;
 
@@ -126,7 +122,7 @@ public final class RxWriteScriptController extends PageSupport {
     private static final String FIELD_MINIMUM = "minimum";
     private static final String FIELD_MAXIMUM = "maximum";
 
-    /** The only {@code action} values {@link #updateReRxDrug()} will act on. */
+    /** The only {@code action} values {@link #updateReRxDrug} will act on. */
     private static final Set<String> RE_RX_ACTIONS =
             Set.of("addToReRxDrugIdList", "removeFromReRxDrugIdList", "clearReRxDrugIdList");
 
@@ -173,22 +169,25 @@ public final class RxWriteScriptController extends PageSupport {
     @Outcome(name = "refresh", view = "/WEB-INF/jsp/carlosrx/SearchDrug.jsp")
     @Outcome(name = "addAnother", view = "/WEB-INF/jsp/carlosrx/SearchDrug.jsp")
     @Outcome(name = "viewScript", view = "/WEB-INF/jsp/carlosrx/ViewScript2.jsp")
-    public String writeScript() throws IOException, ServletException, Exception {
-        return execute();
+    public String writeScript(HttpServletRequest request, HttpServletResponse response)
+            throws IOException, ServletException, Exception {
+        return execute(request, response);
     }
 
     @RequestMapping(path = "/carlosrx/writeScript", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "refresh", view = "/WEB-INF/jsp/carlosrx/SearchDrug.jsp")
     @Outcome(name = "addAnother", view = "/WEB-INF/jsp/carlosrx/SearchDrug.jsp")
     @Outcome(name = "viewScript", view = "/WEB-INF/jsp/carlosrx/ViewScript2.jsp")
-    public String carlosrxWriteScript() throws IOException, ServletException, Exception {
-        return execute();
+    public String carlosrxWriteScript(HttpServletRequest request, HttpServletResponse response)
+            throws IOException, ServletException, Exception {
+        return execute(request, response);
     }
 
     @RequestMapping(path = {"/carlosrx/UpdateScript", "/carlosrx/search", "/rx/UpdateScript", "/rx/search"},
             method = {RequestMethod.GET, RequestMethod.POST})
-    public String updateScript() throws IOException, ServletException, Exception {
-        return execute();
+    public String updateScript(HttpServletRequest request, HttpServletResponse response)
+            throws IOException, ServletException, Exception {
+        return execute(request, response);
     }
 
     @RequestMapping(path = "/rx/WriteScript", method = {RequestMethod.GET, RequestMethod.POST})
@@ -196,16 +195,18 @@ public final class RxWriteScriptController extends PageSupport {
     @Outcome(name = "refresh", view = "/WEB-INF/jsp/rx/SearchDrug3.jsp")
     @Outcome(name = "addAnother", view = "/WEB-INF/jsp/rx/SearchDrug3.jsp")
     @Outcome(name = "viewScript", view = "/WEB-INF/jsp/rx/ViewScript2.jsp")
-    public String rxWriteScript() throws IOException, ServletException, Exception {
-        return execute();
+    public String rxWriteScript(HttpServletRequest request, HttpServletResponse response)
+            throws IOException, ServletException, Exception {
+        return execute(request, response);
     }
 
     @RequestMapping(path = "/rx/writeScript", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "refresh", view = "/WEB-INF/jsp/rx/SearchDrug3.jsp")
     @Outcome(name = "addAnother", view = "/WEB-INF/jsp/rx/SearchDrug3.jsp")
     @Outcome(name = "viewScript", view = "/WEB-INF/jsp/rx/ViewScript2.jsp")
-    public String rxWriteScriptPage() throws IOException, ServletException, Exception {
-        return execute();
+    public String rxWriteScriptPage(HttpServletRequest request, HttpServletResponse response)
+            throws IOException, ServletException, Exception {
+        return execute(request, response);
     }
 
     /**
@@ -218,7 +219,8 @@ public final class RxWriteScriptController extends PageSupport {
      *
      * @return the Struts result for the dispatched operation
      */
-    public String execute() throws IOException, ServletException, Exception {
+    public String execute(HttpServletRequest request, HttpServletResponse response)
+            throws IOException, ServletException, Exception {
         String method = request.getParameter("parameterValue");
         // A stale full-page form cannot submit the other open cards' fields. Reject it before
         // dispatch, even if the request also names a valid operation on the current page.
@@ -226,36 +228,36 @@ public final class RxWriteScriptController extends PageSupport {
         if (selectors != null && (selectors.length != 1 || !isCardAction(method, selectors[0]))) {
             LoggedInInfo info = LoggedInInfo.getLoggedInInfoFromSession(request);
             checkPrivilege(info, PRIVILEGE_WRITE);
-            if (refuseUnlessPost()) return NONE;
+            if (refuseUnlessPost(request, response)) return NONE;
             if (selectors.length == 1 && "updateAndPrint".equals(selectors[0]) && StringUtils.isNullOrEmpty(method)) {
-                return reconcileRetiredSave(info);
+                return reconcileRetiredSave(request, response, info);
             }
             RxSaveRefusals.reportLegacyRecovery(request, response, "SearchDrug.js.saveRefused");
             return NONE;
         }
 
         String dispatchResult = switch (method != null ? method : "") {
-            case "updateReRxDrug" -> updateReRxDrug();
-            case "saveCustomName" -> saveCustomName();
-            case "newCustomNote" -> newCustomNote();
-            case "listPreviousInstructions" -> listPreviousInstructions();
-            case "newCustomDrug" -> newCustomDrug();
-            case "normalDrugSetCustom" -> normalDrugSetCustom();
-            case "createNewRx" -> createNewRx();
-            case "updateDrug" -> updateDrug();
-            case "previewLegacyQuantity" -> previewLegacyQuantity();
-            case "iterateStash" -> iterateStash();
-            case "updateSpecialInstruction" -> updateSpecialInstruction();
-            case "updateProperty" -> updateProperty();
-            case "updateSaveAllDrugs" -> updateSaveAllDrugs();
-            case "updateLongTermStatus" -> updateLongTermStatus();
-            case "checkNoStashItem" -> checkNoStashItem();
+            case "updateReRxDrug" -> updateReRxDrug(request, response);
+            case "saveCustomName" -> saveCustomName(request, response);
+            case "newCustomNote" -> newCustomNote(request, response);
+            case "listPreviousInstructions" -> listPreviousInstructions(request, response);
+            case "newCustomDrug" -> newCustomDrug(request, response);
+            case "normalDrugSetCustom" -> normalDrugSetCustom(request, response);
+            case "createNewRx" -> createNewRx(request, response);
+            case "updateDrug" -> updateDrug(request, response);
+            case "previewLegacyQuantity" -> previewLegacyQuantity(request, response);
+            case "iterateStash" -> iterateStash(request);
+            case "updateSpecialInstruction" -> updateSpecialInstruction(request, response);
+            case "updateProperty" -> updateProperty(request, response);
+            case "updateSaveAllDrugs" -> updateSaveAllDrugs(request, response);
+            case "updateLongTermStatus" -> updateLongTermStatus(request, response);
+            case "checkNoStashItem" -> checkNoStashItem(request, response);
             case "searchSpecialInstructions" -> {
-                searchSpecialInstructions();
+                searchSpecialInstructions(request, response);
                 yield null;
             }
             case "getInstructionsAutocomplete" -> {
-                getInstructionsAutocomplete();
+                getInstructionsAutocomplete(request, response);
                 yield null;
             }
             default -> null;
@@ -287,7 +289,7 @@ public final class RxWriteScriptController extends PageSupport {
         boolean updateRequested = this.getAction() != null && this.getAction().startsWith(ACTION_UPDATE_PREFIX);
         if ("updateAndPrint".equals(this.getAction())) {
             int patient = RxSessionBeanResolver.requestedDemographicNo(request);
-            String token = submittedReceiptToken();
+            String token = submittedReceiptToken(request);
             request.setAttribute("rxSubmittedReceiptToken", token);
             if (patient > 0 && token != null) {
                 RxRequestedPatientAccess.requirePatient(securityInfoManager, loggedInInfo, patient, "_rx", "w");
@@ -298,7 +300,8 @@ public final class RxWriteScriptController extends PageSupport {
                         if (savedBean != null && savedBean.getDemographicNo() == patient) savedBean.retirePendingCards(token);
                     }
                     RxSaveRefusals.reportReceipt(request, response, true, receipt,
-                            storedSubmittedContent(loggedInInfo.getLoggedInProviderNo(), patient, receipt, token), null);
+                            storedSubmittedContent(request,
+                                    loggedInInfo.getLoggedInProviderNo(), patient, receipt, token), null);
                     return NONE;
                 }
             }
@@ -319,7 +322,7 @@ public final class RxWriteScriptController extends PageSupport {
         RxReprintWorkspace.Entry previousReprint = RxReprintWorkspace.find(request.getSession(), bean.getDemographicNo());
         try {
             synchronized (bean) {
-                fwd = updateSelectedCardLocked(bean, loggedInInfo);
+                fwd = updateSelectedCardLocked(request, response, bean, loggedInInfo);
             }
         } catch (RxStashSaveService.PrescriptionSaveException e) {
             RxSaveRefusals.reportIncompleteSave(request, response);
@@ -333,7 +336,8 @@ public final class RxWriteScriptController extends PageSupport {
     }
 
     /** Updates the selected card and optionally saves it while its position is stable. */
-    private String updateSelectedCardLocked(RxSessionBean bean, LoggedInInfo loggedInInfo) throws IOException {
+    private String updateSelectedCardLocked(HttpServletRequest request, HttpServletResponse response,
+            RxSessionBean bean, LoggedInInfo loggedInInfo) throws IOException {
         String fwd = "refresh";
         // A request without an action parameter is a plain (re)render, not an update.
         if (this.getAction() != null && this.getAction().startsWith(ACTION_UPDATE_PREFIX)) {
@@ -360,10 +364,10 @@ public final class RxWriteScriptController extends PageSupport {
                 submittedRxDate = parseLegacyDate(this.getRxDate(), true);
                 submittedWrittenDate = parseLegacyDate(this.getWrittenDate(), false);
             } catch (IllegalArgumentException e) {
-                return reportInvalidDraft();
+                return reportInvalidDraft(response);
             }
             if (!validLegacyDose(this.getTakeMin(), rx.getTakeMin()) || !validLegacyDose(this.getTakeMax(), rx.getTakeMax())) {
-                return reportInvalidDose();
+                return reportInvalidDose(response);
             }
             float submittedMinimum = org.apache.commons.lang3.StringUtils.isBlank(this.getTakeMin()) ? rx.getTakeMin() : this.getTakeMinFloat();
             float submittedMaximum = org.apache.commons.lang3.StringUtils.isBlank(this.getTakeMax()) ? rx.getTakeMax() : this.getTakeMaxFloat();
@@ -397,7 +401,7 @@ public final class RxWriteScriptController extends PageSupport {
             } else if (current.usesCustomNameEditor() || "0".equals(this.getGCN_SEQNO())
                     && org.apache.commons.lang3.StringUtils.isNotBlank(this.getCustomName())) {
                 String name = this.getCustomName() == null ? current.getCustomName() : this.getCustomName();
-                if (!validCustomName(name, current.isCustomNote())) return reportInvalidDraft();
+                if (!validCustomName(name, current.isCustomNote())) return reportInvalidDraft(response);
                 if (!Objects.equals(current.getPrescribingName(), name)) {
                     rx.clearProductSpecificDetails();
                     rx.setCatalogRoute("");
@@ -431,9 +435,9 @@ public final class RxWriteScriptController extends PageSupport {
                 try {
                     rx.setEndDate(parseLegacyDate(getEndDate(), true));
                 } catch (IllegalArgumentException invalid) {
-                    return reportLegacyFavoriteEndDate();
+                    return reportLegacyFavoriteEndDate(request, response);
                 }
-                if (!rx.hasValidFavoriteEndDate()) return reportLegacyFavoriteEndDate();
+                if (!rx.hasValidFavoriteEndDate()) return reportLegacyFavoriteEndDate(request, response);
             }
             rx.setLastRefillDate(RxUtil.StringToDate(this.getLastRefillDate(), "yyyy-MM-dd"));
             rx.setNosubs(this.getNosubs());
@@ -509,9 +513,9 @@ public final class RxWriteScriptController extends PageSupport {
                         var other = bean.getStashItem(index);
                         if (other != current && !other.isCustomNote()) {
                             if (org.apache.commons.lang3.StringUtils.isBlank(other.getPrescribingName())
-                                    || org.apache.commons.lang3.StringUtils.isBlank(other.getSpecial())) return reportInvalidDraft();
+                                    || org.apache.commons.lang3.StringUtils.isBlank(other.getSpecial())) return reportInvalidDraft(response);
                             if (other.isFavoriteEndDateRequired() && !other.hasValidFavoriteEndDate()) {
-                                return reportLegacyFavoriteEndDate();
+                                return reportLegacyFavoriteEndDate(request, response);
                             }
                             other.requireOrderedDose();
                             PrescriptionDispensingFooter.requireConsistentDispensing(other.getSpecial(), other.getRecordedQuantity(),
@@ -556,7 +560,7 @@ public final class RxWriteScriptController extends PageSupport {
                 // stash item (ViewScript2 builds the preview URL and the pad's signature-override
                 // POST from it) and archives the re-prescribed sources; this path used to save the
                 // replacement and leave the source active (#3908).
-                String scriptId = persistStash(loggedInInfo, bean);
+                String scriptId = persistStash(request, loggedInInfo, bean);
                 fwd = "viewScript";
                 // Same stamp-on-write as RxViewScriptController: a stamp on file signs the freshly
                 // written script so it can be faxed without the pad. This action already runs under
@@ -611,7 +615,8 @@ public final class RxWriteScriptController extends PageSupport {
         return !Ascii.equalsIgnoreCase("null", name.strip()) && name.codePointCount(0, name.length()) <= 120;
     }
 
-    private String reportLegacyFavoriteEndDate() throws IOException {
+    private String reportLegacyFavoriteEndDate(HttpServletRequest request, HttpServletResponse response)
+            throws IOException {
         var messages = java.util.ResourceBundle.getBundle("oscarResources", request.getLocale());
         response.sendError(HttpServletResponse.SC_BAD_REQUEST, messages.getString("WriteScript.favoriteCourseEndDate"));
         return NONE;
@@ -752,12 +757,12 @@ public final class RxWriteScriptController extends PageSupport {
      * @throws IOException if writing the error status fails
      * @since 2010-03-17
      */
-    public String updateReRxDrug() throws IOException {
+    public String updateReRxDrug(HttpServletRequest request, HttpServletResponse response) throws IOException {
         checkPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), PRIVILEGE_WRITE);
 
         // Staging mutates session state, and CSRFGuard only protects POST/PUT/DELETE/PATCH, so a
         // cross-origin GET could queue a drug for archival. The UI already POSTs.
-        if (refuseUnlessPost()) {
+        if (refuseUnlessPost(request, response)) {
             return NONE;
         }
 
@@ -768,11 +773,12 @@ public final class RxWriteScriptController extends PageSupport {
             return NONE;
         }
         synchronized (bean) {
-            return updateReRxDrugLocked(bean);
+            return updateReRxDrugLocked(request, response, bean);
         }
     }
 
-    private String updateReRxDrugLocked(RxSessionBean bean) throws IOException {
+    private String updateReRxDrugLocked(HttpServletRequest request, HttpServletResponse response,
+            RxSessionBean bean) throws IOException {
         List<String> reRxDrugIdList = bean.getReRxDrugIdList();
         String action = request.getParameter("action");
         String drugId = request.getParameter("reRxDrugId");
@@ -817,9 +823,9 @@ public final class RxWriteScriptController extends PageSupport {
      * @return {@code NONE} after writing the success or refusal response
      * @throws SecurityException when the caller may not write Rx for the patient
      */
-    public String saveCustomName() throws IOException {
+    public String saveCustomName(HttpServletRequest request, HttpServletResponse response) throws IOException {
         checkPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), PRIVILEGE_WRITE);
-        if (refuseUnlessPost()) {
+        if (refuseUnlessPost(request, response)) {
             return NONE;
         }
 
@@ -830,25 +836,26 @@ public final class RxWriteScriptController extends PageSupport {
             return NONE;
         }
         synchronized (bean) {
-            return saveCustomNameLocked(bean);
+            return saveCustomNameLocked(request, response, bean);
         }
     }
 
-    private boolean currentCardForRename(RxPrescriptionData.Prescription rx) {
+    private boolean currentCardForRename(HttpServletRequest request, RxPrescriptionData.Prescription rx) {
         return rx != null && rx.getPendingSubmission() == null
                 && rx.getDraftRevision().equals(request.getParameter("draftRevision"))
                 && Long.toString(rx.getCalculationSequence()).equals(request.getParameter("calculationAck"));
     }
 
-    private String saveCustomNameLocked(RxSessionBean bean) throws IOException {
+    private String saveCustomNameLocked(HttpServletRequest request, HttpServletResponse response,
+            RxSessionBean bean) throws IOException {
         int cardId;
         try {
             cardId = Integer.parseInt(request.getParameter("randomId"));
         } catch (NumberFormatException invalid) {
-            return reportInvalidDraft();
+            return reportInvalidDraft(response);
         }
         RxPrescriptionData.Prescription rx = bean.getStashItem2(cardId);
-        if (!currentCardForRename(rx)) {
+        if (!currentCardForRename(request, rx)) {
             RxSaveRefusals.refuseStaleStash(response);
             return NONE;
         }
@@ -858,7 +865,7 @@ public final class RxWriteScriptController extends PageSupport {
         }
         String customName = request.getParameter("customName");
         // Clearing a name is a valid draft edit. Issuing a custom medication still requires a name.
-        if (customName == null || !validCustomName(customName, true)) return reportInvalidDraft();
+        if (customName == null || !validCustomName(customName, true)) return reportInvalidDraft(response);
         if (customName.isBlank()) customName = null;
         boolean changed = !Objects.equals(org.apache.commons.lang3.StringUtils.trimToNull(rx.getCustomName()),
                 org.apache.commons.lang3.StringUtils.trimToNull(customName));
@@ -870,7 +877,8 @@ public final class RxWriteScriptController extends PageSupport {
         if (result.isCustomNote()) {
             JsonResponseWriter.write(response, Map.of(FIELD_CALCULATION_SEQUENCE, result.getCalculationSequence()));
         } else {
-            JsonResponseWriter.write(response, calculationResult(result, true, result.getCalculationSequence()));
+            JsonResponseWriter.write(response, calculationResult(request,
+                    result, true, result.getCalculationSequence()));
         }
         if (changed) {
             result.copyDraftFieldsTo(rx);
@@ -903,7 +911,7 @@ public final class RxWriteScriptController extends PageSupport {
      * The signed-in prescriber's default quantity for a new card. It belongs to this request only and is
      * handed to the code that fills the card, so another prescriber's request cannot replace it.
      */
-    private String defaultQuantity() {
+    private String defaultQuantity(HttpServletRequest request) {
         String quantity = null;
         try {
             String provider = (String) request.getSession().getAttribute("user"); // NOSONAR javabugs:S2259 - getSession() never returns null
@@ -950,11 +958,11 @@ public final class RxWriteScriptController extends PageSupport {
      * @return the operation's view result, {@code null} when no view is needed, or {@code NONE} after an error response
      * @throws SecurityException when the caller may not write Rx for the patient
      */
-    public String newCustomNote() throws IOException {
+    public String newCustomNote(HttpServletRequest request, HttpServletResponse response) throws IOException {
         logger.debug("=============Start newCustomNote RxWriteScriptController.java===============");
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         checkPrivilege(loggedInInfo, PRIVILEGE_WRITE);
-        if (refuseUnlessPost()) {
+        if (refuseUnlessPost(request, response)) {
             return NONE;
         }
 
@@ -966,11 +974,11 @@ public final class RxWriteScriptController extends PageSupport {
         }
 
         synchronized (bean) {
-            return newCustomNoteLocked(bean, loggedInInfo);
+            return newCustomNoteLocked(request, bean, loggedInInfo);
         }
     }
 
-    private String newCustomNoteLocked(RxSessionBean bean, LoggedInInfo loggedInInfo) {
+    private String newCustomNoteLocked(HttpServletRequest request, RxSessionBean bean, LoggedInInfo loggedInInfo) {
         try {
             RxPrescriptionData rxData = new RxPrescriptionData();
 
@@ -1020,10 +1028,11 @@ public final class RxWriteScriptController extends PageSupport {
      *
      * @return {@code NONE} on non-POST refusal, or {@code null} after updating session history
      */
-    public String listPreviousInstructions() throws IOException {
+    public String listPreviousInstructions(HttpServletRequest request, HttpServletResponse response)
+            throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         checkPrivilege(loggedInInfo, PRIVILEGE_READ);
-        if (refuseUnlessPost()) {
+        if (refuseUnlessPost(request, response)) {
             return NONE;
         }
 
@@ -1088,15 +1097,15 @@ public final class RxWriteScriptController extends PageSupport {
      * @return the operation's view result, {@code null} when no view is needed, or {@code NONE} after an error response
      * @throws SecurityException when the caller may not write Rx for the patient
      */
-    public String newCustomDrug() throws IOException {
+    public String newCustomDrug(HttpServletRequest request, HttpServletResponse response) throws IOException {
         logger.debug("=============Start newCustomDrug RxWriteScriptController.java===============");
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         checkPrivilege(loggedInInfo, PRIVILEGE_WRITE);
-        if (refuseUnlessPost()) {
+        if (refuseUnlessPost(request, response)) {
             return NONE;
         }
 
-        String defaultQuantity = defaultQuantity();
+        String defaultQuantity = defaultQuantity(request);
 
         // Changes staged Rx state: only the explicitly named patient's bean, never the fallback (#3875).
         RxSessionBean bean = RxRequestedPatientAccess.resolveForWrite(securityInfoManager, request, "_rx", "w");
@@ -1106,11 +1115,12 @@ public final class RxWriteScriptController extends PageSupport {
         }
 
         synchronized (bean) {
-            return newCustomDrugLocked(bean, loggedInInfo, defaultQuantity);
+            return newCustomDrugLocked(request, bean, loggedInInfo, defaultQuantity);
         }
     }
 
-    private String newCustomDrugLocked(RxSessionBean bean, LoggedInInfo loggedInInfo, String defaultQuantity) {
+    private String newCustomDrugLocked(HttpServletRequest request,
+            RxSessionBean bean, LoggedInInfo loggedInInfo, String defaultQuantity) {
         String customDrugName = request.getParameter("name");
         try {
             RxPrescriptionData rxData = new RxPrescriptionData();
@@ -1166,9 +1176,9 @@ public final class RxWriteScriptController extends PageSupport {
      * @return the operation's view result, {@code null} when no view is needed, or {@code NONE} after an error response
      * @throws SecurityException when the caller may not write Rx for the patient
      */
-    public String normalDrugSetCustom() throws IOException {
+    public String normalDrugSetCustom(HttpServletRequest request, HttpServletResponse response) throws IOException {
         checkPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), PRIVILEGE_WRITE);
-        if (refuseUnlessPost()) {
+        if (refuseUnlessPost(request, response)) {
             return NONE;
         }
 
@@ -1179,21 +1189,22 @@ public final class RxWriteScriptController extends PageSupport {
             return NONE;
         }
         synchronized (bean) {
-            return normalDrugSetCustomLocked(bean);
+            return normalDrugSetCustomLocked(request, response, bean);
         }
     }
 
-    private String normalDrugSetCustomLocked(RxSessionBean bean) throws IOException {
+    private String normalDrugSetCustomLocked(HttpServletRequest request, HttpServletResponse response,
+            RxSessionBean bean) throws IOException {
         String randomId = request.getParameter("randomId");
         String customDrugName = request.getParameter("customDrugName");
         logger.debug("randomId={}", LogSafe.sanitize(randomId));
         if (randomId != null && customDrugName != null) {
             RxPrescriptionData.Prescription normalRx = stagedCard(bean, randomId);
-            if (!currentCardForRename(normalRx)) {
+            if (!currentCardForRename(request, normalRx)) {
                 RxSaveRefusals.refuseStaleStash(response);
                 return NONE;
             }
-            if (!validCustomName(customDrugName, false)) return reportInvalidDraft();
+            if (!validCustomName(customDrugName, false)) return reportInvalidDraft(response);
             var customRx = StagedSigCalculator.applyProductChange(normalRx, customDrugName);
             if (bean.hasOtherSameCard(customRx)) {
                 response.sendError(HttpServletResponse.SC_CONFLICT);
@@ -1209,7 +1220,7 @@ public final class RxWriteScriptController extends PageSupport {
             setRenderedCards(request, bean, List.of(normalRx));
             return "newRx";
         }
-        return reportInvalidDraft();
+        return reportInvalidDraft(response);
     }
 
     /**
@@ -1262,14 +1273,14 @@ public final class RxWriteScriptController extends PageSupport {
      * @throws SecurityException when the caller may not write Rx for the patient
      */
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public String createNewRx() throws IOException {
+    public String createNewRx(HttpServletRequest request, HttpServletResponse response) throws IOException {
         logger.debug("=============Start createNewRx RxWriteScriptController.java===============");
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         checkPrivilege(loggedInInfo, PRIVILEGE_WRITE);
-        if (refuseUnlessPost()) {
+        if (refuseUnlessPost(request, response)) {
             return NONE;
         }
-        String defaultQuantity = defaultQuantity();
+        String defaultQuantity = defaultQuantity(request);
         // Changes staged Rx state: only the explicitly named patient's bean, never the fallback (#3875).
         RxSessionBean bean = RxRequestedPatientAccess.resolveForWrite(securityInfoManager, request, "_rx", "w");
         if (bean == null) {
@@ -1278,12 +1289,13 @@ public final class RxWriteScriptController extends PageSupport {
         }
 
         synchronized (bean) {
-            return createNewRxLocked(bean, loggedInInfo, defaultQuantity);
+            return createNewRxLocked(request, bean, loggedInInfo, defaultQuantity);
         }
     }
 
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of internal domain values")
-    private String createNewRxLocked(RxSessionBean bean, LoggedInInfo loggedInInfo, String defaultQuantity) {
+    private String createNewRxLocked(HttpServletRequest request,
+            RxSessionBean bean, LoggedInInfo loggedInInfo, String defaultQuantity) {
         String success = "newRx";
         try {
             RxPrescriptionData rxData = new RxPrescriptionData();
@@ -1468,9 +1480,9 @@ public final class RxWriteScriptController extends PageSupport {
      */
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     @SuppressWarnings("unused")
-    public String updateDrug() throws IOException {
+    public String updateDrug(HttpServletRequest request, HttpServletResponse response) throws IOException {
         checkPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), PRIVILEGE_WRITE);
-        if (refuseUnlessPost()) {
+        if (refuseUnlessPost(request, response)) {
             return NONE;
         }
 
@@ -1482,11 +1494,12 @@ public final class RxWriteScriptController extends PageSupport {
         }
 
         synchronized (bean) {
-            return updateDrugLocked(bean);
+            return updateDrugLocked(request, response, bean);
         }
     }
 
-    private String updateDrugLocked(RxSessionBean bean) throws IOException {
+    private String updateDrugLocked(HttpServletRequest request, HttpServletResponse response,
+            RxSessionBean bean) throws IOException {
         String action = request.getParameter("action");
         boolean parseInstructions = "parseInstructions".equals(action);
         if (!parseInstructions && !"updateQty".equals(action)) {
@@ -1558,7 +1571,7 @@ public final class RxWriteScriptController extends PageSupport {
                 response.sendError(HttpServletResponse.SC_BAD_REQUEST);
                 return NONE;
             }
-            Map<String, Object> fields = calculationResult(calculated, parseInstructions, sequence);
+            Map<String, Object> fields = calculationResult(request, calculated, parseInstructions, sequence);
             byte[] result = OBJECT_MAPPER.writeValueAsBytes(fields);
             response.setContentType("application/json");
             response.getOutputStream().write(result);
@@ -1595,7 +1608,8 @@ public final class RxWriteScriptController extends PageSupport {
         StagedSigCalculator.applyQuantityEdit(rx, submittedQuantity);
     }
 
-    private Map<String, Object> calculationResult(RxPrescriptionData.Prescription rx, boolean directions, int sequence) {
+    private Map<String, Object> calculationResult(HttpServletRequest request,
+            RxPrescriptionData.Prescription rx, boolean directions, int sequence) {
         Map<String, Object> result = new HashMap<>();
         // Zero tells the page to keep the quantity it shows. An empty suggestion explicitly clears it.
         String calQuantity = directions && !rx.isQuantitySuggested() ? "0" : cardQuantity(rx);
@@ -1630,9 +1644,9 @@ public final class RxWriteScriptController extends PageSupport {
      * @throws IOException when writing the JSON response fails
      * @throws SecurityException when the caller may not write Rx for the patient
      */
-    public String previewLegacyQuantity() throws IOException {
+    public String previewLegacyQuantity(HttpServletRequest request, HttpServletResponse response) throws IOException {
         checkPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), PRIVILEGE_WRITE);
-        if (refuseUnlessPost()) {
+        if (refuseUnlessPost(request, response)) {
             return NONE;
         }
 
@@ -1717,7 +1731,7 @@ public final class RxWriteScriptController extends PageSupport {
      *
      * @return the staged-card view, or {@code null} when nothing is staged
      */
-    public String iterateStash() {
+    public String iterateStash(HttpServletRequest request) {
         // Dispatched before execute()'s common privilege check: check _rx read here, globally and
         // (through resolveForRead) for the patient whose stash is rendered (#3908).
         checkPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), PRIVILEGE_READ);
@@ -1746,9 +1760,9 @@ public final class RxWriteScriptController extends PageSupport {
      * @throws SecurityException when the caller may not write Rx for the patient
      */
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public String updateSpecialInstruction() throws Exception {
+    public String updateSpecialInstruction(HttpServletRequest request, HttpServletResponse response) throws Exception {
         checkPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), PRIVILEGE_WRITE);
-        if (refuseUnlessPost()) {
+        if (refuseUnlessPost(request, response)) {
             return NONE;
         }
 
@@ -1759,7 +1773,8 @@ public final class RxWriteScriptController extends PageSupport {
         }
         synchronized (bean) {
             String id = request.getParameter("randomId");
-            return updatePropertyLocked(bean, id == null ? null : "siInput_" + id, request.getParameter("specialInstruction"));
+            return updatePropertyLocked(request, response,
+                    bean, id == null ? null : "siInput_" + id, request.getParameter("specialInstruction"));
         }
     }
 
@@ -1779,9 +1794,9 @@ public final class RxWriteScriptController extends PageSupport {
      * @throws SecurityException when the caller may not write Rx for the patient
      */
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public String updateProperty() throws Exception {
+    public String updateProperty(HttpServletRequest request, HttpServletResponse response) throws Exception {
         checkPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), PRIVILEGE_WRITE);
-        if (refuseUnlessPost()) {
+        if (refuseUnlessPost(request, response)) {
             return NONE;
         }
 
@@ -1792,12 +1807,14 @@ public final class RxWriteScriptController extends PageSupport {
             return NONE;
         }
         synchronized (bean) {
-            return updatePropertyLocked(bean, request.getParameter("elementId"), request.getParameter("propertyValue"));
+            return updatePropertyLocked(request, response,
+                    bean, request.getParameter("elementId"), request.getParameter("propertyValue"));
         }
     }
 
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of internal domain values")
-    private String updatePropertyLocked(RxSessionBean bean, String elem, String val) throws IOException {
+    private String updatePropertyLocked(HttpServletRequest request, HttpServletResponse response,
+            RxSessionBean bean, String elem, String val) throws IOException {
         if (elem == null || val == null) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
@@ -1823,7 +1840,7 @@ public final class RxWriteScriptController extends PageSupport {
             boolean durationUnitDefaulted = false;
             if (elem.equals("method_" + num)) {
                 if (val.isEmpty() || Strings.CI.equals(val, "null")) {
-                    writeRestoredPropertyValue(current.getMethod());
+                    writeRestoredPropertyValue(response, current.getMethod());
                 } else {
                     rx.setMethod(val);
                     clinicalFieldUpdated = !val.equals(org.apache.commons.lang3.StringUtils.trimToNull(current.getMethod()));
@@ -1834,7 +1851,7 @@ public final class RxWriteScriptController extends PageSupport {
                 clinicalFieldUpdated = !Objects.equals(route, org.apache.commons.lang3.StringUtils.trimToNull(current.getRoute()));
             } else if (elem.equals("frequency_" + num)) {
                 if (val.isEmpty() || Strings.CI.equals(val, "null")) {
-                    writeRestoredPropertyValue(current.getFrequencyCode());
+                    writeRestoredPropertyValue(response, current.getFrequencyCode());
                 } else {
                     rx.setFrequencyCode(val);
                     clinicalFieldUpdated = !val.equals(org.apache.commons.lang3.StringUtils.trimToNull(current.getFrequencyCode()));
@@ -1842,10 +1859,11 @@ public final class RxWriteScriptController extends PageSupport {
             } else if (elem.equals("minimum_" + num)) {
                 String trimmed = val.trim();
                 if (trimmed.isEmpty() || trimmed.equalsIgnoreCase("null")) {
-                    writeRestoredPropertyValue(current.getTakeMin() > 0f ? DoseText.of(current.getTakeMin()) : "");
+                    writeRestoredPropertyValue(response,
+                            current.getTakeMin() > 0f ? DoseText.of(current.getTakeMin()) : "");
                 } else {
                     Float dose = parseDoseAmount(trimmed, current.getTakeMin(), current.getTakeMax());
-                    if (dose == null) return reportInvalidDose();
+                    if (dose == null) return reportInvalidDose(response);
                     clinicalFieldUpdated = Float.compare(dose, current.getTakeMin()) != 0;
                     if (clinicalFieldUpdated) rx.setTakeMin(dose);
                     if (clinicalFieldUpdated && current.getTakeMax() > 0f && dose > current.getTakeMax()) {
@@ -1856,10 +1874,11 @@ public final class RxWriteScriptController extends PageSupport {
             } else if (elem.equals("maximum_" + num)) {
                 String trimmed = val.trim();
                 if (trimmed.isEmpty() || trimmed.equalsIgnoreCase("null")) {
-                    writeRestoredPropertyValue(current.getTakeMax() > 0f ? DoseText.of(current.getTakeMax()) : "");
+                    writeRestoredPropertyValue(response,
+                            current.getTakeMax() > 0f ? DoseText.of(current.getTakeMax()) : "");
                 } else {
                     Float dose = parseDoseAmount(trimmed, current.getTakeMax(), current.getTakeMin());
-                    if (dose == null) return reportInvalidDose();
+                    if (dose == null) return reportInvalidDose(response);
                     clinicalFieldUpdated = Float.compare(dose, current.getTakeMax()) != 0;
                     if (clinicalFieldUpdated && dose < rx.getTakeMin()) {
                         RxSaveRefusals.reportInvalidDoseRange(request, response, false);
@@ -1872,16 +1891,16 @@ public final class RxWriteScriptController extends PageSupport {
                 // A textarea normalizes line endings when it echoes a stored free-text course.
                 String displayedCourse = Objects.toString(current.getDuration(), "").replace("\r\n", "\n").replace('\r', '\n').trim();
                 if (trimmed.isEmpty() || Strings.CI.equals(trimmed, "null")) {
-                    writeRestoredPropertyValue(current.getDuration());
+                    writeRestoredPropertyValue(response, current.getDuration());
                 } else if (!trimmed.equals(displayedCourse)) {
-                    if (!trimmed.matches(UP_TO_NINE_DIGITS)) return reportInvalidDuration();
+                    if (!trimmed.matches(UP_TO_NINE_DIGITS)) return reportInvalidDuration(response);
                     int parsedDuration = Integer.parseInt(trimmed);
                     rx.setDuration(trimmed);
                     rx.setDurationSpecifiedByUser(parsedDuration > 0);
                     String submittedUnit = org.apache.commons.lang3.StringUtils.trimToNull(request.getParameter("durationUnit"));
                     if (submittedUnit != null && !Strings.CI.equals(submittedUnit, "null")) {
                         String normalizedUnit = normalizeDurationUnit(submittedUnit);
-                        if (normalizedUnit == null) return reportInvalidDuration();
+                        if (normalizedUnit == null) return reportInvalidDuration(response);
                         rx.setDurationUnit(normalizedUnit);
                     }
                     // S24: A positive numeric duration with a blank unit would compute endDate = startDate; default to Days.
@@ -1894,11 +1913,11 @@ public final class RxWriteScriptController extends PageSupport {
                 }
             } else if (elem.equals("durationUnit_" + num)) {
                 if (val.isEmpty() || Strings.CI.equals(val, "null")) {
-                    writeRestoredPropertyValue(current.getDurationUnit());
+                    writeRestoredPropertyValue(response, current.getDurationUnit());
                 } else if (!val.equals(formText(current.getDurationUnit()))) {
                     // Blur posts even an untouched historical unit. Only validate and normalize a new value.
                     String normalizedUnit = normalizeDurationUnit(val);
-                    if (normalizedUnit == null) return reportInvalidDuration();
+                    if (normalizedUnit == null) return reportInvalidDuration(response);
                     rx.setDurationUnit(normalizedUnit);
                     clinicalFieldUpdated = !normalizedUnit.equals(org.apache.commons.lang3.StringUtils.trimToNull(current.getDurationUnit()));
 
@@ -1907,9 +1926,9 @@ public final class RxWriteScriptController extends PageSupport {
             } else if (elem.equals("repeats_" + num)) {
                 String trimmed = val.trim();
                 if (trimmed.isEmpty() || trimmed.equalsIgnoreCase("null")) {
-                    writeRestoredPropertyValue(Objects.toString(current.getRecordedRepeat(), ""));
+                    writeRestoredPropertyValue(response, Objects.toString(current.getRecordedRepeat(), ""));
                 } else {
-                    if (!trimmed.matches(UP_TO_NINE_DIGITS)) return reportInvalidRepeats();
+                    if (!trimmed.matches(UP_TO_NINE_DIGITS)) return reportInvalidRepeats(response);
                     int updatedRepeat = Integer.parseInt(trimmed);
                     if (!Objects.equals(updatedRepeat, current.getRecordedRepeat())) {
                         rx.setRepeat(updatedRepeat);
@@ -1994,7 +2013,7 @@ public final class RxWriteScriptController extends PageSupport {
      * @throws SecurityException when the caller may not write Rx for the patient
      */
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public String updateSaveAllDrugs() throws IOException {
+    public String updateSaveAllDrugs(HttpServletRequest request, HttpServletResponse response) throws IOException {
         checkPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), PRIVILEGE_WRITE);
 
         // Saves the prescription, its drugs and any ReRx archival: POST-only, checked before the
@@ -2008,7 +2027,7 @@ public final class RxWriteScriptController extends PageSupport {
         // A committed receipt remains authoritative after session expiry or a newer draft.
         // Authorize the explicitly submitted patient before looking up any durable result.
         int receiptPatient = RxSessionBeanResolver.requestedDemographicNo(request);
-        String receiptToken = submittedReceiptToken();
+        String receiptToken = submittedReceiptToken(request);
         request.setAttribute("rxSubmittedReceiptToken", receiptToken);
         if (receiptPatient > 0 && receiptToken != null) {
             LoggedInInfo receiptInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
@@ -2018,7 +2037,8 @@ public final class RxWriteScriptController extends PageSupport {
             if (saved != null) {
                 // The receipt names the rendered cards, not what was typed into them: only a
                 // request carrying the fields that save stored is its replay.
-                boolean sameContent = storedSubmittedContent(receiptInfo.getLoggedInProviderNo(), receiptPatient, saved, receiptToken);
+                boolean sameContent = storedSubmittedContent(request,
+                        receiptInfo.getLoggedInProviderNo(), receiptPatient, saved, receiptToken);
                 Map<String, String> acknowledged = null;
                 if ("SAVED".equals(saved.outcome())) {
                     RxSessionBean savedBean = RxSessionBeanResolver.resolve(request);
@@ -2027,7 +2047,7 @@ public final class RxWriteScriptController extends PageSupport {
                         if (sameContent) {
                             // The workspace is shared by every window of this session's patient.
                             synchronized (savedBean) {
-                                acknowledged = acknowledgeSavedCards(savedBean, saved.scriptId());
+                                acknowledged = acknowledgeSavedCards(request, savedBean, saved.scriptId());
                             }
                         }
                     }
@@ -2056,7 +2076,7 @@ public final class RxWriteScriptController extends PageSupport {
         // window must not shift a cached index onto another drug partway through this save.
         try {
             synchronized (bean) {
-                result = updateSaveAllDrugsLocked(bean, loggedInInfo);
+                result = updateSaveAllDrugsLocked(request, response, bean, loggedInInfo);
                 if ("refresh".equals(result)) {
                     Map<String, String> revisions = new HashMap<>();
                     for (RxPrescriptionData.Prescription card : bean.getStash()) {
@@ -2100,7 +2120,8 @@ public final class RxWriteScriptController extends PageSupport {
                 org.apache.commons.lang3.StringUtils.trimToNull(name == null ? null : name.replaceAll("\\R", "")));
     }
 
-    private boolean matchesProductCalculation(RxPrescriptionData.Prescription card, String key, String name) {
+    private boolean matchesProductCalculation(HttpServletRequest request,
+            RxPrescriptionData.Prescription card, String key, String name) {
         if (!matchesCardName(card, name)) return false;
         if (!card.hasChangedProduct()) return true;
         String submittedQuantity = request.getParameter("quantity_" + key);
@@ -2117,7 +2138,8 @@ public final class RxWriteScriptController extends PageSupport {
     }
 
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of internal domain values")
-    private String updateSaveAllDrugsLocked(RxSessionBean bean, LoggedInInfo loggedInInfo) throws IOException {
+    private String updateSaveAllDrugsLocked(HttpServletRequest request, HttpServletResponse response,
+            RxSessionBean bean, LoggedInInfo loggedInInfo) throws IOException {
         Map<RxPrescriptionData.Prescription, String> draftInstructions = new java.util.IdentityHashMap<>();
         Map<RxPrescriptionData.Prescription, RxPrescriptionData.Prescription> validatedCards = new java.util.IdentityHashMap<>();
         Enumeration em = request.getParameterNames();
@@ -2147,12 +2169,12 @@ public final class RxWriteScriptController extends PageSupport {
                 String recordedName = card.getPrescribingName();
                 if ((!card.isCustomNote() && org.apache.commons.lang3.StringUtils.isBlank(submittedName))
                         || (submittedName == null && org.apache.commons.lang3.StringUtils.isNotBlank(recordedName))) {
-                    return reportInvalidDraft();
+                    return reportInvalidDraft(response);
                 }
                 // A rename is a separate, acknowledged calculation. Never issue stale generated fields
                 // alongside an unacknowledged product, or silently replace them during a save.
                 if (!card.isCustomNote() && (card.hasParsedDose() || card.isQuantitySuggested() || card.hasCarriedDirections())
-                        && !matchesProductCalculation(card, key, submittedName)) {
+                        && !matchesProductCalculation(request, card, key, submittedName)) {
                     RxSaveRefusals.refuseStaleStash(response);
                     return NONE;
                 }
@@ -2167,7 +2189,7 @@ public final class RxWriteScriptController extends PageSupport {
                 // date the prescriber never entered (#5003). Refuse it before any card changes.
                 for (String field : List.of("writtenDate_", "rxDate_")) {
                     if (!isCalendarDateOrPartial(request.getParameter(field + key))) {
-                        return reportInvalidDate();
+                        return reportInvalidDate(response);
                     }
                 }
                 // Browser checks are feedback only. Direct submissions must not normalize an impossible
@@ -2175,10 +2197,10 @@ public final class RxWriteScriptController extends PageSupport {
                 String pickupDate = request.getParameter("pickupDate_" + key);
                 String pickupTime = request.getParameter("pickupTime_" + key);
                 if (pickupDate != null && !pickupDate.isBlank() && RxUtil.parsePickupDate(pickupDate) == null) {
-                    return reportInvalidPickup("DATE");
+                    return reportInvalidPickup(response, "DATE");
                 }
                 if (pickupTime != null && !pickupTime.isBlank() && RxUtil.parsePickupTime(pickupTime) == null) {
-                    return reportInvalidPickup("TIME");
+                    return reportInvalidPickup(response, "TIME");
                 }
                 String reason = request.getParameter("reasonCode_" + key);
                 String codingSystem = request.getParameter("codingSystem_" + key);
@@ -2186,7 +2208,7 @@ public final class RxWriteScriptController extends PageSupport {
                 codingSystem = codingSystem == null ? card.getDrugReasonCodeSystem() : codingSystem.trim();
                 if (!StringUtils.isNullOrEmpty(reason)
                         && !new CodingSystemManager().isCodeAvailable(codingSystem, reason)) {
-                    return reportInvalidDraft();
+                    return reportInvalidDraft(response);
                 }
             }
             String pharmacy = request.getParameter("rxPharmacyId");
@@ -2195,7 +2217,7 @@ public final class RxWriteScriptController extends PageSupport {
             RxSaveRefusals.reportInvalidDoseRange(request, response, false);
             return NONE;
         } catch (NumberFormatException e) {
-            return reportInvalidDraft();
+            return reportInvalidDraft(response);
         } catch (RuntimeException e) {
             logger.error("Prescription draft validation unavailable ({})", e.getClass().getSimpleName());
             response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
@@ -2403,12 +2425,13 @@ public final class RxWriteScriptController extends PageSupport {
                     if (rx.isFavoriteEndDateRequired()) {
                         String[] submittedEnds = request.getParameterValues("favoriteEndDate_" + num);
                         try {
-                            if (submittedEnds == null || submittedEnds.length != 1) return reportInvalidFavoriteEnd(rx);
+                            if (submittedEnds == null || submittedEnds.length != 1) return reportInvalidFavoriteEnd(response,
+                                    rx);
                             rx.setEndDate(parseLegacyDate(submittedEnds[0], true));
                         } catch (IllegalArgumentException invalidDate) {
-                            return reportInvalidFavoriteEnd(rx);
+                            return reportInvalidFavoriteEnd(response, rx);
                         }
-                        if (!rx.hasValidFavoriteEndDate()) return reportInvalidFavoriteEnd(rx);
+                        if (!rx.hasValidFavoriteEndDate()) return reportInvalidFavoriteEnd(response, rx);
                     }
                     if (!isOutsideProvider) {
                         rx.setOutsideProviderName("");
@@ -2481,14 +2504,14 @@ public final class RxWriteScriptController extends PageSupport {
                 return NONE;
             } catch (Exception e) {
                 logger.error("Prescription draft validation failed ({})", e.getClass().getSimpleName());
-                return reportInvalidDraft();
+                return reportInvalidDraft(response);
             }
         }
         validatedCards.forEach((current, validated) -> validated.copyDraftFieldsTo(current));
         // The patient and permission were checked before taking the bean monitor. Re-resolving
         // through saveDrug here would acquire the session mutex while holding the bean lock.
         try {
-            request.setAttribute("scriptId", persistStash(loggedInInfo, bean));
+            request.setAttribute("scriptId", persistStash(request, loggedInInfo, bean));
         } catch (RuntimeException failure) {
             // JPA rollback does not restore session objects. Keep the editable SIG raw
             // so reopening this retained draft cannot compose Qty/Repeats a second time.
@@ -2499,7 +2522,7 @@ public final class RxWriteScriptController extends PageSupport {
     }
 
     /** Saves the staged cards as one prescription; see {@link RxStashSaveService#persistStash}. */
-    String persistStash(LoggedInInfo loggedInInfo, RxSessionBean bean) {
+    String persistStash(HttpServletRequest request, LoggedInInfo loggedInInfo, RxSessionBean bean) {
         return stashSaves.persistStash(request, loggedInInfo, bean, legacyForm());
     }
 
@@ -2509,9 +2532,10 @@ public final class RxWriteScriptController extends PageSupport {
     }
 
     /** A pre-upgrade save may have committed before its reply was lost. Never dispatch the submitted edits. */
-    private String reconcileRetiredSave(LoggedInInfo info) throws IOException {
+    private String reconcileRetiredSave(HttpServletRequest request, HttpServletResponse response,
+            LoggedInInfo info) throws IOException {
         int patient = RxSessionBeanResolver.requestedDemographicNo(request);
-        String token = submittedReceiptToken();
+        String token = submittedReceiptToken(request);
         if (patient <= 0 || token == null) {
             RxSaveRefusals.reportLegacyRecovery(request, response, "SearchDrug.js.saveUncertain");
             return NONE;
@@ -2539,7 +2563,7 @@ public final class RxWriteScriptController extends PageSupport {
         return NONE;
     }
 
-    private String submittedReceiptToken() {
+    private String submittedReceiptToken(HttpServletRequest request) {
         Map<String, String> versions = new java.util.TreeMap<>();
         Enumeration<String> names = request.getParameterNames();
         while (names.hasMoreElements()) {
@@ -2553,7 +2577,7 @@ public final class RxWriteScriptController extends PageSupport {
     }
 
     /** Whether the saved draft stored exactly the fields this request carries. */
-    private boolean storedSubmittedContent(String provider, int patient,
+    private boolean storedSubmittedContent(HttpServletRequest request, String provider, int patient,
             io.github.carlos_emr.carlos.managers.RxSubmissionReceiptService.Receipt receipt, String draftToken) {
         return "SAVED".equals(receipt.outcome())
                 && rxSubmissionReceiptService
@@ -2576,7 +2600,8 @@ public final class RxWriteScriptController extends PageSupport {
      * @param scriptId the script the receipt names
      * @return the staged cards' current revisions by card key, or {@code null} when the page keeps none
      */
-    private Map<String, String> acknowledgeSavedCards(RxSessionBean bean, Integer scriptId) {
+    private Map<String, String> acknowledgeSavedCards(HttpServletRequest request,
+            RxSessionBean bean, Integer scriptId) {
         Map<String, String> revisions = new java.util.TreeMap<>();
         Enumeration<String> names = request.getParameterNames();
         while (names.hasMoreElements()) {
@@ -2622,14 +2647,15 @@ public final class RxWriteScriptController extends PageSupport {
                 && java.time.YearMonth.of(Integer.parseInt(full.group(1)), month).isValidDay(Integer.parseInt(full.group(3)));
     }
 
-    private String reportInvalidFavoriteEnd(RxPrescriptionData.Prescription card) throws IOException {
+    private String reportInvalidFavoriteEnd(HttpServletResponse response,
+            RxPrescriptionData.Prescription card) throws IOException {
         response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
         response.setContentType("application/json");
         OBJECT_MAPPER.writeValue(response.getWriter(), Map.of("error", "INVALID_FAVORITE_END_DATE", "cardId", card.getRandomId()));
         return NONE;
     }
 
-    private String reportInvalidDate() throws IOException {
+    private String reportInvalidDate(HttpServletResponse response) throws IOException {
         response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
         response.setContentType("application/json");
         response.getWriter().write("{\"error\":\"INVALID_RX_DATE\"}");
@@ -2638,7 +2664,7 @@ public final class RxWriteScriptController extends PageSupport {
 
     // FindSecBugs XSS_SERVLET: an application/json error body; field is only the literal "DATE" or "TIME" from the callers.
     @SuppressFBWarnings(value = "XSS_SERVLET", justification = "application/json error body; field is a caller literal (DATE or TIME), never request data")
-    private String reportInvalidPickup(String field) throws IOException {
+    private String reportInvalidPickup(HttpServletResponse response, String field) throws IOException {
         response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
         response.setContentType("application/json");
         response.getWriter().write("{\"error\":\"INVALID_RX_PICKUP_" + field + "\"}");
@@ -2689,23 +2715,23 @@ public final class RxWriteScriptController extends PageSupport {
      * Refuses an inline Min/Max update with 400 and a fixed JSON error the card reports to the
      * prescriber (#5003). The staged card is left unchanged.
      */
-    private String reportInvalidDose() throws IOException {
+    private String reportInvalidDose(HttpServletResponse response) throws IOException {
         response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
         response.setContentType("application/json");
         response.getWriter().write("{\"error\":\"INVALID_RX_DOSE\"}");
         return NONE;
     }
 
-    /** As {@link #reportInvalidDose()}, for an inline repeats value that is not a whole number. */
-    private String reportInvalidRepeats() throws IOException {
+    /** As {@link #reportInvalidDose}, for an inline repeats value that is not a whole number. */
+    private String reportInvalidRepeats(HttpServletResponse response) throws IOException {
         response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
         response.setContentType("application/json");
         response.getWriter().write("{\"error\":\"INVALID_RX_REPEATS\"}");
         return NONE;
     }
 
-    /** As {@link #reportInvalidDose()}, for an inline duration value that is not a whole number. */
-    private String reportInvalidDuration() throws IOException {
+    /** As {@link #reportInvalidDose}, for an inline duration value that is not a whole number. */
+    private String reportInvalidDuration(HttpServletResponse response) throws IOException {
         response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
         response.setContentType("application/json");
         response.getWriter().write("{\"error\":\"INVALID_RX_DURATION\"}");
@@ -2713,14 +2739,14 @@ public final class RxWriteScriptController extends PageSupport {
     }
 
     /** Returns the retained staged value when the user clears an inline field. */
-    private void writeRestoredPropertyValue(String retainedValue) throws IOException {
+    private void writeRestoredPropertyValue(HttpServletResponse response, String retainedValue) throws IOException {
         byte[] body = OBJECT_MAPPER.writeValueAsBytes(Map.of("restoredValue", Objects.toString(retainedValue, "")));
         response.setContentType("application/json");
         // Jackson encodes the retained card value as JSON. The client restores it using textContent.
         response.getOutputStream().write(body); // nosemgrep: java.lang.security.audit.xss.no-direct-response-writer.no-direct-response-writer -- Jackson-encoded JSON consumed as textContent
     }
 
-    private String reportInvalidDraft() throws IOException {
+    private String reportInvalidDraft(HttpServletResponse response) throws IOException {
         response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
         response.setContentType("application/json");
         response.getWriter().write("{\"error\":\"INVALID_RX_DRAFT\"}");
@@ -2738,10 +2764,11 @@ public final class RxWriteScriptController extends PageSupport {
      * @return {@code NONE}; the JSON result is written directly
      * @throws SecurityException when the caller may not write Rx for the patient
      */
-    public String updateLongTermStatus() throws IOException, Exception {
+    public String updateLongTermStatus(HttpServletRequest request, HttpServletResponse response)
+            throws IOException, Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         checkPrivilege(loggedInInfo, PRIVILEGE_WRITE);
-        if (refuseUnlessPost()) {
+        if (refuseUnlessPost(request, response)) {
             return NONE;
         }
 
@@ -2841,7 +2868,7 @@ public final class RxWriteScriptController extends PageSupport {
      * @param request the current request
      * @throws SecurityException when the caller may not write Rx for the patient
      */
-    public void saveDrug(final HttpServletRequest request) {
+    public void saveDrug(final HttpServletRequest request, HttpServletResponse response) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         checkPrivilege(loggedInInfo, PRIVILEGE_WRITE);
 
@@ -2853,13 +2880,14 @@ public final class RxWriteScriptController extends PageSupport {
         RxRequestedPatientAccess.requirePatient(securityInfoManager, loggedInInfo,
                 bean.getDemographicNo(), "_rx", PRIVILEGE_WRITE);
 
-        String token = submittedReceiptToken();
+        String token = submittedReceiptToken(request);
         if (token != null) {
             var receipt = rxSubmissionReceiptService
                     .find(loggedInInfo.getLoggedInProviderNo(), bean.getDemographicNo(), token);
             if (receipt != null) {
                 try {
-                    RxSaveRefusals.reportReceipt(request, response, legacyForm(), receipt, storedSubmittedContent(loggedInInfo.getLoggedInProviderNo(),
+                    RxSaveRefusals.reportReceipt(request, response, legacyForm(), receipt, storedSubmittedContent(request,
+                            loggedInInfo.getLoggedInProviderNo(),
                             bean.getDemographicNo(), receipt, token), null);
                 } catch (IOException failure) { throw new java.io.UncheckedIOException(failure); }
                 return;
@@ -2881,7 +2909,7 @@ public final class RxWriteScriptController extends PageSupport {
             } catch (IOException e) {
                 throw new java.io.UncheckedIOException(e);
             }
-            persistStash(loggedInInfo, bean);
+            persistStash(request, loggedInInfo, bean);
         }
     }
 
@@ -2896,7 +2924,8 @@ public final class RxWriteScriptController extends PageSupport {
      */
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public String getInstructionsAutocomplete() throws IOException {
+    public String getInstructionsAutocomplete(HttpServletRequest request, HttpServletResponse response)
+            throws IOException {
         checkPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), PRIVILEGE_READ);
 
         String randomId = request.getParameter("randomId");
@@ -2968,7 +2997,8 @@ public final class RxWriteScriptController extends PageSupport {
      *
      * @return {@code NONE}; the JSON is written directly
      */
-    public String searchSpecialInstructions() throws IOException {
+    public String searchSpecialInstructions(HttpServletRequest request, HttpServletResponse response)
+            throws IOException {
         // Dispatched before execute()'s common privilege check; stored instructions are Rx data.
         checkPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), PRIVILEGE_READ);
 		String str = request.getParameter("query");
@@ -2991,7 +3021,8 @@ public final class RxWriteScriptController extends PageSupport {
      *
      * @return {@code NONE}; the JSON is written directly
      */
-    public String checkNoStashItem() throws IOException, Exception {
+    public String checkNoStashItem(HttpServletRequest request, HttpServletResponse response)
+            throws IOException, Exception {
         // Dispatched before execute()'s common privilege check: the staged count is Rx state, so
         // require global _rx read here and, through resolveForRead, for the patient (#3908).
         checkPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), PRIVILEGE_READ);
@@ -3018,7 +3049,7 @@ public final class RxWriteScriptController extends PageSupport {
      *
      * @return {@code true} when the request was refused with 405
      */
-    private boolean refuseUnlessPost() throws IOException {
+    private boolean refuseUnlessPost(HttpServletRequest request, HttpServletResponse response) throws IOException {
         if ("POST".equals(request.getMethod())) {
             return false;
         }

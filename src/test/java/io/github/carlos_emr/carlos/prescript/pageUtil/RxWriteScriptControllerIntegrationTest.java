@@ -1075,7 +1075,7 @@ class RxWriteScriptControllerIntegrationTest extends CarlosWebTestBase {
         addRequestParameter("demographicNo", "1001");
 
         try (MockedStatic<LogAction> logAction = mockStatic(LogAction.class)) {
-            action.saveDrug(getMockRequest());
+            action.saveDrug(getMockRequest(), mockResponse);
 
             logAction.verifyNoInteractions();
         }
@@ -1114,7 +1114,7 @@ class RxWriteScriptControllerIntegrationTest extends CarlosWebTestBase {
              var _ =
                      org.mockito.Mockito.mockConstruction(io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData.class,
                              (mock, context) -> when(mock.saveScript(any(), any())).thenReturn("77"))) {
-            scriptId = action.persistStash(mockLoggedInInfo, bean);
+            scriptId = action.persistStash(mockRequest, mockLoggedInInfo, bean);
             // Every stash save now commits its own REQUIRES_NEW transaction before returning.
             // Its audit must already be queued, independently of the enclosing test transaction.
             verifyAudited(logAction, 3003);

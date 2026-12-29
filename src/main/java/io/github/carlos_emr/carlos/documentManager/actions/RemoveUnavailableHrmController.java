@@ -4,7 +4,6 @@
  */
 package io.github.carlos_emr.carlos.documentManager.actions;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.documentManager.UnavailableHrmAttachmentService;
@@ -15,6 +14,9 @@ import java.io.IOException;
 
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
+
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 
 /** CSRFGuard-protected native endpoint; tokens identify relationships only in the current session. */
 @PageController
@@ -29,9 +31,7 @@ public class RemoveUnavailableHrmController extends PageSupport {
     }
 
     @RequestMapping(path = "/documentManager/removeUnavailableHrm", method = {RequestMethod.GET, RequestMethod.POST})
-    public String execute() throws IOException {
-        var request = CurrentRequest.getRequest();
-        var response = CurrentRequest.getResponse();
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
         var info = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (info == null || !securityInfoManager
                 .hasPrivilege(info, "_con", "w", (String) null)) {

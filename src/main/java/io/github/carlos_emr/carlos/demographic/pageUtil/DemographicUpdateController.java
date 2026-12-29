@@ -22,7 +22,6 @@
 package io.github.carlos_emr.carlos.demographic.pageUtil;
 
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -144,9 +143,6 @@ public class DemographicUpdateController extends PageSupport {
     private static final DateTimeFormatter STRICT_THREE_BOX_DATE =
             DateTimeFormatter.ofPattern("uuuu-M-d", Locale.ROOT).withResolverStyle(ResolverStyle.STRICT);
 
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     private final SecurityInfoManager securityInfoManager;
     private final WaitingListAvailabilityService waitingListAvailabilityService;
     private final DemographicDao demographicDao;
@@ -201,9 +197,9 @@ public class DemographicUpdateController extends PageSupport {
     @Outcome(name = "conflict", view = "/WEB-INF/jsp/demographic/demographicUpdateConflict.jsp")
     @Outcome(name = "methodNotAllowed", status = 405)
     @Outcome(name = "error", view = "/WEB-INF/jsp/error/errorpage.jsp")
-    public String execute() throws IOException {
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
         try {
-            return updateRecord();
+            return updateRecord(request, response);
         } catch (DemographicConsentInput.InvalidChoiceException _) {
             request.setAttribute("invalidConsent", Boolean.TRUE);
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
@@ -214,7 +210,7 @@ public class DemographicUpdateController extends PageSupport {
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
     @SuppressFBWarnings(value = {"IMPROPER_UNICODE", "UNVALIDATED_REDIRECT"}, justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
-    private String updateRecord() throws IOException {
+    private String updateRecord(HttpServletRequest request, HttpServletResponse response) throws IOException {
         if (!"POST".equals(request.getMethod())) {
             return "methodNotAllowed";
         }
@@ -282,19 +278,19 @@ public class DemographicUpdateController extends PageSupport {
         }
 
         List<String> dateValidationErrors = new ArrayList<>();
-        applyForm(demographic, proNo, dateValidationErrors);
+        applyForm(request, demographic, proNo, dateValidationErrors);
 
         List<String> fieldLengthValidationErrors = new ArrayList<>(demographic.validateFieldLengths());
         fieldLengthValidationErrors.addAll(dateValidationErrors);
         // The custom fields (alert, nurse, resident, midwife) and the waiting-list note are written
         // after the patient row, so they are checked here too, before anything is saved (#5869).
-        fieldLengthValidationErrors.addAll(postedCust(demographicNo, null).validateFieldLengths());
+        fieldLengthValidationErrors.addAll(postedCust(request, demographicNo, null).validateFieldLengths());
         if (waitingListChosen) {
             fieldLengthValidationErrors.addAll(
                     WaitingList.validateNoteLength(request.getParameter(WAITING_LIST_NOTE)));
         }
         if (!fieldLengthValidationErrors.isEmpty()) {
-            return refuseTooLong(fieldLengthValidationErrors);
+            return refuseTooLong(request, response, fieldLengthValidationErrors);
         }
         // The list entry is written after the patient row; its date is checked before either.
         if (waitingListChosen && WLWaitingListUtil.isInvalidOnListSince(request.getParameter(WAITING_LIST_DATE))) {
@@ -408,7 +404,7 @@ public class DemographicUpdateController extends PageSupport {
                                     currentExtensions.get(DemographicPhoneForm.PREFERENCE));
                             if (preferred != null) posted.put(DemographicPhoneForm.PREFERENCE, preferred);
                             return UpdateOutcome.whenStale(currentVersion, DemographicEditVersion.differences(
-                                    demographic, posted, postedCust(patientNo, currentCust),
+                                    demographic, posted, postedCust(request, patientNo, currentCust),
                                     current, currentExtensions, currentCust));
                         }
                     }
@@ -420,7 +416,7 @@ public class DemographicUpdateController extends PageSupport {
                         status.setRollbackOnly();
                         return UpdateOutcome.whenRefused(phones);
                     }
-                    applyForm(current, proNo);
+                    applyForm(request, current, proNo);
                     DemographicPhoneForm.applyNumbers(current, phones.toStore());
                     // The length check above ran on the copy read before the lock. A part the form
                     // keeps from the locked row (a referral doctor control it left out) can have changed
@@ -432,7 +428,7 @@ public class DemographicUpdateController extends PageSupport {
                         status.setRollbackOnly();
                         return UpdateOutcome.whenTooLong(lockedRowLengthErrors);
                     }
-                    writeConsents(loggedInInfo, current);
+                    writeConsents(request, loggedInInfo, current);
                     DemographicPhoneForm.saveExtrasAndOriginals(request, current, proNo, contactRows, phones, demographicExtDao);
 
                     // Each extension row is matched to the patient's existing row by key, never by an
@@ -471,10 +467,10 @@ public class DemographicUpdateController extends PageSupport {
 
                     DemographicCust demographicCust = demographicCustDao.find(patientNo);
                     if (demographicCust != null) {
-                        applyPostedCust(demographicCust);
+                        applyPostedCust(request, demographicCust);
                         demographicCustDao.merge(demographicCust);
                     } else {
-                        demographicCustDao.persist(postedCust(patientNo, null));
+                        demographicCustDao.persist(postedCust(request, patientNo, null));
                     }
                     return UpdateOutcome.whenSaved();
                 });
@@ -488,10 +484,10 @@ public class DemographicUpdateController extends PageSupport {
             return PhoneFormErrors.refuse(request, response, outcome.phones(), DemographicPhoneForm.LABELS);
         }
         if (!outcome.fieldLengthErrors().isEmpty()) {
-            return refuseTooLong(outcome.fieldLengthErrors());
+            return refuseTooLong(request, response, outcome.fieldLengthErrors());
         }
         if (!outcome.saved()) {
-            return refuseStaleForm(demoNo, outcome);
+            return refuseStaleForm(request, response, demoNo, outcome);
         }
 
         try {
@@ -551,28 +547,30 @@ public class DemographicUpdateController extends PageSupport {
      * check, then to the row locked for the write, so a column the form does not write keeps
      * whatever the locked row holds.
      */
-    private void applyForm(Demographic demographic, String proNo) {
-        applyForm(demographic, proNo, null);
+    private void applyForm(HttpServletRequest request, Demographic demographic, String proNo) {
+        applyForm(request, demographic, proNo, null);
     }
 
-    private void applyForm(Demographic demographic, String proNo, List<String> dateErrors) {
-        applyControl("last_name", value -> demographic.setLastName(org.apache.commons.lang3.StringUtils.trimToEmpty(value)));
-        applyControl("first_name", value -> demographic.setFirstName(org.apache.commons.lang3.StringUtils.trimToEmpty(value)));
-        applyControl("middleNames", value -> demographic.setMiddleNames(normalizeOptionalMiddleNames(value)));
-        applyControl("nameUsed", value -> {
+    private void applyForm(HttpServletRequest request, Demographic demographic, String proNo, List<String> dateErrors) {
+        applyControl(request,
+                "last_name", value -> demographic.setLastName(org.apache.commons.lang3.StringUtils.trimToEmpty(value)));
+        applyControl(request,
+                "first_name", value -> demographic.setFirstName(org.apache.commons.lang3.StringUtils.trimToEmpty(value)));
+        applyControl(request, "middleNames", value -> demographic.setMiddleNames(normalizeOptionalMiddleNames(value)));
+        applyControl(request, "nameUsed", value -> {
             demographic.setAlias(value);
             // Name Used is kept whole in the alias; pref_name holds only what fits its column (#5128).
             demographic.setPrefName(Demographic.prefNameForNameUsed(value));
         });
-        applyControl("address", demographic::setAddress);
-        applyControl("city", demographic::setCity);
-        applyControl("province", demographic::setProvince);
-        applyControl("postal", demographic::setPostal);
-        applyControl("residentialAddress", demographic::setResidentialAddress);
-        applyControl("residentialCity", demographic::setResidentialCity);
-        applyControl("residentialProvince", demographic::setResidentialProvince);
-        applyControl("residentialPostal", demographic::setResidentialPostal);
-        applyControl("email", demographic::setEmail);
+        applyControl(request, "address", demographic::setAddress);
+        applyControl(request, "city", demographic::setCity);
+        applyControl(request, "province", demographic::setProvince);
+        applyControl(request, "postal", demographic::setPostal);
+        applyControl(request, "residentialAddress", demographic::setResidentialAddress);
+        applyControl(request, "residentialCity", demographic::setResidentialCity);
+        applyControl(request, "residentialProvince", demographic::setResidentialProvince);
+        applyControl(request, "residentialPostal", demographic::setResidentialPostal);
+        applyControl(request, "email", demographic::setEmail);
 
         if ("yes".equals(request.getParameter("consentToUseEmailForCare"))) {
             demographic.setConsentToUseEmailForCare(Boolean.TRUE);
@@ -587,28 +585,29 @@ public class DemographicUpdateController extends PageSupport {
         demographic.setMonthOfBirth(monthOfBirth != null && monthOfBirth.length() == 1 ? "0" + monthOfBirth : monthOfBirth);
         String dateOfBirth = request.getParameter("date_of_birth");
         demographic.setDateOfBirth(dateOfBirth != null && dateOfBirth.length() == 1 ? "0" + dateOfBirth : dateOfBirth);
-        applyControl("hin", demographic::setHin);
-        applyControl("ver", demographic::setVer);
-        applyControl("roster_status", demographic::setRosterStatus);
-        applyControl("roster_enrolled_to", demographic::setRosterEnrolledTo);
-        applyControl("patient_status", demographic::setPatientStatus);
-        applyControl("chart_no", demographic::setChartNo);
-        applyControl("provider_no", demographic::setProviderNo);
+        applyControl(request, "hin", demographic::setHin);
+        applyControl(request, "ver", demographic::setVer);
+        applyControl(request, "roster_status", demographic::setRosterStatus);
+        applyControl(request, "roster_enrolled_to", demographic::setRosterEnrolledTo);
+        applyControl(request, "patient_status", demographic::setPatientStatus);
+        applyControl(request, "chart_no", demographic::setChartNo);
+        applyControl(request, "provider_no", demographic::setProviderNo);
         demographic.setSex(request.getParameter("sex"));
         // The form has no control for the PCN indicator: a save that does not post one keeps what is stored.
         if (request.getParameter("pcn_indicator") != null) {
             demographic.setPcnIndicator(request.getParameter("pcn_indicator"));
         }
-        applyControl("hc_type", value -> demographic.setHcType(postedOrNeverRecorded(demographic.getHcType(), value)));
-        applyReferralDoctor(demographic);
-        applyControl("countryOfOrigin", demographic::setCountryOfOrigin);
-        applyControl("newsletter", demographic::setNewsletter);
-        applyControl("sin", demographic::setSin);
-        applyControl("title", demographic::setTitle);
-        applyControl("official_lang", value -> demographic.setOfficialLanguage(
+        applyControl(request,
+                "hc_type", value -> demographic.setHcType(postedOrNeverRecorded(demographic.getHcType(), value)));
+        applyReferralDoctor(request, demographic);
+        applyControl(request, "countryOfOrigin", demographic::setCountryOfOrigin);
+        applyControl(request, "newsletter", demographic::setNewsletter);
+        applyControl(request, "sin", demographic::setSin);
+        applyControl(request, "title", demographic::setTitle);
+        applyControl(request, "official_lang", value -> demographic.setOfficialLanguage(
                 postedOrNeverRecorded(demographic.getOfficialLanguage(), value)));
-        applyControl("spoken_lang", demographic::setSpokenLanguage);
-        applyControl("roster_termination_reason", demographic::setRosterTerminationReason);
+        applyControl(request, "spoken_lang", demographic::setSpokenLanguage);
+        applyControl(request, "roster_termination_reason", demographic::setRosterTerminationReason);
         demographic.setLastUpdateUser(proNo);
         demographic.setLastUpdateDate(new Date());
         demographic.setGender(request.getParameter("gender"));
@@ -627,8 +626,8 @@ public class DemographicUpdateController extends PageSupport {
                 "End Date", dateErrors));
 
         // Each part of these two dates can be locked on its own; a date with a locked part is kept whole.
-        if (!isLeftOutOfForm("eff_date_year") && !isLeftOutOfForm("eff_date_month")
-                && !isLeftOutOfForm("eff_date_date")) {
+        if (!isLeftOutOfForm(request, "eff_date_year") && !isLeftOutOfForm(request, "eff_date_month")
+                && !isLeftOutOfForm(request, "eff_date_date")) {
             demographic.setEffDate(parseStrictThreeBoxDate(
                     request.getParameter("eff_date_year"),
                     request.getParameter("eff_date_month"),
@@ -636,8 +635,8 @@ public class DemographicUpdateController extends PageSupport {
                     "Effective Date", dateErrors));
         }
 
-        if (!isLeftOutOfForm("hc_renew_date_year") && !isLeftOutOfForm("hc_renew_date_month")
-                && !isLeftOutOfForm("hc_renew_date_date")) {
+        if (!isLeftOutOfForm(request, "hc_renew_date_year") && !isLeftOutOfForm(request, "hc_renew_date_month")
+                && !isLeftOutOfForm(request, "hc_renew_date_date")) {
             demographic.setHcRenewDate(parseStrictThreeBoxDate(
                     request.getParameter("hc_renew_date_year"),
                     request.getParameter("hc_renew_date_month"),
@@ -645,8 +644,8 @@ public class DemographicUpdateController extends PageSupport {
                     "HC Renew Date", dateErrors));
         }
 
-        if (!isLeftOutOfForm("roster_date_year") && !isLeftOutOfForm("roster_date_month")
-                && !isLeftOutOfForm("roster_date_day")) {
+        if (!isLeftOutOfForm(request, "roster_date_year") && !isLeftOutOfForm(request, "roster_date_month")
+                && !isLeftOutOfForm(request, "roster_date_day")) {
             demographic.setRosterDate(parseStrictThreeBoxDate(
                     request.getParameter("roster_date_year"),
                     request.getParameter("roster_date_month"),
@@ -654,8 +653,10 @@ public class DemographicUpdateController extends PageSupport {
                     "Roster Date", dateErrors));
         }
 
-        if (!isLeftOutOfForm("roster_termination_date_year") && !isLeftOutOfForm("roster_termination_date_month")
-                && !isLeftOutOfForm("roster_termination_date_day")) {
+        if (!isLeftOutOfForm(request,
+                "roster_termination_date_year") && !isLeftOutOfForm(request,
+                "roster_termination_date_month")
+                && !isLeftOutOfForm(request, "roster_termination_date_day")) {
             demographic.setRosterTerminationDate(parseStrictThreeBoxDate(
                     request.getParameter("roster_termination_date_year"),
                     request.getParameter("roster_termination_date_month"),
@@ -735,13 +736,13 @@ public class DemographicUpdateController extends PageSupport {
      * same (a locked name failed the save outright) (#6919). A value that is posted is applied as
      * before, so a control that is shown and emptied still clears its field.
      */
-    private boolean isLeftOutOfForm(String name) {
+    private boolean isLeftOutOfForm(HttpServletRequest request, String name) {
         return request.getParameter(name) == null && (SWITCHABLE_SECTION_FIELDS.contains(name) || isLocked(name));
     }
 
     /** Hands control {@code name}'s posted value to {@code field}, unless the form left the control out. */
-    private void applyControl(String name, Consumer<String> field) {
-        if (!isLeftOutOfForm(name)) {
+    private void applyControl(HttpServletRequest request, String name, Consumer<String> field) {
+        if (!isLeftOutOfForm(request, name)) {
             field.accept(request.getParameter(name));
         }
     }
@@ -762,9 +763,9 @@ public class DemographicUpdateController extends PageSupport {
      * {@link #familyDoctorElement}), which is written whether or not the referral doctor's controls
      * are on the form.
      */
-    private void applyReferralDoctor(Demographic demographic) {
-        boolean keepNumber = isLeftOutOfForm("r_doctor_ohip");
-        boolean keepName = isLeftOutOfForm("r_doctor");
+    private void applyReferralDoctor(HttpServletRequest request, Demographic demographic) {
+        boolean keepNumber = isLeftOutOfForm(request, "r_doctor_ohip");
+        boolean keepName = isLeftOutOfForm(request, "r_doctor");
         if (keepNumber && keepName && request.getParameter("family_doc") == null) {
             return;
         }
@@ -776,7 +777,7 @@ public class DemographicUpdateController extends PageSupport {
                 ? org.apache.commons.lang3.StringUtils.defaultString(SxmlMisc.getXmlContent(stored, "rd"))
                 : request.getParameter("r_doctor");
         String referralDoctor = "<rdohip>" + number + "</rdohip>" + "<rd>" + name + "</rd>";
-        demographic.setFamilyDoctor(referralDoctor + familyDoctorElement(stored, referralDoctor));
+        demographic.setFamilyDoctor(referralDoctor + familyDoctorElement(request, stored, referralDoctor));
     }
 
     /**
@@ -794,7 +795,7 @@ public class DemographicUpdateController extends PageSupport {
      * @return the element, or {@code ""} when neither the request nor the column has one, or the
      *         stored one does not fit
      */
-    private String familyDoctorElement(String stored, String referralDoctor) {
+    private String familyDoctorElement(HttpServletRequest request, String stored, String referralDoctor) {
         String posted = request.getParameter("family_doc");
         if (posted != null) {
             return "<family_doc>" + posted + "</family_doc>";
@@ -803,7 +804,7 @@ public class DemographicUpdateController extends PageSupport {
     }
 
     /** Records the consent choices the form posted (the new patient consent module). */
-    private void writeConsents(LoggedInInfo loggedInInfo, Demographic demographic) {
+    private void writeConsents(HttpServletRequest request, LoggedInInfo loggedInInfo, Demographic demographic) {
         if (!CarlosProperties.getInstance().getBooleanProperty("USE_NEW_PATIENT_CONSENT_MODULE", "true")) {
             return;
         }
@@ -823,11 +824,11 @@ public class DemographicUpdateController extends PageSupport {
      * The custom-row values the form posted, applied to {@code cust}. A care-team select (resident,
      * nurse, midwife) the form left out leaves its value as it is (#6919).
      */
-    private void applyPostedCust(DemographicCust cust) {
-        applyControl("resident", cust::setResident);
-        applyControl("nurse", cust::setNurse);
+    private void applyPostedCust(HttpServletRequest request, DemographicCust cust) {
+        applyControl(request, "resident", cust::setResident);
+        applyControl(request, "nurse", cust::setNurse);
         cust.setAlert(request.getParameter("alert"));
-        applyControl("midwife", cust::setMidwife);
+        applyControl(request, "midwife", cust::setMidwife);
         cust.setNotes("<unotes>" + request.getParameter("notes") + "</unotes>");
     }
 
@@ -837,14 +838,14 @@ public class DemographicUpdateController extends PageSupport {
      * @param stored the patient's stored custom row, whose care-team values a left-out control keeps,
      *        or {@code null} for a row that holds only what was posted
      */
-    private DemographicCust postedCust(int patientNo, DemographicCust stored) {
+    private DemographicCust postedCust(HttpServletRequest request, int patientNo, DemographicCust stored) {
         DemographicCust cust = new DemographicCust();
         if (stored != null) {
             cust.setResident(stored.getResident());
             cust.setNurse(stored.getNurse());
             cust.setMidwife(stored.getMidwife());
         }
-        applyPostedCust(cust);
+        applyPostedCust(request, cust);
         cust.setId(patientNo);
         return cust;
     }
@@ -863,7 +864,8 @@ public class DemographicUpdateController extends PageSupport {
      * and offers to save the same entries again deliberately, as a new form bound to the current
      * version. Nothing was written.
      */
-    private String refuseStaleForm(String demoNo, UpdateOutcome outcome) {
+    private String refuseStaleForm(HttpServletRequest request, HttpServletResponse response,
+            String demoNo, UpdateOutcome outcome) {
         logger.info("DemographicUpdateController: refused a Master Record form rendered from an older version of the record");
         response.setStatus(HttpServletResponse.SC_CONFLICT);
         response.setHeader("Cache-Control", "no-store");
@@ -892,7 +894,7 @@ public class DemographicUpdateController extends PageSupport {
      * @param errors one message for each field that does not fit
      * @return {@code "validationError"}
      */
-    private String refuseTooLong(List<String> errors) {
+    private String refuseTooLong(HttpServletRequest request, HttpServletResponse response, List<String> errors) {
         logger.warn("DemographicUpdateController: rejected demographic input due to field length limits: {}",
                 LogSafe.sanitize(String.join("; ", errors)));
         request.setAttribute("fieldLengthValidationErrors", errors);

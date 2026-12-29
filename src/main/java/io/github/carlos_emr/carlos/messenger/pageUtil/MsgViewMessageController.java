@@ -30,7 +30,6 @@
 
 package io.github.carlos_emr.carlos.messenger.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -98,16 +97,6 @@ public class MsgViewMessageController extends PageSupport {
             Arrays.asList("status", "from", "subject", "date", "sentto", "linked"));
 
     /**
-     * HTTP request object for accessing parameters and session.
-     */
-    HttpServletRequest request = CurrentRequest.getRequest();
-    
-    /**
-     * HTTP response object used for redirecting to the view page.
-     */
-    HttpServletResponse response = CurrentRequest.getResponse();
-
-    /**
      * Security manager for enforcing read permissions on messaging operations.
      */
     private final transient SecurityInfoManager securityInfoManager;
@@ -173,7 +162,8 @@ public class MsgViewMessageController extends PageSupport {
     @RequestMapping(path = "/messenger/ViewMessage", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/messenger/ViewMessage.jsp")
     @SuppressFBWarnings(value = {"IMPROPER_UNICODE", "UNVALIDATED_REDIRECT"}, justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
-    public String execute() throws IOException, ServletException {
+    public String execute(HttpServletRequest request, HttpServletResponse response)
+            throws IOException, ServletException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (loggedInInfo == null || loggedInInfo.getLoggedInProviderNo() == null) {
             throw new SecurityException("No valid session found");

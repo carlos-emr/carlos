@@ -33,10 +33,8 @@ import java.util.Collections;
 import java.util.List;
 
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.logging.log4j.Logger;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -52,10 +50,6 @@ import ca.ontario.health.edt.UploadData;
 
 @PageController
 public class UploadController extends PageSupport {
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
-
     private static Logger logger = MiscUtils.getLogger();
 
     @RequestMapping(path = "/mcedt/uploads", method = {RequestMethod.GET, RequestMethod.POST})
@@ -63,7 +57,7 @@ public class UploadController extends PageSupport {
     @Outcome(name = "addNew", view = "/WEB-INF/jsp/mcedt/addUpload.jsp")
     @Outcome(name = "cancel", forward = "/mcedt/mcedt")
     @Outcome(name = "done", forward = "/mcedt/mcedt")
-    public String execute() throws Exception {
+    public String execute(HttpServletRequest request) throws Exception {
         McedtSecurity.requireRead(request);
         String method = request.getParameter("method");
         if ("cancelUpload".equals(method) || "removeSelected".equals(method) || "uploadToMcedt".equals(method)) {
@@ -71,18 +65,18 @@ public class UploadController extends PageSupport {
             McedtSecurity.requirePost(request);
         }
         if ("cancelUpload".equals(method)) {
-            return cancelUpload();
+            return cancelUpload(request);
         } else if ("addNew".equals(method)) {
             return addNew();
         } else if ("removeSelected".equals(method)) {
-            return removeSelected();
+            return removeSelected(request);
         } else if ("uploadToMcedt".equals(method)) {
-            return uploadToMcedt();
+            return uploadToMcedt(request);
         }
         return SUCCESS;
     }
 
-    public String cancelUpload() {
+    public String cancelUpload(HttpServletRequest request) {
         clearSession(request);
 
         addActionMessage(getText("global.cancel"));
@@ -101,7 +95,7 @@ public class UploadController extends PageSupport {
         return "addNew";
     }
 
-    public String removeSelected() {
+    public String removeSelected(HttpServletRequest request) {
 
         List<UploadData> uploads = ActionUtils.getUploadList(request.getSession());
 
@@ -126,7 +120,7 @@ public class UploadController extends PageSupport {
         return result;
     }
 
-    public String uploadToMcedt() {
+    public String uploadToMcedt(HttpServletRequest request) {
 
         List<UploadData> uploads = ActionUtils.getUploadList(request.getSession());
 

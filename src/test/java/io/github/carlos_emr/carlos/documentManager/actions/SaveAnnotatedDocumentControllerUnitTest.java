@@ -21,7 +21,6 @@
  */
 package io.github.carlos_emr.carlos.documentManager.actions;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.documentManager.annotation.AnnotatedDocumentService;
 import io.github.carlos_emr.carlos.documentManager.annotation.BoundedPdfTask;
 import io.github.carlos_emr.carlos.documentManager.annotation.DocumentAnnotationParser;
@@ -45,7 +44,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
@@ -122,13 +120,10 @@ class SaveAnnotatedDocumentControllerUnitTest extends CarlosUnitTestBase {
         doc.setFileName("synthetic.pdf");
         doc.setModule("demographic");
         doc.setModuleId("10");
-        try (var servlet = mockStatic(CurrentRequest.class);
-             var documents = mockStatic(io.github.carlos_emr.carlos.documentManager.EDocUtil.class);
+        try (var documents = mockStatic(io.github.carlos_emr.carlos.documentManager.EDocUtil.class);
              var pdf = mockStatic(AnnotatedDocumentService.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             documents.when(() -> io.github.carlos_emr.carlos.documentManager.EDocUtil.getDoc("42")).thenReturn(doc);
-            action().execute();
+            action().execute(request, response);
             assertThat(response.getStatus()).isEqualTo(403);
             pdf.verifyNoInteractions();
             verifyNoInteractions(service);
@@ -153,11 +148,8 @@ class SaveAnnotatedDocumentControllerUnitTest extends CarlosUnitTestBase {
                 org.mockito.ArgumentMatchers.eq("w"), org.mockito.ArgumentMatchers.isNull())).thenReturn(true);
         EDoc doc = new EDoc();
         doc.setFileName("source.pdf");
-        try (var servlet = mockStatic(CurrentRequest.class);
-             var documents = mockStatic(EDocUtil.class);
+        try (var documents = mockStatic(EDocUtil.class);
              var pdf = mockStatic(AnnotatedDocumentService.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             documents.when(() -> EDocUtil.getDoc("42")).thenReturn(doc);
             if (!"pageCount".equals(phase)) {
                 pdf.when(() -> AnnotatedDocumentService.pageCountOf(doc)).thenReturn(1);
@@ -168,7 +160,7 @@ class SaveAnnotatedDocumentControllerUnitTest extends CarlosUnitTestBase {
             } else {
                 pdf.when(() -> AnnotatedDocumentService.pageCountOf(doc)).thenThrow(new BoundedPdfTask.BusyException());
             }
-            action().execute();
+            action().execute(request, response);
             assertThat(response.getStatus()).isEqualTo(503);
             assertThat(response.getHeader("Retry-After")).isEqualTo("filing".equals(phase) ? null : "1");
             var payload = new ObjectMapper().readTree(response.getContentAsString());
@@ -191,11 +183,8 @@ class SaveAnnotatedDocumentControllerUnitTest extends CarlosUnitTestBase {
         var link = new io.github.carlos_emr.carlos.commn.model.CtlDocument();
         link.setId(new io.github.carlos_emr.carlos.commn.model.CtlDocumentPK("demographic", 20, 42));
         org.mockito.Mockito.when(links.findByDocumentNoAndModule(42, "demographic")).thenReturn(java.util.List.of(link));
-        try (var servlet = mockStatic(CurrentRequest.class);
-             var documents = mockStatic(EDocUtil.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            action().execute();
+        try (var documents = mockStatic(EDocUtil.class)) {
+            action().execute(request, response);
             assertThat(response.getStatus()).isEqualTo(403);
             documents.verifyNoInteractions();
             verifyNoInteractions(service);
@@ -209,15 +198,10 @@ class SaveAnnotatedDocumentControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod(verb);
         request.setParameter("docId", "42");
 
-        try (MockedStatic<CurrentRequest> servletContext = mockStatic(CurrentRequest.class)) {
-            servletContext.when(CurrentRequest::getRequest).thenReturn(request);
-            servletContext.when(CurrentRequest::getResponse).thenReturn(response);
+        String result = action().execute(request, response);
 
-            String result = action().execute();
-
-            assertThat(result).isEqualTo("none");
-            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-        }
+        assertThat(result).isEqualTo("none");
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
 
         // The gate must precede authorisation and the service, or by the time the request is
         // refused a document write has already been attempted.

@@ -40,6 +40,7 @@ import java.util.List;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
@@ -148,7 +149,8 @@ public class EctDisplayDecisionSupportAlertsController extends EctDisplayControl
     @RequestMapping(path = "/encounter/displayDecisionSupportAlerts", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/encounter/LeftNavBarDisplay.jsp")
     @Outcome(name = "error", view = "/WEB-INF/jsp/encounter/LeftNavBarError.jsp", onFailure = true)
-    public String displayDecisionSupportAlerts() throws IOException, ServletException {
-        return execute();
+    public String displayDecisionSupportAlerts(HttpServletRequest request, HttpServletResponse response)
+            throws IOException, ServletException {
+        return execute(request, response);
     }
 }

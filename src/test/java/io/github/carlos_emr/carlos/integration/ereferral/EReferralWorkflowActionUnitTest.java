@@ -31,7 +31,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
@@ -57,7 +56,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.io.IOException;
 import java.util.Optional;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -88,9 +86,6 @@ class EReferralWorkflowActionUnitTest {
         staff.setLoggedInProvider(new Provider("999998"));
         request.getSession().setAttribute(staff.LOGGED_IN_INFO_KEY, staff);
         request.setContextPath("/carlos");
-        PageRequests.clear();
-        PageRequests.request(request);
-        PageRequests.response(response);
         referral.setFhirServiceRequestId("FAKE-workflow");
         referral.setId(1L);
         referral.setDemographicNo(1001);
@@ -98,11 +93,6 @@ class EReferralWorkflowActionUnitTest {
         when(security.hasPrivilege(staff, SmartPrivileges.DEMOGRAPHIC, "r", "1001")).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(staff, 1001)).thenReturn(true);
         when(programs.isClientInProgramDomain("999998", "1001")).thenReturn(true);
-    }
-
-    @AfterEach
-    void clearContext() {
-        PageRequests.clear();
     }
 
     @ParameterizedTest
@@ -150,7 +140,7 @@ class EReferralWorkflowActionUnitTest {
                 new io.github.carlos_emr.carlos.integration.ereferral.sdc.SdcQuestionnaireService(), programs, mock(ConsultationRequestDao.class));
         action.setServiceRequestId("FAKE-workflow");
 
-        assertThat(action.execute()).isEqualTo("success");
+        assertThat(action.execute(request, response)).isEqualTo("success");
         assertThat(request.getAttribute("ereferralCanWrite")).isEqualTo(write);
         assertThat(request.getAttribute("ereferralCanSend")).isEqualTo(canSend);
         assertThat(request.getAttribute("ereferralCanConvert")).isEqualTo(canConvert);
@@ -160,7 +150,7 @@ class EReferralWorkflowActionUnitTest {
         assertThat(request.getAttribute("ereferralCorrectionVersion")).isEqualTo(
                 canReconcile ? EReferralWorkflowService.pendingReview(referral).orElseThrow().version() : null);
         config.setPccgEndpointUrl("/gateway");
-        assertThat(action.execute()).isEqualTo("success");
+        assertThat(action.execute(request, response)).isEqualTo("success");
         assertThat(request.getAttribute("ereferralMessagesDelivered")).isEqualTo(false);
         assertThat(request.getAttribute("ereferralCanSend")).isEqualTo(canSend);
     }
@@ -191,7 +181,7 @@ class EReferralWorkflowActionUnitTest {
         action.setPccgEndpointUrl(endpoint);
 
         try (var log = org.mockito.Mockito.mockStatic(io.github.carlos_emr.carlos.log.LogAction.class)) {
-            action.execute();
+            action.execute(request, response);
         }
 
         assertThat(response.getStatus()).isEqualTo(status);
@@ -224,7 +214,7 @@ class EReferralWorkflowActionUnitTest {
         action.setServiceRequestId("FAKE-workflow");
         action.setMessageText("FAKE clarification");
 
-        action.execute();
+        action.execute(request, response);
 
         assertThat(response.getStatus()).isEqualTo(409);
         verify(settings).findSingleton();
@@ -242,7 +232,7 @@ class EReferralWorkflowActionUnitTest {
                 .thenReturn(new EReferralRevocationService.RevocationReceipt("FAKE-workflow", false, 0, 0, null, false));
         var action = new RevokeEReferralRequestController(security, availability, providerOf(requests), providerOf(revocations), programs);
         action.setServiceRequestId("FAKE-workflow");
-        action.execute();
+        action.execute(request, response);
         assertThat(response.getStatus()).isEqualTo(404);
         assertThat(response.getHeader("Location")).isNull();
     }
@@ -258,7 +248,7 @@ class EReferralWorkflowActionUnitTest {
             when(workflow.convertToReferral(referral, "999998")).thenReturn(changed);
             var action = new ConvertEConsultToReferralController(security, availability, providerOf(requests), providerOf(workflow), programs);
             action.setServiceRequestId("FAKE-workflow");
-            action.execute();
+            action.execute(request, response);
         } else {
             when(workflow.reconcileCorrection(referral, "999998", "FAKE-version")).thenReturn(changed);
             var action = new ReconcileEReferralCorrectionController(security, availability, providerOf(requests),
@@ -266,7 +256,7 @@ class EReferralWorkflowActionUnitTest {
                     providerOf(mock(SmartAuditService.class)), providerOf(workflow), programs);
             action.setCorrectionVersion("FAKE-version");
             action.setServiceRequestId("FAKE-workflow");
-            action.execute();
+            action.execute(request, response);
         }
         assertThat(response.getStatus()).isEqualTo(changed ? 303 : 409);
         assertThat(response.getHeader("Location")).isEqualTo(

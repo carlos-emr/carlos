@@ -30,7 +30,6 @@
 
 package io.github.carlos_emr.carlos.messenger.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageAttribute;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
@@ -105,10 +104,6 @@ import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
  */
 @PageController
 public class MsgCreateMessageController extends PageSupport {
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
-
     private final transient SecurityInfoManager securityInfoManager;
     private final transient MessengerDemographicManager messengerDemographicManager;
     private final PlatformTransactionManager platformTransactionManager;
@@ -143,7 +138,7 @@ public class MsgCreateMessageController extends PageSupport {
     @Outcome(view = "/WEB-INF/jsp/messenger/SentMessage.jsp")
     @Outcome(name = "error", view = "/WEB-INF/jsp/messenger/CreateMessage.jsp")
     @Outcome(name = "submissionRefused", view = "/WEB-INF/jsp/common/formSubmissionRefused.jsp")
-    public String execute()
+    public String execute(HttpServletRequest request, HttpServletResponse response)
             throws IOException, ServletException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (loggedInInfo == null || loggedInInfo.getLoggedInProviderNo() == null) {
@@ -187,14 +182,14 @@ public class MsgCreateMessageController extends PageSupport {
         switch (attempt.verdict()) {
             case PROCEED, ABSENT -> { }
             case ALREADY_SAVED -> {
-                return answerUsedForm(session, attempt.result());
+                return answerUsedForm(request, response, session, attempt.result());
             }
             default -> {
                 return FormSubmissionGuard.refuse(request, response, attempt.verdict());
             }
         }
         try (FormSubmissionGuard.Claim claim = attempt.claim()) {
-            return send(loggedInInfo, userNo, userName, session, claim);
+            return send(request, loggedInInfo, userNo, userName, session, claim);
         }
     }
 
@@ -209,7 +204,8 @@ public class MsgCreateMessageController extends PageSupport {
      * they submitted and the reason. That rendering has a token of its own, so sending from it
      * delivers the changed message once.</p>
      */
-    private String answerUsedForm(HttpSession session, String savedResult) {
+    private String answerUsedForm(HttpServletRequest request, HttpServletResponse response,
+            HttpSession session, String savedResult) {
         String[] saved = savedResult == null ? new String[0] : savedResult.split(":", 3);
         String identity = saved.length == 3 ? saved[1] : "";
         boolean versioned = identity.startsWith(SAVED_SEND_VERSION);
@@ -238,8 +234,8 @@ public class MsgCreateMessageController extends PageSupport {
                 }
                 sentTo = sentTo.substring(warnings.end());
             }
-            if (archiveRequested() && (intentSeparator < 0
-                    || !archiveIntent().equals(identity.substring(intentSeparator + 1)))) {
+            if (archiveRequested(request) && (intentSeparator < 0
+                    || !archiveIntent(request).equals(identity.substring(intentSeparator + 1)))) {
                 // The reply was already delivered. The sent page tells the clinician how to
                 // archive the source from the inbox without resending or altering a different reply.
                 request.setAttribute(ARCHIVE_AFTER_SEND_FAILED, Boolean.TRUE);
@@ -253,7 +249,7 @@ public class MsgCreateMessageController extends PageSupport {
         String linkedPatient = demographic_no == null || demographic_no.isEmpty() || "null".equals(demographic_no)
                 ? null : demographic_no;
         // Nothing is taken from the window: anything it has staged since stays under its key.
-        return redisplay(session, null,
+        return redisplay(request, session, null,
                 LocaleUtils.getMessage(request, "messenger.CreateMessage.msgChangedAfterSend"),
                 ConversionUtils.fromIntString(linkedPatient));
     }
@@ -262,8 +258,9 @@ public class MsgCreateMessageController extends PageSupport {
      * Stores the message id, versioned content and archive intent, warning bits and recipient text.
      * An older result has an unversioned digest and its entire recipient field is literal text.
      */
-    private String savedResult(String messageId, String sentToWho, String afterSendWarnings) {
-        return messageId + ":" + SAVED_SEND_VERSION + contentDigest() + "." + archiveIntent() + ":"
+    private String savedResult(HttpServletRequest request,
+            String messageId, String sentToWho, String afterSendWarnings) {
+        return messageId + ":" + SAVED_SEND_VERSION + contentDigest() + "." + archiveIntent(request) + ":"
                 + afterSendWarnings + ":" + (sentToWho == null ? "" : sentToWho);
     }
 
@@ -272,11 +269,11 @@ public class MsgCreateMessageController extends PageSupport {
      * after delivery have still to run ({@code archivePending}), a requested archive counts as not
      * done, so a repeat that arrives meanwhile says how to archive the message from the inbox.
      */
-    private String afterSendWarnings(boolean archivePending) {
+    private String afterSendWarnings(HttpServletRequest request, boolean archivePending) {
         StringBuilder digits = new StringBuilder(AFTER_SEND_FAILURES.length);
         for (String attribute : AFTER_SEND_FAILURES) {
             boolean raised = Boolean.TRUE.equals(request.getAttribute(attribute))
-                    || archivePending && archiveRequested() && ARCHIVE_AFTER_SEND_FAILED.equals(attribute);
+                    || archivePending && archiveRequested(request) && ARCHIVE_AFTER_SEND_FAILED.equals(attribute);
             digits.append(raised ? '1' : '0');
         }
         return digits.toString();
@@ -315,7 +312,8 @@ public class MsgCreateMessageController extends PageSupport {
      * Validates and sends the message of one claimed submission. {@code claim} is null for a post
      * that carried no token.
      */
-    private String send(LoggedInInfo loggedInInfo, String userNo, String userName, HttpSession session,
+    private String send(HttpServletRequest request,
+            LoggedInInfo loggedInInfo, String userNo, String userName, HttpSession session,
                         FormSubmissionGuard.Claim claim) {
         // This compose window's own attachments, taken once so a second submit of the same form
         // cannot send them again. Every path below that does not send puts them back.
@@ -349,7 +347,8 @@ public class MsgCreateMessageController extends PageSupport {
             // again goes out without them.
             if (staged == null && MsgAttachmentStaging.claimDropped(session, attachmentKey)) {
                 MiscUtils.getLogger().warn("Refused a message whose attachments were released before it was sent");
-                return redisplay(session, null, "This message was not sent: its attachments were released because"
+                return redisplay(request,
+                        session, null, "This message was not sent: its attachments were released because"
                         + " attachments were being prepared in too many other windows at once. Attach them again,"
                         + " or send the message again without them.", parsedDemoNo);
             }
@@ -358,7 +357,8 @@ public class MsgCreateMessageController extends PageSupport {
             // linked patient can be changed or cleared after attaching.
             if (pdfAtt != null && staged.pdfDemographicNo() != parsedDemoNo) {
                 MiscUtils.getLogger().warn("Refused a message whose chart PDFs were attached for another patient");
-                return redisplay(session, staged, "The attached chart documents were prepared for a different patient"
+                return redisplay(request,
+                        session, staged, "The attached chart documents were prepared for a different patient"
                         + " than the one this message is linked to. Attach them again for the linked patient,"
                         + " or clear the message.", parsedDemoNo);
             }
@@ -367,7 +367,7 @@ public class MsgCreateMessageController extends PageSupport {
             // rest off without a word, so what does not fit is refused here, with everything kept, and not stored in two.
             if (!MsgMessageData.pdfAttachmentFits(pdfAtt)) {
                 MiscUtils.getLogger().warn("Refused a message whose chart PDFs are larger than a message can hold");
-                return redisplay(session, staged, MsgAttachPDFController.PDFS_TOO_LARGE, parsedDemoNo);
+                return redisplay(request, session, staged, MsgAttachPDFController.PDFS_TOO_LARGE, parsedDemoNo);
             }
 
             java.util.ArrayList<MsgProviderData> providerListing;
@@ -380,7 +380,7 @@ public class MsgCreateMessageController extends PageSupport {
             // the check that holds.
             if (!MessageTbl.subjectFits(subject)) {
                 MiscUtils.getLogger().info("Refused a message whose subject is longer than a message subject can hold");
-                return redisplay(session, staged,
+                return redisplay(request, session, staged,
                         LocaleUtils.getMessage(request, "messenger.CreateMessage.msgSubjectTooLong"), parsedDemoNo);
             }
             if (subject.isEmpty()) {
@@ -394,7 +394,8 @@ public class MsgCreateMessageController extends PageSupport {
 
             if (providerListing == null || providerListing.isEmpty()) {
                 MiscUtils.getLogger().warn("No valid recipients after deduplication; message not sent");
-                return redisplay(session, staged, "No valid recipients selected. Please select at least one recipient.",
+                return redisplay(request,
+                        session, staged, "No valid recipients selected. Please select at least one recipient.",
                         parsedDemoNo);
             }
 
@@ -435,12 +436,12 @@ public class MsgCreateMessageController extends PageSupport {
             if (claim != null && sent) {
                 // Recorded now, so a failure in the steps below still leaves the form sent; the
                 // repeat is answered only once the claim closes, with what is recorded last.
-                claim.saved(savedResult(messageId, sentToWho, afterSendWarnings(true)));
+                claim.saved(savedResult(request, messageId, sentToWho, afterSendWarnings(request, true)));
             }
 
             if (messageId == null || messageId.isEmpty()) {
                 MiscUtils.getLogger().error("sendMessage2 returned null or empty messageId");
-                return redisplay(session, staged, "Failed to send message. Please try again.", parsedDemoNo);
+                return redisplay(request, session, staged, "Failed to send message. Please try again.", parsedDemoNo);
             }
 
             request.setAttribute("SentMessageProvs", sentToWho);
@@ -455,7 +456,7 @@ public class MsgCreateMessageController extends PageSupport {
                     }
                     messengerDemographicManager.attachDemographicToMessage(loggedInInfo, parsedMessageId, parsedDemoNo);
                 } catch (RuntimeException failed) {
-                    reportAfterSendFailure(PATIENT_LINK_AFTER_SEND_FAILED, "patient link", failed);
+                    reportAfterSendFailure(request, PATIENT_LINK_AFTER_SEND_FAILED, "patient link", failed);
                 }
             }
             // A reply or forward of a message whose chart items were saved has sent them; the next
@@ -464,21 +465,21 @@ public class MsgCreateMessageController extends PageSupport {
             try {
                 MsgAttachmentStaging.releaseSource(session, attachmentKey, staged);
             } catch (RuntimeException failed) {
-                reportAfterSendFailure(ATTACHMENTS_AFTER_SEND_FAILED, "saved attachment cleanup", failed);
+                reportAfterSendFailure(request, ATTACHMENTS_AFTER_SEND_FAILED, "saved attachment cleanup", failed);
             }
 
-            if (archiveRequested()) {
+            if (archiveRequested(request)) {
                 if (Boolean.TRUE.equals(request.getAttribute(RECIPIENTS_NOT_REACHED))) {
                     // The reply did not reach everyone it was addressed to, so the message replied to
                     // stays in the inbox to follow up; the sent page says how to archive it.
                     request.setAttribute(ARCHIVE_AFTER_SEND_FAILED, Boolean.TRUE);
                 } else {
-                    archiveRepliedMessage(userNo);
+                    archiveRepliedMessage(request, userNo);
                 }
             }
             if (claim != null) {
                 // A repeat of this form (a double click, a reload) shows these warnings too.
-                claim.saved(savedResult(messageId, sentToWho, afterSendWarnings(false)));
+                claim.saved(savedResult(request, messageId, sentToWho, afterSendWarnings(request, false)));
             }
             return SUCCESS;
         } catch (RuntimeException e) {
@@ -495,7 +496,8 @@ public class MsgCreateMessageController extends PageSupport {
      * sending again, as the refusals say, reaches the same people. (The page used to come back
      * empty, and the attachments were already gone.)
      */
-    private String redisplay(HttpSession session, MsgAttachmentStaging.Staged staged, String error,
+    private String redisplay(HttpServletRequest request,
+            HttpSession session, MsgAttachmentStaging.Staged staged, String error,
                              int demographicNo) {
         if (MsgAttachmentStaging.isKey(attachmentKey)) {
             MsgAttachmentStaging.restore(session, attachmentKey, staged);
@@ -538,15 +540,16 @@ public class MsgCreateMessageController extends PageSupport {
             java.util.regex.Pattern.compile("([01]{3," + AFTER_SEND_FAILURES.length + "}):");
     private static final String SAVED_SEND_VERSION = "v2.";
 
-    private boolean archiveRequested() {
+    private boolean archiveRequested(HttpServletRequest request) {
         return "1".equals(request.getParameter(ARCHIVE_AFTER_SEND));
     }
 
-    private String archiveIntent() {
-        return archiveRequested() ? "archive-" + archiveMessageId(request) : "send";
+    private String archiveIntent(HttpServletRequest request) {
+        return archiveRequested(request) ? "archive-" + archiveMessageId(request) : "send";
     }
 
-    private void reportAfterSendFailure(String attribute, String operation, RuntimeException failed) {
+    private void reportAfterSendFailure(HttpServletRequest request,
+            String attribute, String operation, RuntimeException failed) {
         // Exception messages can include clinical values; log only the operation and type.
         MiscUtils.getLogger().error("Message sent; {} failed ({})", operation, failed.getClass().getSimpleName());
         request.setAttribute(attribute, Boolean.TRUE);
@@ -563,7 +566,7 @@ public class MsgCreateMessageController extends PageSupport {
      * not receive is left alone. The reply is never undone: when the archive fails, the sent page
      * says the message is still in the inbox.</p>
      */
-    private void archiveRepliedMessage(String providerNo) {
+    private void archiveRepliedMessage(HttpServletRequest request, String providerNo) {
         Integer original = archiveMessageId(request);
         if (original == null) {
             return;

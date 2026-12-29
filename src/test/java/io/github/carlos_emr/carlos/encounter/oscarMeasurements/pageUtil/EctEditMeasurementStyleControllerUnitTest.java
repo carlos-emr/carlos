@@ -1,7 +1,6 @@
 /* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 package io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementGroupStyleDao;
 import io.github.carlos_emr.carlos.commn.model.MeasurementGroupStyle;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -38,7 +37,6 @@ class EctEditMeasurementStyleControllerUnitTest extends CarlosUnitTestBase {
     private LoggedInInfo login;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
-    private MockedStatic<CurrentRequest> servletContext;
     private MockedStatic<LoggedInInfo> loginContext;
     private EctEditMeasurementStyleController action;
     private MeasurementGroupStyle row;
@@ -52,9 +50,6 @@ class EctEditMeasurementStyleControllerUnitTest extends CarlosUnitTestBase {
         registerMock(SecurityInfoManager.class, security);
         request = new MockHttpServletRequest("POST", "/encounter/oscarMeasurements/EditMeasurementStyle");
         response = new MockHttpServletResponse();
-        servletContext = mockStatic(CurrentRequest.class);
-        servletContext.when(CurrentRequest::getRequest).thenReturn(request);
-        servletContext.when(CurrentRequest::getResponse).thenReturn(response);
         loginContext = mockStatic(LoggedInInfo.class);
         loginContext.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(login);
         when(security.hasPrivilege(login, "_admin", "w", null)).thenReturn(true);
@@ -68,7 +63,6 @@ class EctEditMeasurementStyleControllerUnitTest extends CarlosUnitTestBase {
     @AfterEach
     void tearDown() {
         loginContext.close();
-        servletContext.close();
     }
 
     private static MeasurementGroupStyle row(int id, int cssId) {
@@ -83,7 +77,7 @@ class EctEditMeasurementStyleControllerUnitTest extends CarlosUnitTestBase {
     @ValueSource(strings = {"0", "27", "2147483647"})
     void shouldChangeOnlyTheStylesheetReference_andPreserveTheRowIdentity(String css) throws Exception {
         action.setStyleSheet(css);
-        assertThat(action.execute()).isEqualTo("continue");
+        assertThat(action.execute(request, response)).isEqualTo("continue");
         assertThat(row.getId()).isEqualTo(91);
         assertThat(row.getGroupName()).isEqualTo("Synthetic group A");
         assertThat(row.getCssId()).isEqualTo(Integer.parseInt(css));
@@ -95,7 +89,7 @@ class EctEditMeasurementStyleControllerUnitTest extends CarlosUnitTestBase {
     void shouldUpdateAllExistingRowsForTheGroup_withoutChangingTheirKeys() throws Exception {
         MeasurementGroupStyle second = row(92, 4);
         when(dao.findByGroupName("Synthetic group A")).thenReturn(List.of(row, second));
-        action.execute();
+        action.execute(request, response);
         assertThat(row.getId()).isEqualTo(91);
         assertThat(second.getId()).isEqualTo(92);
         assertThat(row.getCssId()).isEqualTo(27);
@@ -108,7 +102,7 @@ class EctEditMeasurementStyleControllerUnitTest extends CarlosUnitTestBase {
     void shouldAllowTheMeasurementAdministrator_withoutGeneralAdminWrite() throws Exception {
         when(security.hasPrivilege(login, "_admin", "w", null)).thenReturn(false);
         when(security.hasPrivilege(login, "_admin.measurements", "w", null)).thenReturn(true);
-        assertThat(action.execute()).isEqualTo("continue");
+        assertThat(action.execute(request, response)).isEqualTo("continue");
         assertThat(row.getId()).isEqualTo(91);
         assertThat(row.getCssId()).isEqualTo(27);
         verify(dao).merge(row);
@@ -117,7 +111,7 @@ class EctEditMeasurementStyleControllerUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldDenyAnUnauthorizedChange_beforeReadingOrWritingRows() {
         when(security.hasPrivilege(login, "_admin", "w", null)).thenReturn(false);
-        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class);
         verifyNoInteractions(dao);
         assertThat(row.getCssId()).isEqualTo(3);
     }
@@ -126,7 +120,7 @@ class EctEditMeasurementStyleControllerUnitTest extends CarlosUnitTestBase {
     @ValueSource(strings = {"", "invalid", "2147483648"})
     void shouldRejectANonIntegerStylesheet_withoutMutatingTheRow(String css) {
         action.setStyleSheet(css);
-        assertThatThrownBy(action::execute).isInstanceOf(NumberFormatException.class);
+        assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(NumberFormatException.class);
         assertThat(row.getId()).isEqualTo(91);
         assertThat(row.getCssId()).isEqualTo(3);
         verify(dao, never()).merge(any());
@@ -136,7 +130,7 @@ class EctEditMeasurementStyleControllerUnitTest extends CarlosUnitTestBase {
     @ValueSource(strings = {"GET", "HEAD"})
     void shouldRefuseTheChange_whenNotPosted(String method) throws Exception {
         request.setMethod(method);
-        assertThat(action.execute()).isEqualTo(EctEditMeasurementStyleController.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(EctEditMeasurementStyleController.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(dao, security);
@@ -146,7 +140,7 @@ class EctEditMeasurementStyleControllerUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldNotCreateAStyleRow_whenTheGroupHasNone() throws Exception {
         when(dao.findByGroupName("Synthetic group A")).thenReturn(List.of());
-        assertThat(action.execute()).isEqualTo("continue");
+        assertThat(action.execute(request, response)).isEqualTo("continue");
         verify(dao, never()).merge(any());
     }
 }

@@ -14,7 +14,6 @@ package io.github.carlos_emr.carlos.mds.gate;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -53,8 +52,7 @@ public final class ViewPatientSearchController extends PageSupport {
 
     @RequestMapping(path = "/oscarMDS/ViewPatientSearch", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/oscarMDS/PatientSearch.jsp")
-    public String execute() {
-        HttpServletRequest request = CurrentRequest.getRequest();
+    public String execute(HttpServletRequest request, HttpServletResponse response) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_lab", "r", null)) {
@@ -71,7 +69,7 @@ public final class ViewPatientSearchController extends PageSupport {
                 request.setAttribute("assignmentRevision", openedRevision == null ? review.matchRevision() : openedRevision);
                 request.setAttribute("assignmentChanged", openedRevision != null && !openedRevision.equals(review.matchRevision()));
             } catch (IllegalArgumentException invalid) {
-                CurrentRequest.getResponse().setStatus(HttpServletResponse.SC_BAD_REQUEST);
+                response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
                 return NONE;
             }
         }

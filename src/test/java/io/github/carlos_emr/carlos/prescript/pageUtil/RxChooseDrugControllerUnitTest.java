@@ -21,7 +21,6 @@
  */
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.AllergyDao;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
@@ -67,7 +66,6 @@ class RxChooseDrugControllerUnitTest extends CarlosUnitTestBase {
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
     private RxSessionBean bean;
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
 
     @BeforeEach
@@ -95,9 +93,6 @@ class RxChooseDrugControllerUnitTest extends CarlosUnitTestBase {
         RxSessionBeanResolver.register(request.getSession(), bean);
         request.setParameter("demographicNo", String.valueOf(DEMOGRAPHIC_NO));
 
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
@@ -106,7 +101,6 @@ class RxChooseDrugControllerUnitTest extends CarlosUnitTestBase {
     @AfterEach
     void tearDown() {
         loggedInInfoMock.close();
-        servletActionContextMock.close();
     }
 
     @Test
@@ -115,7 +109,7 @@ class RxChooseDrugControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("BN", "");
         request.setParameter("drugId", "");
 
-        assertThat(newController(RxChooseDrugController.class).execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(RxChooseDrugController.class).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(bean.getStashSize()).isEqualTo(1);
         assertThat(bean.getStashIndex()).isZero();
@@ -131,7 +125,7 @@ class RxChooseDrugControllerUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should stage a custom card when the chooser sends no drug id parameter at all")
     void shouldStageCustomCard_whenDrugIdIsAbsent() throws Exception {
-        assertThat(newController(RxChooseDrugController.class).execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(RxChooseDrugController.class).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(bean.getStashSize()).isEqualTo(1);
         assertThat(bean.getStashItem(0).getGCN_SEQNO()).isEqualTo("0");
@@ -142,7 +136,7 @@ class RxChooseDrugControllerUnitTest extends CarlosUnitTestBase {
     void shouldRejectGet_beforeStaging() throws Exception {
         request.setMethod("GET");
 
-        assertThat(newController(RxChooseDrugController.class).execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(RxChooseDrugController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
@@ -169,7 +163,7 @@ class RxChooseDrugControllerUnitTest extends CarlosUnitTestBase {
         try (var mocked = org.mockito.Mockito.mockConstruction(
                 io.github.carlos_emr.carlos.prescript.data.RxDrugData.class,
                 (mock, ctx) -> when(mock.getDrug("12345")).thenReturn(monograph))) {
-            assertThat(newController(RxChooseDrugController.class).execute()).isEqualTo(PageSupport.SUCCESS);
+            assertThat(newController(RxChooseDrugController.class).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
         }
 
         assertThat(bean.getStashSize()).isEqualTo(1);

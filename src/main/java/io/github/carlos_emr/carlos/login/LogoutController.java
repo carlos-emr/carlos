@@ -34,7 +34,6 @@ package io.github.carlos_emr.carlos.login;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 import io.github.carlos_emr.carlos.app.ContainerRequestPath;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -105,11 +104,6 @@ public class LogoutController extends PageSupport {
     /** Struts result of a completed CARLOS logout whose ONE ID logout could not be confirmed. */
     static final String BROKER_LOGOUT_DEFERRED = "brokerLogoutDeferred";
 
-    /** Servlet request from Struts2 context */
-    HttpServletRequest request = CurrentRequest.getRequest();
-
-    /** Servlet response from Struts2 context */
-    HttpServletResponse response = CurrentRequest.getResponse();
     private final ObjectProvider<OneIdLogoutService> oneIdLogoutService;
 
     public LogoutController(ObjectProvider<OneIdLogoutService> oneIdLogoutService) {
@@ -132,9 +126,9 @@ public class LogoutController extends PageSupport {
      * <p>This method examines the "method" request parameter to determine which
      * logout scenario applies:
      * <ul>
-     *   <li>method=sessionTimeout → {@link #sessionTimeout()}</li>
-     *   <li>method=failure → {@link #failure()}</li>
-     *   <li>no method parameter → {@link #logout()} (standard logout)</li>
+     *   <li>method=sessionTimeout → {@link #sessionTimeout}</li>
+     *   <li>method=failure → {@link #failure}</li>
+     *   <li>no method parameter → {@link #logout} (standard logout)</li>
      * </ul>
      *
      * @return String Struts2 result name (SUCCESS after POST; NONE after 405 for non-POST)
@@ -143,7 +137,7 @@ public class LogoutController extends PageSupport {
     @Outcome(redirect = "/index")
     // Not a redirect: the page reads request attributes.
     @Outcome(name = "brokerLogoutDeferred", view = "/WEB-INF/jsp/login/logout.jsp")
-    public String execute() throws IOException {
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
         // Logout invalidates the session and deletes cookies — reject non-POST to
         // prevent these side effects from firing on a plain GET link or pre-fetch.
         if (!"POST".equals(request.getMethod().toUpperCase(Locale.ROOT))) {
@@ -156,37 +150,37 @@ public class LogoutController extends PageSupport {
 
         // Route to appropriate logout handler based on method parameter
         if ("sessionTimeout".equals(method)) {
-            return sessionTimeout();
+            return sessionTimeout(request, response);
         } else if ("failure".equals(method)) {
-            return failure();
+            return failure(request, response);
         }
 
         // Default to standard logout if no method specified
-        return logout();
+        return logout(request, response);
     }
 
     /**
      * Handles logout due to session timeout.
      *
      * <p>Called when user's session expires due to inactivity (default 2 hours).
-     * Currently delegates to {@link #logout()} for session cleanup.
+     * Currently delegates to {@link #logout} for session cleanup.
      *
      * @return String Struts2 result name (SUCCESS)
      */
-    public String sessionTimeout() {
-        return logout();
+    public String sessionTimeout(HttpServletRequest request, HttpServletResponse response) {
+        return logout(request, response);
     }
 
     /**
      * Handles logout after login failure.
      *
      * <p>Called when authentication fails and user is redirected to logout page.
-     * Currently delegates to {@link #logout()} for session cleanup.
+     * Currently delegates to {@link #logout} for session cleanup.
      *
      * @return String Struts2 result name (SUCCESS)
      */
-    public String failure() {
-        return logout();
+    public String failure(HttpServletRequest request, HttpServletResponse response) {
+        return logout(request, response);
     }
 
     /**
@@ -234,7 +228,7 @@ public class LogoutController extends PageSupport {
     // FindSecBugs INSECURE_COOKIE/COOKIE_USAGE: logout writes empty maxAge(0) deletion cookies only.
     // Do not add persistent or sensitive cookie writes under this suppression.
     @SuppressFBWarnings(value = {"INSECURE_COOKIE", "COOKIE_USAGE", "UNVALIDATED_REDIRECT"}, justification = "logout only creates empty maxAge(0) deletion cookies with HttpOnly and SameSite, and redirects only to a server-pinned ONE ID endSessionUrl built by OneIdLogoutService")
-    public String logout() {
+    public String logout(HttpServletRequest request, HttpServletResponse response) {
 
         // Retrieve existing session without creating new one
         HttpSession session = request.getSession(false);
@@ -331,10 +325,10 @@ public class LogoutController extends PageSupport {
                             .redirectExternalNavigation(response, outcome.endSessionRedirectUrl());
                 }
                 if (outcome.brokerLogoutDeferred()) {
-                    return brokerLogoutDeferred();
+                    return brokerLogoutDeferred(request);
                 }
             } catch (java.io.IOException | RuntimeException oneIdErr) {
-                return brokerLogoutDeferred();
+                return brokerLogoutDeferred(request);
             }
         }
 
@@ -345,7 +339,7 @@ public class LogoutController extends PageSupport {
      * Leads to the logout page with the notice that the ONE ID session may still be open. This result
      * forwards: the redirect of an ordinary logout would lose the notice with the request.
      */
-    private String brokerLogoutDeferred() {
+    private String brokerLogoutDeferred(HttpServletRequest request) {
         request.setAttribute("oneIdBrokerLogoutDeferred", Boolean.TRUE);
         return BROKER_LOGOUT_DEFERRED;
     }

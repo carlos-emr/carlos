@@ -38,7 +38,6 @@ import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMReport;
@@ -57,7 +56,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.util.Date;
 import java.util.List;
 import java.util.Set;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -92,7 +90,6 @@ class HrmInboxListAndCategoryControllerUnitTest extends CarlosUnitTestBase {
     private OscarLogDao oscarLogDao;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
-    private MockedStatic<CurrentRequest> servletCtxMock;
     private LoggedInInfo loggedInInfo;
 
     @BeforeEach
@@ -119,17 +116,6 @@ class HrmInboxListAndCategoryControllerUnitTest extends CarlosUnitTestBase {
         p.setProviderNo("999001");
         loggedInInfo.setLoggedInProvider(p);
         request.getSession(true).setAttribute(LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY", loggedInInfo);
-
-        servletCtxMock = mockStatic(CurrentRequest.class);
-        servletCtxMock.when(CurrentRequest::getRequest).thenReturn(request);
-        servletCtxMock.when(CurrentRequest::getResponse).thenReturn(response);
-    }
-
-    @AfterEach
-    void tearDown() {
-        if (servletCtxMock != null) {
-            servletCtxMock.close();
-        }
     }
 
     private HrmInboxListAndCategoryController newAction() {
@@ -142,21 +128,19 @@ class HrmInboxListAndCategoryControllerUnitTest extends CarlosUnitTestBase {
     void shouldReturn410ForGetAndPostGetConfidentialityStatement_and405Get410PostForSave() throws Exception {
         request.setMethod("POST");
         request.setParameter("method", "getConfidentialityStatement");
-        newAction().execute();
+        newAction().execute(request, response);
         assertThat(response.getStatus()).isEqualTo(410);
 
         response = new MockHttpServletResponse();
-        servletCtxMock.when(CurrentRequest::getResponse).thenReturn(response);
         request.setMethod("GET");
         request.setParameter("method", "saveConfidentialityStatement");
-        newAction().execute();
+        newAction().execute(request, response);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
 
         response = new MockHttpServletResponse();
-        servletCtxMock.when(CurrentRequest::getResponse).thenReturn(response);
         request.setMethod("POST");
-        newAction().execute();
+        newAction().execute(request, response);
         assertThat(response.getStatus()).isEqualTo(410);
     }
 
@@ -164,18 +148,17 @@ class HrmInboxListAndCategoryControllerUnitTest extends CarlosUnitTestBase {
     void shouldEnforcePostOnlyAndPatientLockoutAndNonIntegerSafety_onSaveCategory() throws Exception {
         request.setMethod("GET");
         request.setParameter("method", "saveCategory");
-        newAction().execute();
+        newAction().execute(request, response);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
 
         // Non-integer IDs return {} without throwing NumberFormatException or mutating
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_hrm", "w", null)).thenReturn(true);
         response = new MockHttpServletResponse();
-        servletCtxMock.when(CurrentRequest::getResponse).thenReturn(response);
         request.setMethod("POST");
         request.setParameter("hrmDocumentId", "not-an-int");
         request.setParameter("categoryId", "abc");
-        newAction().execute();
+        newAction().execute(request, response);
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getContentAsString()).isEqualTo("{}");
         verify(hrmDocumentDao, never()).merge(any());
@@ -187,10 +170,9 @@ class HrmInboxListAndCategoryControllerUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, 500)).thenReturn(false);
 
         response = new MockHttpServletResponse();
-        servletCtxMock.when(CurrentRequest::getResponse).thenReturn(response);
         request.setParameter("hrmDocumentId", "77");
         request.setParameter("categoryId", "5");
-        newAction().execute();
+        newAction().execute(request, response);
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getContentAsString()).isEqualTo("{}");
         verify(hrmDocumentDao, never()).merge(any());
@@ -210,8 +192,7 @@ class HrmInboxListAndCategoryControllerUnitTest extends CarlosUnitTestBase {
         when(hrmCategoryDao.find(5)).thenReturn(cat);
 
         response = new MockHttpServletResponse();
-        servletCtxMock.when(CurrentRequest::getResponse).thenReturn(response);
-        newAction().execute();
+        newAction().execute(request, response);
         assertThat(response.getStatus()).isEqualTo(200);
         JsonNode root = JSON.readTree(response.getContentAsString());
         assertThat(root.path("value").asText()).isEqualTo("FAKE-DIS:FAKE-Discharge");
@@ -272,7 +253,7 @@ class HrmInboxListAndCategoryControllerUnitTest extends CarlosUnitTestBase {
                 eq(0), eq(10), eq("reportDate"), eq("DESC")))
                 .thenReturn(2L);
 
-        newAction().execute();
+        newAction().execute(request, response);
         assertThat(response.getStatus()).isEqualTo(200);
         JsonNode root = JSON.readTree(response.getContentAsString());
         assertThat(root.path("draw").asInt()).isEqualTo(3);
@@ -304,31 +285,28 @@ class HrmInboxListAndCategoryControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("demographicUnmatched", "true");
         request.setParameter("start", "0");
         request.setParameter("length", "99999");
-        newAction().execute();
+        newAction().execute(request, response);
         assertThat(response.getStatus()).isEqualTo(200);
         verify(hrmDocumentDao).query(isNull(), eq(false), eq(false), eq(true),
                 eq(0), eq(500), nullable(String.class), eq("DESC"));
 
         // Negative start -> 400
         response = new MockHttpServletResponse();
-        servletCtxMock.when(CurrentRequest::getResponse).thenReturn(response);
         request.setParameter("start", "-5");
-        newAction().execute();
+        newAction().execute(request, response);
         assertThat(response.getStatus()).isEqualTo(400);
 
         // Non-numeric order column -> 400
         response = new MockHttpServletResponse();
-        servletCtxMock.when(CurrentRequest::getResponse).thenReturn(response);
         request.setParameter("start", "0");
         request.setParameter("order[0][column]", "bad");
-        newAction().execute();
+        newAction().execute(request, response);
         assertThat(response.getStatus()).isEqualTo(400);
 
         // Unauthenticated session -> 401
         request.getSession(false).invalidate();
         response = new MockHttpServletResponse();
-        servletCtxMock.when(CurrentRequest::getResponse).thenReturn(response);
-        newAction().execute();
+        newAction().execute(request, response);
         assertThat(response.getStatus()).isEqualTo(401);
     }
 
@@ -336,7 +314,7 @@ class HrmInboxListAndCategoryControllerUnitTest extends CarlosUnitTestBase {
     void shouldThrowSecurityException_whenCallerLacksHrmReadPrivilege() {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_hrm", "r", null)).thenReturn(false);
         request.setMethod("GET");
-        assertThatThrownBy(() -> newAction().execute())
+        assertThatThrownBy(() -> newAction().execute(request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("(_hrm)");
     }
@@ -350,7 +328,7 @@ class HrmInboxListAndCategoryControllerUnitTest extends CarlosUnitTestBase {
 
         request.setMethod("GET");
         request.setParameter("draw", "1");
-        newAction().execute();
+        newAction().execute(request, response);
 
         assertThat(response.getStatus()).isEqualTo(403);
         verify(hrmDocumentDao, never()).query(
@@ -379,7 +357,7 @@ class HrmInboxListAndCategoryControllerUnitTest extends CarlosUnitTestBase {
 
         try (MockedStatic<HRMReportParser> parser = mockStatic(HRMReportParser.class)) {
             parser.when(() -> HRMReportParser.parseReport(any(), eq("1.xml"))).thenReturn(report);
-            newAction().execute();
+            newAction().execute(request, response);
         }
 
         assertThat(JSON.readTree(response.getContentAsString()).path("data").get(0).path("report_date").asText())
@@ -431,7 +409,7 @@ class HrmInboxListAndCategoryControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("draw", "5");
         request.setParameter("reportClass", "Diagnostic Imaging Report");
         request.setParameter("eNotificationOnly", "true");
-        newAction().execute();
+        newAction().execute(request, response);
 
         assertThat(response.getStatus()).isEqualTo(200);
         JsonNode page1 = JSON.readTree(response.getContentAsString());
@@ -441,10 +419,9 @@ class HrmInboxListAndCategoryControllerUnitTest extends CarlosUnitTestBase {
 
         // Page 2 (start=1, length=1) reaches doc4
         response = new MockHttpServletResponse();
-        servletCtxMock.when(CurrentRequest::getResponse).thenReturn(response);
         request.setParameter("start", "1");
         request.setParameter("draw", "6");
-        newAction().execute();
+        newAction().execute(request, response);
 
         assertThat(response.getStatus()).isEqualTo(200);
         JsonNode page2 = JSON.readTree(response.getContentAsString());

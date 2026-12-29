@@ -29,7 +29,6 @@
 
 package io.github.carlos_emr.carlos.encounter.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -66,9 +65,6 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  * @author rjonasz
  */
 public class EctDisplayController extends PageSupport {
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     private static Logger logger = MiscUtils.getLogger();
 
     private static final String PANEL_PAGE = "/WEB-INF/jsp/encounter/LeftNavBarDisplay.jsp";
@@ -127,13 +123,14 @@ public class EctDisplayController extends PageSupport {
      */
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public String execute() throws IOException, ServletException {
+    public String execute(HttpServletRequest request, HttpServletResponse response)
+            throws IOException, ServletException {
         String cmd = getCmd();
         request.setAttribute("navbarName", cmd);
         // The page asks for write access to the module's own security object, named after this.
         request.setAttribute("cmd", cmd);
 
-        boolean isJsonRequest = isJsonRequest();
+        boolean isJsonRequest = isJsonRequest(request);
         request.setAttribute("isJsonRequest", isJsonRequest);
 
         // A concurrent logout can invalidate the session after the privilege check. Keep the
@@ -141,13 +138,13 @@ public class EctDisplayController extends PageSupport {
         LoggedInInfo login = LoggedInInfo.getLoggedInInfoFromSession(request);
         EctSessionBean bean;
         try {
-            bean = prepareEncounterSessionBean(login);
+            bean = prepareEncounterSessionBean(request, login);
         } catch (IllegalArgumentException invalidPatient) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST, invalidPatient.getMessage());
             return NONE;
         }
 
-        String outcome = loadModule(bean, cmd, isJsonRequest, login);
+        String outcome = loadModule(request, response, bean, cmd, isJsonRequest, login);
         if (ERROR.equals(outcome)) {
             logger.error("The chart module {} could not be loaded", LogSafe.sanitize(cmd));
         }
@@ -166,7 +163,7 @@ public class EctDisplayController extends PageSupport {
         return outcome;
     }
 
-    private boolean isJsonRequest() {
+    private boolean isJsonRequest(HttpServletRequest request) {
         return isAsciiTrue(request.getParameter("json"));
     }
 
@@ -179,10 +176,10 @@ public class EctDisplayController extends PageSupport {
                 && ((value.charAt(3) | 0x20) == 'e');
     }
 
-    private EctSessionBean prepareEncounterSessionBean(LoggedInInfo login) {
+    private EctSessionBean prepareEncounterSessionBean(HttpServletRequest request, LoggedInInfo login) {
         String demographicNo = EncounterPatientContext.requireDemographicNo(request);
         ensureChartReadPrivilege(demographicNo, login);
-        return rebuildEncounterSessionBean(demographicNo, login);
+        return rebuildEncounterSessionBean(request, demographicNo, login);
     }
 
     private void ensureChartReadPrivilege(String demographicNo, LoggedInInfo login) {
@@ -190,12 +187,13 @@ public class EctDisplayController extends PageSupport {
     }
 
     /** Builds request-only chart context, dropping appointments belonging to another patient. */
-    private EctSessionBean rebuildEncounterSessionBean(String demographicNo, LoggedInInfo login) {
+    private EctSessionBean rebuildEncounterSessionBean(HttpServletRequest request,
+            String demographicNo, LoggedInInfo login) {
         EctSessionBean bean = new EctSessionBean();
-        bean.currentDate = resolveCurrentDate();
-        bean.providerNo = resolveProviderNo(login);
+        bean.currentDate = resolveCurrentDate(request);
+        bean.providerNo = resolveProviderNo(request, login);
         bean.demographicNo = demographicNo;
-        String appointmentNo = resolveNumericParameter("appointmentNo", "Invalid non-numeric appointmentNo");
+        String appointmentNo = resolveNumericParameter(request, "appointmentNo", "Invalid non-numeric appointmentNo");
         Appointment appointment = findOwnedAppointment(demographicNo, appointmentNo);
         if (appointment == null && appointmentNo != null && !"0".equals(appointmentNo)) {
             // A chart window keeps the appointment it was opened with, but the visit can be deleted
@@ -206,19 +204,19 @@ public class EctDisplayController extends PageSupport {
             appointmentNo = "0";
         }
         bean.appointmentNo = appointmentNo;
-        bean.curProviderNo = resolveCurrentProviderNo(demographicNo, appointmentNo, appointment, login);
-        populateEncounterRequestFields(bean, login);
-        exposeEncounterRequestBean(bean);
+        bean.curProviderNo = resolveCurrentProviderNo(request, demographicNo, appointmentNo, appointment, login);
+        populateEncounterRequestFields(request, bean, login);
+        exposeEncounterRequestBean(request, bean);
         return bean;
     }
 
-    private Date resolveCurrentDate() {
+    private Date resolveCurrentDate(HttpServletRequest request) {
         Date currentDate = UtilDateUtilities.StringToDate(request.getParameter("curDate"));
         return currentDate == null ? new Date() : currentDate;
     }
 
     /** Uses a valid explicit provider, otherwise the provider whose login passed authorization. */
-    private String resolveProviderNo(LoggedInInfo login) {
+    private String resolveProviderNo(HttpServletRequest request, LoggedInInfo login) {
         String providerNo = request.getParameter("providerNo");
         if (providerNo != null && !providerNo.matches("[a-zA-Z0-9]{1,6}")) {
             logger.warn("Invalid providerNo rejected at trust boundary, falling back to session user: {}", LogSafe.sanitize(providerNo)); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
@@ -249,7 +247,8 @@ public class EctDisplayController extends PageSupport {
      * Prefers an owned appointment, then an explicit or matching saved provider, and finally the
      * authorized login. A concurrent logout must not turn that final fallback into a session read.
      */
-    private String resolveCurrentProviderNo(String demographicNo, String appointmentNo, Appointment ownedAppointment,
+    private String resolveCurrentProviderNo(HttpServletRequest request,
+            String demographicNo, String appointmentNo, Appointment ownedAppointment,
                                            LoggedInInfo login) {
         // Only an appointment the requested patient owns may supply the provider; an entry snapshot
         // or explicit provider must not legitimize a foreign appointment (it was dropped above).
@@ -273,20 +272,21 @@ public class EctDisplayController extends PageSupport {
         return currentProviderNo;
     }
 
-    private void populateEncounterRequestFields(EctSessionBean bean, LoggedInInfo login) {
-        bean.reason = resolveReason();
-        bean.encType = resolveEncounterType();
-        bean.userName = resolveUserName(login);
-        bean.appointmentDate = resolveDateParameter("appointmentDate", "Rejected invalid appointmentDate at trust boundary: {}");
-        bean.startTime = resolveTimeParameter("startTime");
-        bean.status = resolveStatusParameter("status");
-        bean.date = resolveDateParameter("date", "Rejected invalid date at trust boundary: {}");
+    private void populateEncounterRequestFields(HttpServletRequest request, EctSessionBean bean, LoggedInInfo login) {
+        bean.reason = resolveReason(request);
+        bean.encType = resolveEncounterType(request);
+        bean.userName = resolveUserName(request, login);
+        bean.appointmentDate = resolveDateParameter(request,
+                "appointmentDate", "Rejected invalid appointmentDate at trust boundary: {}");
+        bean.startTime = resolveTimeParameter(request, "startTime");
+        bean.status = resolveStatusParameter(request, "status");
+        bean.date = resolveDateParameter(request, "date", "Rejected invalid date at trust boundary: {}");
         bean.check = "myCheck";
-        bean.oscarMsgID = resolveMsgId();
-        bean.source = resolveSource();
+        bean.oscarMsgID = resolveMsgId(request);
+        bean.source = resolveSource(request);
     }
 
-    private String resolveReason() {
+    private String resolveReason(HttpServletRequest request) {
         String reason = request.getParameter("reason");
         if (reason != null && (!SAFE_TEXT.matcher(reason).matches() || reason.length() > 255)) {
             logger.warn("Rejected invalid reason at trust boundary");
@@ -295,7 +295,7 @@ public class EctDisplayController extends PageSupport {
         return reason;
     }
 
-    private String resolveEncounterType() {
+    private String resolveEncounterType(HttpServletRequest request) {
         String encounterType = request.getParameter("encType");
         if (encounterType != null && !encounterType.matches("[a-zA-Z0-9_ ]{1,50}")) {
             logger.warn("Rejected invalid encType at trust boundary: {}", LogSafe.sanitize(encounterType)); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
@@ -305,7 +305,7 @@ public class EctDisplayController extends PageSupport {
     }
 
     /** Falls back to the authorized provider's name when the requested display name is absent or invalid. */
-    private String resolveUserName(LoggedInInfo login) {
+    private String resolveUserName(HttpServletRequest request, LoggedInInfo login) {
         String userName = request.getParameter("userName");
         if (userName == null) {
             return login.getLoggedInProvider().getFullName();
@@ -317,7 +317,7 @@ public class EctDisplayController extends PageSupport {
         return userName;
     }
 
-    private String resolveDateParameter(String parameterName, String invalidMessage) {
+    private String resolveDateParameter(HttpServletRequest request, String parameterName, String invalidMessage) {
         String value = request.getParameter(parameterName);
         if (value != null && !SAFE_DATE.matcher(value).matches()) {
             logger.warn(invalidMessage, LogSafe.sanitize(value)); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
@@ -326,7 +326,7 @@ public class EctDisplayController extends PageSupport {
         return value;
     }
 
-    private String resolveTimeParameter(String parameterName) {
+    private String resolveTimeParameter(HttpServletRequest request, String parameterName) {
         String value = request.getParameter(parameterName);
         if (value != null && !SAFE_TIME.matcher(value).matches()) {
             logger.warn("Rejected invalid startTime at trust boundary: {}", LogSafe.sanitize(value)); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
@@ -335,7 +335,7 @@ public class EctDisplayController extends PageSupport {
         return value;
     }
 
-    private String resolveStatusParameter(String parameterName) {
+    private String resolveStatusParameter(HttpServletRequest request, String parameterName) {
         String value = request.getParameter(parameterName);
         if (value != null && !SAFE_STATUS.matcher(value).matches()) {
             logger.warn("Rejected invalid status at trust boundary: {}", LogSafe.sanitize(value)); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
@@ -344,7 +344,7 @@ public class EctDisplayController extends PageSupport {
         return value;
     }
 
-    private String resolveMsgId() {
+    private String resolveMsgId(HttpServletRequest request) {
         String msgId = request.getParameter("msgId");
         if (msgId != null && !msgId.matches("\\d+")) {
             logger.warn("Invalid msgId: {}", LogSafe.sanitize(msgId)); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
@@ -353,12 +353,12 @@ public class EctDisplayController extends PageSupport {
         return msgId;
     }
 
-    private String resolveSource() {
+    private String resolveSource(HttpServletRequest request) {
         String source = request.getParameter("source");
         return source != null && VALID_SOURCES.contains(source) ? source : null;
     }
 
-    private String resolveNumericParameter(String parameterName, String invalidMessage) {
+    private String resolveNumericParameter(HttpServletRequest request, String parameterName, String invalidMessage) {
         String value = request.getParameter(parameterName);
         if (value != null && !value.isEmpty() && !value.matches("\\d+")) {
             throw new SecurityException(invalidMessage);
@@ -366,16 +366,17 @@ public class EctDisplayController extends PageSupport {
         return value;
     }
 
-    private void exposeEncounterRequestBean(EctSessionBean bean) {
+    private void exposeEncounterRequestBean(HttpServletRequest request, EctSessionBean bean) {
         // Navbar requests run concurrently for multiple chart windows. Never publish their
         // patient or appointment into the login's shared encounter state.
         request.setAttribute("EctSessionBean", bean);
     }
 
     /** Checks the module's roles before loading its data and selecting its HTML or JSON response. */
-    private String loadModule(EctSessionBean bean, String cmd, boolean isJsonRequest, LoggedInInfo login)
+    private String loadModule(HttpServletRequest request, HttpServletResponse response,
+            EctSessionBean bean, String cmd, boolean isJsonRequest, LoggedInInfo login)
             throws IOException {
-        NavBarDisplayDAO dao = createDisplayDao(cmd);
+        NavBarDisplayDAO dao = createDisplayDao(request, cmd);
         String roleNames = resolveRoleNames(login);
         if (!hasReadAccessForDisplayCommand(login, cmd, bean.demographicNo)) {
             return NONE;
@@ -395,14 +396,14 @@ public class EctDisplayController extends PageSupport {
 
         request.setAttribute("DAO", dao);
         if (isJsonRequest) {
-            writeJson(dao);
+            writeJson(response, dao);
             return NONE;
         }
         boolean unused = isLeftOutWhenUnused() && dao.numItems() == 0 && dao.getLeftPopup() == null;
         return unused ? NONE : SUCCESS;
     }
 
-    private void writeJson(NavBarDisplayDAO dao) throws IOException {
+    private void writeJson(HttpServletResponse response, NavBarDisplayDAO dao) throws IOException {
         ObjectNode json = objectMapper.valueToTree(dao.getMap());
         response.setContentType("application/json;charset=UTF-8");
         response.getOutputStream().write(json.toString().getBytes(StandardCharsets.UTF_8));
@@ -451,7 +452,7 @@ public class EctDisplayController extends PageSupport {
         return value != null && value.matches("[0-9a-fA-F]{3}(?:[0-9a-fA-F]{3})?");
     }
 
-    private NavBarDisplayDAO createDisplayDao(String cmd) {
+    private NavBarDisplayDAO createDisplayDao(HttpServletRequest request, String cmd) {
         NavBarDisplayDAO dao = new NavBarDisplayDAO();
         String headingColour = request.getParameter("hC");
         if (validHeadingColour(headingColour)) {

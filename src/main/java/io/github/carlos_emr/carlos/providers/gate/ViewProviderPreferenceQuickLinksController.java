@@ -18,6 +18,9 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+
 /**
  * Mutation gate for {@code provider/providerPreferenceQuickLinksAction.jsp}.
  * The JSP scriptlet calls {@code ProviderPreferencesUIBean.addQuickLink} /
@@ -51,7 +54,8 @@ public final class ViewProviderPreferenceQuickLinksController extends BaseProvid
     @RequestMapping(path = "/provider/ViewProviderPreferenceQuickLinks",
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/provider/providerPreferenceQuickLinksAction.jsp")
-    public String viewProviderPreferenceQuickLinks() throws Exception {
-        return execute();
+    public String viewProviderPreferenceQuickLinks(HttpServletRequest request, HttpServletResponse response)
+            throws Exception {
+        return execute(request, response);
     }
 }

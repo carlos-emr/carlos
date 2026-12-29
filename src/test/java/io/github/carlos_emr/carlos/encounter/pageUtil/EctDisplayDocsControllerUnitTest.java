@@ -5,7 +5,6 @@
  */
 package io.github.carlos_emr.carlos.encounter.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
@@ -66,13 +65,11 @@ class EctDisplayDocsControllerUnitTest {
         ArrayList<EDoc> documents = new ArrayList<>(List.of(older, undated, omitted, newest));
 
         try (MockedStatic<SpringUtils> spring = mockStatic(SpringUtils.class);
-             MockedStatic<CurrentRequest> servlet = mockStatic(CurrentRequest.class);
              MockedStatic<IsPropertiesOn> properties = mockStatic(IsPropertiesOn.class);
              MockedStatic<EDocUtil> docs = mockStatic(EDocUtil.class)) {
             spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
             spring.when(() -> SpringUtils.getBean(UserPropertyDAO.class)).thenReturn(preferences);
             spring.when(() -> SpringUtils.getBean(SecObjPrivilegeDao.class)).thenReturn(mock(SecObjPrivilegeDao.class));
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
             docs.when(() -> EDocUtil.listDocs(viewer, "demographic", "1", null,
                     EDocUtil.PRIVATE, EDocUtil.EDocSort.OBSERVATIONDATE, "active")).thenReturn(documents);
             EctDisplayDocsController action = spy(newController(EctDisplayDocsController.class));
@@ -110,12 +107,10 @@ class EctDisplayDocsControllerUnitTest {
                 document("4", "FAKE eConsult reply", "econsult", "2026-10-27")));
 
         try (MockedStatic<SpringUtils> spring = mockStatic(SpringUtils.class);
-             MockedStatic<CurrentRequest> servlet = mockStatic(CurrentRequest.class);
              MockedStatic<IsPropertiesOn> properties = mockStatic(IsPropertiesOn.class);
              MockedStatic<EDocUtil> docs = mockStatic(EDocUtil.class)) {
             spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
             spring.when(() -> SpringUtils.getBean(UserPropertyDAO.class)).thenReturn(mock(UserPropertyDAO.class));
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
             docs.when(() -> EDocUtil.listDocs(viewer, "demographic", "1", null,
                     EDocUtil.PRIVATE, EDocUtil.EDocSort.OBSERVATIONDATE, "active")).thenReturn(documents);
             EctDisplayDocsController action = spy(newController(EctDisplayDocsController.class));
@@ -164,12 +159,10 @@ class EctDisplayDocsControllerUnitTest {
         ArrayList<EDoc> documents = new ArrayList<>(List.of(document("1", description, "lab", "2026-10-26")));
 
         try (MockedStatic<SpringUtils> spring = mockStatic(SpringUtils.class);
-             MockedStatic<CurrentRequest> servlet = mockStatic(CurrentRequest.class);
              MockedStatic<IsPropertiesOn> properties = mockStatic(IsPropertiesOn.class);
              MockedStatic<EDocUtil> docs = mockStatic(EDocUtil.class)) {
             spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
             spring.when(() -> SpringUtils.getBean(UserPropertyDAO.class)).thenReturn(preferences);
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
             docs.when(() -> EDocUtil.listDocs(viewer, "demographic", "1", null,
                     EDocUtil.PRIVATE, EDocUtil.EDocSort.OBSERVATIONDATE, "active")).thenReturn(documents);
             docs.when(() -> EDocUtil.getDocUrgentFlag("1")).thenReturn(true);

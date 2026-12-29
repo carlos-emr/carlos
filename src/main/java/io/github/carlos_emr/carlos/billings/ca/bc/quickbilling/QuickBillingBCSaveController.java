@@ -47,7 +47,6 @@ import jakarta.servlet.http.HttpServletResponse;
  * One action here: save the collection of bills from the
  * session form bean.
  */
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -66,10 +65,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
 public class QuickBillingBCSaveController extends PageSupport {
     private final SecurityInfoManager securityInfoManager;
 
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
-
     public QuickBillingBCSaveController(SecurityInfoManager securityInfoManager) {
         this.securityInfoManager = securityInfoManager;
     }
@@ -82,7 +77,7 @@ public class QuickBillingBCSaveController extends PageSupport {
     @RequestMapping(path = "/saveQuickBillingBC", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "saved", forward = "/quickBillingBC")
     @Outcome(name = "error", view = "/WEB-INF/jsp/billing/CA/BC/quickBillingBC.jsp?saved=false")
-    public String execute()
+    public String execute(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)) {

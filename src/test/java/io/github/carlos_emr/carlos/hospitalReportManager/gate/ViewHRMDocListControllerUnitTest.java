@@ -47,7 +47,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMUtil;
 import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmDocumentListViewModel;
@@ -74,7 +73,6 @@ class ViewHRMDocListControllerUnitTest extends CarlosUnitTestBase {
 
     private final SecurityInfoManager security = mock(SecurityInfoManager.class);
     private final LoggedInInfo user = mock(LoggedInInfo.class);
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private MockHttpServletRequest request;
 
@@ -82,8 +80,6 @@ class ViewHRMDocListControllerUnitTest extends CarlosUnitTestBase {
     void setUp() {
         registerMock(SecurityInfoManager.class, security);
         request = new MockHttpServletRequest("GET", "/hospitalReportManager/ViewDocList");
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class))).thenReturn(user);
         when(security.hasPrivilege(user, "_hrm", "r", null)).thenReturn(true);
@@ -92,7 +88,6 @@ class ViewHRMDocListControllerUnitTest extends CarlosUnitTestBase {
     @AfterEach
     void tearDown() {
         loggedInInfoMock.close();
-        servletActionContextMock.close();
     }
 
     private void permitPatient() {
@@ -107,7 +102,7 @@ class ViewHRMDocListControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("demographic_no", Integer.toString(PATIENT));
         permitPatient();
 
-        assertThat(newController(ViewHRMDocListController.class).execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(ViewHRMDocListController.class).execute(request)).isEqualTo(PageSupport.SUCCESS);
         Object vmAttr = request.getAttribute(ViewHRMDocListController.VIEW_MODEL_ATTR);
         assertThat(vmAttr).isInstanceOf(io.github.carlos_emr.carlos.hospitalReportManager.view.HrmDocumentListViewModel.class);
         var vm = (io.github.carlos_emr.carlos.hospitalReportManager.view.HrmDocumentListViewModel) vmAttr;
@@ -148,7 +143,7 @@ class ViewHRMDocListControllerUnitTest extends CarlosUnitTestBase {
             hrmUtilMock.when(() -> io.github.carlos_emr.carlos.hospitalReportManager.HRMUtil.listHRMDocumentsWithUnreadable(
                     user, "time_received", true, Integer.toString(PATIENT))).thenReturn(docs);
 
-            assertThat(newController(ViewHRMDocListController.class).execute()).isEqualTo(PageSupport.SUCCESS);
+            assertThat(newController(ViewHRMDocListController.class).execute(request)).isEqualTo(PageSupport.SUCCESS);
         }
 
         var vm = (io.github.carlos_emr.carlos.hospitalReportManager.view.HrmDocumentListViewModel)
@@ -191,7 +186,7 @@ class ViewHRMDocListControllerUnitTest extends CarlosUnitTestBase {
             documents.when(() -> HRMUtil.listHRMDocumentsWithUnreadable(
                             user, "report_date", false, Integer.toString(PATIENT)))
                     .thenReturn(docs);
-            assertThat(newController(ViewHRMDocListController.class).execute()).isEqualTo(PageSupport.SUCCESS);
+            assertThat(newController(ViewHRMDocListController.class).execute(request)).isEqualTo(PageSupport.SUCCESS);
         }
 
         var view = (HrmDocumentListViewModel) request.getAttribute(ViewHRMDocListController.VIEW_MODEL_ATTR);
@@ -213,7 +208,7 @@ class ViewHRMDocListControllerUnitTest extends CarlosUnitTestBase {
         permitPatient();
         when(security.isAllowedAccessToPatientRecord(user, PATIENT)).thenReturn(false);
 
-        assertThatThrownBy(() -> newController(ViewHRMDocListController.class).execute())
+        assertThatThrownBy(() -> newController(ViewHRMDocListController.class).execute(request))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required patient read access");
     }
@@ -226,15 +221,15 @@ class ViewHRMDocListControllerUnitTest extends CarlosUnitTestBase {
         permitPatient();
         when(security.hasPrivilege(user, object, "r", Integer.toString(PATIENT))).thenReturn(false);
 
-        assertThatThrownBy(() -> newController(ViewHRMDocListController.class).execute()).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> newController(ViewHRMDocListController.class).execute(request)).isInstanceOf(SecurityException.class);
     }
 
     @Test
     @DisplayName("should leave a request that names no patient to the page, as before")
     void shouldForwardToList_whenNoPatientIsNamed() throws Exception {
-        assertThat(newController(ViewHRMDocListController.class).execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(ViewHRMDocListController.class).execute(request)).isEqualTo(PageSupport.SUCCESS);
         request.setParameter("demographic_no", "0");
-        assertThat(newController(ViewHRMDocListController.class).execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(ViewHRMDocListController.class).execute(request)).isEqualTo(PageSupport.SUCCESS);
 
         verify(security, never()).isAllowedAccessToPatientRecord(any(LoggedInInfo.class), anyInt());
     }
@@ -246,7 +241,7 @@ class ViewHRMDocListControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("demographic_no", Integer.toString(PATIENT));
         permitPatient();
 
-        assertThatThrownBy(() -> newController(ViewHRMDocListController.class).execute())
+        assertThatThrownBy(() -> newController(ViewHRMDocListController.class).execute(request))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_hrm r)");
     }

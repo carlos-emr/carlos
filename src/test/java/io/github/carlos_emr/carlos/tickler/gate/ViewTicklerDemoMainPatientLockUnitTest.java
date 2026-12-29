@@ -4,7 +4,6 @@ package io.github.carlos_emr.carlos.tickler.gate;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.demographic.PatientReadAccess;
@@ -45,7 +44,6 @@ class ViewTicklerDemoMainPatientLockUnitTest extends CarlosUnitTestBase {
     private LoggedInInfo user;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
-    private MockedStatic<CurrentRequest> servlet;
     private MockedStatic<LoggedInInfo> sessions;
 
     @BeforeEach
@@ -63,9 +61,6 @@ class ViewTicklerDemoMainPatientLockUnitTest extends CarlosUnitTestBase {
         registerMock(DemographicDao.class, demographics);
         request = new MockHttpServletRequest("GET", "/tickler/ViewTicklerDemoMain");
         response = new MockHttpServletResponse();
-        servlet = mockStatic(CurrentRequest.class);
-        servlet.when(CurrentRequest::getRequest).thenReturn(request);
-        servlet.when(CurrentRequest::getResponse).thenReturn(response);
         sessions = mockStatic(LoggedInInfo.class);
         sessions.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(user);
     }
@@ -73,11 +68,10 @@ class ViewTicklerDemoMainPatientLockUnitTest extends CarlosUnitTestBase {
     @AfterEach
     void closeStatics() {
         sessions.close();
-        servlet.close();
     }
 
     private String execute() throws Exception {
-        return newController(ViewTicklerDemoMainController.class).execute();
+        return newController(ViewTicklerDemoMainController.class).execute(request, response);
     }
 
     private void lockPatientSeven() {

@@ -8,7 +8,6 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
 import io.github.carlos_emr.carlos.commn.model.Clinic;
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -36,13 +35,9 @@ class PhoneReviewControllerUnitTest {
     private final MockHttpServletRequest request = new MockHttpServletRequest("GET", "/admin/phoneReview");
     private final MockHttpServletResponse response = new MockHttpServletResponse();
     private final PhoneReviewController action = new PhoneReviewController(security, dao, clinics);
-    private MockedStatic<CurrentRequest> servlet;
     private MockedStatic<LogAction> audit;
 
     @BeforeEach void open() {
-        servlet = mockStatic(CurrentRequest.class);
-        servlet.when(CurrentRequest::getRequest).thenReturn(request);
-        servlet.when(CurrentRequest::getResponse).thenReturn(response);
         audit = mockStatic(LogAction.class);
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), login);
         when(security.hasPrivilege(login, "_admin", "r", null)).thenReturn(true);
@@ -52,12 +47,11 @@ class PhoneReviewControllerUnitTest {
 
     @AfterEach void close() {
         audit.close();
-        servlet.close();
     }
 
     @Test void shouldRefuse_withoutAdministratorReadAccess() {
         when(security.hasPrivilege(login, "_admin", "r", null)).thenReturn(false);
-        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class)
+        assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_admin)");
         verifyNoInteractions(dao, clinics);
         audit.verifyNoInteractions();
@@ -68,7 +62,7 @@ class PhoneReviewControllerUnitTest {
         request.setMethod(verb);
         request.setParameter("method", "markSeen");
         request.setParameter("list", "notesMoved");
-        action.execute();
+        action.execute(request, response);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(dao);
@@ -77,13 +71,13 @@ class PhoneReviewControllerUnitTest {
     @Test void shouldRefuseMarkSeen_withoutWriteAccess() {
         request.setMethod("POST");
         request.setParameter("method", "markSeen");
-        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class);
         verifyNoInteractions(dao);
     }
 
     @Test void shouldLogOnlyThePage_andForbidCaching() throws Exception {
         request.setParameter("list", "notesMoved");
-        assertThat(action.execute()).isEqualTo("success");
+        assertThat(action.execute(request, response)).isEqualTo("success");
         audit.verify(() -> LogAction.log("read", "phone review", null, request));
         audit.verifyNoMoreInteractions();
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
@@ -103,21 +97,21 @@ class PhoneReviewControllerUnitTest {
             assertThat(check.test("25")).as("chart lock independent of demographic read").isFalse();
             return PhoneReviewViewModel.page(call.getArgument(0), List.of(), false, 0, false, null);
         });
-        action.execute();
+        action.execute(request, response);
         verify(security).hasPrivilegeReadOnly(login, "_demographic", "r", "24");
     }
 
     @Test void shouldUseOnlyTheRenderedListAndServerSideMarker() throws Exception {
         when(security.hasPrivilege(login, "_admin", "w", null)).thenReturn(true);
         request.setParameter("list", "notesMoved");
-        action.execute();
+        action.execute(request, response);
         String token = (String) request.getAttribute("seenToken");
         assertThat(token).isNotBlank();
         request.setMethod("POST");
         request.setParameter("method", "markSeen");
         request.setParameter("through", "500");
         request.setParameter("seenToken", token);
-        action.execute();
+        action.execute(request, response);
         verify(dao).markSeen(ListName.notesMoved, 42);
         assertThat(response.getRedirectedUrl()).endsWith("method=view&list=notesMoved");
     }
@@ -129,7 +123,7 @@ class PhoneReviewControllerUnitTest {
         request.setParameter("method", "markSeen");
         request.setParameter("list", list);
         request.setParameter("through", "99");
-        action.execute();
+        action.execute(request, response);
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(dao);
     }
@@ -138,7 +132,7 @@ class PhoneReviewControllerUnitTest {
     void shouldRejectMalformedClinicKeys(String raw) throws Exception {
         request.setParameter("table", "clinic");
         request.setParameter("record", raw);
-        action.execute();
+        action.execute(request, response);
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(dao, clinics);
     }
@@ -151,7 +145,7 @@ class PhoneReviewControllerUnitTest {
         when(clinics.getClinic()).thenReturn(clinic);
         request.setParameter("table", "clinic");
         request.setParameter("record", raw);
-        action.execute();
+        action.execute(request, response);
         assertThat(response.getStatus()).isEqualTo(404);
         if (Integer.parseInt(raw) <= 0) verifyNoInteractions(clinics);
     }

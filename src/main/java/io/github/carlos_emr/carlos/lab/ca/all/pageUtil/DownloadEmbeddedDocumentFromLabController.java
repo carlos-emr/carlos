@@ -41,6 +41,9 @@ import java.io.IOException;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+
 /**
  * Serves the PDF embedded in an HL7 {@code ED} OBX as an {@code attachment}
  * ({@code lab/DownloadEmbeddedDocumentFromLab}), the "Download PDF" link on the lab display.
@@ -69,7 +72,8 @@ public class DownloadEmbeddedDocumentFromLabController extends AbstractEmbeddedL
     }
 
     @RequestMapping(path = "/lab/DownloadEmbeddedDocumentFromLab", method = {RequestMethod.GET, RequestMethod.POST})
-    public String downloadEmbeddedDocumentFromLab() throws IOException {
-        return execute();
+    public String downloadEmbeddedDocumentFromLab(HttpServletRequest request, HttpServletResponse response)
+            throws IOException {
+        return execute(request, response);
     }
 }

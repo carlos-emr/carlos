@@ -41,7 +41,7 @@ class ClinicManageControllerPhoneUnitTest extends DirectoryPhoneWriterTestBase {
         request.setParameter("method", "update");
         request.setParameter("clinic.clinicDelimPhone", posted);
         action.getClinic().setClinicDelimPhone(posted);
-        assertThat(action.execute()).isEqualTo("success");
+        assertThat(action.execute(request, response)).isEqualTo("success");
         String expected = "  legacy  |+16045550101||+16045550102";
         assertThat(ReflectionTestUtils.getField(stored, "clinicDelimPhone")).isEqualTo(expected);
         assertThat(ReflectionTestUtils.getField(stored, "clinicDelimFax")).isEqualTo(" original fax ");
@@ -75,7 +75,7 @@ class ClinicManageControllerPhoneUnitTest extends DirectoryPhoneWriterTestBase {
         request.setParameter("clinic.id", "37");
         action.getClinic().setClinicName("CARLOS Clinic");
 
-        assertThat(action.execute()).isEqualTo("success");
+        assertThat(action.execute(request, response)).isEqualTo("success");
         verify(prefsDao, never()).upsertPreferences(any());
         assertThat(action.getClinic().isEnableDigitalSignatures()).isTrue();
         assertThat(action.getClinic().getRxInteractionWarningLevel()).isEqualTo(3);
@@ -99,7 +99,7 @@ class ClinicManageControllerPhoneUnitTest extends DirectoryPhoneWriterTestBase {
         action.getClinic().setEnableGroupNotes(true);
         action.getClinic().setEnableEncounterTime(false);
 
-        assertThat(action.execute()).isEqualTo("success");
+        assertThat(action.execute(request, response)).isEqualTo("success");
         ArgumentCaptor<Map<SystemPreferences.CLINIC_SETTINGS_KEYS, String>> captor = ArgumentCaptor.forClass(Map.class);
         verify(prefsDao).upsertPreferences(captor.capture());
         assertThat(captor.getValue())
@@ -120,14 +120,14 @@ class ClinicManageControllerPhoneUnitTest extends DirectoryPhoneWriterTestBase {
                 .hasPrivilege(any(), eq("_admin"), eq("r"), isNull())).thenReturn(true);
         request.setMethod("GET");
         request.setParameter("expectedClinicId", "9");
-        assertThat(action.execute()).isEqualTo("none");
+        assertThat(action.execute(request, response)).isEqualTo("none");
         assertThat(response.getStatus()).isEqualTo(404);
         assertThat(request.getAttribute("clinicForm")).isNull();
 
         request.setMethod("POST");
         request.setParameter("method", "update");
         request.setParameter("clinic.id", "9");
-        assertThat(action.execute()).isEqualTo("none");
+        assertThat(action.execute(request, response)).isEqualTo("none");
         assertThat(response.getStatus()).isEqualTo(409);
         verify(dao, never()).save(any());
     }
@@ -139,7 +139,7 @@ class ClinicManageControllerPhoneUnitTest extends DirectoryPhoneWriterTestBase {
         current.setId(0);
         when(dao.getClinic()).thenReturn(current);
         request.setParameter("method", "update");
-        assertThat(newController(ClinicManageController.class).execute()).isEqualTo("none");
+        assertThat(newController(ClinicManageController.class).execute(request, response)).isEqualTo("none");
         assertThat(response.getStatus()).isEqualTo(409);
         verify(dao, never()).save(any());
     }
@@ -155,6 +155,6 @@ class ClinicManageControllerPhoneUnitTest extends DirectoryPhoneWriterTestBase {
         request.setParameter("method", "update");
         request.setParameter(input(), typed);
         action.getClinic().setClinicPhone(typed);
-        return action.execute();
+        return action.execute(request, response);
     }
 }

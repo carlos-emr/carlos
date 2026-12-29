@@ -41,7 +41,6 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -79,8 +78,6 @@ public class EctAddMeasurementTypeController extends PageSupport {
     private static final String ERRORS_MAXLENGTH = "errors.maxlength";
     private static final String ERRORS_REQUIRED = "errors.required";
 
-    HttpServletRequest request = CurrentRequest.getRequest();
-
 
     private final MeasurementTypeDao dao;
     private final SecurityInfoManager securityInfoManager;
@@ -97,12 +94,11 @@ public class EctAddMeasurementTypeController extends PageSupport {
     @Outcome(view = "/WEB-INF/jsp/encounter/oscarMeasurements/AddMeasurementType.jsp")
     @Outcome(name = "failure", view = "/WEB-INF/jsp/encounter/oscarMeasurements/AddMeasurementType.jsp")
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "Locale.ROOT upper-casing gives the measurement type code one stored and looked-up form; not a security or authorization decision")
-    public String execute()
+    public String execute(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
         // Writes only from the form's POST: a link, image tag or prefetch must never change the
         // measurement configuration (issue #3335).
         if (!"POST".equals(request.getMethod())) {
-            HttpServletResponse response = CurrentRequest.getResponse();
             response.setHeader("Allow", "POST");
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             return NONE;

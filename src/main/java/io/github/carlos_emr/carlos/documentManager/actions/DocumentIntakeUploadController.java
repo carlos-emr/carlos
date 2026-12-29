@@ -24,7 +24,6 @@
 package io.github.carlos_emr.carlos.documentManager.actions;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -142,10 +141,7 @@ public class DocumentIntakeUploadController extends PageSupport implements Uploa
 
     @RequestMapping(path = "/documentManager/documentUpload", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "input", view = "/WEB-INF/jsp/documentManager/uploadRejected.jsp")
-    public String execute() throws IOException {
-        HttpServletRequest request = CurrentRequest.getRequest();
-        HttpServletResponse response = CurrentRequest.getResponse();
-
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
         try {
             if (!"POST".equalsIgnoreCase(request.getMethod())) {
                 response.setHeader("Allow", "POST");

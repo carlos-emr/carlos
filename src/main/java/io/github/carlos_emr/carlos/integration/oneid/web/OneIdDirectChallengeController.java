@@ -125,9 +125,7 @@ public final class OneIdDirectChallengeController extends OneIdControllerSupport
 
     @RequestMapping(path = "/oneId/directChallenge", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/login/oneIdDirectChallenge.jsp")
-    public String execute() throws Exception {
-        HttpServletRequest req = request();
-        HttpServletResponse resp = response();
+    public String execute(HttpServletRequest req, HttpServletResponse resp) throws Exception {
         String method = req.getMethod();
 
         if ("GET".equalsIgnoreCase(method) || "HEAD".equalsIgnoreCase(method)) {

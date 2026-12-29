@@ -22,7 +22,6 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.BillingServiceDao;
 import io.github.carlos_emr.carlos.commn.model.BillingService;
@@ -75,16 +74,12 @@ class BillingEditCodeControllerUnitTest extends CarlosUnitTestBase {
     private final MockHttpServletResponse response = new MockHttpServletResponse();
     private final BillingServiceDao billingServices = mock(BillingServiceDao.class);
     private SecurityInfoManager security;
-    private MockedStatic<CurrentRequest> servlet;
     private MockedStatic<LoggedInInfo> loggedIn;
 
     @BeforeEach
     void setUp() {
         security = createAndRegisterMock(SecurityInfoManager.class);
         registerMock(BillingServiceDao.class, billingServices);
-        servlet = mockStatic(CurrentRequest.class);
-        servlet.when(CurrentRequest::getRequest).thenReturn(request);
-        servlet.when(CurrentRequest::getResponse).thenReturn(response);
         loggedIn = mockStatic(LoggedInInfo.class);
         LoggedInInfo sessionUser = mock(LoggedInInfo.class);
         loggedIn.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class))).thenReturn(sessionUser);
@@ -94,7 +89,6 @@ class BillingEditCodeControllerUnitTest extends CarlosUnitTestBase {
     @AfterEach
     void tearDown() {
         loggedIn.close();
-        servlet.close();
     }
 
     private void grantBillingWrite(boolean granted) {
@@ -118,7 +112,7 @@ class BillingEditCodeControllerUnitTest extends CarlosUnitTestBase {
         grantBillingWrite(true);
         codeUpdate();
 
-        assertThat(newController(BillingEditCodeController.class).execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(BillingEditCodeController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
@@ -133,7 +127,7 @@ class BillingEditCodeControllerUnitTest extends CarlosUnitTestBase {
         codeUpdate();
 
         BillingEditCodeController action = newController(BillingEditCodeController.class);
-        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class);
         verifyNoInteractions(billingServices);
     }
 
@@ -147,7 +141,7 @@ class BillingEditCodeControllerUnitTest extends CarlosUnitTestBase {
         code.setBillingserviceNo(12);
         when(billingServices.find(12)).thenReturn(code);
 
-        assertThat(newController(BillingEditCodeController.class).execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(BillingEditCodeController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
 
         verify(billingServices).merge(code);
         assertThat(code.getValue()).isEqualTo("99.99");
@@ -170,7 +164,7 @@ class BillingEditCodeControllerUnitTest extends CarlosUnitTestBase {
         BillingEditCodeController action = spy(newController(BillingEditCodeController.class));
         doReturn("FAKE price message").when(action).getText("billing.bc.fee.invalidPrice");
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
 
         verify(billingServices, never()).merge(any());
         assertThat(response.getStatus()).isEqualTo(400);
@@ -190,7 +184,7 @@ class BillingEditCodeControllerUnitTest extends CarlosUnitTestBase {
         action.setCode("FAKE1");
         action.setValue("12,50");
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
 
         verify(billingServices, never()).merge(any());
         assertThat(response.getStatus()).isEqualTo(400);
@@ -206,7 +200,7 @@ class BillingEditCodeControllerUnitTest extends CarlosUnitTestBase {
         code.setBillingserviceNo(12);
         when(billingServices.find(12)).thenReturn(code);
 
-        newController(BillingEditCodeController.class).execute();
+        newController(BillingEditCodeController.class).execute(request, response);
 
         // billingEditCode.jsp reads id, value, billingserviceDate and terminationDate. The row has
         // no percentage-limit property any more (issue #5307), so serializing it touches no
@@ -227,7 +221,7 @@ class BillingEditCodeControllerUnitTest extends CarlosUnitTestBase {
         request.getSession().removeAttribute("user");
         codeUpdate();
 
-        assertThat(newController(BillingEditCodeController.class).execute()).isEqualTo("Logout");
+        assertThat(newController(BillingEditCodeController.class).execute(request, response)).isEqualTo("Logout");
         verifyNoInteractions(billingServices);
     }
 
@@ -237,7 +231,7 @@ class BillingEditCodeControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         grantBillingWrite(true);
 
-        assertThat(newController(BillingEditCodeController.class).execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(BillingEditCodeController.class).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
         verifyNoInteractions(billingServices);
     }
 }

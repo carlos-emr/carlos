@@ -22,7 +22,6 @@
  */
 package io.github.carlos_emr.carlos.casemgmt.web;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDaoBaseIntegrationTest;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
@@ -128,23 +127,22 @@ class GroupNoteSelectionRollbackIntegrationTest extends CaseManagementNoteDaoBas
             when(demographics.getDemographicNosByProvider("999998", true)).thenReturn(List.of(203));
             when(demographics.getDemographic("203")).thenReturn(recipient);
             var response=new MockHttpServletResponse();
-            try(MockedStatic<SpringUtils> beans=mockStatic(SpringUtils.class);MockedStatic<CurrentRequest> servlet=mockStatic(CurrentRequest.class)) {
+            try(MockedStatic<SpringUtils> beans=mockStatic(SpringUtils.class)) {
                 beans.when(()->SpringUtils.getBean(PlatformTransactionManager.class)).thenReturn(transactions);
                 beans.when(()->SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
                 beans.when(()->SpringUtils.getBean(CaseManagementManager.class)).thenReturn(manager);
                 beans.when(()->SpringUtils.getBean(DemographicDao.class)).thenReturn(demographics);
                 beans.when(()->SpringUtils.getBean(SystemPreferencesDao.class)).thenReturn(sysPrefs);
                 beans.when(()->SpringUtils.getBean(GroupNoteDao.class)).thenReturn(observed);
-                servlet.when(CurrentRequest::getRequest).thenReturn(request);servlet.when(CurrentRequest::getResponse).thenReturn(response);
                 Object oldGroups=ReflectionTestUtils.getField(GroupNoteAction.class,"groupNoteDao");
                 Object oldDemographics=ReflectionTestUtils.getField(GroupNoteAction.class,"demographicDao");
                 try {
                     ReflectionTestUtils.setField(GroupNoteAction.class,"groupNoteDao",observed);
 
                     ReflectionTestUtils.setField(GroupNoteAction.class,"demographicDao",demographics);
-                    if(interleave)assertThatThrownBy(()->newController(GroupNoteSelectController.class).save()).isInstanceOf(SecurityException.class)
+                    if(interleave)assertThatThrownBy(()->newController(GroupNoteSelectController.class).save(request, response)).isInstanceOf(SecurityException.class)
                             .hasMessage("Existing group recipient is not writable");
-                    else assertThatThrownBy(()->newController(GroupNoteSelectController.class).save()).isInstanceOf(IllegalStateException.class)
+                    else assertThatThrownBy(()->newController(GroupNoteSelectController.class).save(request, response)).isInstanceOf(IllegalStateException.class)
                             .hasMessage("Owned group replacement rollback probe");
                 } finally {
                     ReflectionTestUtils.setField(GroupNoteAction.class,"groupNoteDao",oldGroups);

@@ -2,7 +2,6 @@ package io.github.carlos_emr.carlos.contactRegistry;
 
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.form.FormField;
@@ -32,8 +31,8 @@ import org.springframework.web.bind.annotation.RequestMethod;
  * backwards-compatible dispatch routing via the execute() method and direct method-based routing for modern
  * integrations. It maintains healthcare context through LoggedInInfo session tracking.</p>
  *
- * <p><strong>Rights:</strong> {@link #get()} serves the consultation request form and needs {@code _con} read;
- * {@link #search()} returns whole directory records and needs {@code _admin} read.</p>
+ * <p><strong>Rights:</strong> {@link #get} serves the consultation request form and needs {@code _con} read;
+ * {@link #search} returns whole directory records and needs {@code _admin} read.</p>
  *
  * @since 2026-01-24
  * @see io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist
@@ -43,9 +42,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
 @PageController
 public class ProfessionalSpecialistController extends PageSupport {
     private final SecurityInfoManager securityInfoManager;
-
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
 
     private final ProfessionalSpecialistsManager professionalSpecialistsManager;
 
@@ -70,7 +66,7 @@ public class ProfessionalSpecialistController extends PageSupport {
      *
      * @return String always returns null as this action writes directly to the response stream
      */
-    public String execute() {
+    public String execute(HttpServletRequest request, HttpServletResponse response) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "r", null)) {
             throw new SecurityException("missing required sec object (_admin)");
@@ -82,11 +78,11 @@ public class ProfessionalSpecialistController extends PageSupport {
          * Otherwise use the dispatch action methods.
          */
         if ("/getProfessionalSpecialist".equals(actionType)) {
-            this.get();
+            this.get(request, response);
         }
 
         if ("/searchProfessionalSpecialist".equals(actionType)) {
-            this.search();
+            this.search(request, response);
         }
 
         return null;
@@ -104,7 +100,7 @@ public class ProfessionalSpecialistController extends PageSupport {
      * @throws NumberFormatException if the id parameter cannot be parsed as an integer
      */
     @RequestMapping(path = "/getProfessionalSpecialist", method = {RequestMethod.GET, RequestMethod.POST})
-    public void get() {
+    public void get(HttpServletRequest request, HttpServletResponse response) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_con", "r", null)) {
             throw new SecurityException("missing required sec object (_con)");
@@ -154,7 +150,7 @@ public class ProfessionalSpecialistController extends PageSupport {
      * </ul>
      */
     @RequestMapping(path = "/searchProfessionalSpecialist", method = {RequestMethod.GET, RequestMethod.POST})
-    public void search() {
+    public void search(HttpServletRequest request, HttpServletResponse response) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "r", null)) {
             throw new SecurityException("missing required sec object (_admin)");

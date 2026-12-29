@@ -29,7 +29,6 @@ import io.github.carlos_emr.carlos.PMmodule.dao.ProgramDao;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
 import io.github.carlos_emr.carlos.PMmodule.utility.ProgramAccessCache;
 import io.github.carlos_emr.carlos.PMmodule.utility.RoleCache;
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.encounter.data.EctProgram;
 import io.github.carlos_emr.carlos.encounter.data.EctProgramManager;
@@ -349,21 +348,16 @@ class CaseManagementPrintVisibilityIntegrationTest extends CarlosTestBase {
             request.setParameter("printCPP", "false");
             request.setParameter("printRx", "false");
             MockHttpServletResponse response = new MockHttpServletResponse();
-            try {
-                PageRequests.open(request, response);
-                // The integration context omits these unrelated editor-constructor dependencies.
-                try (var beans = mockStatic(SpringUtils.class, CALLS_REAL_METHODS)) {
-                    beans.when(() -> SpringUtils.getBean(ClientImageManager.class)).thenReturn(mock(ClientImageManager.class));
-                    beans.when(() -> SpringUtils.getBean(ProviderManager.class)).thenReturn(mock(ProviderManager.class));
-                    // This ordinary-note fixture has no CDS source representation.
-                    beans.when(() -> SpringUtils.getBean(io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsLegacyProjectionService.class))
-                            .thenReturn(new io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsLegacyProjectionService(
-                                    mock(io.github.carlos_emr.carlos.commn.dao.CdsLegacyProjectionDao.class)));
-                    CaseManagementEntryController action = newController(CaseManagementEntryController.class, readGrants());
-                    try (var clinic = mockConstruction(ClinicData.class)) { action.print(); }
-                }
-            } finally {
-                PageRequests.clear();
+            // The integration context omits these unrelated editor-constructor dependencies.
+            try (var beans = mockStatic(SpringUtils.class, CALLS_REAL_METHODS)) {
+                beans.when(() -> SpringUtils.getBean(ClientImageManager.class)).thenReturn(mock(ClientImageManager.class));
+                beans.when(() -> SpringUtils.getBean(ProviderManager.class)).thenReturn(mock(ProviderManager.class));
+                // This ordinary-note fixture has no CDS source representation.
+                beans.when(() -> SpringUtils.getBean(io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsLegacyProjectionService.class))
+                        .thenReturn(new io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsLegacyProjectionService(
+                                mock(io.github.carlos_emr.carlos.commn.dao.CdsLegacyProjectionDao.class)));
+                CaseManagementEntryController action = newController(CaseManagementEntryController.class, readGrants());
+                try (var clinic = mockConstruction(ClinicData.class)) { action.print(request, response); }
             }
             assertThat(response.getStatus()).isEqualTo(selected ? 403 : 200);
             if (selected) {

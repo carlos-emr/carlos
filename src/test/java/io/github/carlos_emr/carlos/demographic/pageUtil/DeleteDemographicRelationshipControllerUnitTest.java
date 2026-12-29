@@ -4,7 +4,6 @@
  */
 package io.github.carlos_emr.carlos.demographic.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.CtlRelationshipsDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
@@ -66,7 +65,6 @@ class DeleteDemographicRelationshipControllerUnitTest extends CarlosUnitTestBase
     private LoggedInInfo loggedInInfo;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
-    private MockedStatic<CurrentRequest> servletContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
 
     @BeforeEach
@@ -79,10 +77,6 @@ class DeleteDemographicRelationshipControllerUnitTest extends CarlosUnitTestBase
         request = new MockHttpServletRequest("POST", "/carlos/demographic/DeleteRelation");
         request.setContextPath("/carlos");
         response = new MockHttpServletResponse();
-
-        servletContextMock = mockStatic(CurrentRequest.class);
-        servletContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-        servletContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
@@ -99,9 +93,6 @@ class DeleteDemographicRelationshipControllerUnitTest extends CarlosUnitTestBase
         if (loggedInInfoMock != null) {
             loggedInInfoMock.close();
         }
-        if (servletContextMock != null) {
-            servletContextMock.close();
-        }
     }
 
     @ParameterizedTest
@@ -110,7 +101,7 @@ class DeleteDemographicRelationshipControllerUnitTest extends CarlosUnitTestBase
         request.setMethod(httpMethod);
         request.setParameter("id", "10");
 
-        assertThat(action().execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action().execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(securityInfoManager, relationships);
@@ -118,7 +109,7 @@ class DeleteDemographicRelationshipControllerUnitTest extends CarlosUnitTestBase
 
     @Test
     void shouldThrowSecurityException_whenPostLacksDemographicWritePrivilege() {
-        assertThatThrownBy(() -> action().execute())
+        assertThatThrownBy(() -> action().execute(request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_demographic)");
         verifyNoInteractions(relationships);
@@ -128,7 +119,7 @@ class DeleteDemographicRelationshipControllerUnitTest extends CarlosUnitTestBase
     void shouldRejectTheRequest_whenTheSessionHasEnded() {
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(null);
 
-        assertThatThrownBy(() -> action().execute()).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action().execute(request, response)).isInstanceOf(SecurityException.class);
         verifyNoInteractions(relationships);
     }
 
@@ -138,7 +129,7 @@ class DeleteDemographicRelationshipControllerUnitTest extends CarlosUnitTestBase
         allowWrite();
         request.setParameter(parameter, value);
 
-        assertThat(action().execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action().execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         verifyNoInteractions(relationships);
     }
@@ -150,7 +141,7 @@ class DeleteDemographicRelationshipControllerUnitTest extends CarlosUnitTestBase
         when(relationships.findActive(10)).thenReturn(stored);
         when(demographicDao.lockForMerge(2)).thenReturn(false);
 
-        assertThat(action().execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action().execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
         verify(relationships, never()).merge(any());
     }
@@ -170,7 +161,7 @@ class DeleteDemographicRelationshipControllerUnitTest extends CarlosUnitTestBase
         when(relationships.findByDemographicNumber(1)).thenReturn(List.of(stored));
         when(relationships.findByDemographicNumber(2)).thenReturn(List.of(otherFacility, inverse));
 
-        assertThat(action().execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action().execute(request, response)).isEqualTo(PageSupport.SUCCESS);
         verify(relationships).merge(stored);
         verify(relationships).merge(inverse);
         verify(relationships, never()).merge(otherFacility);
@@ -201,7 +192,7 @@ class DeleteDemographicRelationshipControllerUnitTest extends CarlosUnitTestBase
         when(relationships.findByDemographicNumber(1)).thenReturn(List.of(stored));
         when(relationships.findByDemographicNumber(2)).thenReturn(List.of(separate, independent, paired));
 
-        assertThat(action().execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action().execute(request, response)).isEqualTo(PageSupport.SUCCESS);
         verify(relationships).merge(stored);
         verify(relationships).merge(paired);
         verify(relationships, never()).merge(separate);
@@ -246,7 +237,7 @@ class DeleteDemographicRelationshipControllerUnitTest extends CarlosUnitTestBase
         when(relationships.findByDemographicNumber(1)).thenReturn(List.of(independent, original));
         when(relationships.findByDemographicNumber(2)).thenReturn(List.of(reciprocal));
 
-        assertThat(action().execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action().execute(request, response)).isEqualTo(PageSupport.SUCCESS);
         verify(relationships).merge(reciprocal);
         verify(relationships).merge(original);
         verify(relationships, never()).merge(independent);
@@ -270,7 +261,7 @@ class DeleteDemographicRelationshipControllerUnitTest extends CarlosUnitTestBase
         when(relationships.findActive(10)).thenReturn(selected);
         when(relationships.findByDemographicNumber(2)).thenReturn(List.of(independent));
 
-        assertThat(action().execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action().execute(request, response)).isEqualTo(PageSupport.SUCCESS);
         assertThat(selected.getDeleted()).isTrue();
         assertThat(independent.getDeleted()).isFalse();
         verify(relationships).merge(selected);
@@ -287,7 +278,7 @@ class DeleteDemographicRelationshipControllerUnitTest extends CarlosUnitTestBase
         when(relationships.findActive(10)).thenReturn(selected);
         when(relationships.findByDemographicNumber(2)).thenReturn(List.of(reverse));
 
-        assertThat(action().execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action().execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
         assertThat(response.getErrorMessage()).contains("Reconcile");
         assertThat(request.getAttribute(RefusalNotice.KEY_ATTRIBUTE)).isEqualTo("error.refusal.demographicRelationshipConflict");
@@ -301,7 +292,7 @@ class DeleteDemographicRelationshipControllerUnitTest extends CarlosUnitTestBase
         selected.setReciprocalToken(UUID.randomUUID().toString());
         when(relationships.findActive(10)).thenReturn(selected);
 
-        assertThat(action().execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action().execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
         verify(relationships, never()).merge(any());
     }
@@ -313,10 +304,9 @@ class DeleteDemographicRelationshipControllerUnitTest extends CarlosUnitTestBase
         selected.setReciprocalToken(UUID.randomUUID().toString());
         when(relationships.findActive(10)).thenReturn(selected);
         var failedResponse = mock(HttpServletResponse.class);
-        servletContextMock.when(CurrentRequest::getResponse).thenReturn(failedResponse);
         doThrow(new IOException("Synthetic response failure")).when(failedResponse).sendError(anyInt(), anyString());
 
-        assertThatThrownBy(action()::execute).isInstanceOf(UncheckedIOException.class).hasCauseInstanceOf(IOException.class);
+        assertThatThrownBy(() -> action().execute(request, failedResponse)).isInstanceOf(UncheckedIOException.class).hasCauseInstanceOf(IOException.class);
         verify(relationships, never()).merge(any());
     }
 
@@ -334,7 +324,7 @@ class DeleteDemographicRelationshipControllerUnitTest extends CarlosUnitTestBase
         when(relationships.findByDemographicNumber(2)).thenReturn(ambiguousSource ? List.of(reverse) : List.of(reverse, competing));
         if (ambiguousSource) when(relationships.findByDemographicNumber(1)).thenReturn(List.of(selected, competing));
 
-        assertThat(action().execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action().execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
         verify(relationships, never()).merge(any());
     }
@@ -349,7 +339,7 @@ class DeleteDemographicRelationshipControllerUnitTest extends CarlosUnitTestBase
             when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, 2)).thenReturn(false);
         }
 
-        assertThatThrownBy(() -> action().execute())
+        assertThatThrownBy(() -> action().execute(request, response))
                 .isInstanceOf(SecurityException.class);
         verify(relationships, never()).findByDemographicNumber(2);
         verify(relationships, never()).merge(any());

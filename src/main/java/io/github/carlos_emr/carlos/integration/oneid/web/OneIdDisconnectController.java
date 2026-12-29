@@ -61,10 +61,7 @@ public class OneIdDisconnectController extends OneIdControllerSupport {
     }
 
     @RequestMapping(path = "/oneId/disconnect", method = {RequestMethod.GET, RequestMethod.POST})
-    public String execute() throws Exception {
-        HttpServletRequest req = request();
-        HttpServletResponse resp = response();
-
+    public String execute(HttpServletRequest req, HttpServletResponse resp) throws Exception {
         requirePrivilege(securityInfoManager, req, OneIdPrivileges.USE, "r");
 
         applySensitiveHeaders(resp);

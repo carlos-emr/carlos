@@ -4,7 +4,6 @@
  */
 package io.github.carlos_emr.carlos.inboxhub.inboxdata;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.InboxResultsDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
@@ -22,6 +21,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
+import org.springframework.mock.web.MockHttpServletRequest;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -189,7 +189,7 @@ class LabDataControllerUnitTest extends CarlosUnitTestBase {
             query.setPage(1);
             query.setPageSize(20);
             query.setStatus(status);
-            assertThat(new LabDataController().getLabData(actor, query)).containsExactlyElementsOf(selected);
+            assertThat(new LabDataController().getLabData(new MockHttpServletRequest(), actor, query)).containsExactlyElementsOf(selected);
         }
     }
 
@@ -301,19 +301,17 @@ class LabDataControllerUnitTest extends CarlosUnitTestBase {
         }
         springUtilsMock.when(() -> SpringUtils.getBean("inboxResultsDao")).thenReturn(documents);
         var request = new org.springframework.mock.web.MockHttpServletRequest();
-        try (var servlet = org.mockito.Mockito.mockStatic(CurrentRequest.class);
-             var labs = mockConstruction(CommonLabResultData.class, (mock, context) -> {
+        try (var labs = mockConstruction(CommonLabResultData.class, (mock, context) -> {
                  if (!documentsOnly) {
                      when(mock.populateLabResultsData(any(), anyString(), any(), anyString(), anyString(),
                              anyString(), anyString(), anyBoolean(), anyInt(), anyInt(), anyBoolean(),
                              any(), any(), any(), any())).thenReturn(new ArrayList<>(List.of(hidden)));
                  }
              })) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
             var query = allTypesQuery("N");
             query.setDoc(documentsOnly);
             query.setLab(!documentsOnly);
-            assertThat(new LabDataController().getLabData(null, query)).isEmpty();
+            assertThat(new LabDataController().getLabData(request, null, query)).isEmpty();
             assertThat(request.getAttribute("inboxPageFiltered")).isEqualTo(Boolean.TRUE);
             assertThat(request.getAttribute("inboxDocumentsIncomplete")).isNull();
         }
@@ -339,11 +337,9 @@ class LabDataControllerUnitTest extends CarlosUnitTestBase {
 
         org.springframework.mock.web.MockHttpServletRequest request =
                 new org.springframework.mock.web.MockHttpServletRequest();
-        try (var servletContext = org.mockito.Mockito.mockStatic(CurrentRequest.class);
-             var permission = org.mockito.Mockito.mockStatic(io.github.carlos_emr.carlos.documentManager.DocumentListAccess.class)) {
+        try (var permission = org.mockito.Mockito.mockStatic(io.github.carlos_emr.carlos.documentManager.DocumentListAccess.class)) {
             permission.when(() -> io.github.carlos_emr.carlos.documentManager.DocumentListAccess
                     .readableStoredDocuments(any(), eq(security), eq(List.of(stored)))).thenReturn(List.of(stored));
-            servletContext.when(CurrentRequest::getRequest).thenReturn(request);
 
             InboxhubQuery query = new InboxhubQuery();
             query.setDoc(true);
@@ -352,7 +348,7 @@ class LabDataControllerUnitTest extends CarlosUnitTestBase {
             query.setPageSize(20);
 
             ArrayList<LabResultData> result = new LabDataController().getLabData(
-                    mock(io.github.carlos_emr.carlos.utility.LoggedInInfo.class), query);
+                    request, mock(io.github.carlos_emr.carlos.utility.LoggedInInfo.class), query);
             assertThat(result).containsExactly(doc);
             assertThat(request.getAttribute("inboxDocumentsIncomplete")).isEqualTo(Boolean.TRUE);
         }
@@ -381,7 +377,7 @@ class LabDataControllerUnitTest extends CarlosUnitTestBase {
         query.setEndDate("2026-03-05");
         try (var labs = mockConstruction(CommonLabResultData.class);
              var reports = mockConstruction(HRMResultsData.class)) {
-            controller.getLabData(null, query);
+            controller.getLabData(new MockHttpServletRequest(), null, query);
             Date newest = new Date(controller.convertDate("2026-03-06").getTime() - 1);
             verify(reports.constructed().get(0)).populateHRMdocumentsResultsData(isNull(), eq("999998"),
                     eq(""), eq(""), eq(""), isNull(), eq("N"), eq(newest), eq(controller.convertDate("2026-03-03")),
@@ -407,7 +403,7 @@ class LabDataControllerUnitTest extends CarlosUnitTestBase {
         ArgumentCaptor<Date> hrmBound = ArgumentCaptor.forClass(Date.class);
         try (var labs = mockConstruction(CommonLabResultData.class);
              var hrm = mockConstruction(HRMResultsData.class)) {
-            controller.getLabData(null, query);
+            controller.getLabData(new MockHttpServletRequest(), null, query);
 
             verify(documents).populateDocumentResultsData(eq("999998"), isNull(), eq(""), eq(""), eq(""),
                     eq(query.getStatus()), eq(true), eq(0), eq(20), eq(false), isNull(), isNull(), isNull(),

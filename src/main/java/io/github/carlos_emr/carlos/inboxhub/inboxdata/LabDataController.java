@@ -20,7 +20,6 @@
 package io.github.carlos_emr.carlos.inboxhub.inboxdata;
 
 import org.apache.commons.lang3.time.DateFormatUtils;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.InboxResultsDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.inboxhub.query.InboxhubQuery;
@@ -50,6 +49,8 @@ import java.util.Date;
 import java.util.List;
 import java.util.Objects;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+
+import jakarta.servlet.http.HttpServletRequest;
 
 /**
  * Controller for managing laboratory and medical document data in the InboxHub system.
@@ -337,7 +338,8 @@ public class LabDataController {
      *         matching the query criteria, with results from
      *         selected data sources combined
      */
-    public ArrayList<LabResultData> getLabData(LoggedInInfo loggedInInfo, InboxhubQuery query) {
+    public ArrayList<LabResultData> getLabData(HttpServletRequest request,
+            LoggedInInfo loggedInInfo, InboxhubQuery query) {
         Integer page = query.getPage() - 1;
         Integer pageSize = query.getPageSize();
 
@@ -372,7 +374,7 @@ public class LabDataController {
                     if (id != null && visibility.document(id)) labDocs.add(row);
                 }
             }
-            if (documents.omittedRows() != 0) CurrentRequest.getRequest()
+            if (documents.omittedRows() != 0) request
                     .setAttribute("inboxDocumentsIncomplete", true);
         }
         if (query.getLab() || all) {
@@ -406,7 +408,7 @@ public class LabDataController {
             sourcePageOccupied |= hrmResult.isPageOccupied();
         }
         if (sourcePageOccupied && labDocs.isEmpty()) {
-            CurrentRequest.getRequest().setAttribute("inboxPageFiltered", true);
+            request.setAttribute("inboxPageFiltered", true);
         }
         return labDocs;
     }

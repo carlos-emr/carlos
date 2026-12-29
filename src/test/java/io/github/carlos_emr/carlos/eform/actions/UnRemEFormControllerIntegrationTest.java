@@ -43,18 +43,18 @@ class UnRemEFormControllerIntegrationTest extends CarlosWebTestBase {
             beans.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(mockSecurityInfoManager);
             beans.when(() -> SpringUtils.getBean(EFormInstanceService.class)).thenReturn(service);
             var action = newController(UnRemEFormController.class);
-            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+            assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(400);
             verifyNoInteractions(service);
 
             mockRequest.setParameter("fdid", "18");
             mockResponse.reset();
-            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+            assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(409);
 
             mockRequest.setParameter("fdid", "19");
             mockResponse.reset();
-            assertThat(action.execute()).isEqualTo("redirect:/eform/efmpatientformlistdeleted");
+            assertThat(action.execute(mockRequest, mockResponse)).isEqualTo("redirect:/eform/efmpatientformlistdeleted");
             assertThat(mockResponse.getStatus()).isEqualTo(200);
             verify(service).restore(any(), eq(19));
         }
@@ -72,7 +72,7 @@ class UnRemEFormControllerIntegrationTest extends CarlosWebTestBase {
             beans.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(mockSecurityInfoManager);
             beans.when(() -> SpringUtils.getBean(EFormInstanceService.class)).thenReturn(service);
             var action = newController(UnRemEFormController.class);
-            assertThatThrownBy(action::execute)
+            assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
                     .isInstanceOf(InstanceAccessDeniedException.class);
             verify(service).restore(any(), eq(25));
         }

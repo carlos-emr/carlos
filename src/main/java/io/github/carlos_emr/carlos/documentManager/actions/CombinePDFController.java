@@ -35,7 +35,6 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.io.UncheckedIOException;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -67,10 +66,6 @@ import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 
 @PageController
 public class CombinePDFController extends PageSupport {
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
-
     private final transient SecurityInfoManager securityInfoManager;
     private final PlatformTransactionManager platformTransactionManager;
     private final DocumentDao documentDao;
@@ -84,7 +79,7 @@ public class CombinePDFController extends PageSupport {
 
     @RequestMapping(path = "/documentManager/combinePDFs", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/documentManager/documentReport.jsp")
-    public String execute() {
+    public String execute(HttpServletRequest request, HttpServletResponse response) {
 
         LoggedInInfo actor = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(actor, "_edoc", "w", null)) {

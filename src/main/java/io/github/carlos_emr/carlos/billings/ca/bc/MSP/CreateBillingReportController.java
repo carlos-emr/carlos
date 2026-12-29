@@ -29,7 +29,6 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.form.FormField;
@@ -82,9 +81,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 public class CreateBillingReportController extends PageSupport {
     private final SecurityInfoManager securityInfoManager;
 
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     private Properties reportCfg = new Properties();
     private OscarDocumentCreator osc = new OscarDocumentCreator();
 //    private boolean showICBC;
@@ -116,19 +112,19 @@ public class CreateBillingReportController extends PageSupport {
      * Performs Report Generation Logic based on the supplied parameters form the submitted form
      */
     @RequestMapping(path = "/billing/CA/BC/createBillingReportAction", method = {RequestMethod.GET, RequestMethod.POST})
-    public String execute() throws IOException {
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
         LoggedInInfo login = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(login, "_billing", "r", null)) {
             throw new SecurityException("missing required sec object (_billing)");
         }
-        if ("csv".equals(getDocFormat())) return exportCsv();
+        if ("csv".equals(getDocFormat())) return exportCsv(request, response);
         if (!"pdf".equals(getDocFormat()) || !BcBillingCsv.supports(getRepType())) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
         try {
             io.github.carlos_emr.carlos.report.ReportPdfResponse.write(response,
-                    "attachment; filename=\"" + getRepType() + ".pdf\"", this::renderPdf);
+                    "attachment; filename=\"" + getRepType() + ".pdf\"", output -> renderPdf(request, output));
         } catch (io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO.MissingBcPaymentProviderException invalid) {
             if (!response.isCommitted()) {
                 response.reset();
@@ -147,7 +143,7 @@ public class CreateBillingReportController extends PageSupport {
         return NONE;
     }
 
-    protected void renderPdf(OutputStream outputStream) throws IOException {
+    protected void renderPdf(HttpServletRequest request, OutputStream outputStream) throws IOException {
         if (!System.getProperties().containsKey("java.awt.headless")) {
             System.setProperty("java.awt.headless", "true");
         }
@@ -323,7 +319,7 @@ public class CreateBillingReportController extends PageSupport {
 
     }
 
-    private String exportCsv() throws IOException {
+    private String exportCsv(HttpServletRequest request, HttpServletResponse response) throws IOException {
         if (!BcBillingCsv.supports(getRepType())) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
@@ -339,7 +335,7 @@ public class CreateBillingReportController extends PageSupport {
         try {
             file = PathValidationUtils.createSecureTempFile("carlos-bc-export-", ".csv").toPath();
             try (OutputStream output = Files.newOutputStream(file)) {
-                writeCsv(output);
+                writeCsv(request, output);
             }
             response.setContentType("application/csv; charset=UTF-8");
             response.setHeader("Content-Disposition", "attachment; filename=\"" + getRepType() + ".csv\"");
@@ -372,7 +368,7 @@ public class CreateBillingReportController extends PageSupport {
      * @param output OutputStream receiving the CSV; closed by the selected writer
      * @throws Exception if a database read, source value or CSV write fails
      */
-    protected void writeCsv(OutputStream output) throws Exception {
+    protected void writeCsv(HttpServletRequest request, OutputStream output) throws Exception {
         if (MSPReconcile.REP_MSPREM.equals(getRepType()) || MSPReconcile.REP_MSPREMSUM.equals(getRepType())) {
             try (var session = ReportSession.open(null, 120)) {
                 BcRemittanceExportDao dao = new BcRemittanceExportDao(session.connection());

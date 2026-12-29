@@ -34,14 +34,12 @@ import java.math.BigInteger;
 import java.util.List;
 
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 
 
 import ca.ontario.health.edt.Detail;
 import ca.ontario.health.edt.EDTDelegate;
 
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -50,12 +48,9 @@ import org.springframework.web.bind.annotation.RequestMethod;
 
 @PageController
 public class InfoController extends PageSupport {
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     @RequestMapping(path = "/mcedt/info", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "info", view = "/WEB-INF/jsp/mcedt/info.jsp")
-    public String execute() throws Exception {
+    public String execute(HttpServletRequest request) throws Exception {
         McedtSecurity.requireRead(request);
         List<BigInteger> resourceIds = getResourceIds(request);
 

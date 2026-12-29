@@ -23,6 +23,7 @@ import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycle;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.Set;
@@ -57,7 +58,7 @@ public class NativeFormWindowController extends FormRouteController {
     }
 
     @RequestMapping(path = "/form/nativeWindow", method = {RequestMethod.GET, RequestMethod.POST})
-    public String nativeWindow() throws IOException {
-        return execute();
+    public String nativeWindow(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        return execute(request, response);
     }
 }

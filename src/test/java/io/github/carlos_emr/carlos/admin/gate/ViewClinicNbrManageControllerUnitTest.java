@@ -34,7 +34,6 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.ClinicNbrDao;
 import io.github.carlos_emr.carlos.commn.model.ClinicNbr;
@@ -78,14 +77,12 @@ class ViewClinicNbrManageControllerUnitTest {
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/admin/ViewClinicNbrManage");
         when(security.hasPrivilege(info, "_admin", "r", null)).thenReturn(false);
 
-        try (MockedStatic<CurrentRequest> servletMock = mockStatic(CurrentRequest.class);
-             MockedStatic<LoggedInInfo> loginMock = mockStatic(LoggedInInfo.class)) {
-            servletMock.when(CurrentRequest::getRequest).thenReturn(request);
+        try (MockedStatic<LoggedInInfo> loginMock = mockStatic(LoggedInInfo.class)) {
             loginMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                     .thenReturn(info);
 
             ViewClinicNbrManageController action = new ViewClinicNbrManageController(security, dao);
-            assertThatThrownBy(action::execute)
+            assertThatThrownBy(() -> action.execute(request))
                     .isInstanceOf(SecurityException.class)
                     .hasMessage("missing required sec object (_admin)");
             verify(dao, never()).findAll();
@@ -110,14 +107,12 @@ class ViewClinicNbrManageControllerUnitTest {
         when(security.hasPrivilege(eq(info), eq("_admin"), eq("r"), isNull())).thenReturn(true);
         when(dao.findAll()).thenReturn(records);
 
-        try (MockedStatic<CurrentRequest> servletMock = mockStatic(CurrentRequest.class);
-             MockedStatic<LoggedInInfo> loginMock = mockStatic(LoggedInInfo.class)) {
-            servletMock.when(CurrentRequest::getRequest).thenReturn(request);
+        try (MockedStatic<LoggedInInfo> loginMock = mockStatic(LoggedInInfo.class)) {
             loginMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                     .thenReturn(info);
 
             ViewClinicNbrManageController action = new ViewClinicNbrManageController(security, dao);
-            String result = action.execute();
+            String result = action.execute(request);
 
             assertThat(result).isEqualTo(PageSupport.SUCCESS);
             Object attr = request.getAttribute(ViewClinicNbrManageController.VIEW_MODEL_ATTR);

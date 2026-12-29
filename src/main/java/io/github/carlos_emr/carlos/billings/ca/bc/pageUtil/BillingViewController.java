@@ -40,7 +40,6 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -75,9 +74,6 @@ public final class BillingViewController
 
     private final SecurityInfoManager securityInfoManager;
 
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     private static Logger log = MiscUtils.getLogger();
     private final BillingPreferencesDAO billingPreferencesDAO;
     private final PropertyDao propertyDao;
@@ -95,7 +91,7 @@ public final class BillingViewController
     @RequestMapping(path = "/billing/CA/BC/billingView", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/billing/CA/BC/billingView.jsp")
     @Outcome(name = "private", view = "/WEB-INF/jsp/billing/CA/BC/billReceipt.jsp")
-    public String execute() throws IOException,
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException,
             ServletException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "r", null)) {

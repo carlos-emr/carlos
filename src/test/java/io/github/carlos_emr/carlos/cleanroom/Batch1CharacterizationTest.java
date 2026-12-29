@@ -33,7 +33,6 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.admin.gate.ViewClinicNbrManageController;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import io.github.carlos_emr.carlos.commn.dao.AbstractDao;
 import io.github.carlos_emr.carlos.commn.dao.AbstractDaoImpl;
@@ -198,14 +197,12 @@ class Batch1CharacterizationTest extends CarlosUnitTestBase {
             registerMock(ClinicNbrDao.class, clinicNbrDao);
             when(security.hasPrivilege(any(LoggedInInfo.class), eq("_admin"), eq("r"), isNull())).thenReturn(false);
 
-            try (MockedStatic<CurrentRequest> servletMock = mockStatic(CurrentRequest.class);
-                 MockedStatic<LoggedInInfo> loginMock = mockStatic(LoggedInInfo.class)) {
-                servletMock.when(CurrentRequest::getRequest).thenReturn(request);
+            try (MockedStatic<LoggedInInfo> loginMock = mockStatic(LoggedInInfo.class)) {
                 loginMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                         .thenReturn(loggedInInfo);
 
                 ViewClinicNbrManageController action = new ViewClinicNbrManageController(security, clinicNbrDao);
-                assertThatThrownBy(action::execute)
+                assertThatThrownBy(() -> action.execute(request))
                         .isInstanceOf(SecurityException.class)
                         .hasMessageContaining("_admin");
             }

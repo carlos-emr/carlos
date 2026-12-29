@@ -75,7 +75,7 @@ class RestoreEFormControllerIntegrationTest extends CarlosWebTestBase {
         allowPrivilege("_admin.eform", SecurityInfoManager.WRITE);
 
         try (MockedStatic<EFormUtil> eformUtils = mockStatic(EFormUtil.class)) {
-            assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+            assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
             eformUtils.verify(() -> EFormUtil.restoreEForm(FID));
         }
     }
@@ -83,7 +83,7 @@ class RestoreEFormControllerIntegrationTest extends CarlosWebTestBase {
     @Test
     @DisplayName("should reject restore when provider lacks _eform write privilege")
     void shouldRejectRestore_whenProviderLacksEFormPrivilege() {
-        assertThatThrownBy(() -> action.execute())
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("missing required sec object (_admin.eform or _admin)");
     }
@@ -96,7 +96,7 @@ class RestoreEFormControllerIntegrationTest extends CarlosWebTestBase {
         mockRequest.setParameter("fid", badFid);
 
         try (MockedStatic<EFormUtil> eformUtils = mockStatic(EFormUtil.class)) {
-            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+            assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
             eformUtils.verifyNoInteractions();
         }
@@ -109,7 +109,7 @@ class RestoreEFormControllerIntegrationTest extends CarlosWebTestBase {
         mockRequest.removeParameter("fid");
 
         try (MockedStatic<EFormUtil> eformUtils = mockStatic(EFormUtil.class)) {
-            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+            assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
             eformUtils.verifyNoInteractions();
         }
@@ -122,7 +122,7 @@ class RestoreEFormControllerIntegrationTest extends CarlosWebTestBase {
         mockRequest.setMethod("GET");
 
         try (MockedStatic<EFormUtil> eformUtils = mockStatic(EFormUtil.class)) {
-            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+            assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             eformUtils.verifyNoInteractions();
         }

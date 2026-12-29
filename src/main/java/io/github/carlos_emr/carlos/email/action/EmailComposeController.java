@@ -33,7 +33,6 @@ import org.apache.logging.log4j.Logger;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -110,9 +109,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 public class EmailComposeController extends PageSupport {
     private final SecurityInfoManager securityInfoManager;
 
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     private static final Logger logger = MiscUtils.getLogger();
     private final DemographicManager demographicManager;
     private final EmailComposeManager emailComposeManager;
@@ -157,19 +153,19 @@ public class EmailComposeController extends PageSupport {
      * @return String the Struts2 result name: "compose" for successful preparation,
      *         {@link #DRAFT_EXPIRED_RESULT} if there is no usable draft for the window's key, or
      *         "eFormError" if PDF generation fails
-     * @see #prepareComposeEFormMailer()
+     * @see #prepareComposeEFormMailer
      */
     @RequestMapping(path = "/email/emailComposeAction", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "compose", view = "/WEB-INF/jsp/email/emailCompose.jsp")
     @Outcome(name = "eFormError", view = "/WEB-INF/jsp/email/emailComposeError.jsp")
     @Outcome(name = "draftExpired", view = "/WEB-INF/jsp/email/emailComposeDraftExpired.jsp")
-    public String execute() {
+    public String execute(HttpServletRequest request, HttpServletResponse response) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_email", "w", null)) {
             throw new SecurityException("missing required sec object (_email)");
         }
 
-        return prepareComposeEFormMailer();
+        return prepareComposeEFormMailer(request, response);
     }
 
     /**
@@ -258,7 +254,7 @@ public class EmailComposeController extends PageSupport {
      * @see #cleanupEmailSessionAttributes(HttpServletRequest)
      * @see #emailComposeError(HttpServletRequest, String)
      */
-    public String prepareComposeEFormMailer() {
+    public String prepareComposeEFormMailer(HttpServletRequest request, HttpServletResponse response) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         // Take exactly the draft the eForm save staged for this window (#4101). Everything below
@@ -268,7 +264,7 @@ public class EmailComposeController extends PageSupport {
         String draftKey = request.getParameter(EmailComposeStaging.DRAFT_PARAMETER);
         EmailComposeStaging.Draft draft = EmailComposeStaging.take(session, draftKey);
         if (draft == null) {
-            return draftExpired();
+            return draftExpired(response);
         }
         // Fields that versions before #4101 staged one by one; nothing reads them now.
         cleanupEmailSessionAttributes(request);
@@ -295,7 +291,7 @@ public class EmailComposeController extends PageSupport {
             // The eForm save only stages a draft for a patient, so this should not happen; staff see
             // the expired page, and the log says why (no ids: the value itself is not trusted).
             logger.warn("eForm email draft had no usable patient number; showing the draft-expired page");
-            return draftExpired();
+            return draftExpired(response);
         }
 
         // Validate the draft's fid is numeric if provided
@@ -449,7 +445,7 @@ public class EmailComposeController extends PageSupport {
      *
      * @return {@link #DRAFT_EXPIRED_RESULT}
      */
-    private String draftExpired() {
+    private String draftExpired(HttpServletResponse response) {
         response.setStatus(HttpServletResponse.SC_GONE);
         return DRAFT_EXPIRED_RESULT;
     }

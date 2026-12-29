@@ -6,7 +6,6 @@
  */
 package io.github.carlos_emr.carlos.documentManager.actions;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -35,7 +34,6 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.registe
 @Tag("documentManager")
 class DocumentDeleteControllerTest extends CarlosUnitTestBase {
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
 
     @Mock private SecurityInfoManager mockSecurityInfoManager;
@@ -78,10 +76,6 @@ class DocumentDeleteControllerTest extends CarlosUnitTestBase {
         mockRequest = new MockHttpServletRequest();
         mockResponse = new MockHttpServletResponse();
 
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
-
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(jakarta.servlet.http.HttpServletRequest.class)))
             .thenReturn(mockLoggedInInfo);
@@ -100,7 +94,6 @@ class DocumentDeleteControllerTest extends CarlosUnitTestBase {
     @AfterEach
     void tearDown() {
         if (loggedInInfoMock != null) loggedInInfoMock.close();
-        if (servletActionContextMock != null) servletActionContextMock.close();
     }
 
     @Test
@@ -109,7 +102,7 @@ class DocumentDeleteControllerTest extends CarlosUnitTestBase {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_edoc"), eq("w"), isNull()))
             .thenReturn(false);
         action.setDelDocumentNo("42");
-        assertThatThrownBy(() -> action.execute())
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
             .isInstanceOf(SecurityException.class)
             .hasMessageContaining("_edoc w");
         assertThat(deletedDocNos).isEmpty();
@@ -121,7 +114,7 @@ class DocumentDeleteControllerTest extends CarlosUnitTestBase {
     void shouldReturnMethodNotAllowed_onNonPost(String verb) throws Exception {
         mockRequest.setMethod(verb);
         action.setDelDocumentNo("42");
-        assertThat(action.execute()).isEqualTo("methodNotAllowed");
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo("methodNotAllowed");
         assertThat(mockResponse.getHeader("Allow")).isEqualTo("POST");
         assertThat(deletedDocNos).isEmpty();
     }
@@ -130,7 +123,7 @@ class DocumentDeleteControllerTest extends CarlosUnitTestBase {
     @DisplayName("should reject non-numeric delDocumentNo with 400")
     void shouldReject_whenDocNoNotNumeric() throws Exception {
         action.setDelDocumentNo("abc; DROP TABLE");
-        action.execute();
+        action.execute(mockRequest, mockResponse);
         assertThat(mockResponse.getStatus()).isEqualTo(400);
         assertThat(deletedDocNos).isEmpty();
     }
@@ -142,7 +135,7 @@ class DocumentDeleteControllerTest extends CarlosUnitTestBase {
         action.setFunction("demographic");
         action.setFunctionid("1001");
         action.setViewstatus("active");
-        action.execute();
+        action.execute(mockRequest, mockResponse);
         assertThat(deletedDocNos).containsExactly("42");
         assertThat(documentOperations).containsExactly("authorize 42", "delete 42");
         assertThat(mockResponse.getRedirectedUrl())
@@ -158,7 +151,7 @@ class DocumentDeleteControllerTest extends CarlosUnitTestBase {
         action.setDelDocumentNo("42");
         action.setSource("browser");
         action.setCategorykey("Private Documents");
-        action.execute();
+        action.execute(mockRequest, mockResponse);
         assertThat(mockResponse.getRedirectedUrl())
             .contains("/documentManager/ViewDocumentBrowser")
             .contains("categorykey=");
@@ -175,7 +168,7 @@ class DocumentDeleteControllerTest extends CarlosUnitTestBase {
         action.setView("all");
         action.setViewstatus("active");
         action.setCategorykey("Private");
-        action.execute();
+        action.execute(mockRequest, mockResponse);
         String url = mockResponse.getRedirectedUrl();
         assertThat(url)
             .contains("function=demographic")
@@ -194,7 +187,7 @@ class DocumentDeleteControllerTest extends CarlosUnitTestBase {
         // has to carry it or the report re-renders without the navigation header tabs.
         mockRequest.addParameter("scheduleNav", "1");
         action.setDelDocumentNo("42");
-        action.execute();
+        action.execute(mockRequest, mockResponse);
         assertThat(mockResponse.getRedirectedUrl()).contains("scheduleNav=1");
     }
 
@@ -202,7 +195,7 @@ class DocumentDeleteControllerTest extends CarlosUnitTestBase {
     @DisplayName("should omit scheduleNav from the redirect outside the schedule shell")
     void shouldOmitScheduleNav_whenNotInScheduleShell() throws Exception {
         action.setDelDocumentNo("42");
-        action.execute();
+        action.execute(mockRequest, mockResponse);
         assertThat(mockResponse.getRedirectedUrl()).doesNotContain("scheduleNav");
     }
 
@@ -210,7 +203,7 @@ class DocumentDeleteControllerTest extends CarlosUnitTestBase {
     @DisplayName("should redirect without deleting when delDocumentNo is empty")
     void shouldRedirectWithoutDeleting_whenEmpty() throws Exception {
         action.setDelDocumentNo("");
-        action.execute();
+        action.execute(mockRequest, mockResponse);
         assertThat(deletedDocNos).isEmpty();
         assertThat(mockResponse.getStatus()).isNotEqualTo(400);
         assertThat(mockResponse.getRedirectedUrl()).contains("ViewDocumentReport");
@@ -221,7 +214,7 @@ class DocumentDeleteControllerTest extends CarlosUnitTestBase {
         action.setDelDocumentNo("42");
         action.denyDocumentAccess = true;
 
-        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse)).isInstanceOf(SecurityException.class);
         assertThat(documentOperations).containsExactly("authorize 42");
         assertThat(deletedDocNos).isEmpty();
         assertThat(mockResponse.getRedirectedUrl()).isNull();
@@ -232,7 +225,7 @@ class DocumentDeleteControllerTest extends CarlosUnitTestBase {
         action.setSource("popup");
         action.setDelDocumentNo("42");
 
-        assertThat(action.execute()).isEqualTo("closePopup");
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo("closePopup");
         assertThat(documentOperations).containsExactly("authorize 42", "delete 42");
         assertThat(mockResponse.getRedirectedUrl()).isNull();
     }
@@ -242,7 +235,7 @@ class DocumentDeleteControllerTest extends CarlosUnitTestBase {
         action.setSource("popup");
         action.setDelDocumentNo("");
 
-        assertThat(action.execute()).isEqualTo("closePopup");
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo("closePopup");
         assertThat(documentOperations).isEmpty();
         assertThat(mockResponse.getRedirectedUrl()).isNull();
     }

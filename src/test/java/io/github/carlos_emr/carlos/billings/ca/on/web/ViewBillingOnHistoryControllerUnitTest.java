@@ -22,7 +22,6 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnHistorySpecialistViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnHistoryViewModelAssembler;
@@ -32,22 +31,18 @@ import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.mock.web.MockHttpServletResponse;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
 /**
@@ -69,29 +64,20 @@ class ViewBillingOnHistoryControllerUnitTest extends CarlosUnitTestBase {
             mock(BillingOnHistorySpecialistViewModelAssembler.class);
 
     private MockHttpServletRequest request;
-    private MockedStatic<CurrentRequest> servlet;
 
     @BeforeEach
     void setUpRequest() {
         request = new MockHttpServletRequest();
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), login);
-        servlet = mockStatic(CurrentRequest.class);
-        servlet.when(CurrentRequest::getRequest).thenReturn(request);
-        servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
         when(security.hasPrivilege(login, "_billing", "r", null)).thenReturn(true);
         when(assembler.assemble(any(), any())).thenReturn(mock(BillingOnHistoryViewModel.class));
-    }
-
-    @AfterEach
-    void tearDownRequest() {
-        servlet.close();
     }
 
     @Test
     void shouldAuditTheReadAgainstThePatient_whenTheBillingHistoryIsOpened() throws Exception {
         request.setParameter("demographic_no", "42");
 
-        String result = new ViewBillingOnHistoryController(security, assembler).execute();
+        String result = new ViewBillingOnHistoryController(security, assembler).execute(request);
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
         // One row for the page, keyed by the patient like the chart's own read rows; no per-invoice rows.
@@ -106,7 +92,7 @@ class ViewBillingOnHistoryControllerUnitTest extends CarlosUnitTestBase {
         registerMock(io.github.carlos_emr.carlos.managers.DemographicManager.class,
                 mock(io.github.carlos_emr.carlos.managers.DemographicManager.class));
 
-        String result = new ViewBillingOnHistorySpecialistController(security, specialistAssembler).execute();
+        String result = new ViewBillingOnHistorySpecialistController(security, specialistAssembler).execute(request);
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
         logActionMock.verify(() -> LogAction.addLog(login, LogConst.READ, LogConst.CON_BILLING_HISTORY, "42", "42", null));
@@ -128,7 +114,7 @@ class ViewBillingOnHistoryControllerUnitTest extends CarlosUnitTestBase {
     void shouldNotAuditAPatientRead_whenNoPatientIsNamed(String demographicNo) throws Exception {
         request.setParameter("demographic_no", demographicNo);
 
-        new ViewBillingOnHistoryController(security, assembler).execute();
+        new ViewBillingOnHistoryController(security, assembler).execute(request);
 
         // The page lists nothing for such a value; there is no patient to file a read under.
         logActionMock.verifyNoInteractions();
@@ -139,7 +125,7 @@ class ViewBillingOnHistoryControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("demographic_no", "42");
         when(security.hasPrivilege(login, "_billing", "r", null)).thenReturn(false);
 
-        assertThatThrownBy(() -> new ViewBillingOnHistoryController(security, assembler).execute())
+        assertThatThrownBy(() -> new ViewBillingOnHistoryController(security, assembler).execute(request))
                 .isInstanceOf(SecurityException.class);
 
         logActionMock.verifyNoInteractions();

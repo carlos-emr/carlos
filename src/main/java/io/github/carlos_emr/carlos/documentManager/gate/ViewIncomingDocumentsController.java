@@ -69,7 +69,7 @@ public final class ViewIncomingDocumentsController extends ViewDocumentReadContr
 
     @RequestMapping(path = "/documentManager/ViewIncomingDocs", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/documentManager/incomingDocs.jsp")
-    public String viewIncomingDocs() throws Exception {
-        return execute();
+    public String viewIncomingDocs(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        return execute(request, response);
     }
 }

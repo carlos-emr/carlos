@@ -47,7 +47,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.logging.log4j.Logger;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.form.FormField;
@@ -80,9 +79,6 @@ public final class BillingUpdateBillingController
         extends PageSupport {
     private final SecurityInfoManager securityInfoManager;
 
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     private static Logger log = MiscUtils.getLogger();
 
     /** The length of {@code bill_recipients.postal}. */
@@ -94,7 +90,7 @@ public final class BillingUpdateBillingController
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @RequestMapping(path = "/billing/CA/BC/UpdateBilling", method = {RequestMethod.GET, RequestMethod.POST})
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public String execute() throws IOException,
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException,
             ServletException {
         if (!"POST".equalsIgnoreCase(request.getMethod())) {
             response.setHeader("Allow", "POST");
@@ -135,7 +131,7 @@ public final class BillingUpdateBillingController
         }
 
         int refusal = new TransactionTemplate(platformTransactionManager)
-                .execute(status -> updateReceipt(receiptBills, loggedInInfo));
+                .execute(status -> updateReceipt(request, receiptBills, loggedInInfo));
         if (refusal != 0) {
             response.sendError(refusal);
             return NONE;
@@ -155,7 +151,7 @@ public final class BillingUpdateBillingController
      *
      * @return 0 when the receipt was updated, or the HTTP status that refuses the update
      */
-    private int updateReceipt(Set<String> receiptBills, LoggedInInfo loggedInInfo) {
+    private int updateReceipt(HttpServletRequest request, Set<String> receiptBills, LoggedInInfo loggedInInfo) {
         // Lock in number order: two updates of one receipt then wait for each other instead of deadlocking.
         TreeSet<Integer> numbers = new TreeSet<>();
         receiptBills.forEach(number -> numbers.add(Integer.valueOf(number)));

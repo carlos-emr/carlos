@@ -29,7 +29,6 @@
 
 package io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -61,10 +60,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
 
 @PageController
 public class EctDeleteDataController extends PageSupport {
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
-
     private final SecurityInfoManager securityInfoManager;
     private final MeasurementsDeletedDao measurementsDeletedDao;
     private final MeasurementDao measurementDao;
@@ -78,19 +73,22 @@ public class EctDeleteDataController extends PageSupport {
 
     @RequestMapping(path = "/encounter/oscarMeasurements/DeleteData", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(forward = "/encounter/oscarMeasurements/SetupDisplayHistory")
-    public String deleteData() throws ServletException, IOException {
-        return execute();
+    public String deleteData(HttpServletRequest request, HttpServletResponse response)
+            throws ServletException, IOException {
+        return execute(request, response);
     }
 
     @RequestMapping(path = "/encounter/oscarMeasurements/DeleteData2", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/encounter/oscarMeasurements/close.jsp")
-    public String deleteData2() throws ServletException, IOException {
-        return execute();
+    public String deleteData2(HttpServletRequest request, HttpServletResponse response)
+            throws ServletException, IOException {
+        return execute(request, response);
     }
 
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
-    public String execute() throws ServletException, IOException {
+    public String execute(HttpServletRequest request, HttpServletResponse response)
+            throws ServletException, IOException {
 
         // Deleting is a mutation: every caller (DisplayHistory.jsp, newHistoryIndex.jsp,
         // AddMeasurementData.jsp and the Health Tracker's fetch) posts, and CSRFGuard only

@@ -29,6 +29,7 @@ import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
 import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import java.util.Hashtable;
@@ -176,12 +177,12 @@ class FlowSheetCustomControllerTest extends CarlosWebTestBase {
                 .thenReturn(CascadeCheckResult.allowed());
         when(mockFlowSheetCustomizationService.getScopeLevelName(row)).thenReturn("patient");
         var action = newController(FlowSheetCustomController.class);
-        org.junit.jupiter.api.Assertions.assertThrows(SecurityException.class, action::archiveMod);
+        org.junit.jupiter.api.Assertions.assertThrows(SecurityException.class, () -> action.archiveMod(mockRequest));
         verify(mockFlowSheetCustomizationDao, never()).merge(any());
-        org.junit.jupiter.api.Assertions.assertThrows(SecurityException.class, action::revertUpdate);
+        org.junit.jupiter.api.Assertions.assertThrows(SecurityException.class, () -> action.revertUpdate(mockRequest));
         verify(mockFlowSheetCustomizationDao, never()).getPatientLevelCustomizations("synthetic", "42");
         when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, 42)).thenReturn(true);
-        assertThat(action.archiveMod()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.archiveMod(mockRequest)).isEqualTo(PageSupport.SUCCESS);
         verify(mockFlowSheetCustomizationDao).merge(row);
     }
 
@@ -587,7 +588,7 @@ class FlowSheetCustomControllerTest extends CarlosWebTestBase {
         mockSession.clearAttributes();
         addRequestParameter("method", "createNewFlowSheet");
 
-        assertThatThrownBy(() -> new TestableCreateNewFlowSheetAction().createNewFlowSheet())
+        assertThatThrownBy(() -> new TestableCreateNewFlowSheetAction().createNewFlowSheet(mockRequest, mockResponse))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_admin.flowsheet)");
 
@@ -811,7 +812,7 @@ class FlowSheetCustomControllerTest extends CarlosWebTestBase {
         private boolean saveCalled;
 
         @Override
-        public String save() {
+        public String save(HttpServletRequest request, HttpServletResponse response) {
             saveCalled = true;
             return SUCCESS;
         }

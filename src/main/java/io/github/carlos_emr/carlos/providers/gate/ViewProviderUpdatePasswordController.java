@@ -126,7 +126,8 @@ public class ViewProviderUpdatePasswordController extends BaseProviderViewGateCo
 
     @RequestMapping(path = "/provider/ViewProviderUpdatePassword", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/provider/providerupdatepassword.jsp")
-    public String viewProviderUpdatePassword() throws Exception {
-        return execute();
+    public String viewProviderUpdatePassword(HttpServletRequest request, HttpServletResponse response)
+            throws Exception {
+        return execute(request, response);
     }
 }

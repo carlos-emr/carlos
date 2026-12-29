@@ -24,7 +24,6 @@ package io.github.carlos_emr.carlos.admin.web;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.Optional;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -101,14 +100,13 @@ public class EchartDisplaySettingsController extends PageSupport {
 
     @RequestMapping(path = "/admin/EchartDisplaySettings", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/admin/echartDisplaySettings.jsp")
-    public String execute() {
-        HttpServletRequest request = CurrentRequest.getRequest();
+    public String execute(HttpServletRequest request, HttpServletResponse response) {
         String method = request.getMethod();
         boolean saveIntent = "Save".equals(request.getParameter("dboperation"));
         if ((!"GET".equals(method) && !"HEAD".equals(method) && !"POST".equals(method))
                 || (saveIntent && !"POST".equals(method))) {
-            CurrentRequest.getResponse().setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            CurrentRequest.getResponse().setHeader("Allow", saveIntent ? "POST" : "GET, HEAD, POST");
+            response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            response.setHeader("Allow", saveIntent ? "POST" : "GET, HEAD, POST");
             return NONE;
         }
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);

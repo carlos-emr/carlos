@@ -1,7 +1,6 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.lab.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.IncomingLabRulesDao;
 import io.github.carlos_emr.carlos.commn.model.IncomingLabRules;
@@ -14,20 +13,17 @@ import java.util.List;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -41,7 +37,6 @@ class ForwardingRulesControllerUnitTest extends CarlosUnitTestBase {
 
     private final MockHttpServletRequest request = new MockHttpServletRequest();
     private final LoggedInInfo info = mock(LoggedInInfo.class);
-    private MockedStatic<CurrentRequest> context;
     private SecurityInfoManager security;
     private IncomingLabRulesDao dao;
 
@@ -50,16 +45,8 @@ class ForwardingRulesControllerUnitTest extends CarlosUnitTestBase {
         security = createAndRegisterMock(SecurityInfoManager.class);
         when(info.getLoggedInProviderNo()).thenReturn(PROVIDER);
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), info);
-        context = mockStatic(CurrentRequest.class);
-        context.when(CurrentRequest::getRequest).thenReturn(request);
-        context.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
         dao = createAndRegisterMock(IncomingLabRulesDao.class);
         when(security.hasPrivilege(info, "_lab", "w", null)).thenReturn(true);
-    }
-
-    @AfterEach
-    void tearDown() {
-        context.close();
     }
 
     @ParameterizedTest
@@ -69,10 +56,9 @@ class ForwardingRulesControllerUnitTest extends CarlosUnitTestBase {
         request.addParameter("operation", operation);
         for (String verb : List.of("GET", "HEAD")) {
             MockHttpServletResponse response = new MockHttpServletResponse();
-            context.when(CurrentRequest::getResponse).thenReturn(response);
             request.setMethod(verb);
 
-            assertThat(newController(ForwardingRulesController.class).execute()).isEqualTo(PageSupport.NONE);
+            assertThat(newController(ForwardingRulesController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(405);
             assertThat(response.getHeader("Allow")).isEqualTo("POST");
         }
@@ -84,7 +70,7 @@ class ForwardingRulesControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod("GET");
         request.addParameter("providerNo", PROVIDER);
 
-        assertThat(newController(ForwardingRulesController.class).execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(ForwardingRulesController.class).execute(request, new MockHttpServletResponse())).isEqualTo(PageSupport.SUCCESS);
         verifyNoInteractions(dao);
     }
 
@@ -104,7 +90,7 @@ class ForwardingRulesControllerUnitTest extends CarlosUnitTestBase {
         when(dao.findRules(PROVIDER)).thenReturn(List.<Object[]>of(new Object[]{activeRule, recipient}));
         when(dao.findCurrentByProviderNo(PROVIDER)).thenReturn(List.of(activeRule));
 
-        assertThat(newController(ForwardingRulesController.class).execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(ForwardingRulesController.class).execute(request, new MockHttpServletResponse())).isEqualTo(PageSupport.SUCCESS);
         assertThat(directFiling.getArchive()).isEqualTo("1");
         assertThat(activeRule.getStatus()).isEqualTo("N");
         verify(dao).merge(directFiling);
@@ -124,7 +110,7 @@ class ForwardingRulesControllerUnitTest extends CarlosUnitTestBase {
         IncomingLabRules rule = new IncomingLabRules();
         when(dao.findByProviderNoAndFrwdProvider(PROVIDER, "100")).thenReturn(List.of(rule));
 
-        assertThat(newController(ForwardingRulesController.class).execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(ForwardingRulesController.class).execute(request, new MockHttpServletResponse())).isEqualTo(PageSupport.SUCCESS);
         assertThat(rule.getArchive()).isEqualTo("1");
         verify(dao).merge(rule);
     }
@@ -144,7 +130,7 @@ class ForwardingRulesControllerUnitTest extends CarlosUnitTestBase {
             request.addParameter("providerNo", owner);
         }
 
-        assertThatThrownBy(newController(ForwardingRulesController.class)::execute).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> newController(ForwardingRulesController.class).execute(request, new MockHttpServletResponse())).isInstanceOf(SecurityException.class);
         verifyNoInteractions(dao);
     }
 
@@ -153,7 +139,7 @@ class ForwardingRulesControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod("GET");
         request.addParameter("providerNo", "100");
 
-        assertThatThrownBy(newController(ForwardingRulesController.class)::execute).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> newController(ForwardingRulesController.class).execute(request, new MockHttpServletResponse())).isInstanceOf(SecurityException.class);
         verifyNoInteractions(dao);
     }
 
@@ -170,7 +156,7 @@ class ForwardingRulesControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod("GET");
         request.addParameter("providerNo", PROVIDER);
 
-        assertThatThrownBy(newController(ForwardingRulesController.class)::execute).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> newController(ForwardingRulesController.class).execute(request, new MockHttpServletResponse())).isInstanceOf(SecurityException.class);
         verifyNoInteractions(dao);
     }
 
@@ -181,7 +167,7 @@ class ForwardingRulesControllerUnitTest extends CarlosUnitTestBase {
         IncomingLabRules rule = new IncomingLabRules();
         when(dao.findByProviderNo(owner)).thenReturn(List.of(rule));
 
-        assertThat(newController(ForwardingRulesController.class).execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(ForwardingRulesController.class).execute(request, new MockHttpServletResponse())).isEqualTo(PageSupport.SUCCESS);
         assertThat(rule.getArchive()).isEqualTo("1");
         verify(dao).merge(rule);
     }

@@ -37,7 +37,6 @@ import java.util.Map;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -65,10 +64,6 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 @PageController
 public class DxResearchLoadAssociationsController extends PageSupport implements UploadReceiver {
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
-
     private final DxDao dxDao;
     private final SecurityInfoManager securityInfoManager;
 
@@ -92,7 +87,7 @@ public class DxResearchLoadAssociationsController extends PageSupport implements
             view = "/WEB-INF/jsp/oscarResearch/oscarDxResearch/dxResearchSelectAssociations.jsp", onFailure = true)
     @Outcome(name = "input", view = "/WEB-INF/jsp/oscarResearch/oscarDxResearch/dxResearchSelectAssociations.jsp")
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public String execute() throws Exception {
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         String method = request.getParameter("method");
 
         if (method == null || method.isBlank()) {
@@ -115,12 +110,12 @@ public class DxResearchLoadAssociationsController extends PageSupport implements
 
         // JSON/CSV handlers own the response and must not dispatch a JSP afterwards.
         return switch (method) {
-            case "getAllAssociations" -> getAllAssociations();
-            case "clearAssociations" -> clearAssociations();
-            case "addAssociation" -> addAssociation();
-            case "export" -> export();
-            case "uploadFile" -> uploadFile();
-            case "autoPopulateAssociations" -> autoPopulateAssociations();
+            case "getAllAssociations" -> getAllAssociations(request, response);
+            case "clearAssociations" -> clearAssociations(request, response);
+            case "addAssociation" -> addAssociation(request, response);
+            case "export" -> export(request, response);
+            case "uploadFile" -> uploadFile(request);
+            case "autoPopulateAssociations" -> autoPopulateAssociations(request, response);
             default -> {
                 checkPrivilege(request, PRIVILEGE_READ);
                 yield SUCCESS;
@@ -128,7 +123,7 @@ public class DxResearchLoadAssociationsController extends PageSupport implements
         };
      }
 
-    public String getAllAssociations() throws IOException {
+    public String getAllAssociations(HttpServletRequest request, HttpServletResponse response) throws IOException {
         checkPrivilege(request, PRIVILEGE_READ);
 
         //load associations
@@ -150,7 +145,7 @@ public class DxResearchLoadAssociationsController extends PageSupport implements
         return null;
     }
 
-    public String clearAssociations() throws IOException {
+    public String clearAssociations(HttpServletRequest request, HttpServletResponse response) throws IOException {
         checkPrivilege(request, PRIVILEGE_UPDATE);
 
         int recordsUpdated = dxDao.removeAssociations();
@@ -161,7 +156,7 @@ public class DxResearchLoadAssociationsController extends PageSupport implements
         return NONE;
     }
 
-    public String addAssociation() throws IOException {
+    public String addAssociation(HttpServletRequest request, HttpServletResponse response) throws IOException {
         checkPrivilege(request, PRIVILEGE_WRITE);
 
         DxAssociation dxa = new DxAssociation();
@@ -178,7 +173,7 @@ public class DxResearchLoadAssociationsController extends PageSupport implements
         return NONE;
     }
 
-    public String export() throws IOException {
+    public String export(HttpServletRequest request, HttpServletResponse response) throws IOException {
         checkPrivilege(request, PRIVILEGE_READ);
 
         List<DxAssociation> associations = dxDao.findAllAssociations();
@@ -199,7 +194,7 @@ public class DxResearchLoadAssociationsController extends PageSupport implements
         return NONE;
     }
 
-    public String uploadFile() throws IOException {
+    public String uploadFile(HttpServletRequest request) throws IOException {
         checkPrivilege(request, PRIVILEGE_WRITE);
 
         if (file == null) {
@@ -253,7 +248,8 @@ public class DxResearchLoadAssociationsController extends PageSupport implements
         return SUCCESS;
     }
 
-    public String autoPopulateAssociations() throws IOException {
+    public String autoPopulateAssociations(HttpServletRequest request, HttpServletResponse response)
+            throws IOException {
         checkPrivilege(request, PRIVILEGE_WRITE);
 
         // Delete and rebuild in one transaction: a failure part way leaves the earlier entries in place.

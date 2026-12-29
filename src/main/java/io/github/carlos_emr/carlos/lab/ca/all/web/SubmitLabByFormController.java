@@ -40,7 +40,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.logging.log4j.Logger;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -81,10 +80,6 @@ public class SubmitLabByFormController extends PageSupport {
     public static final String TEST_NAME_PATTERN = "[\\s\\S]*[^\\p{Z}\\p{Cc}\\uFEFF][\\s\\S]*";
     private static final Pattern TEST_NAME = Pattern.compile(TEST_NAME_PATTERN);
 
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
-
     Logger logger = MiscUtils.getLogger();
     private final SecurityInfoManager securityInfoManager;
 
@@ -94,9 +89,9 @@ public class SubmitLabByFormController extends PageSupport {
 
     @RequestMapping(path = "/oscarMDS/SubmitLab", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "manage", view = "/WEB-INF/jsp/oscarMDS/CreateLab.jsp")
-    public String execute() throws Exception {
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         if ("saveManage".equals(request.getParameter("method"))) {
-            return saveManage();
+            return saveManage(request, response);
         }
         return manage();
     }
@@ -122,7 +117,7 @@ public class SubmitLabByFormController extends PageSupport {
     // FindSecBugs PREDICTABLE_RANDOM: Math.random only adds a local HL7 filename suffix.
     // Do not use this suppression for secrets, tokens, authorization, or request-controlled random values.
     @SuppressFBWarnings(value = {"PATH_TRAVERSAL_IN", "PREDICTABLE_RANDOM"}, justification = "PATH_TRAVERSAL_IN: path validated for directory containment via PathValidationUtils before use. PREDICTABLE_RANDOM: Math.random only creates a local HL7 filename suffix, not a secret, token, or authorization decision")
-    public String saveManage() throws Exception {
+    public String saveManage(HttpServletRequest request, HttpServletResponse response) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_lab", "w", null)) {
@@ -305,7 +300,7 @@ public class SubmitLabByFormController extends PageSupport {
             }
             // A commit acknowledgement can fail after the lab was stored. A refresh of this
             // POST would generate different HL7 and could duplicate it, just as on success.
-            return redirectToForm(completion == TransactionSynchronization.STATUS_COMMITTED
+            return redirectToForm(request, response, completion == TransactionSynchronization.STATUS_COMMITTED
                     ? ManualLabSubmissionReceipt.Outcome.STORED : ManualLabSubmissionReceipt.Outcome.UNKNOWN);
         }
 
@@ -313,7 +308,7 @@ public class SubmitLabByFormController extends PageSupport {
                 || outcome == FileUploadCheck.StoreOutcome.ALREADY_RECORDED) {
             // A reloaded POST regenerates timestamped HL7 and evades checksum deduplication.
             // Redirect only after storage/commit completes, carrying a notice without PHI.
-            return redirectToForm(outcome == FileUploadCheck.StoreOutcome.STORED
+            return redirectToForm(request, response, outcome == FileUploadCheck.StoreOutcome.STORED
                     ? ManualLabSubmissionReceipt.Outcome.STORED : ManualLabSubmissionReceipt.Outcome.ALREADY_RECORDED);
         }
         addActionError(getText("oscarMDS.createLab.submitError"));
@@ -325,7 +320,8 @@ public class SubmitLabByFormController extends PageSupport {
     // and the UUID is server-generated. No request parameter controls the destination.
     // See docs/static-analysis-workflows.md.
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "Container context path, fixed application route and server-generated UUID; no request parameter controls the destination")
-    private String redirectToForm(ManualLabSubmissionReceipt.Outcome outcome) {
+    private String redirectToForm(HttpServletRequest request, HttpServletResponse response,
+            ManualLabSubmissionReceipt.Outcome outcome) {
         String receipt = ManualLabSubmissionReceipt.save(request.getSession(), outcome);
         response.setStatus(HttpServletResponse.SC_SEE_OTHER);
         response.setHeader("Location", request.getContextPath()

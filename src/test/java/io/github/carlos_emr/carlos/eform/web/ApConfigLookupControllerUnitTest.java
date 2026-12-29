@@ -30,13 +30,11 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
 import io.github.carlos_emr.carlos.commn.model.EFormData;
@@ -55,7 +53,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
@@ -100,15 +97,10 @@ class ApConfigLookupControllerUnitTest extends CarlosUnitTestBase {
         deniedReq.setParameter("fdid", "501");
         MockHttpServletResponse deniedResp = new MockHttpServletResponse();
 
-        try (MockedStatic<CurrentRequest> current = mockStatic(CurrentRequest.class)) {
-            current.when(CurrentRequest::getRequest).thenReturn(deniedReq);
-            current.when(CurrentRequest::getResponse).thenReturn(deniedResp);
-
-            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
-            assertThat(deniedResp.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
-            verify(eFormDataDao, times(1)).find(Integer.valueOf(501));
-            verify(lookupService, never()).lookup(any(), any(), any(), any(), any(), any());
-        }
+        assertThat(action.execute(deniedReq, deniedResp)).isEqualTo(PageSupport.NONE);
+        assertThat(deniedResp.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
+        verify(eFormDataDao, times(1)).find(Integer.valueOf(501));
+        verify(lookupService, never()).lookup(any(), any(), any(), any(), any(), any());
 
         // Now grant role and patient access; query-string demographic_no=999 must be ignored
         when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_eform.nurse"), eq(SecurityInfoManager.READ), isNull()))
@@ -130,17 +122,12 @@ class ApConfigLookupControllerUnitTest extends CarlosUnitTestBase {
         okReq.setParameter("key", "today");
         MockHttpServletResponse okResp = new MockHttpServletResponse();
 
-        try (MockedStatic<CurrentRequest> current = mockStatic(CurrentRequest.class)) {
-            current.when(CurrentRequest::getRequest).thenReturn(okReq);
-            current.when(CurrentRequest::getResponse).thenReturn(okResp);
-
-            assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
-            assertThat(action.getLookupViewModel()).isEqualTo(expectedVm);
-            assertThat(okReq.getAttribute(ApConfigLookupController.VIEW_MODEL_ATTR)).isEqualTo(expectedVm);
-            verify(eFormDataDao, times(2)).find(Integer.valueOf(501));
-            logActionMock.verify(() -> LogAction.addLogSynchronous(
-                    any(LoggedInInfo.class), eq(LogConst.READ), eq("eform_apconfig_lookup"), eq("18"), eq("77"), isNull()));
-        }
+        assertThat(action.execute(okReq, okResp)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.getLookupViewModel()).isEqualTo(expectedVm);
+        assertThat(okReq.getAttribute(ApConfigLookupController.VIEW_MODEL_ATTR)).isEqualTo(expectedVm);
+        verify(eFormDataDao, times(2)).find(Integer.valueOf(501));
+        logActionMock.verify(() -> LogAction.addLogSynchronous(
+                any(LoggedInInfo.class), eq(LogConst.READ), eq("eform_apconfig_lookup"), eq("18"), eq("77"), isNull()));
     }
 
     @Test
@@ -165,15 +152,10 @@ class ApConfigLookupControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("oscarAPCacheLookupType", "patient");
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        try (MockedStatic<CurrentRequest> current = mockStatic(CurrentRequest.class)) {
-            current.when(CurrentRequest::getRequest).thenReturn(request);
-            current.when(CurrentRequest::getResponse).thenReturn(response);
-
-            assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
-            verify(lookupService).lookup(eq("12"), eq("5"), eq("888888"), eq("42"), eq("patient"), anyList());
-            logActionMock.verify(() -> LogAction.addLogSynchronous(
-                    any(LoggedInInfo.class), eq(LogConst.READ), eq("eform_apconfig_lookup"), eq("12"), eq("5"), isNull()));
-        }
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+        verify(lookupService).lookup(eq("12"), eq("5"), eq("888888"), eq("42"), eq("patient"), anyList());
+        logActionMock.verify(() -> LogAction.addLogSynchronous(
+                any(LoggedInInfo.class), eq(LogConst.READ), eq("eform_apconfig_lookup"), eq("12"), eq("5"), isNull()));
     }
 
     @Test
@@ -185,14 +167,9 @@ class ApConfigLookupControllerUnitTest extends CarlosUnitTestBase {
         zeroFidReq.setParameter("fid", "0");
         MockHttpServletResponse zeroFidResp = new MockHttpServletResponse();
 
-        try (MockedStatic<CurrentRequest> current = mockStatic(CurrentRequest.class)) {
-            current.when(CurrentRequest::getRequest).thenReturn(zeroFidReq);
-            current.when(CurrentRequest::getResponse).thenReturn(zeroFidResp);
-
-            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
-            assertThat(zeroFidResp.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
-            verify(lookupService, never()).lookup(anyString(), any(), any(), any(), any(), any());
-        }
+        assertThat(action.execute(zeroFidReq, zeroFidResp)).isEqualTo(PageSupport.NONE);
+        assertThat(zeroFidResp.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+        verify(lookupService, never()).lookup(anyString(), any(), any(), any(), any(), any());
     }
 
     private static MockHttpServletRequest authenticatedRequest(String method) {

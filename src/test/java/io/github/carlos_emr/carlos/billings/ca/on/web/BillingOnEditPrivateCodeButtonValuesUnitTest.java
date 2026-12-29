@@ -30,7 +30,6 @@ import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnEditPrivateCodeViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.service.ServiceCodePersister;
@@ -79,7 +78,6 @@ class BillingOnEditPrivateCodeButtonValuesUnitTest {
     private static final Pattern SUBMIT_CONTROL = Pattern.compile("<(?:input|button)\\b[^>]*\\bname=\"submit\"[^>]*>");
     private static final Pattern VALUE = Pattern.compile("\\bvalue=\"([^\"]*)\"");
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private AutoCloseable mockitoCloseable;
 
@@ -95,10 +93,7 @@ class BillingOnEditPrivateCodeButtonValuesUnitTest {
     void setUp() {
         mockitoCloseable = MockitoAnnotations.openMocks(this);
         mockRequest = new MockHttpServletRequest();
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenAnswer(invocation -> mockRequest);
         mockResponse = new MockHttpServletResponse();
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(mockLoggedInInfo);
@@ -109,7 +104,6 @@ class BillingOnEditPrivateCodeButtonValuesUnitTest {
     @AfterEach
     void tearDown() throws Exception {
         if (loggedInInfoMock != null) loggedInInfoMock.close();
-        if (servletActionContextMock != null) servletActionContextMock.close();
         if (mockitoCloseable != null) mockitoCloseable.close();
     }
 
@@ -126,7 +120,7 @@ class BillingOnEditPrivateCodeButtonValuesUnitTest {
     private String post(String submit) throws Exception {
         mockRequest = new MockHttpServletRequest("POST", "/billing/CA/ON/ViewBillingONEditPrivateCode");
         mockRequest.addParameter("submit", submit);
-        return new ViewBillingOnEditPrivateCodeController(mockSecurityInfoManager, mockAssembler, mockPersister).execute();
+        return new ViewBillingOnEditPrivateCodeController(mockSecurityInfoManager, mockAssembler, mockPersister).execute(mockRequest, mockResponse);
     }
 
     @Test

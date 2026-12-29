@@ -12,7 +12,6 @@
  */
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -39,7 +38,6 @@ public final class RxSearchPatientController extends PageSupport {
     static final String ATTR_SEARCH_RESULTS = "searchResults";
     static final String ATTR_SEARCH_SURNAME = "searchSurname";
 
-    private final HttpServletRequest request = CurrentRequest.getRequest();
     private final SecurityInfoManager securityInfoManager;
 
     public RxSearchPatientController(SecurityInfoManager securityInfoManager) {
@@ -48,17 +46,17 @@ public final class RxSearchPatientController extends PageSupport {
 
     @RequestMapping(path = "/carlosrx/searchPatient", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/carlosrx/Print.jsp")
-    public String searchPatient() {
-        return execute();
+    public String searchPatient(HttpServletRequest request) {
+        return execute(request);
     }
 
     @RequestMapping(path = "/rx/searchPatient", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/rx/Print.jsp")
-    public String rxSearchPatient() {
-        return execute();
+    public String rxSearchPatient(HttpServletRequest request) {
+        return execute(request);
     }
 
-    public String execute() {
+    public String execute(HttpServletRequest request) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", null)) {

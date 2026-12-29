@@ -59,7 +59,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -90,9 +89,6 @@ public class InsideLabUploadController extends PageSupport implements UploadRece
 
     static final String UPLOAD_REFERENCE_HEADER = "X-Carlos-Lab-Upload-Reference";
     static final String UPLOAD_LOG_CONTEXT = "labUploadReference";
-
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
 
     private enum FileStatus {
         COMPLETED,
@@ -134,8 +130,8 @@ public class InsideLabUploadController extends PageSupport implements UploadRece
     @RequestMapping(path = "/lab/CA/ALL/insideLabUpload", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/lab/CA/ALL/testUploader.jsp")
     @Outcome(name = "input", view = "/WEB-INF/jsp/lab/CA/ALL/testUploader.jsp")
-    public String execute() {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(CurrentRequest.getRequest());
+    public String execute(HttpServletRequest upload, HttpServletResponse response) {
+        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(upload);
         checkUserPrivilege(loggedInInfo);
 
         if (importFiles == null || importFiles.isEmpty()) {
@@ -147,7 +143,6 @@ public class InsideLabUploadController extends PageSupport implements UploadRece
             return INPUT;
         }
 
-        HttpServletRequest upload = CurrentRequest.getRequest();
         String fileType = getFileType(upload);
         if (isTypedByHand(upload)) {
             Optional<String> known = findKnownType(fileType);
@@ -166,16 +161,16 @@ public class InsideLabUploadController extends PageSupport implements UploadRece
         try (var _ = CloseableThreadContext.put(UPLOAD_LOG_CONTEXT, reference)) {
             for (int i = 0; i < importFiles.size(); i++) {
                 String fileName = importFilesFileName.get(i);
-                FileStatus status = processUploadedFile(loggedInInfo, importFiles.get(i), fileName, fileType);
+                FileStatus status = processUploadedFile(upload, loggedInInfo, importFiles.get(i), fileName, fileType);
                 filesStatusMap.put(fileName, status);
                 if (status == FileStatus.EXISTS) {
-                    firstUploadNote(importFiles.get(i)).ifPresent(note -> firstUploadNotes.put(fileName, note));
+                    firstUploadNote(upload, importFiles.get(i)).ifPresent(note -> firstUploadNotes.put(fileName, note));
                 }
             }
         }
         
-        CurrentRequest.getRequest().setAttribute("filesStatusMap", filesStatusMap);
-        CurrentRequest.getRequest().setAttribute("firstUploadNotes", firstUploadNotes);
+        upload.setAttribute("filesStatusMap", filesStatusMap);
+        upload.setAttribute("firstUploadNotes", firstUploadNotes);
         return SUCCESS;
     }
 
@@ -185,7 +180,8 @@ public class InsideLabUploadController extends PageSupport implements UploadRece
         }
     }
 
-    private FileStatus processUploadedFile(LoggedInInfo loggedInInfo, File file, String fileName, String fileType) {
+    private FileStatus processUploadedFile(HttpServletRequest request,
+            LoggedInInfo loggedInInfo, File file, String fileName, String fileType) {
         // Convert File to InputStream and process
         try (InputStream inputStream = PathValidationUtils.openValidatedUploadInputStream(file)) {
             String filePath = Utilities.saveFile(inputStream, fileName);
@@ -194,7 +190,7 @@ public class InsideLabUploadController extends PageSupport implements UploadRece
                 return FileStatus.FAILED;
             }
             // Continue with your existing processing logic
-            return processFile(loggedInInfo, CurrentRequest.getRequest(), filePath, fileType);
+            return processFile(loggedInInfo, request, filePath, fileType);
         } catch (IOException | SecurityException e) {
             // SecurityException covers PathValidationUtils rejecting a misconfigured DOCUMENT_DIR or a
             // bad saved path; fail just this file (like an IOException) instead of aborting the batch.
@@ -204,11 +200,11 @@ public class InsideLabUploadController extends PageSupport implements UploadRece
     }
 
     /** Says when a duplicate was first uploaded, and under which lab type, so staff can tell a wrong choice. */
-    private Optional<String> firstUploadNote(File file) {
+    private Optional<String> firstUploadNote(HttpServletRequest request, File file) {
         try (InputStream content = PathValidationUtils.openValidatedUploadInputStream(file)) {
             return FileUploadCheck.findFirstUpload(content).filter(first -> first.uploadedOn() != null).map(first -> {
                 ResourceBundle messages = ResourceBundle.getBundle("oscarResources",
-                        CurrentRequest.getRequest().getLocale());
+                        request.getLocale());
                 String date = UtilDateUtilities.DateToString(first.uploadedOn(), "yyyy-MM-dd HH:mm");
                 // For "Other" and for a listed type without a reader of its own an internal name is stored,
                 // not the choice, so no type is named.

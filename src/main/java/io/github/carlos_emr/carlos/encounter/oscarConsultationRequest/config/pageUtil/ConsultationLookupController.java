@@ -38,7 +38,6 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationServiceDao;
@@ -77,9 +76,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
 @PageController
 public class ConsultationLookupController extends PageSupport {
 
-    private HttpServletRequest request = CurrentRequest.getRequest();
-    private HttpServletResponse response = CurrentRequest.getResponse();
-
     private final SecurityInfoManager securityInfoManager;
     private final ConsultationServiceDao consultationServiceDao;
     private final ServiceSpecialistsDao serviceSpecialistsDao;
@@ -99,7 +95,7 @@ public class ConsultationLookupController extends PageSupport {
      * @return String action result (null if response already written, ERROR on failure)
      */
     @RequestMapping(path = "/encounter/ConsultationLookup2Action", method = {RequestMethod.GET, RequestMethod.POST})
-    public String execute() {
+    public String execute(HttpServletRequest request, HttpServletResponse response) {
         // Security check - user must have consultation read access
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_con", "r", null)) {
             throw new SecurityException("missing required security object");
@@ -108,11 +104,11 @@ public class ConsultationLookupController extends PageSupport {
         String method = request.getParameter("method");
 
         if ("getServices".equals(method)) {
-            return getServices();
+            return getServices(response);
         } else if ("getSpecialists".equals(method)) {
-            return getSpecialists();
+            return getSpecialists(request, response);
         } else if ("getAllSpecialists".equals(method)) {
-            return getAllSpecialists();
+            return getAllSpecialists(request, response);
         }
 
         MiscUtils.getLogger().warn("Invalid method parameter");
@@ -132,7 +128,7 @@ public class ConsultationLookupController extends PageSupport {
      *
      * @return null (response written directly to output stream)
      */
-    private String getServices() {
+    private String getServices(HttpServletResponse response) {
         try {
             List<ConsultationServices> services = consultationServiceDao.findActive();
             List<ConsultationServiceDto> serviceList = new ArrayList<>();
@@ -144,12 +140,12 @@ public class ConsultationLookupController extends PageSupport {
                 ));
             }
 
-            writeJsonResponse(serviceList);
+            writeJsonResponse(response, serviceList);
             return null; // Response already written
 
         } catch (Exception e) {
            return handleServerError(
-                "Error retrieving consultation services",
+                response, "Error retrieving consultation services",
                 "Error retrieving services",
                 e
             );
@@ -174,7 +170,7 @@ public class ConsultationLookupController extends PageSupport {
      *
      * @return null (response written directly to output stream)
      */
-    private String getSpecialists() {
+    private String getSpecialists(HttpServletRequest request, HttpServletResponse response) {
         try {
             String serviceIdParam = request.getParameter("serviceId");
             Integer serviceId = ConversionUtils.fromIntString(serviceIdParam);
@@ -201,12 +197,12 @@ public class ConsultationLookupController extends PageSupport {
                 ));
             }
 
-            writeJsonResponse(specialistList);
+            writeJsonResponse(response, specialistList);
             return null; // Response already written
 
         } catch (Exception e) {
             return handleServerError(
-                "Error retrieving specialists",
+                response, "Error retrieving specialists",
                 "Error retrieving specialists",
                 e
             );
@@ -237,7 +233,7 @@ public class ConsultationLookupController extends PageSupport {
      *
      * @return null (response written directly to output stream)
      */
-    private String getAllSpecialists() {
+    private String getAllSpecialists(HttpServletRequest request, HttpServletResponse response) {
         try {
             List<Object[]> results = serviceSpecialistsDao.findAllSpecialistsWithService(
                     ConversionUtils.fromIntString(request.getParameter("savedServiceId")));
@@ -274,12 +270,12 @@ public class ConsultationLookupController extends PageSupport {
                 }
             }
 
-            writeJsonResponse(new ArrayList<>(grouped.values()));
+            writeJsonResponse(response, new ArrayList<>(grouped.values()));
             return null;
 
         } catch (Exception e) {
             return handleServerError(
-                "Error retrieving all specialists",
+                response, "Error retrieving all specialists",
                 "Error retrieving all specialists",
                 e
             );
@@ -294,7 +290,8 @@ public class ConsultationLookupController extends PageSupport {
      * @param e            Exception that occurred
      * @return null (response written directly to output stream)
      */
-    private String handleServerError(String logMessage, String clientMessage, Exception e) {
+    private String handleServerError(HttpServletResponse response,
+            String logMessage, String clientMessage, Exception e) {
         MiscUtils.getLogger().error(logMessage, e);
         try {
             response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, clientMessage);
@@ -337,7 +334,7 @@ public class ConsultationLookupController extends PageSupport {
      * @param data Object to serialize as JSON
      * @throws IOException if writing to response fails
      */
-    private void writeJsonResponse(Object data) throws IOException {
+    private void writeJsonResponse(HttpServletResponse response, Object data) throws IOException {
         response.setContentType("application/json");
         response.setCharacterEncoding("UTF-8");
         objectMapper.writeValue(response.getWriter(), data);

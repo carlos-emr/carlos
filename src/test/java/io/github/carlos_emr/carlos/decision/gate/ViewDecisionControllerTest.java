@@ -20,7 +20,6 @@
  */
 package io.github.carlos_emr.carlos.decision.gate;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -56,7 +55,6 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 @Tag("decision")
 class ViewDecisionControllerTest extends CarlosUnitTestBase {
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
 
     @Mock
@@ -77,10 +75,6 @@ class ViewDecisionControllerTest extends CarlosUnitTestBase {
         mockRequest = new MockHttpServletRequest();
         mockResponse = new MockHttpServletResponse();
 
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
-
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(mockLoggedInInfo);
@@ -99,9 +93,6 @@ class ViewDecisionControllerTest extends CarlosUnitTestBase {
         if (loggedInInfoMock != null) {
             loggedInInfoMock.close();
         }
-        if (servletActionContextMock != null) {
-            servletActionContextMock.close();
-        }
     }
 
     @Test
@@ -109,7 +100,7 @@ class ViewDecisionControllerTest extends CarlosUnitTestBase {
         mockRequest.setMethod("GET");
         mockRequest.setParameter("demographic_no", "42");
         when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_form", "r", "42")).thenReturn(true);
-        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse)).isInstanceOf(SecurityException.class);
     }
 
     @Test
@@ -118,16 +109,16 @@ class ViewDecisionControllerTest extends CarlosUnitTestBase {
         mockRequest.setParameter("demographic_no", "42");
         when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_form", "r", "42")).thenReturn(true);
         when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, 42)).thenReturn(true);
-        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
     }
 
     @Test
     void shouldRefuseBothEditors_whenOnlyFormPrivilegesAreGranted() {
         mockRequest.setMethod("POST");
         when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_form", "w", null)).thenReturn(true);
-        assertThatThrownBy(new AnnualReviewEditorController(mockSecurityInfoManager)::execute).isInstanceOf(SecurityException.class);
-        assertThatThrownBy(new SaveAnnualReviewRiskController(mockSecurityInfoManager)::execute).isInstanceOf(SecurityException.class);
-        assertThatThrownBy(new SaveAnnualReviewChecklistController(mockSecurityInfoManager)::execute).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> new AnnualReviewEditorController(mockSecurityInfoManager).execute(mockRequest, mockResponse)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> new SaveAnnualReviewRiskController(mockSecurityInfoManager).execute(mockRequest, mockResponse)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> new SaveAnnualReviewChecklistController(mockSecurityInfoManager).execute(mockRequest, mockResponse)).isInstanceOf(SecurityException.class);
     }
 
     @Test
@@ -135,13 +126,12 @@ class ViewDecisionControllerTest extends CarlosUnitTestBase {
         mockRequest.setMethod("GET");
         when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_form", "w", null)).thenReturn(true);
         when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_admin.misc", "w", null)).thenReturn(true);
-        assertThat(new AnnualReviewEditorController(mockSecurityInfoManager).execute()).isEqualTo(PageSupport.SUCCESS);
-        assertThat(new SaveAnnualReviewRiskController(mockSecurityInfoManager).execute()).isEqualTo(PageSupport.NONE);
+        assertThat(new AnnualReviewEditorController(mockSecurityInfoManager).execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(new SaveAnnualReviewRiskController(mockSecurityInfoManager).execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(405);
         assertThat(mockResponse.getHeader("Allow")).isEqualTo("POST");
         mockResponse = new MockHttpServletResponse();
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
-        assertThat(new SaveAnnualReviewChecklistController(mockSecurityInfoManager).execute()).isEqualTo(PageSupport.NONE);
+        assertThat(new SaveAnnualReviewChecklistController(mockSecurityInfoManager).execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(405);
         assertThat(mockResponse.getHeader("Allow")).isEqualTo("POST");
         assertThat(mockRequest.getAttribute("annualReviewError")).isNull();
@@ -152,7 +142,7 @@ class ViewDecisionControllerTest extends CarlosUnitTestBase {
         mockRequest.setMethod("POST");
         when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_form", "w", null)).thenReturn(true);
         when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_admin", "w", null)).thenReturn(true);
-        assertThat(new SaveAnnualReviewChecklistController(mockSecurityInfoManager).execute()).isEqualTo(PageSupport.INPUT);
+        assertThat(new SaveAnnualReviewChecklistController(mockSecurityInfoManager).execute(mockRequest, mockResponse)).isEqualTo(PageSupport.INPUT);
         assertThat(mockResponse.getStatus()).isEqualTo(409);
     }
 
@@ -165,7 +155,7 @@ class ViewDecisionControllerTest extends CarlosUnitTestBase {
         void shouldSucceed_onGetWithReadAndNoSubmit() throws Exception {
             mockRequest.setMethod("GET");
 
-            String result = action.execute();
+            String result = action.execute(mockRequest, mockResponse);
 
             assertThat(result).isEqualTo(PageSupport.SUCCESS);
         }
@@ -177,7 +167,7 @@ class ViewDecisionControllerTest extends CarlosUnitTestBase {
             loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                     .thenReturn(null);
 
-            assertThatThrownBy(() -> action.execute())
+            assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
                     .isInstanceOf(SecurityException.class)
                     .hasMessageContaining("_form r");
         }
@@ -189,7 +179,7 @@ class ViewDecisionControllerTest extends CarlosUnitTestBase {
             when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_form"), eq("r"), isNull()))
                     .thenReturn(false);
 
-            assertThatThrownBy(() -> action.execute())
+            assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
                     .isInstanceOf(SecurityException.class)
                     .hasMessageContaining("_form r");
         }
@@ -205,7 +195,7 @@ class ViewDecisionControllerTest extends CarlosUnitTestBase {
             mockRequest.setMethod("GET");
             mockRequest.setParameter("submit", " Save ");
 
-            String result = action.execute();
+            String result = action.execute(mockRequest, mockResponse);
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -219,7 +209,7 @@ class ViewDecisionControllerTest extends CarlosUnitTestBase {
             mockRequest.setMethod("GET");
             mockRequest.setParameter("submit", "Save and Exit");
 
-            String result = action.execute();
+            String result = action.execute(mockRequest, mockResponse);
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -231,7 +221,7 @@ class ViewDecisionControllerTest extends CarlosUnitTestBase {
             mockRequest.setMethod("GET");
             mockRequest.setParameter("submit", "SAVE");
 
-            String result = action.execute();
+            String result = action.execute(mockRequest, mockResponse);
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -245,7 +235,7 @@ class ViewDecisionControllerTest extends CarlosUnitTestBase {
             when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_form"), eq("w"), isNull()))
                     .thenReturn(false);
 
-            assertThatThrownBy(() -> action.execute())
+            assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
                     .isInstanceOf(SecurityException.class)
                     .hasMessageContaining("_form w");
         }
@@ -258,7 +248,7 @@ class ViewDecisionControllerTest extends CarlosUnitTestBase {
             when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_form"), eq("w"), isNull()))
                     .thenReturn(true);
 
-            String result = action.execute();
+            String result = action.execute(mockRequest, mockResponse);
 
             assertThat(result).isEqualTo(PageSupport.SUCCESS);
         }
@@ -269,7 +259,7 @@ class ViewDecisionControllerTest extends CarlosUnitTestBase {
             mockRequest.setMethod("GET");
             mockRequest.setParameter("submit", "  save  ");
 
-            String result = action.execute();
+            String result = action.execute(mockRequest, mockResponse);
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -281,7 +271,7 @@ class ViewDecisionControllerTest extends CarlosUnitTestBase {
             mockRequest.setMethod("GET");
             mockRequest.setParameter("submit", "Savepoint");
 
-            String result = action.execute();
+            String result = action.execute(mockRequest, mockResponse);
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -298,7 +288,7 @@ class ViewDecisionControllerTest extends CarlosUnitTestBase {
             mockRequest.setMethod("GET");
             mockRequest.setParameter("submit", "Print");
 
-            String result = action.execute();
+            String result = action.execute(mockRequest, mockResponse);
 
             assertThat(result).isEqualTo(PageSupport.SUCCESS);
             verify(mockSecurityInfoManager, never())
@@ -310,7 +300,7 @@ class ViewDecisionControllerTest extends CarlosUnitTestBase {
         void shouldSucceed_onPostWithNoSubmit() throws Exception {
             mockRequest.setMethod("POST");
 
-            String result = action.execute();
+            String result = action.execute(mockRequest, mockResponse);
 
             assertThat(result).isEqualTo(PageSupport.SUCCESS);
             verify(mockSecurityInfoManager, never())
@@ -323,7 +313,7 @@ class ViewDecisionControllerTest extends CarlosUnitTestBase {
             mockRequest.setMethod("GET");
             mockRequest.setParameter("submit", "");
 
-            String result = action.execute();
+            String result = action.execute(mockRequest, mockResponse);
 
             assertThat(result).isEqualTo(PageSupport.SUCCESS);
             verify(mockSecurityInfoManager, never())

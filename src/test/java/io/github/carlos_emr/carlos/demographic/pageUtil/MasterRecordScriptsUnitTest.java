@@ -72,7 +72,7 @@ class MasterRecordScriptsUnitTest extends CarlosWebTestBase {
         allowPrivilege("_demographic", "w");
         try (var properties = mockStatic(CarlosProperties.class)) {
             properties.when(CarlosProperties::getInstance).thenReturn(settings);
-            assertThat(newController(ViewDemographicEditDemographicJsController.class).execute()).isEqualTo(PageSupport.NONE);
+            assertThat(newController(ViewDemographicEditDemographicJsController.class).execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
         }
         assertThat(mockResponse.getContentAsByteArray()).containsExactly(bytes);
         assertThat(mockResponse.getContentType()).startsWith("application/javascript");
@@ -83,12 +83,12 @@ class MasterRecordScriptsUnitTest extends CarlosWebTestBase {
     void legacyRouteRetainsItsReadCheckAndResult() throws Exception {
         var action = newController(ViewDemographicEditDemographicJsController.class);
         allowPrivilege("_demographic", "r");
-        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
         denyPrivilege("_demographic", "r");
-        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse)).isInstanceOf(SecurityException.class);
         mockRequest.setParameter("asset", "extension");
         denyPrivilege("_demographic", "w");
-        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse)).isInstanceOf(SecurityException.class);
         assertThat(mockResponse.getContentAsByteArray()).isEmpty();
     }
 }

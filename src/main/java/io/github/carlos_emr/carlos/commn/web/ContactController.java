@@ -45,7 +45,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageAttribute;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
@@ -117,9 +116,6 @@ public class ContactController extends PageSupport {
     private record ContactUpdate(int associationId, int type, ContactFields fields, String reverseRole,
                                  DemographicContact lockedAssociation) {}
 
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     static Logger logger = MiscUtils.getLogger();
     private final ContactDao contactDao;
     private final ProfessionalContactDao proContactDao;
@@ -159,7 +155,7 @@ public class ContactController extends PageSupport {
 
     /**
      * Dispatches on the {@code method} request parameter. Any other value, or
-     * none, renders the read-only {@link #manage()} view; the consultation
+     * none, renders the read-only {@link #manage} view; the consultation
      * form's {@code method=manageContactList} link relies on that fallback.
      * <p>
      * Only targets with a caller in the web UI are routed. The flag and
@@ -169,7 +165,7 @@ public class ContactController extends PageSupport {
      * {@code savePharmacyInfo}) were removed: nothing called them, the pharmacy
      * form views they returned were never mapped, and the writers changed
      * patient rows with no privilege check (issues #3509 and #4402). A request
-     * naming one now falls through to {@link #manage()} and writes nothing.
+     * naming one now falls through to {@link #manage} and writes nothing.
      * Reintroduce such a capability deliberately, with a UI caller, a
      * patient-scoped privilege check and unambiguous consent semantics, rather
      * than restoring the old methods.
@@ -184,34 +180,34 @@ public class ContactController extends PageSupport {
     @Outcome(name = "manage", view = "/WEB-INF/jsp/demographic/ManageContacts.jsp")
     @Outcome(name = "windowClose", view = "/WEB-INF/jsp/demographic/close.jsp")
     @Outcome(name = "ajax", view = "/WEB-INF/jsp/demographic/demographiceditdemographic.jsp")
-    public String execute() {
+    public String execute(HttpServletRequest request, HttpServletResponse response) {
         String method = request.getParameter("method");
         if ("saveManage".equals(method)) {
-            return saveManage();
+            return saveManage(request, response);
         } else if ("removeContact".equals(method)) {
-            return removeContact();
+            return removeContact(request, response);
         } else if ("addContact".equals(method)) {
-            return addContact();
+            return addContact(request);
         } else if ("addProContact".equals(method)) {
-            return addProContact();
+            return addProContact(request);
         } else if ("editHealthCareTeam".equals(method)) {
-            return editHealthCareTeam();
+            return editHealthCareTeam(request);
         } else if ("editContact".equals(method)) {
-            return editContact();
+            return editContact(request);
         } else if ("viewContact".equals(method)) {
-            return viewContact();
+            return viewContact(request);
         } else if ("editProContact".equals(method)) {
-            return editProContact();
+            return editProContact(request);
         } else if ("saveContact".equals(method)) {
-            return saveContact();
+            return saveContact(request, response);
         } else if ("saveProContact".equals(method)) {
-            return saveProContact();
+            return saveProContact(request, response);
         } else if ("searchAllContacts".equals(method)) {
-            return searchAllContacts();
+            return searchAllContacts(request, response);
         }
 
         // Return the manage method by default
-        return manage();
+        return manage(request);
     }
 
     private Contact linkedContact(DemographicContact link) {
@@ -219,7 +215,7 @@ public class ContactController extends PageSupport {
         return id == null ? null : contactDao.find(id.intValue());
     }
 
-    public String manage() {
+    public String manage(HttpServletRequest request) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         String rawDemographicNo = request.getParameter("demographic_no");
         String demographicNo = OscarRoleObjectPrivilege.canonicalizePositiveDemographicNo(rawDemographicNo);
@@ -287,12 +283,12 @@ public class ContactController extends PageSupport {
      */
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public String saveManage() {
-        if (!requireContactPost()) {
+    public String saveManage(HttpServletRequest request, HttpServletResponse response) {
+        if (!requireContactPost(request, response)) {
             return NONE;
         }
         try {
-            return contactTransaction().execute(status -> saveManagedContacts());
+            return contactTransaction().execute(status -> saveManagedContacts(request));
         } catch (org.springframework.dao.OptimisticLockingFailureException changed) {
             response.setStatus(HttpServletResponse.SC_CONFLICT);
             return NONE;
@@ -305,7 +301,7 @@ public class ContactController extends PageSupport {
     // IMPROPER_UNICODE: "ajax" selects the response shape for the caller's own postMethod flag;
     // it is an internal domain value, not identity or authorization.
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    private String saveManagedContacts() {
+    private String saveManagedContacts(HttpServletRequest request) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (loggedInInfo == null) {
             throw new SecurityException(CONTACT_WRITE_ACCESS_REQUIRED);
@@ -315,12 +311,14 @@ public class ContactController extends PageSupport {
         String forward = "windowClose";
         String postMethod = request.getParameter("postMethod");
 
-        int maxContact = contactRowCount("contact_num");
-        int maxProContact = contactRowCount("procontact_num");
+        int maxContact = contactRowCount(request, "contact_num");
+        int maxProContact = contactRowCount(request, "procontact_num");
         // Validate both categories and reciprocal writes before changing any row.
-        List<ContactUpdate> personalUpdates = validateContactSaves(PERSONAL_CONTACT_PREFIX, maxContact, demographicNo, loggedInInfo);
-        List<ContactUpdate> professionalUpdates = validateContactSaves(PROFESSIONAL_CONTACT_PREFIX, maxProContact, demographicNo, loggedInInfo);
-        List<DemographicContact> removals = findContactRemovals(demographicNo);
+        List<ContactUpdate> personalUpdates = validateContactSaves(request,
+                PERSONAL_CONTACT_PREFIX, maxContact, demographicNo, loggedInInfo);
+        List<ContactUpdate> professionalUpdates = validateContactSaves(request,
+                PROFESSIONAL_CONTACT_PREFIX, maxProContact, demographicNo, loggedInInfo);
+        List<DemographicContact> removals = findContactRemovals(request, demographicNo);
 
         boolean ajax = "ajax".equalsIgnoreCase(postMethod);
         if (ajax) {
@@ -486,7 +484,7 @@ public class ContactController extends PageSupport {
         return null;
     }
 
-    private int contactRowCount(String parameter) {
+    private int contactRowCount(HttpServletRequest request, String parameter) {
         int count = Integer.parseInt(request.getParameter(parameter));
         if (count < 0 || count > 1000) throw new NumberFormatException("Invalid contact count");
         return count;
@@ -515,8 +513,8 @@ public class ContactController extends PageSupport {
      */
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public String removeContact() {
-        if (!requireContactPost()) {
+    public String removeContact(HttpServletRequest request, HttpServletResponse response) {
+        if (!requireContactPost(request, response)) {
             return NONE;
         }
 
@@ -527,7 +525,8 @@ public class ContactController extends PageSupport {
         try {
             LoggedInInfo login = LoggedInInfo.getLoggedInInfoFromSession(request);
             int demographicNo = authorizedContactPatientId(login, submittedPatient);
-            contactTransaction().executeWithoutResult(status -> deleteContactAssociations(findContactRemovals(demographicNo)));
+            contactTransaction().executeWithoutResult(status -> deleteContactAssociations(findContactRemovals(request,
+                    demographicNo)));
         } catch (NumberFormatException ex) {
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
@@ -543,7 +542,7 @@ public class ContactController extends PageSupport {
         }
     }
 
-    private List<DemographicContact> findContactRemovals(int demographicNo) {
+    private List<DemographicContact> findContactRemovals(HttpServletRequest request, int demographicNo) {
         List<String> ids = new ArrayList<>();
         for (String parameter : Arrays.asList("procontact.delete", "contact.delete")) {
             String[] values = request.getParameterValues(parameter);
@@ -569,7 +568,8 @@ public class ContactController extends PageSupport {
         return removals;
     }
 
-    private List<ContactUpdate> validateContactSaves(String prefix, int count, int demographicNo, LoggedInInfo login) {
+    private List<ContactUpdate> validateContactSaves(HttpServletRequest request,
+            String prefix, int count, int demographicNo, LoggedInInfo login) {
         List<ContactUpdate> updates = new ArrayList<>();
         boolean personal = PERSONAL_CONTACT_PREFIX.equals(prefix);
         String category = personal ? DemographicContact.CATEGORY_PERSONAL : DemographicContact.CATEGORY_PROFESSIONAL;
@@ -584,12 +584,12 @@ public class ContactController extends PageSupport {
 
             String contactId = request.getParameter(field + CONTACT_ID_SUFFIX);
             if (StringUtils.isBlank(contactId) || "0".equals(contactId)) continue;
-            ContactFields fields = contactFields(field, contactId, existing);
+            ContactFields fields = contactFields(request, field, contactId, existing);
             // The form resubmits retained rows. The locked owner row is authoritative for
             // determining whether the linked patient's information is being used or changed.
             if (existing != null && !existing.isDeleted() && fields.matches(existing)) continue;
 
-            int type = effectiveContactType(field, existing);
+            int type = effectiveContactType(request, field, existing);
             if (existing == null) requireNewContactType(category, type);
             else authorizeRelatedPatient(login, existing);
             String reverseRole = null;
@@ -607,7 +607,8 @@ public class ContactController extends PageSupport {
         return updates;
     }
 
-    private ContactFields contactFields(String field, String contactId, DemographicContact existing) {
+    private ContactFields contactFields(HttpServletRequest request,
+            String field, String contactId, DemographicContact existing) {
         String role = request.getParameter(field + CONTACT_ROLE_SUFFIX);
         if (role == null && existing != null) role = existing.getRole();
         String note = request.getParameter(field + CONTACT_NOTE_SUFFIX);
@@ -626,7 +627,7 @@ public class ContactController extends PageSupport {
         if (!supported) throw new NumberFormatException("Contact type is not supported in this category");
     }
 
-    private int effectiveContactType(String field, DemographicContact existing) {
+    private int effectiveContactType(HttpServletRequest request, String field, DemographicContact existing) {
         if (existing != null) return existing.getType();
         String submitted = request.getParameter(field + CONTACT_TYPE_SUFFIX);
         int type = submitted == null ? DemographicContact.TYPE_PROVIDER : Integer.parseInt(submitted);
@@ -644,7 +645,7 @@ public class ContactController extends PageSupport {
         return association;
     }
 
-    private boolean requireContactPost() {
+    private boolean requireContactPost(HttpServletRequest request, HttpServletResponse response) {
         if ("POST".equals(request.getMethod())) {
             return true;
         }
@@ -655,23 +656,23 @@ public class ContactController extends PageSupport {
 
     /**
      * Refuses a directory view, search or form before it reads a contact row. The views and search
-     * need patient-directory read; the add and edit forms lead only to {@link #saveContact()} or
-     * {@link #saveProContact()}, so they need the write those saves check, as
-     * {@link #editHealthCareTeam()} does. A request without a session is refused with the same
+     * need patient-directory read; the add and edit forms lead only to {@link #saveContact} or
+     * {@link #saveProContact}, so they need the write those saves check, as
+     * {@link #editHealthCareTeam} does. A request without a session is refused with the same
      * exception before the rights lookup, which would otherwise log the missing identity as an error.
      *
      * @param right {@code r} or {@code w}
      * @throws SecurityException when there is no session or the caller lacks the right on {@code _demographic}
      */
-    private void requireDirectoryRight(String right) {
+    private void requireDirectoryRight(HttpServletRequest request, String right) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (loggedInInfo == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", right, null)) {
             throw new SecurityException("missing required sec object (_demographic)");
         }
     }
 
-    public String addContact() {
-        requireDirectoryRight(SecurityInfoManager.WRITE);
+    public String addContact(HttpServletRequest request) {
+        requireDirectoryRight(request, SecurityInfoManager.WRITE);
         CarlosProperties prop = CarlosProperties.getInstance();
         List<CtlRelationships> relationships = relationshipDao.findAllActive();
         request.setAttribute("relationships", relationships);
@@ -680,8 +681,8 @@ public class ContactController extends PageSupport {
         return "cForm";
     }
 
-    public String addProContact() {
-        requireDirectoryRight(SecurityInfoManager.WRITE);
+    public String addProContact(HttpServletRequest request) {
+        requireDirectoryRight(request, SecurityInfoManager.WRITE);
         List<ContactSpecialty> specialties = contactSpecialtyDao.findAll();
         CarlosProperties prop = CarlosProperties.getInstance();
         request.setAttribute("region", prop.getProperty("billregion"));
@@ -694,7 +695,7 @@ public class ContactController extends PageSupport {
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public String editHealthCareTeam() {
+    public String editHealthCareTeam(HttpServletRequest request) {
 
         String demographicContactId = request.getParameter(CONTACT_ID_PARAMETER);
         DemographicContact demographicContact = null;
@@ -767,8 +768,8 @@ public class ContactController extends PageSupport {
         return role;
     }
 
-    public String editContact() {
-        requireDirectoryRight(SecurityInfoManager.WRITE);
+    public String editContact(HttpServletRequest request) {
+        requireDirectoryRight(request, SecurityInfoManager.WRITE);
         String id = request.getParameter("contact.id");
         String demographicContactId = request.getParameter("demographicContactId");
         Contact contact = null;
@@ -808,8 +809,8 @@ public class ContactController extends PageSupport {
         return "cForm";
     }
 
-    public String viewContact() {
-        requireDirectoryRight(SecurityInfoManager.READ);
+    public String viewContact(HttpServletRequest request) {
+        requireDirectoryRight(request, SecurityInfoManager.READ);
         String id = request.getParameter("contact.id");
         Contact contact = null;
         if (StringUtils.isNotBlank(id)) {
@@ -820,8 +821,8 @@ public class ContactController extends PageSupport {
         return "view";
     }
 
-    public String editProContact() {
-        requireDirectoryRight(SecurityInfoManager.WRITE);
+    public String editProContact(HttpServletRequest request) {
+        requireDirectoryRight(request, SecurityInfoManager.WRITE);
         String id = request.getParameter("pcontact.id");
         ProfessionalContact contact = null;
 
@@ -844,10 +845,10 @@ public class ContactController extends PageSupport {
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public String saveContact() {
+    public String saveContact(HttpServletRequest request, HttpServletResponse response) {
         // Directory writes are POST-only like saveManage and
         // removeContact: a GET or HEAD replay must not write (issue #3682).
-        if (!requireContactPost()) {
+        if (!requireContactPost(request, response)) {
             return NONE;
         }
         String postMethod = request.getParameter("postMethod");
@@ -867,9 +868,9 @@ public class ContactController extends PageSupport {
 
         boolean editing = id != null && !id.isEmpty() && !"0".equals(id);
         Contact row = editing ? contactDao.find(Integer.parseInt(id)) : new Contact();
-        if (row == null) return missingDirectoryContact();
-        if (row.isDeleted()) return unavailableDirectoryContact(false);
-        String error = saveDirectoryContact("contact.", contact, row, () -> {
+        if (row == null) return missingDirectoryContact(response);
+        if (row.isDeleted()) return unavailableDirectoryContact(request, response, false);
+        String error = saveDirectoryContact(request, response, "contact.", contact, row, () -> {
             if (editing) contactDao.mergeActive(row);
             else contactDao.persist(row);
         });
@@ -908,10 +909,10 @@ public class ContactController extends PageSupport {
      * This method should be normalized into a Manager class in the future. It's like this because this method has/had
      * pre-existing dependents.
      */
-    public String saveProContact() {
+    public String saveProContact(HttpServletRequest request, HttpServletResponse response) {
         // Directory writes are POST-only like saveManage and
         // removeContact: a GET or HEAD replay must not write (issue #3682).
-        if (!requireContactPost()) {
+        if (!requireContactPost(request, response)) {
             return NONE;
         }
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
@@ -922,9 +923,10 @@ public class ContactController extends PageSupport {
             throw new SecurityException("missing required sec object (_demographic)");
         }
         try {
-            return contactTransaction().execute(status -> saveProfessionalContact(loggedInInfo, status));
+            return contactTransaction().execute(status -> saveProfessionalContact(request, response,
+                    loggedInInfo, status));
         } catch (org.springframework.dao.OptimisticLockingFailureException changed) {
-            return unavailableDirectoryContact(true);
+            return unavailableDirectoryContact(request, response, true);
         } catch (PhoneColumnForm.Refused refused) {
             // Finish the rollback requested by the specialist writer before redisplaying the form.
             return refused.respond(response);
@@ -934,7 +936,8 @@ public class ContactController extends PageSupport {
         }
     }
 
-    private String saveProfessionalContact(LoggedInInfo loggedInInfo, TransactionStatus status) {
+    private String saveProfessionalContact(HttpServletRequest request, HttpServletResponse response,
+            LoggedInInfo loggedInInfo, TransactionStatus status) {
         //DynaValidatorForm dform = (DynaValidatorForm) form;
         ProfessionalContact contact = pcontact;
         String demographic_no = request.getParameter("demographic_no");
@@ -968,7 +971,8 @@ public class ContactController extends PageSupport {
         }
         if (!demographicContactId.isEmpty() && !"0".equals(demographicContactId)) {
             demographicContact = demographicContactDao.findForUpdate(positiveContactId(demographicContactId));
-            if (demographicContact == null || demographicContact.isDeleted()) return unavailableDirectoryContact(true);
+            if (demographicContact == null || demographicContact.isDeleted()) return unavailableDirectoryContact(request, response,
+                    true);
             String owner = requireStoredOwnerWrite(loggedInInfo, demographicContact);
             requireContactCategory(demographicContact, DemographicContact.CATEGORY_PROFESSIONAL);
             if ((!demographic_no.isEmpty() && !demographic_no.equals(owner))
@@ -1024,9 +1028,9 @@ public class ContactController extends PageSupport {
             } else {
 
                 ProfessionalContact savedContact = proContactDao.find(contactId);
-                if (savedContact == null) return missingDirectoryContact();
-                if (savedContact.isDeleted()) return unavailableDirectoryContact(true);
-                String error = saveDirectoryContact("pcontact.", contact, savedContact,
+                if (savedContact == null) return missingDirectoryContact(response);
+                if (savedContact.isDeleted()) return unavailableDirectoryContact(request, response, true);
+                String error = saveDirectoryContact(request, response, "pcontact.", contact, savedContact,
                         () -> contactDao.mergeActive(savedContact));
                 if (error != null) return error;
                 contactRole = savedContact.getSpecialty();
@@ -1067,7 +1071,8 @@ public class ContactController extends PageSupport {
             } else {
 
                 ProfessionalContact row = new ProfessionalContact();
-                String error = saveDirectoryContact("pcontact.", contact, row, () -> proContactDao.persist(row));
+                String error = saveDirectoryContact(request, response,
+                        "pcontact.", contact, row, () -> proContactDao.persist(row));
                 if (error != null) return error;
                 contactId = row.getId();
                 contactType = DemographicContact.TYPE_CONTACT;
@@ -1115,7 +1120,8 @@ public class ContactController extends PageSupport {
     }
 
 
-    private String unavailableDirectoryContact(boolean professional) {
+    private String unavailableDirectoryContact(HttpServletRequest request, HttpServletResponse response,
+            boolean professional) {
         response.setStatus(HttpServletResponse.SC_CONFLICT);
         request.setAttribute("contactUnavailable", Boolean.TRUE);
         request.setAttribute("demographicContactId", request.getParameter("demographicContactId"));
@@ -1125,7 +1131,7 @@ public class ContactController extends PageSupport {
         return "pForm";
     }
 
-    private String missingDirectoryContact() {
+    private String missingDirectoryContact(HttpServletResponse response) {
         // Do not return a successful popup result or link an association to a missing row.
         try {
             response.sendError(HttpServletResponse.SC_NOT_FOUND, "Contact not found. Changes were not saved.");
@@ -1135,7 +1141,8 @@ public class ContactController extends PageSupport {
         return NONE;
     }
 
-    private String saveDirectoryContact(String prefix, Contact bound, Contact row, Runnable write) {
+    private String saveDirectoryContact(HttpServletRequest request, HttpServletResponse response,
+            String prefix, Contact bound, Contact row, Runnable write) {
         var phones = new PhoneColumnForm(request, "Contact", "demographic.contactForm.note");
         String label = "demographic.contactForm.";
         phones.add("residencePhone", prefix + "residencePhone", label + "resPhone", row.getResidencePhone(),
@@ -1158,7 +1165,7 @@ public class ContactController extends PageSupport {
             }, row::getId);
         } catch (org.springframework.dao.OptimisticLockingFailureException removed) {
             if (bound instanceof ProfessionalContact) throw removed;
-            return unavailableDirectoryContact(false);
+            return unavailableDirectoryContact(request, response, false);
         }
         // The returned editor is bound to the submitted object, not the persisted copy.
         // Its next save must update this same directory row.
@@ -1170,8 +1177,8 @@ public class ContactController extends PageSupport {
      * Searches all contacts in all contact tables (ProfessionalSpecialist, ProfessionalContact)
      * based on the "searchMode" request parameter.
      */
-    public String searchAllContacts() {
-        requireDirectoryRight(SecurityInfoManager.READ);
+    public String searchAllContacts(HttpServletRequest request, HttpServletResponse response) {
+        requireDirectoryRight(request, SecurityInfoManager.READ);
 
         String searchMode = request.getParameter("searchMode");
         String orderBy = request.getParameter("orderBy");

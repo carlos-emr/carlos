@@ -22,7 +22,6 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingShortcutPg2Service;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -71,7 +70,6 @@ class BillingShortcutPg2SaveControllerUnitTest extends CarlosUnitTestBase {
     private SecurityInfoManager mockSecurityInfoManager;
     private BillingShortcutPg2Service mockService;
     private LoggedInInfo mockLoggedInInfo;
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
 
     @BeforeEach
@@ -84,10 +82,6 @@ class BillingShortcutPg2SaveControllerUnitTest extends CarlosUnitTestBase {
         mockService = mock(BillingShortcutPg2Service.class);
         mockLoggedInInfo = mock(LoggedInInfo.class);
 
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
-
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(mockLoggedInInfo);
@@ -99,7 +93,6 @@ class BillingShortcutPg2SaveControllerUnitTest extends CarlosUnitTestBase {
     @AfterEach
     void tearDown() {
         if (loggedInInfoMock != null) loggedInInfoMock.close();
-        if (servletActionContextMock != null) servletActionContextMock.close();
     }
 
     private BillingShortcutPg2SaveController newAction() {
@@ -111,7 +104,7 @@ class BillingShortcutPg2SaveControllerUnitTest extends CarlosUnitTestBase {
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(null);
 
-        assertThatThrownBy(() -> newAction().execute())
+        assertThatThrownBy(() -> newAction().execute(mockRequest, mockResponse))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("missing session");
     }
@@ -121,7 +114,7 @@ class BillingShortcutPg2SaveControllerUnitTest extends CarlosUnitTestBase {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_billing"), eq("w"), isNull()))
                 .thenReturn(false);
 
-        assertThatThrownBy(() -> newAction().execute())
+        assertThatThrownBy(() -> newAction().execute(mockRequest, mockResponse))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_billing");
     }
@@ -134,7 +127,7 @@ class BillingShortcutPg2SaveControllerUnitTest extends CarlosUnitTestBase {
         // in that list so the action must self-gate.
         mockRequest.setMethod("GET");
 
-        String result = newAction().execute();
+        String result = newAction().execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -145,13 +138,13 @@ class BillingShortcutPg2SaveControllerUnitTest extends CarlosUnitTestBase {
     void shouldReturnBackToEdit_whenButtonIsBackToEdit() throws Exception {
         mockRequest.setParameter("button", "Back to Edit");
 
-        assertThat(newAction().execute()).isEqualTo("backToEdit");
+        assertThat(newAction().execute(mockRequest, mockResponse)).isEqualTo("backToEdit");
     }
 
     @Test
     void shouldReturnSuccess_whenAuthorizedPostWithoutBackButton() throws Exception {
         // Drives the assembler — happy-path persist + render.
-        String result = newAction().execute();
+        String result = newAction().execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
     }
@@ -170,7 +163,7 @@ class BillingShortcutPg2SaveControllerUnitTest extends CarlosUnitTestBase {
 
         BillingShortcutPg2SaveController action = newAction();
 
-        assertThatThrownBy(action::execute)
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
                 .isInstanceOf(io.github.carlos_emr.carlos.billings.ca.on.validator
                         .BillingValidationException.class)
                 .hasMessageContaining("missing demographic_no");

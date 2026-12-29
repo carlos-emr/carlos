@@ -1,7 +1,6 @@
 /* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 package io.github.carlos_emr.carlos.commn.web;
 
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.commn.dao.EpisodeDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
@@ -63,7 +62,6 @@ class PregnancyControllerUnitTest extends CarlosUnitTestBase {
         LoggedInInfo user = mock(LoggedInInfo.class);
         when(user.getLoggedInProviderNo()).thenReturn("999001");
         request.getSession().setAttribute(LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY", user);
-        PageRequests.open(request, response);
         episodes = createAndRegisterMock(EpisodeDao.class);
         security = createAndRegisterMock(SecurityInfoManager.class);
         when(security.hasPrivilege(eq(user), anyString(), anyString(), anyInt())).thenReturn(true);
@@ -87,7 +85,6 @@ class PregnancyControllerUnitTest extends CarlosUnitTestBase {
 
     @AfterEach void releaseContext() {
         TransactionSynchronizationManager.unbindResource(factory);
-        PageRequests.clear();
     }
 
     private static Episode pregnancy(int patient) {
@@ -106,7 +103,7 @@ class PregnancyControllerUnitTest extends CarlosUnitTestBase {
     void shouldRejectMutation_whenNotPost(String operation, String verb) throws Exception {
         request.setParameter("method", operation);
         request.setMethod(verb);
-        assertThat(action.execute()).isEqualTo("none");
+        assertThat(action.execute(request, response)).isEqualTo("none");
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(episodes, em, transactions, security);
@@ -115,7 +112,7 @@ class PregnancyControllerUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest @ValueSource(strings = {"saveFormAjax", "saveMeasurementAjax", "doDelete", "doComplete", "createGBSLabReq", "createGTTLabReq", "getMeds", "getLatestFormIdByPregnancy", "recordPrint", "unknown"})
     void shouldRejectLegacyDispatch_whenOperationOutsideLifecycle(String operation) throws Exception {
         request.setParameter("method", operation);
-        action.execute();
+        action.execute(request, response);
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(episodes, em, transactions, security);
     }
@@ -125,7 +122,7 @@ class PregnancyControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod("GET");
         request.setParameter("method", operation);
         when(security.hasPrivilege(any(), eq("_pregnancy"), eq("w"), eq(101))).thenReturn(false);
-        assertThat(action.execute()).isIn("list", "form");
+        assertThat(action.execute(request, response)).isIn("list", "form");
         assertThat(request.getAttribute("canWrite")).isEqualTo(false);
         verifyNoInteractions(em, transactions);
         verify(episodes, never()).persist(any());
@@ -136,7 +133,7 @@ class PregnancyControllerUnitTest extends CarlosUnitTestBase {
     void shouldDenyWrite_whenReadOnlyRolePosts(String operation) {
         request.setParameter("method", operation);
         when(security.hasPrivilege(any(), eq("_pregnancy"), eq("w"), eq(101))).thenReturn(false);
-        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class).hasMessage("missing required sec object (_pregnancy)");
+        assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class).hasMessage("missing required sec object (_pregnancy)");
         verifyNoInteractions(episodes, em, transactions);
     }
 
@@ -144,21 +141,21 @@ class PregnancyControllerUnitTest extends CarlosUnitTestBase {
     void shouldDenyEveryOperation_whenIndividualChartRestricted(String operation) {
         request.setParameter("method", operation);
         when(security.isAllowedAccessToPatientRecord(any(), eq(101))).thenReturn(false);
-        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class);
         verifyNoInteractions(episodes, em, transactions);
     }
 
     @ParameterizedTest @ValueSource(strings = {"_pregnancy", "_eChart"})
     void shouldDenyRead_whenModuleOrChartReadMissing(String object) {
         when(security.hasPrivilege(any(), eq(object), eq("r"), eq(101))).thenReturn(false);
-        assertThatThrownBy(action::list).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action.list(request, response)).isInstanceOf(SecurityException.class);
         verifyNoInteractions(episodes, em, transactions);
     }
 
     @ParameterizedTest @ValueSource(strings = {"", "-1", "0", "bad", "2147483648", "https://example.invalid", "//example.invalid"})
     void shouldRejectPatient_whenIdentifierInvalid(String patient) throws Exception {
         request.setParameter("demographicNo", patient);
-        assertThat(action.create()).isEqualTo("none");
+        assertThat(action.create(request, response)).isEqualTo("none");
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(episodes, em, transactions);
     }
@@ -166,14 +163,14 @@ class PregnancyControllerUnitTest extends CarlosUnitTestBase {
     @Test void shouldRejectPatient_whenMissingDespiteSessionLastChart() throws Exception {
         request.removeParameter("demographicNo");
         request.getSession().setAttribute("demographicNo", "101");
-        action.list();
+        action.list(request, response);
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(episodes);
     }
 
     @Test void shouldRejectPatient_whenAliasesConflict() throws Exception {
         request.setParameter("demographic_no", "202");
-        action.complete();
+        action.complete(request, response);
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(em, transactions);
     }
@@ -182,7 +179,7 @@ class PregnancyControllerUnitTest extends CarlosUnitTestBase {
     void shouldHideEpisode_whenItBelongsToAnotherPatient(String operation) throws Exception {
         stored.setDemographicNo(202);
         request.setParameter("method", operation);
-        action.execute();
+        action.execute(request, response);
         assertThat(response.getStatus()).isEqualTo(404);
         assertThat(request.getAttribute("episode")).isNull();
         assertThat(stored.getStatus()).isEqualTo("Current");
@@ -192,7 +189,7 @@ class PregnancyControllerUnitTest extends CarlosUnitTestBase {
 
     @Test void shouldHideEpisode_whenItIsNotPregnancy() throws Exception {
         stored.setCode("other");
-        action.complete();
+        action.complete(request, response);
         assertThat(response.getStatus()).isEqualTo(404);
         verify(em, never()).flush();
     }
@@ -200,7 +197,7 @@ class PregnancyControllerUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest @ValueSource(strings = {"", "0001-01-01", "0999-12-31", "2026-02-30", "2026-1-1", "bad", "2999-01-01"})
     void shouldRejectCreate_whenDateInvalid(String date) throws Exception {
         request.setParameter("startDate", date);
-        action.create();
+        action.create(request, response);
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(em, transactions);
     }
@@ -208,7 +205,7 @@ class PregnancyControllerUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest @ValueSource(strings = {"", "0001-01-01", "0999-12-31", "2026-02-30", "2026-1-1", "bad", "2999-01-01", "2026-01-01"})
     void shouldPreserveEpisode_whenCompletionDateInvalid(String date) throws Exception {
         request.setParameter("endDate", date);
-        action.complete();
+        action.complete(request, response);
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(stored.getStatus()).isEqualTo("Current");
         assertThat(stored.getEndDate()).isNull();
@@ -217,21 +214,21 @@ class PregnancyControllerUnitTest extends CarlosUnitTestBase {
 
     @Test void shouldRejectDuplicate_whenCurrentPregnancyExists() throws Exception {
         when(current.getResultList()).thenReturn(List.of(stored));
-        action.create();
+        action.create(request, response);
         assertThat(response.getStatus()).isEqualTo(409);
         verify(em, never()).persist(any());
     }
 
     @Test void shouldRejectReplay_whenPregnancyAlreadyComplete() throws Exception {
         stored.setStatus("Complete");
-        action.complete();
+        action.complete(request, response);
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(stored.getNotes()).isEqualTo("Original");
         verify(em, never()).flush();
     }
 
     @Test void shouldCreateAndRedirect_whenSubmissionValid() throws Exception {
-        assertThat(action.create()).isEqualTo(SAVED);
+        assertThat(action.create(request, response)).isEqualTo(SAVED);
         verify(em).persist(argThat(value -> value instanceof Episode episode
                 && episode.getDemographicNo() == 101 && "Current".equals(episode.getStatus())
                 && "Literal <script> ' & notes".equals(episode.getNotes()) && "999001".equals(episode.getLastUpdateUser())));
@@ -247,7 +244,7 @@ class PregnancyControllerUnitTest extends CarlosUnitTestBase {
     }
 
     @Test void shouldCompleteAndAudit_whenSubmissionValid() throws Exception {
-        assertThat(action.complete()).isEqualTo(SAVED);
+        assertThat(action.complete(request, response)).isEqualTo(SAVED);
         assertThat(stored.getStatus()).isEqualTo("Complete");
         assertThat(stored.getEndDateStr()).isEqualTo("2026-02-03");
         assertThat(stored.getLastUpdateUser()).isEqualTo("999001");
@@ -277,16 +274,16 @@ class PregnancyControllerUnitTest extends CarlosUnitTestBase {
 
     @Test void shouldReuseSavedHistory_whenCreateTokenReplayedWithChangedFields() throws Exception {
         request.setParameter(FormSubmissionGuard.PARAMETER, createToken("101"));
-        assertThat(action.create()).isEqualTo(SAVED);
+        assertThat(action.create(request, response)).isEqualTo(SAVED);
         clearInvocations(em, transactions);
         request.setParameter("code", "invalid");
-        assertThat(action.create()).isEqualTo(SAVED);
+        assertThat(action.create(request, response)).isEqualTo(SAVED);
         verifyNoInteractions(em, transactions);
     }
 
     @Test void shouldRefuseCreate_whenTokenBelongsToAnotherPatient() throws Exception {
         request.setParameter(FormSubmissionGuard.PARAMETER, createToken("202"));
-        assertThat(action.create()).isEqualTo("submissionRefused");
+        assertThat(action.create(request, response)).isEqualTo("submissionRefused");
         assertThat(response.getStatus()).isEqualTo(409);
         verifyNoInteractions(em, transactions);
     }
@@ -294,30 +291,30 @@ class PregnancyControllerUnitTest extends CarlosUnitTestBase {
     @Test void shouldPermitRetry_whenValidationWroteNothing() throws Exception {
         request.setParameter(FormSubmissionGuard.PARAMETER, createToken("101"));
         request.setParameter("startDate", "bad");
-        assertThat(action.create()).isEqualTo("none");
+        assertThat(action.create(request, response)).isEqualTo("none");
         verifyNoInteractions(em, transactions);
         request.setParameter("startDate", "2026-01-02");
-        assertThat(action.create()).isEqualTo(SAVED);
+        assertThat(action.create(request, response)).isEqualTo(SAVED);
         verify(em).persist(any());
     }
 
     @Test void shouldRefuseReplay_whenCommitOutcomeUnknown() throws Exception {
         request.setParameter(FormSubmissionGuard.PARAMETER, createToken("101"));
         doThrow(new IllegalStateException("Commit acknowledgement lost")).when(transactions).commit(any());
-        assertThatThrownBy(action::create).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> action.create(request, response)).isInstanceOf(IllegalStateException.class);
         clearInvocations(em, transactions);
-        assertThat(action.create()).isEqualTo("submissionRefused");
+        assertThat(action.create(request, response)).isEqualTo("submissionRefused");
         assertThat(response.getStatus()).isEqualTo(409);
         verifyNoInteractions(em, transactions);
     }
 
     @Test void shouldIssueFreshPatientBoundToken_whenAddFormRenderedAgain() throws Exception {
-        assertThat(action.newPregnancy()).isEqualTo("form");
+        assertThat(action.newPregnancy(request, response)).isEqualTo("form");
         String first = (String) request.getAttribute("formSubmissionToken");
-        action.newPregnancy();
+        action.newPregnancy(request, response);
         String second = (String) request.getAttribute("formSubmissionToken");
         assertThat(first).isNotBlank().isNotEqualTo(second);
         request.setParameter(FormSubmissionGuard.PARAMETER, first);
-        assertThat(action.create()).isEqualTo(SAVED);
+        assertThat(action.create(request, response)).isEqualTo(SAVED);
     }
 }

@@ -15,7 +15,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import io.github.carlos_emr.carlos.app.ContainerRequestPath;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.schedule.service.ScheduleViewAuditService;
@@ -86,9 +85,7 @@ public class ScheduleWorkspaceEventsController extends PageSupport {
     // The page refreshes itself through poll, which LoginFilter does not count as activity.
     @RequestMapping(path = {"/schedule/workspace/events", "/schedule/workspace/poll"},
             method = {RequestMethod.GET, RequestMethod.POST})
-    public String execute() throws IOException {
-        HttpServletRequest request = CurrentRequest.getRequest();
-        HttpServletResponse response = CurrentRequest.getResponse();
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
         Optional<ScheduleWorkspaceRequest> validated = validator.validateRange(request, response);
         if (validated.isEmpty()) {
             return NONE;

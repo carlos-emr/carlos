@@ -13,7 +13,6 @@
  */
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prescript.util.RxDrugRef;
@@ -78,7 +77,6 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.registe
 @Tag("rx")
 class RxUpdateDrugrefControllerUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private AutoCloseable mocks;
 
@@ -106,19 +104,12 @@ class RxUpdateDrugrefControllerUnitTest extends CarlosUnitTestBase {
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(mockLoggedInInfo);
 
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
-
         action = newController(RxUpdateDrugrefController.class);
     }
 
     @AfterEach
     void tearDown() throws Exception {
         RxUpdateDrugrefController.resetVerifyCacheForTesting();
-        if (servletActionContextMock != null) {
-            servletActionContextMock.close();
-        }
         if (loggedInInfoMock != null) {
             loggedInInfoMock.close();
         }
@@ -147,7 +138,7 @@ class RxUpdateDrugrefControllerUnitTest extends CarlosUnitTestBase {
         denyAllPrivileges();
         mockRequest.setParameter("method", "updateDB");
 
-        assertThatThrownBy(() -> action.execute())
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_admin or _admin.misc)");
 
@@ -161,7 +152,7 @@ class RxUpdateDrugrefControllerUnitTest extends CarlosUnitTestBase {
         denyAllPrivileges();
         mockRequest.setParameter("method", "verify");
 
-        assertThatThrownBy(() -> action.execute()).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse)).isInstanceOf(SecurityException.class);
 
         verify(mockSecurityInfoManager).hasPrivilege(mockLoggedInInfo, "_rx", "r", null);
     }
@@ -171,7 +162,7 @@ class RxUpdateDrugrefControllerUnitTest extends CarlosUnitTestBase {
     void shouldDemandOnlyRead_whenMethodIsAbsent() {
         denyAllPrivileges();
 
-        assertThatThrownBy(() -> action.execute()).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse)).isInstanceOf(SecurityException.class);
 
         verify(mockSecurityInfoManager).hasPrivilege(mockLoggedInInfo, "_rx", "r", null);
     }
@@ -186,7 +177,7 @@ class RxUpdateDrugrefControllerUnitTest extends CarlosUnitTestBase {
         mockRequest.setMethod("GET");
         mockRequest.setParameter("method", "updateDB");
 
-        action.execute();
+        action.execute(mockRequest, mockResponse);
 
         assertThat(mockResponse.getStatus())
                 .isEqualTo(jakarta.servlet.http.HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -200,7 +191,7 @@ class RxUpdateDrugrefControllerUnitTest extends CarlosUnitTestBase {
         mockRequest.setMethod("HEAD");
         mockRequest.setParameter("method", "updateDB");
 
-        action.execute();
+        action.execute(mockRequest, mockResponse);
 
         assertThat(mockResponse.getStatus())
                 .isEqualTo(jakarta.servlet.http.HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -218,7 +209,7 @@ class RxUpdateDrugrefControllerUnitTest extends CarlosUnitTestBase {
         mockRequest.setMethod("GET");
         mockRequest.setParameter("method", "verify");
 
-        assertThatThrownBy(() -> action.execute()).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse)).isInstanceOf(SecurityException.class);
 
         verify(mockSecurityInfoManager).hasPrivilege(mockLoggedInInfo, "_rx", "r", null);
     }
@@ -229,7 +220,7 @@ class RxUpdateDrugrefControllerUnitTest extends CarlosUnitTestBase {
         denyAllPrivileges();
         mockRequest.setParameter("method", "status");
 
-        assertThatThrownBy(() -> action.execute())
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_admin or _admin.misc)");
 
@@ -251,7 +242,7 @@ class RxUpdateDrugrefControllerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(false);
         mockRequest.setParameter("method", "status");
 
-        assertThatThrownBy(() -> action.execute())
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_admin or _admin.misc");
         assertThat(mockResponse.getContentAsString()).isEmpty();
@@ -270,7 +261,7 @@ class RxUpdateDrugrefControllerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(true);
         mockRequest.setParameter("method", "status");
 
-        String result = action.execute();
+        String result = action.execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getContentAsString()).contains("\"state\":\"UNAVAILABLE\"");
@@ -286,7 +277,7 @@ class RxUpdateDrugrefControllerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(true);
         mockRequest.setParameter("method", "verify");
 
-        String result = action.execute();
+        String result = action.execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getContentType()).startsWith("application/json");
@@ -310,7 +301,7 @@ class RxUpdateDrugrefControllerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(false);
         mockRequest.setParameter("method", "updateDB");
 
-        assertThatThrownBy(() -> action.execute())
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_admin or _admin.misc)");
 
@@ -329,7 +320,7 @@ class RxUpdateDrugrefControllerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(false);
         mockRequest.setParameter("method", "status");
 
-        String result = action.execute();
+        String result = action.execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getContentType()).startsWith("application/json");
@@ -347,7 +338,7 @@ class RxUpdateDrugrefControllerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(true);
         mockRequest.setParameter("method", "verify");
 
-        action.execute();
+        action.execute(mockRequest, mockResponse);
 
         verify(mockSecurityInfoManager).hasPrivilege(mockLoggedInInfo, "_rx", "r", null);
         verify(mockSecurityInfoManager, never()).hasPrivilege(any(), eq("_admin"), any(), isNull());
@@ -367,7 +358,7 @@ class RxUpdateDrugrefControllerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(true);
         mockRequest.setParameter("method", "verify");
 
-        String result = action.execute();
+        String result = action.execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getContentType()).startsWith("application/json");
@@ -387,7 +378,7 @@ class RxUpdateDrugrefControllerUnitTest extends CarlosUnitTestBase {
         mockRequest.setMethod("POST");
         mockRequest.setParameter("method", "updateDB");
 
-        String result = action.execute();
+        String result = action.execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getContentAsString()).contains("result");
@@ -409,7 +400,7 @@ class RxUpdateDrugrefControllerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(true);
         mockRequest.setParameter("method", "status");
 
-        String result = action.execute();
+        String result = action.execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getContentType()).startsWith("application/json");
@@ -458,7 +449,7 @@ class RxUpdateDrugrefControllerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(true);
         mockRequest.setParameter("method", "updateDB");
 
-        String result = action.execute();
+        String result = action.execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getContentAsString()).isEqualTo("{\"result\":null}");
@@ -480,7 +471,7 @@ class RxUpdateDrugrefControllerUnitTest extends CarlosUnitTestBase {
         mockRequest.setMethod("POST");
         mockRequest.setParameter("method", "updateDB");
 
-        assertThatThrownBy(() -> action.execute())
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_admin or _admin.misc");
         assertThat(mockResponse.getContentAsString()).as("nothing reached the response").isEmpty();
@@ -495,7 +486,7 @@ class RxUpdateDrugrefControllerUnitTest extends CarlosUnitTestBase {
         // "UPDATEDB" routes to -- shouldRouteCaseVariant_toAReadOnlyBranch covers that half.
         mockRequest.setParameter("method", "UPDATEDB");
 
-        assertThatThrownBy(() -> action.execute())
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_rx)");
 
@@ -524,7 +515,7 @@ class RxUpdateDrugrefControllerUnitTest extends CarlosUnitTestBase {
         var client = mock(RxDrugRef.class);
         when(client.getLastUpdateTime()).thenReturn("2026-12-25");
 
-        actionWithClient(client).execute();
+        actionWithClient(client).execute(mockRequest, mockResponse);
 
         assertThat(mockResponse.getContentAsString())
                 .contains("2026-12-25")
@@ -553,23 +544,20 @@ class RxUpdateDrugrefControllerUnitTest extends CarlosUnitTestBase {
         MockHttpServletRequest adminRequest = new MockHttpServletRequest("POST", "/rx/updateDrugrefDB");
         adminRequest.setParameter("method", method);
         adminRequest.setParameter("fresh", "1");
-        admin.request = adminRequest;
-        admin.response = new MockHttpServletResponse();
         when(adminClient.getUpdateStatus()).thenReturn(RxDrugRef.unavailableStatus());
         when(adminClient.updateDB()).thenReturn("running");
         when(adminClient.verify()).thenReturn(Map.of("lastUpdate", "updating"));
 
         // Interleave the requests deterministically while the initial verify RPC is outstanding.
         when(prescriberClient.verify()).thenAnswer(invocation -> {
-            admin.execute();
+            admin.execute(adminRequest, new MockHttpServletResponse());
             return Map.of("lastUpdate", "2026-12-25 00:00:00");
         }).thenReturn(Map.of("lastUpdate", "updating"));
         mockRequest.setParameter("method", "verify");
-        prescriber.execute();
+        prescriber.execute(mockRequest, mockResponse);
         assertThat(mockResponse.getContentAsString()).contains("2026-12-25");
         mockResponse = new MockHttpServletResponse();
-        prescriber.response = mockResponse;
-        prescriber.execute();
+        prescriber.execute(mockRequest, mockResponse);
         assertThat(mockResponse.getContentAsString()).contains("updating");
         verify(prescriberClient, times(2)).verify();
     }
@@ -587,28 +575,25 @@ class RxUpdateDrugrefControllerUnitTest extends CarlosUnitTestBase {
         var adminRequest = new MockHttpServletRequest("POST", "/rx/updateDrugrefDB");
         adminRequest.setParameter("method", method);
         adminRequest.setParameter("fresh", "1");
-        admin.request = adminRequest;
-        admin.response = new MockHttpServletResponse();
         when(prescriberClient.verify()).thenReturn(Map.of("lastUpdate", "old"))
                 .thenReturn(Map.of("lastUpdate", "updating"));
         // A regular request finishes while the admin is still waiting for DrugRef.
         when(adminClient.verify()).thenAnswer(invocation -> {
-            prescriber.execute();
+            prescriber.execute(mockRequest, mockResponse);
             return Map.of("lastUpdate", "updating");
         });
         when(adminClient.getUpdateStatus()).thenAnswer(invocation -> {
-            prescriber.execute();
+            prescriber.execute(mockRequest, mockResponse);
             return Map.of("state", "RUNNING");
         });
         when(adminClient.updateDB()).thenAnswer(invocation -> {
-            prescriber.execute();
+            prescriber.execute(mockRequest, mockResponse);
             return "running";
         });
-        admin.execute();
+        admin.execute(adminRequest, new MockHttpServletResponse());
         assertThat(mockResponse.getContentAsString()).contains("old");
         mockResponse = new MockHttpServletResponse();
-        prescriber.response = mockResponse;
-        prescriber.execute();
+        prescriber.execute(mockRequest, mockResponse);
         assertThat(mockResponse.getContentAsString()).contains("updating");
         verify(prescriberClient, times(2)).verify();
     }
@@ -628,27 +613,21 @@ class RxUpdateDrugrefControllerUnitTest extends CarlosUnitTestBase {
         RxDrugRef secondClient = mock(RxDrugRef.class);
         var first = actionWithClient(firstClient);
         var second = actionWithClient(secondClient);
-        first.request = statusRequest;
-        second.request = statusRequest;
-        first.response = new MockHttpServletResponse();
-        second.response = new MockHttpServletResponse();
         when(secondClient.getUpdateStatus()).thenReturn(Map.of("state", "IDLE"));
         when(firstClient.getUpdateStatus()).thenAnswer(invocation -> {
-            second.execute();
-            prescriber.execute();
+            second.execute(statusRequest, new MockHttpServletResponse());
+            prescriber.execute(mockRequest, mockResponse);
             return Map.of("state", "RUNNING");
         });
-        first.execute();
+        first.execute(statusRequest, new MockHttpServletResponse());
         assertThat(mockResponse.getContentAsString()).contains("old");
         mockResponse = new MockHttpServletResponse();
-        prescriber.response = mockResponse;
-        prescriber.execute();
+        prescriber.execute(mockRequest, mockResponse);
         assertThat(mockResponse.getContentAsString()).contains("updating");
         // Once both admin calls finish, healthy results should be cacheable again.
         for (int i = 0; i < 2; i++) {
             mockResponse = new MockHttpServletResponse();
-            prescriber.response = mockResponse;
-            prescriber.execute();
+            prescriber.execute(mockRequest, mockResponse);
             assertThat(mockResponse.getContentAsString()).contains("ready");
         }
         verify(prescriberClient, times(3)).verify();
@@ -674,20 +653,17 @@ class RxUpdateDrugrefControllerUnitTest extends CarlosUnitTestBase {
             }
         };
         mockRequest.setParameter("method", "verify");
-        probe.execute();
+        probe.execute(mockRequest, mockResponse);
         assertThat(mockResponse.getHeader("X-DrugRef-Verify-Cache")).isNull();
         now.set(java.util.concurrent.TimeUnit.SECONDS.toNanos(60) - 1);
-        probe.response = mockResponse = new MockHttpServletResponse();
-        probe.execute();
+        probe.execute(mockRequest, mockResponse = new MockHttpServletResponse());
         assertThat(mockResponse.getHeader("X-DrugRef-Verify-Cache")).isEqualTo("HIT");
         verify(client).verify();
         now.incrementAndGet();
-        probe.response = mockResponse = new MockHttpServletResponse();
-        probe.execute();
+        probe.execute(mockRequest, mockResponse = new MockHttpServletResponse());
         assertThat(mockResponse.getHeader("X-DrugRef-Verify-Cache")).isNull();
         assertThat(mockResponse.getContentAsString()).contains("\"lastUpdate\":null");
-        probe.response = mockResponse = new MockHttpServletResponse();
-        probe.execute();
+        probe.execute(mockRequest, mockResponse = new MockHttpServletResponse());
         assertThat(mockResponse.getContentAsString()).contains("\"lastUpdate\":\"new\"");
         verify(client, times(3)).verify();
     }
@@ -706,20 +682,18 @@ class RxUpdateDrugrefControllerUnitTest extends CarlosUnitTestBase {
         RxUpdateDrugrefController cachedAction = actionWithClient(mockDrugRef);
 
         mockRequest.setParameter("method", "verify");
-        cachedAction.execute();
+        cachedAction.execute(mockRequest, mockResponse);
         assertThat(mockResponse.getContentAsString()).contains("\"drugDatabase\":\"DPD\"").contains("\"lastUpdate\":null");
 
         // Second verify without fresh=1 serves from cache without calling DrugRef again.
         mockResponse = new MockHttpServletResponse();
-        cachedAction.response = mockResponse;
-        cachedAction.execute();
+        cachedAction.execute(mockRequest, mockResponse);
         assertThat(mockResponse.getContentAsString()).contains("\"drugDatabase\":\"DPD\"");
         verify(mockDrugRef).verify();
 
         mockRequest.setParameter("fresh", fresh);
         mockResponse = new MockHttpServletResponse();
-        cachedAction.response = mockResponse;
-        cachedAction.execute();
+        cachedAction.execute(mockRequest, mockResponse);
         verify(mockDrugRef, times(2)).verify();
     }
 
@@ -751,40 +725,33 @@ class RxUpdateDrugrefControllerUnitTest extends CarlosUnitTestBase {
         RxUpdateDrugrefController stubbedAction = actionWithClient(mockDrugRef);
 
         mockRequest.setParameter("method", "verify");
-        stubbedAction.execute(); // updating -> not cached
+        stubbedAction.execute(mockRequest, mockResponse); // updating -> not cached
         mockResponse = new MockHttpServletResponse();
-        stubbedAction.response = mockResponse;
-        stubbedAction.execute(); // error -> not cached
+        stubbedAction.execute(mockRequest, mockResponse); // error -> not cached
         mockResponse = new MockHttpServletResponse();
-        stubbedAction.response = mockResponse;
-        stubbedAction.execute(); // ready -> cached
+        stubbedAction.execute(mockRequest, mockResponse); // ready -> cached
         mockResponse = new MockHttpServletResponse();
-        stubbedAction.response = mockResponse;
-        stubbedAction.execute(); // cache hit
+        stubbedAction.execute(mockRequest, mockResponse); // cache hit
         verify(mockDrugRef, times(3)).verify();
 
         // status() evicts verify cache
         mockRequest.setParameter("method", "status");
         mockResponse = new MockHttpServletResponse();
-        stubbedAction.response = mockResponse;
-        stubbedAction.execute();
+        stubbedAction.execute(mockRequest, mockResponse);
 
         mockRequest.setParameter("method", "verify");
         mockResponse = new MockHttpServletResponse();
-        stubbedAction.response = mockResponse;
-        stubbedAction.execute();
+        stubbedAction.execute(mockRequest, mockResponse);
         verify(mockDrugRef, times(4)).verify();
 
         // updateDB() evicts verify cache
         mockRequest.setParameter("method", "updateDB");
         mockResponse = new MockHttpServletResponse();
-        stubbedAction.response = mockResponse;
-        stubbedAction.execute();
+        stubbedAction.execute(mockRequest, mockResponse);
 
         mockRequest.setParameter("method", "verify");
         mockResponse = new MockHttpServletResponse();
-        stubbedAction.response = mockResponse;
-        stubbedAction.execute();
+        stubbedAction.execute(mockRequest, mockResponse);
         verify(mockDrugRef, times(5)).verify();
     }
 
@@ -798,18 +765,15 @@ class RxUpdateDrugrefControllerUnitTest extends CarlosUnitTestBase {
         var request = new MockHttpServletRequest("GET", "/rx/updateDrugrefDB");
         request.setParameter("method", "verify");
         request.setParameter("fresh", "1");
-        fresh.request = request;
-        fresh.response = new MockHttpServletResponse();
         var slowClient = mock(RxDrugRef.class);
         when(slowClient.verify()).thenAnswer(call -> {
-            fresh.execute();
+            fresh.execute(request, new MockHttpServletResponse());
             return Map.of("lastUpdate", "updating");
         });
         var ordinary = actionWithClient(slowClient);
-        ordinary.execute();
+        ordinary.execute(mockRequest, mockResponse);
         assertThat(mockResponse.getContentAsString()).contains("updating");
-        ordinary.response = mockResponse = new MockHttpServletResponse();
-        ordinary.execute();
+        ordinary.execute(mockRequest, mockResponse = new MockHttpServletResponse());
         assertThat(mockResponse.getContentAsString()).contains("\"lastUpdate\":\"new\"");
         verify(slowClient).verify();
     }
@@ -842,18 +806,16 @@ class RxUpdateDrugrefControllerUnitTest extends CarlosUnitTestBase {
         var second = actionWithClient(down);
         var request = new MockHttpServletRequest("GET", "/rx/updateDrugrefDB");
         request.setParameter("method", "verify");
-        second.request = request;
         var failure = new MockHttpServletResponse();
-        second.response = failure;
 
         try (var pool = Executors.newFixedThreadPool(2)) {
             var success = pool.submit(() -> {
-                String result = first.execute();
+                String result = first.execute(mockRequest, mockResponse);
                 published.countDown();
                 return result;
             });
             assertThat(started.await(5, seconds)).isTrue();
-            var outage = pool.submit(() -> second.execute());
+            var outage = pool.submit(() -> second.execute(request, failure));
             success.get(10, seconds);
             outage.get(10, seconds);
         }
@@ -861,10 +823,8 @@ class RxUpdateDrugrefControllerUnitTest extends CarlosUnitTestBase {
         assertThat(failure.getContentAsString()).contains("\"lastUpdate\":null");
 
         var next = actionWithClient(down);
-        next.request = request;
         var nextResponse = new MockHttpServletResponse();
-        next.response = nextResponse;
-        next.execute();
+        next.execute(request, nextResponse);
         assertThat(nextResponse.getContentAsString()).contains("\"lastUpdate\":null");
         verify(down, times(2)).verify();
     }

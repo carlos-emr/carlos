@@ -22,7 +22,6 @@
 
 package io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementsDeletedDao;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
@@ -31,14 +30,12 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
-import org.mockito.MockedStatic;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -52,7 +49,6 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -75,8 +71,6 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 @Tag("measurement")
 class EctDeleteDataControllerUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
-
     @Mock
     private SecurityInfoManager securityInfoManager;
 
@@ -92,24 +86,14 @@ class EctDeleteDataControllerUnitTest extends CarlosUnitTestBase {
 
     @BeforeEach
     void setUp() {
-        servletActionContextMock = mockStatic(CurrentRequest.class);
         request = new MockHttpServletRequest();
         request.setMethod("POST");
         response = new MockHttpServletResponse();
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
         registerMock(SecurityInfoManager.class, securityInfoManager);
         registerMock(MeasurementDao.class, measurementDao);
         registerMock(MeasurementsDeletedDao.class, measurementsDeletedDao);
         action = newController(EctDeleteDataController.class);
-    }
-
-    @AfterEach
-    void tearDown() {
-        if (servletActionContextMock != null) {
-            servletActionContextMock.close();
-        }
     }
 
     @Test
@@ -119,7 +103,7 @@ class EctDeleteDataControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("deleteCheckbox", "42");
         action.setDeleteCheckbox(new String[] {"42"});
 
-        String result = action.execute();
+        String result = action.execute(request, response);
 
         assertThat(result).isEqualTo(EctDeleteDataController.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
@@ -178,7 +162,7 @@ class EctDeleteDataControllerUnitTest extends CarlosUnitTestBase {
         when(measurementDao.find((Object) Integer.valueOf(2))).thenReturn(measurementFor(222));
         action.setDeleteCheckbox(new String[]{"1", "2"});
 
-        assertThatThrownBy(() -> action.execute())
+        assertThatThrownBy(() -> action.execute(request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_measurement)");
 
@@ -207,7 +191,7 @@ class EctDeleteDataControllerUnitTest extends CarlosUnitTestBase {
         when(measurementDao.find((Object) Integer.valueOf(6))).thenReturn(measurementFor(111, 6));
         action.setDeleteCheckbox(new String[]{"5", "6"});
 
-        action.execute();
+        action.execute(request, response);
 
         verify(measurementDao).remove((Object) Integer.valueOf(5));
         verify(measurementDao).remove((Object) Integer.valueOf(6));
@@ -241,7 +225,7 @@ class EctDeleteDataControllerUnitTest extends CarlosUnitTestBase {
         when(measurementDao.find((Object) Integer.valueOf(5))).thenReturn(measurementFor(111, 5));
         action.setDeleteCheckbox(new String[]{"5"});
 
-        String result = action.execute();
+        String result = action.execute(request, response);
 
         assertThat(result).isEqualTo(EctDeleteDataController.SUCCESS);
         assertThat(response.getRedirectedUrl()).isNull();
@@ -261,7 +245,7 @@ class EctDeleteDataControllerUnitTest extends CarlosUnitTestBase {
         when(measurementDao.find((Object) Integer.valueOf(7))).thenReturn(measurementFor(222, 7));
         action.setDeleteCheckbox(new String[]{"7"});
 
-        String result = action.execute();
+        String result = action.execute(request, response);
 
         assertThat(result).isEqualTo(EctDeleteDataController.NONE);
         assertThat(response.getStatus()).isEqualTo(400);

@@ -19,7 +19,6 @@ import jakarta.servlet.ServletContext;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.form.ClinicalFormService;
 import io.github.carlos_emr.carlos.form.Growth0To36FormService;
@@ -64,7 +63,6 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 @Tag("form")
 class FormForwardNamedControllerTest extends CarlosUnitTestBase {
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private AutoCloseable mocks;
 
@@ -91,10 +89,6 @@ class FormForwardNamedControllerTest extends CarlosUnitTestBase {
     void setUp() throws Exception {
         mocks = MockitoAnnotations.openMocks(this);
         registerMock(SecurityInfoManager.class, mockSecurityInfoManager);
-
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
 
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
@@ -123,9 +117,6 @@ class FormForwardNamedControllerTest extends CarlosUnitTestBase {
         if (loggedInInfoMock != null) {
             loggedInInfoMock.close();
         }
-        if (servletActionContextMock != null) {
-            servletActionContextMock.close();
-        }
         if (mocks != null) {
             mocks.close();
         }
@@ -138,7 +129,7 @@ class FormForwardNamedControllerTest extends CarlosUnitTestBase {
         when(mockRequest.getContextPath()).thenReturn("/clinic");
         when(mockRequest.getRequestDispatcher("/WEB-INF/jsp/form/formSaved.jsp")).thenReturn(mockDispatcher);
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
 
         verify(mockRequest).setAttribute("savedFormUrl",
                 "/clinic/form/forwardname?form_link=formannual.jsp&demographic_no=123&formId=456");
@@ -153,7 +144,7 @@ class FormForwardNamedControllerTest extends CarlosUnitTestBase {
         when(mockRequest.getParameter("form_link")).thenReturn(link);
         when(mockRequest.getParameter("formId")).thenReturn(record);
         when(mockRequest.getParameter("saved")).thenReturn(saved);
-        assertThatThrownBy(() -> action.execute()).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse)).isInstanceOf(SecurityException.class);
         verify(mockRequest, never()).getRequestDispatcher(any());
         verifyNoInteractions(removedForms);
     }
@@ -162,7 +153,7 @@ class FormForwardNamedControllerTest extends CarlosUnitTestBase {
     void shouldRefuseAForm_withoutTheRightToReadForms() {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_form"), eq("r"), eq("123"))).thenReturn(false);
 
-        assertThatThrownBy(() -> action.execute()).isInstanceOf(SecurityException.class).hasMessage("missing required sec object (_form)");
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse)).isInstanceOf(SecurityException.class).hasMessage("missing required sec object (_form)");
 
         verify(mockRequest, never()).getRequestDispatcher(any());
     }
@@ -172,7 +163,7 @@ class FormForwardNamedControllerTest extends CarlosUnitTestBase {
     void shouldRejectAnAmbiguousPatientNumber_beforeAnythingIsRead(String patient) throws Exception {
         when(mockRequest.getParameter("demographic_no")).thenReturn(patient);
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
 
         verify(mockResponse).sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid demographic number");
         verify(mockRequest, never()).getRequestDispatcher(any());
@@ -183,7 +174,7 @@ class FormForwardNamedControllerTest extends CarlosUnitTestBase {
         when(mockRequest.getParameter("saved")).thenReturn("true");
         when(mockRequest.getParameter("formId")).thenReturn("1&saved=true");
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
 
         verify(mockResponse).sendError(HttpServletResponse.SC_BAD_REQUEST);
         verify(mockDispatcher, never()).forward(any(), any());
@@ -191,7 +182,7 @@ class FormForwardNamedControllerTest extends CarlosUnitTestBase {
 
     @Test
     void shouldForwardResolvedInternalFormView_throughTheCsrfInjectionDispatcher() throws Exception {
-        String result = action.execute();
+        String result = action.execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         verify(mockResponse).setContentType("text/html;charset=UTF-8");
@@ -204,7 +195,7 @@ class FormForwardNamedControllerTest extends CarlosUnitTestBase {
         when(servletContext.getResource("/WEB-INF/jsp/form/formannual.jsp")).thenReturn(null);
         when(removedForms.explainPage(mockRequest, mockResponse, "/form/formannual", true)).thenReturn(true);
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
 
         verify(mockDispatcher, never()).forward(any(), any());
         verify(mockResponse, never()).sendError(anyInt());
@@ -214,7 +205,7 @@ class FormForwardNamedControllerTest extends CarlosUnitTestBase {
     void shouldAnswerNotFound_forAPageThatNeverExisted() throws Exception {
         when(mockRequest.getParameter("form_link")).thenReturn("FAKEpage.jsp");
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
 
         verify(removedForms).explainPage(mockRequest, mockResponse, "/form/FAKEpage", false);
         verify(mockResponse).sendError(HttpServletResponse.SC_NOT_FOUND);
@@ -227,7 +218,7 @@ class FormForwardNamedControllerTest extends CarlosUnitTestBase {
         when(mockRequest.getRequestDispatcher("/WEB-INF/jsp/form/formSF36.jsp?demographic_no=123"))
                 .thenReturn(mockDispatcher);
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
 
         var order = inOrder(forms, mockDispatcher);
         order.verify(forms).requireReadable(mockLoggedInInfo, RehabStudyForms.forFormClass("SF36").orElseThrow(), 123, 456);
@@ -243,7 +234,7 @@ class FormForwardNamedControllerTest extends CarlosUnitTestBase {
         doThrow(new SecurityException("missing required sec object (_form)")).when(forms)
                 .requireReadable(mockLoggedInInfo, RehabStudyForms.forFormClass("SF36").orElseThrow(), 123, 456);
 
-        assertThatThrownBy(() -> action.execute()).isInstanceOf(SecurityException.class)
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse)).isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_form)");
         verify(mockRequest, never()).getRequestDispatcher(any());
     }
@@ -252,7 +243,7 @@ class FormForwardNamedControllerTest extends CarlosUnitTestBase {
     void shouldReturn400ForInvalidFormLink() throws Exception {
         when(mockRequest.getParameter("form_link")).thenReturn("../formannual.jsp");
 
-        String result = action.execute();
+        String result = action.execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         verify(mockResponse).sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid form link");
@@ -263,7 +254,7 @@ class FormForwardNamedControllerTest extends CarlosUnitTestBase {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_eChart"), eq("r"), isNull()))
                 .thenReturn(false);
 
-        assertThatThrownBy(() -> action.execute())
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_eChart");
     }

@@ -39,7 +39,6 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.*;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.forms.Rourke2009DAO;
 import io.github.carlos_emr.carlos.commn.model.DataExport;
@@ -70,7 +69,6 @@ class RourkeExportControllerUnitTest extends CarlosUnitTestBase {
     private Rourke2009DAO rourke2009Dao;
     private RecordDirectory records;
     private LoggedInInfo loggedInInfo;
-    private MockedStatic<CurrentRequest> servlet;
     private MockedStatic<LoggedInInfo> login;
     private MockedStatic<CarlosProperties> properties;
 
@@ -89,9 +87,6 @@ class RourkeExportControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("zipFile", FILE);
         response = new MockHttpServletResponse();
         loggedInInfo = mock(LoggedInInfo.class);
-        servlet = mockStatic(CurrentRequest.class);
-        servlet.when(CurrentRequest::getRequest).thenReturn(request);
-        servlet.when(CurrentRequest::getResponse).thenReturn(response);
         login = mockStatic(LoggedInInfo.class);
         login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(loggedInInfo);
         CarlosProperties config = mock(CarlosProperties.class);
@@ -109,7 +104,6 @@ class RourkeExportControllerUnitTest extends CarlosUnitTestBase {
     void tearDown() {
         properties.close();
         login.close();
-        servlet.close();
     }
 
     @ParameterizedTest
@@ -119,7 +113,7 @@ class RourkeExportControllerUnitTest extends CarlosUnitTestBase {
         request.removeParameter("method");
         RourkeExportController action = newController(RourkeExportController.class);
         action.setPatientSet("owned-set");
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(exports, clinic);
@@ -133,7 +127,7 @@ class RourkeExportControllerUnitTest extends CarlosUnitTestBase {
         when(security.isAllowedAccessToPatientRecord(loggedInInfo, 101)).thenReturn(true);
         when(security.hasPrivilegeReadOnly(loggedInInfo, "_demographic", SecurityInfoManager.READ, "101")).thenReturn(true);
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
-        assertThat(newController(RourkeExportController.class).execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(RourkeExportController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
         logActionMock.verify(() -> LogAction.addLog(eq("999998"), eq(LogConst.READ), eq(LogConst.CON_DOCUMENT), eq(FILE), any()));
         assertThat(response.getContentAsByteArray()).containsExactly(bytes);
         assertThat(response.getContentType()).isEqualTo("application/zip");
@@ -151,7 +145,7 @@ class RourkeExportControllerUnitTest extends CarlosUnitTestBase {
         when(security.isAllowedAccessToPatientRecord(loggedInInfo, 101)).thenReturn(true);
         when(security.hasPrivilegeReadOnly(loggedInInfo, "_demographic", SecurityInfoManager.READ, "101")).thenReturn(true);
 
-        assertThat(newController(RourkeExportController.class).execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(RourkeExportController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(403);
         assertThat(response.getContentAsByteArray()).isEmpty();
@@ -179,7 +173,7 @@ class RourkeExportControllerUnitTest extends CarlosUnitTestBase {
             Files.write(directory.resolve(FILE + ".patients"), audience);
         }
 
-        assertThat(newController(RourkeExportController.class).execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(RourkeExportController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(response.getContentAsByteArray()).isEmpty();
@@ -190,7 +184,7 @@ class RourkeExportControllerUnitTest extends CarlosUnitTestBase {
     @ValueSource(strings = {"../secret.zip", "other.zip", "rourke2009_export-1.zip/../secret", "rourke2009_export-1.zip\r\nHeader: injected"})
     void shouldRejectInvalidFilename_whenDownloadRequested(String filename) throws Exception {
         request.setParameter("zipFile", filename);
-        newController(RourkeExportController.class).execute();
+        newController(RourkeExportController.class).execute(request, response);
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(exports);
     }
@@ -199,14 +193,14 @@ class RourkeExportControllerUnitTest extends CarlosUnitTestBase {
     void shouldRejectUnrecordedExport_whenFileExists() throws Exception {
         Files.writeString(directory.resolve(FILE), "synthetic export");
         when(exports.findAllByType(DataExportDao.ROURKE)).thenReturn(List.of());
-        newController(RourkeExportController.class).execute();
+        newController(RourkeExportController.class).execute(request, response);
         assertThat(response.getStatus()).isEqualTo(404);
         assertThat(response.getContentAsByteArray()).isEmpty();
     }
 
     @Test
     void shouldReturnNotFound_whenRecordedFileMissing() throws Exception {
-        newController(RourkeExportController.class).execute();
+        newController(RourkeExportController.class).execute(request, response);
         assertThat(response.getStatus()).isEqualTo(404);
     }
 
@@ -214,7 +208,7 @@ class RourkeExportControllerUnitTest extends CarlosUnitTestBase {
     void shouldRejectEscapingSymlink_whenRecordedFilePointsOutsideDirectory(@TempDir Path outside) throws Exception {
         Path secret = Files.writeString(outside.resolve("secret"), "synthetic secret");
         Files.createSymbolicLink(directory.resolve(FILE), secret);
-        newController(RourkeExportController.class).execute();
+        newController(RourkeExportController.class).execute(request, response);
         assertThat(response.getStatus()).isEqualTo(404);
         assertThat(response.getContentAsByteArray()).isEmpty();
     }
@@ -223,7 +217,7 @@ class RourkeExportControllerUnitTest extends CarlosUnitTestBase {
     @ValueSource(strings = {"_demographic", "_admin"})
     void shouldDenyDownload_whenPrivilegeMissing(String privilege) {
         when(security.hasPrivilege(loggedInInfo, privilege, "r", null)).thenReturn(false);
-        assertThatThrownBy(() -> newController(RourkeExportController.class).getFile()).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> newController(RourkeExportController.class).getFile(request, response)).isInstanceOf(SecurityException.class);
         verifyNoInteractions(exports);
     }
 
@@ -233,7 +227,7 @@ class RourkeExportControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         request.removeParameter("method");
         when(security.hasPrivilege(loggedInInfo, privilege, "r", null)).thenReturn(false);
-        assertThatThrownBy(() -> newController(RourkeExportController.class).execute())
+        assertThatThrownBy(() -> newController(RourkeExportController.class).execute(request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (" + privilege + ")");
         verifyNoInteractions(exports, clinic);

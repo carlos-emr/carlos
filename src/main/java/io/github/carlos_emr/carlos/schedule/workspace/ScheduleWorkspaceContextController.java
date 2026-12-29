@@ -13,7 +13,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.util.WebUtils;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.SiteChoice;
@@ -87,9 +86,7 @@ public class ScheduleWorkspaceContextController extends PageSupport {
      * @throws SecurityException without a session or {@code _appointment} read, and for an ER clerk
      */
     @RequestMapping(path = "/schedule/workspace/context", method = {RequestMethod.GET, RequestMethod.POST})
-    public String execute() throws IOException {
-        HttpServletRequest request = CurrentRequest.getRequest();
-        HttpServletResponse response = CurrentRequest.getResponse();
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
         // A write: refuse every other method before any other work, GET and HEAD included.
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");

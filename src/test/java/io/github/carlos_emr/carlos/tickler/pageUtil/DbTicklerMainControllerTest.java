@@ -64,7 +64,7 @@ class DbTicklerMainControllerTest extends CarlosWebTestBase {
         mockRequest.addParameter("submit_form", "Complete");
         mockRequest.addParameter("scheduleNav", "1");
 
-        String result = newController(DbTicklerMainController.class).execute();
+        String result = newController(DbTicklerMainController.class).execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getRedirectedUrl())
@@ -78,7 +78,7 @@ class DbTicklerMainControllerTest extends CarlosWebTestBase {
         mockRequest.addParameter("submit_form", "Complete");
         mockRequest.addParameter("scheduleNav", "1");
 
-        String result = newController(DbTicklerMainController.class).execute();
+        String result = newController(DbTicklerMainController.class).execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getRedirectedUrl())
@@ -92,7 +92,7 @@ class DbTicklerMainControllerTest extends CarlosWebTestBase {
         mockRequest.addParameter("sort_order", "ASC");
         mockRequest.addParameter("scheduleNav", "1");
 
-        String result = newController(DbTicklerMainController.class).execute();
+        String result = newController(DbTicklerMainController.class).execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getRedirectedUrl()).isEqualTo(
@@ -109,7 +109,7 @@ class DbTicklerMainControllerTest extends CarlosWebTestBase {
         mockRequest.addParameter("checkbox", "123");
         mockRequest.addParameter("submit_form", submitForm);
 
-        String result = newController(DbTicklerMainController.class).execute();
+        String result = newController(DbTicklerMainController.class).execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         verify(ticklerManager).getTickler(any(LoggedInInfo.class), eq(123));
@@ -136,7 +136,7 @@ class DbTicklerMainControllerTest extends CarlosWebTestBase {
         mockRequest.addParameter("submit_form", "Complete");
         mockRequest.addParameter(TicklerRenderedStatus.PARAMETER, "123:A,124:A");
 
-        String result = newController(DbTicklerMainController.class).execute();
+        String result = newController(DbTicklerMainController.class).execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         verify(ticklerManager).updateStatusIfCurrent(any(LoggedInInfo.class), eq(123), any(), eq(Tickler.STATUS.A), eq(Tickler.STATUS.C));

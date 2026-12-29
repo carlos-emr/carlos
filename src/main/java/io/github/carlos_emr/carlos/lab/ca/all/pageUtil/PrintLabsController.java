@@ -44,7 +44,6 @@ import java.io.IOException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -69,10 +68,6 @@ import io.github.carlos_emr.carlos.utility.LogSafe;
 
 @PageController
 public class PrintLabsController extends PageSupport {
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
-
     Logger logger = MiscUtils.getLogger();
     private final SecurityInfoManager securityInfoManager;
     private final PatientLabRoutingDao patientLabRoutingDao;
@@ -84,7 +79,7 @@ public class PrintLabsController extends PageSupport {
 
     @RequestMapping(path = "/lab/CA/ALL/PrintPDF", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "error", view = "/WEB-INF/jsp/lab/CA/ALL/labDisplay.jsp", onFailure = true)
-    public String execute() {
+    public String execute(HttpServletRequest request, HttpServletResponse response) {
 
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_lab", "r", null)) {
             throw new SecurityException("missing required sec object (_lab)");

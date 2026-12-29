@@ -14,7 +14,6 @@ import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -36,7 +35,6 @@ import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadReceiver;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
@@ -47,7 +45,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
@@ -63,25 +60,18 @@ import org.springframework.mock.web.MockHttpSession;
 class UpdateControllerUploadUnitTest extends CarlosUnitTestBase {
 
     private MockHttpServletRequest request;
-    private MockedStatic<CurrentRequest> servlet;
     private File upload;
 
     @BeforeEach
     void setUp() throws Exception {
         request = new MockHttpServletRequest();
         request.setMethod("POST");
-        servlet = mockStatic(CurrentRequest.class);
-        servlet.when(CurrentRequest::getRequest).thenReturn(request);
-        servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
         upload = File.createTempFile("mcedt-update", ".txt");
         Files.writeString(upload.toPath(), "SYNTHETIC REPLACEMENT CONTENT", StandardCharsets.UTF_8);
     }
 
     @AfterEach
     void tearDown() throws Exception {
-        if (servlet != null) {
-            servlet.close();
-        }
         if (upload != null) {
             Files.deleteIfExists(upload.toPath());
         }
@@ -143,9 +133,6 @@ class UpdateControllerUploadUnitTest extends CarlosUnitTestBase {
 
     /** What the browser sends for the form of updateUpload.jsp, for a resource that is on the list. */
     private MockHttpServletRequest postedForm(PageServletFixture pages, String content) {
-        // The page servlet has its own current request.
-        servlet.close();
-        servlet = null;
         MockHttpServletRequest form = pages.signedIn("POST", "/mcedt/update");
         form.setContentType("multipart/form-data; boundary=FAKE");
         form.setContent(String.join("\r\n", "--FAKE", "Content-Disposition: form-data; name=\"method\"", "",
@@ -188,7 +175,7 @@ class UpdateControllerUploadUnitTest extends CarlosUnitTestBase {
         action.setResourceId("42");
         action.withUploadedFiles(List.of(uploaded("content", upload)));
 
-        assertThat(action.addUpdateRequest()).isEqualTo("initial");
+        assertThat(action.addUpdateRequest(request)).isEqualTo("initial");
 
         List<UpdateRequest> queued = ActionUtils.getUpdateList(request);
         assertThat(queued).hasSize(1);
@@ -205,13 +192,13 @@ class UpdateControllerUploadUnitTest extends CarlosUnitTestBase {
         UpdateController first = new UpdateController();
         first.setResourceId("42");
         first.withUploadedFiles(List.of(uploaded("content", upload)));
-        first.addUpdateRequest();
+        first.addUpdateRequest(request);
         Files.writeString(upload.toPath(), "SYNTHETIC SECOND CONTENT", StandardCharsets.UTF_8);
         UpdateController second = new UpdateController();
         second.setResourceId("42");
         second.withUploadedFiles(List.of(uploaded("content", upload)));
 
-        second.addUpdateRequest();
+        second.addUpdateRequest(request);
 
         List<UpdateRequest> queued = ActionUtils.getUpdateList(request);
         assertThat(queued).hasSize(1);
@@ -239,10 +226,9 @@ class UpdateControllerUploadUnitTest extends CarlosUnitTestBase {
         UpdateController sender = sendingAction();
         MockHttpServletRequest senderRequest = new MockHttpServletRequest();
         senderRequest.setSession((MockHttpSession) request.getSession());
-        sender.request = senderRequest;
 
         try (var executor = Executors.newSingleThreadExecutor()) {
-            var result = executor.submit(() -> sender.sendUpdateRequest(() -> delegate));
+            var result = executor.submit(() -> sender.sendUpdateRequest(senderRequest, () -> delegate));
             try {
                 assertThat(sending.await(5, TimeUnit.SECONDS)).isTrue();
                 Files.writeString(upload.toPath(), "SYNTHETIC LATER CONTENT", StandardCharsets.UTF_8);
@@ -252,7 +238,7 @@ class UpdateControllerUploadUnitTest extends CarlosUnitTestBase {
                 EDTDelegate duplicate = mock(EDTDelegate.class);
                 UpdateController other = sendingAction();
                 doReturn("Send already pending").when(other).getText("updateAction.sendUpdateRequest.inProgress");
-                assertThat(other.sendUpdateRequest(() -> duplicate)).isEqualTo("success");
+                assertThat(other.sendUpdateRequest(request, () -> duplicate)).isEqualTo("success");
                 assertThat(other.getActionErrors()).containsExactly("Send already pending");
                 verifyNoInteractions(duplicate);
             } finally {
@@ -281,11 +267,11 @@ class UpdateControllerUploadUnitTest extends CarlosUnitTestBase {
         var first = sendingAction();
         doReturn("Send failed").when(first).getText(eq("updateAction.sendUpdateRequest.failure"), any(String[].class));
 
-        assertThat(first.sendUpdateRequest(() -> delegate)).isEqualTo("success");
+        assertThat(first.sendUpdateRequest(request, () -> delegate)).isEqualTo("success");
         assertThat(first.getActionErrors()).containsExactly("Send failed");
         assertThat(ActionUtils.getUpdateList(request)).hasSize(1);
 
-        assertThat(sendingAction().sendUpdateRequest(() -> delegate)).isEqualTo("success");
+        assertThat(sendingAction().sendUpdateRequest(request, () -> delegate)).isEqualTo("success");
         assertThat(ActionUtils.getUpdateList(request)).isEmpty();
         assertThat(request.getSession().getAttribute(SESSION_KEY_UPLOAD_DETAILS)).isNull();
     }
@@ -298,10 +284,10 @@ class UpdateControllerUploadUnitTest extends CarlosUnitTestBase {
         UpdateController action = sendingAction();
         doReturn("Nothing to send").when(action).getText("updateAction.sendUpdateRequest.emptyUpdates");
 
-        assertThat(action.cancel()).isEqualTo("cancel");
+        assertThat(action.cancel(request)).isEqualTo("cancel");
         assertThat(ActionUtils.getUpdateList(request)).isEmpty();
         assertThat(request.getSession().getAttribute(SESSION_KEY_UPLOAD_DETAILS)).isNull();
-        assertThat(action.sendUpdateRequest()).isEqualTo("success");
+        assertThat(action.sendUpdateRequest(request)).isEqualTo("success");
         assertThat(action.getActionErrors()).containsExactly("Nothing to send");
     }
 
@@ -316,7 +302,7 @@ class UpdateControllerUploadUnitTest extends CarlosUnitTestBase {
         UpdateController action = sendingAction();
         doReturn("Partly sent").when(action).getText(eq("updateAction.sendUpdateRequest.partial"), any(String[].class));
 
-        assertThat(action.sendUpdateRequest(() -> delegate)).isEqualTo("success");
+        assertThat(action.sendUpdateRequest(request, () -> delegate)).isEqualTo("success");
 
         assertThat(action.getActionMessages()).isEmpty();
         assertThat(action.getActionErrors()).containsExactly("Partly sent");
@@ -341,7 +327,7 @@ class UpdateControllerUploadUnitTest extends CarlosUnitTestBase {
         UpdateController action = sendingAction();
         doReturn("Partly sent").when(action).getText(eq("updateAction.sendUpdateRequest.partial"), any(String[].class));
 
-        assertThat(action.sendUpdateRequest(() -> delegate)).isEqualTo("success");
+        assertThat(action.sendUpdateRequest(request, () -> delegate)).isEqualTo("success");
 
         assertThat(action.getActionMessages()).isEmpty();
         assertThat(action.getActionErrors()).containsExactly("Partly sent");
@@ -362,12 +348,12 @@ class UpdateControllerUploadUnitTest extends CarlosUnitTestBase {
         UpdateController first = sendingAction();
         doReturn("Partly sent").when(first).getText(eq("updateAction.sendUpdateRequest.partial"), any(String[].class));
 
-        first.sendUpdateRequest(() -> delegate);
+        first.sendUpdateRequest(request, () -> delegate);
         assertThat(ActionUtils.getUpdateList(request)).extracting(UpdateRequest::getResourceID)
                 .containsExactly(BigInteger.valueOf(43));
 
         UpdateController retry = sendingAction();
-        retry.sendUpdateRequest(() -> delegate);
+        retry.sendUpdateRequest(request, () -> delegate);
         assertThat(retry.getActionMessages()).containsExactly("Sent");
         assertThat(ActionUtils.getUpdateList(request)).isEmpty();
         assertThat(request.getSession().getAttribute(SESSION_KEY_UPLOAD_DETAILS)).isNull();
@@ -402,7 +388,7 @@ class UpdateControllerUploadUnitTest extends CarlosUnitTestBase {
         UpdateController action = sendingAction();
         doReturn("Partly sent").when(action).getText(eq("updateAction.sendUpdateRequest.partial"), any(String[].class));
 
-        assertThat(action.sendUpdateRequest(() -> delegate)).isEqualTo("success");
+        assertThat(action.sendUpdateRequest(request, () -> delegate)).isEqualTo("success");
 
         assertThat(action.getActionErrors()).containsExactly("Partly sent");
         verify(action).getText(eq("updateAction.sendUpdateRequest.partial"),
@@ -431,7 +417,7 @@ class UpdateControllerUploadUnitTest extends CarlosUnitTestBase {
         UpdateController action = new UpdateController();
         action.setResourceId(Integer.toString(resourceId));
         action.withUploadedFiles(List.of(uploaded("content", upload)));
-        assertThat(action.addUpdateRequest()).isEqualTo("initial");
+        assertThat(action.addUpdateRequest(request)).isEqualTo("initial");
     }
 
     private UpdateController sendingAction() {
@@ -449,7 +435,7 @@ class UpdateControllerUploadUnitTest extends CarlosUnitTestBase {
         action.setResourceId("99");
         action.withUploadedFiles(List.of(uploaded("content", upload)));
 
-        assertThat(action.addUpdateRequest()).isEqualTo("initial");
+        assertThat(action.addUpdateRequest(request)).isEqualTo("initial");
 
         assertThat(action.getActionErrors()).containsExactly("not on the list");
         assertThat(ActionUtils.getUpdateList(request)).isEmpty();
@@ -463,7 +449,7 @@ class UpdateControllerUploadUnitTest extends CarlosUnitTestBase {
         action.setResourceId("42");
         action.withUploadedFiles(List.of(uploaded("content", upload)));
 
-        assertThat(action.addUpdateRequest()).isEqualTo("initial");
+        assertThat(action.addUpdateRequest(request)).isEqualTo("initial");
 
         assertThat(action.getActionErrors()).containsExactly("not on the list");
         assertThat(ActionUtils.getUpdateList(request)).isEmpty();
@@ -488,7 +474,7 @@ class UpdateControllerUploadUnitTest extends CarlosUnitTestBase {
                 .when(action).getText("updateAction.addUpdateRequest.missingFile");
         action.setResourceId("42");
 
-        assertThat(action.addUpdateRequest()).isEqualTo("initial");
+        assertThat(action.addUpdateRequest(request)).isEqualTo("initial");
 
         assertThat(action.getActionErrors()).containsExactly("Choose a file to upload before updating");
         assertThat(ActionUtils.getUpdateList(request)).isEmpty();

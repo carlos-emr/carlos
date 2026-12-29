@@ -47,7 +47,6 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
 import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
@@ -81,7 +80,6 @@ class CombinePDFControllerUnitTest extends CarlosUnitTestBase {
     @TempDir
     Path documentDir;
 
-    private MockedStatic<CurrentRequest> servletActionContext;
     private MockedStatic<LoggedInInfo> loggedInInfo;
     private MockedStatic<CarlosProperties> carlosProperties;
     private MockedStatic<ConcatPDF> concatPdf;
@@ -96,9 +94,6 @@ class CombinePDFControllerUnitTest extends CarlosUnitTestBase {
     void setUp() throws Exception {
         request = new MockHttpServletRequest("GET", "/documentManager/combinePDFs");
         response = new MockHttpServletResponse();
-        servletActionContext = mockStatic(CurrentRequest.class);
-        servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
-        servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
 
         LoggedInInfo user = mock(LoggedInInfo.class);
         loggedInInfo = mockStatic(LoggedInInfo.class);
@@ -141,7 +136,6 @@ class CombinePDFControllerUnitTest extends CarlosUnitTestBase {
         eDocUtil.close();
         carlosProperties.close();
         loggedInInfo.close();
-        servletActionContext.close();
     }
 
     @Test
@@ -150,7 +144,7 @@ class CombinePDFControllerUnitTest extends CarlosUnitTestBase {
         request.addParameter("ContentDisposition", "inline");
         request.addParameter("docNo", "1", "2");
 
-        String result = newController(CombinePDFController.class).execute();
+        String result = newController(CombinePDFController.class).execute(request, response);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getHeader("Transfer-Encoding")).isNull();
@@ -166,7 +160,7 @@ class CombinePDFControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         request.addParameter("docNo", "1", "2");
 
-        String result = newController(CombinePDFController.class).execute();
+        String result = newController(CombinePDFController.class).execute(request, response);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getHeader("Transfer-Encoding")).isNull();
@@ -181,7 +175,7 @@ class CombinePDFControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("docNo", "1", "2");
         access.when(() -> io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse
                 .requireStoredDocumentReadAccess(any(), any(), eq(2))).thenThrow(new SecurityException());
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> newController(CombinePDFController.class).execute())
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> newController(CombinePDFController.class).execute(request, response))
                 .isInstanceOf(SecurityException.class);
         concatPdf.verifyNoInteractions();
         assertThat(response.getContentType()).isNull();
@@ -191,7 +185,7 @@ class CombinePDFControllerUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldRejectInvalidDocumentNumbers_beforeLookingUpPaths() {
         request.setParameter("docNo", "x");
-        assertThat(newController(CombinePDFController.class).execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(CombinePDFController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
         concatPdf.verifyNoInteractions();
     }
@@ -199,7 +193,7 @@ class CombinePDFControllerUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldLockInNumericOrder_whenSelectionIsReversed() {
         request.setParameter("docNo", "2", "1");
-        newController(CombinePDFController.class).execute();
+        newController(CombinePDFController.class).execute(request, response);
         var ordered = org.mockito.Mockito.inOrder(documents);
         ordered.verify(documents).findForPageMutation(1);
         ordered.verify(documents).findForPageMutation(2);
@@ -212,7 +206,7 @@ class CombinePDFControllerUnitTest extends CarlosUnitTestBase {
     void shouldReturnNotFound_whenSelectedDocumentNoLongerExists() {
         when(documents.findForPageMutation(2)).thenReturn(null);
         request.setParameter("docNo", "1", "2");
-        newController(CombinePDFController.class).execute();
+        newController(CombinePDFController.class).execute(request, response);
         assertThat(response.getStatus()).isEqualTo(404);
         concatPdf.verifyNoInteractions();
     }

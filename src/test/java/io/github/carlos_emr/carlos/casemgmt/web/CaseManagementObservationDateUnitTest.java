@@ -23,7 +23,6 @@ package io.github.carlos_emr.carlos.casemgmt.web;
 
 import io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementIssueDAO;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
@@ -33,7 +32,6 @@ import io.github.carlos_emr.carlos.commn.dao.CasemgmtNoteLockDao;
 import io.github.carlos_emr.carlos.commn.model.CasemgmtNoteLock;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -142,16 +140,10 @@ class CaseManagementObservationDateUnitTest extends CarlosUnitTestBase {
         request.getSession().setAttribute("caseManagementEntryForm101", form);
         createAndRegisterMock(ProgramManager.class);
         createAndRegisterMock(AdmissionManager.class);
-        PageRequests.open(request, response);
         action = spy(newController(CaseManagementEntryController.class, manager, permissions, locks));
         doReturn("Edited FAKE note").when(action).getCaseNote_note();
         doReturn("Note saved").when(action).getText("note.saved");
         doNothing().when(action).addActionMessage(anyString());
-    }
-
-    @AfterEach
-    void closeThePageRequest() {
-        PageRequests.clear();
     }
 
     private static Date at(int year, int month, int day, int hour, int minute) {
@@ -200,7 +192,7 @@ class CaseManagementObservationDateUnitTest extends CarlosUnitTestBase {
         action.setObservation_date("14-Oct-2026 10:00");
         stubFullFormSave();
 
-        assertThat(action.save()).isEqualTo("view");
+        assertThat(action.save(request, response)).isEqualTo("view");
 
         assertThat(response.getStatus()).isEqualTo(200);
         CaseManagementNote submitted = savedFullFormNote();
@@ -216,7 +208,7 @@ class CaseManagementObservationDateUnitTest extends CarlosUnitTestBase {
         request.setParameter(field, new String[]{"1", "malformed"});
         action.setObservation_date("14-Oct-2026 10:00");
 
-        assertThat(action.save()).isEqualTo("windowCloseError");
+        assertThat(action.save(request, response)).isEqualTo("windowCloseError");
 
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(request.getAttribute("noteInputRejected")).isEqualTo(Boolean.TRUE);
@@ -237,7 +229,7 @@ class CaseManagementObservationDateUnitTest extends CarlosUnitTestBase {
         request.setParameter("caseNote_note", rawDraft);
         action.setObservation_date(posted);
 
-        assertThat(action.saveAndExit()).isEqualTo("windowCloseError");
+        assertThat(action.saveAndExit(request, response)).isEqualTo("windowCloseError");
 
         assertRefusedWithoutChange(rawDraft);
     }
@@ -247,7 +239,7 @@ class CaseManagementObservationDateUnitTest extends CarlosUnitTestBase {
         request.setParameter("caseNote_note", "Edited FAKE note");
         action.setObservation_date("2026-10-15 19:14:08.0");
 
-        assertThat(action.save()).isEqualTo("windowCloseError");
+        assertThat(action.save(request, response)).isEqualTo("windowCloseError");
 
         assertRefusedWithoutChange("Edited FAKE note");
     }
@@ -259,7 +251,7 @@ class CaseManagementObservationDateUnitTest extends CarlosUnitTestBase {
         request.setParameter("caseNote_note", "Edited FAKE note");
         action.setObservation_date("01-Jan-2099 10:00");
 
-        assertThat(action.save()).isEqualTo("windowCloseError");
+        assertThat(action.save(request, response)).isEqualTo("windowCloseError");
         verify(manager, never()).saveCaseManagementNote(any(), any(), any(), any(), any(), anyBoolean(),
                 any(), any(), any(), any(), any(), any(), any());
         assertThat(note.getObservation_date()).isEqualTo(STORED_DATE);
@@ -270,7 +262,7 @@ class CaseManagementObservationDateUnitTest extends CarlosUnitTestBase {
         stubFullFormSave();
         action.setObservation_date("15-Oct-2026 19:14");
 
-        assertThat(action.saveAndExit()).isEqualTo("windowClose");
+        assertThat(action.saveAndExit(request, response)).isEqualTo("windowClose");
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(request.getAttribute("observationDateRejected")).isNull();
@@ -285,7 +277,7 @@ class CaseManagementObservationDateUnitTest extends CarlosUnitTestBase {
         request.addHeader("Accept-Language", "fr-CA,fr;q=0.9");
         action.setObservation_date("03-févr.-2026 08:30");
 
-        assertThat(action.saveAndExit()).isEqualTo("windowClose");
+        assertThat(action.saveAndExit(request, response)).isEqualTo("windowClose");
 
         assertThat(savedFullFormNote().getObservation_date()).isEqualTo(at(2026, 2, 3, 8, 30));
     }
@@ -295,7 +287,7 @@ class CaseManagementObservationDateUnitTest extends CarlosUnitTestBase {
         stubFullFormSave();
         action.setObservation_date("");
 
-        assertThat(action.saveAndExit()).isEqualTo("windowClose");
+        assertThat(action.saveAndExit(request, response)).isEqualTo("windowClose");
 
         assertThat(savedFullFormNote().getObservation_date()).isEqualTo(STORED_DATE);
     }
@@ -306,7 +298,7 @@ class CaseManagementObservationDateUnitTest extends CarlosUnitTestBase {
         doReturn("").when(action).getDemoAge(anyString());
         doReturn("").when(action).getDemoDOB(anyString());
 
-        assertThat(action.addNewIssue()).isEqualTo("IssueSearch");
+        assertThat(action.addNewIssue(request)).isEqualTo("IssueSearch");
 
         assertThat(form.getCaseNote_note()).isEqualTo("Edited FAKE note");
         assertThat(form.getCaseNote().getObservation_date()).isEqualTo(STORED_DATE);
@@ -330,7 +322,7 @@ class CaseManagementObservationDateUnitTest extends CarlosUnitTestBase {
         doReturn("").when(action).getDemoName(anyString());
         doReturn("").when(action).getDemoAge(anyString());
         doReturn("").when(action).getDemoDOB(anyString());
-        return action.issueAdd();
+        return action.issueAdd(request, response);
     }
 
     @ParameterizedTest
@@ -375,7 +367,7 @@ class CaseManagementObservationDateUnitTest extends CarlosUnitTestBase {
         var pending = new CheckIssueBoxBean[0];
         form.setNewIssueCheckList(pending);
 
-        assertThat("makeIssue".equals(operation) ? action.makeIssue() : action.issueAdd()).isEqualTo("none");
+        assertThat("makeIssue".equals(operation) ? action.makeIssue(request, response) : action.issueAdd(request, response)).isEqualTo("none");
 
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(form.getNewIssueCheckList()).isSameAs(pending);
@@ -414,7 +406,7 @@ class CaseManagementObservationDateUnitTest extends CarlosUnitTestBase {
         try (var config = mockStatic(io.github.carlos_emr.CarlosProperties.class)) {
             config.when(io.github.carlos_emr.CarlosProperties::getInstance).thenReturn(properties);
 
-            assertThat("issueChange".equals(operation) ? action.issueChange() : action.issueDelete())
+            assertThat("issueChange".equals(operation) ? action.issueChange(request, response) : action.issueDelete(request, response))
                     .isEqualTo("issueList_ajax");
 
             assertThat(response.getStatus()).isEqualTo(200);
@@ -462,7 +454,7 @@ class CaseManagementObservationDateUnitTest extends CarlosUnitTestBase {
         action.setObservation_date("15-Oct-2026 19:14");
         request.setParameter("caseIssueId", "71");
 
-        assertThat("issueChange".equals(operation) ? action.issueChange() : action.issueDelete())
+        assertThat("issueChange".equals(operation) ? action.issueChange(request, response) : action.issueDelete(request, response))
                 .isEqualTo("issueChange".equals(operation) ? "none" : "windowCloseError");
 
         assertThat(response.getStatus()).isEqualTo(400);
@@ -560,7 +552,7 @@ class CaseManagementObservationDateUnitTest extends CarlosUnitTestBase {
     void shouldRefuseNoteSwitchSaveBeforeLoadingNote_whenEncounterDateIsUnreadable() throws Exception {
         request.setParameter("obsDate", "2026-10-15 19:14:08.0");
 
-        assertThat(action.ajaxsave()).isNull();
+        assertThat(action.ajaxsave(request, response)).isNull();
 
         assertThat(response.getStatus()).isEqualTo(400);
         verify(manager, never()).getNote(any());
@@ -578,7 +570,7 @@ class CaseManagementObservationDateUnitTest extends CarlosUnitTestBase {
         when(manager.saveCompactNoteRevision(any(), any(), anyList(), any())).thenAnswer(call ->
                 new CaseManagementManager.CompactSaveResult(call.getArgument(1), call.getArgument(2)));
 
-        action.ajaxsave();
+        action.ajaxsave(request, response);
 
         ArgumentCaptor<CaseManagementNote> saved = ArgumentCaptor.forClass(CaseManagementNote.class);
         verify(manager).saveCompactNoteRevision(any(), saved.capture(), anyList(), any());
@@ -590,7 +582,7 @@ class CaseManagementObservationDateUnitTest extends CarlosUnitTestBase {
     void shouldRefuseBlankText_whenSwitchingNotes() throws Exception {
         request.setParameter("noteTxt", "  \n\t");
 
-        assertThat(action.ajaxsave()).isNull();
+        assertThat(action.ajaxsave(request, response)).isNull();
 
         verify(manager, never()).saveCompactNoteRevision(any(), any(), anyList(), any());
     }
@@ -604,7 +596,7 @@ class CaseManagementObservationDateUnitTest extends CarlosUnitTestBase {
         when(manager.saveCompactNoteRevision(any(), any(), anyList(), any())).thenAnswer(call ->
                 new CaseManagementManager.CompactSaveResult(call.getArgument(1), call.getArgument(2)));
 
-        action.ajaxsave();
+        action.ajaxsave(request, response);
 
         ArgumentCaptor<CaseManagementNote> saved = ArgumentCaptor.forClass(CaseManagementNote.class);
         verify(manager).saveCompactNoteRevision(any(), saved.capture(), anyList(), any());
@@ -617,7 +609,7 @@ class CaseManagementObservationDateUnitTest extends CarlosUnitTestBase {
         String draft="FAKE future visit draft\r\nretained";request.setParameter("caseNote_note",draft);
         action.setObservation_date("01-Jan-2099 10:00");
         if ("verify".equals(operation)) request.setParameter("verify","on");
-        String result="save".equals(operation)?action.save():action.saveAndExit();
+        String result="save".equals(operation)?action.save(request, response):action.saveAndExit(request, response);
         assertThat(result).isEqualTo("windowCloseError");assertRefusedWithoutChange(draft);
         assertThat(request.getAttribute("DateError")).isNotNull();
     }
@@ -625,7 +617,7 @@ class CaseManagementObservationDateUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldRefuseFutureNoteSwitchDate_beforeLoadingOrChangingNote() throws Exception {
         request.setParameter("obsDate","01-Jan-2099 10:00");
-        assertThat(action.ajaxsave()).isNull();assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(action.ajaxsave(request, response)).isNull();assertThat(response.getStatus()).isEqualTo(400);
         verify(manager,never()).getNote(any());verify(manager,never()).saveCompactNoteRevision(any(), any(), anyList(), any());
         assertThat(note.getObservation_date()).isEqualTo(STORED_DATE);assertThat(note.isSigned()).isFalse();
     }
@@ -650,7 +642,7 @@ class CaseManagementObservationDateUnitTest extends CarlosUnitTestBase {
         request.setParameter("caseIssueId", "71");
         action.setObservation_date(posted);
 
-        assertThat(action.issueDelete()).isEqualTo("windowCloseError");
+        assertThat(action.issueDelete(request, response)).isEqualTo("windowCloseError");
 
         assertRefusedWithoutChange("Edited FAKE note");
         assertThat(form.getIssueCheckList()).containsExactly(entry);
@@ -677,7 +669,7 @@ class CaseManagementObservationDateUnitTest extends CarlosUnitTestBase {
         try (var config = mockStatic(io.github.carlos_emr.CarlosProperties.class)) {
             config.when(io.github.carlos_emr.CarlosProperties::getInstance).thenReturn(properties);
 
-            assertThat(action.issueDelete()).isEqualTo("view");
+            assertThat(action.issueDelete(request, response)).isEqualTo("view");
 
             assertThat(response.getStatus()).isEqualTo(200);
             verify(manager).deleteIssueById(issue);

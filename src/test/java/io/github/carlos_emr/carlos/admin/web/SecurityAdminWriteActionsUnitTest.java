@@ -23,7 +23,6 @@ package io.github.carlos_emr.carlos.admin.web;
 
 import io.github.carlos_emr.carlos.admin.service.SecurityRecordUpdateService;
 import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.security.CarlosMethodSecurity;
@@ -35,14 +34,12 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
-import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
@@ -66,7 +63,6 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 @Tag("security")
 class SecurityAdminWriteActionsUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
     private CarlosMethodSecurity methodSecurity;
@@ -81,16 +77,6 @@ class SecurityAdminWriteActionsUnitTest extends CarlosUnitTestBase {
         registerMock(CarlosMethodSecurity.class, methodSecurity);
         registerMock(SecurityRecordUpdateService.class, mock(SecurityRecordUpdateService.class));
         registerMock(UserAdminTargetValidator.class, mock(UserAdminTargetValidator.class));
-        servletActionContextMock = org.mockito.Mockito.mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
-    }
-
-    @AfterEach
-    void tearDownCurrentRequest() {
-        if (servletActionContextMock != null) {
-            servletActionContextMock.close();
-        }
     }
 
     static Stream<Arguments> writeActions() {
@@ -122,7 +108,7 @@ class SecurityAdminWriteActionsUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         PageSupport action = actionFactory.apply(methodSecurity);
 
-        assertThatThrownBy(() -> PageRequests.call(action, "execute"))
+        assertThatThrownBy(() -> PageRequests.call(action, "execute", request, response))
                 .as("%s should reject POST without admin write privilege", actionName)
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("(_admin or _admin.userAdmin)");
@@ -137,7 +123,7 @@ class SecurityAdminWriteActionsUnitTest extends CarlosUnitTestBase {
         when(methodSecurity.hasAdminWrite()).thenReturn(true);
         request.setMethod("POST");
 
-        String result = PageRequests.call(actionFactory.apply(methodSecurity), "execute");
+        String result = PageRequests.call(actionFactory.apply(methodSecurity), "execute", request, response);
 
         assertThat(result)
                 .as("%s should allow POST after admin write privilege is granted", actionName)
@@ -153,7 +139,7 @@ class SecurityAdminWriteActionsUnitTest extends CarlosUnitTestBase {
         when(methodSecurity.hasAdminWrite()).thenReturn(true);
         request.setMethod("POST");
 
-        String result = PageRequests.call(actionFactory.get(), "execute");
+        String result = PageRequests.call(actionFactory.get(), "execute", request, response);
 
         assertThat(result)
                 .as("%s should use the registered CarlosMethodSecurity bean", actionName)
@@ -169,7 +155,7 @@ class SecurityAdminWriteActionsUnitTest extends CarlosUnitTestBase {
         when(methodSecurity.hasAdminWrite()).thenReturn(true);
         request.setMethod("GET");
 
-        String result = PageRequests.call(actionFactory.apply(methodSecurity), "execute");
+        String result = PageRequests.call(actionFactory.apply(methodSecurity), "execute", request, response);
 
         assertThat(result)
                 .as("%s should not render a result view for rejected GET", actionName)

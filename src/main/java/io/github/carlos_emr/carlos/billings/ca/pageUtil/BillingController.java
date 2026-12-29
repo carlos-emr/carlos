@@ -24,7 +24,6 @@ package io.github.carlos_emr.carlos.billings.ca.pageUtil;
 import jakarta.servlet.http.HttpServletRequest;
 
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -76,8 +75,7 @@ public final class BillingController extends PageSupport {
     @RequestMapping(path = "/billing", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "BC", forward = "/billing/CA/BC/billingSetup")
     @Outcome(name = "ON", forward = "/billing/CA/ON/billingView")
-    public String execute() {
-        HttpServletRequest request = CurrentRequest.getRequest();
+    public String execute(HttpServletRequest request) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "r", null)) {
             throw new SecurityException("missing required sec object (_billing)");

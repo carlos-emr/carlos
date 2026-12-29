@@ -28,7 +28,6 @@
  */
 package io.github.carlos_emr.carlos.fax.admin;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.fax.provider.FaxRouting;
@@ -77,9 +76,6 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 public class ManageFaxesController extends FaxController {
     private static final ObjectMapper objectMapper = new ObjectMapper();
 
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     private final Logger log = MiscUtils.getLogger();
     private final SecurityInfoManager securityInfoManager;
     private final FaxProviderClientFactory faxProviderClientFactory;
@@ -108,7 +104,7 @@ public class ManageFaxesController extends FaxController {
     @RequestMapping(path = "/admin/ManageFaxes", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "faxstatus", view = "/WEB-INF/jsp/admin/faxStatusResults.jspf")
     @Override
-    public String execute() {
+    public String execute(HttpServletRequest request, HttpServletResponse response) {
         String method = request.getParameter("method");
         // Fax actions mutate jobs (and CancelFax reaches the provider);
         // they require exact POST. This gate has to run HERE because these methods
@@ -118,29 +114,29 @@ public class ManageFaxesController extends FaxController {
         String httpMethod = request.getMethod();
         if (mutator && !"POST".equals(httpMethod)) {
             response.setHeader("Allow", "POST");
-            sendErrorQuietly(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "Method not allowed");
+            sendErrorQuietly(response, HttpServletResponse.SC_METHOD_NOT_ALLOWED, "Method not allowed");
             return NONE;
         }
         if ("CancelFax".equals(method)) {
-            return CancelFax();
+            return CancelFax(request, response);
         } else if ("VerifyDelivery".equals(method)) {
-            return verifyDelivery();
+            return verifyDelivery(request, response);
         } else if ("ResendFax".equals(method)) {
-            return ResendFax();
+            return ResendFax(request, response);
         } else if ("viewFax".equals(method)) {
-            viewFax();
+            viewFax(request, response);
             // Direct-response paths return NONE so Struts never attempts result
             // resolution after the response has been written (direct-response contract).
             return NONE;
         } else if ("fetchFaxStatus".equals(method)) {
-            return fetchFaxStatus();
+            return fetchFaxStatus(request);
         } else if ("SetCompleted".equals(method)) {
-            SetCompleted();
+            SetCompleted(request, response);
             return NONE;
         }
 
         // Delegate to parent for getPageCount, getPreview, etc.
-        return super.execute();
+        return super.execute(request, response);
 
     }
 
@@ -154,9 +150,9 @@ public class ManageFaxesController extends FaxController {
      * reflected back. A WAITING job that never reached the provider is cancelled locally.</p>
      */
     @SuppressWarnings("unused")
-    public String CancelFax() {
+    public String CancelFax(HttpServletRequest request, HttpServletResponse response) {
 
-        requireFaxAdminPrivilege("w");
+        requireFaxAdminPrivilege(request, "w");
 
         ObjectNode result = objectMapper.createObjectNode();
         result.put("success", false);
@@ -171,7 +167,7 @@ public class ManageFaxesController extends FaxController {
             }
         }
         if (faxJobRowId == null) {
-            sendErrorQuietly(HttpServletResponse.SC_BAD_REQUEST, "Invalid jobId");
+            sendErrorQuietly(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid jobId");
             return NONE;
         }
 
@@ -189,7 +185,7 @@ public class ManageFaxesController extends FaxController {
         }
         FaxJob faxJob = faxJobDao.find(faxJobRowId);
         if (faxJob == null) {
-            sendErrorQuietly(HttpServletResponse.SC_BAD_REQUEST, "Unknown fax job");
+            sendErrorQuietly(response, HttpServletResponse.SC_BAD_REQUEST, "Unknown fax job");
             return NONE;
         }
 
@@ -253,7 +249,7 @@ public class ManageFaxesController extends FaxController {
      * @param rights privilege letter required ("r" or "w")
      * @throws SecurityException when the session holds neither security object
      */
-    private void requireFaxAdminPrivilege(String rights) {
+    private void requireFaxAdminPrivilege(HttpServletRequest request, String rights) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin.fax", rights, null)
                 && !securityInfoManager.hasPrivilege(loggedInInfo, "_admin", rights, null)) {
@@ -261,18 +257,18 @@ public class ManageFaxesController extends FaxController {
         }
     }
 
-    private String verifyDelivery() {
-        requireFaxAdminPrivilege("w");
+    private String verifyDelivery(HttpServletRequest request, HttpServletResponse response) {
+        requireFaxAdminPrivilege(request, "w");
         String outcome = request.getParameter("outcome");
         if (!"delivered".equals(outcome) && !"notDelivered".equals(outcome)) {
-            sendErrorQuietly(HttpServletResponse.SC_BAD_REQUEST, "Choose a verified fax outcome");
+            sendErrorQuietly(response, HttpServletResponse.SC_BAD_REQUEST, "Choose a verified fax outcome");
             return NONE;
         }
         int jobId;
         try {
             jobId = Integer.parseInt(request.getParameter("jobId"));
         } catch (NumberFormatException _) {
-            sendErrorQuietly(HttpServletResponse.SC_BAD_REQUEST, "Invalid jobId");
+            sendErrorQuietly(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid jobId");
             return NONE;
         }
         boolean recorded = faxManager.verifyOutboundFax(LoggedInInfo.getLoggedInInfoFromSession(request),
@@ -282,13 +278,13 @@ public class ManageFaxesController extends FaxController {
     }
 
     @SuppressWarnings("unused")
-    public String ResendFax() {
+    public String ResendFax(HttpServletRequest request, HttpServletResponse response) {
 
         String JobId = request.getParameter("jobId");
         String faxNumber = request.getParameter("faxNumber");
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
-        requireFaxAdminPrivilege("w");
+        requireFaxAdminPrivilege(request, "w");
 
         ObjectNode jsonObjectResponse = objectMapper.createObjectNode();
         try {
@@ -305,23 +301,23 @@ public class ManageFaxesController extends FaxController {
     }
 
     @SuppressWarnings("unused")
-    public void viewFax() {
+    public void viewFax(HttpServletRequest request, HttpServletResponse response) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_edoc", "r", null)) {
             throw new SecurityException("missing required sec object (_edoc)");
         }
 
-        getPreview();
+        getPreview(request, response);
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     @SuppressWarnings("unused")
-    public String fetchFaxStatus() {
+    public String fetchFaxStatus(HttpServletRequest request) {
 
         // Returns fax rows carrying demographic and destination identifiers plus audit log
         // entries — must be gated like the rest of the fax admin surface.
-        requireFaxAdminPrivilege("r");
+        requireFaxAdminPrivilege(request, "r");
 
         String statusStr = request.getParameter("status");
         String teamStr = request.getParameter("team");
@@ -397,9 +393,9 @@ public class ManageFaxesController extends FaxController {
     }
 
     @SuppressWarnings("unused")
-    public void SetCompleted() {
+    public void SetCompleted(HttpServletRequest request, HttpServletResponse response) {
 
-        requireFaxAdminPrivilege("w");
+        requireFaxAdminPrivilege(request, "w");
 
 
         String id = request.getParameter("jobId");
@@ -410,15 +406,15 @@ public class ManageFaxesController extends FaxController {
         } catch (NumberFormatException _) {
             // Same malformed-input contract as the sibling CancelFax: a non-numeric id is a bad
             // request, not a 500 through the global error page.
-            sendErrorQuietly(HttpServletResponse.SC_BAD_REQUEST, "Invalid jobId");
+            sendErrorQuietly(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid jobId");
             return;
         }
         if (faxJob == null) {
-            sendErrorQuietly(HttpServletResponse.SC_BAD_REQUEST, "Unknown fax job");
+            sendErrorQuietly(response, HttpServletResponse.SC_BAD_REQUEST, "Unknown fax job");
             return;
         }
         if (faxJob.getStatus() != FaxJob.STATUS.ERROR) {
-            sendErrorQuietly(HttpServletResponse.SC_CONFLICT, "Only a fax error can be resolved");
+            sendErrorQuietly(response, HttpServletResponse.SC_CONFLICT, "Only a fax error can be resolved");
             return;
         }
         faxJob.setStatus(FaxJob.STATUS.RESOLVED);

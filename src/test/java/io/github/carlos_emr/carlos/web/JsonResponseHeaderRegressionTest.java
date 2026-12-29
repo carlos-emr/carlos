@@ -37,7 +37,6 @@ import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -46,7 +45,6 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.FlowSheetUserCreatedDao;
@@ -82,15 +80,6 @@ class JsonResponseHeaderRegressionTest extends CarlosUnitTestBase {
     private static final Path MEASUREMENT_DATA_ACTION = PROJECT_ROOT.resolve(
             "src/main/java/io/github/carlos_emr/carlos/measurements/web/MeasurementDataController.java");
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
-
-    @AfterEach
-    void tearDownServletActionContext() {
-        if (servletActionContextMock != null) {
-            servletActionContextMock.close();
-        }
-    }
-
     @Test
     @DisplayName("should set JSON content type before report macro writes")
     void shouldSetJsonContentType_beforeReportMacroWrites() throws IOException {
@@ -110,11 +99,11 @@ class JsonResponseHeaderRegressionTest extends CarlosUnitTestBase {
     void shouldSetJsonContentType_forMeasurementWritePaths() throws IOException {
         String source = Files.readString(MEASUREMENT_DATA_ACTION, StandardCharsets.UTF_8);
 
-        int getLatestValuesIndex = source.indexOf("public String getLatestValues()");
+        int getLatestValuesIndex = source.indexOf("public String getLatestValues(");
         int javascriptContentTypeIndex = source.indexOf(
                 "response.setContentType(\"application/javascript; charset=UTF-8\");", getLatestValuesIndex);
         int latestValuesWriteIndex = source.indexOf("response.getWriter().print(script);", getLatestValuesIndex);
-        int getDataByTypeIndex = source.indexOf("public String getDataByType()");
+        int getDataByTypeIndex = source.indexOf("public String getDataByType(");
         int directJsonContentTypeIndex = source.indexOf(
                 "response.setContentType(JSON_CONTENT_TYPE);", getDataByTypeIndex);
         int directJsonWriteIndex = source.indexOf("objectMapper.writeValue(response.getWriter(), json);",
@@ -125,6 +114,9 @@ class JsonResponseHeaderRegressionTest extends CarlosUnitTestBase {
         int helperJsonWriteIndex = source.indexOf(
                 "response.getOutputStream().write(json.getBytes(StandardCharsets.UTF_8));", writeJsonIndex);
 
+        assertThat(getLatestValuesIndex).isNotNegative();
+        assertThat(getDataByTypeIndex).isNotNegative();
+        assertThat(writeJsonIndex).isNotNegative();
         assertThat(javascriptContentTypeIndex).isNotNegative();
         assertThat(latestValuesWriteIndex).isNotNegative();
         assertThat(javascriptContentTypeIndex).isLessThan(latestValuesWriteIndex);
@@ -140,16 +132,14 @@ class JsonResponseHeaderRegressionTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should emit UTF-8 JSON for flowsheet validations")
     void shouldEmitUtf8Json_forFlowsheetValidations() throws Exception {
-        MockHttpServletRequest request = new MockHttpServletRequest();
         MockHttpServletResponse response = new MockHttpServletResponse();
         response.setCharacterEncoding(StandardCharsets.ISO_8859_1.name());
-        configureServletActionContext(request, response);
 
         ValidationsDao validationsDao = mock(ValidationsDao.class);
         registerFlowsheetActionBeans(mock(FlowSheetUserCreatedDao.class), validationsDao);
         when(validationsDao.findAll()).thenReturn(List.of(newValidation("José 東京")));
 
-        newController(FlowsheetController.class).getValidations();
+        newController(FlowsheetController.class).getValidations(response);
 
         String body = new String(response.getContentAsByteArray(), StandardCharsets.UTF_8);
         assertThat(response.getContentType()).isEqualTo("application/json; charset=UTF-8");
@@ -164,7 +154,6 @@ class JsonResponseHeaderRegressionTest extends CarlosUnitTestBase {
         MockHttpServletResponse response = new MockHttpServletResponse();
         response.setCharacterEncoding(StandardCharsets.ISO_8859_1.name());
         request.setParameter("id", "42");
-        configureServletActionContext(request, response);
 
         FlowSheetUserCreatedDao flowsheetUserCreatedDao = mock(FlowSheetUserCreatedDao.class);
         registerFlowsheetActionBeans(flowsheetUserCreatedDao, mock(ValidationsDao.class));
@@ -174,7 +163,7 @@ class JsonResponseHeaderRegressionTest extends CarlosUnitTestBase {
                      mockStatic(MeasurementTemplateFlowSheetConfig.class)) {
             flowsheetConfigMock.when(MeasurementTemplateFlowSheetConfig::getInstance).thenReturn(flowsheetConfig);
 
-            newController(FlowsheetController.class).deleteFlowsheet();
+            newController(FlowsheetController.class).deleteFlowsheet(request, response);
         }
 
         String body = new String(response.getContentAsByteArray(), StandardCharsets.UTF_8);
@@ -193,7 +182,6 @@ class JsonResponseHeaderRegressionTest extends CarlosUnitTestBase {
         response.setCharacterEncoding(StandardCharsets.ISO_8859_1.name());
         request.setParameter("name", "東京");
         addLoggedInInfo(request);
-        configureServletActionContext(request, response);
 
         SecurityInfoManager securityInfoManager = createAndRegisterMock(SecurityInfoManager.class);
         registerMock(TicklerDao.class, mock(TicklerDao.class));
@@ -206,7 +194,7 @@ class JsonResponseHeaderRegressionTest extends CarlosUnitTestBase {
                 .thenReturn(true);
         when(userPropertyDAO.getProp(eq("999998"), eq(UserProperty.LAB_MACRO_JSON))).thenReturn(macroProperty);
 
-        assertThat(newController(ReportMacroController.class).execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(ReportMacroController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getContentType()).isEqualTo("application/json; charset=UTF-8");
         assertThat(response.getCharacterEncoding()).isEqualTo(StandardCharsets.UTF_8.name());
@@ -223,7 +211,6 @@ class JsonResponseHeaderRegressionTest extends CarlosUnitTestBase {
         request.setParameter("typeList", "bp");
         request.setParameter("searchDate", "");
         addLoggedInInfo(request);
-        configureServletActionContext(request, response);
 
         MeasurementDao measurementDao = createAndRegisterMock(MeasurementDao.class);
         createAndRegisterMock(OscarAppointmentDao.class);
@@ -236,7 +223,7 @@ class JsonResponseHeaderRegressionTest extends CarlosUnitTestBase {
 
         MeasurementDataController action = newController(MeasurementDataController.class, measurementDao, securityInfoManager);
 
-        action.getDataByType();
+        action.getDataByType(request, response);
 
         String body = new String(response.getContentAsByteArray(), StandardCharsets.UTF_8);
         assertThat(response.getContentType()).isEqualTo("application/json; charset=UTF-8");
@@ -253,7 +240,6 @@ class JsonResponseHeaderRegressionTest extends CarlosUnitTestBase {
         request.setParameter("demographicNo", "123");
         request.setParameter("measurementType", "bp");
         addLoggedInInfo(request);
-        configureServletActionContext(request, response);
 
         MeasurementDao measurementDao = createAndRegisterMock(MeasurementDao.class);
         createAndRegisterMock(OscarAppointmentDao.class);
@@ -265,7 +251,7 @@ class JsonResponseHeaderRegressionTest extends CarlosUnitTestBase {
 
         MeasurementDataController action = newController(MeasurementDataController.class, measurementDao, securityInfoManager);
 
-        action.getMeasurementsByType();
+        action.getMeasurementsByType(request, response);
 
         String body = new String(response.getContentAsByteArray(), StandardCharsets.UTF_8);
         assertThat(response.getContentType()).isEqualTo("application/json; charset=UTF-8");
@@ -283,7 +269,6 @@ class JsonResponseHeaderRegressionTest extends CarlosUnitTestBase {
         request.setParameter("types", "bp");
         request.setParameter("appointmentNo", "1");
         addLoggedInInfo(request);
-        configureServletActionContext(request, response);
 
         MeasurementDao measurementDao = createAndRegisterMock(MeasurementDao.class);
         OscarAppointmentDao appointmentDao = createAndRegisterMock(OscarAppointmentDao.class);
@@ -297,7 +282,7 @@ class JsonResponseHeaderRegressionTest extends CarlosUnitTestBase {
 
         MeasurementDataController action = newController(MeasurementDataController.class, measurementDao, appointmentDao, securityInfoManager);
 
-        action.getLatestValues();
+        action.getLatestValues(request, response);
 
         String body = new String(response.getContentAsByteArray(), StandardCharsets.UTF_8);
         assertThat(response.getContentType()).isEqualTo("application/javascript; charset=UTF-8");
@@ -335,12 +320,6 @@ class JsonResponseHeaderRegressionTest extends CarlosUnitTestBase {
         validation.setMinLength(1);
         validation.setMaxLength(20);
         return validation;
-    }
-
-    private void configureServletActionContext(MockHttpServletRequest request, MockHttpServletResponse response) {
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
     }
 
     private void addLoggedInInfo(MockHttpServletRequest request) {

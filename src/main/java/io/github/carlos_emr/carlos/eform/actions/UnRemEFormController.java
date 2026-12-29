@@ -33,7 +33,6 @@ package io.github.carlos_emr.carlos.eform.actions;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.eform.EFormInstanceService;
@@ -46,10 +45,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
 
 @PageController
 public class UnRemEFormController extends PageSupport {
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
-
     private final SecurityInfoManager securityInfoManager;
     private final EFormInstanceService eFormInstanceService;
 
@@ -59,7 +54,7 @@ public class UnRemEFormController extends PageSupport {
     }
 
     @RequestMapping(path = "/eform/unRemoveEForm", method = {RequestMethod.GET, RequestMethod.POST})
-    public String execute() {
+    public String execute(HttpServletRequest request, HttpServletResponse response) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_eform", "w", null)) {
             throw new SecurityException("missing required sec object (_eform)");
@@ -87,7 +82,7 @@ public class UnRemEFormController extends PageSupport {
             return NONE;
         }
 
-        return REDIRECT + redirectTarget();
+        return REDIRECT + redirectTarget(request);
     }
 
     /**
@@ -97,7 +92,7 @@ public class UnRemEFormController extends PageSupport {
      *
      * @return the application-relative list route
      */
-    String redirectTarget() {
+    String redirectTarget(HttpServletRequest request) {
         if ("independent".equals(request.getParameter("callpage"))) {
             return EFormListRedirect.to("/eform/efmmanageindependentdeleted", request, "orderby");
         }

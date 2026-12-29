@@ -25,7 +25,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -63,213 +62,222 @@ public final class ViewReportController extends PageSupport {
     @RequestMapping(path = "/oscarReport/ViewManageDemographicQueryFavourites",
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/oscarReport/ManageDemographicQueryFavourites.jsp")
-    public String viewManageDemographicQueryFavourites() throws Exception {
-        return execute();
+    public String viewManageDemographicQueryFavourites(HttpServletRequest request, HttpServletResponse response)
+            throws Exception {
+        return execute(request, response);
     }
 
     @RequestMapping(path = "/oscarReport/ViewReportDemographicReport", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/oscarReport/ReportDemographicReport.jsp")
-    public String viewReportDemographicReport() throws Exception {
-        return execute();
+    public String viewReportDemographicReport(HttpServletRequest request, HttpServletResponse response)
+            throws Exception {
+        return execute(request, response);
     }
 
     @RequestMapping(path = "/oscarReport/ViewEditCodeDesc", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/oscarReport/editCodeDesc.jsp")
-    public String viewEditCodeDesc() throws Exception {
-        return execute();
+    public String viewEditCodeDesc(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        return execute(request, response);
     }
 
     @RequestMapping(path = "/oscarReport/ViewManageProvider", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/oscarReport/manageProvider.jsp")
-    public String viewManageProvider() throws Exception {
-        return execute();
+    public String viewManageProvider(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        return execute(request, response);
     }
 
     @RequestMapping(path = "/oscarReport/oscarMeasurements/ViewCDMReport",
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/oscarReport/oscarMeasurements/CDMReport.jsp")
-    public String viewCDMReport() throws Exception {
-        return execute();
+    public String viewCDMReport(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        return execute(request, response);
     }
 
     @RequestMapping(path = "/oscarReport/oscarMeasurements/ViewInitializeFrequencyOfRelevantTestsCDMReport",
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/oscarReport/oscarMeasurements/InitializeFrequencyOfRelevantTestsCDMReport.jsp")
-    public String viewInitializeFrequencyOfRelevantTestsCDMReport() throws Exception {
-        return execute();
+    public String viewInitializeFrequencyOfRelevantTestsCDMReport(HttpServletRequest request, HttpServletResponse response)
+            throws Exception {
+        return execute(request, response);
     }
 
     @RequestMapping(path = "/oscarReport/oscarMeasurements/ViewInitializePatientsInAbnormalRangeCDMReport",
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/oscarReport/oscarMeasurements/InitializePatientsInAbnormalRangeCDMReport.jsp")
-    public String viewInitializePatientsInAbnormalRangeCDMReport() throws Exception {
-        return execute();
+    public String viewInitializePatientsInAbnormalRangeCDMReport(HttpServletRequest request, HttpServletResponse response)
+            throws Exception {
+        return execute(request, response);
     }
 
     @RequestMapping(path = "/oscarReport/oscarMeasurements/ViewInitializePatientsMetGuidelineCDMReport",
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/oscarReport/oscarMeasurements/InitializePatientsMetGuidelineCDMReport.jsp")
-    public String viewInitializePatientsMetGuidelineCDMReport() throws Exception {
-        return execute();
+    public String viewInitializePatientsMetGuidelineCDMReport(HttpServletRequest request, HttpServletResponse response)
+            throws Exception {
+        return execute(request, response);
     }
 
     @RequestMapping(path = "/oscarReport/oscarMeasurements/ViewSelectCDMReport",
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/oscarReport/oscarMeasurements/SelectCDMReport.jsp")
-    public String viewSelectCDMReport() throws Exception {
-        return execute();
+    public String viewSelectCDMReport(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        return execute(request, response);
     }
 
     @RequestMapping(path = "/oscarReport/ViewOscarReportAgeSex", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/oscarReport/oscarReportAgeSex.jsp")
-    public String viewOscarReportAgeSex() throws Exception {
-        return execute();
+    public String viewOscarReportAgeSex(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        return execute(request, response);
     }
 
     @RequestMapping(path = "/oscarReport/ViewOscarReportCalendarPopup",
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/oscarReport/oscarReportCalendarPopup.jsp")
-    public String viewOscarReportCalendarPopup() throws Exception {
-        return execute();
+    public String viewOscarReportCalendarPopup(HttpServletRequest request, HttpServletResponse response)
+            throws Exception {
+        return execute(request, response);
     }
 
     @RequestMapping(path = "/oscarReport/ViewOscarReportDxReg", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/oscarReport/oscarReportDxReg.jsp")
-    public String viewOscarReportDxReg() throws Exception {
-        return execute();
+    public String viewOscarReportDxReg(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        return execute(request, response);
     }
 
     @RequestMapping(path = "/oscarReport/ViewPatientlist", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/oscarReport/patientlist.jsp")
-    public String viewPatientlist() throws Exception {
-        return execute();
+    public String viewPatientlist(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        return execute(request, response);
     }
 
     @RequestMapping(path = "/oscarReport/ViewProviderServiceReportExport",
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/oscarReport/provider_service_report_export.jsp")
-    public String viewProviderServiceReportExport() throws Exception {
-        return execute();
+    public String viewProviderServiceReportExport(HttpServletRequest request, HttpServletResponse response)
+            throws Exception {
+        return execute(request, response);
     }
 
     @RequestMapping(path = "/oscarReport/ViewProviderServiceReportForm",
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/oscarReport/provider_service_report_form.jsp")
-    public String viewProviderServiceReportForm() throws Exception {
-        return execute();
+    public String viewProviderServiceReportForm(HttpServletRequest request, HttpServletResponse response)
+            throws Exception {
+        return execute(request, response);
     }
 
     @RequestMapping(path = "/oscarReport/reportByTemplate/ViewClearSession",
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/oscarReport/reportByTemplate/clearSession.jsp")
-    public String viewClearSession() throws Exception {
-        return execute();
+    public String viewClearSession(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        return execute(request, response);
     }
 
     @RequestMapping(path = "/oscarReport/reportByTemplate/ViewListTemplates",
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/oscarReport/reportByTemplate/listTemplates.jsp")
-    public String viewListTemplates() throws Exception {
-        return execute();
+    public String viewListTemplates(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        return execute(request, response);
     }
 
     @RequestMapping(path = "/oscarReport/reportByTemplate/ViewReportConfiguration",
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/oscarReport/reportByTemplate/reportConfiguration.jsp")
-    public String viewReportConfiguration() throws Exception {
-        return execute();
+    public String viewReportConfiguration(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        return execute(request, response);
     }
 
     @RequestMapping(path = "/oscarReport/reportByTemplate/ViewResultReport",
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/oscarReport/reportByTemplate/resultReport.jsp")
-    public String viewResultReport() throws Exception {
-        return execute();
+    public String viewResultReport(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        return execute(request, response);
     }
 
     @RequestMapping(path = "/oscarReport/reportByTemplate/ViewTemplateGroups",
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/oscarReport/reportByTemplate/templateGroups.jsp")
-    public String viewTemplateGroups() throws Exception {
-        return execute();
+    public String viewTemplateGroups(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        return execute(request, response);
     }
 
     @RequestMapping(path = "/oscarReport/reportByTemplate/ViewViewTemplate",
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/oscarReport/reportByTemplate/viewTemplate.jsp")
-    public String viewViewTemplate() throws Exception {
-        return execute();
+    public String viewViewTemplate(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        return execute(request, response);
     }
 
     @RequestMapping(path = "/report/ViewClinicalExport", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/report/ClinicalExport.jsp")
-    public String viewClinicalExport() throws Exception {
-        return execute();
+    public String viewClinicalExport(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        return execute(request, response);
     }
 
     @RequestMapping(path = "/report/ViewGenerateLetters", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/report/GenerateLetters.jsp")
-    public String viewGenerateLetters() throws Exception {
-        return execute();
+    public String viewGenerateLetters(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        return execute(request, response);
     }
 
     @RequestMapping(path = "/report/ViewReportExport", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/report/reportExport.jsp")
-    public String viewReportExport() throws Exception {
-        return execute();
+    public String viewReportExport(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        return execute(request, response);
     }
 
     @RequestMapping(path = "/report/ViewReportFilter", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/report/reportFilter.jsp")
-    public String viewReportFilter() throws Exception {
-        return execute();
+    public String viewReportFilter(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        return execute(request, response);
     }
 
     @RequestMapping(path = "/report/ViewReportResult", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/report/reportResult.jsp")
-    public String viewReportResult() throws Exception {
-        return execute();
+    public String viewReportResult(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        return execute(request, response);
     }
 
     @RequestMapping(path = "/report/ViewReportedblist", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/report/reportedblist.jsp")
-    public String viewReportedblist() throws Exception {
-        return execute();
+    public String viewReportedblist(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        return execute(request, response);
     }
 
     @RequestMapping(path = "/report/ViewReportindex", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/report/reportindex.jsp")
-    public String viewReportindex() throws Exception {
-        return execute();
+    public String viewReportindex(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        return execute(request, response);
     }
 
     @RequestMapping(path = "/report/ViewReportonbilledphcp", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/report/reportonbilledphcp.jsp")
-    public String viewReportonbilledphcp() throws Exception {
-        return execute();
+    public String viewReportonbilledphcp(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        return execute(request, response);
     }
 
-    public String execute() throws Exception {
-        return view(false);
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        return view(request, response, false);
     }
 
     @RequestMapping(path = "/oscarReport/ViewOscarReportCatchment", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/oscarReport/oscarReportCatchment.jsp")
-    public String viewOscarReportCatchment() throws Exception {
-        return ontarioOnly();
+    public String viewOscarReportCatchment(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        return ontarioOnly(request, response);
     }
 
     @RequestMapping(path = "/oscarReport/ViewOscarReportVisitControl", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/oscarReport/oscarReportVisitControl.jsp")
-    public String viewOscarReportVisitControl() throws Exception {
-        return ontarioOnly();
+    public String viewOscarReportVisitControl(HttpServletRequest request, HttpServletResponse response)
+            throws Exception {
+        return ontarioOnly(request, response);
     }
 
     /** Gate for Ontario-only administration reports (returns 404 outside billregion=ON). */
-    public String ontarioOnly() throws Exception {
-        String result = view(false);
+    public String ontarioOnly(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String result = view(request, response, false);
         if (SUCCESS.equals(result) && !CarlosProperties.getInstance().isOntarioBillingRegion()) {
-            CurrentRequest.getResponse().sendError(
+            response.sendError(
                     HttpServletResponse.SC_NOT_FOUND,
                     "Report is only available under the Ontario billing profile");
             return NONE;
@@ -281,17 +289,16 @@ public final class ViewReportController extends PageSupport {
     @RequestMapping(path = "/oscarReport/reportByTemplate/ViewAddEditTemplate",
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/oscarReport/reportByTemplate/addEditTemplate.jsp")
-    public String templateEditor() throws Exception {
-        return view(true);
+    public String templateEditor(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        return view(request, response, true);
     }
 
     /** Supply the policy notice for authorized authors before rendering Template Library. */
     @RequestMapping(path = "/oscarReport/reportByTemplate/ViewHomePage",
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/oscarReport/reportByTemplate/homePage.jsp")
-    public String templateLibrary() throws Exception {
-        String result = view(true);
-        HttpServletRequest request = CurrentRequest.getRequest();
+    public String templateLibrary(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String result = view(request, response, true);
         if (SUCCESS.equals(result) && ReportTemplateAuthoring.isAllowed(
                 securityInfoManager, LoggedInInfo.getLoggedInInfoFromSession(request))) {
             request.setAttribute("refusedReportTemplates", new ReportManager().findRefusedTemplates());
@@ -299,8 +306,9 @@ public final class ViewReportController extends PageSupport {
         return result;
     }
 
-    private String view(boolean allowTemplateAuthor) throws Exception {
+    private String view(HttpServletRequest request, HttpServletResponse response,
+            boolean allowTemplateAuthor) throws Exception {
         return ReportPageAccess.granted(securityInfoManager, allowTemplateAuthor,
-                CurrentRequest.getRequest(), CurrentRequest.getResponse()) ? SUCCESS : NONE;
+                request, response) ? SUCCESS : NONE;
     }
 }

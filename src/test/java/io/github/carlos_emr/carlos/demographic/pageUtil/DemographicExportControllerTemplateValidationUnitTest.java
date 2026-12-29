@@ -103,7 +103,7 @@ class DemographicExportControllerTemplateValidationUnitTest extends DemographicE
             action.setDemographicNo("123");
             action.setTemplate(String.valueOf(DemographicExportController.E2E));
 
-            String result = action.execute();
+            String result = action.execute(request, response);
 
             // NONE, not "fail": a "fail" result forwards the export page into a 400 response, and
             // ResponseSanitizationFilter cannot replay a captured 4xx body of that size, which
@@ -124,7 +124,7 @@ class DemographicExportControllerTemplateValidationUnitTest extends DemographicE
             action.setDemographicNo("123");
             action.setTemplate("not-a-template");
 
-            String result = action.execute();
+            String result = action.execute(request, response);
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             verify(response).setStatus(HttpServletResponse.SC_BAD_REQUEST);
@@ -148,7 +148,7 @@ class DemographicExportControllerTemplateValidationUnitTest extends DemographicE
             action.setDemographicNo("123");
             action.setTemplate(String.valueOf(template));
 
-            String result = action.execute();
+            String result = action.execute(request, response);
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             verify(response).setStatus(HttpServletResponse.SC_BAD_REQUEST);
@@ -162,7 +162,7 @@ class DemographicExportControllerTemplateValidationUnitTest extends DemographicE
             action.setDemographicNo("123");
             action.setTemplate(String.valueOf(DemographicExportController.E2E));
 
-            action.execute();
+            action.execute(request, response);
 
             ArgumentCaptor<OscarLog> auditLogCaptor = ArgumentCaptor.forClass(OscarLog.class);
             logActionMock.verify(() -> LogAction.addLogSynchronous(auditLogCaptor.capture()));

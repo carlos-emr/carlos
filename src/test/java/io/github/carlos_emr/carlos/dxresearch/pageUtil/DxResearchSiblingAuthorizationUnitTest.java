@@ -4,7 +4,6 @@
  */
 package io.github.carlos_emr.carlos.dxresearch.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.dxresearch.bean.dxCodeSearchBeanHandler;
@@ -52,14 +51,11 @@ class DxResearchSiblingAuthorizationUnitTest extends CarlosUnitTestBase {
         var response = new MockHttpServletResponse();
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), login);
         request.setParameter("codeType", "icd9");
-        try (var servlet = mockStatic(CurrentRequest.class);
-             var searches = mockConstruction(dxCodeSearchBeanHandler.class);
+        try (var searches = mockConstruction(dxCodeSearchBeanHandler.class);
              var lists = mockConstruction(dxQuickListItemsHandler.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             var action = action(items);
 
-            assertThatThrownBy(() -> PageRequests.call(action, "execute")).isInstanceOf(SecurityException.class)
+            assertThatThrownBy(() -> PageRequests.call(action, "execute", request, response)).isInstanceOf(SecurityException.class)
                     .hasMessage("missing required sec object (_dxresearch)");
             verify(security).hasPrivilege(login, "_dxresearch", "r", null);
             assertThat(searches.constructed()).isEmpty();
@@ -80,13 +76,10 @@ class DxResearchSiblingAuthorizationUnitTest extends CarlosUnitTestBase {
         request.setParameter("codeType", "icd9");
         request.setParameter("xml_research1", "250.0");
         when(security.hasPrivilege(login, "_dxresearch", "r", null)).thenReturn(true);
-        try (var servlet = mockStatic(CurrentRequest.class);
-             var searches = mockConstruction(dxCodeSearchBeanHandler.class);
+        try (var searches = mockConstruction(dxCodeSearchBeanHandler.class);
              var lists = mockConstruction(dxQuickListItemsHandler.class);
              var systems = mockConstruction(dxResearchCodingSystem.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            assertThat(PageRequests.call(action(items), "execute")).isEqualTo(PageSupport.SUCCESS);
+            assertThat(PageRequests.call(action(items), "execute", request, response)).isEqualTo(PageSupport.SUCCESS);
             if (items) {
                 assertThat(lists.constructed()).hasSize(1);
                 assertThat(request.getSession().getAttribute("allQuickListItems")).isSameAs(lists.constructed().getFirst());

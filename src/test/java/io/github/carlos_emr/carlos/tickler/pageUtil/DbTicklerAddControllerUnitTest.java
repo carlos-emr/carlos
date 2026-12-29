@@ -21,7 +21,6 @@
  */
 package io.github.carlos_emr.carlos.tickler.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.model.Tickler;
 import io.github.carlos_emr.carlos.commn.model.enumerator.DocumentType;
@@ -72,7 +71,6 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 @Tag("tickler")
 class DbTicklerAddControllerUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
 
     private MockHttpServletRequest request;
@@ -86,9 +84,6 @@ class DbTicklerAddControllerUnitTest extends CarlosUnitTestBase {
         request = new MockHttpServletRequest("POST", "/tickler/DbTicklerAdd");
         request.setContextPath("/carlos");
         response = new MockHttpServletResponse();
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
         loggedInInfo = mock(LoggedInInfo.class);
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
@@ -123,7 +118,6 @@ class DbTicklerAddControllerUnitTest extends CarlosUnitTestBase {
     @AfterEach
     void tearDown() {
         loggedInInfoMock.close();
-        servletActionContextMock.close();
     }
 
     @Test
@@ -136,7 +130,7 @@ class DbTicklerAddControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("docType", "DOC");
         request.setParameter("docId", "12");
 
-        String result = newController(DbTicklerAddController.class).execute();
+        String result = newController(DbTicklerAddController.class).execute(request, response);
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
         ArgumentCaptor<Tickler> ticklerCaptor = ArgumentCaptor.forClass(Tickler.class);
@@ -158,7 +152,7 @@ class DbTicklerAddControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("docType", "mds");
         request.setParameter("docId", "5");
 
-        newController(DbTicklerAddController.class).execute();
+        newController(DbTicklerAddController.class).execute(request, response);
 
         ArgumentCaptor<Map<DocumentType, ? extends Collection<String>>> captor = ArgumentCaptor.forClass(Map.class);
         verify(ticklerAttachmentService).syncAttachments(eq(loggedInInfo), any(Tickler.class), captor.capture());
@@ -169,7 +163,7 @@ class DbTicklerAddControllerUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should not touch attachments when nothing was submitted")
     void shouldNotSync_whenNoAttachmentsSubmitted() throws Exception {
-        String result = newController(DbTicklerAddController.class).execute();
+        String result = newController(DbTicklerAddController.class).execute(request, response);
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
         verify(ticklerAttachmentService, never()).syncAttachments(any(), any(), any());
@@ -183,7 +177,7 @@ class DbTicklerAddControllerUnitTest extends CarlosUnitTestBase {
         doThrow(new SecurityException("doc attachment does not belong to the patient"))
                 .when(ticklerAttachmentService).syncAttachments(any(), any(), any());
 
-        String result = newController(DbTicklerAddController.class).execute();
+        String result = newController(DbTicklerAddController.class).execute(request, response);
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute("rowsAffected")).isEqualTo(true);
@@ -198,7 +192,7 @@ class DbTicklerAddControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("docType", "DOC");
         if (docId != null) request.setParameter("docId", docId);
 
-        assertThat(newController(DbTicklerAddController.class).execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(DbTicklerAddController.class).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
 
         verify(ticklerAttachmentService, never()).syncAttachments(any(), any(), any());
         assertThat(request.getAttribute("rowsAffected")).isEqualTo(true);
@@ -211,7 +205,7 @@ class DbTicklerAddControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("docType", "XYZ");
         request.setParameter("docId", "5");
 
-        newController(DbTicklerAddController.class).execute();
+        newController(DbTicklerAddController.class).execute(request, response);
 
         verify(ticklerAttachmentService, never()).syncAttachments(any(), any(), any());
         assertThat(request.getAttribute("ticklerLinkFailed")).isEqualTo(true);
@@ -220,7 +214,7 @@ class DbTicklerAddControllerUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldRejectUnavailableRecipient_beforeSavingTask() throws Exception {
         request.setParameter("task_assigned_to", "missing-provider");
-        assertThat(newController(DbTicklerAddController.class).execute()).isEqualTo("recipientRefused");
+        assertThat(newController(DbTicklerAddController.class).execute(request, response)).isEqualTo("recipientRefused");
         assertThat(response.getStatus()).isEqualTo(400);
         verify(ticklerManager, never()).addTickler(any(), any());
         verifyNoInteractions(ticklerAttachmentService);
@@ -231,7 +225,7 @@ class DbTicklerAddControllerUnitTest extends CarlosUnitTestBase {
         var providers = io.github.carlos_emr.carlos.utility.SpringUtils.getBean(
                 io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao.class);
         providers.getProvider("999998").setStatus("0");
-        assertThat(newController(DbTicklerAddController.class).execute()).isEqualTo("recipientRefused");
+        assertThat(newController(DbTicklerAddController.class).execute(request, response)).isEqualTo("recipientRefused");
         assertThat(response.getStatus()).isEqualTo(400);
         verify(ticklerManager, never()).addTickler(any(), any());
         verifyNoInteractions(ticklerAttachmentService);

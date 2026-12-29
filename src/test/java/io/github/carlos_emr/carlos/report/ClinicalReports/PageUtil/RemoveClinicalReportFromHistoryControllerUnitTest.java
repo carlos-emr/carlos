@@ -8,10 +8,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.report.ClinicalReports.ReportEvaluator;
@@ -202,10 +200,10 @@ class RemoveClinicalReportFromHistoryControllerUnitTest extends CarlosUnitTestBa
         request.setSession(session);
         request.setParameter("key", first.getKey());
         var firstSnapshot = reports(first);
-        var removal = removalAction(response);
+        var removal = removalAction();
 
         try (var workers = Executors.newFixedThreadPool(2)) {
-            var removed = workers.submit(removal::execute);
+            var removed = workers.submit(() -> removal.execute(request, response));
             assertThat(removingLast.await(5, TimeUnit.SECONDS)).isTrue();
             var appended = workers.submit(() -> {
                 appendRequested.countDown();
@@ -241,16 +239,12 @@ class RemoveClinicalReportFromHistoryControllerUnitTest extends CarlosUnitTestBa
     }
 
     private String remove(MockHttpServletResponse answer) {
-        return removalAction(answer).execute();
+        return removalAction().execute(request, answer);
     }
 
-    private RemoveClinicalReportFromHistoryController removalAction(MockHttpServletResponse answer) {
+    private RemoveClinicalReportFromHistoryController removalAction() {
         var security = createAndRegisterMock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(), eq("_report"), eq("r"), isNull())).thenReturn(true);
-        try (var servlet = mockStatic(CurrentRequest.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            servlet.when(CurrentRequest::getResponse).thenReturn(answer);
-            return newController(RemoveClinicalReportFromHistoryController.class);
-        }
+        return newController(RemoveClinicalReportFromHistoryController.class);
     }
 }

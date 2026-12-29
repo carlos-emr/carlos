@@ -15,7 +15,6 @@ package io.github.carlos_emr.carlos.documentManager.actions;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.form.FormBinder;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
@@ -124,7 +123,6 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 @Tag("documentManager")
 class AddEditDocumentControllerUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
 
     @Mock
@@ -194,10 +192,6 @@ class AddEditDocumentControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         response = new MockHttpServletResponse();
 
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
-
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(mockLoggedInInfo);
@@ -245,9 +239,6 @@ class AddEditDocumentControllerUnitTest extends CarlosUnitTestBase {
         if (loggedInInfoMock != null) {
             loggedInInfoMock.close();
         }
-        if (servletActionContextMock != null) {
-            servletActionContextMock.close();
-        }
     }
 
     @Test
@@ -284,7 +275,7 @@ class AddEditDocumentControllerUnitTest extends CarlosUnitTestBase {
         action.setMode("123"); action.setFunction("demographic"); action.setFunctionId("123");
         action.setReviewDoc(true); action.setExtraReviewDoc(true); action.setExtraReviewerId("999998");
         try (MockedStatic<EDocUtil> documents = mockStatic(EDocUtil.class)) {
-            assertThatThrownBy(action::execute2).isInstanceOf(SecurityException.class);
+            assertThatThrownBy(() -> action.execute2(request, response)).isInstanceOf(SecurityException.class);
             documents.verifyNoInteractions(); logActionMock.verifyNoInteractions();
             verify(reviewers, never()).persist(any());
             verify(reviewers, never()).remove(any());
@@ -296,7 +287,7 @@ class AddEditDocumentControllerUnitTest extends CarlosUnitTestBase {
     void inaccessibleNewPatientIsDeniedBeforeUploadValidationOrClinicalWrites() {
         action.setMode("add"); action.setFunction("demographic"); action.setFunctionId("987");
         try (MockedStatic<EDocUtil> documents = mockStatic(EDocUtil.class)) {
-            assertThatThrownBy(action::execute2).isInstanceOf(SecurityException.class);
+            assertThatThrownBy(() -> action.execute2(request, response)).isInstanceOf(SecurityException.class);
             documents.verifyNoInteractions(); logActionMock.verifyNoInteractions();
             assertThat(request.getAttribute("docerrors")).isNull();
         }
@@ -305,21 +296,21 @@ class AddEditDocumentControllerUnitTest extends CarlosUnitTestBase {
     @Test
     void mixedCaseAndWhitespaceDemographicTargetCannotBypassPatientAuthorization() {
         action.setMode("add"); action.setFunction(" DeMoGrApHiC "); action.setFunctionId("987");
-        assertThatThrownBy(action::execute2).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action.execute2(request, response)).isInstanceOf(SecurityException.class);
         org.mockito.Mockito.verify(mockSecurityInfoManager).isAllowedAccessToPatientRecord(mockLoggedInInfo, 987);
     }
 
     @Test
     void collationLookalikeModuleCannotBypassPatientAuthorization() {
         action.setMode("add"); action.setFunction("demograph\u0131c"); action.setFunctionId("987");
-        assertThatThrownBy(action::execute2).isInstanceOf(SecurityException.class).hasMessageContaining("module");
+        assertThatThrownBy(() -> action.execute2(request, response)).isInstanceOf(SecurityException.class).hasMessageContaining("module");
     }
 
     @Test
     void accessiblePatientWithoutDocumentWritePrivilegeCannotUpload() {
         action.setMode("add"); action.setFunction("demographic"); action.setFunctionId("123");
         when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_edoc", "w", "123")).thenReturn(false);
-        assertThatThrownBy(action::execute2).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action.execute2(request, response)).isInstanceOf(SecurityException.class);
     }
 
     @Test
@@ -329,7 +320,7 @@ class AddEditDocumentControllerUnitTest extends CarlosUnitTestBase {
         action.setMode("123"); action.setFunction("provider"); action.setFunctionId("999998");
         action.setDocDesc("Owned metadata edit"); action.setDocType("Consultant Report"); action.setAppointmentNo("0");
         try (MockedStatic<EDocUtil> documents = mockStatic(EDocUtil.class)) {
-            assertThat(action.execute2()).isEqualTo("successEdit");
+            assertThat(action.execute2(request, response)).isEqualTo("successEdit");
             documents.verify(() -> EDocUtil.editDocumentSQL(any(EDoc.class), eq(false)));
         } finally {
             if (previous == null) CarlosProperties.getInstance().remove("ALLOW_UPDATE_DOCUMENT_CONTENT");
@@ -349,7 +340,7 @@ class AddEditDocumentControllerUnitTest extends CarlosUnitTestBase {
         prepareReviewPost(reviewDoc, extraReviewDoc);
         java.util.Date before = new java.util.Date((System.currentTimeMillis() / 1000) * 1000);
         try (MockedStatic<EDocUtil> documents = mockStatic(EDocUtil.class)) {
-            assertThat(withContentUpdatesDisabled(action::execute2)).isEqualTo("successEdit");
+            assertThat(withContentUpdatesDisabled(() -> action.execute2(request, response))).isEqualTo("successEdit");
             var saved = org.mockito.ArgumentCaptor.forClass(EDoc.class);
             documents.verify(() -> EDocUtil.editDocumentSQL(saved.capture(), eq(true)));
             assertThat(saved.getValue().getReviewerId()).isEqualTo("999998");
@@ -377,7 +368,7 @@ class AddEditDocumentControllerUnitTest extends CarlosUnitTestBase {
         when(reviewers.findByDocumentNo(123)).thenReturn(List.of(extraReview("999996")));
         prepareReviewPost(reviewDoc, extraReviewDoc);
         try (MockedStatic<EDocUtil> documents = mockStatic(EDocUtil.class)) {
-            assertThat(withContentUpdatesDisabled(action::execute2)).isEqualTo("successEdit");
+            assertThat(withContentUpdatesDisabled(() -> action.execute2(request, response))).isEqualTo("successEdit");
             var saved = org.mockito.ArgumentCaptor.forClass(EDoc.class);
             documents.verify(() -> EDocUtil.editDocumentSQL(saved.capture(), eq(true)));
             assertThat(saved.getValue().getReviewerId()).isEqualTo("999997");
@@ -405,7 +396,7 @@ class AddEditDocumentControllerUnitTest extends CarlosUnitTestBase {
         // A double click or a second tab posts Reviewed again.
         prepareReviewPost(true, false);
         try (MockedStatic<EDocUtil> documents = mockStatic(EDocUtil.class)) {
-            assertThat(withContentUpdatesDisabled(action::execute2)).isEqualTo("successEdit");
+            assertThat(withContentUpdatesDisabled(() -> action.execute2(request, response))).isEqualTo("successEdit");
             var saved = org.mockito.ArgumentCaptor.forClass(EDoc.class);
             documents.verify(() -> EDocUtil.editDocumentSQL(saved.capture(), eq(true)));
             assertThat(saved.getValue().getReviewerId()).isEqualTo(stored.getReviewer());
@@ -421,7 +412,7 @@ class AddEditDocumentControllerUnitTest extends CarlosUnitTestBase {
     void shouldNotRecordReview_whenOnlyMetadataIsUpdated() {
         prepareReviewPost(false, false);
         try (MockedStatic<EDocUtil> documents = mockStatic(EDocUtil.class)) {
-            assertThat(withContentUpdatesDisabled(action::execute2)).isEqualTo("successEdit");
+            assertThat(withContentUpdatesDisabled(() -> action.execute2(request, response))).isEqualTo("successEdit");
             // A plain Update still clears the stored review, as it always has.
             documents.verify(() -> EDocUtil.editDocumentSQL(any(EDoc.class), eq(false)));
             verify(reviewers, never()).persist(any());
@@ -438,7 +429,7 @@ class AddEditDocumentControllerUnitTest extends CarlosUnitTestBase {
         when(storedDocuments.findForPageMutation(123)).thenReturn(null);
         prepareReviewPost(false, reviewRequested);
         try (MockedStatic<EDocUtil> documents = mockStatic(EDocUtil.class)) {
-            assertThat(withContentUpdatesDisabled(action::execute2)).isEqualTo("failEdit");
+            assertThat(withContentUpdatesDisabled(() -> action.execute2(request, response))).isEqualTo("failEdit");
             assertThat(request.getAttribute("docerrors")).isEqualTo(
                     new Hashtable<>(java.util.Map.of("documentmissing", "dms.error.documentMissing")));
             assertThat(request.getAttribute("editDocumentNo")).isEqualTo("123");
@@ -461,7 +452,7 @@ class AddEditDocumentControllerUnitTest extends CarlosUnitTestBase {
         try (MockedStatic<EDocUtil> documents = mockStatic(EDocUtil.class)) {
             documents.when(() -> EDocUtil.editDocumentSQL(any(EDoc.class), eq(true)))
                     .thenThrow(new IllegalStateException("synthetic database failure"));
-            assertThat(withContentUpdatesDisabled(action::execute2)).isEqualTo("failEdit");
+            assertThat(withContentUpdatesDisabled(() -> action.execute2(request, response))).isEqualTo("failEdit");
             // The extra-reviewer row was written inside the transaction that rolled back.
             verify(reviewers).persist(any());
             assertThat(transactions.rolledBack).isTrue();
@@ -487,7 +478,7 @@ class AddEditDocumentControllerUnitTest extends CarlosUnitTestBase {
         prepareReviewPost(true, false);
         request.setParameter("contentRevision", revision);
         try (MockedStatic<EDocUtil> documents = mockStatic(EDocUtil.class)) {
-            assertThat(withContentUpdatesDisabled(action::execute2)).isEqualTo("failEdit");
+            assertThat(withContentUpdatesDisabled(() -> action.execute2(request, response))).isEqualTo("failEdit");
             assertThat(((Hashtable<?, ?>) request.getAttribute("docerrors"))
                     .containsValue("dms.error.documentChanged")).isTrue();
             documents.verifyNoInteractions();
@@ -504,7 +495,7 @@ class AddEditDocumentControllerUnitTest extends CarlosUnitTestBase {
         String original = CarlosProperties.getInstance().getProperty("DOCUMENT_DIR");
         CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", directory.toString());
         try (MockedStatic<EDocUtil> documents = mockStatic(EDocUtil.class)) {
-            assertThat(withContentUpdatesDisabled(action::execute2)).isEqualTo("failEdit");
+            assertThat(withContentUpdatesDisabled(() -> action.execute2(request, response))).isEqualTo("failEdit");
             assertThat(((Hashtable<?, ?>) request.getAttribute("docerrors"))
                     .containsValue("documentMutation.sourceUnavailable")).isTrue();
             documents.verifyNoInteractions();
@@ -542,7 +533,7 @@ class AddEditDocumentControllerUnitTest extends CarlosUnitTestBase {
                 if ("rollback".equals(outcome)) throw new IllegalStateException("synthetic save failure");
                 return null;
             });
-            assertThat(action.execute2()).isEqualTo("success".equals(outcome) ? "successEdit" : "failEdit");
+            assertThat(action.execute2(request, response)).isEqualTo("success".equals(outcome) ? "successEdit" : "failEdit");
             assertThat(saved.get()).isNotNull();
             assertThat(saved.get().getReviewerId()).isEqualTo("999998");
             assertThat(saved.get().getContentType()).isEqualTo("text/plain");
@@ -570,7 +561,7 @@ class AddEditDocumentControllerUnitTest extends CarlosUnitTestBase {
         prepareReviewPost(false, false);
         action.setAppointmentNo("invalid");
         try (MockedStatic<EDocUtil> documents = mockStatic(EDocUtil.class)) {
-            assertThat(withContentUpdatesDisabled(action::execute2)).isEqualTo("failEdit");
+            assertThat(withContentUpdatesDisabled(() -> action.execute2(request, response))).isEqualTo("failEdit");
             @SuppressWarnings("unchecked")
             Hashtable<String, String> errors = (Hashtable<String, String>) request.getAttribute("docerrors");
             assertThat(errors).containsValue("dms.error.saveFailed");
@@ -590,7 +581,7 @@ class AddEditDocumentControllerUnitTest extends CarlosUnitTestBase {
         String previous = CarlosProperties.getInstance().getProperty("ALLOW_UPDATE_DOCUMENT_CONTENT");
         CarlosProperties.getInstance().setProperty("ALLOW_UPDATE_DOCUMENT_CONTENT", "true");
         try (MockedStatic<EDocUtil> documents = mockStatic(EDocUtil.class)) {
-            assertThatThrownBy(action::execute2).isInstanceOf(SecurityException.class)
+            assertThatThrownBy(() -> action.execute2(request, response)).isInstanceOf(SecurityException.class)
                     .hasMessage("Uploaded file is not a regular file");
             documents.verify(() -> EDocUtil.editDocumentSQL(any(EDoc.class), org.mockito.ArgumentMatchers.anyBoolean()), never());
             logActionMock.verifyNoInteractions();
@@ -606,7 +597,7 @@ class AddEditDocumentControllerUnitTest extends CarlosUnitTestBase {
         prepareReviewPost(false, false);
         storedDocuments.find(123).setDocdesc("Another clinician's newer description");
         try (MockedStatic<EDocUtil> documents = mockStatic(EDocUtil.class)) {
-            assertThat(withContentUpdatesDisabled(action::execute2)).isEqualTo("failEdit");
+            assertThat(withContentUpdatesDisabled(() -> action.execute2(request, response))).isEqualTo("failEdit");
             assertThat(((Hashtable<?, ?>) request.getAttribute("docerrors"))
                     .containsValue("dms.error.documentChanged")).isTrue();
             documents.verify(() -> EDocUtil.editDocumentSQL(any(EDoc.class), org.mockito.ArgumentMatchers.anyBoolean()), never());
@@ -624,7 +615,7 @@ class AddEditDocumentControllerUnitTest extends CarlosUnitTestBase {
                 .thenAnswer(call -> !revoked.get());
         when(storedDocuments.findForPageMutation(123)).thenAnswer(call -> { revoked.set(true); return stored; });
         try (MockedStatic<EDocUtil> documents = mockStatic(EDocUtil.class)) {
-            assertThatThrownBy(() -> withContentUpdatesDisabled(action::execute2))
+            assertThatThrownBy(() -> withContentUpdatesDisabled(() -> action.execute2(request, response)))
                     .hasCauseInstanceOf(SecurityException.class);
             documents.verify(() -> EDocUtil.editDocumentSQL(any(EDoc.class), org.mockito.ArgumentMatchers.anyBoolean()), never());
             logActionMock.verifyNoInteractions();
@@ -698,7 +689,7 @@ class AddEditDocumentControllerUnitTest extends CarlosUnitTestBase {
         action.setAppointmentNo("0"); action.setExtraReviewDoc(true);
         try (MockedStatic<EDocUtil> documents = mockStatic(EDocUtil.class);
              MockedStatic<PathValidationUtils> paths = mockStatic(PathValidationUtils.class)) {
-            assertThat(action.execute2()).isEqualTo("failEdit");
+            assertThat(action.execute2(request, response)).isEqualTo("failEdit");
             paths.verifyNoInteractions();
             documents.verifyNoInteractions();
             // Issue #6081: the user is told why nothing was saved.
@@ -956,7 +947,7 @@ class AddEditDocumentControllerUnitTest extends CarlosUnitTestBase {
                     eq(false)))
                     .thenThrow(new FileAlreadyExistsException("already there"));
 
-            String result = action.html5MultiUpload();
+            String result = action.html5MultiUpload(request, response);
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(409);
@@ -980,7 +971,7 @@ class AddEditDocumentControllerUnitTest extends CarlosUnitTestBase {
                     eq(false)))
                     .thenReturn(null);
 
-            String result = action.html5MultiUpload();
+            String result = action.html5MultiUpload(request, response);
 
             addEditDocumentActionMock.verify(() -> AddEditDocumentController.writeLocalFile(
                     any(InputStream.class),
@@ -995,7 +986,7 @@ class AddEditDocumentControllerUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should return bad request when html5 upload is missing")
     void shouldReturnBadRequest_whenHtml5UploadMissing() throws Exception {
-        String result = action.html5MultiUpload();
+        String result = action.html5MultiUpload(request, response);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
@@ -1019,7 +1010,7 @@ class AddEditDocumentControllerUnitTest extends CarlosUnitTestBase {
                     .getString("dms.addDocument.errorZeroSize");
             assertThat(localized).matches(".*[^\\x20-\\x7E].*");
 
-            String result = action.html5MultiUpload();
+            String result = action.html5MultiUpload(request, response);
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getHeader("oscar_error"))
@@ -1040,7 +1031,7 @@ class AddEditDocumentControllerUnitTest extends CarlosUnitTestBase {
         bindDocFileUpload(tempUploadFile, "echart-upload.txt", "text/plain");
         action.setAppointmentNo("123");
 
-        String result = action.html5MultiUpload();
+        String result = action.html5MultiUpload(request, response);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
@@ -1068,7 +1059,7 @@ class AddEditDocumentControllerUnitTest extends CarlosUnitTestBase {
                     eq(false)))
                     .thenReturn(partialFile);
 
-            String result = action.html5MultiUpload();
+            String result = action.html5MultiUpload(request, response);
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(500);
@@ -1103,7 +1094,7 @@ class AddEditDocumentControllerUnitTest extends CarlosUnitTestBase {
                 return "321";
             });
 
-            String result = action.html5MultiUpload();
+            String result = action.html5MultiUpload(request, response);
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(savedDocument.get()).isNotNull();
@@ -1149,7 +1140,7 @@ class AddEditDocumentControllerUnitTest extends CarlosUnitTestBase {
         try (MockedStatic<EDocUtil> eDocUtilMock = mockStatic(EDocUtil.class, CALLS_REAL_METHODS)) {
             eDocUtilMock.when(() -> EDocUtil.addDocumentSQL(any(EDoc.class))).thenReturn("321");
 
-            assertThat(action.html5MultiUpload()).isEqualTo(PageSupport.NONE);
+            assertThat(action.html5MultiUpload(request, response)).isEqualTo(PageSupport.NONE);
         } finally {
             if (originalDocumentDir == null) {
                 CarlosProperties.getInstance().remove("DOCUMENT_DIR");
@@ -1171,7 +1162,7 @@ class AddEditDocumentControllerUnitTest extends CarlosUnitTestBase {
 
         Files.deleteIfExists(tempUploadFile.toPath());
 
-        String result = action.html5MultiUpload();
+        String result = action.html5MultiUpload(request, response);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(500);
@@ -1192,7 +1183,7 @@ class AddEditDocumentControllerUnitTest extends CarlosUnitTestBase {
             pathValidationUtilsMock.when(() -> PathValidationUtils.validateUpload(any(File.class)))
                     .thenReturn(tempUploadFile);
 
-            String result = action.html5MultiUpload();
+            String result = action.html5MultiUpload(request, response);
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(500);
@@ -1322,7 +1313,7 @@ class AddEditDocumentControllerUnitTest extends CarlosUnitTestBase {
                     .thenReturn(new ArrayList<>(List.of("Consultant Report")));
             eDocUtilMock.when(() -> EDocUtil.addDocumentSQL(any(EDoc.class))).thenReturn("321");
 
-            String result = action.execute2();
+            String result = action.execute2(request, response);
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getRedirectedUrl())
@@ -1386,7 +1377,7 @@ class AddEditDocumentControllerUnitTest extends CarlosUnitTestBase {
             eDocUtilMock.when(() -> EDocUtil.addCaseMgmtNoteLink(any(CaseManagementNoteLink.class)))
                     .thenAnswer(call -> null);
 
-            assertThat(action.execute2()).isEqualTo(PageSupport.NONE);
+            assertThat(action.execute2(request, response)).isEqualTo(PageSupport.NONE);
 
             logActionMock.verify(() -> LogAction.addLog("999998", LogConst.ADD, LogConst.CON_DOCUMENT, "321",
                     request.getRemoteAddr(), "987"));
@@ -1447,7 +1438,7 @@ class AddEditDocumentControllerUnitTest extends CarlosUnitTestBase {
             eDocUtilMock.when(() -> EDocUtil.addCaseMgmtNoteLink(any(CaseManagementNoteLink.class)))
                     .thenAnswer(call -> null);
 
-            assertThat(action.execute2()).isEqualTo(PageSupport.NONE);
+            assertThat(action.execute2(request, response)).isEqualTo(PageSupport.NONE);
 
             ArgumentCaptor<CaseManagementNoteLink> link = ArgumentCaptor.forClass(CaseManagementNoteLink.class);
             eDocUtilMock.verify(() -> EDocUtil.addCaseMgmtNoteLink(link.capture()));
@@ -1550,7 +1541,7 @@ class AddEditDocumentControllerUnitTest extends CarlosUnitTestBase {
                     .thenReturn(new ArrayList<>(List.of("Consultant Report")));
             eDocUtilMock.when(() -> EDocUtil.addDocumentSQL(any(EDoc.class))).thenReturn("321");
 
-            assertThat(action.execute2()).isEqualTo(PageSupport.NONE);
+            assertThat(action.execute2(request, response)).isEqualTo(PageSupport.NONE);
             return response.getRedirectedUrl();
         } finally {
             if (originalDocumentDir == null) {
@@ -1610,7 +1601,7 @@ class AddEditDocumentControllerUnitTest extends CarlosUnitTestBase {
         action.setDocType("Consultant Report");
 
         try (MockedStatic<EDocUtil> documents = mockStatic(EDocUtil.class)) {
-            assertThat(action.execute2()).isEqualTo("failAdd");
+            assertThat(action.execute2(request, response)).isEqualTo("failAdd");
             documents.verifyNoInteractions();
         }
 
@@ -1649,7 +1640,7 @@ class AddEditDocumentControllerUnitTest extends CarlosUnitTestBase {
                     .thenReturn(new ArrayList<>(List.of("Consultant Report")));
             eDocUtilMock.when(() -> EDocUtil.addDocumentSQL(any(EDoc.class))).thenReturn("321");
 
-            assertThat(action.execute2()).isEqualTo(PageSupport.NONE);
+            assertThat(action.execute2(request, response)).isEqualTo(PageSupport.NONE);
 
             eDocUtilMock.verify(() -> EDocUtil.addDocumentSQL(stored.capture()));
         } finally {
@@ -1683,7 +1674,7 @@ class AddEditDocumentControllerUnitTest extends CarlosUnitTestBase {
         action.setAppointmentNo("0");
 
         try (MockedStatic<EDocUtil> documents = mockStatic(EDocUtil.class)) {
-            assertThat(action.execute2()).isEqualTo("failEdit");
+            assertThat(action.execute2(request, response)).isEqualTo("failEdit");
             documents.verifyNoInteractions();
         }
 
@@ -1708,7 +1699,7 @@ class AddEditDocumentControllerUnitTest extends CarlosUnitTestBase {
         ArgumentCaptor<EDoc> stored = ArgumentCaptor.forClass(EDoc.class);
 
         try (MockedStatic<EDocUtil> documents = mockStatic(EDocUtil.class)) {
-            assertThat(action.execute2()).isEqualTo("successEdit");
+            assertThat(action.execute2(request, response)).isEqualTo("successEdit");
             documents.verify(() -> EDocUtil.editDocumentSQL(stored.capture(), eq(false)));
         }
 
@@ -1725,7 +1716,7 @@ class AddEditDocumentControllerUnitTest extends CarlosUnitTestBase {
         action.setDocDesc("Consult note");
         action.setDocType("Consultant Report");
 
-        String result = action.execute2();
+        String result = action.execute2(request, response);
 
         assertThat(result).isEqualTo("failAdd");
         Hashtable<String, String> errors = (Hashtable<String, String>) request.getAttribute("docerrors");
@@ -1754,7 +1745,7 @@ class AddEditDocumentControllerUnitTest extends CarlosUnitTestBase {
         bindDocFileUpload(tempUploadFile, "empty-replacement.txt", "text/plain");
 
         try {
-            String result = action.execute2();
+            String result = action.execute2(request, response);
 
             assertThat(result).isEqualTo("failEdit");
             assertThat(request.getAttribute("editDocumentNo")).isEqualTo("123");
@@ -1791,7 +1782,7 @@ class AddEditDocumentControllerUnitTest extends CarlosUnitTestBase {
         action.setDocDesc("Consult note");
         action.setDocType("Consultant Report");
 
-        String result = action.execute2();
+        String result = action.execute2(request, response);
 
         assertThat(result).isEqualTo("failAdd");
         Hashtable<String, String> errors = (Hashtable<String, String>) request.getAttribute("docerrors");
@@ -1815,7 +1806,7 @@ class AddEditDocumentControllerUnitTest extends CarlosUnitTestBase {
             action.setDocDesc("Consult note");
             action.setDocType("Consultant Report");
 
-            String result = action.execute2();
+            String result = action.execute2(request, response);
 
             assertThat(result).isEqualTo("failAdd");
             Hashtable<String, String> errors = (Hashtable<String, String>) request.getAttribute("docerrors");
@@ -1934,7 +1925,7 @@ class AddEditDocumentControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         request.setParameter("queue", "981");
         var guarded = org.mockito.Mockito.spy(action);
-        org.assertj.core.api.Assertions.assertThatThrownBy(guarded::html5MultiUpload)
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> guarded.html5MultiUpload(request, response))
                 .isInstanceOf(SecurityException.class);
         org.mockito.Mockito.verify(guarded, org.mockito.Mockito.never()).getDocFile();
         org.mockito.Mockito.verify(mockSecurityInfoManager).hasPrivilege(

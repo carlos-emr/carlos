@@ -28,7 +28,6 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.admin.service.SecurityRecordUpdateCommand;
 import io.github.carlos_emr.carlos.admin.service.SecurityRecordUpdateService;
 import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -103,10 +102,7 @@ public class SecurityUpdateController extends PageSupport {
     @RequestMapping(path = "/admin/SecurityUpdate", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/admin/securityupdate.jsp")
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public String execute() throws Exception {
-        HttpServletRequest request = CurrentRequest.getRequest();
-        HttpServletResponse response = CurrentRequest.getResponse();
-
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         if (!methodSecurity.hasAdminWrite()) {
             throw new SecurityException("missing required sec object (_admin or _admin.userAdmin)");
         }

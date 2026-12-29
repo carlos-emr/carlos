@@ -30,7 +30,6 @@ package io.github.carlos_emr.carlos.integration.dashboard;
 import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
@@ -83,9 +82,6 @@ public class OutcomesDashboardController extends PageSupport {
             .enable(com.fasterxml.jackson.core.StreamReadFeature.STRICT_DUPLICATE_DETECTION.mappedFeature())
             .enable(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
 
-    private HttpServletRequest request = CurrentRequest.getRequest();
-    private HttpServletResponse response = CurrentRequest.getResponse();
-
     private final DashboardManager dashboardManager;
     private final ProviderManager2 providerManager;
     private final SecurityInfoManager securityInfoManager;
@@ -106,8 +102,8 @@ public class OutcomesDashboardController extends PageSupport {
      * @throws IOException if writing the response fails
      */
     @RequestMapping(path = "/web/dashboard/OutcomesDashboard", method = {RequestMethod.GET, RequestMethod.POST})
-    public String execute() throws IOException {
-        return refreshIndicators();
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        return refreshIndicators(request, response);
     }
 
     /**
@@ -116,10 +112,10 @@ public class OutcomesDashboardController extends PageSupport {
      * @return {@link #NONE}; every outcome writes its JSON status body directly
      * @throws IOException if writing the response fails
      */
-    public String refreshIndicators() throws IOException {
+    public String refreshIndicators(HttpServletRequest request, HttpServletResponse response) throws IOException {
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
-            writeError(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "method_not_allowed");
+            writeError(response, HttpServletResponse.SC_METHOD_NOT_ALLOWED, "method_not_allowed");
             return NONE;
         }
 
@@ -130,7 +126,7 @@ public class OutcomesDashboardController extends PageSupport {
 
         RefreshPayload payload = parsePayload(request.getParameterValues("data"));
         if (payload == null) {
-            writeError(HttpServletResponse.SC_BAD_REQUEST, "invalid_request");
+            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "invalid_request");
             return NONE;
         }
 
@@ -141,19 +137,19 @@ public class OutcomesDashboardController extends PageSupport {
                     || securityInfoManager.hasPrivilege(loggedInInfo, "_dashboardChgUser", SecurityInfoManager.READ, null);
             if (!canDelegate || !ReportCohortAccessResolver.withSecurityManager(securityInfoManager)
                     .isProviderInScope(loggedInInfo, targetProviderNo)) {
-                writeError(HttpServletResponse.SC_FORBIDDEN, "forbidden");
+                writeError(response, HttpServletResponse.SC_FORBIDDEN, "forbidden");
                 return NONE;
             }
         }
 
         if (!OutcomesDashboardUtils.isDashboardSharingEnabled(userPropertyDao, targetProviderNo)) {
-            writeError(HttpServletResponse.SC_FORBIDDEN, "sharing_not_enabled");
+            writeError(response, HttpServletResponse.SC_FORBIDDEN, "sharing_not_enabled");
             return NONE;
         }
 
         List<IndicatorTemplate> templates = dashboardManager.getIndicatorLibrary(loggedInInfo, true);
         if (templates == null) {
-            writeError(HttpServletResponse.SC_FORBIDDEN, "forbidden");
+            writeError(response, HttpServletResponse.SC_FORBIDDEN, "forbidden");
             return NONE;
         }
 
@@ -184,9 +180,9 @@ public class OutcomesDashboardController extends PageSupport {
         }
 
         if (publishFailed) {
-            writeError(HttpServletResponse.SC_BAD_GATEWAY, "publish_failed");
+            writeError(response, HttpServletResponse.SC_BAD_GATEWAY, "publish_failed");
         } else {
-            writeJson(HttpServletResponse.SC_OK, JSON.createObjectNode().put("published", published));
+            writeJson(response, HttpServletResponse.SC_OK, JSON.createObjectNode().put("published", published));
         }
         return NONE;
     }
@@ -241,11 +237,11 @@ public class OutcomesDashboardController extends PageSupport {
         return new RefreshPayload(username, names);
     }
 
-    private void writeError(int status, String code) throws IOException {
-        writeJson(status, JSON.createObjectNode().put("error", code));
+    private void writeError(HttpServletResponse response, int status, String code) throws IOException {
+        writeJson(response, status, JSON.createObjectNode().put("error", code));
     }
 
-    private void writeJson(int status, JsonNode body) throws IOException {
+    private void writeJson(HttpServletResponse response, int status, JsonNode body) throws IOException {
         byte[] payload = JSON.writeValueAsBytes(body);
         response.setStatus(status);
         response.setContentType("application/json; charset=UTF-8");

@@ -27,7 +27,6 @@ import jakarta.servlet.http.HttpServletResponse;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -65,8 +64,6 @@ public class CpsoSearchController extends PageSupport {
     private static final String EMPTY_RESPONSE = "{\"totalcount\":0,\"results\":[]}";
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
 
-    private final HttpServletRequest request = CurrentRequest.getRequest();
-    private final HttpServletResponse response = CurrentRequest.getResponse();
     private final SecurityInfoManager securityInfoManager;
 
     public CpsoSearchController(SecurityInfoManager securityInfoManager) {
@@ -87,7 +84,7 @@ public class CpsoSearchController extends PageSupport {
      * @return null (response written directly to output stream)
      */
     @RequestMapping(path = "/encounter/CpsoSearch", method = {RequestMethod.GET, RequestMethod.POST})
-    public String execute() {
+    public String execute(HttpServletRequest request, HttpServletResponse response) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (loggedInInfo == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_admin,_admin.consult", "w", null)) {
             throw new SecurityException("missing required security object _admin.consult");
@@ -98,7 +95,7 @@ public class CpsoSearchController extends PageSupport {
 
         // Reject blank queries
         if ((lastName == null || lastName.trim().isEmpty()) && (firstName == null || firstName.trim().isEmpty())) {
-            writeJsonResponse(EMPTY_RESPONSE);
+            writeJsonResponse(response, EMPTY_RESPONSE);
             return null;
         }
 
@@ -106,7 +103,7 @@ public class CpsoSearchController extends PageSupport {
         if ((lastName != null && lastName.length() > MAX_INPUT_LENGTH)
                 || (firstName != null && firstName.length() > MAX_INPUT_LENGTH)) {
             MiscUtils.getLogger().warn("CPSO search input exceeded max length");
-            writeJsonResponse(EMPTY_RESPONSE);
+            writeJsonResponse(response, EMPTY_RESPONSE);
             return null;
         }
 
@@ -114,10 +111,10 @@ public class CpsoSearchController extends PageSupport {
             LogAction.addLogSynchronous(loggedInInfo, LogConst.READ, "CPSO physician search");
             String cpsoResponse = callCpsoApi(lastName, firstName);
             String validatedJson = validateAndSanitizeJson(cpsoResponse);
-            writeJsonResponse(validatedJson);
+            writeJsonResponse(response, validatedJson);
         } catch (IOException e) {
             MiscUtils.getLogger().error("Error calling CPSO search API", e);
-            writeJsonResponse("{\"totalcount\":0,\"results\":[],\"errorCode\":\"CPSO_SERVICE_UNAVAILABLE\"}");
+            writeJsonResponse(response, "{\"totalcount\":0,\"results\":[],\"errorCode\":\"CPSO_SERVICE_UNAVAILABLE\"}");
         }
 
         return null;
@@ -201,7 +198,7 @@ public class CpsoSearchController extends PageSupport {
      */
     // FindSecBugs XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink.
     @SuppressFBWarnings(value = "XSS_SERVLET", justification = "response is JSON/encoded/static/binary/text content, not an HTML XSS sink")
-    private void writeJsonResponse(String json) {
+    private void writeJsonResponse(HttpServletResponse response, String json) {
         try {
             response.setContentType("application/json");
             response.setCharacterEncoding("UTF-8");

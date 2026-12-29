@@ -97,13 +97,6 @@ public abstract class CarlosWebTestBase extends CarlosTestBase {
 
         // Set up default security mocks first
         setUpSecurityMocks();
-
-        setUpPageRequest();
-    }
-
-    /** Makes the mock request and response the current page request. */
-    protected void setUpPageRequest() {
-        PageRequests.open(mockRequest, mockResponse);
     }
 
     /**
@@ -174,7 +167,6 @@ public abstract class CarlosWebTestBase extends CarlosTestBase {
         } finally {
             replacedSpringBeans.clear();
             usesOfDestroyedBeans.clear();
-            PageRequests.clear();
         }
     }
 
@@ -285,8 +277,7 @@ public abstract class CarlosWebTestBase extends CarlosTestBase {
      * Calls one handler method of a controller directly, without the page servlet
      */
     protected String executeActionMethod(PageSupport action, String methodName) throws Exception {
-        setUpPageRequest();
-        return PageRequests.call(action, methodName);
+        return PageRequests.call(action, methodName, mockRequest, mockResponse);
     }
 
     /**
@@ -357,7 +348,6 @@ public abstract class CarlosWebTestBase extends CarlosTestBase {
 
     @Override
     protected void cleanUp() {
-        PageRequests.clear();
         super.cleanUp();
     }
 }

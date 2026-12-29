@@ -21,7 +21,6 @@
  */
 package io.github.carlos_emr.carlos.prescript.gate;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -41,6 +40,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 
 import java.util.stream.Stream;
 
@@ -76,7 +76,6 @@ class RxRequestedPatientAccessUnitTest extends CarlosUnitTestBase {
     private MockHttpServletRequest request;
     private SecurityInfoManager securityInfoManager;
     private LoggedInInfo loggedInInfo;
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
 
     /** Every gate whose JSP resolves its Rx patient per request: {class, security object, privilege}. */
@@ -109,8 +108,6 @@ class RxRequestedPatientAccessUnitTest extends CarlosUnitTestBase {
                 .thenReturn(true);
         when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, DEMOGRAPHIC_NO)).thenReturn(true);
 
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
@@ -120,9 +117,6 @@ class RxRequestedPatientAccessUnitTest extends CarlosUnitTestBase {
     void tearDown() {
         if (loggedInInfoMock != null) {
             loggedInInfoMock.close();
-        }
-        if (servletActionContextMock != null) {
-            servletActionContextMock.close();
         }
     }
 
@@ -146,8 +140,8 @@ class RxRequestedPatientAccessUnitTest extends CarlosUnitTestBase {
         verify(securityInfoManager, never()).hasPrivilege(loggedInInfo, "_rx", "r", 99);
     }
 
-    private static String run(Class<? extends PageSupport> gate) throws Exception {
-        return PageRequests.call(newController(gate), "execute");
+    private String run(Class<? extends PageSupport> gate) throws Exception {
+        return PageRequests.call(newController(gate), "execute", request, new MockHttpServletResponse());
     }
 
     @ParameterizedTest(name = "{0}")

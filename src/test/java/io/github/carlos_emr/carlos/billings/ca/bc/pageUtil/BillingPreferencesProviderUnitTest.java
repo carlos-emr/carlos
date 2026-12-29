@@ -26,7 +26,6 @@ import java.util.ArrayList;
 import java.util.List;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingFormData;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingPreference;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingPreferencesDAO;
@@ -86,7 +85,6 @@ class BillingPreferencesProviderUnitTest extends CarlosUnitTestBase {
     private final PropertyDao propertyDao = mock(PropertyDao.class);
     private final BillingPreferencesDAO preferencesDao = mock(BillingPreferencesDAO.class);
     private final ProviderDao providerDao = mock(ProviderDao.class);
-    private MockedStatic<CurrentRequest> servletActionContext;
     private MockedStatic<LoggedInInfo> loggedInInfoStatic;
 
     @BeforeEach
@@ -101,10 +99,6 @@ class BillingPreferencesProviderUnitTest extends CarlosUnitTestBase {
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn(SIGNED_IN);
         // The page's Save form posts; a GET is refused (see shouldRefuseWith405_whenTheSaveIsNotPosted).
         when(request.getMethod()).thenReturn("POST");
-        // The actions read the request in their field initialisers, so these come first.
-        servletActionContext = mockStatic(CurrentRequest.class);
-        servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
-        servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
         loggedInInfoStatic = mockStatic(LoggedInInfo.class);
         loggedInInfoStatic.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class))).thenReturn(loggedInInfo);
     }
@@ -112,7 +106,6 @@ class BillingPreferencesProviderUnitTest extends CarlosUnitTestBase {
     @AfterEach
     void tearDown() {
         loggedInInfoStatic.close();
-        servletActionContext.close();
     }
 
     /** "" is what the page's form posts; "222222" is any other provider's number. */
@@ -128,7 +121,7 @@ class BillingPreferencesProviderUnitTest extends CarlosUnitTestBase {
         save.setDefaultBillingProvider("clinicdefault");
         save.setDefaultServiceLocation("A");
 
-        save.execute();
+        save.execute(request, response);
 
         ArgumentCaptor<Property> properties = ArgumentCaptor.forClass(Property.class);
         verify(propertyDao, atLeastOnce()).persist(properties.capture());
@@ -148,7 +141,7 @@ class BillingPreferencesProviderUnitTest extends CarlosUnitTestBase {
         SaveBillingPreferencesController save = newController(SaveBillingPreferencesController.class);
         save.setDefaultBillingForm("ER");
 
-        assertThat(save.execute()).isEqualTo("none");
+        assertThat(save.execute(request, response)).isEqualTo("none");
 
         verify(response).setHeader("Allow", "POST");
         verify(response).sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -175,7 +168,7 @@ class BillingPreferencesProviderUnitTest extends CarlosUnitTestBase {
         save.setDefaultBillingProvider("clinicdefault");
         save.setDefaultServiceLocation("clinicdefault");
 
-        save.execute();
+        save.execute(request, response);
 
         assertThat(own.getValue()).isEqualTo("true");
         verify(propertyDao, never()).merge(own);
@@ -198,7 +191,7 @@ class BillingPreferencesProviderUnitTest extends CarlosUnitTestBase {
             when(providerDao.getProvider(SIGNED_IN)).thenReturn(signedIn);
             ViewBillingPreferencesController view = newController(ViewBillingPreferencesController.class);
 
-            view.execute();
+            view.execute(request);
 
             // The selects otherwise fall to their first option, a real provider, which a Save then stores.
             assertThat(view.getDefaultBillingProvider()).isEqualTo("clinicdefault");
@@ -218,7 +211,7 @@ class BillingPreferencesProviderUnitTest extends CarlosUnitTestBase {
             when(providerDao.getProvider(SIGNED_IN)).thenReturn(signedIn);
             ViewBillingPreferencesController view = newController(ViewBillingPreferencesController.class);
 
-            assertThat(view.execute()).isEqualTo("success");
+            assertThat(view.execute(request)).isEqualTo("success");
 
             // A stored record switches on a referral type for every later bill of this provider.
             verify(preferencesDao, never()).saveUserPreferences(any());
@@ -248,7 +241,7 @@ class BillingPreferencesProviderUnitTest extends CarlosUnitTestBase {
             ViewBillingPreferencesController view = newController(ViewBillingPreferencesController.class);
             view.setProviderNo(requestedProviderNo);
 
-            view.execute();
+            view.execute(request);
 
             verify(preferencesDao).getUserBillingPreference(SIGNED_IN);
             verify(preferencesDao, never()).getUserBillingPreference(requestedProviderNo);

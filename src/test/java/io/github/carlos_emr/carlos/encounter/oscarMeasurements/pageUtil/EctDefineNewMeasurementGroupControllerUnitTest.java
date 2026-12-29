@@ -24,7 +24,6 @@ package io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil;
 
 import java.util.List;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.MeasurementGroupCreationService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -73,7 +72,6 @@ class EctDefineNewMeasurementGroupControllerUnitTest {
     private LoggedInInfo login;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
-    private MockedStatic<CurrentRequest> servlet;
     private MockedStatic<LoggedInInfo> loggedIn;
     private EctDefineNewMeasurementGroupController action;
 
@@ -84,9 +82,6 @@ class EctDefineNewMeasurementGroupControllerUnitTest {
         login = mock(LoggedInInfo.class);
         request = new MockHttpServletRequest("POST", "/encounter/oscarMeasurements/DefineNewMeasurementGroup");
         response = new MockHttpServletResponse();
-        servlet = mockStatic(CurrentRequest.class);
-        servlet.when(CurrentRequest::getRequest).thenReturn(request);
-        servlet.when(CurrentRequest::getResponse).thenReturn(response);
         loggedIn = mockStatic(LoggedInInfo.class);
         loggedIn.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(login);
         when(security.hasPrivilege(login, "_admin.measurements", "w", null)).thenReturn(true);
@@ -101,7 +96,6 @@ class EctDefineNewMeasurementGroupControllerUnitTest {
     @AfterEach
     void tearDown() {
         loggedIn.close();
-        servlet.close();
     }
 
     @ParameterizedTest
@@ -109,7 +103,7 @@ class EctDefineNewMeasurementGroupControllerUnitTest {
     void shouldRefuseTheRequestBeforeAnyCheck_whenNotPosted(String method) throws Exception {
         request.setMethod(method);
 
-        assertThat(action.execute()).isEqualTo(EctDefineNewMeasurementGroupController.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(EctDefineNewMeasurementGroupController.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(creation, security);
@@ -117,7 +111,7 @@ class EctDefineNewMeasurementGroupControllerUnitTest {
 
     @Test
     void shouldContinueToTypeSelectionWithoutWriting_whenTheNameIsNew() throws Exception {
-        assertThat(action.execute()).isEqualTo("continue");
+        assertThat(action.execute(request, response)).isEqualTo("continue");
 
         verify(creation).groupExists(GROUP);
         verify(creation, never()).create(anyString(), anyInt(), any());
@@ -131,7 +125,7 @@ class EctDefineNewMeasurementGroupControllerUnitTest {
     void shouldCarryNoStyleSheet_whenNoneOrAnUnknownValueIsChosen(String styleSheet) throws Exception {
         action.setStyleSheet(styleSheet);
 
-        assertThat(action.execute()).isEqualTo("continue");
+        assertThat(action.execute(request, response)).isEqualTo("continue");
         assertThat(request.getAttribute("styleSheet")).isEqualTo(0);
     }
 
@@ -139,7 +133,7 @@ class EctDefineNewMeasurementGroupControllerUnitTest {
     void shouldReportTheDuplicate_whenTheNameIsAlreadyDefined() throws Exception {
         when(creation.groupExists(GROUP)).thenReturn(true);
 
-        assertThat(action.execute()).isEqualTo("error");
+        assertThat(action.execute(request, response)).isEqualTo("error");
         assertThat(request.getAttribute("actionErrors")).isEqualTo(List.of("duplicate"));
         assertThat(request.getSession().getAttribute("groupName")).isNull();
         verify(creation, never()).create(anyString(), anyInt(), any());
@@ -151,7 +145,7 @@ class EctDefineNewMeasurementGroupControllerUnitTest {
     void shouldReportAnInvalidName_beforeLookingItUp(String name) throws Exception {
         action.setGroupName(name);
 
-        assertThat(action.execute()).isEqualTo("error");
+        assertThat(action.execute(request, response)).isEqualTo("error");
         assertThat(request.getAttribute("actionErrors")).isEqualTo(List.of("invalid"));
         verifyNoInteractions(creation);
         assertThat(request.getSession().getAttribute("groupName")).isNull();
@@ -164,7 +158,7 @@ class EctDefineNewMeasurementGroupControllerUnitTest {
     void shouldPutTheSubmittedNameAsTyped_inTheErrorMessage(String name) throws Exception {
         action.setGroupName(name);
 
-        action.execute();
+        action.execute(request, response);
 
         verify(action).getText("errors.invalid", new String[]{name == null ? "" : name});
     }
@@ -173,7 +167,7 @@ class EctDefineNewMeasurementGroupControllerUnitTest {
     void shouldDenyTheRequest_withoutEitherAdministratorPrivilege() {
         when(security.hasPrivilege(login, "_admin.measurements", "w", null)).thenReturn(false);
 
-        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class)
+        assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_admin.measurements)");
         verifyNoInteractions(creation);
     }

@@ -22,7 +22,6 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.ManageBillingLocationViewModel;
 import io.github.carlos_emr.carlos.commn.dao.ClinicLocationDao;
@@ -67,7 +66,6 @@ import static org.mockito.Mockito.when;
 @Tag("billing")
 class ManageBillingLocationControllerUnitTest {
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private AutoCloseable mockitoCloseable;
 
@@ -85,10 +83,6 @@ class ManageBillingLocationControllerUnitTest {
         mockResponse = new MockHttpServletResponse();
         mockRequest.setMethod("GET");
 
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
-
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(mockLoggedInInfo);
@@ -99,7 +93,6 @@ class ManageBillingLocationControllerUnitTest {
     @AfterEach
     void tearDown() throws Exception {
         if (loggedInInfoMock != null) loggedInInfoMock.close();
-        if (servletActionContextMock != null) servletActionContextMock.close();
         if (mockitoCloseable != null) mockitoCloseable.close();
     }
 
@@ -111,7 +104,7 @@ class ManageBillingLocationControllerUnitTest {
         ManageBillingLocationController action = new ManageBillingLocationController(
                 mockSecurityInfoManager, mockClinicLocationDao);
 
-        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
         // isInstanceOf catches a future refactor that stashes the wrong-shape
         // viewmodel (e.g., the BillType model instead of Location); a bare
         // isNotNull would let that regression slip through.
@@ -133,7 +126,7 @@ class ManageBillingLocationControllerUnitTest {
         ManageBillingLocationController action = new ManageBillingLocationController(
                 mockSecurityInfoManager, mockClinicLocationDao);
 
-        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
         ManageBillingLocationViewModel model =
                 (ManageBillingLocationViewModel) mockRequest.getAttribute("manageLocationModel");
         assertThat(model.getLocations()).hasSize(1);
@@ -155,7 +148,7 @@ class ManageBillingLocationControllerUnitTest {
         ManageBillingLocationController action = new ManageBillingLocationController(
                 mockSecurityInfoManager, mockClinicLocationDao);
 
-        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
         verify(mockClinicLocationDao).removeByClinicLocationNo("42");
     }
 
@@ -169,7 +162,7 @@ class ManageBillingLocationControllerUnitTest {
         ManageBillingLocationController action = new ManageBillingLocationController(
                 mockSecurityInfoManager, mockClinicLocationDao);
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         verify(mockClinicLocationDao, never()).removeByClinicLocationNo(any());
     }
@@ -185,7 +178,7 @@ class ManageBillingLocationControllerUnitTest {
         ManageBillingLocationController action = new ManageBillingLocationController(
                 mockSecurityInfoManager, mockClinicLocationDao);
 
-        assertThatThrownBy(action::execute)
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_admin.billing");
         verify(mockClinicLocationDao, never()).removeByClinicLocationNo(any());

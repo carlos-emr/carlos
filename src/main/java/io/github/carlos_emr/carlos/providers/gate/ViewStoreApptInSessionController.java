@@ -120,7 +120,7 @@ public final class ViewStoreApptInSessionController extends BaseProviderViewGate
     }
 
     @RequestMapping(path = "/provider/ViewStoreApptInSession", method = {RequestMethod.GET, RequestMethod.POST})
-    public String viewStoreApptInSession() throws Exception {
-        return execute();
+    public String viewStoreApptInSession(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        return execute(request, response);
     }
 }

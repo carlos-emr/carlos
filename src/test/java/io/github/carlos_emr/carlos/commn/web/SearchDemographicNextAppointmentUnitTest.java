@@ -26,7 +26,6 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.dao.DemographicCustDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
@@ -84,12 +83,10 @@ class SearchDemographicNextAppointmentUnitTest extends CarlosUnitTestBase {
         request.setParameter("jqueryJSON", "true");
         // Keep this appointment contract independent of the site's program defaults.
         request.setParameter("outofdomain", "true");
-        PageRequests.open(request, response);
     }
 
     @AfterEach
     void restoreRequestAndProperties() {
-        PageRequests.clear();
         if (previousWorkflowEnhance == null) {
             CarlosProperties.getInstance().remove("workflow_enhance");
         } else {
@@ -116,7 +113,7 @@ class SearchDemographicNextAppointmentUnitTest extends CarlosUnitTestBase {
     }
 
     private List<Map<String, Object>> search() throws Exception {
-        newController(SearchDemographicAutoCompleteController.class).execute();
+        newController(SearchDemographicAutoCompleteController.class).execute(request, response);
         assertThat(response.getContentType()).startsWith("application/json");
         return new ObjectMapper().readValue(response.getContentAsString(), new TypeReference<>() { });
     }

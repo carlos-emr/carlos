@@ -21,7 +21,6 @@
  */
 package io.github.carlos_emr.carlos.admin.web;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -67,7 +66,6 @@ class ManageFlowsheetsControllerUnitTest extends CarlosUnitTestBase {
 
     private static final String[] GATE_OBJECTS = {"_admin", "_admin.misc", "_admin.flowsheet"};
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private MockedStatic<MeasurementTemplateFlowSheetConfig> configStaticMock;
     private MeasurementTemplateFlowSheetConfig mockConfig;
@@ -81,9 +79,6 @@ class ManageFlowsheetsControllerUnitTest extends CarlosUnitTestBase {
         request = new MockHttpServletRequest();
         request.setMethod("GET");
         response = new MockHttpServletResponse();
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
         LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
@@ -100,7 +95,6 @@ class ManageFlowsheetsControllerUnitTest extends CarlosUnitTestBase {
     void tearDown() {
         configStaticMock.close();
         loggedInInfoMock.close();
-        servletActionContextMock.close();
     }
 
     /**
@@ -122,7 +116,7 @@ class ManageFlowsheetsControllerUnitTest extends CarlosUnitTestBase {
         grant("_admin.flowsheet", "r");
         request.setMethod(httpMethod);
 
-        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(request.getAttribute("flowsheetWriteAccess")).isEqualTo(Boolean.FALSE);
         verifyNoInteractions(mockConfig);
@@ -137,7 +131,7 @@ class ManageFlowsheetsControllerUnitTest extends CarlosUnitTestBase {
             grant(object, "r");
             request.removeAttribute("flowsheetWriteAccess");
 
-            assertThat(action.execute()).as("read on %s", object).isEqualTo(PageSupport.SUCCESS);
+            assertThat(action.execute(request, response)).as("read on %s", object).isEqualTo(PageSupport.SUCCESS);
             assertThat(request.getAttribute("flowsheetWriteAccess")).as("write access via %s", object)
                     .isEqualTo(Boolean.FALSE);
         }
@@ -152,7 +146,7 @@ class ManageFlowsheetsControllerUnitTest extends CarlosUnitTestBase {
             grant(object, "w");
             request.removeAttribute("flowsheetWriteAccess");
 
-            assertThat(action.execute()).as("write on %s", object).isEqualTo(PageSupport.SUCCESS);
+            assertThat(action.execute(request, response)).as("write on %s", object).isEqualTo(PageSupport.SUCCESS);
             assertThat(request.getAttribute("flowsheetWriteAccess")).as("write access via %s", object)
                     .isEqualTo(Boolean.TRUE);
         }
@@ -164,7 +158,7 @@ class ManageFlowsheetsControllerUnitTest extends CarlosUnitTestBase {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), anyString(), anyString(), isNull()))
                 .thenReturn(false);
 
-        assertThatThrownBy(() -> action.execute())
+        assertThatThrownBy(() -> action.execute(request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_admin, _admin.misc, or _admin.flowsheet)");
         assertThat(request.getAttribute("flowsheetWriteAccess")).isNull();
@@ -179,7 +173,7 @@ class ManageFlowsheetsControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("method", method);
         request.setParameter("name", "diabetes");
 
-        assertThatThrownBy(() -> action.execute())
+        assertThatThrownBy(() -> action.execute(request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_admin, _admin.misc, or _admin.flowsheet)");
 
@@ -195,7 +189,7 @@ class ManageFlowsheetsControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("method", "disable");
         request.setParameter("name", "diabetes");
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
 
         verify(mockConfig).disableFlowsheet("diabetes");
         assertThat(response.getRedirectedUrl()).endsWith("/admin/ManageFlowsheets");
@@ -209,7 +203,7 @@ class ManageFlowsheetsControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("method", "enable");
         request.setParameter("name", "diabetes");
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
 
         verify(mockConfig).enableFlowsheet("diabetes");
         assertThat(response.getRedirectedUrl()).endsWith("/admin/ManageFlowsheets");
@@ -223,7 +217,7 @@ class ManageFlowsheetsControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("method", "disable");
         request.setParameter("name", "diabetes");
 
-        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
 
         verifyNoInteractions(mockConfig);
     }
@@ -234,7 +228,7 @@ class ManageFlowsheetsControllerUnitTest extends CarlosUnitTestBase {
         grant("_admin.flowsheet", "r");
         request.setMethod("POST");
 
-        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(request.getAttribute("flowsheetWriteAccess")).isEqualTo(Boolean.FALSE);
         verifyNoInteractions(mockConfig);

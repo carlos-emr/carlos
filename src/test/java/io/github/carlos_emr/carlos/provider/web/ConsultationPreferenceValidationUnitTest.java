@@ -1,7 +1,6 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.provider.web;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -39,19 +38,16 @@ class ConsultationPreferenceValidationUnitTest extends CarlosUnitTestBase {
         var request = new MockHttpServletRequest("POST", "/provider/UserPreference");
         var properties = mock(UserPropertyDAO.class);
         registerMock(UserPropertyDAO.class, properties);
-        try (var servlet = mockStatic(CurrentRequest.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
-            var action = newController(UserPreferenceController.class);
+        var response = new MockHttpServletResponse();
+        var action = newController(UserPreferenceController.class);
 
-            assertThatThrownBy(action::execute)
-                    .isInstanceOf(SecurityException.class)
-                    .hasMessageContaining("missing logged-in provider");
-            assertThatThrownBy(action::saveGeneral)
-                    .isInstanceOf(SecurityException.class)
-                    .hasMessageContaining("missing logged-in provider");
-            verifyNoInteractions(properties);
-        }
+        assertThatThrownBy(() -> action.execute(request, response))
+                .isInstanceOf(SecurityException.class)
+                .hasMessageContaining("missing logged-in provider");
+        assertThatThrownBy(() -> action.saveGeneral(request, response))
+                .isInstanceOf(SecurityException.class)
+                .hasMessageContaining("missing logged-in provider");
+        verifyNoInteractions(properties);
     }
 
     @Test
@@ -67,19 +63,15 @@ class ConsultationPreferenceValidationUnitTest extends CarlosUnitTestBase {
         request.setParameter("pref.colour", "blue");
         request.setParameter("pref." + UserProperty.CONSULTATION_TIME_PERIOD_WARNING, "6 months");
         request.setParameter("new_password", "FAKE-new-password");
-        try (var servlet = mockStatic(CurrentRequest.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            var action = spy(newController(UserPreferenceController.class));
-            doNothing().when(action).init();
-            doReturn("Enter a positive whole number of months").when(action).getText("provider.consultationWarning.invalid");
-            assertThat(action.saveGeneral()).isEqualTo("form");
-            assertThat(response.getStatus()).isEqualTo(400);
-            assertThat(request.getAttribute("prefs")).asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.MAP)
-                    .containsEntry("pref.colour", "blue");
-            assertThat(request.getAttribute("preferenceValidationError")).isNotNull();
-            verify(properties, never()).saveProp(any(UserProperty.class));
-        }
+        var action = spy(newController(UserPreferenceController.class));
+        doNothing().when(action).init(any());
+        doReturn("Enter a positive whole number of months").when(action).getText("provider.consultationWarning.invalid");
+        assertThat(action.saveGeneral(request, response)).isEqualTo("form");
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(request.getAttribute("prefs")).asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.MAP)
+                .containsEntry("pref.colour", "blue");
+        assertThat(request.getAttribute("preferenceValidationError")).isNotNull();
+        verify(properties, never()).saveProp(any(UserProperty.class));
     }
 
     @Test
@@ -90,19 +82,15 @@ class ConsultationPreferenceValidationUnitTest extends CarlosUnitTestBase {
         registerMock(UserPropertyDAO.class, properties);
         var submitted = new UserProperty();
         submitted.setValue("6 months");
-        try (var servlet = mockStatic(CurrentRequest.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            var action = spy(newController(ProviderPropertyController.class));
-            doReturn("Enter a positive whole number of months").when(action).getText("provider.consultationWarning.invalid");
-            action.setDateProperty(submitted);
-            assertThat(action.saveConsultationRequestCuffOffDate()).isEqualTo("gen");
-            assertThat(response.getStatus()).isEqualTo(400);
-            assertThat(request.getAttribute("dateProperty")).isSameAs(submitted);
-            assertThat(submitted.getValue()).isEqualTo("6 months");
-            assertThat(request.getAttribute("preferenceValidationError")).isNotNull();
-            verify(properties, never()).saveProp(any(UserProperty.class));
-        }
+        var action = spy(newController(ProviderPropertyController.class));
+        doReturn("Enter a positive whole number of months").when(action).getText("provider.consultationWarning.invalid");
+        action.setDateProperty(submitted);
+        assertThat(action.saveConsultationRequestCuffOffDate(request, response)).isEqualTo("gen");
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(request.getAttribute("dateProperty")).isSameAs(submitted);
+        assertThat(submitted.getValue()).isEqualTo("6 months");
+        assertThat(request.getAttribute("preferenceValidationError")).isNotNull();
+        verify(properties, never()).saveProp(any(UserProperty.class));
     }
 
     @Test
@@ -112,17 +100,13 @@ class ConsultationPreferenceValidationUnitTest extends CarlosUnitTestBase {
         registerMock(UserPropertyDAO.class, properties);
         var submitted = new UserProperty();
         submitted.setValue(" 006 ");
-        try (var servlet = mockStatic(CurrentRequest.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
-            var action = spy(newController(ProviderPropertyController.class));
-            doReturn("Enter a positive whole number of months").when(action).getText("provider.consultationWarning.invalid");
-            action.setDateProperty(submitted);
-            assertThat(action.saveConsultationRequestCuffOffDate()).isEqualTo("gen");
-            var saved = org.mockito.ArgumentCaptor.forClass(UserProperty.class);
-            verify(properties).saveProp(saved.capture());
-            assertThat(saved.getValue().getValue()).isEqualTo("6");
-        }
+        var action = spy(newController(ProviderPropertyController.class));
+        doReturn("Enter a positive whole number of months").when(action).getText("provider.consultationWarning.invalid");
+        action.setDateProperty(submitted);
+        assertThat(action.saveConsultationRequestCuffOffDate(request, new MockHttpServletResponse())).isEqualTo("gen");
+        var saved = org.mockito.ArgumentCaptor.forClass(UserProperty.class);
+        verify(properties).saveProp(saved.capture());
+        assertThat(saved.getValue().getValue()).isEqualTo("6");
     }
 
     private MockHttpServletRequest request() {
@@ -155,18 +139,14 @@ class ConsultationPreferenceValidationUnitTest extends CarlosUnitTestBase {
         stored.setName(UserProperty.CONSULTATION_TIME_PERIOD_WARNING);
         stored.setValue("6");
         when(properties.getDemographicProperties("999998")).thenReturn(List.of(stored));
-        try (var servlet = mockStatic(CurrentRequest.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
-            var action = spy(newController(UserPreferenceController.class));
-            doNothing().when(action).init();
-            assertThat(action.execute()).isEqualTo("form");
-            var saved = org.mockito.ArgumentCaptor.forClass(UserProperty.class);
-            verify(properties).saveProp(saved.capture());
-            assertThat(saved.getValue().getName()).isEqualTo(UserProperty.CONSULTATION_TIME_PERIOD_WARNING);
-            assertThat(saved.getValue().getValue()).isEqualTo("6");
-            assertThat(request.getAttribute("prefs")).asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.MAP)
-                    .containsEntry("pref." + UserProperty.CONSULTATION_TIME_PERIOD_WARNING, "6");
-        }
+        var action = spy(newController(UserPreferenceController.class));
+        doNothing().when(action).init(any());
+        assertThat(action.execute(request, new MockHttpServletResponse())).isEqualTo("form");
+        var saved = org.mockito.ArgumentCaptor.forClass(UserProperty.class);
+        verify(properties).saveProp(saved.capture());
+        assertThat(saved.getValue().getName()).isEqualTo(UserProperty.CONSULTATION_TIME_PERIOD_WARNING);
+        assertThat(saved.getValue().getValue()).isEqualTo("6");
+        assertThat(request.getAttribute("prefs")).asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.MAP)
+                .containsEntry("pref." + UserProperty.CONSULTATION_TIME_PERIOD_WARNING, "6");
     }
 }

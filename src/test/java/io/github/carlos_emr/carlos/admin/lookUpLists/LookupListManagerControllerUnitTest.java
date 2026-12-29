@@ -1,7 +1,6 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
 package io.github.carlos_emr.carlos.admin.lookUpLists;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.model.LookupListItem;
 import io.github.carlos_emr.carlos.managers.LookupListManager;
@@ -37,7 +36,6 @@ class LookupListManagerControllerUnitTest extends CarlosUnitTestBase {
     private final LoggedInInfo actor = mock(LoggedInInfo.class);
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
-    private MockedStatic<CurrentRequest> servlet;
     private MockedStatic<LoggedInInfo> login;
     private LookupListManagerController action;
 
@@ -47,9 +45,6 @@ class LookupListManagerControllerUnitTest extends CarlosUnitTestBase {
         response = new MockHttpServletResponse();
         registerMock(LookupListManager.class, lists);
         registerMock(SecurityInfoManager.class, security);
-        servlet = mockStatic(CurrentRequest.class);
-        servlet.when(CurrentRequest::getRequest).thenReturn(request);
-        servlet.when(CurrentRequest::getResponse).thenReturn(response);
         login = mockStatic(LoggedInInfo.class);
         login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(actor);
         when(security.hasPrivilege(actor, "_admin", "w", null)).thenReturn(true);
@@ -59,14 +54,13 @@ class LookupListManagerControllerUnitTest extends CarlosUnitTestBase {
     @AfterEach
     void restoreStatics() {
         if (login != null) login.close();
-        if (servlet != null) servlet.close();
     }
 
     @ParameterizedTest
     @CsvSource({"order,GET", "order,HEAD", "add,GET", "add,HEAD", "remove,GET", "remove,HEAD"})
     void shouldRefuseReadMethod_beforeAnyLookupAccess(String method, String httpMethod) {
         populate(method, httpMethod);
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(lists);
@@ -77,9 +71,9 @@ class LookupListManagerControllerUnitTest extends CarlosUnitTestBase {
     void shouldRefuseDirectMutatorDispatch_beforeAnyLookupAccess(String method, String httpMethod) {
         populate(method, httpMethod);
         String result = switch (method) {
-            case "order" -> action.order();
-            case "add" -> action.add();
-            case "remove" -> action.remove();
+            case "order" -> action.order(request, response);
+            case "add" -> action.add(request, response);
+            case "remove" -> action.remove(request, response);
             default -> throw new AssertionError(method);
         };
         assertThat(result).isEqualTo(PageSupport.NONE);
@@ -92,7 +86,7 @@ class LookupListManagerControllerUnitTest extends CarlosUnitTestBase {
     void shouldPreserveAuthorizedPostMutations_forEachLookupMutation(String method) {
         populate(method, "POST");
         when(lists.findLookupListItemsByLookupListId(actor, 9)).thenReturn(List.of());
-        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
         assertThat(response.getStatus()).isEqualTo(200);
         switch (method) {
             case "order" -> verify(lists).updateLookupListItemDisplayOrder(actor, 23, 7);
@@ -114,7 +108,7 @@ class LookupListManagerControllerUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldKeepTheManagementReadAvailable_onGet() {
         populate("manage", "GET");
-        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
         assertThat(response.getStatus()).isEqualTo(200);
         verify(lists).findAllActiveLookupLists(actor);
         verifyNoMoreInteractions(lists);
@@ -126,7 +120,7 @@ class LookupListManagerControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("listName", "practitionerNoType");
         var expected = new io.github.carlos_emr.carlos.commn.model.LookupList();
         when(lists.findLookupListByName(actor, "practitionerNoType")).thenReturn(expected);
-        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute("lookupListSingle")).isSameAs(expected);
         verify(lists).findLookupListByName(actor, "practitionerNoType");
         verifyNoMoreInteractions(lists);
@@ -136,7 +130,7 @@ class LookupListManagerControllerUnitTest extends CarlosUnitTestBase {
     void shouldPreserveAdminAuthorization_beforePostMutation() {
         populate("order", "POST");
         when(security.hasPrivilege(actor, "_admin", "w", null)).thenReturn(false);
-        assertThatThrownBy(() -> action.execute()).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class);
         verifyNoInteractions(lists);
     }
 

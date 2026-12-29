@@ -30,7 +30,6 @@
 
 package io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.A1cPercent;
@@ -77,10 +76,6 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 @PageController
 public class MeasurementGraphController extends PageSupport {
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
-
     private static final Logger log = MiscUtils.getLogger();
     private final SecurityInfoManager securityInfoManager;
     private static final String WHITE = "#ffffff";
@@ -97,7 +92,7 @@ public class MeasurementGraphController extends PageSupport {
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
     @RequestMapping(path = "/encounter/GraphMeasurements", method = {RequestMethod.GET, RequestMethod.POST})
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
-    public String execute() throws IOException, ParseException {
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException, ParseException {
         log.debug("In MeasurementGraphController");
         String userrole = (String) request.getSession().getAttribute("userrole");
         if (userrole == null) {
@@ -147,7 +142,8 @@ public class MeasurementGraphController extends PageSupport {
         // an explicit error, not a partial chart or an HTML page advertised as an image.
         java.io.ByteArrayOutputStream image = new java.io.ByteArrayOutputStream();
         try {
-            MeasurementChart chart = requestedChart(demographicNo, typeIdName, typeIdName2, chartTitle, method);
+            MeasurementChart chart = requestedChart(request,
+                    demographicNo, typeIdName, typeIdName2, chartTitle, method);
             String[] drugs = request.getParameterValues("drug");
             if ("ChartMeds".equals(method) && drugs != null) {
                 // About 30 px per medication row, but never shorter than the default height (#6165).
@@ -185,23 +181,25 @@ public class MeasurementGraphController extends PageSupport {
         return "ChartMeds".equals(method) || "rxincl".equals(method) || ("actualLab".equals(method) && drugs != null);
     }
 
-    private MeasurementChart requestedChart(Integer demographicNo, String typeIdName, String typeIdName2,
+    private MeasurementChart requestedChart(HttpServletRequest request,
+            Integer demographicNo, String typeIdName, String typeIdName2,
                                              String chartTitle, String method) throws ParseException {
         if (method == null) {
             return defaultChart(demographicNo, typeIdName, typeIdName2, chartTitle);
         }
         return switch (method) {
             case "inclRef" -> referenceRangeChart(demographicNo, typeIdName);
-            case "rxincl" -> rxAndLabChart(demographicNo, typeIdName);
+            case "rxincl" -> rxAndLabChart(request, demographicNo, typeIdName);
             case "lab" -> labChart(demographicNo, typeIdName, chartTitle);
             case "labRef" -> labChartRef(demographicNo, typeIdName, chartTitle);
-            case "actualLab" -> requestedLabChart(demographicNo, chartTitle);
-            case "ChartMeds" -> chartMeds(demographicNo, chartTitle, request.getParameterValues("drug"));
+            case "actualLab" -> requestedLabChart(request, demographicNo, chartTitle);
+            case "ChartMeds" -> chartMeds(request, demographicNo, chartTitle, request.getParameterValues("drug"));
             default -> defaultChart(demographicNo, typeIdName, typeIdName2, chartTitle);
         };
     }
 
-    private MeasurementChart requestedLabChart(Integer demographicNo, String chartTitle) throws ParseException {
+    private MeasurementChart requestedLabChart(HttpServletRequest request,
+            Integer demographicNo, String chartTitle) throws ParseException {
         String labType = request.getParameter("labType");
         String identifier = request.getParameter("identifier");
         String testName = request.getParameter("testName");
@@ -261,7 +259,7 @@ public class MeasurementGraphController extends PageSupport {
                 "DREFERENCE RANGE", measurementReferenceRanges(measurements, typeIdName));
     }
 
-    private MeasurementChart rxAndLabChart(Integer demographicNo, String typeIdName) {
+    private MeasurementChart rxAndLabChart(HttpServletRequest request, Integer demographicNo, String typeIdName) {
         List<EctMeasurementsDataBean> measurements = getList(demographicNo, typeIdName);
         return MeasurementChart.lines("MED + LAB CHART", "Days", measurementUnits(measurements),
                         measurementSeries(measurements, typeIdName))
@@ -651,7 +649,8 @@ public class MeasurementGraphController extends PageSupport {
         }
     }
 
-    private MeasurementChart chartMeds(Integer demographicNo, String chartTitle, String[] drugs) {
+    private MeasurementChart chartMeds(HttpServletRequest request,
+            Integer demographicNo, String chartTitle, String[] drugs) {
         String version = request.getParameter("timeline");
         var chart = MeasurementChart.lines(chartTitle, "Days", "MEDS", new SeriesCollection());
         if (version == null) return chart.withMedications(getDrugDataSet(demographicNo, drugs));

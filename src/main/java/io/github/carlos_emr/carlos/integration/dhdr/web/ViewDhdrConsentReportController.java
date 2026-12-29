@@ -22,7 +22,6 @@
  */
 package io.github.carlos_emr.carlos.integration.dhdr.web;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -103,9 +102,7 @@ public class ViewDhdrConsentReportController extends PageSupport {
 
     @RequestMapping(path = "/admin/dhdr/consentReport", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/admin/dhdr/consentReport.jsp")
-    public String execute() throws IOException {
-        HttpServletRequest request = CurrentRequest.getRequest();
-        HttpServletResponse response = CurrentRequest.getResponse();
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, DhdrPrivileges.ADMIN_AUDIT, "r", null)) {
             throw new SecurityException("missing required sec object (" + DhdrPrivileges.ADMIN_AUDIT + ")");

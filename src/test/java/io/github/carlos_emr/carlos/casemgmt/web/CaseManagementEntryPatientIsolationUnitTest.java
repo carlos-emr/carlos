@@ -2,7 +2,6 @@
 package io.github.carlos_emr.carlos.casemgmt.web;
 
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.encounter.pageUtil.EctSessionBean;
@@ -18,7 +17,6 @@ import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -130,13 +128,10 @@ class CaseManagementEntryPatientIsolationUnitTest extends CarlosUnitTestBase {
         CarlosProperties properties = mock(CarlosProperties.class);
         when(properties.getProperty(anyString(), anyString())).thenAnswer(call -> call.getArgument(1));
         when(properties.getProperty("billregion", "")).thenReturn("ON");
-        PageRequests.open(request, new MockHttpServletResponse());
         CaseManagementEntryController action = newController(CaseManagementEntryController.class, demographics, appointments);
         try (var configuration = mockStatic(CarlosProperties.class)) {
             configuration.when(CarlosProperties::getInstance).thenReturn(properties);
-            ReflectionTestUtils.invokeMethod(action, "prepareBillingUrl", "303");
-        } finally {
-            PageRequests.clear();
+            ReflectionTestUtils.invokeMethod(action, "prepareBillingUrl", request, "303");
         }
         String url = (String) request.getAttribute("billing_url");
         assertThat(url).isNotNull();

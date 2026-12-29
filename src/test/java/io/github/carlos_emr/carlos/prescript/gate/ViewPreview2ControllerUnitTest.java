@@ -21,7 +21,6 @@
  */
 package io.github.carlos_emr.carlos.prescript.gate;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.RxSourceVersionValidator;
@@ -67,7 +66,6 @@ class ViewPreview2ControllerUnitTest extends CarlosUnitTestBase {
     private MockHttpServletResponse response;
     private SecurityInfoManager securityInfoManager;
     private LoggedInInfo loggedInInfo;
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
 
     @BeforeEach
@@ -83,9 +81,6 @@ class ViewPreview2ControllerUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_rx", "r", DEMOGRAPHIC_NO)).thenReturn(true);
         when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, DEMOGRAPHIC_NO)).thenReturn(true);
 
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
@@ -94,13 +89,12 @@ class ViewPreview2ControllerUnitTest extends CarlosUnitTestBase {
     @AfterEach
     void tearDown() {
         loggedInInfoMock.close();
-        servletActionContextMock.close();
     }
 
     @Test
     @DisplayName("should forward to the page when the caller is authorised for the named patient")
     void shouldForward_whenNamedPatientIsAuthorised() throws Exception {
-        assertThat(newController(ViewPreview2Controller.class).execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(ViewPreview2Controller.class).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
     }
 
     @Test
@@ -109,7 +103,7 @@ class ViewPreview2ControllerUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_rx"), eq("r"), isNull())).thenReturn(false);
 
         ViewPreview2Controller action = newController(ViewPreview2Controller.class);
-        assertThatThrownBy(action::execute)
+        assertThatThrownBy(() -> action.execute(request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_rx)");
     }
@@ -120,7 +114,7 @@ class ViewPreview2ControllerUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_rx", "r", DEMOGRAPHIC_NO)).thenReturn(false);
 
         ViewPreview2Controller action = newController(ViewPreview2Controller.class);
-        assertThatThrownBy(action::execute)
+        assertThatThrownBy(() -> action.execute(request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_rx)");
     }
@@ -131,7 +125,7 @@ class ViewPreview2ControllerUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, DEMOGRAPHIC_NO)).thenReturn(false);
 
         ViewPreview2Controller action = newController(ViewPreview2Controller.class);
-        assertThatThrownBy(action::execute)
+        assertThatThrownBy(() -> action.execute(request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_rx)");
     }
@@ -165,7 +159,7 @@ class ViewPreview2ControllerUnitTest extends CarlosUnitTestBase {
         var current = new RxPreviewSnapshot(bean, "7", "notes changed".equals(scenario) ? "edited" : "notes");
         try (var snapshots = mockStatic(RxPreviewSnapshot.class)) {
             snapshots.when(() -> RxPreviewSnapshot.load(DEMOGRAPHIC_NO, "7")).thenReturn(current);
-            assertThat(newController(ViewPreview2Controller.class).execute()).isEqualTo(PageSupport.NONE);
+            assertThat(newController(ViewPreview2Controller.class).execute(request, response)).isEqualTo(PageSupport.NONE);
             boolean allowed = "unchanged".equals(scenario) || "unsigned".equals(scenario);
             assertThat(response.getStatus()).isEqualTo(allowed ? 204 : 409);
             assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
@@ -179,7 +173,7 @@ class ViewPreview2ControllerUnitTest extends CarlosUnitTestBase {
         RxPreviewSnapshot expected = new RxPreviewSnapshot(new RxSessionBean(), "7", "notes");
         try (var snapshots = mockStatic(RxPreviewSnapshot.class)) {
             snapshots.when(() -> RxPreviewSnapshot.load(DEMOGRAPHIC_NO, "7")).thenReturn(expected);
-            assertThat(newController(ViewPreview2Controller.class).execute()).isEqualTo(PageSupport.SUCCESS);
+            assertThat(newController(ViewPreview2Controller.class).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
             assertThat(request.getAttribute(RxPreviewSnapshot.REQUEST_ATTRIBUTE)).isSameAs(expected);
         }
     }
@@ -188,7 +182,7 @@ class ViewPreview2ControllerUnitTest extends CarlosUnitTestBase {
     void shouldRefuseWithoutSessionFallback_whenScriptIsMissingOrForeign() throws Exception {
         request.addParameter("scriptId", "7");
         try (var snapshots = mockStatic(RxPreviewSnapshot.class)) {
-            assertThat(newController(ViewPreview2Controller.class).execute()).isEqualTo(PageSupport.NONE);
+            assertThat(newController(ViewPreview2Controller.class).execute(request, response)).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(404);
             assertThat(request.getAttribute(RxPreviewSnapshot.REQUEST_ATTRIBUTE)).isNull();
         }
@@ -200,7 +194,7 @@ class ViewPreview2ControllerUnitTest extends CarlosUnitTestBase {
         try (var snapshots = mockStatic(RxPreviewSnapshot.class)) {
             snapshots.when(() -> RxPreviewSnapshot.load(DEMOGRAPHIC_NO, "bad"))
                     .thenThrow(new IllegalArgumentException());
-            assertThat(newController(ViewPreview2Controller.class).execute()).isEqualTo(PageSupport.NONE);
+            assertThat(newController(ViewPreview2Controller.class).execute(request, response)).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(400);
         }
     }

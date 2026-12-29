@@ -25,7 +25,6 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -89,16 +88,12 @@ class MfaControllerUnitTest extends CarlosUnitTestBase {
     @DisplayName("should reject GET with 405 and not reset MFA")
     void shouldRejectGet_andNotResetMfa() {
         request.setMethod("GET");
-        try (MockedStatic<CurrentRequest> sac = mockStatic(CurrentRequest.class)) {
-            sac.when(CurrentRequest::getRequest).thenReturn(request);
-            sac.when(CurrentRequest::getResponse).thenReturn(response);
 
-            MfaController action = newController(MfaController.class);
-            action.execute();
+        MfaController action = newController(MfaController.class);
+        action.execute(request, response);
 
-            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            verifyNoInteractions(accountAccessRevocationService);
-        }
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+        verifyNoInteractions(accountAccessRevocationService);
     }
 
     @Test
@@ -106,17 +101,13 @@ class MfaControllerUnitTest extends CarlosUnitTestBase {
     void shouldThrowSecurityException_whenNotAdmin() {
         request.setMethod("POST");
         when(securityInfoManager.hasPrivilege(any(), anyString(), anyString(), any())).thenReturn(false);
-        try (MockedStatic<CurrentRequest> sac = mockStatic(CurrentRequest.class)) {
-            sac.when(CurrentRequest::getRequest).thenReturn(request);
-            sac.when(CurrentRequest::getResponse).thenReturn(response);
 
-            MfaController action = newController(MfaController.class);
+        MfaController action = newController(MfaController.class);
 
-            assertThatThrownBy(action::execute)
-                    .isInstanceOf(SecurityException.class)
-                    .hasMessageContaining("missing required sec object (_admin or _admin.userAdmin)");
-            verifyNoInteractions(accountAccessRevocationService);
-        }
+        assertThatThrownBy(() -> action.execute(request, response))
+                .isInstanceOf(SecurityException.class)
+                .hasMessageContaining("missing required sec object (_admin or _admin.userAdmin)");
+        verifyNoInteractions(accountAccessRevocationService);
     }
 
     @Test
@@ -127,18 +118,14 @@ class MfaControllerUnitTest extends CarlosUnitTestBase {
         when(security.getProviderNo()).thenReturn("200");
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "w", null)).thenReturn(true);
         when(securityManager.find(any(), any())).thenReturn(security);
-        try (MockedStatic<CurrentRequest> sac = mockStatic(CurrentRequest.class)) {
-            sac.when(CurrentRequest::getRequest).thenReturn(request);
-            sac.when(CurrentRequest::getResponse).thenReturn(response);
 
-            MfaController action = newController(MfaController.class);
-            action.execute();
+        MfaController action = newController(MfaController.class);
+        action.execute(request, response);
 
-            verify(accountAccessRevocationService).resetMfaAndRevoke(
-                    loggedInInfo, security, request.getSession(false));
-            verify(accountAccessRevocationService, never()).revokeLogin(any(), any(), any(), any(), any());
-            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
-        }
+        verify(accountAccessRevocationService).resetMfaAndRevoke(
+                loggedInInfo, security, request.getSession(false));
+        verify(accountAccessRevocationService, never()).revokeLogin(any(), any(), any(), any(), any());
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
     }
 
     @Test
@@ -149,14 +136,10 @@ class MfaControllerUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "w", null)).thenReturn(true);
         when(securityManager.find(any(), any())).thenReturn(security);
         when(accountAccessRevocationService.resetMfaAndRevoke(any(), any(), any())).thenReturn(false);
-        try (MockedStatic<CurrentRequest> sac = mockStatic(CurrentRequest.class)) {
-            sac.when(CurrentRequest::getRequest).thenReturn(request);
-            sac.when(CurrentRequest::getResponse).thenReturn(response);
 
-            newController(MfaController.class).execute();
+        newController(MfaController.class).execute(request, response);
 
-            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
-        }
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
     }
 
     @Test
@@ -165,17 +148,13 @@ class MfaControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "w", null)).thenReturn(true);
         when(securityManager.find(any(), any())).thenReturn(null);
-        try (MockedStatic<CurrentRequest> sac = mockStatic(CurrentRequest.class)) {
-            sac.when(CurrentRequest::getRequest).thenReturn(request);
-            sac.when(CurrentRequest::getResponse).thenReturn(response);
 
-            String result = newController(MfaController.class).execute();
+        String result = newController(MfaController.class).execute(request, response);
 
-            assertThat(result).isEqualTo(PageSupport.NONE);
-            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
-            verify(accountAccessRevocationService, never()).resetMfaAndRevoke(any(), any(), any());
-            verify(targetValidator, never()).mayAdministerProvider(any(), any());
-        }
+        assertThat(result).isEqualTo(PageSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
+        verify(accountAccessRevocationService, never()).resetMfaAndRevoke(any(), any(), any());
+        verify(targetValidator, never()).mayAdministerProvider(any(), any());
     }
 
     @Test
@@ -187,13 +166,9 @@ class MfaControllerUnitTest extends CarlosUnitTestBase {
         when(securityManager.find(any(), any())).thenReturn(security);
         when(accountAccessRevocationService.resetMfaAndRevoke(any(), any(), any()))
                 .thenThrow(new IllegalStateException("grant deletion failed"));
-        try (MockedStatic<CurrentRequest> sac = mockStatic(CurrentRequest.class)) {
-            sac.when(CurrentRequest::getRequest).thenReturn(request);
-            sac.when(CurrentRequest::getResponse).thenReturn(response);
 
-            MfaController action = newController(MfaController.class);
-            assertThatThrownBy(action::execute).isInstanceOf(IllegalStateException.class);
-        }
+        MfaController action = newController(MfaController.class);
+        assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(IllegalStateException.class);
     }
 
     @Test
@@ -206,25 +181,20 @@ class MfaControllerUnitTest extends CarlosUnitTestBase {
         when(security.getProviderNo()).thenReturn("200");
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "w", null)).thenReturn(true);
         when(securityManager.find(any(), any())).thenReturn(security);
-        try (MockedStatic<CurrentRequest> sac = mockStatic(CurrentRequest.class)) {
-            sac.when(CurrentRequest::getRequest).thenReturn(request);
-            sac.when(CurrentRequest::getResponse).thenReturn(response);
 
-            newController(MfaController.class).execute();
+        newController(MfaController.class).execute(request, response);
 
-            verify(accountAccessRevocationService).resetMfaAndRevoke(loggedInInfo, security, null);
+        verify(accountAccessRevocationService).resetMfaAndRevoke(loggedInInfo, security, null);
 
-            // Also cover request without an existing HTTP session
-            MockHttpServletRequest noSessionReq = new MockHttpServletRequest("POST", "/mfa/resetMfa");
-            noSessionReq.setParameter("method", "resetMfa");
-            noSessionReq.setParameter("securityId", "42");
-            sac.when(CurrentRequest::getRequest).thenReturn(noSessionReq);
-            try (MockedStatic<LoggedInInfo> lii = mockStatic(LoggedInInfo.class)) {
-                lii.when(() -> LoggedInInfo.getLoggedInInfoFromSession(noSessionReq)).thenReturn(loggedInInfo);
-                newController(MfaController.class).execute();
-            }
-            verify(accountAccessRevocationService, org.mockito.Mockito.times(2))
-                    .resetMfaAndRevoke(loggedInInfo, security, null);
+        // Also cover request without an existing HTTP session
+        MockHttpServletRequest noSessionReq = new MockHttpServletRequest("POST", "/mfa/resetMfa");
+        noSessionReq.setParameter("method", "resetMfa");
+        noSessionReq.setParameter("securityId", "42");
+        try (MockedStatic<LoggedInInfo> lii = mockStatic(LoggedInInfo.class)) {
+            lii.when(() -> LoggedInInfo.getLoggedInInfoFromSession(noSessionReq)).thenReturn(loggedInInfo);
+            newController(MfaController.class).execute(noSessionReq, response);
         }
+        verify(accountAccessRevocationService, org.mockito.Mockito.times(2))
+                .resetMfaAndRevoke(loggedInInfo, security, null);
     }
 }

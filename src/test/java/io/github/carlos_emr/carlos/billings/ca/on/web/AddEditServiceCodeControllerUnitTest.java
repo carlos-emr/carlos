@@ -22,7 +22,6 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billing.CA.ON.dao.BillingPercLimitDao;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.AddEditServiceCodeViewModelAssembler;
@@ -78,7 +77,6 @@ import static org.mockito.Mockito.when;
 @Tag("billing")
 class AddEditServiceCodeControllerUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private AutoCloseable mockitoCloseable;
 
@@ -112,10 +110,6 @@ class AddEditServiceCodeControllerUnitTest extends CarlosUnitTestBase {
         registerMock(BillingPercLimitDao.class, org.mockito.Mockito.mock(BillingPercLimitDao.class));
         registerMock(CSSStylesDAO.class, org.mockito.Mockito.mock(CSSStylesDAO.class));
 
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
-
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(mockLoggedInInfo);
@@ -132,7 +126,6 @@ class AddEditServiceCodeControllerUnitTest extends CarlosUnitTestBase {
     @AfterEach
     void tearDown() throws Exception {
         if (loggedInInfoMock != null) loggedInInfoMock.close();
-        if (servletActionContextMock != null) servletActionContextMock.close();
         if (mockitoCloseable != null) mockitoCloseable.close();
     }
 
@@ -140,7 +133,7 @@ class AddEditServiceCodeControllerUnitTest extends CarlosUnitTestBase {
     void shouldReturnSuccess_whenAuthorizedGetWithoutMutationIntent() throws Exception {
         AddEditServiceCodeController action = new AddEditServiceCodeController(
                 mockSecurityInfoManager, mockAssembler, mockServiceCodePersister);
-        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
         verify(mockServiceCodePersister, never()).saveOrAdd(any());
         verify(mockAssembler).assemble(any(HttpServletRequest.class), same(mockLoggedInInfo), isNull());
     }
@@ -152,7 +145,7 @@ class AddEditServiceCodeControllerUnitTest extends CarlosUnitTestBase {
 
         AddEditServiceCodeController action = new AddEditServiceCodeController(
                 mockSecurityInfoManager, mockAssembler, mockServiceCodePersister);
-        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
         verify(mockServiceCodePersister, never()).saveOrAdd(any());
     }
 
@@ -171,7 +164,7 @@ class AddEditServiceCodeControllerUnitTest extends CarlosUnitTestBase {
         AddEditServiceCodeController action = new AddEditServiceCodeController(
                 mockSecurityInfoManager, mockAssembler, mockServiceCodePersister);
 
-        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
         verify(mockServiceCodePersister).saveOrAdd(any(ServiceCodePersister.AddEditServiceCodeRequest.class));
         verify(mockAssembler).assemble(any(HttpServletRequest.class), same(mockLoggedInInfo), same(result));
     }
@@ -185,7 +178,7 @@ class AddEditServiceCodeControllerUnitTest extends CarlosUnitTestBase {
 
         AddEditServiceCodeController action = new AddEditServiceCodeController(
                 mockSecurityInfoManager, mockAssembler, mockServiceCodePersister);
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(mockResponse.getHeader("Allow")).isEqualTo("POST");
     }
@@ -200,7 +193,7 @@ class AddEditServiceCodeControllerUnitTest extends CarlosUnitTestBase {
 
         AddEditServiceCodeController action = new AddEditServiceCodeController(
                 mockSecurityInfoManager, mockAssembler, mockServiceCodePersister);
-        assertThatThrownBy(action::execute)
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("missing session");
     }
@@ -212,7 +205,7 @@ class AddEditServiceCodeControllerUnitTest extends CarlosUnitTestBase {
 
         AddEditServiceCodeController action = new AddEditServiceCodeController(
                 mockSecurityInfoManager, mockAssembler, mockServiceCodePersister);
-        assertThatThrownBy(action::execute)
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_admin.billing");
     }

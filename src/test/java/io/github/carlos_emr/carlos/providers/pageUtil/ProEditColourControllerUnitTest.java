@@ -22,7 +22,6 @@
  */
 package io.github.carlos_emr.carlos.providers.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.PropertyDao;
 import io.github.carlos_emr.carlos.commn.model.Property;
@@ -98,11 +97,8 @@ class ProEditColourControllerUnitTest {
         PropertyDao properties = mock(PropertyDao.class);
         when(properties.findByNameAndProvider(any(String.class), eq(PROVIDER_NO))).thenReturn(List.of());
 
-        try (MockedStatic<CurrentRequest> servlet = mockStatic(CurrentRequest.class);
-             MockedStatic<SpringUtils> spring = mockStatic(SpringUtils.class);
+        try (MockedStatic<SpringUtils> spring = mockStatic(SpringUtils.class);
              MockedStatic<LoggedInInfo> login = mockStatic(LoggedInInfo.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             spring.when(() -> SpringUtils.getBean(any(Class.class))).thenAnswer(call -> {
                 Class<?> type = call.getArgument(0);
                 if (type.equals(SecurityInfoManager.class)) {
@@ -121,7 +117,7 @@ class ProEditColourControllerUnitTest {
 
             ProEditColourController action = newController(ProEditColourController.class);
             action.setColour(value);
-            return new Run(action.execute(), request, response, properties, security);
+            return new Run(action.execute(request, response), request, response, properties, security);
         }
     }
 

@@ -2,7 +2,6 @@
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingClaimSubmissionService;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionRecordService;
 import io.github.carlos_emr.carlos.commn.dao.BillingDao;
@@ -76,18 +75,16 @@ class BillingOnSaveTransactionIntegrationTest extends CarlosUnitTestBase {
         var props=mock(CarlosProperties.class);when(props.getProperty("isNewONbilling","")).thenReturn("false");
         var action=new BillingOnSaveController(security,mock(UserPropertyDAO.class),bills,service,
                 mock(BillingCorrectionRecordService.class),transactions);
-        try(var servlet=mockStatic(CurrentRequest.class);var properties=mockStatic(CarlosProperties.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            servlet.when(CurrentRequest::getResponse).thenReturn(response);
+        try(var properties=mockStatic(CarlosProperties.class)) {
             properties.when(CarlosProperties::getInstance).thenReturn(props);
-            if(failure.endsWith("exception")) assertThatThrownBy(action::execute).isInstanceOf(IllegalStateException.class);
-            else assertThat(action.execute()).isEqualTo("failure");
+            if(failure.endsWith("exception")) assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(IllegalStateException.class);
+            else assertThat(action.execute(request, response)).isEqualTo("failure");
             assertThat(jdbc.queryForObject("select count(*) from claims",Integer.class)).isZero();
             assertThat(jdbc.queryForObject("select state from appointment_state where id=880",String.class)).isEqualTo("t");
             assertThat(jdbc.queryForObject("select state from old_bill_state where id=9",String.class)).isEqualTo("O");
             request.setParameter("billStatus_old","O");
-            assertThat(action.execute()).isEqualTo("success");
-            assertThat(action.execute()).isEqualTo("success");
+            assertThat(action.execute(request, response)).isEqualTo("success");
+            assertThat(action.execute(request, response)).isEqualTo("success");
             assertThat(jdbc.queryForObject("select count(*) from claims",Integer.class)).isEqualTo(1);
             assertThat(jdbc.queryForObject("select state from appointment_state where id=880",String.class)).isEqualTo("b");
             assertThat(jdbc.queryForObject("select state from old_bill_state where id=9",String.class)).isEqualTo("D");

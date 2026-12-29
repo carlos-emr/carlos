@@ -23,7 +23,6 @@
 package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.mockStatic;
 
 import java.io.IOException;
 import java.lang.reflect.Method;
@@ -58,10 +57,8 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
-import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.form.FormBinder;
 import io.github.carlos_emr.carlos.entities.WCB;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -401,25 +398,23 @@ class FormWcbJspBindingRegressionTest extends CarlosUnitTestBase {
             case CHECKBOX -> List.of("1");
             default -> List.of(DATE_FIELDS.contains(field.name()) ? "2026-03-14" : "FAKE " + field.name() + " " + HOSTILE);
         };
-        try (MockedStatic<CurrentRequest> _ = mockStatic(CurrentRequest.class)) {
-            for (String value : values) {
-                WcbFormController save = post(Map.of("demographic_no", "42"), Map.of("w_duration", "1"),
-                        Map.of(field.name(), value));
+        for (String value : values) {
+            WcbFormController save = post(Map.of("demographic_no", "42"), Map.of("w_duration", "1"),
+                    Map.of(field.name(), value));
 
-                Object saved = column.invoke(save.getWCB());
+            Object saved = column.invoke(save.getWCB());
 
-                Object expected = saved instanceof Date ? value : column.getReturnType() == int.class
-                        ? (Object) Integer.parseInt(value) : value;
-                Object actual = saved instanceof Date date
-                        ? Instant.ofEpochMilli(date.getTime()).atZone(ZoneId.systemDefault()).toLocalDate().toString()
-                        : saved;
-                assertThat(actual).as("%s=%s saved", field.name(), value).isEqualTo(expected);
-            }
-            if (field.kind() == Kind.CHECKBOX) {
-                // A clear box posts nothing.
-                WcbFormController save = post(Map.of("demographic_no", "42"), Map.of("w_duration", "1"));
-                assertThat(column.invoke(save.getWCB())).as("formNeeded clear, saved").isEqualTo(0);
-            }
+            Object expected = saved instanceof Date ? value : column.getReturnType() == int.class
+                    ? (Object) Integer.parseInt(value) : value;
+            Object actual = saved instanceof Date date
+                    ? Instant.ofEpochMilli(date.getTime()).atZone(ZoneId.systemDefault()).toLocalDate().toString()
+                    : saved;
+            assertThat(actual).as("%s=%s saved", field.name(), value).isEqualTo(expected);
+        }
+        if (field.kind() == Kind.CHECKBOX) {
+            // A clear box posts nothing.
+            WcbFormController save = post(Map.of("demographic_no", "42"), Map.of("w_duration", "1"));
+            assertThat(column.invoke(save.getWCB())).as("formNeeded clear, saved").isEqualTo(0);
         }
     }
 

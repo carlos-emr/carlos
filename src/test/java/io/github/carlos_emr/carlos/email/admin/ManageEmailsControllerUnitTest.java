@@ -22,7 +22,6 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -30,12 +29,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.EmailAttachment;
@@ -62,7 +59,6 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -80,7 +76,6 @@ class ManageEmailsControllerUnitTest extends CarlosUnitTestBase {
     private EmailManager emailManager;
     private SecurityInfoManager securityInfoManager;
     private DocumentAttachmentManager documentAttachmentManager;
-    private MockedStatic<CurrentRequest> servletActionContext;
     private final MockHttpSession session = new MockHttpSession();
 
     @BeforeEach
@@ -102,12 +97,6 @@ class ManageEmailsControllerUnitTest extends CarlosUnitTestBase {
         when(emailComposeManager.getRecipients(any(), anyInt())).thenReturn(new List<?>[]{List.of(), List.of()});
         when(emailComposeManager.getAllSenderAccounts()).thenReturn(List.of());
         when(demographicManager.getDemographicFormattedName(any(), anyInt())).thenReturn("FAKE Patient");
-        servletActionContext = mockStatic(CurrentRequest.class);
-    }
-
-    @AfterEach
-    void tearDown() {
-        servletActionContext.close();
     }
 
     private static EmailLog loggedEmail(int demographicNo, int fdid) {
@@ -129,9 +118,7 @@ class ManageEmailsControllerUnitTest extends CarlosUnitTestBase {
         LoggedInInfo.setLoggedInInfoIntoSession(session, new LoggedInInfo());
         request.setParameter("method", "resendEmail");
         request.setParameter("logId", String.valueOf(logId));
-        servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
-        servletActionContext.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
-        String result = newController(ManageEmailsController.class).execute();
+        String result = newController(ManageEmailsController.class).execute(request, new MockHttpServletResponse());
         assertThat(result).isEqualTo("compose");
         return request;
     }
@@ -207,10 +194,8 @@ class ManageEmailsControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("method", "resendEmail");
         request.setParameter("logId", "7001");
         MockHttpServletResponse response = new MockHttpServletResponse();
-        servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
-        servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
 
-        assertThat(newController(ManageEmailsController.class).execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(ManageEmailsController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(response.getContentAsString()).contains("may still be sending", "15 minutes");
@@ -316,10 +301,8 @@ class ManageEmailsControllerUnitTest extends CarlosUnitTestBase {
             request.setParameter("logId", logId);
         }
         MockHttpServletResponse response = new MockHttpServletResponse();
-        servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
-        servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
 
-        assertThat(newController(ManageEmailsController.class).execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(ManageEmailsController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
         return response;
     }
 

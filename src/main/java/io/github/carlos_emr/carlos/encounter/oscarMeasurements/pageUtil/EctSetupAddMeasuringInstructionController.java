@@ -33,11 +33,9 @@ package io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil;
 import java.util.Collection;
 
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -54,9 +52,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
 public final class EctSetupAddMeasuringInstructionController extends PageSupport {
     private final SecurityInfoManager securityInfoManager;
 
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     public EctSetupAddMeasuringInstructionController(SecurityInfoManager securityInfoManager) {
         this.securityInfoManager = securityInfoManager;
     }
@@ -65,7 +60,7 @@ public final class EctSetupAddMeasuringInstructionController extends PageSupport
     @RequestMapping(path = "/encounter/oscarMeasurements/SetupAddMeasuringInstruction",
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "continue", view = "/WEB-INF/jsp/encounter/oscarMeasurements/AddMeasuringInstruction.jsp")
-    public String execute()
+    public String execute(HttpServletRequest request)
             throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin.measurements", "w", null)) {

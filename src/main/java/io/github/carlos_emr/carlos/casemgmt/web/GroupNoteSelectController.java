@@ -22,7 +22,6 @@
 package io.github.carlos_emr.carlos.casemgmt.web;
 
 import io.github.carlos_emr.carlos.app.ContainerRequestPath;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.LocalAddress;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
@@ -87,9 +86,7 @@ public class GroupNoteSelectController extends PageSupport {
 
     @RequestMapping(path = "/casemgmt/ViewGroupNoteSelect", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/casemgmt/groupNoteSelect.jsp")
-    public String execute() throws Exception {
-        HttpServletRequest request = CurrentRequest.getRequest();
-        HttpServletResponse response = CurrentRequest.getResponse();
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         if (!"GET".equals(request.getMethod()) && !"HEAD".equals(request.getMethod())) {
             return refuse(response, 405, "GET, HEAD");
         }
@@ -125,9 +122,7 @@ public class GroupNoteSelectController extends PageSupport {
     }
 
     @RequestMapping(path = "/casemgmt/SaveGroupNoteSelection", method = {RequestMethod.GET, RequestMethod.POST})
-    public String save() throws Exception {
-        HttpServletRequest request = CurrentRequest.getRequest();
-        HttpServletResponse response = CurrentRequest.getResponse();
+    public String save(HttpServletRequest request, HttpServletResponse response) throws Exception {
         if (!"POST".equals(request.getMethod())) return refuse(response, 405, "POST");
         Selection selection = authorize(request, response);
         if (selection == null) return NONE;

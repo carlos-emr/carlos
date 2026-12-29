@@ -40,7 +40,6 @@ import io.github.carlos_emr.carlos.PMmodule.dao.ProgramProviderDAO;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.PMmodule.model.Program;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.casemgmt.dto.CaseManagementNoteSaveResult;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
@@ -61,7 +60,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -73,7 +71,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 
 /**
  * Clean-room unit tests for Batch 8b1 {@code r2.2} delta methods:
- * {@link CaseManagementEntryController#issueNoteSaveJson()} and
+ * {@link CaseManagementEntryController#issueNoteSaveJson} and
  * {@link AlphaHandler#getOBXFinalResultCount()}.
  *
  * @since 2026-12-19
@@ -135,23 +133,17 @@ class Batch8b1IssueNoteSaveJsonAndAlphaHandlerCleanRoomUnitTest extends CarlosUn
         existingNote.setRevision("2");
         existingNote.setProgram_no("7");
         when(manager.getNote("501")).thenReturn(existingNote);
-        PageRequests.open(request, response);
         action = newController(CaseManagementEntryController.class, manager, security, lockDao);
-    }
-
-    @AfterEach
-    void closeThePageRequest() {
-        PageRequests.clear();
     }
 
     @Test
     void shouldReturnNullWithoutSaving_whenBlankTextOrUnchangedExistingNote() throws Exception {
         request.setParameter("value", "   ");
-        assertThat(action.issueNoteSaveJson()).isNull();
+        assertThat(action.issueNoteSaveJson(request, response)).isNull();
         verify(manager, never()).saveNoteRevision(any(), any(), any(), any(), any(), any());
 
         request.setParameter("value", "fake original clinical note");
-        assertThat(action.issueNoteSaveJson()).isNull();
+        assertThat(action.issueNoteSaveJson(request, response)).isNull();
         verify(manager, never()).saveNoteRevision(any(), any(), any(), any(), any(), any());
     }
 
@@ -209,7 +201,7 @@ class Batch8b1IssueNoteSaveJsonAndAlphaHandlerCleanRoomUnitTest extends CarlosUn
         when(mockProps.isProgramsEnabled()).thenReturn(true);
         try (var propsMock = org.mockito.Mockito.mockStatic(CarlosProperties.class)) {
             propsMock.when(CarlosProperties::getInstance).thenReturn(mockProps);
-            assertThat(action.issueNoteSaveJson()).isNull();
+            assertThat(action.issueNoteSaveJson(request, response)).isNull();
         }
 
         ArgumentCaptor<CaseManagementNote> noteCaptor = ArgumentCaptor.forClass(CaseManagementNote.class);
@@ -251,7 +243,7 @@ class Batch8b1IssueNoteSaveJsonAndAlphaHandlerCleanRoomUnitTest extends CarlosUn
         when(manager.saveNoteRevision(any(), any(), any(), any(), any(), any()))
                 .thenThrow(new StaleNoteRevisionException(new RuntimeException("concurrent edit")));
 
-        assertThat(action.issueNoteSaveJson()).isNull();
+        assertThat(action.issueNoteSaveJson(request, response)).isNull();
         assertThat(response.getStatus()).isEqualTo(409);
         verifyNoInteractions(appointmentDao, archiveDao);
     }

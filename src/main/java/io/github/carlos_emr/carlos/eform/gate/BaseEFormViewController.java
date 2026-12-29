@@ -18,7 +18,6 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.eform.EFormLibraryAccess;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -38,12 +37,10 @@ public abstract class BaseEFormViewController extends PageSupport {
         this.securityInfoManager = securityInfoManager;
     }
 
-    public final String execute() throws ServletException, IOException {
-        HttpServletRequest request = CurrentRequest.getRequest();
-        HttpServletResponse response = CurrentRequest.getResponse();
-
+    public final String execute(HttpServletRequest request, HttpServletResponse response)
+            throws ServletException, IOException {
         if (!isMethodAllowed(request)) {
-            response.setHeader("Allow", allowedMethods());
+            response.setHeader("Allow", allowedMethods(request));
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             return NONE;
         }
@@ -116,7 +113,7 @@ public abstract class BaseEFormViewController extends PageSupport {
      * Returns the RFC 7231 Allow header value for this route.
      * Subclasses that accept additional methods should override this to keep 405 responses accurate.
      */
-    protected String allowedMethods() {
+    protected String allowedMethods(HttpServletRequest request) {
         return "GET, HEAD";
     }
 

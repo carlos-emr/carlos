@@ -36,7 +36,6 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageAttribute;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
@@ -57,9 +56,6 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 @PageController
 public class IssueAdminController extends PageSupport {
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     private static Logger log = MiscUtils.getLogger();
 
     private final IssueAdminManager mgr;
@@ -85,25 +81,25 @@ public class IssueAdminController extends PageSupport {
     @Outcome(name = "list", view = "/WEB-INF/jsp/admin/issues/issueAdminList.jsp")
     @Outcome(name = "edit", view = "/WEB-INF/jsp/admin/issues/issueAdminForm.jsp")
     @Outcome(name = "input", status = 400)
-    public String execute() {
+    public String execute(HttpServletRequest request, HttpServletResponse response) {
         String mtd = request.getParameter("method");
         if ("cancel".equals(mtd)) {
-            return cancel();
+            return cancel(request);
         } else if ("delete".equals(mtd)) {
-            return delete();
+            return delete(request, response);
         } else if ("edit".equals(mtd)) {
-            return edit();
+            return edit(request, response);
         } else if ("save".equals(mtd)) {
-            return save();
+            return save(request, response);
         }
-        return list();
+        return list(request);
     }
 
-    public String cancel() {
-        return list();
+    public String cancel(HttpServletRequest request) {
+        return list(request);
     }
 
-    public String delete() {
+    public String delete(HttpServletRequest request, HttpServletResponse response) {
         if (log.isDebugEnabled()) {
             log.debug("entering 'delete' method...");
         }
@@ -122,7 +118,7 @@ public class IssueAdminController extends PageSupport {
         }
         if (rawId == null) {
             addActionError(getText("issueAdmin.missing"));
-            return list();
+            return list(request);
         }
         Long targetId = parsePositiveLong(rawId);
         if (targetId == null) {
@@ -132,20 +128,20 @@ public class IssueAdminController extends PageSupport {
         Issue existing = mgr.getIssueAdmin(String.valueOf(targetId));
         if (existing == null) {
             addActionError(getText("issueAdmin.missing"));
-            return list();
+            return list(request);
         }
         if (!isEditableCustomIssue(existing)) {
             addActionError("System coding issues cannot be deleted.");
-            return list();
+            return list(request);
         }
         mgr.removeIssueAdmin(String.valueOf(targetId));
         LogAction.addLogSynchronous(loggedInInfo, "IssueAdmin.delete", "issueId=" + targetId);
         addActionMessage(getText("issueAdmin.deleted"));
 
-        return list();
+        return list(request);
     }
 
-    public String edit() {
+    public String edit(HttpServletRequest request, HttpServletResponse response) {
         if (log.isDebugEnabled()) {
             log.debug("entering 'edit' method...");
         }
@@ -164,11 +160,11 @@ public class IssueAdminController extends PageSupport {
             Issue issueEntity = mgr.getIssueAdmin(String.valueOf(parsedId));
             if (issueEntity == null) {
                 addActionError(getText("issueAdmin.missing"));
-                return list();
+                return list(request);
             }
             if (!isEditableCustomIssue(issueEntity)) {
                 addActionError("System coding issues cannot be modified.");
-                return list();
+                return list(request);
             }
             request.setAttribute("issueRole", issueEntity.getRole());
             this.setIssueAdmin(IssueAdminFormDto.from(issueEntity));
@@ -178,7 +174,7 @@ public class IssueAdminController extends PageSupport {
         return "edit";
     }
 
-    public String list() {
+    public String list(HttpServletRequest request) {
         if (log.isDebugEnabled()) {
             log.debug("entering 'list' method...");
         }
@@ -190,7 +186,7 @@ public class IssueAdminController extends PageSupport {
         return "list";
     }
 
-    public String save() {
+    public String save(HttpServletRequest request, HttpServletResponse response) {
         if (log.isDebugEnabled()) {
             log.debug("entering 'save' method...");
         }
@@ -229,11 +225,11 @@ public class IssueAdminController extends PageSupport {
             entity = mgr.getIssueAdmin(String.valueOf(targetId));
             if (entity == null) {
                 addActionError(getText("issueAdmin.missing"));
-                return list();
+                return list(request);
             }
             if (!isEditableCustomIssue(entity)) {
                 addActionError("System coding issues cannot be modified.");
-                return list();
+                return list(request);
             }
             if (StringUtils.isBlank(entity.getType())) {
                 entity.setType(Issue.CUSTOM_ISSUE);
@@ -313,7 +309,7 @@ public class IssueAdminController extends PageSupport {
                 "issueId=" + entity.getId());
         addActionMessage(getText("issueAdmin.saved"));
 
-        return list();
+        return list(request);
     }
 
     private static boolean isEditableCustomIssue(Issue issue) {

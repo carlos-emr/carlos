@@ -24,7 +24,6 @@ package io.github.carlos_emr.carlos.billings.ca.on.web;
 
 import java.util.ArrayList;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionRecordService;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingClaimSubmissionService;
@@ -74,7 +73,6 @@ import static org.mockito.Mockito.when;
 @Tag("billing")
 class BillingOnSaveControllerUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private AutoCloseable mockitoCloseable;
 
@@ -95,10 +93,6 @@ class BillingOnSaveControllerUnitTest extends CarlosUnitTestBase {
         mockResponse = new MockHttpServletResponse();
         mockRequest.setMethod("POST");
 
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
-
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(mockLoggedInInfo);
@@ -111,11 +105,11 @@ class BillingOnSaveControllerUnitTest extends CarlosUnitTestBase {
     @AfterEach
     void tearDown() throws Exception {
         if (loggedInInfoMock != null) loggedInInfoMock.close();
-        if (servletActionContextMock != null) servletActionContextMock.close();
         if (mockitoCloseable != null) mockitoCloseable.close();
     }
 
     private final RecordingTransactionManager transactions = new RecordingTransactionManager();
+    private MockHttpServletRequest repeat;
 
     /** A no-op transaction manager that records how each transaction ended. */
     static final class RecordingTransactionManager extends AbstractPlatformTransactionManager {
@@ -140,13 +134,11 @@ class BillingOnSaveControllerUnitTest extends CarlosUnitTestBase {
 
     /** A second POST of the same review page, in the same session as {@code mockRequest}. */
     private MockHttpServletRequest repeatOf(MockHttpServletRequest first) {
-        MockHttpServletRequest repeat = new MockHttpServletRequest();
+        repeat = new MockHttpServletRequest();
         repeat.setMethod("POST");
         repeat.setSession(first.getSession());
         repeat.setParameters(first.getParameterMap());
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(repeat);
         mockResponse = new MockHttpServletResponse();
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
         return repeat;
     }
 
@@ -178,10 +170,10 @@ class BillingOnSaveControllerUnitTest extends CarlosUnitTestBase {
         when(mockSaveService.updateApptStatus(eq("880"), any(), eq("999998")))
                 .thenThrow(new IllegalStateException("Synthetic appointment write failure")).thenReturn(true);
 
-        assertThatThrownBy(() -> newAction().execute()).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> newAction().execute(mockRequest, mockResponse)).isInstanceOf(IllegalStateException.class);
         repeatOf(mockRequest);
 
-        assertThat(newAction().execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newAction().execute(repeat, mockResponse)).isEqualTo(PageSupport.SUCCESS);
         // A retry can roll the whole submission back and save again, or resume its remaining
         // steps. It must not return a success page while leaving the appointment unmodified.
         verify(mockSaveService, times(2)).updateApptStatus(eq("880"), any(), eq("999998"));
@@ -196,9 +188,9 @@ class BillingOnSaveControllerUnitTest extends CarlosUnitTestBase {
         when(mockSaveService.getApptStatus("880")).thenReturn("t");
         when(mockSaveService.updateApptStatus(eq("880"), any(), eq("999998"))).thenReturn(true);
 
-        String first = newAction().execute();
+        String first = newAction().execute(mockRequest, mockResponse);
         MockHttpServletRequest repeat = repeatOf(mockRequest);
-        String second = newAction().execute();
+        String second = newAction().execute(repeat, mockResponse);
 
         assertThat(first).isEqualTo(PageSupport.SUCCESS);
         assertThat(second).isEqualTo(PageSupport.SUCCESS);
@@ -217,7 +209,7 @@ class BillingOnSaveControllerUnitTest extends CarlosUnitTestBase {
         when(mockSaveService.getApptStatus("880")).thenReturn("t");
         when(mockSaveService.updateApptStatus(eq("880"), any(), eq("999998"))).thenReturn(true);
 
-        assertThat(newAction().execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newAction().execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
 
         // The schedule unbill takes the same lock before it reads the appointment's claims, so it
         // cannot miss this claim and reopen the appointment this save bills.
@@ -237,7 +229,7 @@ class BillingOnSaveControllerUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("appointment_no", appointmentNo);
         claimSavesAs4321();
 
-        assertThat(newAction().execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newAction().execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
 
         verify(mockSaveService, never()).lockAppointment(anyString());
         verify(mockSaveService, never()).updateApptStatus(anyString(), any(), anyString());
@@ -256,7 +248,7 @@ class BillingOnSaveControllerUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("dxCode", "250");
         claimSavesAs4321();
 
-        assertThat(newAction().execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newAction().execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
 
         // The invoice and its patient, written with the signed-in user (provider, client address).
         // No data: the claim's health number, diagnosis and fees stay in the billing tables.
@@ -271,9 +263,9 @@ class BillingOnSaveControllerUnitTest extends CarlosUnitTestBase {
         reviewFor("42");
         claimSavesAs4321();
 
-        newAction().execute();
+        newAction().execute(mockRequest, mockResponse);
         repeatOf(mockRequest);
-        newAction().execute();
+        newAction().execute(repeat, mockResponse);
 
         logActionMock.verify(() -> io.github.carlos_emr.carlos.log.LogAction.addLog(mockLoggedInInfo,
                 io.github.carlos_emr.carlos.log.LogConst.ADD, io.github.carlos_emr.carlos.log.LogConst.CON_BILLING,
@@ -287,7 +279,7 @@ class BillingOnSaveControllerUnitTest extends CarlosUnitTestBase {
         when(mockSaveService.saveBillingWithExtAndPayee(any(BillingClaimSubmissionService.BillingClaimSubmission.class),
                 any(), anyString(), any())).thenReturn(new BillingClaimSubmissionService.SaveResult(false, 0));
 
-        assertThat(newAction().execute()).isEqualTo("failure");
+        assertThat(newAction().execute(mockRequest, mockResponse)).isEqualTo("failure");
 
         logActionMock.verifyNoInteractions();
     }
@@ -297,7 +289,7 @@ class BillingOnSaveControllerUnitTest extends CarlosUnitTestBase {
         reviewFor("42x");
         claimSavesAs4321();
 
-        newAction().execute();
+        newAction().execute(mockRequest, mockResponse);
 
         logActionMock.verify(() -> io.github.carlos_emr.carlos.log.LogAction.addLog(mockLoggedInInfo,
                 io.github.carlos_emr.carlos.log.LogConst.ADD, io.github.carlos_emr.carlos.log.LogConst.CON_BILLING,
@@ -311,9 +303,9 @@ class BillingOnSaveControllerUnitTest extends CarlosUnitTestBase {
         when(mockSaveService.saveBillingWithExtAndPayee(any(BillingClaimSubmissionService.BillingClaimSubmission.class),
                 any(), anyString(), any())).thenReturn(new BillingClaimSubmissionService.SaveResult(true, 4321));
 
-        newAction().execute();
+        newAction().execute(mockRequest, mockResponse);
         MockHttpServletRequest repeat = repeatOf(mockRequest);
-        String second = newAction().execute();
+        String second = newAction().execute(repeat, mockResponse);
 
         assertThat(second).isEqualTo("printInvoice");
         assertThat(repeat.getAttribute("billingNo")).isEqualTo(4321);
@@ -327,9 +319,9 @@ class BillingOnSaveControllerUnitTest extends CarlosUnitTestBase {
                 .thenThrow(new io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationException("payee ext write failed"))
                 .thenReturn(new BillingClaimSubmissionService.SaveResult(true, 4321));
 
-        String first = newAction().execute();
+        String first = newAction().execute(mockRequest, mockResponse);
         repeatOf(mockRequest);
-        String retry = newAction().execute();
+        String retry = newAction().execute(repeat, mockResponse);
 
         assertThat(first).isEqualTo("failure");
         assertThat(retry).isEqualTo(PageSupport.SUCCESS);
@@ -346,9 +338,9 @@ class BillingOnSaveControllerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(new BillingClaimSubmissionService.SaveResult(false, 0))
                 .thenReturn(new BillingClaimSubmissionService.SaveResult(true, 4321));
 
-        String first = newAction().execute();
+        String first = newAction().execute(mockRequest, mockResponse);
         repeatOf(mockRequest);
-        String retry = newAction().execute();
+        String retry = newAction().execute(repeat, mockResponse);
 
         assertThat(first).isEqualTo("failure");
         assertThat(retry).isEqualTo(PageSupport.SUCCESS);
@@ -361,7 +353,7 @@ class BillingOnSaveControllerUnitTest extends CarlosUnitTestBase {
         reviewFor("42");
         mockRequest.setParameter("demographic_no", "43");
 
-        String result = newAction().execute();
+        String result = newAction().execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(FormSubmissionGuard.REFUSED_RESULT);
         assertThat(mockResponse.getStatus()).isEqualTo(409);
@@ -375,7 +367,7 @@ class BillingOnSaveControllerUnitTest extends CarlosUnitTestBase {
         mockRequest.setMethod(method);
         mockRequest.setParameter("billingAction", "SAVE");
 
-        String result = newAction().execute();
+        String result = newAction().execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -405,7 +397,7 @@ class BillingOnSaveControllerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(new BillingClaimSubmissionService.SaveResult(true, 4321));
         when(mockUserPropertyDao.getProp("999998", UserProperty.WORKLOAD_MANAGEMENT)).thenReturn(null);
 
-        String result = newAction().execute();
+        String result = newAction().execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
         assertThat(mockRequest.getAttribute("billingNo")).isEqualTo(4321);
@@ -436,7 +428,7 @@ class BillingOnSaveControllerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(new BillingClaimSubmissionService.SaveResult(true, 4321));
         when(mockUserPropertyDao.getProp("999998", UserProperty.WORKLOAD_MANAGEMENT)).thenReturn(null);
 
-        String result = newAction().execute();
+        String result = newAction().execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
         assertThat(mockRequest.getAttribute("billingNo")).isEqualTo(4321);
@@ -463,7 +455,7 @@ class BillingOnSaveControllerUnitTest extends CarlosUnitTestBase {
                 .thenThrow(new io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationException(
                         "Save rejected: third-party ext write failed; transaction rolled back"));
 
-        String result = newAction().execute();
+        String result = newAction().execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo("failure");
         assertThat(mockRequest.getAttribute("billingNo")).isNull();
@@ -486,7 +478,7 @@ class BillingOnSaveControllerUnitTest extends CarlosUnitTestBase {
                 .thenThrow(new io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationException(
                         "Billing claim submission: malformed xml_provider [999998]"));
 
-        String result = newAction().execute();
+        String result = newAction().execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo("failure");
         assertThat(mockRequest.getAttribute("billingFailed")).isEqualTo(Boolean.TRUE);
@@ -504,7 +496,7 @@ class BillingOnSaveControllerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(false);
         mockRequest.setParameter("billingAction", "SAVE");
 
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> newAction().execute())
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> newAction().execute(mockRequest, mockResponse))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_billing");
 
@@ -528,7 +520,7 @@ class BillingOnSaveControllerUnitTest extends CarlosUnitTestBase {
         // Make action validation fail-fast so we don't need to stub the whole save path.
         mockRequest.setParameter("billingAction", "UNKNOWN");
 
-        newAction().execute();
+        newAction().execute(mockRequest, mockResponse);
 
         assertThat(mockRequest.getAttribute("safeUrlBack"))
                 .as("Malicious url_back must be coerced to empty string to block open-redirect (CWE-601)")
@@ -540,7 +532,7 @@ class BillingOnSaveControllerUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("billingAction", "UNKNOWN");
         mockRequest.setParameter("url_back", "/billing/CA/ON/billingON");
 
-        newAction().execute();
+        newAction().execute(mockRequest, mockResponse);
 
         assertThat(mockRequest.getAttribute("safeUrlBack")).isEqualTo("/billing/CA/ON/billingON");
     }
@@ -551,7 +543,7 @@ class BillingOnSaveControllerUnitTest extends CarlosUnitTestBase {
     void shouldReturnBackToEdit_whenBillingActionBackToEdit() {
         mockRequest.setParameter("billingAction", "BACK_TO_EDIT");
 
-        String result = newAction().execute();
+        String result = newAction().execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo("backToEdit");
         verifyNoInteractions(mockSaveService);
@@ -561,7 +553,7 @@ class BillingOnSaveControllerUnitTest extends CarlosUnitTestBase {
     void shouldReturnFailure_andSkipSaveWhenBillingActionIsUnknown() {
         mockRequest.setParameter("billingAction", "Unknown");
 
-        String result = newAction().execute();
+        String result = newAction().execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo("failure");
         assertThat(mockRequest.getAttribute("billingFailed")).isEqualTo(Boolean.TRUE);
@@ -587,7 +579,7 @@ class BillingOnSaveControllerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(new BillingClaimSubmissionService.SaveResult(true, 4321));
         when(mockUserPropertyDao.getProp("999998", UserProperty.WORKLOAD_MANAGEMENT)).thenReturn(null);
 
-        String result = newAction().execute();
+        String result = newAction().execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
         // The single service call is responsible for choosing the OHIP-trans
@@ -613,7 +605,7 @@ class BillingOnSaveControllerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(new BillingClaimSubmissionService.SaveResult(true, 4321));
         when(mockUserPropertyDao.getProp("999998", UserProperty.WORKLOAD_MANAGEMENT)).thenReturn(null);
 
-        String result = newAction().execute();
+        String result = newAction().execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo("printInvoice");
     }
@@ -635,7 +627,7 @@ class BillingOnSaveControllerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(new BillingClaimSubmissionService.SaveResult(true, 4321));
         when(mockUserPropertyDao.getProp("999998", UserProperty.WORKLOAD_MANAGEMENT)).thenReturn(null);
 
-        String result = newAction().execute();
+        String result = newAction().execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo("addAnother");
         assertThat(mockRequest.getAttribute("addAnotherBill")).isEqualTo(Boolean.TRUE);
@@ -652,8 +644,8 @@ class BillingOnSaveControllerUnitTest extends CarlosUnitTestBase {
         when(props.getProperty("isNewONbilling","")).thenReturn("true");
         try(var singleton=mockStatic(io.github.carlos_emr.CarlosProperties.class)) {
             singleton.when(io.github.carlos_emr.CarlosProperties::getInstance).thenReturn(props);
-            assertThat(newAction().execute()).isEqualTo("failure");assertThat(transactions.rollbacks).isEqualTo(1);
-            repeatOf(mockRequest);assertThat(newAction().execute()).isEqualTo(PageSupport.SUCCESS);
+            assertThat(newAction().execute(mockRequest, mockResponse)).isEqualTo("failure");assertThat(transactions.rollbacks).isEqualTo(1);
+            repeatOf(mockRequest);assertThat(newAction().execute(repeat, mockResponse)).isEqualTo(PageSupport.SUCCESS);
             assertThat(transactions.commits).isEqualTo(1);
             verify(mockCorrectionRecordService,times(2)).unbillClaim(9,"999998");
         }

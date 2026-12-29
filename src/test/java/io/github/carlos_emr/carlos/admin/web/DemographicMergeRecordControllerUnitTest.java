@@ -2,7 +2,6 @@
 package io.github.carlos_emr.carlos.admin.web;
 
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
@@ -44,13 +43,10 @@ class DemographicMergeRecordControllerUnitTest extends CarlosUnitTestBase {
     }
 
     private String execute() throws Exception {
-        try (var servlet = mockStatic(CurrentRequest.class);
-             var loggedIn = mockStatic(LoggedInInfo.class); var config = mockStatic(CarlosProperties.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            servlet.when(CurrentRequest::getResponse).thenReturn(response);
+        try (var loggedIn = mockStatic(LoggedInInfo.class); var config = mockStatic(CarlosProperties.class)) {
             loggedIn.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(info);
             config.when(CarlosProperties::getInstance).thenReturn(properties);
-            return newController(DemographicMergeRecordController.class).execute();
+            return newController(DemographicMergeRecordController.class).execute(request, response);
         }
     }
 

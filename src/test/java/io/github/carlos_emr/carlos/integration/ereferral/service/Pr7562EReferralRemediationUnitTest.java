@@ -36,7 +36,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
@@ -82,7 +81,6 @@ import org.apache.hc.core5.http.HttpEntity;
 import org.hl7.fhir.r4.model.Questionnaire;
 import org.hl7.fhir.r4.model.QuestionnaireResponse;
 import org.hl7.fhir.r4.model.StringType;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -114,11 +112,6 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.registe
 class Pr7562EReferralRemediationUnitTest {
 
     private static final Instant START = Instant.parse("2026-12-27T05:00:00Z");
-
-    @AfterEach
-    void clearCurrentRequest() {
-        PageRequests.clear();
-    }
 
     @Test
     void shouldUseFreshPerEntryTimestampsAndForUpdateLock_onRetryWorkerSweepAndRequeue() {
@@ -441,74 +434,64 @@ class Pr7562EReferralRemediationUnitTest {
         postReq.setContextPath("/carlos");
         postReq.getSession(true).setAttribute(clinician.LOGGED_IN_INFO_KEY, clinician);
 
-        PageRequests.clear();
-        PageRequests.request(postReq);
-        try {
-            // The local conversion is recorded, but no delivery can be queued for a relative route.
-            MockHttpServletResponse r1 = new MockHttpServletResponse();
-            PageRequests.response(r1);
-            ConvertEConsultToReferralController conv = new ConvertEConsultToReferralController(
-                    sec, onAvail, providerOf(reqDao), providerOf(workflow), registered(CaseManagementManager.class));
-            conv.setServiceRequestId("FAKE-sr-mut");
-            conv.execute();
-            assertThat(r1.getStatus()).isEqualTo(303);
-            assertThat(txCommits.get()).isEqualTo(1);
-            verify(reqDao).findByFhirServiceRequestIdForUpdate("FAKE-sr-mut");
-            var history = ArgumentCaptor.forClass(EReferralMessageLog.class);
-            verify(msgLogDao).persist(history.capture());
-            assertThat(history.getValue().getOutcome()).isEqualTo(EReferralMessageLog.OUTCOME_CANCELLED);
-            assertThat(history.getValue().getSourceEndpoint()).isEmpty();
-            assertThat(history.getValue().getNextRetryAt()).isNull();
-            org.mockito.Mockito.clearInvocations(msgLogDao);
+        // The local conversion is recorded, but no delivery can be queued for a relative route.
+        MockHttpServletResponse r1 = new MockHttpServletResponse();
+        ConvertEConsultToReferralController conv = new ConvertEConsultToReferralController(
+                sec, onAvail, providerOf(reqDao), providerOf(workflow), registered(CaseManagementManager.class));
+        conv.setServiceRequestId("FAKE-sr-mut");
+        conv.execute(postReq, r1);
+        assertThat(r1.getStatus()).isEqualTo(303);
+        assertThat(txCommits.get()).isEqualTo(1);
+        verify(reqDao).findByFhirServiceRequestIdForUpdate("FAKE-sr-mut");
+        var history = ArgumentCaptor.forClass(EReferralMessageLog.class);
+        verify(msgLogDao).persist(history.capture());
+        assertThat(history.getValue().getOutcome()).isEqualTo(EReferralMessageLog.OUTCOME_CANCELLED);
+        assertThat(history.getValue().getSourceEndpoint()).isEmpty();
+        assertThat(history.getValue().getNextRetryAt()).isNull();
+        org.mockito.Mockito.clearInvocations(msgLogDao);
 
-            // ReconcileEReferralCorrectionController runs locked TX and skips staging for non-https URL.
-            MockHttpServletResponse r2 = new MockHttpServletResponse();
-            PageRequests.response(r2);
-            ReconcileEReferralCorrectionController rec = new ReconcileEReferralCorrectionController(sec, onAvail, providerOf(reqDao),
-                    providerOf(org.mockito.Mockito.mock(io.github.carlos_emr.carlos.integration.ereferral.service.EReferralDirectMessagingService.class)),
-                    providerOf(mock(SmartAuditService.class)), providerOf(workflow), registered(CaseManagementManager.class));
-            reqRow.beginCorrectionReview();
-            reqRow.setPayloadJson("""
-                    {"resourceType":"Bundle","type":"message","entry":[
-                      {"resource":{"resourceType":"MessageHeader","id":"FAKE-source-message",
-                        "eventCoding":{"code":"notify-data-correction"}}},
-                      {"resource":{"resourceType":"ServiceRequest","id":"FAKE-sr-mut","status":"active","intent":"order"}}
-                    ]}
-                    """);
-            rec.setServiceRequestId("FAKE-sr-mut");
-            rec.setCorrectionVersion(EReferralWorkflowService.pendingReview(reqRow).orElseThrow().version());
-            rec.execute();
-            assertThat(r2.getStatus()).isEqualTo(303);
-            assertThat(txCommits.get()).isEqualTo(2);
-            verify(reqDao, times(2)).findByFhirServiceRequestIdForUpdate("FAKE-sr-mut");
-            verify(msgLogDao, never()).persist(any());
+        // ReconcileEReferralCorrectionController runs locked TX and skips staging for non-https URL.
+        MockHttpServletResponse r2 = new MockHttpServletResponse();
+        ReconcileEReferralCorrectionController rec = new ReconcileEReferralCorrectionController(sec, onAvail, providerOf(reqDao),
+                providerOf(org.mockito.Mockito.mock(io.github.carlos_emr.carlos.integration.ereferral.service.EReferralDirectMessagingService.class)),
+                providerOf(mock(SmartAuditService.class)), providerOf(workflow), registered(CaseManagementManager.class));
+        reqRow.beginCorrectionReview();
+        reqRow.setPayloadJson("""
+                {"resourceType":"Bundle","type":"message","entry":[
+                  {"resource":{"resourceType":"MessageHeader","id":"FAKE-source-message",
+                    "eventCoding":{"code":"notify-data-correction"}}},
+                  {"resource":{"resourceType":"ServiceRequest","id":"FAKE-sr-mut","status":"active","intent":"order"}}
+                ]}
+                """);
+        rec.setServiceRequestId("FAKE-sr-mut");
+        rec.setCorrectionVersion(EReferralWorkflowService.pendingReview(reqRow).orElseThrow().version());
+        rec.execute(postReq, r2);
+        assertThat(r2.getStatus()).isEqualTo(303);
+        assertThat(txCommits.get()).isEqualTo(2);
+        verify(reqDao, times(2)).findByFhirServiceRequestIdForUpdate("FAKE-sr-mut");
+        verify(msgLogDao, never()).persist(any());
 
-            // No local send receipt or outgoing row when the direct route is unavailable.
-            MockHttpServletResponse r3 = new MockHttpServletResponse();
-            PageRequests.response(r3);
-            EReferralCommunicationDao commDao = mock(EReferralCommunicationDao.class);
-            SendEReferralMessageController send = newController(SendEReferralMessageController.class,
-                    sec, onAvail, cfgDao, reqDao, commDao, msgLogDao, clock, txMgr);
-            send.setServiceRequestId("FAKE-sr-mut");
-            send.setMessageText("FAKE clinician message");
-            send.execute();
-            assertThat(r3.getStatus()).isEqualTo(409);
-            verify(commDao, never()).persist(any());
-            verify(msgLogDao, never()).persist(any());
+        // No local send receipt or outgoing row when the direct route is unavailable.
+        MockHttpServletResponse r3 = new MockHttpServletResponse();
+        EReferralCommunicationDao commDao = mock(EReferralCommunicationDao.class);
+        SendEReferralMessageController send = newController(SendEReferralMessageController.class,
+                sec, onAvail, cfgDao, reqDao, commDao, msgLogDao, clock, txMgr);
+        send.setServiceRequestId("FAKE-sr-mut");
+        send.setMessageText("FAKE clinician message");
+        send.execute(postReq, r3);
+        assertThat(r3.getStatus()).isEqualTo(409);
+        verify(commDao, never()).persist(any());
+        verify(msgLogDao, never()).persist(any());
 
-            // With an https:// partner URL, staging proceeds atomically inside the locked TX.
-            relativeCfg.setPccgEndpointUrl("https://partner.example.test/fhir/r4/$process-message");
-            MockHttpServletResponse r4 = new MockHttpServletResponse();
-            PageRequests.response(r4);
-            conv.execute();
-            assertThat(r4.getStatus()).isEqualTo(303);
-            verify(msgLogDao).persist(history.capture());
-            assertThat(history.getValue().getOutcome()).isEqualTo(EReferralMessageLog.OUTCOME_RETRY_PENDING);
-            assertThat(history.getValue().getSourceEndpoint()).isEqualTo(relativeCfg.getPccgEndpointUrl());
-            assertThat(history.getValue().getNextRetryAt()).isNotNull();
-        } finally {
-            PageRequests.clear();
-        }
+        // With an https:// partner URL, staging proceeds atomically inside the locked TX.
+        relativeCfg.setPccgEndpointUrl("https://partner.example.test/fhir/r4/$process-message");
+        MockHttpServletResponse r4 = new MockHttpServletResponse();
+        conv.execute(postReq, r4);
+        assertThat(r4.getStatus()).isEqualTo(303);
+        verify(msgLogDao).persist(history.capture());
+        assertThat(history.getValue().getOutcome()).isEqualTo(EReferralMessageLog.OUTCOME_RETRY_PENDING);
+        assertThat(history.getValue().getSourceEndpoint()).isEqualTo(relativeCfg.getPccgEndpointUrl());
+        assertThat(history.getValue().getNextRetryAt()).isNotNull();
     }
 
     @Test
@@ -548,22 +531,14 @@ class Pr7562EReferralRemediationUnitTest {
         MockHttpServletResponse resp1 = new MockHttpServletResponse();
         MockHttpServletResponse resp2 = new MockHttpServletResponse();
 
-        PageRequests.clear();
-        PageRequests.request(req);
-        try {
-            PageRequests.response(resp1);
-            EConsultController econsult = newController(EConsultController.class, sec, launch, bcAvail);
-            econsult.setDemographicNo("1001");
-            econsult.execute();
-            assertThat(resp1.getStatus()).isEqualTo(404);
+        EConsultController econsult = newController(EConsultController.class, sec, launch, bcAvail);
+        econsult.setDemographicNo("1001");
+        econsult.execute(req, resp1);
+        assertThat(resp1.getStatus()).isEqualTo(404);
 
-            PageRequests.response(resp2);
-            EConsultResumeController resume = new EConsultResumeController(sec, bcAvail, providerOf(launch));
-            resume.execute();
-            assertThat(resp2.getStatus()).isEqualTo(404);
-        } finally {
-            PageRequests.clear();
-        }
+        EConsultResumeController resume = new EConsultResumeController(sec, bcAvail, providerOf(launch));
+        resume.execute(req, resp2);
+        assertThat(resp2.getStatus()).isEqualTo(404);
         verifyNoInteractions(launch);
     }
 
@@ -578,53 +553,44 @@ class Pr7562EReferralRemediationUnitTest {
         req.setContextPath("/carlos");
         req.getSession(true).setAttribute(clinician.LOGGED_IN_INFO_KEY, clinician);
 
-        PageRequests.clear();
-        PageRequests.request(req);
-        try {
-            // Invalid demographicNo -> 400
-            MockHttpServletResponse badDemoResp = new MockHttpServletResponse();
-            PageRequests.response(badDemoResp);
-            EConsultController badDemo = newController(EConsultController.class, sec, onAvail);
-            badDemo.setDemographicNo("not-a-number");
-            badDemo.execute();
-            assertThat(badDemoResp.getStatus()).isEqualTo(400);
+        // Invalid demographicNo -> 400
+        MockHttpServletResponse badDemoResp = new MockHttpServletResponse();
+        EConsultController badDemo = newController(EConsultController.class, sec, onAvail);
+        badDemo.setDemographicNo("not-a-number");
+        badDemo.execute(req, badDemoResp);
+        assertThat(badDemoResp.getStatus()).isEqualTo(400);
 
-            // Missing per-patient _demographic/_con privilege -> SecurityException
-            when(sec.hasPrivilege(clinician, SmartPrivileges.DEMOGRAPHIC, "r", "1001")).thenReturn(false);
-            EConsultController deniedChart = newController(EConsultController.class, sec, onAvail);
-            deniedChart.setDemographicNo("1001");
-            assertThatThrownBy(deniedChart::execute).isInstanceOf(SecurityException.class);
+        // Missing per-patient _demographic/_con privilege -> SecurityException
+        when(sec.hasPrivilege(clinician, SmartPrivileges.DEMOGRAPHIC, "r", "1001")).thenReturn(false);
+        EConsultController deniedChart = newController(EConsultController.class, sec, onAvail);
+        deniedChart.setDemographicNo("1001");
+        assertThatThrownBy(() -> deniedChart.execute(req, badDemoResp)).isInstanceOf(SecurityException.class);
 
-            // Null ContextualLaunchService -> 503
-            when(sec.hasPrivilege(clinician, SmartPrivileges.DEMOGRAPHIC, "r", "1001")).thenReturn(true);
-            when(sec.hasPrivilege(clinician, SmartPrivileges.CON, "r", "1001")).thenReturn(true);
-            when(sec.isAllowedAccessToPatientRecord(clinician, 1001)).thenReturn(true);
-            MockHttpServletResponse unavailResp = new MockHttpServletResponse();
-            PageRequests.response(unavailResp);
-            CaseManagementManager programs = mock(CaseManagementManager.class);
-            when(programs.isClientInProgramDomain("999998", "1001")).thenReturn(true);
-            EConsultController unavail = new EConsultController(sec, onAvail, providerOf(null), programs, mock(DemographicDao.class));
-            unavail.setDemographicNo("1001");
-            unavail.execute();
-            assertThat(unavailResp.getStatus()).isEqualTo(503);
+        // Null ContextualLaunchService -> 503
+        when(sec.hasPrivilege(clinician, SmartPrivileges.DEMOGRAPHIC, "r", "1001")).thenReturn(true);
+        when(sec.hasPrivilege(clinician, SmartPrivileges.CON, "r", "1001")).thenReturn(true);
+        when(sec.isAllowedAccessToPatientRecord(clinician, 1001)).thenReturn(true);
+        MockHttpServletResponse unavailResp = new MockHttpServletResponse();
+        CaseManagementManager programs = mock(CaseManagementManager.class);
+        when(programs.isClientInProgramDomain("999998", "1001")).thenReturn(true);
+        EConsultController unavail = new EConsultController(sec, onAvail, providerOf(null), programs, mock(DemographicDao.class));
+        unavail.setDemographicNo("1001");
+        unavail.execute(req, unavailResp);
+        assertThat(unavailResp.getStatus()).isEqualTo(503);
 
-            // The launch service is asked for only when a launch is wanted, not together with the controller.
-            ContextualLaunchService lazyLaunch = mock(ContextualLaunchService.class);
-            when(lazyLaunch.prepareLaunch(any(), eq(clinician), any()))
-                    .thenReturn(io.github.carlos_emr.carlos.integration.launch.dto.ContextualLaunchResult.unavailable("UNAVAILABLE"));
-            ObjectProvider<ContextualLaunchService> launchProvider = mock();
-            when(launchProvider.getIfAvailable()).thenReturn(lazyLaunch);
-            EConsultController lazyAction = new EConsultController(sec, onAvail, launchProvider, programs, mock(DemographicDao.class));
-            verifyNoInteractions(launchProvider);
-            lazyAction.setDemographicNo("1001");
-            MockHttpServletResponse lazyResp = new MockHttpServletResponse();
-            PageRequests.response(lazyResp);
-            assertThat(lazyAction.execute()).isEqualTo(PageSupport.NONE);
-            assertThat(lazyResp.getStatus()).isEqualTo(503);
-            verify(launchProvider).getIfAvailable();
-        } finally {
-            PageRequests.clear();
-        }
+        // The launch service is asked for only when a launch is wanted, not together with the controller.
+        ContextualLaunchService lazyLaunch = mock(ContextualLaunchService.class);
+        when(lazyLaunch.prepareLaunch(any(), eq(clinician), any()))
+                .thenReturn(io.github.carlos_emr.carlos.integration.launch.dto.ContextualLaunchResult.unavailable("UNAVAILABLE"));
+        ObjectProvider<ContextualLaunchService> launchProvider = mock();
+        when(launchProvider.getIfAvailable()).thenReturn(lazyLaunch);
+        EConsultController lazyAction = new EConsultController(sec, onAvail, launchProvider, programs, mock(DemographicDao.class));
+        verifyNoInteractions(launchProvider);
+        lazyAction.setDemographicNo("1001");
+        MockHttpServletResponse lazyResp = new MockHttpServletResponse();
+        assertThat(lazyAction.execute(req, lazyResp)).isEqualTo(PageSupport.NONE);
+        assertThat(lazyResp.getStatus()).isEqualTo(503);
+        verify(launchProvider).getIfAvailable();
     }
 
     private static LoggedInInfo fakeClinician(int securityNo, String providerNo) {

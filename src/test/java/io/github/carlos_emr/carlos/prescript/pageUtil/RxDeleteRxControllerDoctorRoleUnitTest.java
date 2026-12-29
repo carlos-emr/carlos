@@ -21,7 +21,6 @@
  */
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
@@ -86,13 +85,11 @@ class RxDeleteRxControllerDoctorRoleUnitTest extends CarlosUnitTestBase {
         SecurityInfoManager security = createAndRegisterMock(SecurityInfoManager.class);
         var request = new MockHttpServletRequest();
         request.setMethod("POST");
-        try (var servlet = mockStatic(CurrentRequest.class);
-             var loggedIn = mockStatic(LoggedInInfo.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+        try (var loggedIn = mockStatic(LoggedInInfo.class)) {
             loggedIn.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(null);
             var action = newController(RxDeleteRxController.class);
 
-            assertThatThrownBy(action::Discontinue).isInstanceOf(SecurityException.class);
+            assertThatThrownBy(() -> action.Discontinue(request, new MockHttpServletResponse())).isInstanceOf(SecurityException.class);
             verifyNoInteractions(drugs, security);
         }
     }
@@ -144,17 +141,14 @@ class RxDeleteRxControllerDoctorRoleUnitTest extends CarlosUnitTestBase {
         CaseManagementManager caseManagementManager = createAndRegisterMock(CaseManagementManager.class);
         when(caseManagementManager.saveNoteSimpleReturnID(any(CaseManagementNote.class))).thenReturn(55L);
 
-        try (var servlet = mockStatic(CurrentRequest.class);
-             var loggedIn = mockStatic(LoggedInInfo.class);
+        try (var loggedIn = mockStatic(LoggedInInfo.class);
              var programs = mockConstruction(EctProgram.class,
                      (program, ctx) -> when(program.getProgram("999998")).thenReturn("1"));
              var documents = mockStatic(EDocUtil.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             loggedIn.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(login);
             documents.when(EDocUtil::getDmsDateTimeAsDate).thenReturn(new Date());
 
-            newController(RxDeleteRxController.class).Discontinue();
+            newController(RxDeleteRxController.class).Discontinue(request, response);
 
             assertThat(response.getStatus()).isEqualTo(200);
             ArgumentCaptor<CaseManagementNote> savedNote = ArgumentCaptor.forClass(CaseManagementNote.class);

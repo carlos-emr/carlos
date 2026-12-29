@@ -21,7 +21,6 @@ package io.github.carlos_emr.carlos.form.engine.web;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.app.ContainerRequestPath;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -97,9 +96,8 @@ public class NativeFormController extends PageSupport {
 
     @RequestMapping(path = "/form/native", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/form/engine/form.jsp")
-    public String execute() throws IOException, ServletException {
-        HttpServletRequest request = CurrentRequest.getRequest();
-        HttpServletResponse response = CurrentRequest.getResponse();
+    public String execute(HttpServletRequest request, HttpServletResponse response)
+            throws IOException, ServletException {
         if (!FormRouteController.reads(request)) {
             JsonReply.allowOnly(response, "GET, HEAD");
             return NONE;

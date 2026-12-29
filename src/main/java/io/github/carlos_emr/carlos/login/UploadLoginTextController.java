@@ -33,7 +33,6 @@ package io.github.carlos_emr.carlos.login;
 import org.apache.logging.log4j.Logger;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -69,9 +68,6 @@ import java.time.format.ResolverStyle;
 @PageController
 public class UploadLoginTextController extends PageSupport implements UploadReceiver {
 
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     private static Logger _logger = MiscUtils.getLogger();
     private final SecurityInfoManager securityInfoManager;
     private final PropertyDao propertyDao;
@@ -84,7 +80,7 @@ public class UploadLoginTextController extends PageSupport implements UploadRece
     @RequestMapping(path = "/admin/uploadEntryText", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "input", view = "/WEB-INF/jsp/admin/uploadEntryText.jsp")
     @Outcome(view = "/WEB-INF/jsp/admin/uploadEntryText.jsp")
-    public String execute() {
+    public String execute(HttpServletRequest request, HttpServletResponse response) {
 
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_admin", "w", null)) {
             throw new SecurityException("missing required sec object (_admin)");
@@ -129,11 +125,11 @@ public class UploadLoginTextController extends PageSupport implements UploadRece
             return SUCCESS;
         }
 
-        AcceptableUseAgreementManager.updateAgreement(() -> publishLoginText(prop));
+        AcceptableUseAgreementManager.updateAgreement(() -> publishLoginText(request, prop));
         return SUCCESS;
     }
 
-    private void publishLoginText(Property prop) {
+    private void publishLoginText(HttpServletRequest request, Property prop) {
         boolean error = false;
         PublishedLoginText published = null;
         boolean restored = false;

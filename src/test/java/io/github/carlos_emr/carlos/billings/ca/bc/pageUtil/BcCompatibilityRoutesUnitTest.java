@@ -2,7 +2,6 @@
 package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -49,10 +48,9 @@ class BcCompatibilityRoutesUnitTest extends CarlosUnitTestBase {
         var security=createAndRegisterMock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(),eq("_billing"),eq("r"),isNull())).thenReturn(true);
         var properties=mock(CarlosProperties.class); when(properties.getProperty("billregion","")).thenReturn("BC");
-        try(var servlet=mockStatic(CurrentRequest.class);var config=mockStatic(CarlosProperties.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request); servlet.when(CurrentRequest::getResponse).thenReturn(response);
+        try(var config=mockStatic(CarlosProperties.class)) {
             config.when(CarlosProperties::getInstance).thenReturn(properties);
-            String result=preview?newController(ViewPrivateBillingPrintPreviewController.class).execute():newController(ViewPrivateBillingStatementController.class).execute();
+            String result=preview?newController(ViewPrivateBillingPrintPreviewController.class).execute(request, response):newController(ViewPrivateBillingStatementController.class).execute(request, response);
             assertThat(result).isEqualTo("none");
             assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/billing/CA/BC/reprocessBill?showPRIV=show&providerview=BC60");
         }
@@ -63,10 +61,7 @@ class BcCompatibilityRoutesUnitTest extends CarlosUnitTestBase {
         var request=new MockHttpServletRequest(); request.setAttribute("patientBills",java.util.List.of());
         var security=createAndRegisterMock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(),eq("_billing"),eq("r"),isNull())).thenReturn(true);
-        try(var servlet=mockStatic(CurrentRequest.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            assertThat(newController(ViewPrivateBillingPrintPreviewController.class).execute()).isEqualTo("success");
-        }
+        assertThat(newController(ViewPrivateBillingPrintPreviewController.class).execute(request, new MockHttpServletResponse())).isEqualTo("success");
     }
 
     @ParameterizedTest
@@ -76,11 +71,8 @@ class BcCompatibilityRoutesUnitTest extends CarlosUnitTestBase {
         var response=new MockHttpServletResponse();
         var security=createAndRegisterMock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(),eq("_billing"),eq("r"),isNull())).thenReturn(true);
-        try(var servlet=mockStatic(CurrentRequest.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request); servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            assertThat(newController(ViewSupportBillingCodesController.class).execute()).isEqualTo("none");
-            assertThat(response.getStatus()).isEqualTo(400);
-        }
+        assertThat(newController(ViewSupportBillingCodesController.class).execute(request, response)).isEqualTo("none");
+        assertThat(response.getStatus()).isEqualTo(400);
     }
 
     @Test
@@ -89,14 +81,12 @@ class BcCompatibilityRoutesUnitTest extends CarlosUnitTestBase {
         var response=new MockHttpServletResponse();
         var security=createAndRegisterMock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(),eq("_billing"),eq("w"),isNull())).thenReturn(true);
-        try(var servlet=mockStatic(CurrentRequest.class);
-            var persistence=mockConstruction(BillingAssociationPersistence.class,(mock,context)->{
+        try(var persistence=mockConstruction(BillingAssociationPersistence.class,(mock,context)->{
                 when(mock.serviceCodeExists("00100")).thenReturn(true); when(mock.dxcodeExists("250")).thenReturn(true);
             })) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request); servlet.when(CurrentRequest::getResponse).thenReturn(response);
             var action=newController(AssociateCodesController.class); var association=new ServiceCodeAssociation();
             association.setServiceCode("00100"); association.addDXCode("250"); action.setSvcAssoc(association);
-            assertThat(action.execute()).isEqualTo("success");
+            assertThat(action.execute(request, response)).isEqualTo("success");
             verify(persistence.constructed().getFirst()).saveServiceCodeAssociation(association,"");
         }
     }
@@ -107,9 +97,8 @@ class BcCompatibilityRoutesUnitTest extends CarlosUnitTestBase {
         var response=new MockHttpServletResponse();
         var security=createAndRegisterMock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(),eq("_billing"),eq("w"),isNull())).thenReturn(true);
-        try(var servlet=mockStatic(CurrentRequest.class);var persistence=mockConstruction(BillingAssociationPersistence.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request); servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            assertThat(newController(AssociateCodesController.class).execute()).isEqualTo("none");
+        try(var persistence=mockConstruction(BillingAssociationPersistence.class)) {
+            assertThat(newController(AssociateCodesController.class).execute(request, response)).isEqualTo("none");
             assertThat(response.getStatus()).isEqualTo(405); assertThat(persistence.constructed()).isEmpty();
         }
     }

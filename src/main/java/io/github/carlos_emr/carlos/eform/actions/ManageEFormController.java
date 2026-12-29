@@ -34,7 +34,6 @@ import org.springframework.http.ContentDisposition;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -64,9 +63,6 @@ import java.util.List;
 public class ManageEFormController extends PageSupport implements UploadReceiver {
     private static final String IMPORT_ERRORS = "importErrors";
 
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     private final SecurityInfoManager securityInfoManager;
 
     public ManageEFormController(SecurityInfoManager securityInfoManager) {
@@ -77,14 +73,14 @@ public class ManageEFormController extends PageSupport implements UploadReceiver
     @Outcome(name = "input", view = "/WEB-INF/jsp/eform/partials/import.jsp")
     @Outcome(name = "fail", view = "/WEB-INF/jsp/eform/partials/import.jsp")
     @Outcome(view = "/WEB-INF/jsp/eform/partials/import.jsp")
-    public String execute() throws Exception {
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         if ("importEForm".equals(request.getParameter("method"))) {
-            return importEForm();
+            return importEForm(request, response);
         }
-        return exportEForm();
+        return exportEForm(request, response);
     }
 
-    public String exportEForm() throws Exception {
+    public String exportEForm(HttpServletRequest request, HttpServletResponse response) throws Exception {
 
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_eform", "r", null)) {
             throw new SecurityException("missing required sec object (_eform)");
@@ -104,7 +100,7 @@ public class ManageEFormController extends PageSupport implements UploadReceiver
         return null;
     }
 
-    public String importEForm() throws Exception {
+    public String importEForm(HttpServletRequest request, HttpServletResponse response) throws Exception {
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
             response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);

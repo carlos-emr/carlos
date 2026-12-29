@@ -76,9 +76,7 @@ public final class OneIdJwksController extends OneIdControllerSupport {
     @RequestMapping(path = "/oneId/jwks", method = {RequestMethod.GET, RequestMethod.POST})
     @BarePage
     @SuppressFBWarnings(value = "XSS_SERVLET", justification = "writes application/jwk-set+json serialized strictly from public RSA key material")
-    public String execute() throws Exception {
-        HttpServletRequest req = request();
-        HttpServletResponse resp = response();
+    public String execute(HttpServletRequest req, HttpServletResponse resp) throws Exception {
         String method = req.getMethod();
 
         if (!"GET".equalsIgnoreCase(method) && !"HEAD".equalsIgnoreCase(method)) {

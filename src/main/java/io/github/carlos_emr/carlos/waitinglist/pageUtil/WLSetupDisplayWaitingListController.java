@@ -30,7 +30,6 @@
 
 package io.github.carlos_emr.carlos.waitinglist.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -102,7 +101,7 @@ public final class WLSetupDisplayWaitingListController extends PageSupport {
      * The bracketed row index inside a valid selector name, or null when it is not one.
      * The three selectors a single update submits must all carry the SAME index: the shape
      * check alone would accept {@code waitingListBean[0].demographicNo} paired with
-     * {@code waitingListBean[1].note}, and {@link #execute()} would then look up row 0's
+     * {@code waitingListBean[1].note}, and {@link #execute} would then look up row 0's
      * patient while persisting row 1's note onto it. Callers compare this across the three
      * selectors and reject a mismatch before reading any value.
      */
@@ -117,8 +116,6 @@ public final class WLSetupDisplayWaitingListController extends PageSupport {
     private static boolean isBlank(String value) {
         return value == null || value.trim().isEmpty();
     }
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
 
 
     private Logger log = MiscUtils.getLogger();
@@ -146,7 +143,7 @@ public final class WLSetupDisplayWaitingListController extends PageSupport {
     @Outcome(name = "continue", view = "/WEB-INF/jsp/waitinglist/DisplayWaitingList.jsp")
     @Outcome(name = "failure", view = "/WEB-INF/jsp/waitinglist/DisplayWaitingList.jsp")
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public String execute()
+    public String execute(HttpServletRequest request, HttpServletResponse response)
             throws Exception {
         log.debug("WLSetupDisplayWaitingListController/execute(): just entering.");
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);

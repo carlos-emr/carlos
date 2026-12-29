@@ -36,7 +36,6 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -54,10 +53,6 @@ public class EctImmInitConfigDeleteImmuSetController extends PageSupport {
     private static final String OPERATION_DELETE = "delete";
     private static final String OPERATION_RESTORE = "restore";
 
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
-
     private final SecurityInfoManager securityInfoManager;
 
     public EctImmInitConfigDeleteImmuSetController(SecurityInfoManager securityInfoManager) {
@@ -67,7 +62,7 @@ public class EctImmInitConfigDeleteImmuSetController extends PageSupport {
     @RequestMapping(path = "/encounter/immunization/config/deleteImmunizationSet",
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/encounter/immunization/config/AdministrateImmunizationSets.jsp")
-    public String execute()
+    public String execute(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");

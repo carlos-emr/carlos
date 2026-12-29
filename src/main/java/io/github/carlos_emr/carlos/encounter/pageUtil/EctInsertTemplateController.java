@@ -30,9 +30,7 @@
 package io.github.carlos_emr.carlos.encounter.pageUtil;
 
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -46,9 +44,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
 
 @PageController
 public final class EctInsertTemplateController extends PageSupport {
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     private final SecurityInfoManager securityInfoManager;
     private final EncounterTemplateDao encounterTemplateDao;
 
@@ -63,7 +58,7 @@ public final class EctInsertTemplateController extends PageSupport {
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/encounter/InsertTemplate.jsp")
     @Outcome(name = "success2", view = "/WEB-INF/jsp/encounter/InsertTemplate2.jsp")
-    public String execute() throws Exception {
+    public String execute(HttpServletRequest request) throws Exception {
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_newCasemgmt.templates", "r", null)) {
             throw new SecurityException("missing required security object: _newCasemgmt.templates");
         }

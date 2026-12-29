@@ -16,7 +16,6 @@ package io.github.carlos_emr.carlos.documentManager.gate;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -46,7 +45,6 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 @Tag("documentManager")
 class ViewDocumentReportReadControllerTest extends CarlosUnitTestBase {
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private AutoCloseable mocks;
 
@@ -66,10 +64,6 @@ class ViewDocumentReportReadControllerTest extends CarlosUnitTestBase {
         mocks = MockitoAnnotations.openMocks(this);
         registerMock(SecurityInfoManager.class, mockSecurityInfoManager);
 
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
-
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(mockLoggedInInfo);
@@ -85,9 +79,6 @@ class ViewDocumentReportReadControllerTest extends CarlosUnitTestBase {
         if (loggedInInfoMock != null) {
             loggedInInfoMock.close();
         }
-        if (servletActionContextMock != null) {
-            servletActionContextMock.close();
-        }
         if (mocks != null) {
             mocks.close();
         }
@@ -97,7 +88,7 @@ class ViewDocumentReportReadControllerTest extends CarlosUnitTestBase {
     void shouldAllowReport_whenFunctionParameterAbsent() throws Exception {
         when(mockRequest.getParameter("appointmentNo")).thenReturn("0");
 
-        String result = action.execute();
+        String result = action.execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
         verify(mockResponse, never()).sendError(any(Integer.class), any(String.class));
@@ -110,7 +101,7 @@ class ViewDocumentReportReadControllerTest extends CarlosUnitTestBase {
         when(mockRequest.getParameter("functionid")).thenReturn("123");
         when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, 123)).thenReturn(true);
 
-        String result = action.execute();
+        String result = action.execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
         verify(mockSecurityInfoManager).isAllowedAccessToPatientRecord(mockLoggedInInfo, 123);
@@ -122,7 +113,7 @@ class ViewDocumentReportReadControllerTest extends CarlosUnitTestBase {
         when(mockRequest.getParameter("functionid")).thenReturn("999998");
         when(mockRequest.getParameter("curUser")).thenReturn("attacker");
 
-        String result = action.execute();
+        String result = action.execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
         verify(mockSecurityInfoManager, never()).isAllowedAccessToPatientRecord(any(), any());
@@ -132,7 +123,7 @@ class ViewDocumentReportReadControllerTest extends CarlosUnitTestBase {
     void shouldRejectReport_whenFunctionInvalid() throws Exception {
         when(mockRequest.getParameter("function")).thenReturn("bad-module");
 
-        String result = action.execute();
+        String result = action.execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         verify(mockResponse).sendError(HttpServletResponse.SC_BAD_REQUEST, "invalid function");
@@ -144,7 +135,7 @@ class ViewDocumentReportReadControllerTest extends CarlosUnitTestBase {
         when(mockRequest.getParameter("function")).thenReturn("demographic");
         when(mockRequest.getParameter("functionid")).thenReturn("123 bad");
 
-        String result = action.execute();
+        String result = action.execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         verify(mockResponse).sendError(HttpServletResponse.SC_BAD_REQUEST, "invalid functionid");
@@ -156,7 +147,7 @@ class ViewDocumentReportReadControllerTest extends CarlosUnitTestBase {
         when(mockRequest.getParameter("functionid")).thenReturn("999998");
         when(mockRequest.getParameter("appointmentNo")).thenReturn("45&bad=true");
 
-        String result = action.execute();
+        String result = action.execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         verify(mockResponse).sendError(HttpServletResponse.SC_BAD_REQUEST, "invalid appointmentNo");
@@ -168,7 +159,7 @@ class ViewDocumentReportReadControllerTest extends CarlosUnitTestBase {
         // pre-scan must reject non-ASCII digits (the old Character.isDigit code did not).
         when(mockRequest.getParameter("appointmentNo")).thenReturn("١٢٣"); // Arabic-Indic 123
 
-        String result = action.execute();
+        String result = action.execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         verify(mockResponse).sendError(HttpServletResponse.SC_BAD_REQUEST, "invalid appointmentNo");
@@ -181,7 +172,7 @@ class ViewDocumentReportReadControllerTest extends CarlosUnitTestBase {
         when(mockRequest.getParameter("functionid")).thenReturn("123");
         when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, 123)).thenReturn(false);
 
-        String result = action.execute();
+        String result = action.execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         verify(mockResponse).sendError(HttpServletResponse.SC_FORBIDDEN, "unauthorized access to patient record");
@@ -193,7 +184,7 @@ class ViewDocumentReportReadControllerTest extends CarlosUnitTestBase {
         when(mockRequest.getParameter("function")).thenReturn("demographic");
         when(mockRequest.getParameter("functionid")).thenReturn("99999999999"); // > Integer.MAX_VALUE
 
-        String result = action.execute();
+        String result = action.execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         verify(mockResponse).sendError(HttpServletResponse.SC_BAD_REQUEST, "invalid functionid");
@@ -205,7 +196,7 @@ class ViewDocumentReportReadControllerTest extends CarlosUnitTestBase {
         when(mockRequest.getParameter("function")).thenReturn("demographic");
         when(mockRequest.getParameter("functionid")).thenReturn("0");
 
-        String result = action.execute();
+        String result = action.execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         verify(mockResponse).sendError(HttpServletResponse.SC_BAD_REQUEST, "invalid functionid");
@@ -217,7 +208,7 @@ class ViewDocumentReportReadControllerTest extends CarlosUnitTestBase {
         when(mockRequest.getParameter("function")).thenReturn("demographic");
         when(mockRequest.getParameter("functionid")).thenReturn("١٢٣"); // Arabic-Indic 123
 
-        String result = action.execute();
+        String result = action.execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         verify(mockResponse).sendError(HttpServletResponse.SC_BAD_REQUEST, "invalid functionid");
@@ -230,7 +221,7 @@ class ViewDocumentReportReadControllerTest extends CarlosUnitTestBase {
         when(mockRequest.getParameter("functionid")).thenReturn("123");
         when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, 123)).thenReturn(false);
 
-        String result = action.execute();
+        String result = action.execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         verify(mockSecurityInfoManager).isAllowedAccessToPatientRecord(mockLoggedInInfo, 123);
@@ -243,7 +234,7 @@ class ViewDocumentReportReadControllerTest extends CarlosUnitTestBase {
         when(mockRequest.getParameter("functionid")).thenReturn("123");
         when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, 123)).thenReturn(true);
 
-        String result = action.execute();
+        String result = action.execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
         verify(mockRequest).setAttribute("normalizedFunction", "demographic");
@@ -254,7 +245,7 @@ class ViewDocumentReportReadControllerTest extends CarlosUnitTestBase {
         when(mockRequest.getParameter("function")).thenReturn("Providers");
         when(mockRequest.getParameter("functionid")).thenReturn("999998");
 
-        String result = action.execute();
+        String result = action.execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
         verify(mockRequest).setAttribute("normalizedFunction", "providers");

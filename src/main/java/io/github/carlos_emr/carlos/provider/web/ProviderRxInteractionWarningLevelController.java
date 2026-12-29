@@ -35,7 +35,6 @@ import java.io.IOException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
@@ -51,9 +50,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
 public class ProviderRxInteractionWarningLevelController extends PageSupport {
     private final SecurityInfoManager securityInfoManager;
 
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     private final UserPropertyDAO propertyDao;
 
     public ProviderRxInteractionWarningLevelController(SecurityInfoManager securityInfoManager,
@@ -63,7 +59,7 @@ public class ProviderRxInteractionWarningLevelController extends PageSupport {
     }
 
     @RequestMapping(path = "/provider/rxInteractionWarningLevel", method = {RequestMethod.GET, RequestMethod.POST})
-    public String execute() throws IOException {
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);

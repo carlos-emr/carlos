@@ -6,8 +6,6 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingCodeSearchViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingDiagCodeViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingInrReportViewModelAssembler;
@@ -76,7 +74,6 @@ import static org.mockito.Mockito.when;
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class MissingBillingActionPrivilegeUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
 
     private MockHttpServletRequest mockRequest;
@@ -93,25 +90,15 @@ class MissingBillingActionPrivilegeUnitTest extends CarlosUnitTestBase {
         securityInfoManager = mock(SecurityInfoManager.class);
         when(securityInfoManager.hasPrivilege(any(), any(), any(), any())).thenReturn(false);
 
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
-
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
-
-        PageRequests.clear();
     }
 
     @AfterEach
     void tearDown() {
-        PageRequests.clear();
         if (loggedInInfoMock != null) {
             loggedInInfoMock.close();
-        }
-        if (servletActionContextMock != null) {
-            servletActionContextMock.close();
         }
     }
 
@@ -123,58 +110,58 @@ class MissingBillingActionPrivilegeUnitTest extends CarlosUnitTestBase {
                                     mock(io.github.carlos_emr.carlos.billings.ca.on.validator.OnMohFilenameValidator.class);
                             io.github.carlos_emr.carlos.billings.ca.on.assembler.OnMohLReportViewModelAssembler assembler =
                                     mock(io.github.carlos_emr.carlos.billings.ca.on.assembler.OnMohLReportViewModelAssembler.class);
-                            return harness(() -> new OnMohLReportController(security, validator, assembler).execute(), validator, assembler);
+                            return harness(() -> new OnMohLReportController(security, validator, assembler).execute(mockRequest, mockResponse), validator, assembler);
                         }),
                 Arguments.of("ViewBenefitScheduleUploadController", "_admin.billing",
                         (ActionHarnessFactory) security -> harness(
-                                () -> new ViewBenefitScheduleUploadController(security).execute())),
+                                () -> new ViewBenefitScheduleUploadController(security).execute(mockRequest, mockResponse))),
                 Arguments.of("BillingOB2ViewController", "_billing",
                         (ActionHarnessFactory) security -> {
                             BillingOhipBillingHistoryViewModelAssembler assembler =
                                     mock(BillingOhipBillingHistoryViewModelAssembler.class);
-                            return harness(() -> new BillingOB2ViewController(security, assembler).execute(), assembler);
+                            return harness(() -> new BillingOB2ViewController(security, assembler).execute(mockRequest, mockResponse), assembler);
                         }),
                 Arguments.of("GstReportController", "_admin.billing",
                         (ActionHarnessFactory) security -> {
                             GstReportViewModelAssembler assembler = mock(GstReportViewModelAssembler.class);
-                            return harness(() -> new GstReportController(security, assembler).execute(), assembler);
+                            return harness(() -> new GstReportController(security, assembler).execute(mockRequest), assembler);
                         }),
                 Arguments.of("ManageBillingFormController", "_admin.billing",
                         (ActionHarnessFactory) security -> {
                             ManageBillingFormViewModelAssembler assembler = mock(ManageBillingFormViewModelAssembler.class);
-                            return harness(() -> new ManageBillingFormController(security, assembler).execute(), assembler);
+                            return harness(() -> new ManageBillingFormController(security, assembler).execute(mockRequest), assembler);
                         }),
                 Arguments.of("ManageBillingFormBillTypeController", "_admin.billing",
                         (ActionHarnessFactory) security -> {
                             ManageBillingFormBillTypeViewModelAssembler assembler =
                                     mock(ManageBillingFormBillTypeViewModelAssembler.class);
-                            return harness(() -> new ManageBillingFormBillTypeController(security, assembler).execute(), assembler);
+                            return harness(() -> new ManageBillingFormBillTypeController(security, assembler).execute(mockRequest), assembler);
                         }),
                 Arguments.of("ViewBillingCodeSearchController", "_billing",
                         (ActionHarnessFactory) security -> {
                             BillingCodeSearchViewModelAssembler assembler = mock(BillingCodeSearchViewModelAssembler.class);
-                            return harness(() -> new ViewBillingCodeSearchController(security, assembler).execute(), assembler);
+                            return harness(() -> new ViewBillingCodeSearchController(security, assembler).execute(mockRequest), assembler);
                         }),
                 Arguments.of("ViewBillingDiagSearchController", "_billing",
                         (ActionHarnessFactory) security -> {
                             BillingDiagCodeViewModelAssembler assembler = mock(BillingDiagCodeViewModelAssembler.class);
-                            return harness(() -> new ViewBillingDiagSearchController(security, assembler).execute(), assembler);
+                            return harness(() -> new ViewBillingDiagSearchController(security, assembler).execute(mockRequest), assembler);
                         }),
                 Arguments.of("ViewBillingOhipSimulationController", "_billing",
                         (ActionHarnessFactory) security -> {
                             BillingOhipSimulationViewModelAssembler assembler =
                                     mock(BillingOhipSimulationViewModelAssembler.class);
-                            return harness(() -> new ViewBillingOhipSimulationController(security, assembler).execute(), assembler);
+                            return harness(() -> new ViewBillingOhipSimulationController(security, assembler).execute(mockRequest), assembler);
                         }),
                 Arguments.of("ViewBillingOnDiagDescController", "_billing",
                         (ActionHarnessFactory) security -> {
                             BillingDiagCodeViewModelAssembler assembler = mock(BillingDiagCodeViewModelAssembler.class);
-                            return harness(() -> new ViewBillingOnDiagDescController(security, assembler).execute(), assembler);
+                            return harness(() -> new ViewBillingOnDiagDescController(security, assembler).execute(mockRequest), assembler);
                         }),
                 Arguments.of("ViewBillingOnDisplayController", "_billing",
                         (ActionHarnessFactory) security -> {
                             BillingOnDisplayViewModelAssembler assembler = mock(BillingOnDisplayViewModelAssembler.class);
-                            return harness(() -> new ViewBillingOnDisplayController(security, assembler).execute(), assembler);
+                            return harness(() -> new ViewBillingOnDisplayController(security, assembler).execute(mockRequest), assembler);
                         }),
                 Arguments.of("ViewBillingOnEditPrivateCodeController", "_admin.billing",
                         (ActionHarnessFactory) security -> {
@@ -182,42 +169,42 @@ class MissingBillingActionPrivilegeUnitTest extends CarlosUnitTestBase {
                                     mock(BillingOnEditPrivateCodeViewModelAssembler.class);
                             ServiceCodePersister persister = mock(ServiceCodePersister.class);
                             return harness(() -> new ViewBillingOnEditPrivateCodeController(security, assembler, persister)
-                                    .execute(), assembler, persister);
+                                    .execute(mockRequest, mockResponse), assembler, persister);
                         }),
                 Arguments.of("ViewBillingOnHistoryController", "_billing",
                         (ActionHarnessFactory) security -> {
                             BillingOnHistoryViewModelAssembler assembler = mock(BillingOnHistoryViewModelAssembler.class);
-                            return harness(() -> new ViewBillingOnHistoryController(security, assembler).execute(), assembler);
+                            return harness(() -> new ViewBillingOnHistoryController(security, assembler).execute(mockRequest), assembler);
                         }),
                 Arguments.of("ViewBillingOnHistorySpecialistController", "_billing",
                         (ActionHarnessFactory) security -> {
                             BillingOnHistorySpecialistViewModelAssembler assembler =
                                     mock(BillingOnHistorySpecialistViewModelAssembler.class);
-                            return harness(() -> new ViewBillingOnHistorySpecialistController(security, assembler).execute(), assembler);
+                            return harness(() -> new ViewBillingOnHistorySpecialistController(security, assembler).execute(mockRequest), assembler);
                         }),
                 Arguments.of("ViewBillingOnMriController", "_billing",
                         (ActionHarnessFactory) security -> {
                             BillingOnMriViewModelAssembler assembler = mock(BillingOnMriViewModelAssembler.class);
-                            return harness(() -> new ViewBillingOnMriController(security, assembler).execute(), assembler);
+                            return harness(() -> new ViewBillingOnMriController(security, assembler).execute(mockRequest, mockResponse), assembler);
                         }),
                 Arguments.of("ViewBillingOnNewReportController", "_billing",
                         (ActionHarnessFactory) security -> {
                             BillingOnNewReportViewModelAssembler assembler = mock(BillingOnNewReportViewModelAssembler.class);
-                            return harness(() -> new ViewBillingOnNewReportController(security, assembler).execute(), assembler);
+                            return harness(() -> new ViewBillingOnNewReportController(security, assembler).execute(mockRequest), assembler);
                         }),
                 Arguments.of("ViewBillingOnThirdPartyInvoiceController", "_billing",
                         (ActionHarnessFactory) security -> {
                             BillingOnThirdPartyInvoiceViewModelAssembler assembler =
                                     mock(BillingOnThirdPartyInvoiceViewModelAssembler.class);
-                            return harness(() -> new ViewBillingOnThirdPartyInvoiceController(security, assembler).execute(), assembler);
+                            return harness(() -> new ViewBillingOnThirdPartyInvoiceController(security, assembler).execute(mockRequest), assembler);
                         }),
                 Arguments.of("ViewBillingOnThirdPartyPaymentsController", "_billing",
                         (ActionHarnessFactory) security -> harness(
-                                () -> new ViewBillingOnThirdPartyPaymentsController(security).execute())),
+                                () -> new ViewBillingOnThirdPartyPaymentsController(security).execute(mockRequest))),
                 Arguments.of("ViewBillingReportCenterController", "_report",
                         (ActionHarnessFactory) security -> {
                             ReportProviderDao dao = mock(ReportProviderDao.class);
-                            return harness(() -> new ViewBillingReportCenterController(security, dao).execute(), dao);
+                            return harness(() -> new ViewBillingReportCenterController(security, dao).execute(mockRequest), dao);
                         }),
                 Arguments.of("ViewBillingReportControlController", "_report",
                         (ActionHarnessFactory) security -> {
@@ -227,33 +214,33 @@ class MissingBillingActionPrivilegeUnitTest extends CarlosUnitTestBase {
                                     mock(BillingReportControlViewModelAssembler.class);
                             return harness(
                                     () -> new ViewBillingReportControlController(security, fragmentAssembler, controlAssembler)
-                                            .execute(),
+                                            .execute(mockRequest),
                                     fragmentAssembler, controlAssembler);
                         }),
                 Arguments.of("ViewBillingResearchCodeSearchController", "_billing",
                         (ActionHarnessFactory) security -> {
                             BillingCodeSearchViewModelAssembler assembler = mock(BillingCodeSearchViewModelAssembler.class);
                             return harness(
-                                    () -> new ViewBillingResearchCodeSearchController(security, assembler).execute(), assembler);
+                                    () -> new ViewBillingResearchCodeSearchController(security, assembler).execute(mockRequest), assembler);
                         }),
                 Arguments.of("ViewGenGroupReportController", "_billing",
                         (ActionHarnessFactory) security -> {
                             OhipReportGenerationService service = mock(OhipReportGenerationService.class);
-                            return harness(() -> new ViewGenGroupReportController(security, service).execute(), service);
+                            return harness(() -> new ViewGenGroupReportController(security, service).execute(mockRequest, mockResponse), service);
                         }),
                 Arguments.of("ViewGenRaDescController", "_billing",
                         (ActionHarnessFactory) security -> {
                             GenerateRaDescriptionViewModelAssembler assembler =
                                     mock(GenerateRaDescriptionViewModelAssembler.class);
                             RaHeaderTotalsPersister persister = mock(RaHeaderTotalsPersister.class);
-                            return harness(() -> new ViewGenRaDescController(security, assembler, persister).execute(),
+                            return harness(() -> new ViewGenRaDescController(security, assembler, persister).execute(mockRequest, mockResponse),
                                     assembler, persister);
                         }),
                 Arguments.of("ViewGenRaSummaryController", "_billing",
                         (ActionHarnessFactory) security -> {
                             GenerateRaSummaryViewModelAssembler assembler = mock(GenerateRaSummaryViewModelAssembler.class);
                             RaHeaderTotalsPersister persister = mock(RaHeaderTotalsPersister.class);
-                            return harness(() -> new ViewGenRaSummaryController(security, assembler, persister).execute(),
+                            return harness(() -> new ViewGenRaSummaryController(security, assembler, persister).execute(mockRequest, mockResponse),
                                     assembler, persister);
                         }),
                 Arguments.of("ViewGenRaSummaryDetailController", "_billing",
@@ -261,67 +248,67 @@ class MissingBillingActionPrivilegeUnitTest extends CarlosUnitTestBase {
                             GenerateRaSummaryViewModelAssembler assembler = mock(GenerateRaSummaryViewModelAssembler.class);
                             RaHeaderTotalsPersister persister = mock(RaHeaderTotalsPersister.class);
                             return harness(
-                                    () -> new ViewGenRaSummaryDetailController(security, assembler, persister).execute(),
+                                    () -> new ViewGenRaSummaryDetailController(security, assembler, persister).execute(mockRequest, mockResponse),
                                     assembler, persister);
                         }),
                 Arguments.of("ViewInrReportController", "_billing",
                         (ActionHarnessFactory) security -> {
                             BillingInrReportViewModelAssembler assembler = mock(BillingInrReportViewModelAssembler.class);
-                            return harness(() -> new ViewInrReportController(security, assembler).execute(), assembler);
+                            return harness(() -> new ViewInrReportController(security, assembler).execute(mockRequest), assembler);
                         }),
                 Arguments.of("ViewOnGenRaController", "_billing",
                         (ActionHarnessFactory) security -> {
                             OnRaViewModelAssembler assembler = mock(OnRaViewModelAssembler.class);
-                            return harness(() -> new ViewOnGenRaController(security, assembler).execute(),
+                            return harness(() -> new ViewOnGenRaController(security, assembler).execute(mockRequest),
                                     assembler);
                         }),
                 Arguments.of("ViewGenRaController upload", "_billing",
                         (ActionHarnessFactory) security -> {
                             OnRaImportService service = mock(OnRaImportService.class);
-                            CurrentRequest.getRequest().setAttribute("documentBean", new DocumentBean());
-                            return harness(() -> new ViewGenRaController(security, service).execute(), service);
+                            mockRequest.setAttribute("documentBean", new DocumentBean());
+                            return harness(() -> new ViewGenRaController(security, service).execute(mockRequest, mockResponse), service);
                         }),
                 Arguments.of("ViewOnGenRaErrorController", "_billing",
                         (ActionHarnessFactory) security -> {
                             OnRaErrorViewModelAssembler assembler = mock(OnRaErrorViewModelAssembler.class);
-                            return harness(() -> new ViewOnGenRaErrorController(security, assembler).execute(), assembler);
+                            return harness(() -> new ViewOnGenRaErrorController(security, assembler).execute(mockRequest), assembler);
                         }),
                 Arguments.of("ViewOnGenRaSettleController", "_billing",
                         (ActionHarnessFactory) security -> {
                             OnRaSettlementService service = mock(OnRaSettlementService.class);
-                            return harness(() -> new ViewOnGenRaSettleController(security, service).execute(), service);
+                            return harness(() -> new ViewOnGenRaSettleController(security, service).execute(mockRequest, mockResponse), service);
                         }),
                 Arguments.of("ViewOnGenRaSettle35Controller", "_billing",
                         (ActionHarnessFactory) security -> {
                             OnRaSettlementService service = mock(OnRaSettlementService.class);
-                            return harness(() -> new ViewOnGenRaSettle35Controller(security, service).execute(), service);
+                            return harness(() -> new ViewOnGenRaSettle35Controller(security, service).execute(mockRequest, mockResponse), service);
                         }),
                 Arguments.of("ViewOnGenRaSummaryController", "_billing",
                         (ActionHarnessFactory) security -> {
                             OnRaSummaryViewModelAssembler assembler = mock(OnRaSummaryViewModelAssembler.class);
                             OnRaSummaryTotalsService service = mock(OnRaSummaryTotalsService.class);
-                            return harness(() -> new ViewOnGenRaSummaryController(security, assembler, service).execute(),
+                            return harness(() -> new ViewOnGenRaSummaryController(security, assembler, service).execute(mockRequest, mockResponse),
                                     assembler, service);
                         }),
                 Arguments.of("ViewOnReportGenerationController", "_billing",
                         (ActionHarnessFactory) security -> {
                             BillingOnDiskService service = mock(BillingOnDiskService.class);
-                            return harness(() -> new ViewOnReportGenerationController(security, service).execute(), service);
+                            return harness(() -> new ViewOnReportGenerationController(security, service).execute(mockRequest, mockResponse), service);
                         }),
                 Arguments.of("ViewOnReportRegenerationController", "_billing",
                         (ActionHarnessFactory) security -> {
                             BillingOnDiskService service = mock(BillingOnDiskService.class);
-                            return harness(() -> new ViewOnReportRegenerationController(security, service).execute(), service);
+                            return harness(() -> new ViewOnReportRegenerationController(security, service).execute(mockRequest, mockResponse), service);
                         }),
                 Arguments.of("ViewOnThirdPartyBillingAddressSearchController", "_billing",
                         (ActionHarnessFactory) security -> {
                             Billing3rdPartyAddressDao dao = mock(Billing3rdPartyAddressDao.class);
-                            return harness(() -> new ViewOnThirdPartyBillingAddressSearchController(security, dao).execute(), dao);
+                            return harness(() -> new ViewOnThirdPartyBillingAddressSearchController(security, dao).execute(mockRequest), dao);
                         }),
                 Arguments.of("ViewSearchRefDocController", "_billing",
                         (ActionHarnessFactory) security -> {
                             ProfessionalSpecialistDao dao = mock(ProfessionalSpecialistDao.class);
-                            return harness(() -> new ViewSearchRefDocController(security, dao).execute(), dao);
+                            return harness(() -> new ViewSearchRefDocController(security, dao).execute(mockRequest), dao);
                         })
         );
     }

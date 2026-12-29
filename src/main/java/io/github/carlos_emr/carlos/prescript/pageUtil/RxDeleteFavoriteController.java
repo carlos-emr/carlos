@@ -36,7 +36,6 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -53,9 +52,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
 
 @PageController
 public final class RxDeleteFavoriteController extends PageSupport {
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     private final SecurityInfoManager securityInfoManager;
 
     public RxDeleteFavoriteController(SecurityInfoManager securityInfoManager) {
@@ -66,15 +62,17 @@ public final class RxDeleteFavoriteController extends PageSupport {
     @RequestMapping(path = {"/carlosrx/deleteFavorite2", "/carlosrx/deleteFavorite"},
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/carlosrx/EditFavorites2.jsp")
-    public String deleteFavorite2() throws IOException, ServletException {
-        return execute();
+    public String deleteFavorite2(HttpServletRequest request, HttpServletResponse response)
+            throws IOException, ServletException {
+        return execute(request, response);
     }
 
     @RequestMapping(path = {"/rx/deleteFavorite2", "/rx/deleteFavorite"},
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/rx/EditFavorites2.jsp")
-    public String rxDeleteFavorite2() throws IOException, ServletException {
-        return execute();
+    public String rxDeleteFavorite2(HttpServletRequest request, HttpServletResponse response)
+            throws IOException, ServletException {
+        return execute(request, response);
     }
 
     /**
@@ -84,7 +82,7 @@ public final class RxDeleteFavoriteController extends PageSupport {
      *
      * @return {@code success}, or {@code NONE} after an error response
      */
-    public String execute()
+    public String execute(HttpServletRequest request, HttpServletResponse response)
             throws IOException, ServletException {
         if (RxFavoriteAccess.refuseUnlessPost(request, response)) {
             return NONE;

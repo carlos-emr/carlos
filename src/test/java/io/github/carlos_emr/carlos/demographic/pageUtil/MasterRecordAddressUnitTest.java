@@ -100,7 +100,7 @@ class MasterRecordAddressUnitTest extends CarlosWebTestBase {
     @Test
     void unavailableIndexReturnsAnExplicitFailureAndCanBeRetried() throws IOException {
         mockRequest.setParameter("term", "G1A1A1");
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(503);
         create(Map.of("G1A", "missing version"));
         assertThatThrownBy(() -> directory.search("G1A1A1", null)).isInstanceOf(IOException.class);
@@ -114,16 +114,16 @@ class MasterRecordAddressUnitTest extends CarlosWebTestBase {
     @Test
     void lookupRequiresPostSessionAndWritePermission() throws IOException {
         mockRequest.setMethod("GET");
-        action.execute();
+        action.execute(mockRequest, mockResponse);
         assertThat(mockResponse.getStatus()).isEqualTo(405);
         mockRequest.setMethod("POST");
         denyPrivilege("_demographic", "w");
-        action.execute();
+        action.execute(mockRequest, mockResponse);
         assertThat(mockResponse.getStatus()).isEqualTo(403);
         mockResponse.reset();
         allowPrivilege("_demographic", "w");
         mockSession.clearAttributes();
-        action.execute();
+        action.execute(mockRequest, mockResponse);
         assertThat(mockResponse.getStatus()).isEqualTo(403);
         assertThat(mockResponse.getContentAsString()).isEmpty();
     }
@@ -131,11 +131,11 @@ class MasterRecordAddressUnitTest extends CarlosWebTestBase {
     @Test
     void lookupReturnsOnlyStructuredAddressDataAndBlocksCaching() throws IOException {
         sample();
-        action.execute();
+        action.execute(mockRequest, mockResponse);
         assertThat(mockResponse.getStatus()).isEqualTo(400);
         mockResponse.reset();
         mockRequest.setParameter("term", "G1A1A1");
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getContentType()).startsWith("application/json");
         assertThat(mockResponse.getHeader("Cache-Control")).contains("no-store");
         assertThat(mockResponse.getContentAsString()).isEqualTo(

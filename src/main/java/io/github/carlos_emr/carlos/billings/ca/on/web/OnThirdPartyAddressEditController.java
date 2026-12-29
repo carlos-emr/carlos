@@ -27,7 +27,6 @@ import java.util.Properties;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -67,9 +66,7 @@ public class OnThirdPartyAddressEditController extends PageSupport {
     @RequestMapping(path = "/billing/CA/ON/OnAddEdit3rdAddr", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/billing/CA/ON/onAddEdit3rdAddr.jsp")
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public String execute() throws Exception {
-        HttpServletRequest request = CurrentRequest.getRequest();
-        HttpServletResponse response = CurrentRequest.getResponse();
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)) {
@@ -81,7 +78,7 @@ public class OnThirdPartyAddressEditController extends PageSupport {
             return NONE;
         }
 
-        request.setAttribute("addrModel", assembleViewModel(request));
+        request.setAttribute("addrModel", assembleViewModel(request, response));
 
         return SUCCESS;
     }
@@ -94,8 +91,8 @@ public class OnThirdPartyAddressEditController extends PageSupport {
      * @param request the live servlet request
      * @return populated view model (never null)
      */
-    public OnThirdPartyAddressEditViewModel assembleViewModel(HttpServletRequest request) {
-        return assembleViewModel(request, CurrentRequest.getResponse(), thirdPartyService);
+    public OnThirdPartyAddressEditViewModel assembleViewModel(HttpServletRequest request, HttpServletResponse response) {
+        return assembleViewModel(request, response, thirdPartyService);
     }
 
     /** Both provincial pages submit the same company-search and address-edit form. */

@@ -23,7 +23,6 @@
 
 package io.github.carlos_emr.carlos.report.oscarMeasurements.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementGroupDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
@@ -34,7 +33,6 @@ import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 
 import org.junit.jupiter.api.AfterEach;
@@ -76,7 +74,6 @@ class RptSelectCDMReportControllerUnitTest extends CarlosUnitTestBase {
     private static final String GROUP = "FAKE-OMD-CDM";
     private static final String AACP_NAME = "Asthma Action Plan ";
 
-    private MockedStatic<CurrentRequest> servletActionContext;
     private MockedStatic<LoggedInInfo> loggedInInfo;
     private HttpServletRequest request;
     private HttpSession session;
@@ -93,10 +90,6 @@ class RptSelectCDMReportControllerUnitTest extends CarlosUnitTestBase {
         session = mock(HttpSession.class);
         when(request.getSession()).thenReturn(session);
 
-        servletActionContext = mockStatic(CurrentRequest.class);
-        HttpServletResponse response = mock(HttpServletResponse.class);
-        servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
-        servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
         LoggedInInfo loggedIn = mock(LoggedInInfo.class);
         loggedInInfo = mockStatic(LoggedInInfo.class);
         loggedInInfo.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
@@ -125,7 +118,6 @@ class RptSelectCDMReportControllerUnitTest extends CarlosUnitTestBase {
     @AfterEach
     void tearDown() {
         loggedInInfo.close();
-        servletActionContext.close();
     }
 
     @Test
@@ -135,7 +127,7 @@ class RptSelectCDMReportControllerUnitTest extends CarlosUnitTestBase {
         RptSelectCDMReportController action = newController(RptSelectCDMReportController.class);
         action.setForward("patientWhoMetGuideline");
 
-        String result = action.execute();
+        String result = action.execute(request);
 
         assertThat(result).isEqualTo("patientWhoMetGuideline");
         verify(groupDao).findByName(GROUP);
@@ -159,6 +151,6 @@ class RptSelectCDMReportControllerUnitTest extends CarlosUnitTestBase {
         RptSelectCDMReportController action = newController(RptSelectCDMReportController.class);
         action.setValue("CDMgroup", "from-setter");
 
-        assertThat(action.getValue("CDMgroup")).isEqualTo("from-setter");
+        assertThat(action.getValue(request, "CDMgroup")).isEqualTo("from-setter");
     }
 }

@@ -21,7 +21,6 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingFormConfigurationService;
 import io.github.carlos_emr.carlos.commn.dao.CtlBillingServiceDao;
@@ -73,7 +72,6 @@ class ManageBillingFormAddControllerUnitTest extends CarlosUnitTestBase {
 
     private static final String BASE = "/billing/CA/ON/ManageBillingform";
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private AutoCloseable mockitoCloseable;
 
@@ -92,9 +90,6 @@ class ManageBillingFormAddControllerUnitTest extends CarlosUnitTestBase {
         response = new MockHttpServletResponse();
         request.setMethod("POST");
 
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
@@ -109,7 +104,6 @@ class ManageBillingFormAddControllerUnitTest extends CarlosUnitTestBase {
     @AfterEach
     void tearDown() throws Exception {
         if (loggedInInfoMock != null) loggedInInfoMock.close();
-        if (servletActionContextMock != null) servletActionContextMock.close();
         if (mockitoCloseable != null) mockitoCloseable.close();
     }
 
@@ -128,7 +122,7 @@ class ManageBillingFormAddControllerUnitTest extends CarlosUnitTestBase {
     }
 
     private void assertRefusedWith(String encodedMessage) throws Exception {
-        String result = action().execute();
+        String result = action().execute(request, response);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getRedirectedUrl()).startsWith(BASE + "?errorMessage=")
@@ -171,7 +165,7 @@ class ManageBillingFormAddControllerUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldAddBillingForm_whenAllFieldsValid() throws Exception {
-        String result = action().execute();
+        String result = action().execute(request, response);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getRedirectedUrl()).isEqualTo(BASE);
@@ -191,7 +185,7 @@ class ManageBillingFormAddControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("group3", "y".repeat(30));
         request.setParameter("billtype", "PAT");
 
-        action().execute();
+        action().execute(request, response);
 
         ArgumentCaptor<CtlBillingType> billType = ArgumentCaptor.forClass(CtlBillingType.class);
         verify(billingFormConfigurationService).addBillingForm(any(), any(), billType.capture());
@@ -202,7 +196,7 @@ class ManageBillingFormAddControllerUnitTest extends CarlosUnitTestBase {
     void shouldRefuseGetBeforeAnySideEffect_whenMethodIsGet() throws Exception {
         request.setMethod("GET");
 
-        String result = action().execute();
+        String result = action().execute(request, response);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);

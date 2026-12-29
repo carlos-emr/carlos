@@ -37,7 +37,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.logging.log4j.Logger;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -67,9 +66,6 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
  */
 @PageController
 public class RxReorderController extends PageSupport {
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     private static final String ID_PATTERN = "\\d{1,9}";
 
     private static final Logger logger = MiscUtils.getLogger();
@@ -86,8 +82,8 @@ public class RxReorderController extends PageSupport {
 
     @RequestMapping(path = {"/carlosrx/reorderDrug", "/rx/reorderDrug"},
             method = {RequestMethod.GET, RequestMethod.POST})
-    public String execute() throws IOException {
-        return update();
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        return update(request, response);
     }
 
     /**
@@ -98,7 +94,7 @@ public class RxReorderController extends PageSupport {
      * @throws IOException if the error or {@code ok} response cannot be written
      * @throws SecurityException if the caller lacks {@code _rx} update globally or for the patient
      */
-    public String update() throws IOException {
+    public String update(HttpServletRequest request, HttpServletResponse response) throws IOException {
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "POST required");

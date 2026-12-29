@@ -51,7 +51,8 @@ public class ViewEFormAddDataController extends BaseEFormViewController {
     }
 
     @RequestMapping(path = "/eform/efmformadd_data", method = {RequestMethod.GET, RequestMethod.POST})
-    public String efmformaddData() throws ServletException, IOException {
-        return execute();
+    public String efmformaddData(HttpServletRequest request, HttpServletResponse response)
+            throws ServletException, IOException {
+        return execute(request, response);
     }
 }

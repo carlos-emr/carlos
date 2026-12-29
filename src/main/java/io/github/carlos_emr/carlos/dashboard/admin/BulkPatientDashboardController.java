@@ -38,7 +38,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.logging.log4j.Logger;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -64,10 +63,6 @@ import io.github.carlos_emr.carlos.utility.LogSafe;
 
 @PageController
 public class BulkPatientDashboardController extends PageSupport {
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
-
     private static Logger logger = MiscUtils.getLogger();
 
     private final SecurityInfoManager securityInfoManager;
@@ -93,19 +88,19 @@ public class BulkPatientDashboardController extends PageSupport {
     @RequestMapping(path = "/web/dashboard/display/BulkPatientAction", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "unauthorized", view = "/WEB-INF/jsp/error/securityError.jsp")
     @Outcome(name = "error", view = "/WEB-INF/jsp/error/failure.jsp")
-    public String execute() {
+    public String execute(HttpServletRequest request, HttpServletResponse response) {
         String method = request.getParameter("method");
         if ("addToDiseaseRegistry".equals(method)) {
-            return addToDiseaseRegistry();
+            return addToDiseaseRegistry(request, response);
         } else if ("getICD9Description".equals(method)) {
-            return getICD9Description();
+            return getICD9Description(request, response);
         } else if ("setPatientsInactive".equals(method)) {
-            return setPatientsInactive();
+            return setPatientsInactive(request, response);
         }
-        return excludePatients();
+        return excludePatients(request, response);
     }
 
-    public String excludePatients() {
+    public String excludePatients(HttpServletRequest request, HttpServletResponse response) {
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
@@ -114,7 +109,7 @@ public class BulkPatientDashboardController extends PageSupport {
             return "unauthorized";
         }
 
-        if (!isPostRequest()) return NONE;
+        if (!isPostRequest(request, response)) return NONE;
 
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
@@ -161,7 +156,7 @@ public class BulkPatientDashboardController extends PageSupport {
         return request.getParameter("dxUpdateICD9Code");
     }
 
-    public String addToDiseaseRegistry() {
+    public String addToDiseaseRegistry(HttpServletRequest request, HttpServletResponse response) {
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
@@ -173,7 +168,7 @@ public class BulkPatientDashboardController extends PageSupport {
             return "unauthorized";
         }
 
-        if (!isPostRequest()) return NONE;
+        if (!isPostRequest(request, response)) return NONE;
 
         String providerNo = loggedInInfo.getLoggedInProviderNo();
         String icd9code = getICD9Code(request);
@@ -215,7 +210,7 @@ public class BulkPatientDashboardController extends PageSupport {
         return null;
     }
 
-    public String getICD9Description() {
+    public String getICD9Description(HttpServletRequest request, HttpServletResponse response) {
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_dxresearch", SecurityInfoManager.READ, null)) {
             logger.warn("Provider does not have read permission on _dxresearch sec object");
             return "unauthorized";
@@ -241,7 +236,7 @@ public class BulkPatientDashboardController extends PageSupport {
         return null;
     }
 
-    public String setPatientsInactive() {
+    public String setPatientsInactive(HttpServletRequest request, HttpServletResponse response) {
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         String providerNo = getProviderNo(loggedInInfo);
@@ -250,7 +245,7 @@ public class BulkPatientDashboardController extends PageSupport {
             return "unauthorized";
         }
 
-        if (!isPostRequest()) return NONE;
+        if (!isPostRequest(request, response)) return NONE;
 
         String patientIdsParam = request.getParameter("patientIds");
         List<Integer> patientIdList = parsePatientIds(patientIdsParam);
@@ -289,7 +284,7 @@ public class BulkPatientDashboardController extends PageSupport {
     }
 
     /** Refuses unsupported methods before any selected-patient mutation. */
-    private boolean isPostRequest() {
+    private boolean isPostRequest(HttpServletRequest request, HttpServletResponse response) {
         if ("POST".equals(request.getMethod())) return true;
         response.setHeader("Allow", "POST");
         response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);

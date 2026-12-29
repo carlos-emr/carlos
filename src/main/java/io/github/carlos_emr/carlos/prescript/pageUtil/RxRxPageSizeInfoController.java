@@ -31,10 +31,8 @@
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.logging.log4j.Logger;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -52,10 +50,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 public final class RxRxPageSizeInfoController extends PageSupport {
     private final SecurityInfoManager securityInfoManager;
 
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
-
     private static Logger logger = MiscUtils.getLogger();
     private final UserPropertyDAO userPropertyDAO;
 
@@ -66,26 +60,26 @@ public final class RxRxPageSizeInfoController extends PageSupport {
 
     @RequestMapping(path = "/carlosrx/GetRxPageSizeInfo", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/carlosrx/ViewScript2.jsp")
-    public String getRxPageSizeInfo() {
-        return execute();
+    public String getRxPageSizeInfo(HttpServletRequest request) {
+        return execute(request);
     }
 
     @RequestMapping(path = "/rx/GetRxPageSizeInfo", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/rx/ViewScript2.jsp")
-    public String rxGetRxPageSizeInfo() {
-        return execute();
+    public String rxGetRxPageSizeInfo(HttpServletRequest request) {
+        return execute(request);
     }
 
-    public String execute() {
+    public String execute(HttpServletRequest request) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_rx", "r", null)) {
             throw new SecurityException("missing required sec object (_rx)");
         }
 
-        return view();
+        return view(request);
     }
 
-    public String view() {
+    public String view(HttpServletRequest request) {
         long start = System.currentTimeMillis();
         String provider = (String) request.getSession().getAttribute("user");
 

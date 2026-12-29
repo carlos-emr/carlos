@@ -15,7 +15,6 @@ package io.github.carlos_emr.carlos.prescript.gate;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -47,18 +46,17 @@ public final class ViewDisplayRxRecordController extends PageSupport {
 
     @RequestMapping(path = "/carlosrx/ViewDisplayRxRecord", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/carlosrx/DisplayRxRecord.jsp")
-    public String viewDisplayRxRecord() throws Exception {
-        return execute();
+    public String viewDisplayRxRecord(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        return execute(request, response);
     }
 
     @RequestMapping(path = "/rx/ViewDisplayRxRecord", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/rx/DisplayRxRecord.jsp")
-    public String rxViewDisplayRxRecord() throws Exception {
-        return execute();
+    public String rxViewDisplayRxRecord(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        return execute(request, response);
     }
 
-    public String execute() throws Exception {
-        HttpServletRequest request = CurrentRequest.getRequest();
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_rx", "r", null)) {
@@ -70,12 +68,12 @@ public final class ViewDisplayRxRecordController extends PageSupport {
         // A positive database INT can have ten digits. Range-check before narrowing.
         long id = value.matches("[0-9]{1,10}") ? Long.parseLong(value) : 0;
         if (id < 1 || id > Integer.MAX_VALUE) {
-            CurrentRequest.getResponse().sendError(HttpServletResponse.SC_BAD_REQUEST);
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
         Drug drug = drugDao.find((int) id);
         if (drug == null || drug.getDemographicId() == null) {
-            CurrentRequest.getResponse().sendError(HttpServletResponse.SC_NOT_FOUND);
+            response.sendError(HttpServletResponse.SC_NOT_FOUND);
             return NONE;
         }
         RxRequestedPatientAccess.requirePatient(securityInfoManager, loggedInInfo, drug.getDemographicId(), "_rx", "r");

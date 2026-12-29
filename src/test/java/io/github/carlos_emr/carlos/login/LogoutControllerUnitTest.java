@@ -7,19 +7,16 @@
 package io.github.carlos_emr.carlos.login;
 
 import jakarta.servlet.http.Cookie;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdLogoutService;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdStepUpService;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.SessionConstants;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
@@ -29,7 +26,6 @@ import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -44,22 +40,11 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 class LogoutControllerUnitTest extends CarlosUnitTestBase {
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
-    private MockedStatic<CurrentRequest> servletActionContextMock;
 
     @BeforeEach
     void setUp() {
         request = new MockHttpServletRequest("GET", "/logout");
         response = new MockHttpServletResponse();
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
-    }
-
-    @AfterEach
-    void tearDown() {
-        if (servletActionContextMock != null) {
-            servletActionContextMock.close();
-        }
     }
 
     @Test
@@ -72,7 +57,7 @@ class LogoutControllerUnitTest extends CarlosUnitTestBase {
         session.setAttribute(PendingMfaChallenges.TOKEN_ATTR, token);
 
         try {
-            String result = newController(LogoutController.class).logout();
+            String result = newController(LogoutController.class).logout(request, response);
 
             assertThat(result).isEqualTo(PageSupport.SUCCESS);
             assertThat(session.isInvalid()).isTrue();
@@ -91,7 +76,7 @@ class LogoutControllerUnitTest extends CarlosUnitTestBase {
         session.setDomain("example.test");
         request.setCookies(session, new Cookie("drawdata", "x"));
 
-        newController(LogoutController.class).logout();
+        newController(LogoutController.class).logout(request, response);
 
         assertThat(response.getCookies())
                 .extracting(Cookie::getName, Cookie::getPath, Cookie::getValue, Cookie::getMaxAge)
@@ -117,7 +102,7 @@ class LogoutControllerUnitTest extends CarlosUnitTestBase {
         request.setContextPath("");
         request.setCookies(new Cookie("JSESSIONID", "session-id"));
 
-        newController(LogoutController.class).logout();
+        newController(LogoutController.class).logout(request, response);
 
         assertThat(response.getCookies())
                 .extracting(Cookie::getName, Cookie::getPath, Cookie::getMaxAge, Cookie::getSecure,
@@ -136,7 +121,7 @@ class LogoutControllerUnitTest extends CarlosUnitTestBase {
         session.setAttribute(SessionConstants.ONEID_PRIMARY_GRANT_HANDLE, "direct-handle");
         session.setAttribute(OneIdStepUpService.SESSION_STEPUP_GRANT_HANDLE, "step-up-handle");
 
-        String result = newController(LogoutController.class).logout();
+        String result = newController(LogoutController.class).logout(request, response);
 
         assertThat(result).isEqualTo("brokerLogoutDeferred");
         assertThat(session.isInvalid()).isTrue();
@@ -154,7 +139,7 @@ class LogoutControllerUnitTest extends CarlosUnitTestBase {
         session.setAttribute("user", "999998");
         session.setAttribute(SessionConstants.ONEID_PRIMARY_GRANT_HANDLE, "direct-handle");
 
-        newController(LogoutController.class).logout();
+        newController(LogoutController.class).logout(request, response);
 
         verify(logoutService).handleFullCarlosLogout(
                 eq("direct-handle"), isNull(), any(), eq(request), eq(response), any());
@@ -177,7 +162,7 @@ class LogoutControllerUnitTest extends CarlosUnitTestBase {
         session.setAttribute(SessionConstants.LOGGED_IN_SECURITY, sec);
         session.setAttribute("user", "999998");
 
-        assertThat(newController(LogoutController.class).logout()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(LogoutController.class).logout(request, response)).isEqualTo(PageSupport.SUCCESS);
         org.mockito.Mockito.verifyNoInteractions(smartRevocation);
     }
 
@@ -189,7 +174,7 @@ class LogoutControllerUnitTest extends CarlosUnitTestBase {
                 .thenThrow(new IllegalStateException("FAKE database failure"));
         MockHttpSession session = oneIdSession();
 
-        assertThat(newController(LogoutController.class).logout()).isEqualTo("brokerLogoutDeferred");
+        assertThat(newController(LogoutController.class).logout(request, response)).isEqualTo("brokerLogoutDeferred");
 
         assertThat(session.isInvalid()).isTrue();
         assertThat(request.getAttribute("logoutCompleted")).isEqualTo(Boolean.TRUE);
@@ -204,7 +189,7 @@ class LogoutControllerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(new OneIdLogoutService.FullLogoutOutcome(true, null, false, "REVOKED"));
         oneIdSession();
 
-        assertThat(newController(LogoutController.class).logout()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(LogoutController.class).logout(request, response)).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute("oneIdBrokerLogoutDeferred")).isNull();
     }
 

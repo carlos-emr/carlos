@@ -22,7 +22,6 @@
  */
 package io.github.carlos_emr.carlos.mds.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingFavoritesDao;
@@ -57,8 +56,8 @@ import static org.mockito.Mockito.when;
 /**
  * Lab Forward against the real routing code and H2 (issue #4558): {@code ReportReassignController}
  * with the real {@code CommonLabResultData.updateLabRouting}, {@code ProviderLabRouting} and
- * {@code ProviderLabRoutingFavoritesDao}. Only the servlet context, the session lookup and the
- * privilege decision are stubbed.
+ * {@code ProviderLabRoutingFavoritesDao}. Only the session lookup and the privilege
+ * decision are stubbed.
  *
  * <p>It pins what the unit test cannot: that a lab page's post in the fixed contract really writes
  * the recipient's {@code providerLabRouting} row (status N) while the sender's stays as it was, that
@@ -99,7 +98,6 @@ class ReportReassignControllerIntegrationTest extends CarlosTestBase {
     private final MockHttpServletResponse response = new MockHttpServletResponse();
     private final LoggedInInfo info = mock(LoggedInInfo.class);
     private final SecurityInfoManager security = mock(SecurityInfoManager.class);
-    private MockedStatic<CurrentRequest> servlet;
     private MockedStatic<LoggedInInfo> sessions;
     private Object previousRoutingDao;
     private Object previousPatientRoutes;
@@ -128,9 +126,6 @@ class ReportReassignControllerIntegrationTest extends CarlosTestBase {
         em.persist(new ProviderLabRoutingModel(SENDER, DOCUMENT, "N", "", new Date(), "DOC"));
         em.flush();
 
-        servlet = mockStatic(CurrentRequest.class);
-        servlet.when(CurrentRequest::getRequest).thenReturn(request);
-        servlet.when(CurrentRequest::getResponse).thenReturn(response);
         sessions = mockStatic(LoggedInInfo.class);
         sessions.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(info);
         when(info.getLoggedInProviderNo()).thenReturn(SENDER);
@@ -142,7 +137,6 @@ class ReportReassignControllerIntegrationTest extends CarlosTestBase {
     @AfterEach
     void releaseStatics() {
         if (sessions != null) sessions.close();
-        if (servlet != null) servlet.close();
         ReflectionTestUtils.setField(CommonLabResultData.class, "providerLabRoutingDao", previousRoutingDao);
         ReflectionTestUtils.setField(CommonLabResultData.class, "patientLabRoutingDao", previousPatientRoutes);
         ReflectionTestUtils.setField(CommonLabResultData.class, "queueDocumentLinkDao", previousDocumentQueues);
@@ -154,7 +148,7 @@ class ReportReassignControllerIntegrationTest extends CarlosTestBase {
         if (files != null) request.setParameter("flaggedLabs", files);
         if (providers != null) request.setParameter("selectedProviders", providers);
         if (favorites != null) request.setParameter("selectedFavorites", favorites);
-        String result = new ReportReassignController(security, favoritesDao, hrmPatientLinks, providerDao).execute();
+        String result = new ReportReassignController(security, favoritesDao, hrmPatientLinks, providerDao).execute(request, response);
         em.flush();
         em.clear();
         return result;

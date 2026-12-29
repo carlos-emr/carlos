@@ -32,7 +32,6 @@ package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 import jakarta.servlet.http.HttpServletRequest;
 
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -52,7 +51,6 @@ public class EditServiceCodeAssocController extends PageSupport {
     @FormField
     private String mode;
     private ServiceCodeAssociation serviceCodeAssociation;
-    private HttpServletRequest request = CurrentRequest.getRequest();
 
     public EditServiceCodeAssocController(SecurityInfoManager securityInfoManager) {
         this.securityInfoManager = securityInfoManager;
@@ -90,7 +88,7 @@ public class EditServiceCodeAssocController extends PageSupport {
     @RequestMapping(path = "/billing/CA/BC/editServiceCodeAssocAction",
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/billing/CA/BC/dxcode_svccode_assoc.jsp")
-    public String execute() {
+    public String execute(HttpServletRequest request) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)) {
             throw new SecurityException("missing required sec object (_billing)");

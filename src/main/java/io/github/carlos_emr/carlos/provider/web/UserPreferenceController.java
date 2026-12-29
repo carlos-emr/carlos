@@ -37,7 +37,6 @@ import io.github.carlos_emr.carlos.commn.dao.*;
 import org.apache.logging.log4j.Logger;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -59,9 +58,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 @PageController
 public class UserPreferenceController extends PageSupport {
     private final SecurityInfoManager securityInfoManager;
-
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
 
     private Logger logger = MiscUtils.getLogger();
     private final UserPropertyDAO userPropertyDao;
@@ -95,9 +91,9 @@ public class UserPreferenceController extends PageSupport {
     }
 
 
-    protected void init() {
+    protected void init(HttpServletRequest request) {
         try {
-            InputStream in = CurrentRequest.getServletContext().getResourceAsStream("/WEB-INF/classes/pref.defaults");
+            InputStream in = request.getServletContext().getResourceAsStream("/WEB-INF/classes/pref.defaults");
             Properties p = new Properties();
             p.load(in);
 
@@ -116,20 +112,20 @@ public class UserPreferenceController extends PageSupport {
 
     @RequestMapping(path = "/provider/UserPreference", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "form", view = "/WEB-INF/jsp/provider/UserPreferences.jsp")
-    public String execute() {
+    public String execute(HttpServletRequest request, HttpServletResponse response) {
         LoggedInInfo loggedInInfo = requireLoggedInInfo(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_pref", "w", null)) {
             throw new SecurityException("missing required sec object (_pref)");
         }
 
         if ("saveGeneral".equals(request.getParameter("method"))) {
-            return saveGeneral();
+            return saveGeneral(request, response);
         }
-        return form();
+        return form(request);
     }
 
-    public String form() {
-        if (!inited) init();
+    public String form(HttpServletRequest request) {
+        if (!inited) init(request);
         Map<String, String> prefs = new HashMap<String, String>();
 
         LoggedInInfo loggedInInfo = requireLoggedInInfo(request);
@@ -149,7 +145,7 @@ public class UserPreferenceController extends PageSupport {
         return "form";
     }
 
-    public String saveGeneral() {
+    public String saveGeneral(HttpServletRequest request, HttpServletResponse response) {
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
             response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -160,7 +156,7 @@ public class UserPreferenceController extends PageSupport {
 
         String warning = request.getParameter("pref." + UserProperty.CONSULTATION_TIME_PERIOD_WARNING);
         if (!io.github.carlos_emr.carlos.utility.ConsultationWarningPeriod.isValid(warning)) {
-            return refuseSave(getText("provider.consultationWarning.invalid"));
+            return refuseSave(request, response, getText("provider.consultationWarning.invalid"));
         }
 
         // The page checks the password policy in the browser, which is feedback only: the
@@ -172,7 +168,7 @@ public class UserPreferenceController extends PageSupport {
             if (!policy.isValid()) {
                 logger.info("Refused a preferences password change that breaks the configured policy: reason={}",
                         policy.auditReason());
-                return refuseSave(policy.message(key -> Login2Action.message(request, key)));
+                return refuseSave(request, response, policy.message(key -> Login2Action.message(request, key)));
             }
         }
 
@@ -192,7 +188,7 @@ public class UserPreferenceController extends PageSupport {
             Collections.addAll(faxValues, parameter.getValue());
         }
         if (!faxInputs.isEmpty()) {
-            if (!inited) init();
+            if (!inited) init(request);
             phones.add("pref.fax", faxInputs.iterator().next(), String.join(",", faxValues),
                     siteDefaults.getOrDefault("pref.fax", defaults.get("pref.fax")));
         }
@@ -201,7 +197,7 @@ public class UserPreferenceController extends PageSupport {
             phones.refuse(request, response, phoneResult);
             @SuppressWarnings("unchecked")
             List<String> messages = (List<String>) request.getAttribute("phoneFormMessages");
-            String page = refuseSave(String.join(" ", messages));
+            String page = refuseSave(request, response, String.join(" ", messages));
             @SuppressWarnings("unchecked")
             Map<String, String> prefs = (Map<String, String>) request.getAttribute("prefs");
             prefs.put("pref.fax", String.join(",", faxValues));
@@ -213,10 +209,10 @@ public class UserPreferenceController extends PageSupport {
             try {
                 changePassword(request);
             } catch (IllegalArgumentException e) {
-                return refuseSave("Current password did not match.");
+                return refuseSave(request, response, "Current password did not match.");
             } catch (RuntimeException e) {
                 logger.error("Unable to save changed login credentials", e);
-                return refuseSave("The password change could not be saved. Please retry.");
+                return refuseSave(request, response, "The password change could not be saved. Please retry.");
             }
         }
 
@@ -257,13 +253,13 @@ public class UserPreferenceController extends PageSupport {
         }
 
         phones.save(phoneResult);
-        return form();
+        return form(request);
     }
 
     /** Re-renders the form with the submitted preferences and a message; nothing has been saved. */
-    private String refuseSave(String message) {
+    private String refuseSave(HttpServletRequest request, HttpServletResponse response, String message) {
         response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-        form();
+        form(request);
         @SuppressWarnings("unchecked")
         Map<String, String> prefs = (Map<String, String>) request.getAttribute("prefs");
         request.getParameterMap().forEach((key, values) -> {

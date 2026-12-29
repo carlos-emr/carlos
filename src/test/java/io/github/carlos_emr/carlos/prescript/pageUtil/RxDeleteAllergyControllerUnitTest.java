@@ -12,7 +12,6 @@
  */
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.AllergyDao;
 import io.github.carlos_emr.carlos.commn.model.Allergy;
@@ -71,7 +70,6 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 @Tag("rx")
 class RxDeleteAllergyControllerUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private AutoCloseable mocks;
 
@@ -119,10 +117,6 @@ class RxDeleteAllergyControllerUnitTest extends CarlosUnitTestBase {
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(mockLoggedInInfo);
 
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
-
         var transactions = mock(PlatformTransactionManager.class);
         when(transactions.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
         registerMock(PlatformTransactionManager.class, transactions);
@@ -135,9 +129,6 @@ class RxDeleteAllergyControllerUnitTest extends CarlosUnitTestBase {
 
     @AfterEach
     void tearDown() throws Exception {
-        if (servletActionContextMock != null) {
-            servletActionContextMock.close();
-        }
         if (loggedInInfoMock != null) {
             loggedInInfoMock.close();
         }
@@ -149,7 +140,7 @@ class RxDeleteAllergyControllerUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should return bad request when ID parameter is missing")
     void shouldReturn400BadRequest_whenIdParameterIsMissing() throws Exception {
-        String result = action.execute();
+        String result = action.execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
@@ -161,7 +152,7 @@ class RxDeleteAllergyControllerUnitTest extends CarlosUnitTestBase {
     void shouldReturn400BadRequest_whenIdParameterIsBlank() throws Exception {
         mockRequest.setParameter("ID", " ");
 
-        String result = action.execute();
+        String result = action.execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
@@ -173,7 +164,7 @@ class RxDeleteAllergyControllerUnitTest extends CarlosUnitTestBase {
     void shouldReturn400BadRequest_whenIdParameterIsInvalid() throws Exception {
         mockRequest.setParameter("ID", "abc");
 
-        String result = action.execute();
+        String result = action.execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
@@ -191,7 +182,7 @@ class RxDeleteAllergyControllerUnitTest extends CarlosUnitTestBase {
         when(mockRxPatient.getDemographicNo()).thenReturn(123);
         when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("provider1");
 
-        String result = action.execute();
+        String result = action.execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
@@ -227,7 +218,7 @@ class RxDeleteAllergyControllerUnitTest extends CarlosUnitTestBase {
         when(mockRxPatient.getAllergy(42)).thenReturn(mockAllergy);
         when(mockAllergy.isNonDrug()).thenReturn(false);
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(409);
         verify(mockRxPatient, never()).activateAllergy(anyInt());
         logActionMock.verifyNoInteractions();
@@ -252,7 +243,7 @@ class RxDeleteAllergyControllerUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("action", "activate");
         when(mockRxPatient.getAllergy(42)).thenReturn(mockAllergy);
 
-        org.assertj.core.api.Assertions.assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> action.execute(mockRequest, mockResponse)).isInstanceOf(SecurityException.class);
         verify(allergies, never()).findActiveAllergies(456);
         verify(mockRxPatient, never()).activateAllergy(anyInt());
     }
@@ -289,7 +280,7 @@ class RxDeleteAllergyControllerUnitTest extends CarlosUnitTestBase {
         when(mockAllergy.getDescription()).thenReturn("NKDA");
         when(mockRxPatient.activateAllergy(42)).thenReturn(true);
 
-        action.execute();
+        action.execute(mockRequest, mockResponse);
         var order = org.mockito.Mockito.inOrder(patients, allergies);
         order.verify(patients).findForUpdate(456);
         order.verify(allergies).findActiveAllergies(456);
@@ -308,7 +299,7 @@ class RxDeleteAllergyControllerUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("demographicNo", "123");
         mockRequest.setParameter("action", "activate");
         when(mockRxPatient.getAllergy(42)).thenReturn(mockAllergy);
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(409);
         verify(mockRxPatient, never()).activateAllergy(anyInt());
     }
@@ -325,7 +316,7 @@ class RxDeleteAllergyControllerUnitTest extends CarlosUnitTestBase {
         when(mockRxPatient.getDemographicNo()).thenReturn(123);
         when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("provider1");
 
-        String result = action.execute();
+        String result = action.execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
         verify(mockRxPatient).activateAllergy(42);
@@ -342,7 +333,7 @@ class RxDeleteAllergyControllerUnitTest extends CarlosUnitTestBase {
         openRxForPatient();
         when(mockRxPatient.getAllergy(42)).thenReturn(null);
 
-        String result = action.execute();
+        String result = action.execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
@@ -364,7 +355,7 @@ class RxDeleteAllergyControllerUnitTest extends CarlosUnitTestBase {
         openRxForPatient();
         when(mockRxPatient.getAllergy(42)).thenReturn(mockAllergy);
 
-        String result = action.execute();
+        String result = action.execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
@@ -381,7 +372,7 @@ class RxDeleteAllergyControllerUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("demographicNo", "456");
         openRxForPatient();
 
-        String result = action.execute();
+        String result = action.execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
@@ -400,7 +391,7 @@ class RxDeleteAllergyControllerUnitTest extends CarlosUnitTestBase {
         when(mockRxPatient.getAllergy(42)).thenReturn(mockAllergy);
         when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("provider1");
 
-        String result = action.execute();
+        String result = action.execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
         verify(mockRxPatient).activateAllergy(42);

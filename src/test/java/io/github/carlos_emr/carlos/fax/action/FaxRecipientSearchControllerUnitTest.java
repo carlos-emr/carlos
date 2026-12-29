@@ -5,7 +5,6 @@ package io.github.carlos_emr.carlos.fax.action;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.dao.PharmacyInfoDao;
@@ -19,7 +18,6 @@ import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
@@ -203,11 +201,7 @@ class FaxRecipientSearchControllerUnitTest extends CarlosUnitTestBase {
     }
 
     private String execute() {
-        try (MockedStatic<CurrentRequest> context = mockStatic(CurrentRequest.class)) {
-            context.when(CurrentRequest::getRequest).thenReturn(request);
-            context.when(CurrentRequest::getResponse).thenReturn(response);
-            return new FaxRecipientSearchController(security, pharmacies, specialists, providers).execute();
-        }
+        return new FaxRecipientSearchController(security, pharmacies, specialists, providers).execute(request, response);
     }
 
     private static ProfessionalSpecialist specialist(String lastName, String firstName, String fax) {

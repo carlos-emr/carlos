@@ -29,7 +29,6 @@
 package io.github.carlos_emr.carlos.provider.web;
 
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 
 
 /**
@@ -37,7 +36,6 @@ import jakarta.servlet.http.HttpServletResponse;
  *
  * @author rjonasz
  */
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -54,21 +52,17 @@ public class DisplayPersonalInfoAppointmentController extends PageSupport {
         this.securityInfoManager = securityInfoManager;
     }
 
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
-
     @RequestMapping(path = "/Provider/showPersonal", method = {RequestMethod.GET, RequestMethod.POST})
-    public String execute() {
+    public String execute(HttpServletRequest request) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", null)) {
             throw new SecurityException("missing required sec object (_demographic)");
         }
 
-        return toggle();
+        return toggle(request);
     }
 
-    public String toggle() {
+    public String toggle(HttpServletRequest request) {
 
         Boolean showPersonal = (Boolean) request.getSession().getAttribute("showPersonal");
 

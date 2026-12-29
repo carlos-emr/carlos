@@ -30,7 +30,6 @@ package io.github.carlos_emr.carlos.integration.dhir;
 
 import jakarta.servlet.http.HttpServletRequest;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -70,10 +69,8 @@ public class SubmitImmunizationController extends PageSupport {
 
     @RequestMapping(path = "/dhir/submit", method = RequestMethod.POST)
     @Outcome(view = "/WEB-INF/jsp/prevention/dhirSubmission.jsp")
-    public String execute() throws Exception {
-        HttpServletRequest request = CurrentRequest.getRequest();
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         if (!"POST".equals(request.getMethod())) {
-            HttpServletResponse response = CurrentRequest.getResponse();
             response.setHeader("Allow", "POST");
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             return NONE;
@@ -85,7 +82,7 @@ public class SubmitImmunizationController extends PageSupport {
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_prevention", "w", null)) {
             throw new SecurityException("missing required sec object (_prevention)");
         }
-        CurrentRequest.getResponse().setHeader("Cache-Control", "no-store");
+        response.setHeader("Cache-Control", "no-store");
         try {
             request.setAttribute("dhirSubmitted", submit(request, loggedInInfo));
         } catch (IOException | IllegalArgumentException | IllegalStateException e) {

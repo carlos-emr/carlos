@@ -579,11 +579,11 @@ class DxresearchReportControllerTest extends CarlosWebTestBase {
             List<dxCodeSearchBean> stored = new ArrayList<>(List.of(code("icd9", "401")));
             setSessionAttribute("codeSearch", stored);
 
-            assertThat(action.clearSearchCode()).isEqualTo(PageSupport.SUCCESS);
+            assertThat(action.clearSearchCode(mockRequest)).isEqualTo(PageSupport.SUCCESS);
             assertThat(stored).isEmpty();
             assertThat(mockSession.getAttribute("codeSearch")).isSameAs(stored);
 
-            assertThat(action.clearSearchCode()).isEqualTo(PageSupport.SUCCESS);
+            assertThat(action.clearSearchCode(mockRequest)).isEqualTo(PageSupport.SUCCESS);
             assertThat(mockSession.getAttribute("codeSearch")).isNull();
         }
 

@@ -38,7 +38,6 @@ import java.util.List;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementIssueDAO;
@@ -86,10 +85,6 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  */
 @PageController
 public class EChartPrintController extends PageSupport {
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
-
     private final CaseManagementNoteDAO caseManagementNoteDao;
     private final AllergyDao allergyDao;
 
@@ -117,15 +112,15 @@ public class EChartPrintController extends PageSupport {
 
 
     /**
-     * Default action entry point; delegates to {@link #print()}.
+     * Default action entry point; delegates to {@link #print}.
      *
      * @return String always {@code null} (response written directly to output stream)
      * @throws Exception if PDF generation fails
      */
     @RequestMapping(path = "/OscarChartPrint", method = {RequestMethod.GET, RequestMethod.POST})
-    public String execute() throws Exception {
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         // Default action is to print
-        return print();
+        return print(request, response);
     }
 
     /**
@@ -143,7 +138,7 @@ public class EChartPrintController extends PageSupport {
      */
     // Canonical patient parsing rejects CR/LF before demographicNo reaches the download filename.
     @SuppressFBWarnings(value = "HRS_REQUEST_PARAMETER_TO_HTTP_HEADER", justification = "EncounterPatientContext requires one canonical positive Integer patient before it reaches the filename")
-    public String print() throws Exception {
+    public String print(HttpServletRequest request, HttpServletResponse response) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         String demographicNo;
         try {
@@ -273,7 +268,8 @@ public class EChartPrintController extends PageSupport {
      * @param demographicNo int the patient demographic number
      * @throws DocumentException if an OpenPDF document error occurs
      */
-    public void printCppItem(OscarChartPrinter printer, String header, String issueCode, int demographicNo) throws DocumentException {
+    public void printCppItem(HttpServletRequest request,
+            OscarChartPrinter printer, String header, String issueCode, int demographicNo) throws DocumentException {
         LoggedInInfo login = LoggedInInfo.getLoggedInInfoFromSession(request);
         String program = ChartProgramContext.resolveForPrint(request, login);
         printCppItem(printer, header, issueCode, demographicNo, login, program);

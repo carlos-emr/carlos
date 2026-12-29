@@ -32,7 +32,6 @@ import java.util.List;
 import java.util.stream.Stream;
 
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanC12Dao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanS00Dao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanRemittanceLocks;
@@ -63,6 +62,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.MockedConstruction;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionStatus;
 
@@ -101,10 +101,10 @@ class GenTaControllerUploadUnitTest extends CarlosUnitTestBase {
     private static final String PAYMENT = "20261016";
     private static final String PAYEE = "12345";
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private MockedConstruction<MSPReconcile> mspReconcileConstruction;
     private final MockHttpServletRequest request = new MockHttpServletRequest("POST", "/billing/CA/BC/ProcessRemittance");
+    private final MockHttpServletResponse response = new MockHttpServletResponse();
     private SecurityInfoManager securityInfoManager;
     private PlatformTransactionManager transactions;
     private TransactionStatus transaction;
@@ -137,8 +137,6 @@ class GenTaControllerUploadUnitTest extends CarlosUnitTestBase {
         documentDir = Files.createTempDirectory("remittance-store");
         CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", documentDir.toString());
 
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(mock(LoggedInInfo.class));
@@ -149,7 +147,6 @@ class GenTaControllerUploadUnitTest extends CarlosUnitTestBase {
     void tearDown() throws IOException {
         mspReconcileConstruction.close();
         loggedInInfoMock.close();
-        servletActionContextMock.close();
         if (originalDocumentDirPresent) {
             CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", originalDocumentDir);
         } else {
@@ -190,7 +187,7 @@ class GenTaControllerUploadUnitTest extends CarlosUnitTestBase {
                 StandardCharsets.US_ASCII);
         request.setAttribute("filename", FILE_NAME);
 
-        assertThat(newController(GenTaController.class).execute()).isEqualTo("S21");
+        assertThat(newController(GenTaController.class).execute(request, response)).isEqualTo("S21");
 
         var saved = ArgumentCaptor.forClass(TeleplanS00.class);
         verify(s00Dao).importDetail(saved.capture());
@@ -230,10 +227,10 @@ class GenTaControllerUploadUnitTest extends CarlosUnitTestBase {
                 StandardCharsets.US_ASCII);
         request.setAttribute("filename", FILE_NAME);
 
-        assertThat(newController(GenTaController.class).execute()).isEqualTo("S21");
+        assertThat(newController(GenTaController.class).execute(request, response)).isEqualTo("S21");
         assertThat(stored).extracting(TeleplanS21::getAmountPaid).containsExactly("999999999", "000000001");
         // Re-reading an upload must be idempotent.
-        assertThat(newController(GenTaController.class).execute()).isEqualTo("S21");
+        assertThat(newController(GenTaController.class).execute(request, response)).isEqualTo("S21");
         assertThat(stored).hasSize(2);
     }
 
@@ -254,7 +251,7 @@ class GenTaControllerUploadUnitTest extends CarlosUnitTestBase {
                 StandardCharsets.US_ASCII);
         request.setAttribute("filename", FILE_NAME);
 
-        assertThat(newController(GenTaController.class).execute()).isEqualTo("S21");
+        assertThat(newController(GenTaController.class).execute(request, response)).isEqualTo("S21");
 
         verify(s21Dao).persist(any(TeleplanS21.class));
         verify(s00Dao, never()).importDetail(any(TeleplanS00.class));
@@ -270,7 +267,7 @@ class GenTaControllerUploadUnitTest extends CarlosUnitTestBase {
         when(s21Dao.findByFilenamePaymentPayeeNo(FILE_NAME, PAYMENT, PAYEE)).thenReturn(List.of(stored));
         request.setAttribute("filename", FILE_NAME);
 
-        assertThat(newController(GenTaController.class).execute()).isEqualTo("S21");
+        assertThat(newController(GenTaController.class).execute(request, response)).isEqualTo("S21");
 
         verify(s21Dao, never()).persist(any());
         verifyNoInteractions(mspReconcileConstruction.constructed().get(0));
@@ -290,7 +287,7 @@ class GenTaControllerUploadUnitTest extends CarlosUnitTestBase {
     private String upload(String... lines) throws Exception {
         Files.writeString(documentDir.resolve(FILE_NAME), String.join("\r\n", lines) + "\r\n", StandardCharsets.US_ASCII);
         request.setAttribute("filename", FILE_NAME);
-        return newController(GenTaController.class).execute();
+        return newController(GenTaController.class).execute(request, response);
     }
 
     /** Match the DAO's three-column lookup, including the blank payment for standalone C12. */
@@ -311,7 +308,7 @@ class GenTaControllerUploadUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldRollBackAndPropagateTheReadFailure_whenTheStagedFileIsMissing() {
         request.setAttribute("filename", FILE_NAME);
-        assertThatThrownBy(() -> newController(GenTaController.class).execute()).isInstanceOf(IOException.class);
+        assertThatThrownBy(() -> newController(GenTaController.class).execute(request, response)).isInstanceOf(IOException.class);
         verify(transactions).rollback(transaction);
         verifyNoInteractions(s21Dao, s00Dao, c12Dao);
     }
@@ -321,8 +318,6 @@ class GenTaControllerUploadUnitTest extends CarlosUnitTestBase {
         var original = new TeleplanS21();
         original.setId(51);
         when(s21Dao.findByFilenamePaymentPayeeNo(FILE_NAME, PAYMENT, PAYEE)).thenReturn(List.of(original));
-        var response = new org.springframework.mock.web.MockHttpServletResponse();
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
         String next = s21Line().replace("000012345", "000000001");
 
         assertThat(upload(s21Line(), next, REFUSAL)).isEqualTo(GenTaController.NONE);
@@ -339,8 +334,6 @@ class GenTaControllerUploadUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldRollBackTheFileAndExplainHowToRetry_whenAnotherImportOwnsTheFolio() throws Exception {
         trackSummaries();
-        var response = new org.springframework.mock.web.MockHttpServletResponse();
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
         org.mockito.Mockito.doThrow(new TeleplanRemittanceLocks.BusyException()).when(c12Dao).applyRefusal(any());
         assertThat(upload(REFUSAL, REFUSAL)).isEqualTo(GenTaController.NONE);
         assertThat(response.getStatus()).isEqualTo(409);
@@ -354,8 +347,6 @@ class GenTaControllerUploadUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldExplainTheRollback_whenAnEarlierUploadContainsThePayment() throws Exception {
         trackSummaries();
-        var response = new org.springframework.mock.web.MockHttpServletResponse();
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
         org.mockito.Mockito.doThrow(new TeleplanS00Dao.DuplicateDetailException()).when(s00Dao).importDetail(any());
         String detail = "S02T99990000004" + PAYMENT + "P" + PRACTICE + "20260424"
                 + " ".repeat(69) + "0000050" + "0000125" + " ".repeat(96) + "IPL1005213" + " ".repeat(31);
@@ -370,8 +361,6 @@ class GenTaControllerUploadUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldRejectTheEntireFile_whenAnotherFileContainsTheAdjustment() throws Exception {
         trackSummaries();
-        var response = new org.springframework.mock.web.MockHttpServletResponse();
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
         org.mockito.Mockito.doThrow(new TeleplanS23Dao.DuplicateAdjustmentException())
                 .when(s23Dao).importAdjustment(any());
         String adjustment = "S23" + PREFIX + "A" + PAYEE_CONTROL + "05123456789012"
@@ -388,8 +377,6 @@ class GenTaControllerUploadUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldStopForManualReview_whenLegacyRefusalHasNoConfirmedHistory() throws Exception {
         trackSummaries();
-        var response = new org.springframework.mock.web.MockHttpServletResponse();
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
         org.mockito.Mockito.doThrow(new TeleplanC12Dao.UnconfirmedRefusalException())
                 .when(c12Dao).applyRefusal(any());
         assertThat(upload(REFUSAL, REFUSAL)).isEqualTo(GenTaController.NONE);

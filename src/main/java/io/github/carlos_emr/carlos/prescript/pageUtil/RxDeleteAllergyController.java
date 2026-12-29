@@ -30,7 +30,6 @@
 
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -58,9 +57,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
 
 @PageController
 public final class RxDeleteAllergyController extends PageSupport {
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     private final SecurityInfoManager securityInfoManager;
 
     public RxDeleteAllergyController(SecurityInfoManager securityInfoManager) {
@@ -70,15 +66,17 @@ public final class RxDeleteAllergyController extends PageSupport {
     @RequestMapping(path = {"/carlosrx/deleteAllergy", "/carlosrx/deleteAllergy2"},
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/carlosrx/ShowAllergies2.jsp")
-    public String deleteAllergy() throws IOException, ServletException {
-        return execute();
+    public String deleteAllergy(HttpServletRequest request, HttpServletResponse response)
+            throws IOException, ServletException {
+        return execute(request, response);
     }
 
     @RequestMapping(path = {"/rx/deleteAllergy", "/rx/deleteAllergy2"},
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/rx/ShowAllergies2.jsp")
-    public String rxDeleteAllergy() throws IOException, ServletException {
-        return execute();
+    public String rxDeleteAllergy(HttpServletRequest request, HttpServletResponse response)
+            throws IOException, ServletException {
+        return execute(request, response);
     }
 
     /**
@@ -91,7 +89,7 @@ public final class RxDeleteAllergyController extends PageSupport {
      * @return the result for the allergy page, or {@code NONE} after an error response
      * @throws SecurityException when the caller may not update the patient's allergies
      */
-    public String execute()
+    public String execute(HttpServletRequest request, HttpServletResponse response)
             throws IOException, ServletException {
         // Deleting or re-activating an allergy changes the chart: POST-only, refused before
         // anything else (#3908). ShowAllergies2's $.ajax posts it.

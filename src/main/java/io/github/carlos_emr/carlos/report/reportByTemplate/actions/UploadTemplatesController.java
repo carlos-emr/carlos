@@ -40,7 +40,6 @@
 package io.github.carlos_emr.carlos.report.reportByTemplate.actions;
 
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -69,9 +68,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
 public class UploadTemplatesController extends PageSupport implements UploadReceiver {
     private final SecurityInfoManager securityInfoManager;
 
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     UploadTemplatesController(SecurityInfoManager securityInfoManager) {
         this.securityInfoManager = securityInfoManager;
     }
@@ -82,7 +78,7 @@ public class UploadTemplatesController extends PageSupport implements UploadRece
     @Outcome(name = "input", view = "/WEB-INF/jsp/oscarReport/reportByTemplate/addEditTemplate.jsp")
     @Outcome(view = "/WEB-INF/jsp/oscarReport/reportByTemplate/addEditTemplate.jsp")
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (the ReportManager outcome prefix); not a security or authorization decision")
-    public String execute() {
+    public String execute(HttpServletRequest request, HttpServletResponse response) {
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (loggedInInfo == null) {

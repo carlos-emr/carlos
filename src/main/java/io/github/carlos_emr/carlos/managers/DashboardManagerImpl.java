@@ -36,7 +36,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.security.crypto.encrypt.BytesEncryptor;
 import org.springframework.security.crypto.encrypt.Encryptors;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
-import io.github.carlos_emr.carlos.app.mvc.PageRequestContext;
 import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
 import io.github.carlos_emr.carlos.commn.dao.DashboardDao;
 import io.github.carlos_emr.carlos.commn.dao.IndicatorTemplateDao;
@@ -63,6 +62,8 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -849,8 +850,7 @@ public class DashboardManagerImpl implements DashboardManager {
     }
 
     private static HttpServletRequest dashboardRequest() {
-        PageRequestContext page = PageRequestContext.current();
-        return page == null ? null : page.request();
+        return RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes page ? page.getRequest() : null;
     }
 
 }

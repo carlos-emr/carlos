@@ -31,13 +31,11 @@ import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.model.EForm;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.util.List;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -75,17 +73,11 @@ class ChartSpaceWidgetOptionsControllerUnitTest {
         request.setSession(session);
         request.setMethod("GET");
         session.setAttribute(SESSION_KEY, mock(LoggedInInfo.class));
-        PageRequests.open(request, response);
         securityInfoManager = mock(SecurityInfoManager.class);
         when(securityInfoManager.hasPrivilege(any(), eq("_pref"), eq("w"), eq(null))).thenReturn(true);
         measurements = mock(MeasurementReadingLoader.class);
         links = mock(LinksWidgetType.class);
         action = new ChartSpaceWidgetOptionsController(securityInfoManager, measurements, links);
-    }
-
-    @AfterEach
-    void tearDown() {
-        PageRequests.clear();
     }
 
     private static EForm form(Integer id, String name) {
@@ -101,7 +93,7 @@ class ChartSpaceWidgetOptionsControllerUnitTest {
         request.setParameter("list", "measurements");
         when(measurements.types()).thenReturn(List.of(new MeasurementReadingLoader.TypeOption("ECG", "Electrocardiogram")));
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getContentType()).startsWith("application/json");
@@ -119,7 +111,7 @@ class ChartSpaceWidgetOptionsControllerUnitTest {
         List<EForm> forms = List.of(form(3, "FAKE Rourke"), form(null, "FAKE unsaved"), form(5, null));
         when(links.activeForms()).thenReturn(forms);
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
 
         JsonNode options = JSON.readTree(response.getContentAsByteArray());
         assertThat(options).hasSize(2);
@@ -134,7 +126,7 @@ class ChartSpaceWidgetOptionsControllerUnitTest {
     void shouldRefuseUnknownList_withBadRequest() throws Exception {
         request.setParameter("list", "demographics");
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(measurements, links);
@@ -147,7 +139,7 @@ class ChartSpaceWidgetOptionsControllerUnitTest {
         request.setMethod(method);
         request.setParameter("list", "measurements");
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("GET, HEAD");
@@ -160,7 +152,7 @@ class ChartSpaceWidgetOptionsControllerUnitTest {
         request.setParameter("list", "measurements");
         when(securityInfoManager.hasPrivilege(any(), eq("_pref"), eq("w"), eq(null))).thenReturn(false);
 
-        assertThatThrownBy(() -> action.execute()).isInstanceOf(SecurityException.class)
+        assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_pref)");
         verifyNoInteractions(measurements, links);
     }
@@ -171,7 +163,7 @@ class ChartSpaceWidgetOptionsControllerUnitTest {
         session.removeAttribute(SESSION_KEY);
         request.setParameter("list", "measurements");
 
-        assertThatThrownBy(() -> action.execute()).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class);
         verifyNoInteractions(securityInfoManager, measurements, links);
     }
 }

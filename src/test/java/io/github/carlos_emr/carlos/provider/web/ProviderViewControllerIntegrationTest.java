@@ -22,7 +22,6 @@
  */
 package io.github.carlos_emr.carlos.provider.web;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.ViewDao;
 import io.github.carlos_emr.carlos.commn.model.View;
@@ -77,7 +76,6 @@ class ProviderViewControllerIntegrationTest extends CarlosTestBase {
 
     private SecurityInfoManager securityInfoManager;
     private LoggedInInfo loggedInInfo;
-    private MockedStatic<CurrentRequest> servletActionContext;
     private MockedStatic<LoggedInInfo> loggedInInfoStatic;
 
     @BeforeEach
@@ -87,7 +85,6 @@ class ProviderViewControllerIntegrationTest extends CarlosTestBase {
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn(PROVIDER);
         when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_pref"), eq("w"), isNull())).thenReturn(true);
 
-        servletActionContext = mockStatic(CurrentRequest.class);
         loggedInInfoStatic = mockStatic(LoggedInInfo.class);
         loggedInInfoStatic.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
@@ -96,7 +93,6 @@ class ProviderViewControllerIntegrationTest extends CarlosTestBase {
     @AfterEach
     void tearDown() {
         loggedInInfoStatic.close();
-        servletActionContext.close();
     }
 
     @Test
@@ -116,10 +112,7 @@ class ProviderViewControllerIntegrationTest extends CarlosTestBase {
         initialRequest.addParameter("assignedTo", "all");
         initialRequest.addParameter("mrpview", "all");
 
-        servletActionContext.when(CurrentRequest::getRequest).thenReturn(initialRequest);
-        servletActionContext.when(CurrentRequest::getResponse).thenReturn(initialResponse);
-
-        String firstResult = new ProviderViewController(securityInfoManager, viewDao).execute();
+        String firstResult = new ProviderViewController(securityInfoManager, viewDao).execute(initialRequest, initialResponse);
         entityManager.flush();
         entityManager.clear();
 
@@ -139,10 +132,7 @@ class ProviderViewControllerIntegrationTest extends CarlosTestBase {
         updateRequest.addParameter("ticklerview", "C");
         updateRequest.addParameter("injected", "ignored");
 
-        servletActionContext.when(CurrentRequest::getRequest).thenReturn(updateRequest);
-        servletActionContext.when(CurrentRequest::getResponse).thenReturn(updateResponse);
-
-        String secondResult = new ProviderViewController(securityInfoManager, viewDao).execute();
+        String secondResult = new ProviderViewController(securityInfoManager, viewDao).execute(updateRequest, updateResponse);
         entityManager.flush();
         entityManager.clear();
 
@@ -161,10 +151,7 @@ class ProviderViewControllerIntegrationTest extends CarlosTestBase {
         request.addParameter("view_name", "unknown_view");
         request.addParameter("arbitraryKey", "arbitraryValue");
 
-        servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
-        servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
-
-        String result = new ProviderViewController(securityInfoManager, viewDao).execute();
+        String result = new ProviderViewController(securityInfoManager, viewDao).execute(request, response);
         entityManager.flush();
         entityManager.clear();
 

@@ -37,7 +37,6 @@ import jakarta.servlet.ServletOutputStream;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.ReportLettersDao;
@@ -67,9 +66,6 @@ public class DownloadPatientLettersController extends PageSupport {
     private static final Pattern TEMPLATE_ID = Pattern.compile("[1-9][0-9]{0,8}");
     private static final String STARTER_RESOURCE = "/patient-letter-templates/starter-letter.html";
 
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     private static final Logger log = MiscUtils.getLogger();
     private final SecurityInfoManager securityInfoManager;
     private final ReportLettersDao reportLettersDao;
@@ -89,18 +85,18 @@ public class DownloadPatientLettersController extends PageSupport {
      * @return String {@link ActionSupport#NONE} on every code path
      */
     @RequestMapping(path = "/report/DownloadLetter", method = {RequestMethod.GET, RequestMethod.POST})
-    public String execute() {
+    public String execute(HttpServletRequest request, HttpServletResponse response) {
         PatientLetterTemplateAccess.requireManage(
                 securityInfoManager, LoggedInInfo.getLoggedInInfoFromSession(request));
 
         if ("true".equals(request.getParameter("starter"))) {
-            streamStarterTemplate();
+            streamStarterTemplate(response);
             return NONE;
         }
 
         String reportId = request.getParameter("reportID");
         if (reportId == null || !TEMPLATE_ID.matcher(reportId).matches()) {
-            sendErrorSafely(HttpServletResponse.SC_BAD_REQUEST);
+            sendErrorSafely(response, HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
 
@@ -108,40 +104,40 @@ public class DownloadPatientLettersController extends PageSupport {
         try {
             id = Integer.parseInt(reportId);
         } catch (NumberFormatException _) {
-            sendErrorSafely(HttpServletResponse.SC_BAD_REQUEST);
+            sendErrorSafely(response, HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
 
         ReportLetters letter = reportLettersDao.find(id);
         if (letter == null || "1".equals(letter.getArchive()) || letter.getReportFile() == null) {
-            sendErrorSafely(HttpServletResponse.SC_NOT_FOUND);
+            sendErrorSafely(response, HttpServletResponse.SC_NOT_FOUND);
             return NONE;
         }
 
         byte[] content = letter.getReportFile();
         String extension = PatientLetterTemplateParser.looksLikeHtml(content) ? ".html" : ".jrxml";
-        sendAttachment("letter-template-" + id + extension, content);
+        sendAttachment(response, "letter-template-" + id + extension, content);
         return NONE;
     }
 
-    private void streamStarterTemplate() {
+    private void streamStarterTemplate(HttpServletResponse response) {
         byte[] content;
         try (InputStream stream = DownloadPatientLettersController.class.getResourceAsStream(STARTER_RESOURCE)) {
             if (stream == null) {
                 log.error("Bundled starter letter template resource missing");
-                sendErrorSafely(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+                sendErrorSafely(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
                 return;
             }
             content = stream.readAllBytes();
         } catch (IOException ex) {
             log.error("Failed to read starter patient letter template ({})", ex.getClass().getSimpleName());
-            sendErrorSafely(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+            sendErrorSafely(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
             return;
         }
-        sendAttachment("letter-template-starter.html", content);
+        sendAttachment(response, "letter-template-starter.html", content);
     }
 
-    private void sendAttachment(String filename, byte[] content) {
+    private void sendAttachment(HttpServletResponse response, String filename, byte[] content) {
         response.setContentType("application/octet-stream");
         response.setHeader("Content-Disposition", "attachment; filename=\"" + filename + "\"");
         response.setHeader("X-Content-Type-Options", "nosniff");
@@ -156,12 +152,12 @@ public class DownloadPatientLettersController extends PageSupport {
         } catch (IOException ex) {
             log.error("Failed to stream patient letter template ({})", ex.getClass().getSimpleName());
             if (!response.isCommitted()) {
-                sendErrorSafely(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+                sendErrorSafely(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
             }
         }
     }
 
-    private void sendErrorSafely(int status) {
+    private void sendErrorSafely(HttpServletResponse response, int status) {
         try {
             response.sendError(status);
         } catch (IOException ex) {

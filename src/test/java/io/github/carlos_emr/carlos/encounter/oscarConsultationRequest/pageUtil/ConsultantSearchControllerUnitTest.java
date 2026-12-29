@@ -27,7 +27,6 @@ import java.util.List;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestDao;
 import io.github.carlos_emr.carlos.consultation.dto.ConsultantOptionDto;
@@ -74,7 +73,6 @@ class ConsultantSearchControllerUnitTest extends CarlosUnitTestBase {
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private SecurityInfoManager securityInfoManager;
     private ConsultationRequestDao consultationRequestDao;
@@ -90,9 +88,6 @@ class ConsultantSearchControllerUnitTest extends CarlosUnitTestBase {
         request = new MockHttpServletRequest("GET", "/encounter/consultation/searchConsultants");
         response = new MockHttpServletResponse();
 
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
@@ -105,7 +100,6 @@ class ConsultantSearchControllerUnitTest extends CarlosUnitTestBase {
     @AfterEach
     void tearDown() {
         loggedInInfoMock.close();
-        servletActionContextMock.close();
     }
 
     private ConsultantSearchController newAction() {
@@ -119,7 +113,7 @@ class ConsultantSearchControllerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(false);
         request.setParameter("keyword", "smith");
 
-        assertThatThrownBy(() -> newAction().execute())
+        assertThatThrownBy(() -> newAction().execute(request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_con)");
         verifyNoInteractions(consultationRequestDao);
@@ -131,7 +125,7 @@ class ConsultantSearchControllerUnitTest extends CarlosUnitTestBase {
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(null);
 
-        String result = newAction().execute();
+        String result = newAction().execute(request, response);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(401);
@@ -146,7 +140,7 @@ class ConsultantSearchControllerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(List.of(new ConsultantOptionDto(12, "Smith", "Brian"),
                         new ConsultantOptionDto(13, "Smithers", null)));
 
-        String result = newAction().execute();
+        String result = newAction().execute(request, response);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getContentType()).startsWith("application/json");
@@ -166,7 +160,7 @@ class ConsultantSearchControllerUnitTest extends CarlosUnitTestBase {
         when(consultationRequestDao.searchDistinctConsultants(anyString(), anyInt()))
                 .thenReturn(List.of(new ConsultantOptionDto(1, "</script><img src=x onerror=alert(1)>", "\"q\"")));
 
-        newAction().execute();
+        newAction().execute(request, response);
 
         String body = response.getContentAsString();
         JsonNode json = MAPPER.readTree(body);
@@ -186,7 +180,7 @@ class ConsultantSearchControllerUnitTest extends CarlosUnitTestBase {
         }
         when(consultationRequestDao.searchDistinctConsultants("sm", 20)).thenReturn(many);
 
-        newAction().execute();
+        newAction().execute(request, response);
 
         assertThat(MAPPER.readTree(response.getContentAsString())).hasSize(20);
         verify(consultationRequestDao).searchDistinctConsultants("sm", 20);
@@ -198,7 +192,7 @@ class ConsultantSearchControllerUnitTest extends CarlosUnitTestBase {
     void shouldReturnEmptyArray_whenKeywordTooShort(String keyword) throws Exception {
         request.setParameter("keyword", keyword);
 
-        String result = newAction().execute();
+        String result = newAction().execute(request, response);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getContentAsString()).isEqualTo("[]");
@@ -208,13 +202,12 @@ class ConsultantSearchControllerUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should return an empty array without querying when the keyword is missing or too long")
     void shouldReturnEmptyArray_whenKeywordMissingOrTooLong() throws Exception {
-        newAction().execute();
+        newAction().execute(request, response);
         assertThat(response.getContentAsString()).isEqualTo("[]");
 
         response = new MockHttpServletResponse();
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
         request.setParameter("keyword", "a".repeat(ConsultantSearchController.MAX_KEYWORD_LENGTH + 1));
-        newAction().execute();
+        newAction().execute(request, response);
         assertThat(response.getContentAsString()).isEqualTo("[]");
 
         verifyNoInteractions(consultationRequestDao);

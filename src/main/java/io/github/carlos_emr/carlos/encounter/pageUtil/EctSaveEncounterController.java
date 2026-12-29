@@ -42,7 +42,6 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -160,9 +159,8 @@ public class EctSaveEncounterController extends PageSupport {
     @Outcome(name = "splitchart", view = "/WEB-INF/jsp/encounter/Index2.jsp?saved=true&splitchart=true")
     @Outcome(name = "close", view = "/WEB-INF/jsp/encounter/close.jsp")
     @Outcome(name = "concurrencyError", view = "/WEB-INF/jsp/encounter/concurrencyError.jsp")
-    public String execute() throws IOException, ServletException {
-        HttpServletRequest request = CurrentRequest.getRequest();
-        HttpServletResponse response = CurrentRequest.getResponse();
+    public String execute(HttpServletRequest request, HttpServletResponse response)
+            throws IOException, ServletException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "w", null)) {

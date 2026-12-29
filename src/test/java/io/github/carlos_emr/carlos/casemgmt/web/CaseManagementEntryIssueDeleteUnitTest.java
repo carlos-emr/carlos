@@ -26,7 +26,6 @@ import java.util.Date;
 import java.util.List;
 import java.util.UUID;
 
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -34,7 +33,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementIssueDAO;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementIssue;
@@ -68,6 +66,7 @@ class CaseManagementEntryIssueDeleteUnitTest extends CarlosUnitTestBase {
     private CaseManagementEntryFormBean form;
     private CaseManagementNote note;
     private CaseManagementIssue issue;
+    private MockHttpServletResponse response;
 
     @BeforeEach
     void openASavedNoteWithAnUnusedIssue() {
@@ -132,17 +131,12 @@ class CaseManagementEntryIssueDeleteUnitTest extends CarlosUnitTestBase {
         form.setIssueCheckList(new ArrayList<>(List.of(unused)));
         request.getSession().setAttribute(ChartProgramContext.formKey(request, PATIENT), form);
 
-        PageRequests.open(request, new MockHttpServletResponse());
+        response = new MockHttpServletResponse();
         action = spy(newController(CaseManagementEntryController.class, manager, security, locks, issues));
         doReturn(TYPED).when(action).getCaseNote_note();
         doReturn("").when(action).getDemoName(any());
         doReturn("").when(action).getDemoAge(any());
         doReturn("").when(action).getDemoDOB(any());
-    }
-
-    @AfterEach
-    void closeThePageRequest() {
-        PageRequests.clear();
     }
 
     @Test
@@ -155,9 +149,9 @@ class CaseManagementEntryIssueDeleteUnitTest extends CarlosUnitTestBase {
             return saved;
         });
 
-        assertThat(action.issueDelete()).isEqualTo("issueList_ajax");
+        assertThat(action.issueDelete(request, response)).isEqualTo("issueList_ajax");
 
-        assertThat(action.response.getStatus()).isEqualTo(200);
+        assertThat(response.getStatus()).isEqualTo(200);
         assertThat(request.getAttribute("ajaxsave")).isEqualTo(600L);
         assertThat(request.getAttribute("origNoteId")).hasToString("501");
         assertThat(request.getAttribute("noteTxt")).isEqualTo(TYPED);
@@ -176,7 +170,7 @@ class CaseManagementEntryIssueDeleteUnitTest extends CarlosUnitTestBase {
         note.setId(null);
         request.setParameter("noteId", "0");
 
-        assertThat(action.issueDelete()).isEqualTo("issueList_ajax");
+        assertThat(action.issueDelete(request, response)).isEqualTo("issueList_ajax");
 
         verify(manager).deleteIssueById(issue);
         verify(manager, never()).saveWithOwnedNoteLock(any(), any(), any());
@@ -191,10 +185,10 @@ class CaseManagementEntryIssueDeleteUnitTest extends CarlosUnitTestBase {
                 any(), any(), any(), any(), any(), any(), eq("7"), same(issue)))
                 .thenThrow(new StaleNoteRevisionException());
 
-        assertThat(action.issueDelete()).isEqualTo("none");
+        assertThat(action.issueDelete(request, response)).isEqualTo("none");
 
         verify(manager).saveWithOwnedNoteLock(any(), any(), any());
-        assertThat(action.response.getStatus()).isEqualTo(409);
+        assertThat(response.getStatus()).isEqualTo(409);
         assertThat(request.getAttribute("ajaxsave")).isNull();
         assertThat(request.getAttribute("origNoteId")).isNull();
         assertThat(form.getCaseNote().getId()).isEqualTo(501L);

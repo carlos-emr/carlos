@@ -22,7 +22,6 @@
 package io.github.carlos_emr.carlos.chartspace;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
@@ -75,10 +74,7 @@ public class ChartSpaceNoteSearchController extends PageSupport {
     }
 
     @RequestMapping(path = "/encounter/chartspace/noteSearch", method = {RequestMethod.GET, RequestMethod.POST})
-    public String execute() throws Exception {
-        HttpServletRequest request = CurrentRequest.getRequest();
-        HttpServletResponse response = CurrentRequest.getResponse();
-
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         Optional<ChartSpaceRequestValidator.Validated> validated = validator.validatePostedRead(request, response);
         if (validated.isEmpty()) {
             return NONE;

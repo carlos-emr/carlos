@@ -37,7 +37,6 @@ import java.util.List;
 
 import jakarta.servlet.http.HttpServletRequest;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextMessage;
@@ -85,7 +84,6 @@ class ViewEmbeddedDocumentFromLabControllerUnitTest extends CarlosUnitTestBase {
     private static final int DEMOGRAPHIC_ID = 123;
     private static final String DEMOGRAPHIC_NO = String.valueOf(DEMOGRAPHIC_ID);
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private SecurityInfoManager securityInfoManager;
     private Hl7TextMessageDao hl7TextMessageDao;
@@ -111,9 +109,6 @@ class ViewEmbeddedDocumentFromLabControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("group", "0");
         response = new MockHttpServletResponse();
 
-        servletActionContextMock = org.mockito.Mockito.mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
         loggedInInfoMock = org.mockito.Mockito.mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
@@ -122,7 +117,6 @@ class ViewEmbeddedDocumentFromLabControllerUnitTest extends CarlosUnitTestBase {
     @AfterEach
     void tearDown() {
         loggedInInfoMock.close();
-        servletActionContextMock.close();
     }
 
     private ViewEmbeddedDocumentFromLabController action() {
@@ -154,7 +148,7 @@ class ViewEmbeddedDocumentFromLabControllerUnitTest extends CarlosUnitTestBase {
         matchToPatient();
         storeLab(PathL7EmbeddedDocumentMessage.message());
 
-        assertThat(action().execute()).isEqualTo("none");
+        assertThat(action().execute(request, response)).isEqualTo("none");
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getContentType()).isEqualTo("application/pdf");
@@ -185,7 +179,7 @@ class ViewEmbeddedDocumentFromLabControllerUnitTest extends CarlosUnitTestBase {
                     return null;
                 });
 
-        assertThat(action().execute()).isEqualTo("none");
+        assertThat(action().execute(request, response)).isEqualTo("none");
 
         assertThat(typeAtAudit).containsExactly("null", "null");
         assertThat(response.getContentAsByteArray()).isEqualTo(PathL7EmbeddedDocumentMessage.PDF);
@@ -201,7 +195,7 @@ class ViewEmbeddedDocumentFromLabControllerUnitTest extends CarlosUnitTestBase {
                         anyString(), anyString()))
                 .thenThrow(new org.springframework.dao.DataAccessResourceFailureException("synthetic audit failure"));
 
-        assertThat(action().execute()).isEqualTo("none");
+        assertThat(action().execute(request, response)).isEqualTo("none");
 
         assertThat(response.getStatus()).isEqualTo(500);
         // setStatus, not sendError: sendError would render the HTML error page into the frame.
@@ -222,7 +216,7 @@ class ViewEmbeddedDocumentFromLabControllerUnitTest extends CarlosUnitTestBase {
         matchToPatient();
         storeLab(PathL7EmbeddedDocumentMessage.message());
 
-        action().execute();
+        action().execute(request, response);
 
         org.mockito.Mockito.verify(securityInfoManager).hasPrivilege(loggedInInfo, "_lab", "r", null);
         org.mockito.Mockito.verify(securityInfoManager).hasPrivilege(loggedInInfo, "_lab", "r", DEMOGRAPHIC_NO);
@@ -237,7 +231,7 @@ class ViewEmbeddedDocumentFromLabControllerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(List.of(new PatientLabRouting(LAB_NO, "HL7", 0)));
         storeLab(PathL7EmbeddedDocumentMessage.message());
 
-        action().execute();
+        action().execute(request, response);
 
         assertThat(response.getStatus()).isEqualTo(200);
         logActionMock.verify(() -> LogAction.addLogStrict(any(LoggedInInfo.class), anyString(), anyString(), anyString(),
@@ -247,7 +241,7 @@ class ViewEmbeddedDocumentFromLabControllerUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should refuse a user without lab read before reading anything")
     void shouldThrowSecurityException_whenLabPrivilegeMissing() {
-        assertThatThrownBy(() -> action().execute())
+        assertThatThrownBy(() -> action().execute(request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_lab)");
         verifyNoInteractions(hl7TextMessageDao, patientLabRoutingDao);
@@ -263,7 +257,7 @@ class ViewEmbeddedDocumentFromLabControllerUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(loggedInInfo, object, "r", DEMOGRAPHIC_NO)).thenReturn(false);
         matchToPatient();
 
-        assertThatThrownBy(() -> action().execute())
+        assertThatThrownBy(() -> action().execute(request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage(message);
         verifyNoInteractions(hl7TextMessageDao);
@@ -277,7 +271,7 @@ class ViewEmbeddedDocumentFromLabControllerUnitTest extends CarlosUnitTestBase {
     void shouldReturn405_forNonReadMethods(String method) throws Exception {
         request.setMethod(method);
 
-        assertThat(action().execute()).isEqualTo("none");
+        assertThat(action().execute(request, response)).isEqualTo("none");
 
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("GET, HEAD");
@@ -295,7 +289,7 @@ class ViewEmbeddedDocumentFromLabControllerUnitTest extends CarlosUnitTestBase {
         grantAll();
         request.setParameter(name, value);
 
-        assertThat(action().execute()).isEqualTo("none");
+        assertThat(action().execute(request, response)).isEqualTo("none");
 
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(response.getContentAsByteArray()).isEmpty();
@@ -309,7 +303,7 @@ class ViewEmbeddedDocumentFromLabControllerUnitTest extends CarlosUnitTestBase {
         grantAll();
         request.setParameter("labNo", labNo);
 
-        assertThat(action().execute()).isEqualTo("none");
+        assertThat(action().execute(request, response)).isEqualTo("none");
 
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(hl7TextMessageDao, patientLabRoutingDao);
@@ -321,7 +315,7 @@ class ViewEmbeddedDocumentFromLabControllerUnitTest extends CarlosUnitTestBase {
         grantAll();
         request.removeParameter("group");
 
-        action().execute();
+        action().execute(request, response);
 
         assertThat(response.getStatus()).isEqualTo(400);
     }
@@ -341,7 +335,7 @@ class ViewEmbeddedDocumentFromLabControllerUnitTest extends CarlosUnitTestBase {
             }
         };
 
-        assertThat(action.execute()).isEqualTo("none");
+        assertThat(action.execute(request, response)).isEqualTo("none");
 
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(other);
@@ -354,7 +348,7 @@ class ViewEmbeddedDocumentFromLabControllerUnitTest extends CarlosUnitTestBase {
         storeLab(PathL7EmbeddedDocumentMessage.message());
         request.setParameter("legacy", "true");
 
-        action().execute();
+        action().execute(request, response);
 
         assertThat(response.getStatus()).isEqualTo(200);
     }
@@ -364,7 +358,7 @@ class ViewEmbeddedDocumentFromLabControllerUnitTest extends CarlosUnitTestBase {
     void shouldReturn404_whenLabUnknown() throws Exception {
         grantAll();
 
-        action().execute();
+        action().execute(request, response);
 
         assertThat(response.getStatus()).isEqualTo(404);
     }
@@ -378,7 +372,7 @@ class ViewEmbeddedDocumentFromLabControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("segment", segment);
         request.setParameter("group", group);
 
-        action().execute();
+        action().execute(request, response);
 
         assertThat(response.getStatus()).isEqualTo(404);
         assertThat(response.getContentAsByteArray()).isEmpty();
@@ -394,7 +388,7 @@ class ViewEmbeddedDocumentFromLabControllerUnitTest extends CarlosUnitTestBase {
         storeLab(PathL7EmbeddedDocumentMessage.message().replace(
                 Base64.getEncoder().encodeToString(PathL7EmbeddedDocumentMessage.PDF), html));
 
-        assertThat(action().execute()).isEqualTo("none");
+        assertThat(action().execute(request, response)).isEqualTo("none");
 
         assertThat(response.getStatus()).isEqualTo(415);
         assertThat(response.getContentAsByteArray()).isEmpty();
@@ -409,7 +403,7 @@ class ViewEmbeddedDocumentFromLabControllerUnitTest extends CarlosUnitTestBase {
         storeLab(PathL7EmbeddedDocumentMessage.message());
         when(settingsService.load()).thenReturn(new LabPdfPreviewSettings(true, 16));
 
-        action().execute();
+        action().execute(request, response);
 
         assertThat(response.getStatus()).isEqualTo(413);
         assertThat(response.getContentAsByteArray()).isEmpty();
@@ -422,7 +416,7 @@ class ViewEmbeddedDocumentFromLabControllerUnitTest extends CarlosUnitTestBase {
         storeLab(PathL7EmbeddedDocumentMessage.message());
         when(settingsService.load()).thenReturn(new LabPdfPreviewSettings(false, 1024 * 1024));
 
-        action().execute();
+        action().execute(request, response);
 
         assertThat(response.getStatus()).isEqualTo(404);
         verifyNoInteractions(hl7TextMessageDao);
@@ -435,7 +429,7 @@ class ViewEmbeddedDocumentFromLabControllerUnitTest extends CarlosUnitTestBase {
         storeLab(PathL7EmbeddedDocumentMessage.message());
         request.setMethod("HEAD");
 
-        action().execute();
+        action().execute(request, response);
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getContentType()).isEqualTo("application/pdf");
@@ -448,18 +442,17 @@ class ViewEmbeddedDocumentFromLabControllerUnitTest extends CarlosUnitTestBase {
     void shouldAnswerHeadWithoutLoading_whenSizingTheDocument() throws Exception {
         grantAll();
         storeLab(PathL7EmbeddedDocumentMessage.message());
-        action().execute();
+        action().execute(request, response);
         assertThat(response.getStatus()).isEqualTo(200);
         int getLength = response.getContentAsByteArray().length;
         assertThat(getLength).isPositive();
         assertThat(response.getContentLength()).isEqualTo(getLength);
 
         response = new MockHttpServletResponse();
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
         request.setMethod("HEAD");
         try (MockedStatic<EmbeddedLabDocumentLoader> loaderMock = org.mockito.Mockito.mockStatic(
                 EmbeddedLabDocumentLoader.class, org.mockito.Mockito.CALLS_REAL_METHODS)) {
-            action().execute();
+            action().execute(request, response);
             loaderMock.verify(() -> EmbeddedLabDocumentLoader.load(any(), anyInt(), anyInt(),
                     org.mockito.ArgumentMatchers.anyLong()), org.mockito.Mockito.never());
         }
@@ -475,7 +468,7 @@ class ViewEmbeddedDocumentFromLabControllerUnitTest extends CarlosUnitTestBase {
         grantAll();
         request.setParameter("labNo", "1 OR 1=1");
 
-        action().execute();
+        action().execute(request, response);
 
         assertThat(response.getStatus()).isEqualTo(400);
         org.mockito.Mockito.verify(patientLabRoutingDao, org.mockito.Mockito.never())
@@ -489,7 +482,7 @@ class ViewEmbeddedDocumentFromLabControllerUnitTest extends CarlosUnitTestBase {
         grantAll();
         matchToPatient();
         when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, DEMOGRAPHIC_ID)).thenReturn(false);
-        assertThatThrownBy(() -> action().execute()).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action().execute(request, response)).isInstanceOf(SecurityException.class);
         verifyNoInteractions(hl7TextMessageDao, settingsService);
         logActionMock.verifyNoInteractions();
         assertThat(response.getContentType()).isNull();

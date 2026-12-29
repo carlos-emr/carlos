@@ -23,7 +23,6 @@
 package io.github.carlos_emr.carlos.encounter.immunization.pageUtil;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.ConfigImmunizationDao;
 import io.github.carlos_emr.carlos.commn.dao.ImmunizationsDao;
@@ -37,7 +36,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.util.UtilMisc;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import java.util.concurrent.Callable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -59,7 +57,6 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockConstruction;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -127,7 +124,7 @@ class ImmunizationSchedulePatientIsolationUnitTest extends CarlosUnitTestBase {
         try (MockedConstruction<EctImmImmunizationData> schedules = mockConstruction(EctImmImmunizationData.class,
                 (data, context) -> when(data.saveImmunizations(anyString(), anyString(), anyString(), anyInt()))
                         .thenReturn(true))) {
-            assertThat(run(() -> newController(EctImmSaveConfigController.class).execute())).isEqualTo(PageSupport.SUCCESS);
+            assertThat(newController(EctImmSaveConfigController.class).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
 
             EctImmImmunizationData data = schedules.constructed().getFirst();
             verify(data).getCurrentSchedule(A);
@@ -154,7 +151,7 @@ class ImmunizationSchedulePatientIsolationUnitTest extends CarlosUnitTestBase {
         }
 
         try (MockedConstruction<EctImmImmunizationData> schedules = mockConstruction(EctImmImmunizationData.class)) {
-            assertThat(run(() -> newController(EctImmSaveConfigController.class).execute())).isEqualTo(PageSupport.NONE);
+            assertThat(newController(EctImmSaveConfigController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
 
             assertThat(response.getStatus()).isEqualTo(400);
             assertThat(schedules.constructed()).isEmpty();
@@ -170,7 +167,7 @@ class ImmunizationSchedulePatientIsolationUnitTest extends CarlosUnitTestBase {
         denyPatientAccess(deniedBy);
 
         try (MockedConstruction<EctImmImmunizationData> schedules = mockConstruction(EctImmImmunizationData.class)) {
-            assertThatThrownBy(() -> run(() -> newController(EctImmSaveConfigController.class).execute()))
+            assertThatThrownBy(() -> newController(EctImmSaveConfigController.class).execute(request, response))
                     .isInstanceOf(SecurityException.class).hasMessage("missing required sec object (_demographic)");
             assertThat(schedules.constructed()).isEmpty();
         }
@@ -192,7 +189,7 @@ class ImmunizationSchedulePatientIsolationUnitTest extends CarlosUnitTestBase {
                     when(data.getCurrentSchedule(A)).thenReturn(current);
                     when(data.saveImmunizations(anyString(), anyString(), anyString(), anyInt())).thenReturn(true);
                 })) {
-            assertThat(run(() -> newController(EctImmDeleteImmScheduleController.class).execute())).isEqualTo(PageSupport.SUCCESS);
+            assertThat(newController(EctImmDeleteImmScheduleController.class).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
 
             EctImmImmunizationData data = schedules.constructed().getFirst();
             verify(data).saveImmunizations(eq(A), eq("999998"), contains("status=\"deleted\""), eq(5));
@@ -216,7 +213,7 @@ class ImmunizationSchedulePatientIsolationUnitTest extends CarlosUnitTestBase {
         }
 
         try (MockedConstruction<EctImmImmunizationData> schedules = mockConstruction(EctImmImmunizationData.class)) {
-            assertThat(run(() -> newController(EctImmDeleteImmScheduleController.class).execute())).isEqualTo(PageSupport.NONE);
+            assertThat(newController(EctImmDeleteImmScheduleController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
 
             assertThat(response.getStatus()).isEqualTo(400);
             for (EctImmImmunizationData data : schedules.constructed()) {
@@ -236,7 +233,7 @@ class ImmunizationSchedulePatientIsolationUnitTest extends CarlosUnitTestBase {
         denyPatientAccess(deniedBy);
 
         try (MockedConstruction<EctImmImmunizationData> schedules = mockConstruction(EctImmImmunizationData.class)) {
-            assertThatThrownBy(() -> run(() -> newController(EctImmDeleteImmScheduleController.class).execute()))
+            assertThatThrownBy(() -> newController(EctImmDeleteImmScheduleController.class).execute(request, response))
                     .isInstanceOf(SecurityException.class).hasMessage("missing required sec object (_demographic)");
             for (EctImmImmunizationData data : schedules.constructed()) {
                 verify(data, never()).saveImmunizations(anyString(), anyString(), anyString(), anyInt());
@@ -264,7 +261,7 @@ class ImmunizationSchedulePatientIsolationUnitTest extends CarlosUnitTestBase {
                     when(data.saveImmunizations(anyString(), anyString(), anyString(), anyInt()))
                             .thenReturn(true);
                 })) {
-            assertThat(run(() -> newController(EctImmSaveScheduleController.class).execute())).isEqualTo("reload");
+            assertThat(newController(EctImmSaveScheduleController.class).execute(request, response)).isEqualTo("reload");
 
             EctImmImmunizationData data = schedules.constructed().getFirst();
             verify(data).getCurrentSchedule(A);
@@ -303,7 +300,7 @@ class ImmunizationSchedulePatientIsolationUnitTest extends CarlosUnitTestBase {
 
         try (MockedConstruction<EctImmImmunizationData> schedules = mockConstruction(EctImmImmunizationData.class,
                 (data, context) -> when(data.getCurrentSchedule(A)).thenReturn(current))) {
-            assertThat(run(() -> newController(EctImmSaveScheduleController.class).execute())).isEqualTo(PageSupport.NONE);
+            assertThat(newController(EctImmSaveScheduleController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
 
             assertThat(response.getStatus()).isEqualTo(409);
             verify(schedules.constructed().getFirst(), never())
@@ -336,7 +333,7 @@ class ImmunizationSchedulePatientIsolationUnitTest extends CarlosUnitTestBase {
                     when(data.getCurrentSchedule(A)).thenReturn(current);
                     when(data.saveImmunizations(anyString(), anyString(), anyString(), anyInt())).thenReturn(true);
                 })) {
-            assertThat(run(() -> newController(EctImmSaveScheduleController.class).execute())).isEqualTo("reload");
+            assertThat(newController(EctImmSaveScheduleController.class).execute(request, response)).isEqualTo("reload");
 
             verify(schedules.constructed().getFirst())
                     .saveImmunizations(eq(A), eq("999998"), savedXml.capture(), eq(5));
@@ -372,7 +369,7 @@ class ImmunizationSchedulePatientIsolationUnitTest extends CarlosUnitTestBase {
                     when(data.getCurrentSchedule(A)).thenReturn(current);
                     when(data.saveImmunizations(anyString(), anyString(), anyString(), anyInt())).thenReturn(true);
                 })) {
-            assertThat(run(() -> newController(EctImmSaveScheduleController.class).execute())).isEqualTo("reload");
+            assertThat(newController(EctImmSaveScheduleController.class).execute(request, response)).isEqualTo("reload");
 
             verify(schedules.constructed().getFirst())
                     .saveImmunizations(eq(A), eq("999998"), savedXml.capture(), eq(5));
@@ -420,7 +417,7 @@ class ImmunizationSchedulePatientIsolationUnitTest extends CarlosUnitTestBase {
                     when(data.getCurrentSchedule(A)).thenReturn(current);
                     when(data.saveImmunizations(anyString(), anyString(), anyString(), anyInt())).thenReturn(true);
                 })) {
-            assertThat(run(() -> newController(EctImmSaveScheduleController.class).execute())).isEqualTo("reload");
+            assertThat(newController(EctImmSaveScheduleController.class).execute(request, response)).isEqualTo("reload");
             verify(schedules.constructed().getFirst())
                     .saveImmunizations(eq(A), eq("999998"), savedXml.capture(), eq(5));
             assertThat(savedXml.getValue()).contains("lot=\"FAKE-LOT\"", legacy,
@@ -443,7 +440,7 @@ class ImmunizationSchedulePatientIsolationUnitTest extends CarlosUnitTestBase {
 
         try (MockedConstruction<EctImmImmunizationData> schedules = mockConstruction(EctImmImmunizationData.class,
                 (data, context) -> when(data.getCurrentSchedule(A)).thenReturn(current))) {
-            assertThat(run(() -> newController(EctImmSaveScheduleController.class).execute())).isEqualTo(PageSupport.NONE);
+            assertThat(newController(EctImmSaveScheduleController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(500);
             verify(schedules.constructed().getFirst(), never())
                     .saveImmunizations(anyString(), anyString(), anyString(), anyInt());
@@ -461,7 +458,7 @@ class ImmunizationSchedulePatientIsolationUnitTest extends CarlosUnitTestBase {
 
         try (MockedConstruction<EctImmImmunizationData> schedules = mockConstruction(EctImmImmunizationData.class,
                 (data, context) -> when(data.getCurrentSchedule(A)).thenReturn(current))) {
-            assertThat(run(() -> newController(EctImmSaveScheduleController.class).execute())).isEqualTo(PageSupport.NONE);
+            assertThat(newController(EctImmSaveScheduleController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
 
             assertThat(response.getStatus()).isEqualTo(500);
             verify(schedules.constructed().getFirst(), never())
@@ -483,7 +480,7 @@ class ImmunizationSchedulePatientIsolationUnitTest extends CarlosUnitTestBase {
         }
 
         try (MockedConstruction<EctImmImmunizationData> schedules = mockConstruction(EctImmImmunizationData.class)) {
-            assertThat(run(() -> newController(EctImmSaveScheduleController.class).execute())).isEqualTo(PageSupport.NONE);
+            assertThat(newController(EctImmSaveScheduleController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
 
             assertThat(response.getStatus()).isEqualTo(400);
             assertThat(schedules.constructed()).isEmpty();
@@ -499,7 +496,7 @@ class ImmunizationSchedulePatientIsolationUnitTest extends CarlosUnitTestBase {
         denyPatientAccess(deniedBy);
 
         try (MockedConstruction<EctImmImmunizationData> schedules = mockConstruction(EctImmImmunizationData.class)) {
-            assertThatThrownBy(() -> run(() -> newController(EctImmSaveScheduleController.class).execute()))
+            assertThatThrownBy(() -> newController(EctImmSaveScheduleController.class).execute(request, response))
                     .isInstanceOf(SecurityException.class).hasMessage("missing required sec object (_demographic)");
             assertThat(schedules.constructed()).isEmpty();
         }
@@ -512,9 +509,9 @@ class ImmunizationSchedulePatientIsolationUnitTest extends CarlosUnitTestBase {
         request.setParameter("immunization1D0", "Fixture vaccine");
 
         try (MockedConstruction<EctImmImmunizationSetWriter> writers = mockConstruction(EctImmImmunizationSetWriter.class)) {
-            EctImmCreateImmunizationSetConfigController action = run(() -> newController(EctImmCreateImmunizationSetConfigController.class));
+            EctImmCreateImmunizationSetConfigController action = newController(EctImmCreateImmunizationSetConfigController.class);
             action.setName("Fixture template");
-            assertThat(run(action::execute)).isEqualTo(PageSupport.SUCCESS);
+            assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
 
             verify(writers.constructed().getFirst()).doWrite(anyInt(), any(), any(), any(), eq("Fixture template"), eq("999998"));
         }
@@ -528,20 +525,11 @@ class ImmunizationSchedulePatientIsolationUnitTest extends CarlosUnitTestBase {
         request.setParameter("immunization1D0", "Fixture vaccine");
 
         try (MockedConstruction<EctImmImmunizationSetWriter> writers = mockConstruction(EctImmImmunizationSetWriter.class)) {
-            EctImmCreateImmunizationSetConfigController action = run(() -> newController(EctImmCreateImmunizationSetConfigController.class));
+            EctImmCreateImmunizationSetConfigController action = newController(EctImmCreateImmunizationSetConfigController.class);
             action.setName("Fixture template");
-            assertThat(run(action::execute)).isEqualTo(PageSupport.SUCCESS);
+            assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
 
             verify(writers.constructed().getFirst()).doWrite(anyInt(), any(), any(), any(), eq("Fixture template"), eq("999998"));
-        }
-    }
-
-    /** Runs with this test's request as the current one. */
-    private <T> T run(Callable<T> body) throws Exception {
-        try (var servlet = mockStatic(CurrentRequest.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            return body.call();
         }
     }
 

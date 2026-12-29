@@ -4,7 +4,6 @@
  */
 package io.github.carlos_emr.carlos.phone.review;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -38,9 +37,7 @@ public class PhoneReviewController extends PageSupport {
 
     @RequestMapping(path = "/admin/phoneReview", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/admin/phoneReview.jsp")
-    public String execute() throws IOException {
-        var request = CurrentRequest.getRequest();
-        var response = CurrentRequest.getResponse();
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
         var login = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!security.hasPrivilege(login, "_admin", "r", null)) {
             throw new SecurityException("missing required sec object (_admin)");

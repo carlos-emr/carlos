@@ -11,6 +11,9 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+
 /** Dedicated suggested-text route; request parameters cannot select the tickler editor. */
 @PageController
 public class EditTicklerTextSuggestController extends EditTicklerController {
@@ -29,7 +32,7 @@ public class EditTicklerTextSuggestController extends EditTicklerController {
     @Outcome(name = "failure", view = "/WEB-INF/jsp/error/failure.jsp")
     @Outcome(name = "close", view = "/WEB-INF/jsp/common/closenreload.jsp")
     @Outcome(name = "error", view = "/WEB-INF/jsp/error/errorpage.jsp")
-    public String editTicklerTextSuggest() {
-        return execute();
+    public String editTicklerTextSuggest(HttpServletRequest request, HttpServletResponse response) {
+        return execute(request, response);
     }
 }

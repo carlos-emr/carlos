@@ -289,7 +289,7 @@ class OneIdAdminUaoIntegrationTest extends CarlosTestBase {
             }
             page.request.setParameter("defaultAuthority", String.valueOf(byDefault));
             assertThat(newController(OneIdAdminUaoController.class, OneIdActionScenario.ontario(), page.securityInfoManager, loader,
-                    uaoDao, auditService, grantDao, cleanupDao, providerDao, securityDao).execute())
+                    uaoDao, auditService, grantDao, cleanupDao, providerDao, securityDao).execute(page.request, page.response))
                     .isEqualTo(PageSupport.SUCCESS);
             String errorKey = (String) page.request.getAttribute("oneIdUaoErrorKey");
             assertThat(page.request.getAttribute("oneIdUaoSuccess"))

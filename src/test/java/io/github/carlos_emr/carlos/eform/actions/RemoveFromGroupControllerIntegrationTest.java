@@ -41,7 +41,7 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
  * Removing an eForm from a group must end on a GET of the group page, not on a forward of
  * the POST: the groups page gate refuses POST, so a successful removal used to land the
  * operator on "CARLOS Error: 405" (issue #4130). It redirects to
- * {@link RemoveFromGroupController#redirectTarget()}.
+ * {@link RemoveFromGroupController#redirectTarget}.
  *
  * @since 2026-10-01
  */
@@ -67,7 +67,7 @@ class RemoveFromGroupControllerIntegrationTest extends CarlosWebTestBase {
         mockRequest.setParameter("groupName", "Intake");
 
         try (MockedStatic<EFormUtil> eformUtil = mockStatic(EFormUtil.class)) {
-            assertThat(action.execute()).isEqualTo("redirect:/eform/efmmanageformgroups?group_view=Intake");
+            assertThat(action.execute(mockRequest, mockResponse)).isEqualTo("redirect:/eform/efmmanageformgroups?group_view=Intake");
             eformUtil.verify(() -> EFormUtil.remEFormFromGroup("Intake", "7"));
         }
     }
@@ -80,7 +80,7 @@ class RemoveFromGroupControllerIntegrationTest extends CarlosWebTestBase {
         mockRequest.setParameter("groupName", "Intake");
 
         try (MockedStatic<EFormUtil> eformUtil = mockStatic(EFormUtil.class)) {
-            assertThatThrownBy(() -> action.execute())
+            assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
                     .isInstanceOf(SecurityException.class)
                     .hasMessage("missing required sec object (_admin.eform or _admin)");
             eformUtil.verifyNoInteractions();
@@ -92,13 +92,13 @@ class RemoveFromGroupControllerIntegrationTest extends CarlosWebTestBase {
     void shouldRedirectToEncodedGroup_whenGroupNameHasReservedCharacters() {
         mockRequest.setParameter("groupName", "Intake & ${x}?a=b");
 
-        assertThat(action.redirectTarget())
+        assertThat(action.redirectTarget(mockRequest))
                 .isEqualTo("/eform/efmmanageformgroups?group_view=Intake+%26+%24%7Bx%7D%3Fa%3Db");
     }
 
     @Test
     @DisplayName("should redirect to the group list when no group name was posted")
     void shouldRedirectToGroupList_whenGroupNameIsMissing() {
-        assertThat(action.redirectTarget()).isEqualTo("/eform/efmmanageformgroups");
+        assertThat(action.redirectTarget(mockRequest)).isEqualTo("/eform/efmmanageformgroups");
     }
 }

@@ -120,9 +120,7 @@ public class OneIdAdminUaoController extends OneIdControllerSupport {
 
     @RequestMapping(path = "/admin/oneId/uao", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/admin/oneid/uao.jsp")
-    public String execute() throws Exception {
-        HttpServletRequest req = request();
-        HttpServletResponse resp = response();
+    public String execute(HttpServletRequest req, HttpServletResponse resp) throws Exception {
         String method = req.getMethod();
         boolean isGet = "GET".equalsIgnoreCase(method) || "HEAD".equalsIgnoreCase(method);
         boolean isPost = "POST".equalsIgnoreCase(method);

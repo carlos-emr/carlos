@@ -16,7 +16,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisFeatureAvailability;
@@ -52,7 +51,6 @@ import org.jsoup.nodes.Document;
 import org.jsoup.nodes.FormElement;
 import org.jsoup.select.Elements;
 import org.junit.jupiter.api.AfterAll;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -93,6 +91,7 @@ class OlisPollingSettingsIntegrationTest {
     private final StoredTargets targets = new StoredTargets();
     private final Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
     private final LoggedInInfo administrator = new LoggedInInfo();
+    private MockHttpServletRequest request;
 
     @BeforeAll
     static void startServer() throws Exception {
@@ -119,12 +118,6 @@ class OlisPollingSettingsIntegrationTest {
                 new Provider("102", "FAKE-<Brown>", "nurse", "F", "", "Bea"),
                 new Provider("101", "FAKE-Smith", "doctor", "M", "", "Al")));
         administrator.setLoggedInProvider(new Provider("999998"));
-        PageRequests.clear();
-    }
-
-    @AfterEach
-    void clearTheRequest() {
-        PageRequests.clear();
     }
 
     @Test
@@ -527,8 +520,7 @@ class OlisPollingSettingsIntegrationTest {
         parameters.put("alertId", alertId);
         request(method, parameters);
         MockHttpServletResponse response = new MockHttpServletResponse();
-        PageRequests.response(response);
-        assertThat(new AcknowledgeOlisAlertController(rights, offered, providerOf(alerts), clock).execute())
+        assertThat(new AcknowledgeOlisAlertController(rights, offered, providerOf(alerts), clock).execute(request, response))
                 .isEqualTo(PageSupport.NONE);
         return response;
     }
@@ -598,7 +590,7 @@ class OlisPollingSettingsIntegrationTest {
     private Document open(String tag, Map<String, String> parameters) throws Exception {
         MockHttpServletRequest request = request("GET", parameters);
         assertThat(new ViewOlisSettingsController(rights, offered, providerOf(vault), providerOf(targets), providerOf(runs), providerOf(alerts),
-                providerOf(mock(OlisRequestNomenclatureDao.class)), providerOf(mock(OlisResultNomenclatureDao.class)), providers).execute())
+                providerOf(mock(OlisRequestNomenclatureDao.class)), providerOf(mock(OlisResultNomenclatureDao.class)), providers).execute(request, new MockHttpServletResponse()))
                 .isEqualTo(PageSupport.SUCCESS);
         Document page = server.request(SETTINGS).header("Accept-Language", tag).render(shown ->
                 Collections.list(request.getAttributeNames())
@@ -626,8 +618,7 @@ class OlisPollingSettingsIntegrationTest {
     private String save(Map<String, String> form) throws Exception {
         request("POST", form);
         MockHttpServletResponse response = new MockHttpServletResponse();
-        PageRequests.response(response);
-        assertThat(new SaveOlisSettingsController(rights, offered, providerOf(vault), providerOf(targets), providers, clock).execute())
+        assertThat(new SaveOlisSettingsController(rights, offered, providerOf(vault), providerOf(targets), providers, clock).execute(request, response))
                 .isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(303);
         return response.getHeader("Location").substring("/carlos/admin/olis/settings?outcome=".length());
@@ -640,12 +631,10 @@ class OlisPollingSettingsIntegrationTest {
     }
 
     private MockHttpServletRequest request(String method, Map<String, String> parameters) {
-        MockHttpServletRequest request = new MockHttpServletRequest(method, "/carlos/admin/olis/settings");
+        request = new MockHttpServletRequest(method, "/carlos/admin/olis/settings");
         request.setContextPath("/carlos");
         request.getSession(true).setAttribute(administrator.LOGGED_IN_INFO_KEY, administrator);
         parameters.forEach(request::setParameter);
-        PageRequests.request(request);
-        PageRequests.response(new MockHttpServletResponse());
         return request;
     }
 

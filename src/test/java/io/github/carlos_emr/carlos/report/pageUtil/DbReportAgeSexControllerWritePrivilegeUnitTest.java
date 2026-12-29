@@ -25,7 +25,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
@@ -33,18 +32,15 @@ import static org.mockito.Mockito.when;
 
 import java.time.LocalDate;
 
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.ReportAgeSexDao;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -65,7 +61,6 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 @DisplayName("DbReportAgeSexController write privilege enforcement")
 class DbReportAgeSexControllerWritePrivilegeUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<CurrentRequest> servletContextMock;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
     private SecurityInfoManager securityInfoManager;
@@ -81,17 +76,6 @@ class DbReportAgeSexControllerWritePrivilegeUnitTest extends CarlosUnitTestBase 
         loggedInInfo = mock(LoggedInInfo.class);
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), loggedInInfo);
-
-        servletContextMock = mockStatic(CurrentRequest.class);
-        servletContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-        servletContextMock.when(CurrentRequest::getResponse).thenReturn(response);
-    }
-
-    @AfterEach
-    void tearDown() {
-        if (servletContextMock != null) {
-            servletContextMock.close();
-        }
     }
 
     @Test
@@ -99,7 +83,7 @@ class DbReportAgeSexControllerWritePrivilegeUnitTest extends CarlosUnitTestBase 
     void shouldRejectGetWithMethodNotAllowed_beforeTouchingDao() throws Exception {
         request.setMethod("GET");
 
-        assertThat(newController(DbReportAgeSexController.class).execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(DbReportAgeSexController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(securityInfoManager, reportAgeSexDao);
@@ -113,7 +97,7 @@ class DbReportAgeSexControllerWritePrivilegeUnitTest extends CarlosUnitTestBase 
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_report", SecurityInfoManager.WRITE, null)).thenReturn(false);
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin.reporting", SecurityInfoManager.WRITE, null)).thenReturn(false);
 
-        assertThatThrownBy(() -> newController(DbReportAgeSexController.class).execute())
+        assertThatThrownBy(() -> newController(DbReportAgeSexController.class).execute(request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_report or _admin.reporting)");
         verifyNoInteractions(reportAgeSexDao);
@@ -126,7 +110,7 @@ class DbReportAgeSexControllerWritePrivilegeUnitTest extends CarlosUnitTestBase 
         when(securityInfoManager.hasPrivilege(loggedInInfo, secObject, SecurityInfoManager.WRITE, null)).thenReturn(true);
         LocalDate before = LocalDate.now();
 
-        assertThat(newController(DbReportAgeSexController.class).execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(DbReportAgeSexController.class).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
 
         // One call, so that the old rows leave and the new ones arrive in one transaction.
         verify(reportAgeSexDao).rebuild(argThat(date -> !date.isBefore(before) && !date.isAfter(LocalDate.now())));

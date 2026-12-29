@@ -27,7 +27,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockConstruction;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -35,7 +34,6 @@ import java.util.Locale;
 import java.util.ResourceBundle;
 import java.util.stream.Stream;
 
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -43,11 +41,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.MockedConstruction;
-import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -76,7 +72,6 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 @DisplayName("ReportForm*2Action and DemographicSetEligibilityController POST-only write enforcement")
 class ReportFormMutatorActionsUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<CurrentRequest> servletContextMock;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
     private SecurityInfoManager securityInfoManager;
@@ -93,17 +88,6 @@ class ReportFormMutatorActionsUnitTest extends CarlosUnitTestBase {
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), loggedInInfo);
         bundle = ResourceBundle.getBundle("oscarResources", Locale.ENGLISH);
-
-        servletContextMock = mockStatic(CurrentRequest.class);
-        servletContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-        servletContextMock.when(CurrentRequest::getResponse).thenReturn(response);
-    }
-
-    @AfterEach
-    void tearDown() {
-        if (servletContextMock != null) {
-            servletContextMock.close();
-        }
     }
 
     static Stream<Class<? extends PageSupport>> reportFormActions() {
@@ -121,7 +105,7 @@ class ReportFormMutatorActionsUnitTest extends CarlosUnitTestBase {
     void shouldAllowPlainGet_whenReportReadPrivilegeHeld(Class<? extends PageSupport> actionClass) throws Exception {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_report", SecurityInfoManager.READ, null)).thenReturn(true);
 
-        assertThat(PageRequests.call(newController(actionClass), "execute")).isEqualTo(PageSupport.SUCCESS);
+        assertThat(PageRequests.call(newController(actionClass), "execute", request, response)).isEqualTo(PageSupport.SUCCESS);
     }
 
     @ParameterizedTest
@@ -131,7 +115,7 @@ class ReportFormMutatorActionsUnitTest extends CarlosUnitTestBase {
         request.setMethod("GET");
         request.setParameter("submit", "Add");
 
-        assertThat(PageRequests.call(newController(actionClass), "execute")).isEqualTo(PageSupport.NONE);
+        assertThat(PageRequests.call(newController(actionClass), "execute", request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
     }
@@ -142,7 +126,7 @@ class ReportFormMutatorActionsUnitTest extends CarlosUnitTestBase {
     void shouldRejectPutMethod_asMethodNotAllowed(Class<? extends PageSupport> actionClass) throws Exception {
         request.setMethod("PUT");
 
-        assertThat(PageRequests.call(newController(actionClass), "execute")).isEqualTo(PageSupport.NONE);
+        assertThat(PageRequests.call(newController(actionClass), "execute", request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
     }
 
@@ -156,7 +140,7 @@ class ReportFormMutatorActionsUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin.reporting", SecurityInfoManager.WRITE, null)).thenReturn(false);
 
         PageSupport action = newController(actionClass);
-        assertThatThrownBy(() -> PageRequests.call(action, "execute"))
+        assertThatThrownBy(() -> PageRequests.call(action, "execute", request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_report or _admin.reporting)");
     }
@@ -168,7 +152,7 @@ class ReportFormMutatorActionsUnitTest extends CarlosUnitTestBase {
         request.setParameter("submit", "Go");
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_report", SecurityInfoManager.READ, null)).thenReturn(true);
 
-        assertThat(newController(ReportFormConfigController.class).execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(ReportFormConfigController.class).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
     }
 
     @Test
@@ -189,16 +173,15 @@ class ReportFormMutatorActionsUnitTest extends CarlosUnitTestBase {
                 });
              MockedConstruction<RptReportConfigData> configData = mockConstruction(RptReportConfigData.class)) {
 
-            assertThat(newController(ReportFormConfigController.class).execute()).isEqualTo(PageSupport.NONE);
+            assertThat(newController(ReportFormConfigController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(400);
             assertThat(configData.constructed()).isEmpty();
 
             response = new MockHttpServletResponse();
-            servletContextMock.when(CurrentRequest::getResponse).thenReturn(response);
             request.setParameter("tableName", "formBCAR");
             request.setParameter("selField", "Ethnic Origin|pg1_ethOrig");
 
-            assertThat(newController(ReportFormConfigController.class).execute()).isEqualTo(PageSupport.SUCCESS);
+            assertThat(newController(ReportFormConfigController.class).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
             assertThat(configData.constructed()).hasSize(1);
             verify(configData.constructed().getFirst()).insertRecordWithOrder();
         }
@@ -213,18 +196,17 @@ class ReportFormMutatorActionsUnitTest extends CarlosUnitTestBase {
         request.setParameter("id", "7");
         request.setParameter("tableName", "security");
 
-        assertThat(newController(ReportFormDemoConfigController.class).execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(ReportFormDemoConfigController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
 
         response = new MockHttpServletResponse();
-        servletContextMock.when(CurrentRequest::getResponse).thenReturn(response);
         request.setParameter("tableName", "demographic");
         request.setParameter("selField", "City|city");
 
         try (MockedConstruction<RptTableFieldNameCaption> validator = mockConstruction(
                 RptTableFieldNameCaption.class, (mock, ctx) -> when(mock.isAllowedColumn("demographic", "city")).thenReturn(true));
              MockedConstruction<RptReportConfigData> configData = mockConstruction(RptReportConfigData.class)) {
-            assertThat(newController(ReportFormDemoConfigController.class).execute()).isEqualTo(PageSupport.SUCCESS);
+            assertThat(newController(ReportFormDemoConfigController.class).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
             verify(configData.constructed().getFirst()).insertRecordWithOrder();
         }
     }
@@ -236,7 +218,6 @@ class ReportFormMutatorActionsUnitTest extends CarlosUnitTestBase {
             for (PageSupport action : new PageSupport[]{newController(ReportFormConfigController.class), newController(ReportFormDemoConfigController.class)}) {
                 request = new MockHttpServletRequest("POST", "/report/ViewReportFormConfig");
                 request.addPreferredLocale(java.util.Locale.forLanguageTag(language));
-                servletContextMock.when(CurrentRequest::getRequest).thenReturn(request);
                 LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), loggedInInfo);
                 when(securityInfoManager.hasPrivilege(loggedInInfo, "_report", SecurityInfoManager.WRITE, null)).thenReturn(true);
                 request.setParameter("submit", "Delete");
@@ -250,7 +231,7 @@ class ReportFormMutatorActionsUnitTest extends CarlosUnitTestBase {
                             when(mock.isAllowedColumn("demographic", "city")).thenReturn(true);
                         });
                      MockedConstruction<RptReportConfigData> configData = mockConstruction(RptReportConfigData.class)) {
-                    assertThat(PageRequests.call(action, "execute")).isEqualTo(PageSupport.SUCCESS);
+                    assertThat(PageRequests.call(action, "execute", request, response)).isEqualTo(PageSupport.SUCCESS);
                     assertThat(configData.constructed()).as("%s in %s", action.getClass().getSimpleName(), language).hasSize(1);
                     verify(configData.constructed().getFirst()).deleteRecord();
                 }
@@ -273,7 +254,7 @@ class ReportFormMutatorActionsUnitTest extends CarlosUnitTestBase {
                     when(mock.isAllowedTable("formBCAR")).thenReturn(true);
                     when(mock.isAllowedColumn("formBCAR", "pg1_age")).thenReturn(true);
                 })) {
-            assertThat(newController(ReportFormCaptionController.class).execute()).isEqualTo(PageSupport.SUCCESS);
+            assertThat(newController(ReportFormCaptionController.class).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
             verify(tableObj.constructed().getFirst()).insertRecord();
         }
     }
@@ -289,7 +270,7 @@ class ReportFormMutatorActionsUnitTest extends CarlosUnitTestBase {
         request.setParameter("position", "2");
 
         try (MockedConstruction<RptReportConfigData> configData = mockConstruction(RptReportConfigData.class)) {
-            assertThat(newController(ReportFormOrderController.class).execute()).isEqualTo(PageSupport.SUCCESS);
+            assertThat(newController(ReportFormOrderController.class).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
             verify(configData.constructed().getFirst()).updateRecordOrder("default", "7", "11", "2");
         }
     }
@@ -302,17 +283,16 @@ class ReportFormMutatorActionsUnitTest extends CarlosUnitTestBase {
         request.setParameter("submit", bundle.getString("report.reportList.btnDelete"));
         request.setParameter("id", "not-a-number");
 
-        assertThat(newController(ReportFormRecordController.class).execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(ReportFormRecordController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
 
         response = new MockHttpServletResponse();
-        servletContextMock.when(CurrentRequest::getResponse).thenReturn(response);
         request.setParameter("submit", bundle.getString("report.reportList.btnAdd"));
         request.setParameter("name", "Quarterly Care");
 
         try (MockedConstruction<RptReportItem> items = mockConstruction(RptReportItem.class,
                 (mock, ctx) -> when(mock.insertRecord()).thenReturn(true))) {
-            assertThat(newController(ReportFormRecordController.class).execute()).isEqualTo(PageSupport.SUCCESS);
+            assertThat(newController(ReportFormRecordController.class).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
             verify(items.constructed().getFirst()).insertRecord();
         }
     }
@@ -321,13 +301,13 @@ class ReportFormMutatorActionsUnitTest extends CarlosUnitTestBase {
     @DisplayName("DemographicSetEligibilityController rejects GET with 405 and enforces _report write on POST")
     void shouldEnforcePostAndWritePrivilege_inDemographicSetEligibilityController() throws Exception {
         request.setMethod("GET");
-        assertThat(newController(DemographicSetEligibilityController.class).execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(DemographicSetEligibilityController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
 
         request.setMethod("POST");
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_report", "w", null)).thenReturn(false);
-        assertThatThrownBy(() -> newController(DemographicSetEligibilityController.class).execute())
+        assertThatThrownBy(() -> newController(DemographicSetEligibilityController.class).execute(request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_report)");
 
@@ -336,7 +316,7 @@ class ReportFormMutatorActionsUnitTest extends CarlosUnitTestBase {
         request.setParameter("delete", "Delete");
         request.setParameter("demoNo", new String[]{"101", "102"});
         try (MockedConstruction<DemographicSets> sets = mockConstruction(DemographicSets.class)) {
-            assertThat(newController(DemographicSetEligibilityController.class).execute()).isEqualTo(PageSupport.SUCCESS);
+            assertThat(newController(DemographicSetEligibilityController.class).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
             verify(sets.constructed().getFirst()).setDemographicDelete("DiabetesSet", "101");
             verify(sets.constructed().getFirst()).setDemographicDelete("DiabetesSet", "102");
         }
@@ -392,7 +372,7 @@ class ReportFormMutatorActionsUnitTest extends CarlosUnitTestBase {
                     when(mock.isAllowedColumn("formBCAR", "bad_col")).thenReturn(false);
                 });
              MockedConstruction<RptReportConfigData> configMock = mockConstruction(RptReportConfigData.class)) {
-            assertThat(newController(ReportFormConfigController.class).execute()).isEqualTo(PageSupport.NONE);
+            assertThat(newController(ReportFormConfigController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(400);
             // Must NOT have constructed or persisted any record for earlier valid item
             assertThat(configMock.constructed()).isEmpty();
@@ -404,11 +384,9 @@ class ReportFormMutatorActionsUnitTest extends CarlosUnitTestBase {
         negReq.setParameter("submit", bundle.getString("global.btnAdd"));
         negReq.setParameter("id", "-5");
         negReq.setParameter("tableName", "formBCAR");
-        servletContextMock.when(CurrentRequest::getRequest).thenReturn(negReq);
-        servletContextMock.when(CurrentRequest::getResponse).thenReturn(negResp);
         try (MockedConstruction<RptTableFieldNameCaption> validatorMock = mockConstruction(
                 RptTableFieldNameCaption.class, (mock, ctx) -> when(mock.isAllowedTable("formBCAR")).thenReturn(true))) {
-            assertThat(newController(ReportFormConfigController.class).execute()).isEqualTo(PageSupport.NONE);
+            assertThat(newController(ReportFormConfigController.class).execute(negReq, negResp)).isEqualTo(PageSupport.NONE);
             assertThat(negResp.getStatus()).isEqualTo(400);
         }
     }

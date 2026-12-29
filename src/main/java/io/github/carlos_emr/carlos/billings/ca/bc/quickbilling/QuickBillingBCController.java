@@ -40,7 +40,6 @@ import jakarta.servlet.http.HttpServletResponse;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -73,10 +72,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
 public class QuickBillingBCController extends PageSupport {
     private final SecurityInfoManager securityInfoManager;
 
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
-
     private ObjectNode billingEntry;
     private QuickBillingBCHandler quickBillingHandler;
 
@@ -98,7 +93,8 @@ public class QuickBillingBCController extends PageSupport {
 
     @RequestMapping(path = "/quickBillingBC", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/billing/CA/BC/quickBillingBC.jsp")
-    public String execute() throws ServletException, IOException {
+    public String execute(HttpServletRequest request, HttpServletResponse response)
+            throws ServletException, IOException {
         String creator = (String) request.getSession().getAttribute("user");
         if (creator == null) {
             return "Logout";

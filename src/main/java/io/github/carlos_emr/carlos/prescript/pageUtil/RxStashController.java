@@ -30,7 +30,6 @@
 
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -71,9 +70,6 @@ public final class RxStashController extends PageSupport {
 
     private final SecurityInfoManager securityInfoManager;
 
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     public RxStashController(SecurityInfoManager securityInfoManager) {
         this.securityInfoManager = securityInfoManager;
     }
@@ -81,14 +77,15 @@ public final class RxStashController extends PageSupport {
     @RequestMapping(path = {"/carlosrx/stash", "/carlosrx/rxStashDelete"},
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/carlosrx/SearchDrug.jsp")
-    public String stash() throws IOException, ServletException {
-        return execute();
+    public String stash(HttpServletRequest request, HttpServletResponse response) throws IOException, ServletException {
+        return execute(request, response);
     }
 
     @RequestMapping(path = {"/rx/stash", "/rx/rxStashDelete"}, method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/rx/SearchDrug3.jsp")
-    public String rxStash() throws IOException, ServletException {
-        return execute();
+    public String rxStash(HttpServletRequest request, HttpServletResponse response)
+            throws IOException, ServletException {
+        return execute(request, response);
     }
 
     /**
@@ -99,7 +96,7 @@ public final class RxStashController extends PageSupport {
      * @return the staging view, {@code NONE} after an error response, or {@code null} after a redirect
      * @throws SecurityException when the caller may not write Rx for the patient
      */
-    public String execute()
+    public String execute(HttpServletRequest request, HttpServletResponse response)
             throws IOException, ServletException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_rx", "w", null)) {
@@ -108,16 +105,16 @@ public final class RxStashController extends PageSupport {
 
 
         String method = request.getParameter("parameterValue");
-        if (removesStashItem(method) && !"POST".equals(request.getMethod())) {
+        if (removesStashItem(request, method) && !"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             return NONE;
         }
 
         if ("setStashIndex".equals(method)) {
-            return setStashIndex();
+            return setStashIndex(request, response);
         } else if (METHOD_DELETE_PRESCRIBE.equals(method)) {
-            return deletePrescribe();
+            return deletePrescribe(request, response);
         }
 
         // action=delete removes a staged card, so it needs the explicitly named patient's bean; the
@@ -131,7 +128,7 @@ public final class RxStashController extends PageSupport {
         }
 
         synchronized (bean) {
-            return applyLegacyAction(bean);
+            return applyLegacyAction(request, response, bean);
         }
     }
 
@@ -142,14 +139,15 @@ public final class RxStashController extends PageSupport {
      * GET with {@code parameterValue=} could remove a card. Both the raw parameter and the
      * Struts-bound field are checked since execute() acts on the latter.
      */
-    private boolean removesStashItem(String method) {
+    private boolean removesStashItem(HttpServletRequest request, String method) {
         boolean legacyDelete = !"setStashIndex".equals(method) && !METHOD_DELETE_PRESCRIBE.equals(method)
                 && (ACTION_DELETE.equals(request.getParameter("action")) || ACTION_DELETE.equals(this.getAction()));
         return METHOD_DELETE_PRESCRIBE.equals(method) || legacyDelete;
     }
 
     /** Resolves the rendered card by identity, never its position in another window's current stash. */
-    private String applyLegacyAction(RxSessionBean bean) throws IOException {
+    private String applyLegacyAction(HttpServletRequest request, HttpServletResponse response,
+            RxSessionBean bean) throws IOException {
         if (!"edit".equals(this.getAction()) && !ACTION_DELETE.equals(this.getAction())) return SUCCESS;
         String[] keys = request.getParameterValues("randomId");
         String[] revisions = request.getParameterValues("draftRevision");
@@ -159,7 +157,7 @@ public final class RxStashController extends PageSupport {
         }
         if (card == null || revisions == null || revisions.length != 1
                 || card.getDraftRevision() == null || !card.getDraftRevision().equals(revisions[0])) {
-            return staleStash();
+            return staleStash(response);
         }
         int index = bean.getIndexFromRx((int) card.getRandomId());
         if ("edit".equals(this.getAction())) {
@@ -175,7 +173,7 @@ public final class RxStashController extends PageSupport {
         return SUCCESS;
     }
 
-    public String setStashIndex() {
+    public String setStashIndex(HttpServletRequest request, HttpServletResponse response) {
 
 
         String wp = null;
@@ -236,7 +234,7 @@ public final class RxStashController extends PageSupport {
      * @return {@code NONE}; a missing patient workspace receives HTTP 409
      * @throws SecurityException when the caller may not write Rx for the patient
      */
-    public String deletePrescribe()
+    public String deletePrescribe(HttpServletRequest request, HttpServletResponse response)
             throws IOException {
         MiscUtils.getLogger().debug("===========start in deletePrescribe ===========");
 
@@ -268,13 +266,13 @@ public final class RxStashController extends PageSupport {
             // A delayed duplicate close must never remove a newer draft that reused the numeric key.
             if (keys == null || keys.length != 1 || card == null || revisions == null || revisions.length != 1
                     || card.getDraftRevision() == null || !card.getDraftRevision().equals(revisions[0])) {
-                return staleStash();
+                return staleStash(response);
             }
             // A clinical edit in another workspace window advances the sequence without
             // replacing the draft. Do not let the older window discard the edited card.
             if (CarlosRxFilter.isWorkspace(request)
                     && !Integer.toString(card.getCalculationSequence()).equals(request.getParameter("calculationAck"))) {
-                return staleStash();
+                return staleStash(response);
             }
             int sourceDrugId = card.getDrugReferenceId();
             bean.removeStashItem(stashId);
@@ -294,7 +292,7 @@ public final class RxStashController extends PageSupport {
         return SUCCESS;
     }
 
-    private String staleStash() throws IOException {
+    private String staleStash(HttpServletResponse response) throws IOException {
         response.setStatus(HttpServletResponse.SC_CONFLICT);
         response.setContentType("application/json");
         response.getWriter().write("{\"error\":\"STALE_RX_STASH\"}");

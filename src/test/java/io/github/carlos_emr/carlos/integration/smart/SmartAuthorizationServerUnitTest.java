@@ -42,7 +42,6 @@ import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.jose.jwk.gen.ECKeyGenerator;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicMergedDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
@@ -495,10 +494,7 @@ class SmartAuthorizationServerUnitTest {
             var firstGrant = authService.authenticateBearerToken(firstToken, "first-active").grantId();
             var firstLaunchHashes = List.copyOf(launchesByHash.keySet());
             String secondToken = issueSessionToken(second, "second");
-            PageRequests.clear();
-            PageRequests.request(request);
-            PageRequests.response(new MockHttpServletResponse());
-            newController(io.github.carlos_emr.carlos.login.LogoutController.class).logout();
+            newController(io.github.carlos_emr.carlos.login.LogoutController.class).logout(request, new MockHttpServletResponse());
 
             assertThat(departing.isInvalid()).isTrue();
             assertThat(sessions.getRegisteredSession(42)).isSameAs(local ? second.getSession() : null);
@@ -508,7 +504,6 @@ class SmartAuthorizationServerUnitTest {
                     .isInstanceOfSatisfying(SmartProtocolException.class, ex -> assertThat(ex.getHttpStatus()).isEqualTo(401));
             assertThat(authService.authenticateBearerToken(secondToken, "second-active").securityNo()).isEqualTo(42);
         } finally {
-            PageRequests.clear();
             if (!departing.isInvalid()) {
                 sessions.unregisterUserSession(42, departing);
             }
@@ -579,29 +574,21 @@ class SmartAuthorizationServerUnitTest {
         var action = new CreateSmartLaunchController(securityInfoManager, providerOf(launchService));
         action.setDemographicNo(1001);
         String handle;
-        try {
-            PageRequests.clear();
-            PageRequests.request(request);
-            var denied = new MockHttpServletResponse();
-            PageRequests.response(denied);
-            action.execute();
-            assertThat(denied.getStatus()).isEqualTo(403);
-            verify(securityInfoManager).hasPrivilege(staff, SmartPrivileges.DEMOGRAPHIC, "r", (String) null);
-            assertThat(launchesByHash).isEmpty();
-            request.getSession().setAttribute(
-                    io.github.carlos_emr.carlos.mobile.MobileBrowser.class.getName() + ".verifiedLogin", 42);
-            var response = new MockHttpServletResponse();
-            PageRequests.response(response);
-            action.execute();
-            assertThat(response.getStatus()).isEqualTo(200);
-            assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
-            var launch = new com.fasterxml.jackson.databind.ObjectMapper().readTree(response.getContentAsString());
-            assertThat(launch.size()).isEqualTo(2);
-            assertThat(launch.path("iss").asText()).isEqualTo(BASE_FHIR_URL);
-            handle = launch.path("launch").asText();
-        } finally {
-            PageRequests.clear();
-        }
+        var denied = new MockHttpServletResponse();
+        action.execute(request, denied);
+        assertThat(denied.getStatus()).isEqualTo(403);
+        verify(securityInfoManager).hasPrivilege(staff, SmartPrivileges.DEMOGRAPHIC, "r", (String) null);
+        assertThat(launchesByHash).isEmpty();
+        request.getSession().setAttribute(
+                io.github.carlos_emr.carlos.mobile.MobileBrowser.class.getName() + ".verifiedLogin", 42);
+        var response = new MockHttpServletResponse();
+        action.execute(request, response);
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
+        var launch = new com.fasterxml.jackson.databind.ObjectMapper().readTree(response.getContentAsString());
+        assertThat(launch.size()).isEqualTo(2);
+        assertThat(launch.path("iss").asText()).isEqualTo(BASE_FHIR_URL);
+        handle = launch.path("launch").asText();
         String verifier = "FAKE-pkce-verifier-value-with-sufficient-entropy-0123456789";
         var staged = authService.stageAuthorizeRequest(CLIENT_ID, REDIRECT_URI, "code",
                 "launch patient/Patient.rs", "fake-state-123", BASE_FHIR_URL, handle,

@@ -5,7 +5,6 @@ import ca.ontario.health.edt.Detail;
 import ca.ontario.health.edt.EDTDelegate;
 import ca.ontario.health.edt.ResourceResult;
 import ca.ontario.health.edt.TypeListResult;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import java.math.BigInteger;
@@ -38,16 +37,13 @@ class ResourceRefreshUnitTest extends CarlosUnitTestBase {
         when(delegate.getTypeList()).thenReturn(new TypeListResult());
         when(delegate.submit(List.of(resource))).thenReturn(reply);
         when(delegate.delete(List.of(resource))).thenReturn(reply);
-        try (var servlet = mockStatic(CurrentRequest.class);
-             var factory = mockStatic(DelegateFactory.class);
+        try (var factory = mockStatic(DelegateFactory.class);
              var security = mockStatic(McedtSecurity.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
             factory.when(DelegateFactory::getEDTDelegateInstance).thenReturn(delegate);
             var action = spy(new ResourceController());
             doReturn("Updated").when(action).getText(anyString(), any(String[].class));
 
-            assertThat(action.execute()).isEqualTo("success");
+            assertThat(action.execute(request, new MockHttpServletResponse())).isEqualTo("success");
 
             verify(delegate, times("submit".equals(method) ? 1 : 0)).submit(List.of(resource));
             verify(delegate, times("delete".equals(method) ? 1 : 0)).delete(List.of(resource));

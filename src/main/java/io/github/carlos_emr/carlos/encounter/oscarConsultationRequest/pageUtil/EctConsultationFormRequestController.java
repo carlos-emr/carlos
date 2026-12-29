@@ -30,7 +30,6 @@
 
 package io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageAttribute;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
@@ -100,10 +99,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
 @PageController
 @SuppressWarnings("java:S2629")
 public class EctConsultationFormRequestController extends PageSupport {
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
-
     private static final Logger logger = MiscUtils.getLogger();
     private final SecurityInfoManager securityInfoManager;
     private final ConsultationManager consultationManager;
@@ -213,11 +208,12 @@ public class EctConsultationFormRequestController extends PageSupport {
         return trimmed == null ? null : Integer.valueOf(trimmed);
     }
 
-    private ConsultationConsultantSelection resolveConsultant(LoggedInInfo loggedInInfo, int demographicId,
+    private ConsultationConsultantSelection resolveConsultant(HttpServletRequest request,
+            LoggedInInfo loggedInInfo, int demographicId,
             Integer consultationRequestId, ProfessionalSpecialistDao specialists) {
         ConsultationConsultantSelection selection = selectedConsultant(demographicId, specialists);
         if (selection == null) {
-            rejectForm(demographicId, consultationRequestId,
+            rejectForm(request, demographicId, consultationRequestId,
                     "Please select an active consultant from the consultant directory before saving.");
         }
         return selection;
@@ -232,17 +228,20 @@ public class EctConsultationFormRequestController extends PageSupport {
                 demographicId, getSpecialist(), healthCareTeam);
     }
 
-    private boolean missingSubmittedSignature(LoggedInInfo actor, boolean manual, String submitted, String token,
+    private boolean missingSubmittedSignature(HttpServletRequest request,
+            LoggedInInfo actor, boolean manual, String submitted, String token,
                                               int patient, Integer consultation) {
         if (manual && submitted.matches("[0-9a-f]{32}")
                 && !consultationSignatureService.wasManualSignatureCaptured(actor, token)) {
-            rejectForm(patient, consultation, "The signature is no longer available. Please sign again before saving.");
+            rejectForm(request,
+                    patient, consultation, "The signature is no longer available. Please sign again before saving.");
             return true;
         }
         return false;
     }
 
-    private void rejectForm(int demographicId, Integer consultationRequestId, String message) {
+    private void rejectForm(HttpServletRequest request,
+            int demographicId, Integer consultationRequestId, String message) {
         request.setAttribute("demographicId", String.valueOf(demographicId));
         if (consultationRequestId != null) request.setAttribute("reqId", String.valueOf(consultationRequestId));
         request.setAttribute("validateError", Boolean.TRUE);
@@ -257,16 +256,17 @@ public class EctConsultationFormRequestController extends PageSupport {
             values.put(field, submitted.getPropertyValue(field));
         }
         request.setAttribute("consultationSubmittedValues", values);
-        rejectInput(message);
+        rejectInput(request, message);
         request.setAttribute("actionErrors", new ArrayList<>(getActionErrors()));
     }
 
-    private Integer parseUpdateInteger(String rawValue, String logMessage, String actionErrorMessage) {
+    private Integer parseUpdateInteger(HttpServletRequest request,
+            String rawValue, String logMessage, String actionErrorMessage) {
         try {
             return Integer.parseInt(rawValue);
         } catch (NumberFormatException e) {
             MiscUtils.getLogger().error(logMessage, LogSafe.sanitize(rawValue));
-            rejectInput(actionErrorMessage);
+            rejectInput(request, actionErrorMessage);
             return null;
         }
     }
@@ -278,7 +278,7 @@ public class EctConsultationFormRequestController extends PageSupport {
      * Before this the {@code input} result had no mapping at all, so every one of these rejections
      * ended in the framework's error page.
      */
-    private void rejectInput(String message) {
+    private void rejectInput(HttpServletRequest request, String message) {
         addActionError(message);
         request.setAttribute(ATTR_ERROR_MESSAGE, message);
     }
@@ -291,7 +291,8 @@ public class EctConsultationFormRequestController extends PageSupport {
      *
      * @return {@code true} to continue; {@code false} after recording the input error
      */
-    private boolean consultAttachmentsVerified(LoggedInInfo loggedInInfo, Integer requestId, int demographicId,
+    private boolean consultAttachmentsVerified(HttpServletRequest request,
+            LoggedInInfo loggedInInfo, Integer requestId, int demographicId,
                                                String[] attachedDocuments, String[] attachedLabs, String[] attachedForms,
                                                String[] attachedEForms, String[] attachedHRMDocuments) {
         Map<DocumentType, String[]> attachmentsByType = new EnumMap<>(DocumentType.class);
@@ -312,7 +313,7 @@ public class EctConsultationFormRequestController extends PageSupport {
             if (requestId != null) {
                 request.setAttribute("reqId", String.valueOf(requestId));
             }
-            rejectInput(ATTACHMENTS_NOT_VERIFIED);
+            rejectInput(request, ATTACHMENTS_NOT_VERIFIED);
             return false;
         }
     }
@@ -360,26 +361,29 @@ public class EctConsultationFormRequestController extends PageSupport {
         return String.valueOf(storedDemographicId);
     }
 
-    private String consultationUpdateUnavailable(int consultationRequestId) {
+    private String consultationUpdateUnavailable(HttpServletRequest request, int consultationRequestId) {
         MiscUtils.getLogger().error("Consultation request unavailable for update: {}", consultationRequestId);
-        rejectInput(CONSULTATION_REQUEST_UNAVAILABLE);
+        rejectInput(request, CONSULTATION_REQUEST_UNAVAILABLE);
         return INPUT;
     }
 
-    private String consultationWriteTargetFailureResult(ConsultationWriteTargetVerification verification) {
+    private String consultationWriteTargetFailureResult(HttpServletRequest request,
+            ConsultationWriteTargetVerification verification) {
         if (verification.hasInvalidInput()) {
             return INPUT;
         }
-        return consultationUpdateUnavailable(verification.consultationRequestId());
+        return consultationUpdateUnavailable(request, verification.consultationRequestId());
     }
 
-    private ConsultationWriteTargetVerification verifyConsultationWriteTarget(LoggedInInfo loggedInInfo,
+    private ConsultationWriteTargetVerification verifyConsultationWriteTarget(HttpServletRequest request,
+            LoggedInInfo loggedInInfo,
                                                                              ConsultationRequestDao consultationRequestDao,
                                                                              String requestId,
                                                                              String demographicNo,
                                                                              String demographicLogMessage,
                                                                              String consultationRequestLogMessage) {
-        Integer parsedDemographicId = parseUpdateInteger(demographicNo, demographicLogMessage, INVALID_DEMOGRAPHIC_NUMBER);
+        Integer parsedDemographicId = parseUpdateInteger(request,
+                demographicNo, demographicLogMessage, INVALID_DEMOGRAPHIC_NUMBER);
         if (parsedDemographicId == null) {
             return ConsultationWriteTargetVerification.invalidDemographic();
         }
@@ -387,7 +391,8 @@ public class EctConsultationFormRequestController extends PageSupport {
         String submittedDemographicNo = String.valueOf(parsedDemographicId);
         requireConsultWritePrivilege(loggedInInfo, submittedDemographicNo);
 
-        Integer parsedConsultationRequestId = parseUpdateInteger(requestId, consultationRequestLogMessage, INVALID_CONSULTATION_REQUEST_ID);
+        Integer parsedConsultationRequestId = parseUpdateInteger(request,
+                requestId, consultationRequestLogMessage, INVALID_CONSULTATION_REQUEST_ID);
         if (parsedConsultationRequestId == null) {
             return ConsultationWriteTargetVerification.invalidConsultationRequestId();
         }
@@ -408,7 +413,8 @@ public class EctConsultationFormRequestController extends PageSupport {
         }
     }
 
-    private String resolveConsultationPreviewDemographicNoOrSetError(LoggedInInfo loggedInInfo, ConsultationRequestDao consultationRequestDao, String requestId, String demographicNo) {
+    private String resolveConsultationPreviewDemographicNoOrSetError(HttpServletRequest request,
+            LoggedInInfo loggedInInfo, ConsultationRequestDao consultationRequestDao, String requestId, String demographicNo) {
         if (StringUtils.isBlank(requestId)) {
             request.setAttribute(ATTR_ERROR_MESSAGE, CONSULT_PREVIEW_UNAVAILABLE_PREFIX + "Missing consultation request id.");
             return null;
@@ -416,7 +422,8 @@ public class EctConsultationFormRequestController extends PageSupport {
 
         ConsultationWriteTargetVerification verification;
         try {
-            verification = verifyConsultationWriteTarget(loggedInInfo, consultationRequestDao, requestId, demographicNo,
+            verification = verifyConsultationWriteTarget(request,
+                    loggedInInfo, consultationRequestDao, requestId, demographicNo,
                     "Invalid demographic number for consultation print preview: {}",
                     "Invalid consultation request id for print preview: {}");
         } catch (SecurityException e) {
@@ -451,7 +458,8 @@ public class EctConsultationFormRequestController extends PageSupport {
     }
 
     /** Called only with the current consultation locked and its form version verified. */
-    private void applyConsultationUpdate(LoggedInInfo loggedInInfo, ConsultationRequest consult,
+    private void applyConsultationUpdate(HttpServletRequest request,
+            LoggedInInfo loggedInInfo, ConsultationRequest consult,
             ConsultationConsultantSelection consultant, SignatureReference signatureRef, String manualSignatureRequestId,
             String signatureProviderNo, String appointmentHour, String[] format) throws ParseException {
         int consultationRequestId = consult.getId();
@@ -586,7 +594,7 @@ public class EctConsultationFormRequestController extends PageSupport {
             // that does not post the field at all still keeps the stored date.
             consult.setFollowUpDate(null);
         }
-        saveConsultationWithAttachments(loggedInInfo, consult, false);
+        saveConsultationWithAttachments(request, loggedInInfo, consult, false);
     }
 
     /** Take the same patient lock as eForm revisions before locking the consultation or any attachments. */
@@ -595,12 +603,13 @@ public class EctConsultationFormRequestController extends PageSupport {
     }
 
     /** Saves the consultation, extras and all attachment families in the caller's patient-locked transaction. */
-    private int saveConsultationWithAttachments(LoggedInInfo loggedInInfo, ConsultationRequest consult, boolean create) {
+    private int saveConsultationWithAttachments(HttpServletRequest request,
+            LoggedInInfo loggedInInfo, ConsultationRequest consult, boolean create) {
         int patient = consult.getDemographicId();
         if (create) consultationRequestDao.persist(consult);
         else consultationRequestDao.merge(consult);
         int id = consult.getId();
-        saveFormExtensions(consultationRequestExtDao, id, create);
+        saveFormExtensions(request, consultationRequestExtDao, id, create);
         // Who attached the records. The column is NOT NULL, a stored referring practitioner may be missing.
         String provider = StringUtils.defaultIfEmpty(this.getProviderNo(), loggedInInfo.getLoggedInProviderNo());
         documentAttachmentManager.attachToConsult(loggedInInfo, DocumentType.DOC, getDocNo(), provider, id, patient);
@@ -611,7 +620,8 @@ public class EctConsultationFormRequestController extends PageSupport {
         return id;
     }
 
-    private void saveFormExtensions(ConsultationRequestExtDao extras, int id, boolean create) {
+    private void saveFormExtensions(HttpServletRequest request,
+            ConsultationRequestExtDao extras, int id, boolean create) {
         Map<String, String> posted = new LinkedHashMap<>();
         // An unchecked box is omitted from a POST. Some clinicians do not see this box at all.
         if (request.getParameter("letterheadTitleShown") != null) posted.put("letterheadTitle", null);
@@ -661,10 +671,8 @@ public class EctConsultationFormRequestController extends PageSupport {
     @Outcome(name = "fax", view = "/WEB-INF/jsp/fax/CoverPage.jsp")
     @Outcome(name = "submissionRefused", view = "/WEB-INF/jsp/common/formSubmissionRefused.jsp")
     @SuppressFBWarnings(value = {"IMPROPER_UNICODE", "UNVALIDATED_REDIRECT"}, justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
-    public String execute() throws ServletException, IOException {
-        request = CurrentRequest.getRequest();
-        response = CurrentRequest.getResponse();
-
+    public String execute(HttpServletRequest request, HttpServletResponse response)
+            throws ServletException, IOException {
         // Mutator: every legitimate entry (form submit and the AJAX print-preview fetch) is a POST.
         // Reject every other verb before any side effect. See MutatorActionGetRejectionContractUnitTest.
         if (!"POST".equals(request.getMethod())) {
@@ -725,7 +733,7 @@ public class EctConsultationFormRequestController extends PageSupport {
                 demographicId = Integer.parseInt(demographicNo);
             } catch (NumberFormatException e) {
                 MiscUtils.getLogger().error("Invalid demographic number for new consultation: {}", LogSafe.sanitize(demographicNo));
-                rejectInput(INVALID_DEMOGRAPHIC_NUMBER);
+                rejectInput(request, INVALID_DEMOGRAPHIC_NUMBER);
                 return INPUT;
             }
             demographicNo = String.valueOf(demographicId);
@@ -755,19 +763,20 @@ public class EctConsultationFormRequestController extends PageSupport {
                 return FormSubmissionGuard.refuse(request, response, attempt.verdict());
             } else try (FormSubmissionGuard.Claim claim = attempt.claim()) {
                 // Before the signature, the consultation and any attachment are written (#3867).
-                if (!consultAttachmentsVerified(loggedInInfo, null, demographicId, getDocNo(),
+                if (!consultAttachmentsVerified(request, loggedInInfo, null, demographicId, getDocNo(),
                         getLabNo(), getFormNo(), geteFormNo(), getHrmNo())) {
                     return INPUT;
                 }
 
-                ConsultationConsultantSelection consultant = resolveConsultant(loggedInInfo, demographicId,
+                ConsultationConsultantSelection consultant = resolveConsultant(request, loggedInInfo, demographicId,
                         null, professionalSpecialistDao);
-                if (consultant == null || missingSubmittedSignature(loggedInInfo, newSignature, trimmedSignatureImg,
+                if (consultant == null || missingSubmittedSignature(request,
+                        loggedInInfo, newSignature, trimmedSignatureImg,
                         manualSignatureRequestId, demographicId, null)) return INPUT;
 
                 // Before the signature and the consultation are written (issue #5272).
                 if (!postedDatesAreValid(format)) {
-                    return refuseInvalidDates();
+                    return refuseInvalidDates(response);
                 }
 
                 if (newSignature) {
@@ -870,7 +879,7 @@ public class EctConsultationFormRequestController extends PageSupport {
                     if (!lockConsultationPatient(demographicId)) {
                         throw new IllegalArgumentException("Missing consultation patient");
                     }
-                    return saveConsultationWithAttachments(loggedInInfo, consult, true);
+                    return saveConsultationWithAttachments(request, loggedInInfo, consult, true);
                 });
                 requestId = String.valueOf(consultationRequestId);
                 consultTargetWriteVerified = true;
@@ -891,11 +900,12 @@ public class EctConsultationFormRequestController extends PageSupport {
             // Load the consultation record before signature assignment so fallback branches use the
             // DB-stored signature id rather than the client-submitted field (prevents a tampered
             // form from associating an arbitrary DigitalSignature id with this consultation).
-            ConsultationWriteTargetVerification verification = verifyConsultationWriteTarget(loggedInInfo, consultationRequestDao, requestId, demographicNo,
+            ConsultationWriteTargetVerification verification = verifyConsultationWriteTarget(request,
+                    loggedInInfo, consultationRequestDao, requestId, demographicNo,
                     "Invalid demographic number for consultation update: {}",
                     "Invalid consultation request id for update: {}");
             if (!verification.isVerified()) {
-                return consultationWriteTargetFailureResult(verification);
+                return consultationWriteTargetFailureResult(request, verification);
             }
             ConsultationWriteTarget target = verification.target();
             int consultationRequestId = target.consultationRequestId();
@@ -906,19 +916,20 @@ public class EctConsultationFormRequestController extends PageSupport {
                     getLabNo(), getFormNo(), geteFormNo(), getHrmNo());
 
             // Before the archive copy, the merge and any attachment are written (#3867).
-            if (!consultAttachmentsVerified(loggedInInfo, consultationRequestId, demographicId, getDocNo(),
+            if (!consultAttachmentsVerified(request, loggedInInfo, consultationRequestId, demographicId, getDocNo(),
                     getLabNo(), getFormNo(), geteFormNo(), getHrmNo())) {
                 return INPUT;
             }
 
-            ConsultationConsultantSelection consultant = resolveConsultant(loggedInInfo, demographicId,
+            ConsultationConsultantSelection consultant = resolveConsultant(request, loggedInInfo, demographicId,
                     consultationRequestId, professionalSpecialistDao);
-            if (consultant == null || missingSubmittedSignature(loggedInInfo, newSignature, trimmedSignatureImg,
+            if (consultant == null || missingSubmittedSignature(request,
+                    loggedInInfo, newSignature, trimmedSignatureImg,
                     manualSignatureRequestId, demographicId, consultationRequestId)) return INPUT;
 
             // Before the archive copy, the signature and the merge are written (issue #5272).
             if (!postedDatesAreValid(format)) {
-                return refuseInvalidDates();
+                return refuseInvalidDates(response);
             }
 
             String updateHour = appointmentHour;
@@ -938,7 +949,8 @@ public class EctConsultationFormRequestController extends PageSupport {
                         return false;
                     }
                     try {
-                        applyConsultationUpdate(loggedInInfo, current, consultant, signatureRef, manualSignatureRequestId,
+                        applyConsultationUpdate(request,
+                                loggedInInfo, current, consultant, signatureRef, manualSignatureRequestId,
                                 signatureProviderNo, updateHour, format);
                     } catch (ParseException invalidDate) {
                         throw new IllegalArgumentException("Invalid consultation date", invalidDate);
@@ -951,7 +963,7 @@ public class EctConsultationFormRequestController extends PageSupport {
                     response.setStatus(HttpServletResponse.SC_CONFLICT);
                     response.setHeader("Cache-Control", "no-store");
                     request.setAttribute("consultationEditConflict", Boolean.TRUE);
-                    rejectForm(demographicId, consultationRequestId,
+                    rejectForm(request, demographicId, consultationRequestId,
                             ResourceBundle.getBundle("oscarResources", request.getLocale()).getString("consultation.editConflict.message"));
                     return INPUT;
                 }
@@ -964,10 +976,12 @@ public class EctConsultationFormRequestController extends PageSupport {
 
         } else if (submission.equalsIgnoreCase("And Print Preview")) {
             requestId = submittedRequestId;
-            String previewDemographicNo = resolveConsultationPreviewDemographicNoOrSetError(loggedInInfo, consultationRequestDao, requestId, demographicNo);
+            String previewDemographicNo = resolveConsultationPreviewDemographicNoOrSetError(request,
+                    loggedInInfo, consultationRequestDao, requestId, demographicNo);
             if (previewDemographicNo != null) {
                 try {
-                    if (persistManualSignatureForRendering(loggedInInfo, requestId, previewDemographicNo,
+                    if (persistManualSignatureForRendering(request, response,
+                            loggedInInfo, requestId, previewDemographicNo,
                             newSignature, trimmedSignatureImg, manualSignatureRequestId,
                             signatureProviderNo)) {
                         if (!newSignature) {
@@ -1010,11 +1024,12 @@ public class EctConsultationFormRequestController extends PageSupport {
                     requestId = submittedRequestId;
                 }
 
-                ConsultationWriteTargetVerification verification = verifyConsultationWriteTarget(loggedInInfo, consultationRequestDao, requestId, demographicNo,
+                ConsultationWriteTargetVerification verification = verifyConsultationWriteTarget(request,
+                        loggedInInfo, consultationRequestDao, requestId, demographicNo,
                         "Invalid demographic number for consultation fax: {}",
                         "Invalid consultation request id for consultation fax: {}");
                 if (!verification.isVerified()) {
-                    return consultationWriteTargetFailureResult(verification);
+                    return consultationWriteTargetFailureResult(request, verification);
                 }
                 ConsultationWriteTarget target = verification.target();
                 demographicNo = target.demographicNo();
@@ -1111,21 +1126,22 @@ public class EctConsultationFormRequestController extends PageSupport {
     }
 
     /** Answers an impossible posted date with 400, before anything is written. */
-    private String refuseInvalidDates() throws IOException {
+    private String refuseInvalidDates(HttpServletResponse response) throws IOException {
         logger.warn("Consultation save refused: a posted date is not a real calendar date");
         response.sendError(HttpServletResponse.SC_BAD_REQUEST,
                 "A consultation date is not a real calendar date. Nothing was saved; go back and correct it.");
         return NONE;
     }
 
-    private boolean persistManualSignatureForRendering(LoggedInInfo loggedInInfo, String requestId, String demographicNo,
+    private boolean persistManualSignatureForRendering(HttpServletRequest request, HttpServletResponse response,
+            LoggedInInfo loggedInInfo, String requestId, String demographicNo,
                                                        boolean newSignature, String submittedSignatureImg,
                                                        String manualSignatureRequestId, String signatureProviderNo) {
         if (!newSignature) {
             return true;
         }
 
-        Integer demographicId = parseUpdateInteger(demographicNo,
+        Integer demographicId = parseUpdateInteger(request, demographicNo,
                 "Invalid demographic number for consultation print preview signature: {}",
                 INVALID_DEMOGRAPHIC_NUMBER);
         if (demographicId == null) {
@@ -1133,7 +1149,7 @@ public class EctConsultationFormRequestController extends PageSupport {
             return false;
         }
 
-        Integer parsedConsultationRequestId = parseUpdateInteger(requestId,
+        Integer parsedConsultationRequestId = parseUpdateInteger(request, requestId,
                 "Invalid consultation request id for print preview signature update: {}",
                 INVALID_CONSULTATION_REQUEST_ID);
         if (parsedConsultationRequestId == null) {
@@ -1182,7 +1198,7 @@ public class EctConsultationFormRequestController extends PageSupport {
             logger.error("Unable to persist captured consultation signature before print preview (requestId={}, provider={})",
                     consultationRequestId, LogSafe.sanitize(signatureProviderNo), e);
             // Preserve preview access and warn the provider; the failed signature is not applied to the generated PDF.
-            warnSignatureNotApplied();
+            warnSignatureNotApplied(request);
             return true;
         }
         if (outcome.isSaved()) {
@@ -1191,7 +1207,7 @@ public class EctConsultationFormRequestController extends PageSupport {
             return true;
         }
         if (outcome.status() == ConsultationPreviewSignatureOutcome.Status.PERSIST_FAILED) {
-            warnSignatureNotApplied();
+            warnSignatureNotApplied(request);
             return true;
         }
         if (outcome.status() == ConsultationPreviewSignatureOutcome.Status.NOT_CAPTURED) {
@@ -1206,7 +1222,7 @@ public class EctConsultationFormRequestController extends PageSupport {
         return false;
     }
 
-    private void warnSignatureNotApplied() {
+    private void warnSignatureNotApplied(HttpServletRequest request) {
         request.setAttribute(ATTR_SIGNATURE_NOT_APPLIED, Boolean.TRUE);
         request.setAttribute(ATTR_WARNING_MESSAGE, SIGNATURE_NOT_APPLIED_WARNING);
         request.setAttribute(ConsultationSignatureService.SUPPRESS_SIGNATURE_ATTRIBUTE, Boolean.TRUE);

@@ -7,7 +7,6 @@ package io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil;
 import java.util.List;
 import java.util.Locale;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
 import io.github.carlos_emr.carlos.commn.model.MeasurementType;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.data.MeasurementTypes;
@@ -20,6 +19,7 @@ import org.junit.jupiter.api.parallel.Isolated;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -44,11 +44,9 @@ class EctAddMeasurementTypeControllerUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(login, "_admin", "w", null)).thenReturn(true);
         when(dao.findByType("ID")).thenReturn(duplicate ? List.of(new MeasurementType()) : List.of());
         Locale previous = Locale.getDefault();
-        try (var servlet = mockStatic(CurrentRequest.class);
-             var sessions = mockStatic(LoggedInInfo.class);
+        try (var sessions = mockStatic(LoggedInInfo.class);
              var types = mockStatic(MeasurementTypes.class)) {
             Locale.setDefault(Locale.forLanguageTag("tr-TR"));
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
             sessions.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(login);
             MeasurementTypes measurementTypes = mock(MeasurementTypes.class);
             types.when(MeasurementTypes::getInstance).thenReturn(measurementTypes);
@@ -60,11 +58,11 @@ class EctAddMeasurementTypeControllerUnitTest extends CarlosUnitTestBase {
             action.setValidation("1");
             if (duplicate) {
                 doReturn("Duplicate").when(action).getText("error.encounter.Measurements.duplicateTypeName");
-                assertThat(action.execute()).isEqualTo("failure");
+                assertThat(action.execute(request, new MockHttpServletResponse())).isEqualTo("failure");
                 verify(dao, never()).persist(any());
             } else {
                 doReturn("Created").when(action).getText("encounter.oscarMeasurements.AddMeasurementType.successful", "!");
-                assertThat(action.execute()).isEqualTo(EctAddMeasurementTypeController.SUCCESS);
+                assertThat(action.execute(request, new MockHttpServletResponse())).isEqualTo(EctAddMeasurementTypeController.SUCCESS);
                 verify(dao).persist(argThat(row -> row instanceof MeasurementType type && "ID".equals(type.getType())));
             }
             verify(dao).findByType("ID");
@@ -86,9 +84,7 @@ class EctAddMeasurementTypeControllerUnitTest extends CarlosUnitTestBase {
         String code = codeAtLimit + "<";
         String codeField = "The type " + code;
 
-        try (var servlet = mockStatic(CurrentRequest.class);
-             var sessions = mockStatic(LoggedInInfo.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+        try (var sessions = mockStatic(LoggedInInfo.class)) {
             sessions.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(login);
             var action = spy(newController(EctAddMeasurementTypeController.class));
             action.setType(code);
@@ -100,7 +96,7 @@ class EctAddMeasurementTypeControllerUnitTest extends CarlosUnitTestBase {
                     .when(action).getText(eq("errors.invalid"), any(String[].class));
             doReturn("Too long").when(action).getText(eq("errors.maxlength"), any(String[].class));
 
-            assertThat(action.execute()).isEqualTo("failure");
+            assertThat(action.execute(request, new MockHttpServletResponse())).isEqualTo("failure");
 
             assertThat(action.getActionErrors()).contains(
                     "Invalid: " + codeField,

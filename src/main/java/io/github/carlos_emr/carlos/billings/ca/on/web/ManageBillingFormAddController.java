@@ -24,7 +24,6 @@ package io.github.carlos_emr.carlos.billings.ca.on.web;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingFormConfigurationService;
@@ -78,9 +77,6 @@ public class ManageBillingFormAddController extends PageSupport {
             + "Group Descriptions at most 30, without line breaks or other control characters.";
     private static final String MSG_BAD_BILL_TYPE = "Error: Invalid bill type.";
 
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     private final transient SecurityInfoManager securityInfoManager;
     private final transient CtlBillingServiceDao ctlBillingServiceDao;
     private final transient BillingFormConfigurationService billingFormConfigurationService;
@@ -103,7 +99,7 @@ public class ManageBillingFormAddController extends PageSupport {
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
     @RequestMapping(path = "/billing/CA/ON/DbManageBillingformAdd", method = {RequestMethod.GET, RequestMethod.POST})
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
-    public String execute() throws Exception {
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         if (!BillingRequestGuards.requirePost(request, response)) {
             return NONE;
         }
@@ -123,30 +119,30 @@ public class ManageBillingFormAddController extends PageSupport {
         // Validate required fields
         if (type.isEmpty() || group1.isEmpty() || group2.isEmpty() || group3.isEmpty()) {
             String errMessage = "Error: Type Description, Groups Description must be entered.";
-            redirectWithError(errMessage, typeid, type, group1, group2, group3);
+            redirectWithError(request, response, errMessage, typeid, type, group1, group2, group3);
             return NONE;
         }
 
         if (!TYPE_ID.matcher(typeid).matches()) {
-            redirectWithError(MSG_BAD_TYPE_ID, typeid, type, group1, group2, group3);
+            redirectWithError(request, response, MSG_BAD_TYPE_ID, typeid, type, group1, group2, group3);
             return NONE;
         }
 
         if (!fits(type, MAX_TYPE_DESCRIPTION_LENGTH) || !fits(group1, MAX_GROUP_DESCRIPTION_LENGTH)
                 || !fits(group2, MAX_GROUP_DESCRIPTION_LENGTH) || !fits(group3, MAX_GROUP_DESCRIPTION_LENGTH)) {
-            redirectWithError(MSG_BAD_DESCRIPTION, typeid, type, group1, group2, group3);
+            redirectWithError(request, response, MSG_BAD_DESCRIPTION, typeid, type, group1, group2, group3);
             return NONE;
         }
 
         if (!ALLOWED_BILL_TYPES.contains(billtype)) {
-            redirectWithError(MSG_BAD_BILL_TYPE, typeid, type, group1, group2, group3);
+            redirectWithError(request, response, MSG_BAD_BILL_TYPE, typeid, type, group1, group2, group3);
             return NONE;
         }
 
         // Check for duplicate service type ID
         if (ctlBillingServiceDao.findByServiceTypeId(typeid).size() > 0) {
             String errMessage = "Error: Service Type ID '" + typeid + "' already exists.";
-            redirectWithError(errMessage, typeid, type, group1, group2, group3);
+            redirectWithError(request, response, errMessage, typeid, type, group1, group2, group3);
             return NONE;
         }
 
@@ -206,7 +202,8 @@ public class ManageBillingFormAddController extends PageSupport {
      */
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
-    private void redirectWithError(String errMessage, String typeid, String type,
+    private void redirectWithError(HttpServletRequest request, HttpServletResponse response,
+            String errMessage, String typeid, String type,
                                    String group1, String group2, String group3) throws Exception {
         String url = request.getContextPath() + "/billing/CA/ON/ManageBillingform"
                 + "?errorMessage=" + URLEncoder.encode(errMessage, StandardCharsets.UTF_8)

@@ -5,24 +5,20 @@
  */
 package io.github.carlos_emr.carlos.login.gate;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.login.Login2Action;
 import io.github.carlos_emr.carlos.login.LoginCredentialCache;
 import jakarta.servlet.http.HttpServletResponse;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 import java.util.Locale;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.mockStatic;
 
 /**
  * Direct unit coverage for the forced-password-reset view gate.
@@ -36,7 +32,6 @@ import static org.mockito.Mockito.mockStatic;
 @DisplayName("ViewForcePasswordResetController")
 class ViewForcePasswordResetControllerUnitTest {
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
 
@@ -48,17 +43,6 @@ class ViewForcePasswordResetControllerUnitTest {
         request.setRequestURI("/carlos/forcepasswordreset");
         request.setMethod("GET");
         request.addPreferredLocale(Locale.ENGLISH);
-
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
-    }
-
-    @AfterEach
-    void tearDown() {
-        if (servletActionContextMock != null) {
-            servletActionContextMock.close();
-        }
     }
 
     @Test
@@ -67,7 +51,7 @@ class ViewForcePasswordResetControllerUnitTest {
         request.setMethod("POST");
         request.getSession(true);
 
-        String result = new ViewForcePasswordResetController().execute();
+        String result = new ViewForcePasswordResetController().execute(request, response);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -77,7 +61,7 @@ class ViewForcePasswordResetControllerUnitTest {
     @Test
     @DisplayName("should redirect to login failure when session is missing")
     void shouldRedirectToLoginFailure_whenSessionMissing() throws Exception {
-        String result = new ViewForcePasswordResetController().execute();
+        String result = new ViewForcePasswordResetController().execute(request, response);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getRedirectedUrl()).contains("/loginfailed");
@@ -90,7 +74,7 @@ class ViewForcePasswordResetControllerUnitTest {
         request.getSession(true).setAttribute(Login2Action.LOGIN_CREDENTIALS_TOKEN_ATTR, 12345);
         request.getSession(false).setAttribute(Login2Action.FORCE_PASSWORD_RESET_ERROR_ATTR, "retry error");
 
-        String result = new ViewForcePasswordResetController().execute();
+        String result = new ViewForcePasswordResetController().execute(request, response);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getRedirectedUrl()).contains("/loginfailed");
@@ -104,7 +88,7 @@ class ViewForcePasswordResetControllerUnitTest {
         request.getSession(true).setAttribute(Login2Action.LOGIN_CREDENTIALS_TOKEN_ATTR, "stale-token");
         request.getSession(false).setAttribute(Login2Action.FORCE_PASSWORD_RESET_ERROR_ATTR, "retry error");
 
-        String result = new ViewForcePasswordResetController().execute();
+        String result = new ViewForcePasswordResetController().execute(request, response);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getRedirectedUrl()).contains("/loginfailed");
@@ -120,7 +104,7 @@ class ViewForcePasswordResetControllerUnitTest {
         request.getSession(true).setAttribute(Login2Action.LOGIN_CREDENTIALS_TOKEN_ATTR, token);
 
         try {
-            String result = new ViewForcePasswordResetController().execute();
+            String result = new ViewForcePasswordResetController().execute(request, response);
 
             assertThat(result).isEqualTo(PageSupport.SUCCESS);
             assertThat(response.getRedirectedUrl()).isNull();
@@ -139,7 +123,7 @@ class ViewForcePasswordResetControllerUnitTest {
         request.getSession(false).setAttribute(Login2Action.FORCE_PASSWORD_RESET_ERROR_ATTR, "retry error");
 
         try {
-            String result = new ViewForcePasswordResetController().execute();
+            String result = new ViewForcePasswordResetController().execute(request, response);
 
             assertThat(result).isEqualTo(PageSupport.SUCCESS);
             assertThat(request.getAttribute("errormsg")).isEqualTo("retry error");
@@ -160,7 +144,7 @@ class ViewForcePasswordResetControllerUnitTest {
         request.getSession(false).setAttribute(Login2Action.FORCE_PASSWORD_RESET_ERROR_ATTR, nonStringError);
 
         try {
-            String result = new ViewForcePasswordResetController().execute();
+            String result = new ViewForcePasswordResetController().execute(request, response);
 
             assertThat(result).isEqualTo(PageSupport.SUCCESS);
             assertThat(request.getAttribute("errormsg")).isNull();

@@ -28,7 +28,6 @@ import org.springframework.mock.web.MockHttpServletResponse;
 
 import jakarta.servlet.http.HttpServletRequest;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManager;
 import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
@@ -60,7 +59,6 @@ import static org.mockito.Mockito.when;
 @Tag("eform")
 class SaveEFormAsEDocControllerUnitTest {
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
 
     @Mock
@@ -84,10 +82,6 @@ class SaveEFormAsEDocControllerUnitTest {
         response = new MockHttpServletResponse();
         request.setMethod("POST");
 
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
-
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
@@ -103,7 +97,6 @@ class SaveEFormAsEDocControllerUnitTest {
     @AfterEach
     void tearDown() {
         loggedInInfoMock.close();
-        servletActionContextMock.close();
     }
 
     @Test
@@ -126,7 +119,7 @@ class SaveEFormAsEDocControllerUnitTest {
         // effect, per the project's mutator contract.
         request.setMethod("GET");
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         org.mockito.Mockito.verifyNoInteractions(documentAttachmentManager);
     }
@@ -139,7 +132,7 @@ class SaveEFormAsEDocControllerUnitTest {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_eform", SecurityInfoManager.UPDATE, "123"))
                 .thenReturn(false);
 
-        assertThatThrownBy(() -> action.execute())
+        assertThatThrownBy(() -> action.execute(request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("missing required sec object (_eform)");
     }
@@ -150,7 +143,7 @@ class SaveEFormAsEDocControllerUnitTest {
         request.setParameter("fdid", "not-a-number");
         request.setParameter("demographicNo", "123");
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
     }
 
@@ -160,7 +153,7 @@ class SaveEFormAsEDocControllerUnitTest {
         request.setParameter("fdid", "42");
         request.setParameter("demographicNo", "456");
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(403);
         org.mockito.Mockito.verifyNoInteractions(documentAttachmentManager, renderApprovalService);
     }
@@ -171,7 +164,7 @@ class SaveEFormAsEDocControllerUnitTest {
         request.setParameter("fdid", "42");
         request.setParameter("demographicNo", "123");
 
-        assertThat(action.execute()).isEqualTo("error");
+        assertThat(action.execute(request, response)).isEqualTo("error");
         assertThat(request.getAttribute("errorMessage")).isNotNull();
         org.mockito.Mockito.verifyNoInteractions(renderApprovalService, documentAttachmentManager);
     }
@@ -183,7 +176,7 @@ class SaveEFormAsEDocControllerUnitTest {
         request.setParameter("demographicNo", "123");
         request.setParameter("renderApproval", "spent-or-invalid-ticket");
 
-        assertThat(action.execute()).isEqualTo("error");
+        assertThat(action.execute(request, response)).isEqualTo("error");
         verify(renderApprovalService).consume(request, loggedInInfo, 42, "123",
                 EFormRenderApprovalService.Operation.EDOC, "spent-or-invalid-ticket");
         org.mockito.Mockito.verifyNoInteractions(documentAttachmentManager);
@@ -200,7 +193,7 @@ class SaveEFormAsEDocControllerUnitTest {
                 EFormRenderApprovalService.Operation.EDOC, "ticket")).thenReturn(approval);
         when(documentAttachmentManager.saveEFormAsEDoc(eq(request), any(), eq(approval))).thenReturn(7);
 
-        String result = action.execute();
+        String result = action.execute(request, response);
 
         assertThat(result).isEqualTo("close");
         // Scoped to EDOC: a DOWNLOAD, PREVIEW or FAX ticket must not unlock an archive.
@@ -217,7 +210,7 @@ class SaveEFormAsEDocControllerUnitTest {
         // a security decision is the pattern IMPROPER_UNICODE warns about.
         request.setMethod("post");
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         org.mockito.Mockito.verifyNoInteractions(documentAttachmentManager);
     }
@@ -230,7 +223,7 @@ class SaveEFormAsEDocControllerUnitTest {
         // allow-list, "get" would have stopped matching and fallen through to the action body.
         request.setMethod("get");
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         org.mockito.Mockito.verifyNoInteractions(documentAttachmentManager);
     }

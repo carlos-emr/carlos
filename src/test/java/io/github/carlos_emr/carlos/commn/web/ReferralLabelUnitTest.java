@@ -94,7 +94,7 @@ class ReferralLabelUnitTest extends CarlosWebTestBase {
         mockRequest.setParameter("ids", "1,2");
         doReturn(pdf("First label")).when(action).renderLabel(any(), eq("1"));
         doReturn(pdf("Second label")).when(action).renderLabel(any(), eq("2"));
-        assertThat(action.execute()).isEqualTo("none");
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo("none");
         assertThat(mockResponse.getContentType()).isEqualTo("application/pdf");
         try (PdfReader reader = new PdfReader(mockResponse.getContentAsByteArray())) {
             assertThat(reader.getNumberOfPages()).isEqualTo(2);
@@ -120,7 +120,7 @@ class ReferralLabelUnitTest extends CarlosWebTestBase {
             return pdf("Printed selection");
         }).when(action).renderLabel(any(), eq("7"));
 
-        assertThat(action.execute()).isEqualTo("none");
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo("none");
         assertThat(mockResponse.getContentType()).isEqualTo("application/pdf");
         assertThat(session.getAttribute("billingReferralAdminCheckList"))
                 .isEqualTo(changed ? List.of(next) : List.of());
@@ -135,7 +135,7 @@ class ReferralLabelUnitTest extends CarlosWebTestBase {
         mockRequest.setParameter("useCheckList", "true");
         mockRequest.setParameter("revision", "0");
 
-        action.execute();
+        action.execute(mockRequest, mockResponse);
 
         assertThat(mockResponse.getStatus()).isEqualTo(409);
         assertThat(mockResponse.getHeader(ReferralLabelChecklist.REVISION_HEADER)).isEqualTo(Long.toString(latest));
@@ -157,7 +157,7 @@ class ReferralLabelUnitTest extends CarlosWebTestBase {
         mockRequest.setParameter("revision", "0");
         doReturn(pdf("First label")).when(action).renderLabel(any(), eq("1"));
         doThrow(new JRException("sensitive template detail")).when(action).renderLabel(any(), eq("2"));
-        assertThat(action.execute()).isEqualTo("none");
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo("none");
         assertThat(mockResponse.getStatus()).isEqualTo(500);
         assertThat(mockResponse.getContentAsByteArray()).isEmpty();
         assertThat(mockResponse.getErrorMessage()).doesNotContain("sensitive template detail");
@@ -175,7 +175,7 @@ class ReferralLabelUnitTest extends CarlosWebTestBase {
         mockRequest.setParameter("revision", "0");
         doThrow(new ReportCapacityException()).when(action).renderLabel(any(), eq("1"));
         try (LogCapture logs = LogCapture.forLogger(PrintReferralLabelController.class)) {
-            assertThat(action.execute()).isEqualTo("none");
+            assertThat(action.execute(mockRequest, mockResponse)).isEqualTo("none");
             assertThat(logs.events()).isEmpty();
         }
         assertThat(mockResponse.getStatus()).isEqualTo(503);
@@ -189,7 +189,7 @@ class ReferralLabelUnitTest extends CarlosWebTestBase {
         PrintReferralLabelController action = action();
         mockRequest.setParameter("billingreferralNo", "1");
         doThrow(new JRException("private path")).when(action).loadTemplate();
-        action.execute();
+        action.execute(mockRequest, mockResponse);
         assertThat(mockResponse.getStatus()).isEqualTo(500);
         assertThat(mockResponse.getContentAsByteArray()).isEmpty();
         assertThat(mockResponse.getErrorMessage()).doesNotContain("private path");
@@ -200,7 +200,7 @@ class ReferralLabelUnitTest extends CarlosWebTestBase {
         PrintReferralLabelController action = action();
         mockRequest.setParameter("useCheckList", "true");
         mockRequest.setParameter("revision", "0");
-        action.execute();
+        action.execute(mockRequest, mockResponse);
         assertThat(mockResponse.getStatus()).isEqualTo(400);
         verify(action, never()).loadTemplate();
     }
@@ -209,7 +209,7 @@ class ReferralLabelUnitTest extends CarlosWebTestBase {
         PrintReferralLabelController action = action();
         when(mockSecurityInfoManager.hasPrivilege(any(), eq("_demographic"), eq("r"), isNull())).thenReturn(false);
         mockRequest.setParameter("billingreferralNo", "1");
-        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse)).isInstanceOf(SecurityException.class);
         verify(action, never()).loadTemplate();
         assertThat(mockResponse.getContentAsByteArray()).isEmpty();
     }
@@ -219,7 +219,7 @@ class ReferralLabelUnitTest extends CarlosWebTestBase {
     void shouldRejectInvalidIdentifier_beforeLoadingTemplate(String id) throws Exception {
         PrintReferralLabelController action = action();
         mockRequest.setParameter("billingreferralNo", id);
-        action.execute();
+        action.execute(mockRequest, mockResponse);
         assertThat(mockResponse.getStatus()).isEqualTo(400);
         verify(action, never()).loadTemplate();
     }
@@ -240,7 +240,7 @@ class ReferralLabelUnitTest extends CarlosWebTestBase {
             mockRequest.setParameter("ids", String.join(",", java.util.Collections.nCopies(
                     PrintReferralLabelController.MAX_LABELS_PER_BATCH + 1, "1")));
         }
-        action.execute();
+        action.execute(mockRequest, mockResponse);
         assertThat(mockResponse.getStatus()).isEqualTo(400);
         assertThat(mockResponse.getErrorMessage()).contains("200");
         verify(action, never()).loadTemplate();
@@ -253,7 +253,7 @@ class ReferralLabelUnitTest extends CarlosWebTestBase {
         mockRequest.setParameter("ids", String.join(",", java.util.Collections.nCopies(
                 PrintReferralLabelController.MAX_LABELS_PER_BATCH, "1")));
         doReturn(pdf("Requested label")).when(action).renderLabel(any(), eq("1"));
-        action.execute();
+        action.execute(mockRequest, mockResponse);
         assertThat(mockResponse.getStatus()).isEqualTo(200);
         try (PdfReader reader = new PdfReader(mockResponse.getContentAsByteArray())) {
             assertThat(reader.getNumberOfPages()).isEqualTo(PrintReferralLabelController.MAX_LABELS_PER_BATCH);
@@ -310,7 +310,7 @@ class ReferralLabelUnitTest extends CarlosWebTestBase {
                     .thenReturn(print);
             export.when(() -> JasperExportManager.exportReportToPdf(print)).thenReturn(label);
 
-            assertThat(action.execute()).isEqualTo("none");
+            assertThat(action.execute(mockRequest, mockResponse)).isEqualTo("none");
 
             fill.verify(() -> JasperFillManager.fillReport(any(JasperReport.class), any(), any(java.sql.Connection.class)), times(3));
             assertThat(source.logins()).isEqualTo(1);

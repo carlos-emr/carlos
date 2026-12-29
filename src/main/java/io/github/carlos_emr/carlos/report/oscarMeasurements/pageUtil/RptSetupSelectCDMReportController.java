@@ -35,11 +35,9 @@ import java.util.LinkedList;
 import java.util.List;
 
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 
 
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -53,9 +51,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
 public final class RptSetupSelectCDMReportController extends PageSupport {
     private final SecurityInfoManager securityInfoManager;
 
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     public RptSetupSelectCDMReportController(SecurityInfoManager securityInfoManager) {
         this.securityInfoManager = securityInfoManager;
     }
@@ -64,7 +59,7 @@ public final class RptSetupSelectCDMReportController extends PageSupport {
     @RequestMapping(path = "/oscarReport/oscarMeasurements/SetupSelectCDMReport",
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "continue", view = "/WEB-INF/jsp/oscarReport/oscarMeasurements/SelectCDMReport.jsp")
-    public String execute()
+    public String execute(HttpServletRequest request)
             throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_report", "r", null)) {

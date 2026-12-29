@@ -2,7 +2,6 @@
 package io.github.carlos_emr.carlos.provider.web;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
@@ -31,7 +30,6 @@ class ProviderPropertyControllerTicklerUnitTest extends CarlosUnitTestBase {
     private UserPropertyDAO properties;
     private ProviderDao providers;
     private LoggedInInfo login;
-    private MockedStatic<CurrentRequest> servlet;
     private MockedStatic<LoggedInInfo> loggedIn;
     private ProviderPropertyController action;
 
@@ -49,9 +47,6 @@ class ProviderPropertyControllerTicklerUnitTest extends CarlosUnitTestBase {
         registerMock(ProviderManager2.class, mock(ProviderManager2.class));
         registerMock(SecurityInfoManager.class, mock(SecurityInfoManager.class));
         when(providers.getProviders(true)).thenAnswer(call -> new ArrayList<Provider>());
-        servlet = mockStatic(CurrentRequest.class);
-        servlet.when(CurrentRequest::getRequest).thenReturn(request);
-        servlet.when(CurrentRequest::getResponse).thenReturn(response);
         loggedIn = mockStatic(LoggedInInfo.class);
         loggedIn.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(login);
         action = newController(ProviderPropertyController.class);
@@ -60,7 +55,6 @@ class ProviderPropertyControllerTicklerUnitTest extends CarlosUnitTestBase {
     @AfterEach
     void tearDown() {
         if (loggedIn != null) loggedIn.close();
-        if (servlet != null) servlet.close();
     }
 
     private UserProperty existing(String value) {
@@ -89,7 +83,7 @@ class ProviderPropertyControllerTicklerUnitTest extends CarlosUnitTestBase {
     void createsPreferenceForSessionOwnerWithoutAnOgnlModel() {
         activeProvider();
         choose("provider", "other");
-        assertThat(action.saveTicklerTaskAssignee()).isEqualTo("complete");
+        assertThat(action.saveTicklerTaskAssignee(request, response)).isEqualTo("complete");
         verify(properties).replaceTicklerTaskAssignee("owner", "other");
         assertThat(request.getAttribute("status")).isEqualTo("success");
     }
@@ -99,7 +93,7 @@ class ProviderPropertyControllerTicklerUnitTest extends CarlosUnitTestBase {
         UserProperty property = existing("mrp");
         activeProvider();
         choose("provider", "other");
-        action.saveTicklerTaskAssignee();
+        action.saveTicklerTaskAssignee(request, response);
         verify(properties).replaceTicklerTaskAssignee("owner", "other");
         verify(properties, never()).getProp(anyString(), anyString());
     }
@@ -108,7 +102,7 @@ class ProviderPropertyControllerTicklerUnitTest extends CarlosUnitTestBase {
     void defaultReplacesAllCopiesInTheDaoTransaction() {
         UserProperty property = existing("other");
         choose("default", "ignored");
-        action.saveTicklerTaskAssignee();
+        action.saveTicklerTaskAssignee(request, response);
         verify(properties).replaceTicklerTaskAssignee("owner", null);
         verify(properties, never()).delete(any());
         verify(properties, never()).saveProp(any(UserProperty.class));
@@ -118,7 +112,7 @@ class ProviderPropertyControllerTicklerUnitTest extends CarlosUnitTestBase {
     @Test
     void defaultWithoutAnExistingPreferenceDoesNotCreateOne() {
         choose("default", null);
-        action.saveTicklerTaskAssignee();
+        action.saveTicklerTaskAssignee(request, response);
         verify(properties, never()).remove(anyInt());
         verify(properties, never()).saveProp(any(UserProperty.class));
         verify(properties).replaceTicklerTaskAssignee("owner", null);
@@ -127,7 +121,7 @@ class ProviderPropertyControllerTicklerUnitTest extends CarlosUnitTestBase {
     @Test
     void mrpStoresTheSentinelAndIgnoresTheProviderInput() {
         choose("mrp", "other");
-        action.saveTicklerTaskAssignee();
+        action.saveTicklerTaskAssignee(request, response);
         verify(properties).replaceTicklerTaskAssignee("owner", "mrp");
         verify(providers, never()).getProvider(anyString());
     }
@@ -137,7 +131,7 @@ class ProviderPropertyControllerTicklerUnitTest extends CarlosUnitTestBase {
     void rejectsNonPostBeforeAccessingTheDao(String method) {
         request.setMethod(method);
         choose("default", null);
-        assertThat(action.saveTicklerTaskAssignee()).isEqualTo("none");
+        assertThat(action.saveTicklerTaskAssignee(request, response)).isEqualTo("none");
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(properties, providers);
@@ -149,7 +143,7 @@ class ProviderPropertyControllerTicklerUnitTest extends CarlosUnitTestBase {
     void invalidChoiceLeavesExistingPreferenceUnchanged(String choice) {
         UserProperty property = existing("other");
         choose(choice, "other");
-        assertThat(action.saveTicklerTaskAssignee()).isEqualTo("error");
+        assertThat(action.saveTicklerTaskAssignee(request, response)).isEqualTo("error");
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(request.getAttribute("ticklerPreferenceError")).isEqualTo(true);
         assertThat(request.getAttribute("status")).isNull();
@@ -165,7 +159,7 @@ class ProviderPropertyControllerTicklerUnitTest extends CarlosUnitTestBase {
     void invalidProviderCannotReplaceTheSavedPreference(String value) {
         UserProperty property = existing("mrp");
         choose("provider", value);
-        action.saveTicklerTaskAssignee();
+        action.saveTicklerTaskAssignee(request, response);
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(property.getValue()).isEqualTo("mrp");
         verify(properties, never()).saveProp(any(UserProperty.class));
@@ -178,7 +172,7 @@ class ProviderPropertyControllerTicklerUnitTest extends CarlosUnitTestBase {
         inactive.setStatus("0");
         when(providers.getProvider("inactive")).thenReturn(inactive);
         choose("provider", "inactive");
-        action.saveTicklerTaskAssignee();
+        action.saveTicklerTaskAssignee(request, response);
         assertThat(response.getStatus()).isEqualTo(400);
         verify(properties, never()).saveProp(any(UserProperty.class));
         verify(properties, never()).replaceTicklerTaskAssignee(anyString(), any());
@@ -188,7 +182,7 @@ class ProviderPropertyControllerTicklerUnitTest extends CarlosUnitTestBase {
     @ValueSource(strings = {"other", "mrp", "default", ""})
     void viewSelectsTheSavedChoiceWithoutMutatingIt(String value) {
         UserProperty property = existing(value);
-        action.viewTicklerTaskAssignee();
+        action.viewTicklerTaskAssignee(request);
         String expected = "other".equals(value) ? "provider" : "mrp".equals(value) ? "mrp" : "default";
         assertThat(request.getAttribute("taskAssigneeMRPValue")).isEqualTo(expected);
         if ("other".equals(value)) assertThat(request.getAttribute("selectedProvider")).isEqualTo("other");
@@ -201,7 +195,7 @@ class ProviderPropertyControllerTicklerUnitTest extends CarlosUnitTestBase {
     void saveFailureCannotReportSuccess() {
         choose("mrp", null);
         doThrow(new IllegalStateException("database unavailable")).when(properties).replaceTicklerTaskAssignee("owner", "mrp");
-        assertThatThrownBy(action::saveTicklerTaskAssignee).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> action.saveTicklerTaskAssignee(request, response)).isInstanceOf(IllegalStateException.class);
         assertThat(request.getAttribute("status")).isNull();
     }
 
@@ -210,7 +204,7 @@ class ProviderPropertyControllerTicklerUnitTest extends CarlosUnitTestBase {
         existing("other");
         choose("default", null);
         doThrow(new IllegalStateException("database unavailable")).when(properties).replaceTicklerTaskAssignee("owner", null);
-        assertThatThrownBy(action::saveTicklerTaskAssignee).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> action.saveTicklerTaskAssignee(request, response)).isInstanceOf(IllegalStateException.class);
         assertThat(request.getAttribute("status")).isNull();
     }
 
@@ -218,7 +212,7 @@ class ProviderPropertyControllerTicklerUnitTest extends CarlosUnitTestBase {
     void rejectsMissingSessionWithoutReadingPreferences() {
         loggedIn.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(null);
         choose("default", null);
-        assertThatThrownBy(action::saveTicklerTaskAssignee).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action.saveTicklerTaskAssignee(request, response)).isInstanceOf(SecurityException.class);
         verifyNoInteractions(properties);
     }
 }

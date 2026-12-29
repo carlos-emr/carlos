@@ -33,7 +33,6 @@ import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManagerImpl;
 import io.github.carlos_emr.carlos.PMmodule.utility.ProgramAccessCache;
 import io.github.carlos_emr.carlos.PMmodule.utility.RoleCache;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDAO;
 import io.github.carlos_emr.carlos.casemgmt.dao.RoleProgramAccessDAO;
@@ -87,7 +86,6 @@ class RxWriteToEncounterFacilityPolicyUnitTest extends CarlosUnitTestBase {
     private MockedStatic<RoleCache> roles;
     private MockedStatic<ProgramAccessCache> access;
     private MockedStatic<CarlosProperties> properties;
-    private MockedStatic<CurrentRequest> servlet;
     private MockedStatic<LoggedInInfo> loggedIn;
 
     @BeforeEach
@@ -164,9 +162,6 @@ class RxWriteToEncounterFacilityPolicyUnitTest extends CarlosUnitTestBase {
         original.setUpdate_date(new Date(0));
         when(noteDao.getUnsignedRawNoteInfoMapByDemographic(PATIENT)).thenReturn(List.of(rawNote()));
         when(noteDao.getNote(77L)).thenReturn(original);
-        servlet = mockStatic(CurrentRequest.class);
-        servlet.when(CurrentRequest::getRequest).thenReturn(request);
-        servlet.when(CurrentRequest::getResponse).thenReturn(response);
         loggedIn = mockStatic(LoggedInInfo.class);
         loggedIn.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(login);
     }
@@ -174,7 +169,6 @@ class RxWriteToEncounterFacilityPolicyUnitTest extends CarlosUnitTestBase {
     @AfterEach
     void closeStatics() {
         if (loggedIn != null) loggedIn.close();
-        if (servlet != null) servlet.close();
         if (properties != null) properties.close();
         if (access != null) access.close();
         if (roles != null) roles.close();
@@ -184,7 +178,7 @@ class RxWriteToEncounterFacilityPolicyUnitTest extends CarlosUnitTestBase {
     void shouldReuseAutomaticNote_whenCandidateIsVisible() throws Exception {
         assertThat(manager.filterNotes(login, PROVIDER, List.of(original), "7")).containsExactly(original);
 
-        newController(RxWriteToEncounterController.class).execute();
+        newController(RxWriteToEncounterController.class).execute(request, response);
 
         assertAppendedRevision();
     }
@@ -193,7 +187,7 @@ class RxWriteToEncounterFacilityPolicyUnitTest extends CarlosUnitTestBase {
     void shouldCreateFreshOwnedNote_whenNoUnsignedCandidateExists() throws Exception {
         when(noteDao.getUnsignedRawNoteInfoMapByDemographic(PATIENT)).thenReturn(List.of());
 
-        newController(RxWriteToEncounterController.class).execute();
+        newController(RxWriteToEncounterController.class).execute(request, response);
 
         verify(manager, never()).saveNoteRevisionSimple(any());
         assertFreshNote();
@@ -212,7 +206,7 @@ class RxWriteToEncounterFacilityPolicyUnitTest extends CarlosUnitTestBase {
         assertThat(manager.getLastSaved("0", PATIENT, PROVIDER)).isSameAs(original);
         assertThat(manager.filterNotes(login, PROVIDER, List.of(original), "0")).isEmpty();
 
-        newController(RxWriteToEncounterController.class).execute();
+        newController(RxWriteToEncounterController.class).execute(request, response);
 
         assertAppendedRevision();
     }

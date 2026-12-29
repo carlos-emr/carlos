@@ -12,7 +12,6 @@ import java.util.Date;
 import java.util.List;
 
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextMessage;
 import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
@@ -44,8 +43,7 @@ class LabServiceDateSourceUnitTest extends io.github.carlos_emr.carlos.test.unit
         other.setDateObj(new Date(1000));
         MessageHandler handler = mock(MessageHandler.class);
         when(handler.getServiceDate()).thenReturn("bad date", "bad date", "2026-08-04");
-        try (var servlet = mockStatic(CurrentRequest.class);
-             var factory = mockStatic(Factory.class)) {
+        try (var factory = mockStatic(Factory.class)) {
             var first = newController(EctDisplayLabAction2.class);
             var second = newController(EctDisplayLabController.class);
             assertThat(first.getServiceDate(null, null)).isNull();

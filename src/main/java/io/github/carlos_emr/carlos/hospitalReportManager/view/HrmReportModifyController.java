@@ -26,7 +26,6 @@ package io.github.carlos_emr.carlos.hospitalReportManager.view;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.hospitalReportManager.service.HrmReportMutationOutcome;
@@ -69,10 +68,7 @@ public class HrmReportModifyController extends PageSupport {
     }
 
     @RequestMapping(path = "/hospitalReportManager/Modify", method = {RequestMethod.GET, RequestMethod.POST})
-    public String execute() throws IOException {
-        HttpServletRequest request = CurrentRequest.getRequest();
-        HttpServletResponse response = CurrentRequest.getResponse();
-
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
         String httpMethod = request.getMethod();
         if (httpMethod == null || !"POST".equals(httpMethod.toUpperCase(Locale.ROOT))) {
             response.setHeader("Allow", "POST");

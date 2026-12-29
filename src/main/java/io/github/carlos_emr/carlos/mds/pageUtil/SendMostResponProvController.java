@@ -43,7 +43,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
@@ -66,10 +65,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
 
 @PageController
 public class SendMostResponProvController extends PageSupport {
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
-
     private final DemographicManager demographicManager;
     private final SecurityInfoManager securityInfoManager;
     private final HRMDocumentToDemographicDao hrmDocumentToDemographicDao;
@@ -84,7 +79,7 @@ public class SendMostResponProvController extends PageSupport {
     }
 
     @RequestMapping(path = "/oscarMDS/SendMRP", method = {RequestMethod.GET, RequestMethod.POST})
-    public String execute()
+    public String execute(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
 
         // Routing a document or lab into a provider's inbox is a write; every caller posts.

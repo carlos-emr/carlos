@@ -20,7 +20,6 @@ package io.github.carlos_emr.carlos.clinical.gate;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -52,43 +51,43 @@ public final class ViewMeasurementMapController extends PageSupport {
     @RequestMapping(path = "/encounter/oscarMeasurements/ViewAddMeasurementMap",
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/encounter/oscarMeasurements/addMeasurementMap.jsp")
-    public String viewAddMeasurementMap() throws Exception {
-        return execute();
+    public String viewAddMeasurementMap(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        return execute(request, response);
     }
 
     @RequestMapping(path = "/encounter/oscarMeasurements/ViewAddMeasurementMap2",
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/encounter/oscarMeasurements/addMeasurementMap2.jsp")
-    public String viewAddMeasurementMap2() throws Exception {
-        return execute();
+    public String viewAddMeasurementMap2(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        return execute(request, response);
     }
 
     @RequestMapping(path = "/encounter/oscarMeasurements/ViewNewMeasurementMap",
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/encounter/oscarMeasurements/newMeasurementMap.jsp")
-    public String viewNewMeasurementMap() throws Exception {
-        return execute();
+    public String viewNewMeasurementMap(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        return execute(request, response);
     }
 
     @RequestMapping(path = "/encounter/oscarMeasurements/ViewRemapMeasurementMap",
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/encounter/oscarMeasurements/remapMeasurementMap.jsp")
-    public String viewRemapMeasurementMap() throws Exception {
-        return execute();
+    public String viewRemapMeasurementMap(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        return execute(request, response);
     }
 
     @RequestMapping(path = "/encounter/oscarMeasurements/ViewRemoveMeasurementMap",
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/encounter/oscarMeasurements/removeMeasurementMap.jsp")
-    public String viewRemoveMeasurementMap() throws Exception {
-        return execute();
+    public String viewRemoveMeasurementMap(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        return execute(request, response);
     }
 
     @RequestMapping(path = "/encounter/oscarMeasurements/ViewViewMeasurementMap",
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/encounter/oscarMeasurements/viewMeasurementMap.jsp")
-    public String viewViewMeasurementMap() throws Exception {
-        return execute();
+    public String viewViewMeasurementMap(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        return execute(request, response);
     }
 
     /**
@@ -99,9 +98,7 @@ public final class ViewMeasurementMapController extends PageSupport {
      * @throws Exception if writing an HTTP error response fails
      * @throws SecurityException if the caller lacks {@code _admin} or {@code _admin.measurements} read privilege
      */
-    public String execute() throws Exception {
-        HttpServletRequest request = CurrentRequest.getRequest();
-        HttpServletResponse response = CurrentRequest.getResponse();
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (loggedInInfo == null
                 || (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "r", null)

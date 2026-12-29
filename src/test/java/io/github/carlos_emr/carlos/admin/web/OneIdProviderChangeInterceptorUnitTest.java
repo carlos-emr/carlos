@@ -28,7 +28,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InOrder;
 import org.mockito.MockedStatic;
-import org.mockito.stubbing.Answer;
 import org.springframework.beans.factory.BeanFactory;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -37,6 +36,7 @@ import org.springframework.web.method.HandlerMethod;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.RETURNS_DEFAULTS;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
@@ -209,7 +209,7 @@ class OneIdProviderChangeInterceptorUnitTest {
     /** The end of a request, as the page servlet tells its interceptors about it. */
     private void end(OneIdProviderChangeInterceptor interceptor, Class<?> controller) throws Exception {
         interceptor.afterCompletion(request, new MockHttpServletResponse(),
-                new HandlerMethod(mock(controller), "execute"), null);
+                new HandlerMethod(mock(controller), PageRequests.handler(controller, "execute")), null);
     }
 
     /**
@@ -219,8 +219,8 @@ class OneIdProviderChangeInterceptorUnitTest {
      */
     private <T extends PageSupport> MockHttpServletResponse answer(Class<T> type, Handler handler) throws Exception {
         String address = PageRoutes.of(type).getFirst().address();
-        T controller = mock(type);
-        when(PageRequests.call(controller, "execute")).thenAnswer((Answer<String>) call -> handler.run());
+        T controller = mock(type, call -> call.getMethod().getName().equals("execute")
+                ? handler.run() : RETURNS_DEFAULTS.answer(call));
         request = withPage(resultPage(type), address, request);
         BeanFactory beans = mock(BeanFactory.class);
         when(beans.containsBean(OneIdProviderChangeInterceptor.LIFECYCLE_BEAN)).thenReturn(true);

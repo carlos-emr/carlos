@@ -36,7 +36,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementsExtDao;
 import io.github.carlos_emr.carlos.demographic.data.DemographicMergeResolver;
@@ -211,12 +210,9 @@ class MeasurementGraphChartMedsHeightUnitTest extends CarlosUnitTestBase {
         DemographicNameAgeString nameLookup = mock(DemographicNameAgeString.class);
         when(nameLookup.getNameAgeString(login, PATIENT)).thenReturn("FAKE patient");
         AtomicInteger height = new AtomicInteger();
-        try (var servlet = mockStatic(CurrentRequest.class);
-             var names = mockStatic(DemographicNameAgeString.class);
+        try (var names = mockStatic(DemographicNameAgeString.class);
              var images = mockStatic(BrowserChartRenderer.class);
              var _ = mockConstruction(RxPrescriptionData.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             names.when(DemographicNameAgeString::getInstance).thenReturn(nameLookup);
             images.when(() -> BrowserChartRenderer.write(any(), any(), any(), anyInt(), anyInt(), anyString()))
                     .thenAnswer(invocation -> {
@@ -224,7 +220,7 @@ class MeasurementGraphChartMedsHeightUnitTest extends CarlosUnitTestBase {
                         return null;
                     });
 
-            assertThat(newController(MeasurementGraphController.class).execute()).isEqualTo("none");
+            assertThat(newController(MeasurementGraphController.class).execute(request, response)).isEqualTo("none");
         }
         return height.get();
     }

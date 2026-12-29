@@ -12,7 +12,6 @@
  */
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.AllergyDao;
 import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
@@ -54,7 +53,6 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 @Tag("prescript")
 class RxSearchPatientControllerUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private MockedStatic<RxPatientData> rxPatientDataMock;
     private AutoCloseable mocks;
@@ -86,9 +84,6 @@ class RxSearchPatientControllerUnitTest extends CarlosUnitTestBase {
         registerMock(PartialDateDao.class, mockPartialDateDao);
         rxPatientDataMock = mockStatic(RxPatientData.class);
 
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
-
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(mockLoggedInInfo);
@@ -111,9 +106,6 @@ class RxSearchPatientControllerUnitTest extends CarlosUnitTestBase {
         if (loggedInInfoMock != null) {
             loggedInInfoMock.close();
         }
-        if (servletActionContextMock != null) {
-            servletActionContextMock.close();
-        }
         if (mocks != null) {
             mocks.close();
         }
@@ -123,7 +115,7 @@ class RxSearchPatientControllerUnitTest extends CarlosUnitTestBase {
     void shouldRejectBlankSurname_withoutCallingPatientLookup() {
         when(mockRequest.getParameter("surname")).thenReturn("   ");
 
-        String result = action.execute();
+        String result = action.execute(mockRequest);
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
         assertThat(requestAttributes).containsEntry(RxSearchPatientController.ATTR_SEARCH_PERFORMED, Boolean.TRUE)
@@ -150,7 +142,7 @@ class RxSearchPatientControllerUnitTest extends CarlosUnitTestBase {
         rxPatientDataMock.when(() -> RxPatientData.PatientSearch(mockLoggedInInfo, "Smith", ""))
                 .thenReturn(expected);
 
-        String result = action.execute();
+        String result = action.execute(mockRequest);
         RxPatientData.Patient[] results =
                 (RxPatientData.Patient[]) requestAttributes.get(RxSearchPatientController.ATTR_SEARCH_RESULTS);
 
@@ -170,14 +162,14 @@ class RxSearchPatientControllerUnitTest extends CarlosUnitTestBase {
         rxPatientDataMock.when(() -> RxPatientData.PatientSearch(mockLoggedInInfo, "Smith", "")).thenCallRealMethod();
         when(mockRequest.getParameter("surname")).thenReturn("Smith");
         when(mockDemographicManager.searchDemographic(mockLoggedInInfo, "Smith,")).thenReturn(List.of());
-        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(mockRequest)).isEqualTo(PageSupport.SUCCESS);
         var replacement = org.mockito.Mockito.mock(DemographicManager.class);
         Demographic patient = new Demographic();
         patient.setDemographicNo(303);
         when(replacement.searchDemographic(mockLoggedInInfo, "Smith,")).thenReturn(List.of(patient));
         registerMock(DemographicManager.class, replacement);
 
-        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(mockRequest)).isEqualTo(PageSupport.SUCCESS);
 
         RxPatientData.Patient[] results =
                 (RxPatientData.Patient[]) requestAttributes.get(RxSearchPatientController.ATTR_SEARCH_RESULTS);
@@ -192,7 +184,7 @@ class RxSearchPatientControllerUnitTest extends CarlosUnitTestBase {
         rxPatientDataMock.when(() -> RxPatientData.PatientSearch(mockLoggedInInfo, "NoMatches", ""))
                 .thenReturn(new RxPatientData.Patient[0]);
 
-        String result = action.execute();
+        String result = action.execute(mockRequest);
         RxPatientData.Patient[] results =
                 (RxPatientData.Patient[]) requestAttributes.get(RxSearchPatientController.ATTR_SEARCH_RESULTS);
 
@@ -207,7 +199,7 @@ class RxSearchPatientControllerUnitTest extends CarlosUnitTestBase {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("r"), isNull()))
                 .thenReturn(false);
 
-        assertThatThrownBy(() -> action.execute())
+        assertThatThrownBy(() -> action.execute(mockRequest))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_demographic");
         rxPatientDataMock.verifyNoInteractions();

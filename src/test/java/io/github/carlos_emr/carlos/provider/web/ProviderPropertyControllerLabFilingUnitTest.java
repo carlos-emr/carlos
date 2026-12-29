@@ -2,7 +2,6 @@
 package io.github.carlos_emr.carlos.provider.web;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.managers.ProviderManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -26,7 +25,6 @@ class ProviderPropertyControllerLabFilingUnitTest extends CarlosUnitTestBase {
     private final MockHttpServletResponse response = new MockHttpServletResponse();
     private final ProviderManager2 manager = mock(ProviderManager2.class);
     private final LoggedInInfo info = mock(LoggedInInfo.class);
-    private MockedStatic<CurrentRequest> servlet;
     private MockedStatic<LoggedInInfo> sessions;
     private ProviderPropertyController action;
     @BeforeEach void fixture() {
@@ -35,32 +33,29 @@ class ProviderPropertyControllerLabFilingUnitTest extends CarlosUnitTestBase {
         var security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(), eq("_lab"), eq("w"), isNull())).thenReturn(true);
         registerMock(SecurityInfoManager.class, security);
-        servlet = mockStatic(CurrentRequest.class);
-        servlet.when(CurrentRequest::getRequest).thenReturn(request);
-        servlet.when(CurrentRequest::getResponse).thenReturn(response);
         sessions = mockStatic(LoggedInInfo.class);
         sessions.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(info);
         when(info.getLoggedInProviderNo()).thenReturn("100001");
         request.setMethod("POST"); request.setParameter("value", "true");
         action = newController(ProviderPropertyController.class);
     }
-    @AfterEach void release() { sessions.close(); servlet.close(); }
+    @AfterEach void release() { sessions.close(); }
     @ParameterizedTest @ValueSource(strings={"GET", "HEAD", "PUT"})
     void shouldRejectWithoutMutation_whenMethodIsNotPost(String method) {
-        request.setMethod(method); action.setOfferFileForOthersPref(); action.setAllowOthersFileForYouPref();
+        request.setMethod(method); action.setOfferFileForOthersPref(request, response); action.setAllowOthersFileForYouPref(request, response);
         assertThat(response.getStatus()).isEqualTo(405); verifyNoInteractions(manager);
     }
     @ParameterizedTest @ValueSource(strings={"TRUE", "yes", "1", "", "false,true"})
     void shouldRejectInvalidBoolean_whenPreferenceValueIsMalformed(String value) {
-        request.setParameter("value", value); action.setOfferFileForOthersPref(); action.setAllowOthersFileForYouPref();
+        request.setParameter("value", value); action.setOfferFileForOthersPref(request, response); action.setAllowOthersFileForYouPref(request, response);
         assertThat(response.getStatus()).isEqualTo(400); verifyNoInteractions(manager);
     }
     @Test void shouldIgnorePostedProvider_whenUpdatingOwnConsent() {
-        request.setParameter("providerNo", "100002"); action.setAllowOthersFileForYouPref();
+        request.setParameter("providerNo", "100002"); action.setAllowOthersFileForYouPref(request, response);
         verify(manager).updateHl7AllowOthersFileForYou(info, "100001", "true");
     }
     @Test void shouldRejectDuplicateValue_whenPreferenceRequestIsAmbiguous() {
-        request.setParameter("value", new String[]{"true", "false"}); action.setAllowOthersFileForYouPref();
+        request.setParameter("value", new String[]{"true", "false"}); action.setAllowOthersFileForYouPref(request, response);
         assertThat(response.getStatus()).isEqualTo(400); verifyNoInteractions(manager);
     }
 }

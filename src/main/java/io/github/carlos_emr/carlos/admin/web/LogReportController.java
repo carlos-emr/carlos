@@ -31,7 +31,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.MyDateFormat;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -106,8 +105,7 @@ public class LogReportController extends PageSupport {
 
     @RequestMapping(path = "/admin/LogReport", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/admin/logReport.jsp")
-    public String execute() throws Exception {
-        HttpServletRequest request = CurrentRequest.getRequest();
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "r", null)
@@ -187,7 +185,7 @@ public class LogReportController extends PageSupport {
                 return SUCCESS;
             }
             if (providersFailed) {
-                return reportFailed(request);
+                return reportFailed(request, response);
             }
             // Build the allowed provider set for all site-restricted requests so both the
             // all-providers and specific-provider report paths enforce the same privacy boundary.
@@ -235,7 +233,7 @@ public class LogReportController extends PageSupport {
                 }
             } catch (Exception e) {
                 MiscUtils.getLogger().error("Failed to execute log report query", e);
-                return reportFailed(request);
+                return reportFailed(request, response);
             }
 
             request.setAttribute("vec", vec);
@@ -248,9 +246,9 @@ public class LogReportController extends PageSupport {
         return SUCCESS;
     }
 
-    private String reportFailed(HttpServletRequest request) {
+    private String reportFailed(HttpServletRequest request, HttpServletResponse response) {
         request.setAttribute("reportFailed", Boolean.TRUE);
-        CurrentRequest.getResponse().setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+        response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
         return SUCCESS;
     }
 

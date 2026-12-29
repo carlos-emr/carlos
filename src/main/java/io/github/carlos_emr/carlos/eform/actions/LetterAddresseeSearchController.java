@@ -6,7 +6,6 @@ package io.github.carlos_emr.carlos.eform.actions;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
@@ -17,6 +16,9 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
+
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 
 /**
  * Finds consultants for the addressee box of a Rich Text Letter.
@@ -49,13 +51,13 @@ public class LetterAddresseeSearchController extends PageSupport {
 
     // The address must not end in .json: such addresses are files.
     @RequestMapping(path = "/eform/searchLetterAddressee", method = {RequestMethod.GET, RequestMethod.POST})
-    public String execute() {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(CurrentRequest.getRequest());
+    public String execute(HttpServletRequest request, HttpServletResponse response) {
+        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_con", SecurityInfoManager.READ, null)) {
             throw new SecurityException("missing required sec object (_con)");
         }
 
-        String keyword = StringUtils.trimToEmpty(CurrentRequest.getRequest().getParameter("keyword"));
+        String keyword = StringUtils.trimToEmpty(request.getParameter("keyword"));
         ArrayNode found = objectMapper.createArrayNode();
         if (keyword.length() >= SHORTEST_KEYWORD) {
             for (ProfessionalSpecialist specialist : professionalSpecialistDao.search(keyword)) {
@@ -70,7 +72,7 @@ public class LetterAddresseeSearchController extends PageSupport {
                         .put("fax", StringUtils.trimToEmpty(specialist.getFaxNumber()));
             }
         }
-        JSONUtil.jsonResponse(CurrentRequest.getResponse(), found.toString());
+        JSONUtil.jsonResponse(response, found.toString());
         return NONE;
     }
 }

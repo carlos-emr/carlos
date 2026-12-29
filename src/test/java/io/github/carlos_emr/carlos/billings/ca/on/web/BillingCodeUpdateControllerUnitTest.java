@@ -22,7 +22,6 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingCodeUpdateViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.service.ServiceCodePersister;
@@ -74,7 +73,6 @@ import static org.mockito.Mockito.when;
 @Tag("billing")
 class BillingCodeUpdateControllerUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private AutoCloseable mockitoCloseable;
 
@@ -104,10 +102,6 @@ class BillingCodeUpdateControllerUnitTest extends CarlosUnitTestBase {
         mockResponse = new MockHttpServletResponse();
         mockRequest.setMethod("POST");
 
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
-
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(mockLoggedInInfo);
@@ -120,7 +114,6 @@ class BillingCodeUpdateControllerUnitTest extends CarlosUnitTestBase {
     @AfterEach
     void tearDown() throws Exception {
         if (loggedInInfoMock != null) loggedInInfoMock.close();
-        if (servletActionContextMock != null) servletActionContextMock.close();
         if (mockitoCloseable != null) mockitoCloseable.close();
     }
 
@@ -133,7 +126,7 @@ class BillingCodeUpdateControllerUnitTest extends CarlosUnitTestBase {
         when(mockSecurityInfoManager.hasPrivilege(any(), eq("_billing"), eq("w"), isNull()))
                 .thenReturn(false);
 
-        assertThatThrownBy(() -> newAction().execute())
+        assertThatThrownBy(() -> newAction().execute(mockRequest, mockResponse))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_billing");
     }
@@ -142,7 +135,7 @@ class BillingCodeUpdateControllerUnitTest extends CarlosUnitTestBase {
     void shouldReturn405_onGet() throws Exception {
         mockRequest.setMethod("GET");
 
-        String result = newAction().execute();
+        String result = newAction().execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -165,7 +158,7 @@ class BillingCodeUpdateControllerUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("update", "updateA001A");
         mockRequest.setParameter("A001A", "Minor consult — revised");
 
-        newAction().execute();
+        newAction().execute(mockRequest, mockResponse);
 
         InOrder ordering = inOrder(mockPersister, mockAssembler);
         ordering.verify(mockPersister).updateDescriptionByServiceCode("A001A", "Minor consult — revised");
@@ -178,7 +171,7 @@ class BillingCodeUpdateControllerUnitTest extends CarlosUnitTestBase {
         // no description write should happen.
         mockRequest.setParameter("update", "Confirm");
 
-        newAction().execute();
+        newAction().execute(mockRequest, mockResponse);
 
         verify(mockPersister, never()).updateDescriptionByServiceCode(anyString(), anyString());
         verify(mockAssembler).assemble(any(), any());
@@ -187,7 +180,7 @@ class BillingCodeUpdateControllerUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldSkipPersister_whenUpdateParamMissing() throws Exception {
         // No "update" param at all → render-only flow.
-        newAction().execute();
+        newAction().execute(mockRequest, mockResponse);
 
         verify(mockPersister, never()).updateDescriptionByServiceCode(anyString(), anyString());
         verify(mockAssembler).assemble(any(), any());
@@ -195,7 +188,7 @@ class BillingCodeUpdateControllerUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldExposeViewModel_asRequestAttribute() throws Exception {
-        newAction().execute();
+        newAction().execute(mockRequest, mockResponse);
 
         assertThat(mockRequest.getAttribute("codeUpdateModel")).isSameAs(STUB_MODEL);
     }

@@ -13,7 +13,6 @@ import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.BillingNotes;
 import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanSequenceDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
@@ -571,7 +570,6 @@ class BcTeleplanOutgoingSyntheticIntegrationTest extends CarlosTestBase {
         CarlosProperties properties = CarlosProperties.getInstance();
         String region = properties.getProperty("billregion");
         properties.setProperty("billregion", "BC");
-        PageRequests.open(request, response);
         try (var _ = mockConstruction(DemographicData.class,
                 (charts, _) -> when(charts.getDemographic(login, "710000")).thenReturn(patient))) {
             SecurityInfoManager security = mock(SecurityInfoManager.class);
@@ -580,7 +578,7 @@ class BcTeleplanOutgoingSyntheticIntegrationTest extends CarlosTestBase {
             if (fromBillStatus) {
                 request.setParameter("billCheck", claim.getBillingNo() + "_" + claim.getBillingmasterNo());
                 request.setParameter("submitOperation", "Reprocess and Resubmit Bill");
-                assertThat(action.execute()).as(response::getErrorMessage).isEqualTo("save");
+                assertThat(action.execute(request, response)).as(response::getErrorMessage).isEqualTo("save");
                 return request;
             }
             request.setParameter("billingmasterNo", String.valueOf(claim.getBillingmasterNo()));
@@ -604,11 +602,10 @@ class BcTeleplanOutgoingSyntheticIntegrationTest extends CarlosTestBase {
             action.setMvaClaim(claim.getMvaClaimCode());
             action.setIcbcClaim(claim.getIcbcClaimNo());
             choices.accept(action);
-            assertThat(action.execute()).as(response::getErrorMessage)
+            assertThat(action.execute(request, response)).as(response::getErrorMessage)
                     .isEqualTo(request.getAttribute(RefusalNotice.KEY_ATTRIBUTE) == null ? "success" : "none");
             return request;
         } finally {
-            PageRequests.clear();
             if (region == null) properties.remove("billregion"); else properties.setProperty("billregion", region);
         }
     }

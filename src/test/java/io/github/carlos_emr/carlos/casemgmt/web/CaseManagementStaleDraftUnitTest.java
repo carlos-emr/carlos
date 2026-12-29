@@ -21,7 +21,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
@@ -331,7 +330,6 @@ class CaseManagementStaleDraftUnitTest extends CarlosUnitTestBase {
     }
 
     private CaseManagementEntryFormBean openChart() throws Exception {
-        PageRequests.open(request, response);
         // The issue list of the page has tests of its own; the note and its text are not built there.
         CaseManagementEntryController action = spy(newController(CaseManagementEntryController.class, manager, locks, security,
                 mock(CaseManagementIssueListLoader.class)));
@@ -340,9 +338,7 @@ class CaseManagementStaleDraftUnitTest extends CarlosUnitTestBase {
         doReturn("1986-01-01").when(action).getDemoDOB(anyString());
         try (var props = mockStatic(CarlosProperties.class)) {
             props.when(CarlosProperties::getInstance).thenReturn(properties);
-            assertThat(action.edit()).isEqualTo("view");
-        } finally {
-            PageRequests.clear();
+            assertThat(action.edit(request, response)).isEqualTo("view");
         }
         return (CaseManagementEntryFormBean) session.getAttribute(ChartProgramContext.formKey(request, PATIENT));
     }

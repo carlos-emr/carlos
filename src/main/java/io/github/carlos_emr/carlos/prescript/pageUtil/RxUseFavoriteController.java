@@ -30,7 +30,6 @@
 
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -59,9 +58,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
 
 @PageController
 public final class RxUseFavoriteController extends PageSupport {
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     private final SecurityInfoManager securityInfoManager;
 
     public RxUseFavoriteController(SecurityInfoManager securityInfoManager) {
@@ -71,15 +67,17 @@ public final class RxUseFavoriteController extends PageSupport {
     @RequestMapping(path = "/carlosrx/useFavorite", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/carlosrx/SearchDrug.jsp")
     @Outcome(name = "useFav2", view = "/WEB-INF/jsp/carlosrx/prescribe.jsp")
-    public String useFavorite() throws IOException, ServletException {
-        return execute();
+    public String useFavorite(HttpServletRequest request, HttpServletResponse response)
+            throws IOException, ServletException {
+        return execute(request, response);
     }
 
     @RequestMapping(path = "/rx/useFavorite", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/rx/SearchDrug3.jsp")
     @Outcome(name = "useFav2", view = "/WEB-INF/jsp/rx/prescribe.jsp")
-    public String rxUseFavorite() throws IOException, ServletException {
-        return execute();
+    public String rxUseFavorite(HttpServletRequest request, HttpServletResponse response)
+            throws IOException, ServletException {
+        return execute(request, response);
     }
 
     /**
@@ -94,7 +92,7 @@ public final class RxUseFavoriteController extends PageSupport {
      */
     // Staging and cursor selection use the same monitor as edits and closes in other windows.
     @SuppressWarnings("java:S2445")
-    public String execute()
+    public String execute(HttpServletRequest request, HttpServletResponse response)
             throws IOException, ServletException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_rx", "w", null)) {
@@ -110,7 +108,7 @@ public final class RxUseFavoriteController extends PageSupport {
         }
 
         if ("useFav2".equals(request.getParameter("parameterValue"))) {
-            return useFav2();
+            return useFav2(request, response);
         }
 
 
@@ -134,7 +132,7 @@ public final class RxUseFavoriteController extends PageSupport {
                 return NONE;
             }
             synchronized (bean) {
-                RxPrescriptionData.Prescription rx = prescriptionForStaging(bean, fav);
+                RxPrescriptionData.Prescription rx = prescriptionForStaging(response, bean, fav);
                 if (rx == null) return NONE;
 
                 bean.setStashIndex(bean.addStashItem(loggedInInfo, rx));
@@ -154,7 +152,7 @@ public final class RxUseFavoriteController extends PageSupport {
      * most recently opened patient. Needs {@code _rx} write, and the same privilege for that patient plus record access
      * ({@link io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess#resolveForWrite}).
      *
-     * The AJAX variant of {@link #execute()}: stages the favourite and returns its card, or a notice
+     * The AJAX variant of {@link #execute}: stages the favourite and returns its card, or a notice
      * when the draft already holds a card for the same product.
      *
      * @return {@code useFav2}, or {@code NONE} after an error response
@@ -162,7 +160,7 @@ public final class RxUseFavoriteController extends PageSupport {
      */
     // The uniqueness decision, insertion and rendered card must describe one atomic operation.
     @SuppressWarnings("java:S2445")
-    public String useFav2()
+    public String useFav2(HttpServletRequest request, HttpServletResponse response)
             throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_rx", "w", null)) {
@@ -198,7 +196,7 @@ public final class RxUseFavoriteController extends PageSupport {
             synchronized (bean) {
                 String randomId = request.getParameter("randomId");
 
-                RxPrescriptionData.Prescription rx = prescriptionForStaging(bean, fav);
+                RxPrescriptionData.Prescription rx = prescriptionForStaging(response, bean, fav);
                 if (rx == null) return NONE;
                 // The page names the card's key; it must be unused in this stash (#3908).
                 rx.setRandomId(RxStashIds.acceptOrNext(bean, randomId, RxStashIds.DEFAULT_BOUND));
@@ -218,7 +216,8 @@ public final class RxUseFavoriteController extends PageSupport {
     }
 
     /** Checks the stored favourite before either editor can add its prescription to the patient's draft. */
-    private RxPrescriptionData.Prescription prescriptionForStaging(RxSessionBean bean, RxPrescriptionData.Favorite favorite)
+    private RxPrescriptionData.Prescription prescriptionForStaging(HttpServletResponse response,
+            RxSessionBean bean, RxPrescriptionData.Favorite favorite)
             throws IOException {
         try {
             var prescription = new RxPrescriptionData().newPrescription(bean.getProviderNo(), bean.getDemographicNo(), favorite);

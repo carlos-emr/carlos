@@ -29,7 +29,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.forms.ClinicalFormDao;
 import io.github.carlos_emr.carlos.form.model.clinical.FormConsult;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
@@ -422,23 +421,19 @@ class OriginalWritersMariaDbIntegrationTest {
         request.getSession().setAttribute("user", PROVIDER);
         request.setParameter("saveandbill", "FAKE");
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), actor);
-        try (var servlet = mockStatic(CurrentRequest.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            var action = newController(WcbFormController.class);
-            for (var setter : WcbFormController.class.getMethods()) {
-                if (setter.getName().startsWith("setW_") && setter.getParameterTypes()[0] == String.class) setter.invoke(action, "");
-            }
-            action.setDemographic_no(Integer.toString(patient));
-            action.setW_duration("0");
-            action.setW_servicedate("2026-11-01");
-            action.setW_doi("2026-10-31");
-            action.setW_dob("1980-01-01");
-            String result = action.execute();
-            boolean saved = "newbill".equals(result);
-            assertThat(response.getStatus()).isEqualTo(saved ? 200 : 409);
-            assertThat(request.getAttribute("WCBFormId") != null).as("a report for billing").isEqualTo(saved);
-            return saved;
+        var action = newController(WcbFormController.class);
+        for (var setter : WcbFormController.class.getMethods()) {
+            if (setter.getName().startsWith("setW_") && setter.getParameterTypes()[0] == String.class) setter.invoke(action, "");
         }
+        action.setDemographic_no(Integer.toString(patient));
+        action.setW_duration("0");
+        action.setW_servicedate("2026-11-01");
+        action.setW_doi("2026-10-31");
+        action.setW_dob("1980-01-01");
+        String result = action.execute(request, response);
+        boolean saved = "newbill".equals(result);
+        assertThat(response.getStatus()).isEqualTo(saved ? 200 : 409);
+        assertThat(request.getAttribute("WCBFormId") != null).as("a report for billing").isEqualTo(saved);
+        return saved;
     }
 }

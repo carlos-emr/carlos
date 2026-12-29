@@ -92,8 +92,6 @@ class SearchDemographicAutoCompleteControllerTest extends CarlosWebTestBase {
         when(mockDemographicCustDao.find(anyInt())).thenReturn(null);
 
         action = newController(SearchDemographicAutoCompleteController.class, mockSecurityInfoManager);
-        injectField("request", mockRequest);
-        injectField("response", mockResponse);
     }
 
     private void injectField(String fieldName, Object value) throws Exception {

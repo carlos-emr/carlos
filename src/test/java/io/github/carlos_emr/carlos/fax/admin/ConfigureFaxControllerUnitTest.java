@@ -33,11 +33,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
-import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.FaxConfigDao;
 import io.github.carlos_emr.carlos.commn.model.FaxConfig;
@@ -63,7 +61,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -97,11 +94,8 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
                 throw new java.io.IOException("PRIVATE_RESPONSE_MESSAGE", new IllegalStateException("PRIVATE_RESPONSE_CAUSE"));
             }
         };
-        try (var context = mockStatic(CurrentRequest.class);
-             var logs = io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(ConfigureFaxController.class)) {
-            context.when(CurrentRequest::getRequest).thenReturn(request);
-            context.when(CurrentRequest::getResponse).thenReturn(response);
-            assertThat(newController(ConfigureFaxController.class).execute()).isEqualTo(ConfigureFaxController.NONE);
+        try (var logs = io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(ConfigureFaxController.class)) {
+            assertThat(newController(ConfigureFaxController.class).execute(request, response)).isEqualTo(ConfigureFaxController.NONE);
             verify(faxManager, never()).restartFaxScheduler(any());
             assertThat(logs.messages()).anyMatch(message -> message.contains("Error sending error response"));
             assertThat(logs.messages().toString()).doesNotContain("PRIVATE_RESPONSE");
@@ -133,11 +127,8 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
         }
         request.setMethod("POST");
         request.setParameter("method", method);
-        try (var context = mockStatic(CurrentRequest.class);
-             var logs = io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(ConfigureFaxController.class)) {
-            context.when(CurrentRequest::getRequest).thenReturn(request);
-            context.when(CurrentRequest::getResponse).thenReturn(response);
-            newController(ConfigureFaxController.class).execute();
+        try (var logs = io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(ConfigureFaxController.class)) {
+            newController(ConfigureFaxController.class).execute(request, response);
             assertThat(response.getContentAsString()).contains("\"success\":false").doesNotContain("PRIVATE_SCHEDULER");
             assertThat(logs.messages()).anyMatch(message -> message.contains(failure.getClass().getSimpleName()));
             assertThat(logs.messages().toString()).doesNotContain("PRIVATE_SCHEDULER");
@@ -159,16 +150,12 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
         when(importer.listPendingIncomingFaxes()).thenReturn(inbox);
         request.setMethod("POST");
         request.setParameter("method", "getPendingIncomingFaxes");
-        try (var context = mockStatic(CurrentRequest.class)) {
-            context.when(CurrentRequest::getRequest).thenReturn(request);
-            context.when(CurrentRequest::getResponse).thenReturn(response);
-            newController(ConfigureFaxController.class).execute();
-            var result = OBJECT_MAPPER.readTree(response.getContentAsString());
-            assertThat(result.get("success").asBoolean()).isEqualTo(complete);
-            assertThat(result.has("count")).isEqualTo(complete);
-            if (complete) assertThat(result.get("count").asInt()).isEqualTo(size);
-            assertThat(result.get("faxes").size()).isEqualTo(size);
-        }
+        newController(ConfigureFaxController.class).execute(request, response);
+        var result = OBJECT_MAPPER.readTree(response.getContentAsString());
+        assertThat(result.get("success").asBoolean()).isEqualTo(complete);
+        assertThat(result.has("count")).isEqualTo(complete);
+        if (complete) assertThat(result.get("count").asInt()).isEqualTo(size);
+        assertThat(result.get("faxes").size()).isEqualTo(size);
     }
 
     @Test
@@ -182,11 +169,8 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
         org.mockito.Mockito.doThrow(new IllegalArgumentException("PRIVATE_BACKEND_MESSAGE",
                         new IllegalStateException("PRIVATE_BACKEND_CAUSE")))
                 .when(faxConfigDao).saveEntity(any(FaxConfig.class));
-        try (var context = mockStatic(CurrentRequest.class);
-             var logs = io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(ConfigureFaxController.class)) {
-            context.when(CurrentRequest::getRequest).thenReturn(request);
-            context.when(CurrentRequest::getResponse).thenReturn(response);
-            newController(ConfigureFaxController.class).execute();
+        try (var logs = io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(ConfigureFaxController.class)) {
+            newController(ConfigureFaxController.class).execute(request, response);
             verify(faxConfigDao).saveEntity(any(FaxConfig.class));
             assertThat(response.getContentAsString()).contains("\"success\":false")
                     .contains("There was a problem saving your configuration")
@@ -294,17 +278,12 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod("GET");
         setSrfaxAccountRowParams("1", "4165550100", "test-secret-pw");
 
-        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
-            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
+        newController(ConfigureFaxController.class).execute(request, response);
 
-            newController(ConfigureFaxController.class).execute();
-
-            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            assertThat(response.getErrorMessage()).isEqualTo("Method not allowed");
-            // The verb gate must fire before the config rows are touched.
-            verifyNoInteractions(faxConfigDao);
-        }
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+        assertThat(response.getErrorMessage()).isEqualTo("Method not allowed");
+        // The verb gate must fire before the config rows are touched.
+        verifyNoInteractions(faxConfigDao);
     }
 
     @Test
@@ -314,15 +293,10 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod("GET");
         request.setParameter("method", "restartFaxScheduler");
 
-        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
-            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
+        newController(ConfigureFaxController.class).execute(request, response);
 
-            newController(ConfigureFaxController.class).execute();
-
-            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            verify(faxManager, never()).restartFaxScheduler(any());
-        }
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+        verify(faxManager, never()).restartFaxScheduler(any());
     }
 
     @Test
@@ -338,15 +312,10 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         request.setParameter("method", "getFaxSchedularStatus");
 
-        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
-            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
+        newController(ConfigureFaxController.class).execute(request, response);
 
-            newController(ConfigureFaxController.class).execute();
-
-            verify(faxManager).getFaxSchedularStatus(any(LoggedInInfo.class));
-            assertThat(response.getContentAsString()).contains("schedulerRunning");
-        }
+        verify(faxManager).getFaxSchedularStatus(any(LoggedInInfo.class));
+        assertThat(response.getContentAsString()).contains("schedulerRunning");
     }
 
     @Test
@@ -362,16 +331,11 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod("GET");
         request.setParameter("method", "getFaxSchedularStatus");
 
-        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
-            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
+        newController(ConfigureFaxController.class).execute(request, response);
 
-            newController(ConfigureFaxController.class).execute();
-
-            verify(faxManager).getFaxSchedularStatus(any(LoggedInInfo.class));
-            assertThat(response.getStatus()).isNotEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            assertThat(response.getContentAsString()).contains("schedulerRunning");
-        }
+        verify(faxManager).getFaxSchedularStatus(any(LoggedInInfo.class));
+        assertThat(response.getStatus()).isNotEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+        assertThat(response.getContentAsString()).contains("schedulerRunning");
     }
 
     @Test
@@ -382,17 +346,12 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         setSrfaxAccountRowParams("1", "4165550100", "test-secret-pw");
 
-        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
-            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
+        ConfigureFaxController action = newController(ConfigureFaxController.class);
 
-            ConfigureFaxController action = newController(ConfigureFaxController.class);
-
-            assertThatThrownBy(action::execute)
-                    .isInstanceOf(SecurityException.class)
-                    .hasMessageContaining("(_admin.fax)");
-            verifyNoInteractions(faxConfigDao);
-        }
+        assertThatThrownBy(() -> action.execute(request, response))
+                .isInstanceOf(SecurityException.class)
+                .hasMessageContaining("(_admin.fax)");
+        verifyNoInteractions(faxConfigDao);
     }
 
     @Test
@@ -432,17 +391,13 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         setSrfaxAccountRowParams("1", "0116834000", "test-secret-pw");
         if (changeBinding) request.setParameter("faxUser", "654321");
-        try (var context = mockStatic(CurrentRequest.class)) {
-            context.when(CurrentRequest::getRequest).thenReturn(request);
-            context.when(CurrentRequest::getResponse).thenReturn(response);
-            newController(ConfigureFaxController.class).execute();
-            if (changeBinding) {
-                assertThat(response.getContentAsString()).contains("10-digit North American number");
-                verify(faxConfigDao, never()).saveEntity(any());
-            } else {
-                verify(faxConfigDao).saveEntity(account);
-                assertThat(account.getFaxNumber()).isEqualTo("0116834000");
-            }
+        newController(ConfigureFaxController.class).execute(request, response);
+        if (changeBinding) {
+            assertThat(response.getContentAsString()).contains("10-digit North American number");
+            verify(faxConfigDao, never()).saveEntity(any());
+        } else {
+            verify(faxConfigDao).saveEntity(account);
+            assertThat(account.getFaxNumber()).isEqualTo("0116834000");
         }
     }
 
@@ -481,20 +436,15 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
         // New SRFax row ("0" id) whose fax number cannot normalize to 10 digits.
         setSrfaxAccountRowParams("0", "12345", "test-secret-pw");
 
-        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
-            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
+        newController(ConfigureFaxController.class).execute(request, response);
 
-            newController(ConfigureFaxController.class).execute();
-
-            String body = response.getContentAsString();
-            assertThat(body)
-                    .contains("\"success\":false")
-                    .contains("Fax number must be a 10-digit North American number.");
-            // The IllegalArgumentException aborts the save loop (and the wipe-path fallback
-            // save further down) before any row is persisted.
-            verify(faxConfigDao, never()).saveEntity(any());
-        }
+        String body = response.getContentAsString();
+        assertThat(body)
+                .contains("\"success\":false")
+                .contains("Fax number must be a 10-digit North American number.");
+        // The IllegalArgumentException aborts the save loop (and the wipe-path fallback
+        // save further down) before any row is persisted.
+        verify(faxConfigDao, never()).saveEntity(any());
     }
 
     @Test
@@ -517,20 +467,15 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         setSrfaxAccountRowParams("1", "416-555-0100", ConfigureFaxController.PASSWORD_MASK_SENTINEL);
 
-        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
-            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
+        newController(ConfigureFaxController.class).execute(request, response);
 
-            newController(ConfigureFaxController.class).execute();
-
-            ArgumentCaptor<FaxConfig> savedCaptor = ArgumentCaptor.forClass(FaxConfig.class);
-            verify(faxConfigDao).saveEntity(savedCaptor.capture());
-            // The sentinel round-trip must leave the stored (encrypted-at-rest) credential
-            // intact: getFaxPasswd() decrypts back to the originally stored plain text.
-            assertThat(savedCaptor.getValue().getFaxPasswd()).isEqualTo("stored-secret-value");
-            assertThat(savedCaptor.getValue().getFaxNumber()).isEqualTo("4165550100");
-            assertThat(response.getContentAsString()).contains("\"success\":true");
-        }
+        ArgumentCaptor<FaxConfig> savedCaptor = ArgumentCaptor.forClass(FaxConfig.class);
+        verify(faxConfigDao).saveEntity(savedCaptor.capture());
+        // The sentinel round-trip must leave the stored (encrypted-at-rest) credential
+        // intact: getFaxPasswd() decrypts back to the originally stored plain text.
+        assertThat(savedCaptor.getValue().getFaxPasswd()).isEqualTo("stored-secret-value");
+        assertThat(savedCaptor.getValue().getFaxNumber()).isEqualTo("4165550100");
+        assertThat(response.getContentAsString()).contains("\"success\":true");
     }
 
     @Test
@@ -545,13 +490,9 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
         when(faxConfigDao.getCountAll()).thenReturn(2);
         request.setMethod("POST");
         setSrfaxAccountRowParams("1", "4165550100", ConfigureFaxController.PASSWORD_MASK_SENTINEL);
-        try (var context = mockStatic(CurrentRequest.class)) {
-            context.when(CurrentRequest::getRequest).thenReturn(request);
-            context.when(CurrentRequest::getResponse).thenReturn(response);
-            newController(ConfigureFaxController.class).execute();
-            verify(faxConfigDao, never()).saveEntity(any(FaxConfig.class));
-            assertThat(response.getContentAsString()).contains("inbox already assigned");
-        }
+        newController(ConfigureFaxController.class).execute(request, response);
+        verify(faxConfigDao, never()).saveEntity(any(FaxConfig.class));
+        assertThat(response.getContentAsString()).contains("inbox already assigned");
     }
 
     @Test
@@ -571,18 +512,13 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         setSrfaxAccountRowParams("1", "416-555-0100", ConfigureFaxController.PASSWORD_MASK_SENTINEL);
 
-        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
-            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
+        newController(ConfigureFaxController.class).execute(request, response);
 
-            newController(ConfigureFaxController.class).execute();
-
-            ArgumentCaptor<FaxConfig> savedCaptor = ArgumentCaptor.forClass(FaxConfig.class);
-            verify(faxConfigDao).saveEntity(savedCaptor.capture());
-            assertThat(savedCaptor.getValue().getId()).isEqualTo(1);
-            verify(faxConfigDao, never()).remove(any(Object.class));
-            assertThat(response.getContentAsString()).contains("\"success\":true");
-        }
+        ArgumentCaptor<FaxConfig> savedCaptor = ArgumentCaptor.forClass(FaxConfig.class);
+        verify(faxConfigDao).saveEntity(savedCaptor.capture());
+        assertThat(savedCaptor.getValue().getId()).isEqualTo(1);
+        verify(faxConfigDao, never()).remove(any(Object.class));
+        assertThat(response.getContentAsString()).contains("\"success\":true");
     }
 
     @Test
@@ -598,17 +534,12 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         request.setParameter("method", "configure");
 
-        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
-            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
+        newController(ConfigureFaxController.class).execute(request, response);
 
-            newController(ConfigureFaxController.class).execute();
-
-            verify(faxConfigDao, never()).remove(any(Object.class));
-            verify(faxConfigDao, never()).saveEntity(any(FaxConfig.class));
-            assertThat(response.getContentAsString()).contains("\"success\":false")
-                    .contains("the fax account is missing");
-        }
+        verify(faxConfigDao, never()).remove(any(Object.class));
+        verify(faxConfigDao, never()).saveEntity(any(FaxConfig.class));
+        assertThat(response.getContentAsString()).contains("\"success\":false")
+                .contains("the fax account is missing");
     }
 
     @Test
@@ -624,17 +555,12 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         setSrfaxAccountRowParams(" ", "416-555-0100", ConfigureFaxController.PASSWORD_MASK_SENTINEL);
 
-        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
-            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
+        newController(ConfigureFaxController.class).execute(request, response);
 
-            newController(ConfigureFaxController.class).execute();
-
-            verify(faxConfigDao, never()).saveEntity(any(FaxConfig.class));
-            verify(faxConfigDao, never()).remove(any(Object.class));
-            assertThat(response.getContentAsString()).contains("\"success\":false")
-                    .contains("the fax account is missing");
-        }
+        verify(faxConfigDao, never()).saveEntity(any(FaxConfig.class));
+        verify(faxConfigDao, never()).remove(any(Object.class));
+        assertThat(response.getContentAsString()).contains("\"success\":false")
+                .contains("the fax account is missing");
     }
 
     @Test
@@ -652,15 +578,10 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
         setSrfaxAccountRowParams("1", "416-555-0100", ConfigureFaxController.PASSWORD_MASK_SENTINEL);
         request.setParameter("activeState", "false");
 
-        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
-            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
+        newController(ConfigureFaxController.class).execute(request, response);
 
-            newController(ConfigureFaxController.class).execute();
-
-            assertThat(shown.isActive()).isFalse();
-            verify(faxManager).startFaxSchedulerIfNotRunning(any());
-        }
+        assertThat(shown.isActive()).isFalse();
+        verify(faxManager).startFaxSchedulerIfNotRunning(any());
     }
 
     @Test
@@ -677,15 +598,10 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
         setSrfaxAccountRowParams("1", "416-555-0100", ConfigureFaxController.PASSWORD_MASK_SENTINEL);
         request.setParameter("activeState", "false");
 
-        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
-            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
+        newController(ConfigureFaxController.class).execute(request, response);
 
-            newController(ConfigureFaxController.class).execute();
-
-            assertThat(response.getContentAsString()).contains("\"success\":true");
-            verify(faxManager, never()).startFaxSchedulerIfNotRunning(any());
-        }
+        assertThat(response.getContentAsString()).contains("\"success\":true");
+        verify(faxManager, never()).startFaxSchedulerIfNotRunning(any());
     }
 
     private static FaxConfig storedSrfaxAccount(int id, String accountNumber, String faxNumber) {
@@ -723,15 +639,11 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
             case "plaintext" -> "http://203.0.113.10/relay";
             default -> stored.getUrl();
         });
-        try (var servlet = mockStatic(CurrentRequest.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            newController(ConfigureFaxController.class).execute();
-            assertThat(OBJECT_MAPPER.readTree(response.getContentAsString()).get("success").asBoolean()).isFalse();
-            verify(faxConfigDao, never()).saveEntity(any());
-            assertThat(stored.getUrl()).isEqualTo("https://203.0.113.10/relay");
-            assertThat(stored.getFaxUser()).isEqualTo("123456");
-        }
+        newController(ConfigureFaxController.class).execute(request, response);
+        assertThat(OBJECT_MAPPER.readTree(response.getContentAsString()).get("success").asBoolean()).isFalse();
+        verify(faxConfigDao, never()).saveEntity(any());
+        assertThat(stored.getUrl()).isEqualTo("https://203.0.113.10/relay");
+        assertThat(stored.getFaxUser()).isEqualTo("123456");
     }
 
     @Test
@@ -750,26 +662,21 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("faxUser", "123456");
         request.setParameter("faxUrl", "http://203.0.113.10/relay");
 
-        try (var servlet = mockStatic(CurrentRequest.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            newController(ConfigureFaxController.class).execute();
+        newController(ConfigureFaxController.class).execute(request, response);
 
-            var httpJson = OBJECT_MAPPER.readTree(response.getContentAsString());
-            assertThat(httpJson.get("success").asBoolean()).isFalse();
-            assertThat(httpJson.get("message").asText()).contains("Only SRFax");
-            verify(faxConfigDao, never()).saveEntity(any());
+        var httpJson = OBJECT_MAPPER.readTree(response.getContentAsString());
+        assertThat(httpJson.get("success").asBoolean()).isFalse();
+        assertThat(httpJson.get("message").asText()).contains("Only SRFax");
+        verify(faxConfigDao, never()).saveEntity(any());
 
-            response = new org.springframework.mock.web.MockHttpServletResponse();
-            servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            request.setParameter("faxUrl", "https://203.0.113.10/relay");
-            newController(ConfigureFaxController.class).execute();
+        response = new org.springframework.mock.web.MockHttpServletResponse();
+        request.setParameter("faxUrl", "https://203.0.113.10/relay");
+        newController(ConfigureFaxController.class).execute(request, response);
 
-            var httpsJson = OBJECT_MAPPER.readTree(response.getContentAsString());
-            assertThat(httpsJson.get("success").asBoolean()).isFalse();
-            assertThat(httpsJson.get("message").asText()).contains("Only SRFax");
-            verify(faxConfigDao, never()).saveEntity(any());
-        }
+        var httpsJson = OBJECT_MAPPER.readTree(response.getContentAsString());
+        assertThat(httpsJson.get("success").asBoolean()).isFalse();
+        assertThat(httpsJson.get("message").asText()).contains("Only SRFax");
+        verify(faxConfigDao, never()).saveEntity(any());
     }
 
     @Test
@@ -791,22 +698,17 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         setSrfaxAccountRowParams("1", "4165550100", "test-secret-pw");
 
-        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
-            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
+        newController(ConfigureFaxController.class).execute(request, response);
 
-            newController(ConfigureFaxController.class).execute();
+        ArgumentCaptor<FaxConfig> savedCaptor = ArgumentCaptor.forClass(FaxConfig.class);
+        verify(faxConfigDao).saveEntity(savedCaptor.capture());
+        // The new credential is applied (encrypted at rest, decrypts back)...
+        assertThat(savedCaptor.getValue().getFaxPasswd()).isEqualTo("test-secret-pw");
 
-            ArgumentCaptor<FaxConfig> savedCaptor = ArgumentCaptor.forClass(FaxConfig.class);
-            verify(faxConfigDao).saveEntity(savedCaptor.capture());
-            // The new credential is applied (encrypted at rest, decrypts back)...
-            assertThat(savedCaptor.getValue().getFaxPasswd()).isEqualTo("test-secret-pw");
-
-            String body = response.getContentAsString();
-            // ...and the success response never carries the submitted credential.
-            assertThat(body).contains("\"success\":true");
-            assertThat(body).doesNotContain("test-secret-pw");
-        }
+        String body = response.getContentAsString();
+        // ...and the success response never carries the submitted credential.
+        assertThat(body).contains("\"success\":true");
+        assertThat(body).doesNotContain("test-secret-pw");
     }
 
     @Test
@@ -829,16 +731,11 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
         setSrfaxAccountRowParams("1", "4165550100", "test-secret-pw");
         request.removeParameter("providerType");
 
-        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
-            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
+        newController(ConfigureFaxController.class).execute(request, response);
 
-            newController(ConfigureFaxController.class).execute();
-
-            verify(faxConfigDao, never()).saveEntity(any());
-            assertThat(stored.getProviderType()).isEqualTo(FaxConfig.ProviderType.MIDDLEWARE);
-            assertThat(response.getContentAsString()).contains("\"success\":false", "manual migration");
-        }
+        verify(faxConfigDao, never()).saveEntity(any());
+        assertThat(stored.getProviderType()).isEqualTo(FaxConfig.ProviderType.MIDDLEWARE);
+        assertThat(response.getContentAsString()).contains("\"success\":false", "manual migration");
     }
 
     @Test
@@ -850,16 +747,11 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod("GET");
         setTestConnectionParams("1", "123456", "test-secret-pw");
 
-        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
-            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
+        newController(ConfigureFaxController.class).execute(request, response);
 
-            newController(ConfigureFaxController.class).execute();
-
-            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            // Submitted credentials must never travel to the provider on a GET.
-            verifyNoInteractions(providerClientFactory, providerClient, faxConfigDao, faxManager, securityInfoManager);
-        }
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+        // Submitted credentials must never travel to the provider on a GET.
+        verifyNoInteractions(providerClientFactory, providerClient, faxConfigDao, faxManager, securityInfoManager);
     }
 
     @Test
@@ -871,17 +763,12 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         setTestConnectionParams("1", "123456", "test-secret-pw");
 
-        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
-            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
+        ConfigureFaxController action = newController(ConfigureFaxController.class);
 
-            ConfigureFaxController action = newController(ConfigureFaxController.class);
-
-            assertThatThrownBy(action::execute)
-                    .isInstanceOf(SecurityException.class)
-                    .hasMessageContaining("(_admin.fax)");
-            verifyNoInteractions(providerClientFactory, providerClient);
-        }
+        assertThatThrownBy(() -> action.execute(request, response))
+                .isInstanceOf(SecurityException.class)
+                .hasMessageContaining("(_admin.fax)");
+        verifyNoInteractions(providerClientFactory, providerClient);
     }
 
     @Test
@@ -894,25 +781,20 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
         // -1 is the form's "no stored row yet" id: a brand-new account being tested before save.
         setTestConnectionParams("-1", "123456", "test-secret-pw");
 
-        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
-            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
+        String result = newController(ConfigureFaxController.class).execute(request, response);
 
-            String result = newController(ConfigureFaxController.class).execute();
-
-            ArgumentCaptor<FaxConfig> probeCaptor = ArgumentCaptor.forClass(FaxConfig.class);
-            verify(providerClient).verifyConnection(probeCaptor.capture());
-            // The probe carries the submitted values and the SRFax provider type...
-            assertThat(probeCaptor.getValue().getFaxUser()).isEqualTo("123456");
-            assertThat(probeCaptor.getValue().getFaxPasswd()).isEqualTo("test-secret-pw");
-            assertThat(probeCaptor.getValue().getProviderType()).isEqualTo(FaxConfig.ProviderType.SRFAX);
-            // ...nothing is persisted, and the JSON body reports success.
-            verify(faxConfigDao, never()).saveEntity(any());
-            assertThat(response.getContentAsString())
-                    .contains("\"success\":true")
-                    .contains("Connection successful");
-            assertThat(result).isEqualTo(PageSupport.NONE);
-        }
+        ArgumentCaptor<FaxConfig> probeCaptor = ArgumentCaptor.forClass(FaxConfig.class);
+        verify(providerClient).verifyConnection(probeCaptor.capture());
+        // The probe carries the submitted values and the SRFax provider type...
+        assertThat(probeCaptor.getValue().getFaxUser()).isEqualTo("123456");
+        assertThat(probeCaptor.getValue().getFaxPasswd()).isEqualTo("test-secret-pw");
+        assertThat(probeCaptor.getValue().getProviderType()).isEqualTo(FaxConfig.ProviderType.SRFAX);
+        // ...nothing is persisted, and the JSON body reports success.
+        verify(faxConfigDao, never()).saveEntity(any());
+        assertThat(response.getContentAsString())
+                .contains("\"success\":true")
+                .contains("Connection successful");
+        assertThat(result).isEqualTo(PageSupport.NONE);
     }
 
     @Test
@@ -927,23 +809,18 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         setTestConnectionParams("-1", "123456", "test-secret-pw");
 
-        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
-            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
-
-            try (var logs = io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(ConfigureFaxController.class)) {
-                newController(ConfigureFaxController.class).execute();
-                assertThat(logs.messages()).anyMatch(message -> message.contains("HTTP 401"));
-                assertThat(logs.messages().toString()).doesNotContain("PRIVATE_CONNECTION");
-                assertThat(logs.events()).allMatch(event -> event.getThrown() == null);
-            }
-
-            assertThat(response.getContentAsString())
-                    .contains("\"success\":false")
-                    .contains("Connection failed")
-                    .contains("Provider HTTP 401")
-                    .doesNotContain("PRIVATE_CONNECTION");
+        try (var logs = io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(ConfigureFaxController.class)) {
+            newController(ConfigureFaxController.class).execute(request, response);
+            assertThat(logs.messages()).anyMatch(message -> message.contains("HTTP 401"));
+            assertThat(logs.messages().toString()).doesNotContain("PRIVATE_CONNECTION");
+            assertThat(logs.events()).allMatch(event -> event.getThrown() == null);
         }
+
+        assertThat(response.getContentAsString())
+                .contains("\"success\":false")
+                .contains("Connection failed")
+                .contains("Provider HTTP 401")
+                .doesNotContain("PRIVATE_CONNECTION");
     }
 
     @Test
@@ -964,19 +841,14 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         setTestConnectionParams("1", "123456", ConfigureFaxController.PASSWORD_MASK_SENTINEL);
 
-        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
-            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
+        newController(ConfigureFaxController.class).execute(request, response);
 
-            newController(ConfigureFaxController.class).execute();
-
-            ArgumentCaptor<FaxConfig> probeCaptor = ArgumentCaptor.forClass(FaxConfig.class);
-            verify(providerClient).verifyConnection(probeCaptor.capture());
-            // The sentinel never reaches the provider; the stored credential is tested instead.
-            assertThat(probeCaptor.getValue().getFaxPasswd()).isEqualTo("stored-secret-value");
-            assertThat(response.getContentAsString()).contains("\"success\":true");
-            assertThat(importer.getPollingFailures()).containsOnlyKeys(2);
-        }
+        ArgumentCaptor<FaxConfig> probeCaptor = ArgumentCaptor.forClass(FaxConfig.class);
+        verify(providerClient).verifyConnection(probeCaptor.capture());
+        // The sentinel never reaches the provider; the stored credential is tested instead.
+        assertThat(probeCaptor.getValue().getFaxPasswd()).isEqualTo("stored-secret-value");
+        assertThat(response.getContentAsString()).contains("\"success\":true");
+        assertThat(importer.getPollingFailures()).containsOnlyKeys(2);
     }
 
     @Test
@@ -988,17 +860,12 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         setTestConnectionParams("-1", "123456", ConfigureFaxController.PASSWORD_MASK_SENTINEL);
 
-        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
-            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
+        newController(ConfigureFaxController.class).execute(request, response);
 
-            newController(ConfigureFaxController.class).execute();
-
-            verifyNoInteractions(providerClient);
-            assertThat(response.getContentAsString())
-                    .contains("\"success\":false")
-                    .contains("Enter the SRFax password");
-        }
+        verifyNoInteractions(providerClient);
+        assertThat(response.getContentAsString())
+                .contains("\"success\":false")
+                .contains("Enter the SRFax password");
     }
 
     @Test
@@ -1012,17 +879,12 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         setTestConnectionParams("-1", "987654", "test-secret-pw");
 
-        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
-            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
+        newController(ConfigureFaxController.class).execute(request, response);
 
-            newController(ConfigureFaxController.class).execute();
-
-            String body = response.getContentAsString();
-            assertThat(body).contains("\"success\":false");
-            assertThat(body).doesNotContain("test-secret-pw");
-            assertThat(body).doesNotContain("987654");
-        }
+        String body = response.getContentAsString();
+        assertThat(body).contains("\"success\":false");
+        assertThat(body).doesNotContain("test-secret-pw");
+        assertThat(body).doesNotContain("987654");
     }
 
     @Test
@@ -1034,18 +896,13 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod("PUT");
         setTestConnectionParams("1", "123456", "test-secret-pw");
 
-        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
-            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
+        newController(ConfigureFaxController.class).execute(request, response);
 
-            newController(ConfigureFaxController.class).execute();
-
-            // The gate is POST-only, not merely "not GET": a PUT/PATCH/DELETE body must not
-            // carry credentials to the provider either.
-            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            assertThat(response.getHeader("Allow")).isEqualTo("POST");
-            verifyNoInteractions(providerClientFactory, providerClient);
-        }
+        // The gate is POST-only, not merely "not GET": a PUT/PATCH/DELETE body must not
+        // carry credentials to the provider either.
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+        assertThat(response.getHeader("Allow")).isEqualTo("POST");
+        verifyNoInteractions(providerClientFactory, providerClient);
     }
 
     @Test
@@ -1058,22 +915,17 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
         // The classic mistake: the SRFax login email typed into the account-number field.
         setTestConnectionParams("-1", "someone@example.com", "test-secret-pw");
 
-        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
-            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
+        newController(ConfigureFaxController.class).execute(request, response);
 
-            newController(ConfigureFaxController.class).execute();
-
-            // The digits check runs before the client is resolved, so neither the factory nor
-            // the client may be touched.
-            verifyNoInteractions(providerClientFactory, providerClient);
-            String body = response.getContentAsString();
-            assertThat(body)
-                    .contains("\"success\":false")
-                    .contains("digits only")
-                    .contains("not your login email");
-            assertThat(body).doesNotContain("someone@example.com");
-        }
+        // The digits check runs before the client is resolved, so neither the factory nor
+        // the client may be touched.
+        verifyNoInteractions(providerClientFactory, providerClient);
+        String body = response.getContentAsString();
+        assertThat(body)
+                .contains("\"success\":false")
+                .contains("digits only")
+                .contains("not your login email");
+        assertThat(body).doesNotContain("someone@example.com");
     }
 
     @Test
@@ -1087,17 +939,12 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
         setSrfaxAccountRowParams("0", "4165550100", "test-secret-pw");
         request.setParameter("faxUser", "someone@example.com");
 
-        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
-            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
+        newController(ConfigureFaxController.class).execute(request, response);
 
-            newController(ConfigureFaxController.class).execute();
-
-            assertThat(response.getContentAsString())
-                    .contains("\"success\":false")
-                    .contains("digits only");
-            verify(faxConfigDao, never()).saveEntity(any());
-        }
+        assertThat(response.getContentAsString())
+                .contains("\"success\":false")
+                .contains("digits only");
+        verify(faxConfigDao, never()).saveEntity(any());
     }
 
     @Test
@@ -1112,17 +959,12 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
         setSrfaxAccountRowParams("0", "4165550100", "test-secret-pw");
         request.setParameter("faxUser", "  123456 ");
 
-        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
-            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
+        newController(ConfigureFaxController.class).execute(request, response);
 
-            newController(ConfigureFaxController.class).execute();
-
-            ArgumentCaptor<FaxConfig> savedCaptor = ArgumentCaptor.forClass(FaxConfig.class);
-            verify(faxConfigDao).saveEntity(savedCaptor.capture());
-            // The stored access_id is exactly the validated digits, matching what the probe sends.
-            assertThat(savedCaptor.getValue().getFaxUser()).isEqualTo("123456");
-        }
+        ArgumentCaptor<FaxConfig> savedCaptor = ArgumentCaptor.forClass(FaxConfig.class);
+        verify(faxConfigDao).saveEntity(savedCaptor.capture());
+        // The stored access_id is exactly the validated digits, matching what the probe sends.
+        assertThat(savedCaptor.getValue().getFaxUser()).isEqualTo("123456");
     }
 
     @Test
@@ -1152,16 +994,11 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
         setTestConnectionParams("1", "123456", "test-secret-pw");
         request.setParameter("method", mutator);
 
-        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
-            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
+        newController(ConfigureFaxController.class).execute(request, response);
 
-            newController(ConfigureFaxController.class).execute();
-
-            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            assertThat(response.getHeader("Allow")).isEqualTo("POST");
-            verifyNoInteractions(providerClientFactory, providerClient, faxConfigDao, faxManager, securityInfoManager);
-        }
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+        assertThat(response.getHeader("Allow")).isEqualTo("POST");
+        verifyNoInteractions(providerClientFactory, providerClient, faxConfigDao, faxManager, securityInfoManager);
     }
 
     @Test
@@ -1176,19 +1013,14 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
         setTestConnectionParams("1", "relay-user", "test-secret-pw");
         request.setParameter("providerType", "MIDDLEWARE");
 
-        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
-            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
+        newController(ConfigureFaxController.class).execute(request, response);
 
-            newController(ConfigureFaxController.class).execute();
-
-            String body = response.getContentAsString();
-            assertThat(body)
-                    .contains("\"success\":false")
-                    .contains("Only SRFax");
-            assertThat(body).doesNotContain("test-secret-pw");
-            verifyNoInteractions(providerClientFactory, providerClient);
-        }
+        String body = response.getContentAsString();
+        assertThat(body)
+                .contains("\"success\":false")
+                .contains("Only SRFax");
+        assertThat(body).doesNotContain("test-secret-pw");
+        verifyNoInteractions(providerClientFactory, providerClient);
     }
 
     @Test
@@ -1203,29 +1035,23 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("providerType", "MIDDLEWARE");
         request.setParameter("faxUrl", "http://203.0.113.10/relay");
 
-        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
-            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
+        newController(ConfigureFaxController.class).execute(request, response);
 
-            newController(ConfigureFaxController.class).execute();
+        var httpJson = OBJECT_MAPPER.readTree(response.getContentAsString());
+        assertThat(httpJson.get("success").asBoolean()).isFalse();
+        assertThat(httpJson.get("message").asText()).contains("Only SRFax");
+        verifyNoInteractions(providerClientFactory, providerClient);
 
-            var httpJson = OBJECT_MAPPER.readTree(response.getContentAsString());
-            assertThat(httpJson.get("success").asBoolean()).isFalse();
-            assertThat(httpJson.get("message").asText()).contains("Only SRFax");
-            verifyNoInteractions(providerClientFactory, providerClient);
+        response = new org.springframework.mock.web.MockHttpServletResponse();
+        request.setParameter("faxUrl", "https://203.0.113.10/relay");
 
-            response = new org.springframework.mock.web.MockHttpServletResponse();
-            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
-            request.setParameter("faxUrl", "https://203.0.113.10/relay");
+        newController(ConfigureFaxController.class).execute(request, response);
 
-            newController(ConfigureFaxController.class).execute();
-
-            var httpsJson = OBJECT_MAPPER.readTree(response.getContentAsString());
-            assertThat(httpsJson.get("success").asBoolean()).isFalse();
-            assertThat(httpsJson.get("message").asText())
-                    .contains("Only SRFax");
-            verifyNoInteractions(providerClientFactory, providerClient);
-        }
+        var httpsJson = OBJECT_MAPPER.readTree(response.getContentAsString());
+        assertThat(httpsJson.get("success").asBoolean()).isFalse();
+        assertThat(httpsJson.get("message").asText())
+                .contains("Only SRFax");
+        verifyNoInteractions(providerClientFactory, providerClient);
     }
 
     @Test
@@ -1240,22 +1066,17 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
         setTestConnectionParams("-1", "123456", "test-secret-pw");
         request.setParameter("providerType", "BOGUS<script>");
 
-        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
-            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
+        newController(ConfigureFaxController.class).execute(request, response);
 
-            newController(ConfigureFaxController.class).execute();
-
-            // resolveProviderType throws IllegalArgumentException: it must be caught and
-            // rendered as a JSON failure (not escape as an HTML error page), with the raw
-            // input sanitized, and before the client is ever resolved.
-            String body = response.getContentAsString();
-            assertThat(body)
-                    .contains("\"success\":false")
-                    .contains("Invalid provider type. Only SRFax");
-            assertThat(body).doesNotContain("<script>").doesNotContain("null");
-            verifyNoInteractions(providerClientFactory, providerClient);
-        }
+        // resolveProviderType throws IllegalArgumentException: it must be caught and
+        // rendered as a JSON failure (not escape as an HTML error page), with the raw
+        // input sanitized, and before the client is ever resolved.
+        String body = response.getContentAsString();
+        assertThat(body)
+                .contains("\"success\":false")
+                .contains("Invalid provider type. Only SRFax");
+        assertThat(body).doesNotContain("<script>").doesNotContain("null");
+        verifyNoInteractions(providerClientFactory, providerClient);
     }
 
     @Test
@@ -1279,19 +1100,14 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
         setSrfaxAccountRowParams("1", "4165550100", "**********");
         request.setParameter("faxUser", "someone@example.com");
 
-        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
-            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
+        newController(ConfigureFaxController.class).execute(request, response);
 
-            newController(ConfigureFaxController.class).execute();
-
-            // The rule applies to legacy rows too: the admin is told to fix the value rather
-            // than silently re-persisting an access_id SRFax will keep rejecting.
-            assertThat(response.getContentAsString())
-                    .contains("\"success\":false")
-                    .contains("digits only");
-            verify(faxConfigDao, never()).saveEntity(any());
-        }
+        // The rule applies to legacy rows too: the admin is told to fix the value rather
+        // than silently re-persisting an access_id SRFax will keep rejecting.
+        assertThat(response.getContentAsString())
+                .contains("\"success\":false")
+                .contains("digits only");
+        verify(faxConfigDao, never()).saveEntity(any());
     }
 
     @Test
@@ -1306,17 +1122,12 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         setTestConnectionParams("-1", "", "test-secret-pw");
 
-        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
-            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
+        newController(ConfigureFaxController.class).execute(request, response);
 
-            newController(ConfigureFaxController.class).execute();
-
-            assertThat(response.getContentAsString())
-                    .contains("\"success\":false")
-                    .contains("Saisissez le num")
-                    .doesNotContain("Enter the SRFax account number");
-        }
+        assertThat(response.getContentAsString())
+                .contains("\"success\":false")
+                .contains("Saisissez le num")
+                .doesNotContain("Enter the SRFax account number");
     }
 
     @Test
@@ -1329,16 +1140,11 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         setTestConnectionParams("-1", "", "test-secret-pw");
 
-        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
-            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
+        newController(ConfigureFaxController.class).execute(request, response);
 
-            newController(ConfigureFaxController.class).execute();
-
-            assertThat(response.getContentAsString())
-                    .contains("\"success\":false")
-                    .contains("Enter the SRFax account number to test the connection.");
-        }
+        assertThat(response.getContentAsString())
+                .contains("\"success\":false")
+                .contains("Enter the SRFax account number to test the connection.");
     }
 
     private io.github.carlos_emr.carlos.fax.core.FaxImporter importerWithCappedBackoff() {
@@ -1376,16 +1182,12 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
                 .when(faxConfigDao).saveEntity(any(FaxConfig.class));
         request.setMethod("POST");
         setSrfaxAccountRowParams("1", "4165550100", "FAKE-updated-password");
-        try (var servlet = mockStatic(CurrentRequest.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            newController(ConfigureFaxController.class).execute();
-            assertThat(OBJECT_MAPPER.readTree(response.getContentAsString()).get("success").asBoolean())
-                    .isEqualTo(!failSave);
-            if (failSave) assertThat(importer.getPollingFailures()).isEqualTo(original);
-            else assertThat(importer.getPollingFailures()).containsOnlyKeys(2);
-            assertThat(importer.getPollingFailures().get(2)).isEqualTo(original.get(2));
-        }
+        newController(ConfigureFaxController.class).execute(request, response);
+        assertThat(OBJECT_MAPPER.readTree(response.getContentAsString()).get("success").asBoolean())
+                .isEqualTo(!failSave);
+        if (failSave) assertThat(importer.getPollingFailures()).isEqualTo(original);
+        else assertThat(importer.getPollingFailures()).containsOnlyKeys(2);
+        assertThat(importer.getPollingFailures().get(2)).isEqualTo(original.get(2));
     }
 
     @org.junit.jupiter.params.ParameterizedTest
@@ -1418,16 +1220,12 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
                 .when(providerClient).verifyConnection(any(FaxConfig.class));
         request.setMethod("POST");
         setTestConnectionParams(account, "123456", "FAKE-probed-password");
-        try (var servlet = mockStatic(CurrentRequest.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            newController(ConfigureFaxController.class).execute();
-            assertThat(OBJECT_MAPPER.readTree(response.getContentAsString()).get("success").asBoolean()).isEqualTo(success);
-            if (storedProvider == FaxConfig.ProviderType.MIDDLEWARE) verifyNoInteractions(providerClient);
-            if (clearsBackoff) assertThat(importer.getPollingFailures()).containsOnlyKeys(2);
-            else assertThat(importer.getPollingFailures()).isEqualTo(original);
-            assertThat(importer.getPollingFailures().get(2)).isEqualTo(original.get(2));
-        }
+        newController(ConfigureFaxController.class).execute(request, response);
+        assertThat(OBJECT_MAPPER.readTree(response.getContentAsString()).get("success").asBoolean()).isEqualTo(success);
+        if (storedProvider == FaxConfig.ProviderType.MIDDLEWARE) verifyNoInteractions(providerClient);
+        if (clearsBackoff) assertThat(importer.getPollingFailures()).containsOnlyKeys(2);
+        else assertThat(importer.getPollingFailures()).isEqualTo(original);
+        assertThat(importer.getPollingFailures().get(2)).isEqualTo(original.get(2));
     }
 
     @Test
@@ -1452,11 +1250,7 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         setTestConnectionParams("1", "123456", "FAKE-probed-password");
 
-        try (var servlet = mockStatic(CurrentRequest.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            newController(ConfigureFaxController.class).execute();
-        }
+        newController(ConfigureFaxController.class).execute(request, response);
 
         assertThat(response.getContentAsString()).contains("\"success\":true");
         assertThat(importer.getPollingFailures()).containsKeys(1, 2);
@@ -1475,11 +1269,7 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         setTestConnectionParams("1", "123456", "FAKE-probed-password");
 
-        try (var servlet = mockStatic(CurrentRequest.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            newController(ConfigureFaxController.class).execute();
-        }
+        newController(ConfigureFaxController.class).execute(request, response);
 
         assertThat(response.getContentAsString()).contains("\"success\":true");
         verify(providerClient).verifyConnection(any(FaxConfig.class));
@@ -1497,11 +1287,7 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
         when(faxConfigDao.find(1)).thenReturn(stored).thenThrow(new IllegalStateException("FAKE lookup failure"));
         request.setMethod("POST");
         setTestConnectionParams("1", "123456", "FAKE-probed-password");
-        try (var servlet = mockStatic(CurrentRequest.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            newController(ConfigureFaxController.class).execute();
-        }
+        newController(ConfigureFaxController.class).execute(request, response);
         assertThat(response.getContentAsString()).contains("\"success\":true");
         assertThat(importer.getPollingFailures()).isEqualTo(original);
     }
@@ -1557,14 +1343,10 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
             }
             return null;
         }).when(faxConfigDao).saveEntity(any(FaxConfig.class));
-        try (var servlet = mockStatic(CurrentRequest.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            newController(ConfigureFaxController.class).execute();
-            assertThat(OBJECT_MAPPER.readTree(response.getContentAsString()).get("success").asBoolean()).isFalse();
-            assertThat(importer.getPollingFailures()).containsOnlyKeys(2);
-            assertThat(importer.getPollingFailures().get(2)).isEqualTo(secondFailure);
-        }
+        newController(ConfigureFaxController.class).execute(request, response);
+        assertThat(OBJECT_MAPPER.readTree(response.getContentAsString()).get("success").asBoolean()).isFalse();
+        assertThat(importer.getPollingFailures()).containsOnlyKeys(2);
+        assertThat(importer.getPollingFailures().get(2)).isEqualTo(secondFailure);
     }
 
     @ParameterizedTest
@@ -1581,11 +1363,7 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
                     .when(faxManager).startFaxSchedulerIfNotRunning(any(LoggedInInfo.class));
         }
         submitTwoSrfaxAccounts();
-        try (var servlet = mockStatic(CurrentRequest.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            newController(ConfigureFaxController.class).execute();
-        }
+        newController(ConfigureFaxController.class).execute(request, response);
         var result = OBJECT_MAPPER.readTree(response.getContentAsString());
         assertThat(result.get("success").asBoolean()).isTrue();
         String message = result.get("message").asText();
@@ -1608,13 +1386,9 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
         when(faxConfigDao.findAll(isNull(), isNull())).thenReturn(List.of(retired));
         request.setMethod("POST");
         setSrfaxAccountRowParams("-1", "1-416-555-0100", "test-only");
-        try (var servlet = mockStatic(CurrentRequest.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            newController(ConfigureFaxController.class).execute();
-            assertThat(response.getContentAsString()).contains("\"success\":false", "Reconcile");
-            verify(faxConfigDao, never()).saveEntity(any());
-        }
+        newController(ConfigureFaxController.class).execute(request, response);
+        assertThat(response.getContentAsString()).contains("\"success\":false", "Reconcile");
+        verify(faxConfigDao, never()).saveEntity(any());
     }
 
     @Test
@@ -1623,13 +1397,9 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
         grantConfigureWrite(true);
         submitTwoSrfaxAccounts();
         request.setParameter("faxNumber", new String[]{"4165550100", "1-416-555-0100"});
-        try (var servlet = mockStatic(CurrentRequest.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            newController(ConfigureFaxController.class).execute();
-            assertThat(response.getContentAsString()).contains("\"success\":false", "already assigned");
-            verify(faxConfigDao, never()).saveEntity(any());
-        }
+        newController(ConfigureFaxController.class).execute(request, response);
+        assertThat(response.getContentAsString()).contains("\"success\":false", "already assigned");
+        verify(faxConfigDao, never()).saveEntity(any());
     }
 
     @org.junit.jupiter.params.ParameterizedTest
@@ -1654,14 +1424,10 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         setSrfaxAccountRowParams(id, "4165550100",
                 "masked".equals(credential) ? ConfigureFaxController.PASSWORD_MASK_SENTINEL : credential);
-        try (var servlet = mockStatic(CurrentRequest.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            newController(ConfigureFaxController.class).execute();
-            assertThat(response.getContentAsString()).contains("\"success\":false", expected);
-            verify(faxConfigDao, never()).saveEntity(any());
-            assertThat(stored.getFaxUser()).isEqualTo("654321");
-        }
+        newController(ConfigureFaxController.class).execute(request, response);
+        assertThat(response.getContentAsString()).contains("\"success\":false", expected);
+        verify(faxConfigDao, never()).saveEntity(any());
+        assertThat(stored.getFaxUser()).isEqualTo("654321");
     }
 
     @org.junit.jupiter.params.ParameterizedTest
@@ -1672,14 +1438,10 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         setSrfaxAccountRowParams("-1", "4165550100", "FAKE-new");
         request.setParameter(field, "FAKE-unused");
-        try (var servlet = mockStatic(CurrentRequest.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            newController(ConfigureFaxController.class).execute();
-            assertThat(response.getContentAsString()).contains("\"success\":false", "Relay settings").doesNotContain("FAKE");
-            verify(faxConfigDao, never()).saveEntity(any());
-            verifyNoInteractions(providerClientFactory);
-        }
+        newController(ConfigureFaxController.class).execute(request, response);
+        assertThat(response.getContentAsString()).contains("\"success\":false", "Relay settings").doesNotContain("FAKE");
+        verify(faxConfigDao, never()).saveEntity(any());
+        verifyNoInteractions(providerClientFactory);
     }
 
     @org.junit.jupiter.params.ParameterizedTest
@@ -1697,17 +1459,13 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
             case "short" -> request.setParameter("faxPassword", ConfigureFaxController.PASSWORD_MASK_SENTINEL);
             default -> request.setParameter("faxPassword", new String[]{"", ""});
         }
-        try (var servlet = mockStatic(CurrentRequest.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            newController(ConfigureFaxController.class).execute();
-            assertThat(response.getContentAsString()).contains("\"success\":true");
-            for (FaxConfig account : List.of(first, second)) {
-                verify(faxConfigDao).saveEntity(account);
-                assertThat(account.getFaxPasswd()).isEqualTo("stored-secret-value");
-            }
-            assertThat(second.getFaxNumber()).isEqualTo("4165550101");
+        newController(ConfigureFaxController.class).execute(request, response);
+        assertThat(response.getContentAsString()).contains("\"success\":true");
+        for (FaxConfig account : List.of(first, second)) {
+            verify(faxConfigDao).saveEntity(account);
+            assertThat(account.getFaxPasswd()).isEqualTo("stored-secret-value");
         }
+        assertThat(second.getFaxNumber()).isEqualTo("4165550101");
     }
 
     @org.junit.jupiter.params.ParameterizedTest
@@ -1720,13 +1478,9 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
         when(faxConfigDao.find(1)).thenReturn(stored);
         request.setMethod("POST");
         setTestConnectionParams("1", differentUser ? "654321" : "123456", ConfigureFaxController.PASSWORD_MASK_SENTINEL);
-        try (var servlet = mockStatic(CurrentRequest.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            newController(ConfigureFaxController.class).execute();
-            assertThat(response.getContentAsString()).contains("\"success\":false", "Enter the SRFax password");
-            verifyNoInteractions(providerClientFactory);
-        }
+        newController(ConfigureFaxController.class).execute(request, response);
+        assertThat(response.getContentAsString()).contains("\"success\":false", "Enter the SRFax password");
+        verifyNoInteractions(providerClientFactory);
     }
 
     @Test
@@ -1742,12 +1496,8 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
         when(faxConfigDao.find(1)).thenReturn(current, retired);
         request.setMethod("POST");
         setTestConnectionParams("1", "123456", ConfigureFaxController.PASSWORD_MASK_SENTINEL);
-        try (var servlet = mockStatic(CurrentRequest.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            newController(ConfigureFaxController.class).execute();
-            assertThat(response.getContentAsString()).contains("\"success\":true");
-            assertThat(importer.getPollingFailures()).isEqualTo(original);
-        }
+        newController(ConfigureFaxController.class).execute(request, response);
+        assertThat(response.getContentAsString()).contains("\"success\":true");
+        assertThat(importer.getPollingFailures()).isEqualTo(original);
     }
 }

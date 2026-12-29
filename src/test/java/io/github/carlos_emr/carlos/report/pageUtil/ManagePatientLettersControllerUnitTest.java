@@ -31,7 +31,6 @@ import java.util.Set;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
 import io.github.carlos_emr.carlos.commn.dao.LogLettersDao;
@@ -87,7 +86,6 @@ class ManagePatientLettersControllerUnitTest extends CarlosUnitTestBase {
 
     private static final String MINIMAL_HTML = "<!DOCTYPE html><html><body><p>Hello ${today}</p></body></html>";
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
 
     private SecurityInfoManager securityInfoManager;
@@ -122,9 +120,6 @@ class ManagePatientLettersControllerUnitTest extends CarlosUnitTestBase {
         request.addParameter("reportName", "FAKE reminder letter");
         response = new MockHttpServletResponse();
 
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
@@ -140,9 +135,6 @@ class ManagePatientLettersControllerUnitTest extends CarlosUnitTestBase {
     void tearDown() throws Exception {
         if (loggedInInfoMock != null) {
             loggedInInfoMock.close();
-        }
-        if (servletActionContextMock != null) {
-            servletActionContextMock.close();
         }
         if (uploadTemp != null) {
             Files.deleteIfExists(uploadTemp.toPath());
@@ -180,7 +172,7 @@ class ManagePatientLettersControllerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(true);
 
         var action = newController(ManagePatientLettersController.class);
-        assertThatThrownBy(action::execute)
+        assertThatThrownBy(() -> action.execute(request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage(PatientLetterTemplateAccess.DENIED_MESSAGE);
         verifyNoInteractions(reportLettersDao, pdfService);
@@ -196,7 +188,7 @@ class ManagePatientLettersControllerUnitTest extends CarlosUnitTestBase {
         var action = newController(ManagePatientLettersController.class);
         action.withUploadedFiles(List.of(upload("reportFile", "Clinic Letter.html")));
 
-        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
         ArgumentCaptor<ReportLetters> saved = ArgumentCaptor.forClass(ReportLetters.class);
         verify(reportLettersDao).persist(saved.capture());
         assertThat(saved.getValue().getFileName()).isEqualTo("Clinic_Letter.html");
@@ -213,7 +205,7 @@ class ManagePatientLettersControllerUnitTest extends CarlosUnitTestBase {
         var action = newController(ManagePatientLettersController.class);
         action.withUploadedFiles(List.of(upload("reportFile", "bad-script.html")));
 
-        assertThat(action.execute()).isEqualTo(PageSupport.INPUT);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.INPUT);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         assertThat(request.getAttribute("letterUploadFailed")).isEqualTo(Boolean.TRUE);
         List<Problem> problems = (List<Problem>) request.getAttribute("letterUploadProblems");
@@ -231,7 +223,7 @@ class ManagePatientLettersControllerUnitTest extends CarlosUnitTestBase {
         var action = newController(ManagePatientLettersController.class);
         action.withUploadedFiles(List.of(upload("reportFile", "letter.html")));
 
-        assertThat(action.execute()).isEqualTo(PageSupport.INPUT);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.INPUT);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         assertThat(request.getAttribute("letterUploadFailed")).isEqualTo(Boolean.TRUE);
         List<Problem> problems = (List<Problem>) request.getAttribute("letterUploadProblems");
@@ -247,7 +239,7 @@ class ManagePatientLettersControllerUnitTest extends CarlosUnitTestBase {
         var action = newController(ManagePatientLettersController.class);
         action.withUploadedFiles(List.of(upload("reportFile", "letter.html")));
 
-        assertThat(action.execute()).isEqualTo(PageSupport.INPUT);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.INPUT);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
         assertThat(request.getAttribute("letterUploadFailed")).isEqualTo(Boolean.TRUE);
         verify(reportLettersDao, never()).persist(any());
@@ -264,7 +256,7 @@ class ManagePatientLettersControllerUnitTest extends CarlosUnitTestBase {
         var action = newController(ManagePatientLettersController.class);
         action.withUploadedFiles(List.of(upload("reportFile", "large.html")));
 
-        assertThat(action.execute()).isEqualTo(PageSupport.INPUT);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.INPUT);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         assertThat(request.getAttribute("letterUploadFailed")).isEqualTo(Boolean.TRUE);
         List<Problem> problems = (List<Problem>) request.getAttribute("letterUploadProblems");
@@ -285,7 +277,7 @@ class ManagePatientLettersControllerUnitTest extends CarlosUnitTestBase {
 
         assertThat(action.getReportFile()).isNull();
         assertThat(action.getReportFileFileName()).isNull();
-        assertThat(action.execute()).isEqualTo(PageSupport.INPUT);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.INPUT);
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(request.getAttribute("letterUploadFailed")).isEqualTo(Boolean.TRUE);
         verifyNoInteractions(reportLettersDao);
@@ -301,7 +293,7 @@ class ManagePatientLettersControllerUnitTest extends CarlosUnitTestBase {
         }
         var action = newController(ManagePatientLettersController.class);
         action.withUploadedFiles(List.of(upload("reportFile", "letter.html")));
-        assertThat(action.execute()).isEqualTo(PageSupport.INPUT);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.INPUT);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         assertThat(request.getAttribute("letterUploadFailed")).isEqualTo(Boolean.TRUE);
         verifyNoInteractions(reportLettersDao);
@@ -320,7 +312,7 @@ class ManagePatientLettersControllerUnitTest extends CarlosUnitTestBase {
             var action = newController(ManagePatientLettersController.class);
             action.withUploadedFiles(List.of(upload("reportFile", "legacy.jrxml")));
 
-            assertThat(action.execute()).isEqualTo(PageSupport.INPUT);
+            assertThat(action.execute(request, response)).isEqualTo(PageSupport.INPUT);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
             assertThat(request.getAttribute("letterUploadFailed")).isEqualTo(Boolean.TRUE);
             List<Problem> problems = (List<Problem>) request.getAttribute("letterUploadProblems");
@@ -344,7 +336,7 @@ class ManagePatientLettersControllerUnitTest extends CarlosUnitTestBase {
 
             assertThat(action.getReportFile()).isNull();
             assertThat(action.getReportFileFileName()).isNull();
-            assertThat(action.execute()).isEqualTo(PageSupport.INPUT);
+            assertThat(action.execute(request, response)).isEqualTo(PageSupport.INPUT);
             assertThat(response.getStatus()).isEqualTo(400);
             assertThat(request.getAttribute("letterUploadFailed")).isEqualTo(Boolean.TRUE);
             verifyNoInteractions(reportLettersDao);
@@ -357,7 +349,7 @@ class ManagePatientLettersControllerUnitTest extends CarlosUnitTestBase {
             ManagePatientLettersController action = newController(ManagePatientLettersController.class);
             action.withUploadedFiles(List.of(upload("reportFile", "letter.html")));
 
-            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+            assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             verifyNoInteractions(reportLettersDao);
         }
@@ -369,7 +361,7 @@ class ManagePatientLettersControllerUnitTest extends CarlosUnitTestBase {
         Files.writeString(uploadTemp.toPath(), "not XML");
         ManagePatientLettersController action = newController(ManagePatientLettersController.class);
         action.withUploadedFiles(List.of(upload("reportFile", "letter.html")));
-        assertThat(action.execute()).isEqualTo(PageSupport.INPUT);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.INPUT);
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(request.getAttribute("letterUploadFailed")).isEqualTo(Boolean.TRUE);
         List<Problem> problems = (List<Problem>) request.getAttribute("letterUploadProblems");
@@ -383,7 +375,7 @@ class ManagePatientLettersControllerUnitTest extends CarlosUnitTestBase {
             request.setParameter("reportName", name);
             ManagePatientLettersController action = newController(ManagePatientLettersController.class);
             action.withUploadedFiles(List.of(upload("reportFile", "letter.html")));
-            assertThat(action.execute()).isEqualTo(PageSupport.INPUT);
+            assertThat(action.execute(request, response)).isEqualTo(PageSupport.INPUT);
             assertThat(response.getStatus()).isEqualTo(400);
         }
         verifyNoInteractions(reportLettersDao);

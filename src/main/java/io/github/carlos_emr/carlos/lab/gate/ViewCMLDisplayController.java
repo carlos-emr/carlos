@@ -15,7 +15,6 @@ package io.github.carlos_emr.carlos.lab.gate;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -55,8 +54,7 @@ public final class ViewCMLDisplayController extends PageSupport {
 
     @RequestMapping(path = "/lab/CA/ON/ViewCMLDisplay", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/lab/CA/ON/CMLDisplay.jsp")
-    public String execute() throws Exception {
-        HttpServletRequest request = CurrentRequest.getRequest();
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_lab", "r", null)) {
@@ -66,7 +64,7 @@ public final class ViewCMLDisplayController extends PageSupport {
         String segment = request.getParameter("segmentID");
         Integer labNo = LabPatientAccess.positiveIdentity(segment);
         if (labNo == null) {
-            CurrentRequest.getResponse().setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
         LabPatientAccess.requireLab(securityInfoManager, patientLabRoutingDao, loggedInInfo, labNo, "CML");
@@ -74,7 +72,7 @@ public final class ViewCMLDisplayController extends PageSupport {
         // comments. Authorize the same server-resolved chain (CMLLabTest.populateLab) up front.
         String versions = new MDSResultsData().getCmlVersionChain(segment).ids();
         if (!LabPatientAccess.requireOtherVersions(securityInfoManager, patientLabRoutingDao, loggedInInfo, labNo, versions, "CML")) {
-            CurrentRequest.getResponse().setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
 

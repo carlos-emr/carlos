@@ -34,11 +34,9 @@ import java.io.IOException;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 
 
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -53,9 +51,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
 public final class RxAddReactionController extends PageSupport {
     private final SecurityInfoManager securityInfoManager;
 
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     public RxAddReactionController(SecurityInfoManager securityInfoManager) {
         this.securityInfoManager = securityInfoManager;
     }
@@ -64,17 +59,17 @@ public final class RxAddReactionController extends PageSupport {
     @RequestMapping(path = {"/carlosrx/addReaction", "/carlosrx/addReaction2"},
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/carlosrx/AddReaction2.jsp")
-    public String addReaction() throws IOException, ServletException {
-        return execute();
+    public String addReaction(HttpServletRequest request) throws IOException, ServletException {
+        return execute(request);
     }
 
     @RequestMapping(path = {"/rx/addReaction", "/rx/addReaction2"}, method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/rx/AddReaction2.jsp")
-    public String rxAddReaction() throws IOException, ServletException {
-        return execute();
+    public String rxAddReaction(HttpServletRequest request) throws IOException, ServletException {
+        return execute(request);
     }
 
-    public String execute()
+    public String execute(HttpServletRequest request)
             throws IOException, ServletException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_rx", "w", null)) {

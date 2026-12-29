@@ -6,7 +6,6 @@
  */
 package io.github.carlos_emr.carlos.messenger.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.commn.dao.MessageTblDao;
@@ -23,7 +22,6 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
@@ -63,18 +61,14 @@ class MsgDisplayDemographicMessagesControllerUnitTest extends CarlosUnitTestBase
         request.getSession().setAttribute("msgSessionBean", bean);
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        try (MockedStatic<CurrentRequest> servlet = mockStatic(CurrentRequest.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            MsgDisplayDemographicMessagesController action = newController(MsgDisplayDemographicMessagesController.class);
-            action.setMessageNo(new String[]{"100"});
+        MsgDisplayDemographicMessagesController action = newController(MsgDisplayDemographicMessagesController.class);
+        action.setMessageNo(new String[]{"100"});
 
-            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
 
-            assertThat(response.getStatus()).isEqualTo(405);
-            assertThat(response.getHeader("Allow")).isEqualTo("POST");
-            verifyNoInteractions(messages, mappings);
-        }
+        assertThat(response.getStatus()).isEqualTo(405);
+        assertThat(response.getHeader("Allow")).isEqualTo("POST");
+        verifyNoInteractions(messages, mappings);
     }
 
     @Test
@@ -105,14 +99,10 @@ class MsgDisplayDemographicMessagesControllerUnitTest extends CarlosUnitTestBase
         when(securityInfoManager.isAllowedAccessToPatientRecord(login, 123)).thenReturn(true);
         when(securityInfoManager.hasPrivilege(any(), eq("_msg"), eq("r"), isNull())).thenReturn(true);
 
-        try (MockedStatic<CurrentRequest> servletActionContext = mockStatic(CurrentRequest.class);
-             LogCapture capture = LogCapture.forLogger(MsgDisplayDemographicMessagesController.class)) {
-            servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
-            servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
-
+        try (LogCapture capture = LogCapture.forLogger(MsgDisplayDemographicMessagesController.class)) {
             MsgDisplayDemographicMessagesController action = newController(MsgDisplayDemographicMessagesController.class);
 
-            assertThat(action.execute()).isEqualTo("demoMsg");
+            assertThat(action.execute(request, response)).isEqualTo("demoMsg");
 
             MsgSessionBean stored = (MsgSessionBean) request.getSession().getAttribute("msgSessionBean");
             assertThat(stored).isSameAs(draft);
@@ -136,14 +126,10 @@ class MsgDisplayDemographicMessagesControllerUnitTest extends CarlosUnitTestBase
         request.addParameter("demographic_no", "123\r\nforged-demo");
         when(securityInfoManager.hasPrivilege(any(), eq("_msg"), eq("r"), isNull())).thenReturn(true);
 
-        try (MockedStatic<CurrentRequest> servletActionContext = mockStatic(CurrentRequest.class);
-             LogCapture capture = LogCapture.forLogger(MsgDisplayDemographicMessagesController.class)) {
-            servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
-            servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
-
+        try (LogCapture capture = LogCapture.forLogger(MsgDisplayDemographicMessagesController.class)) {
             MsgDisplayDemographicMessagesController action = newController(MsgDisplayDemographicMessagesController.class);
 
-            assertThat(action.execute()).isEqualTo("none");
+            assertThat(action.execute(request, response)).isEqualTo("none");
             assertThat(response.getStatus()).isEqualTo(404);
 
             LogEvent event = capture.events().stream()
@@ -170,16 +156,11 @@ class MsgDisplayDemographicMessagesControllerUnitTest extends CarlosUnitTestBase
         request.getSession(true).setAttribute("user", "999998");
         when(securityInfoManager.hasPrivilege(any(), eq("_msg"), eq("r"), isNull())).thenReturn(true);
 
-        try (MockedStatic<CurrentRequest> servletActionContext = mockStatic(CurrentRequest.class)) {
-            servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
-            servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
+        MsgDisplayDemographicMessagesController action = newController(MsgDisplayDemographicMessagesController.class);
 
-            MsgDisplayDemographicMessagesController action = newController(MsgDisplayDemographicMessagesController.class);
-
-            assertThat(action.execute()).isEqualTo("none");
-            assertThat(response.getStatus()).isEqualTo(404);
-            verifyNoInteractions(providerManager);
-        }
+        assertThat(action.execute(request, response)).isEqualTo("none");
+        assertThat(response.getStatus()).isEqualTo(404);
+        verifyNoInteractions(providerManager);
     }
 
     @Test
@@ -198,9 +179,7 @@ class MsgDisplayDemographicMessagesControllerUnitTest extends CarlosUnitTestBase
         var request = new MockHttpServletRequest("POST", "/demographic/messages");
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), login);
         request.addParameter("demographic_no", "123");
-        try (var servlet = mockStatic(CurrentRequest.class); var access = mockStatic(MsgAttachmentAccess.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
+        try (var access = mockStatic(MsgAttachmentAccess.class)) {
             access.when(() -> MsgAttachmentAccess.canReadChart(login, "123")).thenReturn(true);
             var message = mock(io.github.carlos_emr.carlos.commn.model.MessageTbl.class);
             access.when(() -> MsgAttachmentAccess.find(login, 41)).thenReturn(message);
@@ -208,7 +187,7 @@ class MsgDisplayDemographicMessagesControllerUnitTest extends CarlosUnitTestBase
             org.mockito.Mockito.doThrow(new IllegalStateException()).when(mappings).remove(42, 123);
             var action = newController(MsgDisplayDemographicMessagesController.class);
             action.setMessageNo(new String[]{"41", "42"});
-            org.assertj.core.api.Assertions.assertThatThrownBy(action::execute).isInstanceOf(IllegalStateException.class);
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> action.execute(request, new MockHttpServletResponse())).isInstanceOf(IllegalStateException.class);
             org.mockito.Mockito.verify(mappings).remove(41, 123);
             org.mockito.Mockito.verify(transactions).rollback(status);
             org.mockito.Mockito.verify(transactions, org.mockito.Mockito.never()).commit(any());
@@ -290,15 +269,13 @@ class MsgDisplayDemographicMessagesControllerUnitTest extends CarlosUnitTestBase
     private record Display(MockHttpServletRequest request, LoggedInInfo login) {
         /** Runs the action; it reads the request when it is constructed, so build it inside the mock. */
         String run(String[] selection) throws Exception {
-            try (var servlet = mockStatic(CurrentRequest.class); var access = mockStatic(MsgAttachmentAccess.class)) {
-                servlet.when(CurrentRequest::getRequest).thenReturn(request);
-                servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
+            try (var access = mockStatic(MsgAttachmentAccess.class)) {
                 access.when(() -> MsgAttachmentAccess.canReadChart(login, "123")).thenReturn(true);
                 var action = newController(MsgDisplayDemographicMessagesController.class);
                 if (selection != null) {
                     action.setMessageNo(selection);
                 }
-                return action.execute();
+                return action.execute(request, new MockHttpServletResponse());
             }
         }
     }

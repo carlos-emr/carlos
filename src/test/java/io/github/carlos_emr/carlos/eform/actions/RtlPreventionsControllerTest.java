@@ -21,7 +21,6 @@
  */
 package io.github.carlos_emr.carlos.eform.actions;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.model.Prevention;
 import io.github.carlos_emr.carlos.managers.PreventionManager;
@@ -65,7 +64,6 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 @Tag("eform")
 class RtlPreventionsControllerTest extends CarlosUnitTestBase {
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
 
     @Mock
@@ -90,11 +88,6 @@ class RtlPreventionsControllerTest extends CarlosUnitTestBase {
         mockRequest = new MockHttpServletRequest();
         mockResponse = new MockHttpServletResponse();
 
-        // Mock CurrentRequest statics
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
-
         // Mock LoggedInInfo.getLoggedInInfoFromSession()
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(jakarta.servlet.http.HttpServletRequest.class)))
@@ -110,7 +103,7 @@ class RtlPreventionsControllerTest extends CarlosUnitTestBase {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_eform"), eq("r"), isNull()))
             .thenReturn(true);
 
-        // Create action (field initializers call CurrentRequest and SpringUtils)
+        // Create action (field initializers call SpringUtils)
         action = newController(RtlPreventionsController.class);
     }
 
@@ -118,9 +111,6 @@ class RtlPreventionsControllerTest extends CarlosUnitTestBase {
     void tearDown() {
         if (loggedInInfoMock != null) {
             loggedInInfoMock.close();
-        }
-        if (servletActionContextMock != null) {
-            servletActionContextMock.close();
         }
     }
 
@@ -131,7 +121,7 @@ class RtlPreventionsControllerTest extends CarlosUnitTestBase {
         when(p.getId()).thenReturn(41);
         when(partialDates.getFormat(4, 41, 7)).thenReturn("YYYY");
         when(mockPreventionManager.getPreventionsByDemographicNo(any(), eq(123))).thenReturn(List.of(p));
-        action.execute();
+        action.execute(mockRequest, mockResponse);
         assertThat(mockResponse.getContentAsString()).contains("<td>2019</td>").doesNotContain("2019-01-01");
     }
 
@@ -147,7 +137,7 @@ class RtlPreventionsControllerTest extends CarlosUnitTestBase {
 
             mockRequest.setParameter("demographic_no", "123");
 
-            assertThatThrownBy(() -> action.execute())
+            assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_eform");
         }
@@ -159,7 +149,7 @@ class RtlPreventionsControllerTest extends CarlosUnitTestBase {
             when(mockPreventionManager.getPreventionsByDemographicNo(any(), eq(123)))
                 .thenReturn(new ArrayList<>());
 
-            action.execute();
+            action.execute(mockRequest, mockResponse);
 
             verify(mockSecurityInfoManager).hasPrivilege(any(LoggedInInfo.class), eq("_eform"), eq("r"), isNull());
         }
@@ -174,7 +164,7 @@ class RtlPreventionsControllerTest extends CarlosUnitTestBase {
         void shouldReturn400_whenDemographicNoMissing() throws Exception {
             // No parameter set
 
-            String result = action.execute();
+            String result = action.execute(mockRequest, mockResponse);
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(400);
@@ -195,7 +185,7 @@ class RtlPreventionsControllerTest extends CarlosUnitTestBase {
         void shouldReturn400_whenDemographicNoMalformed(String demographicNo) throws Exception {
             mockRequest.setParameter("demographic_no", demographicNo);
 
-            String result = action.execute();
+            String result = action.execute(mockRequest, mockResponse);
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(400);
@@ -215,7 +205,7 @@ class RtlPreventionsControllerTest extends CarlosUnitTestBase {
             when(mockPreventionManager.getPreventionsByDemographicNo(any(), eq(123)))
                 .thenReturn(List.of(p));
 
-            action.execute();
+            action.execute(mockRequest, mockResponse);
 
             String content = mockResponse.getContentAsString();
             assertThat(content)
@@ -232,7 +222,7 @@ class RtlPreventionsControllerTest extends CarlosUnitTestBase {
             when(mockPreventionManager.getPreventionsByDemographicNo(any(), eq(123)))
                 .thenReturn(new ArrayList<>());
 
-            action.execute();
+            action.execute(mockRequest, mockResponse);
 
             String content = mockResponse.getContentAsString();
             assertThat(content).isEqualTo("No preventions on file.");
@@ -245,7 +235,7 @@ class RtlPreventionsControllerTest extends CarlosUnitTestBase {
             when(mockPreventionManager.getPreventionsByDemographicNo(any(), eq(123)))
                 .thenReturn(null);
 
-            action.execute();
+            action.execute(mockRequest, mockResponse);
 
             String content = mockResponse.getContentAsString();
             assertThat(content).isEqualTo("No preventions on file.");
@@ -262,7 +252,7 @@ class RtlPreventionsControllerTest extends CarlosUnitTestBase {
             when(mockPreventionManager.getPreventionsByDemographicNo(any(), eq(123)))
                 .thenReturn(List.of(active, deleted));
 
-            action.execute();
+            action.execute(mockRequest, mockResponse);
 
             String content = mockResponse.getContentAsString();
             assertThat(content)
@@ -286,7 +276,7 @@ class RtlPreventionsControllerTest extends CarlosUnitTestBase {
             when(mockPreventionManager.getPreventionsByDemographicNo(any(), eq(123)))
                 .thenReturn(List.of(given, givenElsewhere, refused, ineligible));
 
-            action.execute();
+            action.execute(mockRequest, mockResponse);
 
             String content = mockResponse.getContentAsString();
             assertThat(content)
@@ -305,7 +295,7 @@ class RtlPreventionsControllerTest extends CarlosUnitTestBase {
             when(mockPreventionManager.getPreventionsByDemographicNo(any(), eq(123)))
                 .thenReturn(List.of(deleted1, deleted2));
 
-            action.execute();
+            action.execute(mockRequest, mockResponse);
 
             String content = mockResponse.getContentAsString();
             // Table is still emitted (with header) because the list is non-empty,
@@ -326,7 +316,7 @@ class RtlPreventionsControllerTest extends CarlosUnitTestBase {
             when(mockPreventionManager.getPreventionsByDemographicNo(any(), eq(123)))
                 .thenReturn(List.of(p1, p2));
 
-            action.execute();
+            action.execute(mockRequest, mockResponse);
 
             String content = mockResponse.getContentAsString();
             assertThat(content)
@@ -350,7 +340,7 @@ class RtlPreventionsControllerTest extends CarlosUnitTestBase {
             when(mockPreventionManager.getPreventionsByDemographicNo(any(), eq(123)))
                 .thenReturn(List.of(p));
 
-            action.execute();
+            action.execute(mockRequest, mockResponse);
 
             String content = mockResponse.getContentAsString();
             assertThat(content)
@@ -367,7 +357,7 @@ class RtlPreventionsControllerTest extends CarlosUnitTestBase {
             when(mockPreventionManager.getPreventionsByDemographicNo(any(), eq(123)))
                 .thenReturn(List.of(p));
 
-            action.execute();
+            action.execute(mockRequest, mockResponse);
 
             String content = mockResponse.getContentAsString();
             assertThat(content).contains("<td></td>");
@@ -382,7 +372,7 @@ class RtlPreventionsControllerTest extends CarlosUnitTestBase {
             when(mockPreventionManager.getPreventionsByDemographicNo(any(), eq(123)))
                 .thenReturn(List.of(p));
 
-            action.execute();
+            action.execute(mockRequest, mockResponse);
 
             String content = mockResponse.getContentAsString();
             assertThat(content)
@@ -402,7 +392,7 @@ class RtlPreventionsControllerTest extends CarlosUnitTestBase {
             when(mockPreventionManager.getPreventionsByDemographicNo(any(), eq(123)))
                 .thenReturn(new ArrayList<>());
 
-            action.execute();
+            action.execute(mockRequest, mockResponse);
 
             assertThat(mockResponse.getContentType()).isEqualTo("text/html; charset=UTF-8");
         }
@@ -414,7 +404,7 @@ class RtlPreventionsControllerTest extends CarlosUnitTestBase {
             when(mockPreventionManager.getPreventionsByDemographicNo(any(), eq(123)))
                 .thenReturn(new ArrayList<>());
 
-            String result = action.execute();
+            String result = action.execute(mockRequest, mockResponse);
 
             assertThat(result).isEqualTo(PageSupport.NONE);
         }
@@ -434,7 +424,7 @@ class RtlPreventionsControllerTest extends CarlosUnitTestBase {
             when(mockPreventionManager.getPreventionsByDemographicNo(any(), eq(123)))
                 .thenReturn(List.of(p));
 
-            action.execute();
+            action.execute(mockRequest, mockResponse);
 
             String content = mockResponse.getContentAsString();
             assertThat(content).contains("2026-03-05");

@@ -24,7 +24,6 @@ package io.github.carlos_emr.carlos.report.pageUtil;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.LogLettersDao;
 import io.github.carlos_emr.carlos.commn.dao.ReportLettersDao;
@@ -62,7 +61,6 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 @Tag("report")
 class GeneratePatientLettersControllerUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
 
     private SecurityInfoManager securityInfoManager;
@@ -89,9 +87,6 @@ class GeneratePatientLettersControllerUnitTest extends CarlosUnitTestBase {
         request.getSession().setAttribute("user", "999998");
         response = new MockHttpServletResponse();
 
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
@@ -105,9 +100,6 @@ class GeneratePatientLettersControllerUnitTest extends CarlosUnitTestBase {
         if (loggedInInfoMock != null) {
             loggedInInfoMock.close();
         }
-        if (servletActionContextMock != null) {
-            servletActionContextMock.close();
-        }
     }
 
     @Test
@@ -115,7 +107,7 @@ class GeneratePatientLettersControllerUnitTest extends CarlosUnitTestBase {
     void shouldReturnInput_whenNoPatientsSelected() {
         request.addParameter("reportLetter", "1");
 
-        String result = newController(GeneratePatientLettersController.class).execute();
+        String result = newController(GeneratePatientLettersController.class).execute(request, response);
 
         assertThat(result).isEqualTo(PageSupport.INPUT);
         assertThat(request.getAttribute(GenerateEnvelopesController.NO_PATIENTS_SELECTED_ATTRIBUTE))
@@ -131,7 +123,7 @@ class GeneratePatientLettersControllerUnitTest extends CarlosUnitTestBase {
         request.addParameter("demos", "1");
         request.addParameter("reportLetter", "1");
 
-        String result = newController(GeneratePatientLettersController.class).execute();
+        String result = newController(GeneratePatientLettersController.class).execute(request, response);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -146,7 +138,7 @@ class GeneratePatientLettersControllerUnitTest extends CarlosUnitTestBase {
 
         when(batches.generate(eq(loggedInInfo), eq("1"), any(), eq(false), isNull(), isNull(), isNull()))
                 .thenThrow(new IllegalArgumentException("Invalid selection"));
-        assertThat(newController(GeneratePatientLettersController.class).execute()).isEqualTo(PageSupport.INPUT);
+        assertThat(newController(GeneratePatientLettersController.class).execute(request, response)).isEqualTo(PageSupport.INPUT);
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(request.getAttribute("letterGenerationFailed")).isEqualTo(Boolean.TRUE);
         verifyNoInteractions(reportLettersDao, logLettersDao);
@@ -158,7 +150,7 @@ class GeneratePatientLettersControllerUnitTest extends CarlosUnitTestBase {
         request.addParameter("reportLetter", "7");
         when(batches.generate(eq(loggedInInfo), eq("7"), any(), eq(false), isNull(), isNull(), isNull()))
                 .thenThrow(new java.io.IOException("injected failure"));
-        assertThat(newController(GeneratePatientLettersController.class).execute()).isEqualTo(PageSupport.INPUT);
+        assertThat(newController(GeneratePatientLettersController.class).execute(request, response)).isEqualTo(PageSupport.INPUT);
         assertThat(response.getStatus()).isEqualTo(500);
         assertThat(request.getAttribute("letterGenerationFailed")).isEqualTo(Boolean.TRUE);
         assertThat(response.getContentType()).isNull();
@@ -170,7 +162,7 @@ class GeneratePatientLettersControllerUnitTest extends CarlosUnitTestBase {
         request.addParameter("reportLetter", "7");
         when(batches.generate(eq(loggedInInfo), eq("7"), any(), eq(false), isNull(), isNull(), isNull()))
                 .thenThrow(new io.github.carlos_emr.carlos.report.data.PatientLetterBatchService.OutcomeUncertainException(new IllegalStateException()));
-        assertThat(newController(GeneratePatientLettersController.class).execute()).isEqualTo(PageSupport.INPUT);
+        assertThat(newController(GeneratePatientLettersController.class).execute(request, response)).isEqualTo(PageSupport.INPUT);
         assertThat(response.getStatus()).isEqualTo(500);
         assertThat(request.getAttribute("letterGenerationUncertain")).isEqualTo(Boolean.TRUE);
         assertThat(request.getAttribute("letterGenerationFailed")).isNull();
@@ -182,7 +174,7 @@ class GeneratePatientLettersControllerUnitTest extends CarlosUnitTestBase {
         request.addParameter("reportLetter", "7");
         byte[] pdf = "%PDF-fixture".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
         when(batches.generate(eq(loggedInInfo), eq("7"), any(), eq(false), isNull(), isNull(), isNull())).thenReturn(pdf);
-        assertThat(newController(GeneratePatientLettersController.class).execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(GeneratePatientLettersController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getContentType()).isEqualTo("application/pdf");
         assertThat(response.getContentAsByteArray()).isEqualTo(pdf);
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
@@ -203,13 +195,12 @@ class GeneratePatientLettersControllerUnitTest extends CarlosUnitTestBase {
                 };
             }
         };
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
         request.addParameter("demos", "1");
         request.addParameter("reportLetter", "7");
         when(batches.generate(eq(loggedInInfo), eq("7"), any(), eq(false), isNull(), isNull(), isNull()))
                 .thenReturn("%PDF-fixture".getBytes(java.nio.charset.StandardCharsets.US_ASCII));
 
-        assertThat(newController(GeneratePatientLettersController.class).execute()).isEqualTo(committed ? PageSupport.NONE : PageSupport.INPUT);
+        assertThat(newController(GeneratePatientLettersController.class).execute(request, response)).isEqualTo(committed ? PageSupport.NONE : PageSupport.INPUT);
         assertThat(response.getStatus()).isEqualTo(committed ? 200 : 500);
         assertThat(request.getAttribute("letterGenerationUncertain")).isEqualTo(committed ? null : Boolean.TRUE);
         assertThat(request.getAttribute("letterGenerationFailed")).isNull();
@@ -227,7 +218,7 @@ class GeneratePatientLettersControllerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(false);
 
         var action = newController(GeneratePatientLettersController.class);
-        assertThatThrownBy(action::execute)
+        assertThatThrownBy(() -> action.execute(request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_report)");
     }
@@ -246,7 +237,7 @@ class GeneratePatientLettersControllerUnitTest extends CarlosUnitTestBase {
         when(batches.generate(eq(loggedInInfo), eq("7"), any(), eq(false), isNull(), isNull(), isNull()))
                 .thenThrow(new io.github.carlos_emr.carlos.report.letter.PatientLetterRenderException(reason));
 
-        assertThat(newController(GeneratePatientLettersController.class).execute()).isEqualTo(PageSupport.INPUT);
+        assertThat(newController(GeneratePatientLettersController.class).execute(request, response)).isEqualTo(PageSupport.INPUT);
         assertThat(response.getStatus()).isEqualTo(expectedStatus);
         assertThat(request.getAttribute("letterGenerationFailed")).isEqualTo(Boolean.TRUE);
         assertThat(response.getContentType()).isNull();

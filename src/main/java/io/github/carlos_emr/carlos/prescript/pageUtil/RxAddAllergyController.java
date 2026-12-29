@@ -30,7 +30,6 @@
 
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.LocalAddress;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -67,9 +66,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
 
 @PageController
 public final class RxAddAllergyController extends PageSupport {
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     private final SecurityInfoManager securityInfoManager;
 
     public RxAddAllergyController(SecurityInfoManager securityInfoManager) {
@@ -91,7 +87,8 @@ public final class RxAddAllergyController extends PageSupport {
      * description) is saved as that shortcut's ATC class allergen instead.
      * Valid add and amendment requests return {@link #SUCCESS}.
      */
-    public String execute() throws IOException, ServletException {
+    public String execute(HttpServletRequest request, HttpServletResponse response)
+            throws IOException, ServletException {
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_allergy", "w", null)) {
             throw new SecurityException("missing required sec object (_allergy)");
         }
@@ -171,11 +168,11 @@ public final class RxAddAllergyController extends PageSupport {
         // The dates are read leniently below, which would file another real date (or none) under
         // the one that was typed.
         if (!isStartDate(startDate)) {
-            return refuseField("startDate");
+            return refuseField(response, "startDate");
         }
         // An imported allergy can hold other text; an amendment that leaves it alone keeps it.
         if (!isAgeOfOnset(ageOfOnset) && (original == null || !ageOfOnset.equals(original.getAgeOfOnset()))) {
-            return refuseField("ageOfOnset");
+            return refuseField(response, "ageOfOnset");
         }
 
         // Retry safety (#3488): the dialogue keeps its entries after a failed save and resubmits
@@ -215,14 +212,15 @@ public final class RxAddAllergyController extends PageSupport {
                 response.sendError(HttpServletResponse.SC_CONFLICT);
                 return NONE;
             }
-            return saveAllergy(patient, id, name, type, atc, description, startDate, ageOfOnset,
+            return saveAllergy(request, response, patient, id, name, type, atc, description, startDate, ageOfOnset,
                     severityOfReaction, onSetOfReaction, lifeStage, archiveId, original, nonDrug, saveToken);
         } finally {
             AllergySaveTokens.release(session, saveToken);
         }
     }
 
-    private String saveAllergy(RxPatientData.Patient patient, String id, String name, String type,
+    private String saveAllergy(HttpServletRequest request, HttpServletResponse response,
+            RxPatientData.Patient patient, String id, String name, String type,
                                String atc, String description, String startDate, String ageOfOnset,
                                String severityOfReaction, String onSetOfReaction, String lifeStage,
                                Integer archiveId, Allergy original, String nonDrug, String saveToken) throws IOException {
@@ -349,14 +347,16 @@ public final class RxAddAllergyController extends PageSupport {
     }
 
     @RequestMapping(path = {"/rx/addAllergy", "/rx/addAllergy2"}, method = {RequestMethod.GET, RequestMethod.POST})
-    public String addAllergy() throws IOException, ServletException {
-        return thenShow("/rx/showAllergy", execute());
+    public String addAllergy(HttpServletRequest request, HttpServletResponse response)
+            throws IOException, ServletException {
+        return thenShow("/rx/showAllergy", execute(request, response));
     }
 
     @RequestMapping(path = {"/carlosrx/addAllergy", "/carlosrx/addAllergy2"},
             method = {RequestMethod.GET, RequestMethod.POST})
-    public String addCarlosRxAllergy() throws IOException, ServletException {
-        return thenShow("/carlosrx/allergies", execute());
+    public String addCarlosRxAllergy(HttpServletRequest request, HttpServletResponse response)
+            throws IOException, ServletException {
+        return thenShow("/carlosrx/allergies", execute(request, response));
     }
 
     /** After a save, the way back to the allergy list of the patient it was made for. */
@@ -438,7 +438,7 @@ public final class RxAddAllergyController extends PageSupport {
      * Refuses the save because of one entry. The dialogue reads the header to name the entry in the
      * user's language; the saveToken is not claimed, so the corrected form can be sent again.
      */
-    private String refuseField(String field) throws IOException {
+    private String refuseField(HttpServletResponse response, String field) throws IOException {
         response.setHeader("X-Allergy-Invalid-Field", field);
         response.sendError(HttpServletResponse.SC_BAD_REQUEST);
         return NONE;

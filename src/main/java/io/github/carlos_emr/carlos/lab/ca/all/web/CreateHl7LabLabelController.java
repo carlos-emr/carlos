@@ -23,7 +23,6 @@
  */
 package io.github.carlos_emr.carlos.lab.ca.all.web;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -94,9 +93,7 @@ public class CreateHl7LabLabelController extends PageSupport {
      */
     @RequestMapping(path = "/lab/CA/ALL/createLabLabel", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "complete", view = "/WEB-INF/jsp/lab/CA/ALL/labDisplay.jsp")
-    public String execute() throws IOException {
-        HttpServletRequest request = CurrentRequest.getRequest();
-        HttpServletResponse response = CurrentRequest.getResponse();
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         // 1. Privilege check before any parameter parsing or DAO call.

@@ -19,7 +19,6 @@ import java.nio.file.Path;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.documentManager.IncomingDocUtil;
@@ -54,7 +53,6 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 @Tag("documentManager")
 class ViewIncomingDocumentsControllerUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private AutoCloseable mocks;
 
@@ -74,10 +72,6 @@ class ViewIncomingDocumentsControllerUnitTest extends CarlosUnitTestBase {
         mocks = MockitoAnnotations.openMocks(this);
         registerMock(SecurityInfoManager.class, mockSecurityInfoManager);
 
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
-
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(mockLoggedInInfo);
@@ -93,9 +87,6 @@ class ViewIncomingDocumentsControllerUnitTest extends CarlosUnitTestBase {
         if (loggedInInfoMock != null) {
             loggedInInfoMock.close();
         }
-        if (servletActionContextMock != null) {
-            servletActionContextMock.close();
-        }
         if (mocks != null) {
             mocks.close();
         }
@@ -105,7 +96,7 @@ class ViewIncomingDocumentsControllerUnitTest extends CarlosUnitTestBase {
     @ValueSource(strings = {"GET", "POST"})
     void shouldAllowReadNavigation_whenNoPdfMutationRequested(String method) throws Exception {
         when(mockRequest.getMethod()).thenReturn(method);
-        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
         verify(mockSecurityInfoManager, never()).hasPrivilege(mockLoggedInInfo, "_edoc", "w", null);
     }
 
@@ -114,7 +105,7 @@ class ViewIncomingDocumentsControllerUnitTest extends CarlosUnitTestBase {
     void shouldRefuseMutation_whenRequestIsNotPost(String method) throws Exception {
         when(mockRequest.getMethod()).thenReturn(method);
         when(mockRequest.getParameter("pdfAction")).thenReturn("DeletePDF");
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
         verify(mockResponse).setHeader("Allow", "POST");
         verify(mockResponse).sendError(eq(405), any(String.class));
     }
@@ -124,7 +115,7 @@ class ViewIncomingDocumentsControllerUnitTest extends CarlosUnitTestBase {
     void shouldRefuseEveryMutation_whenCallerHasOnlyReadAccess(String operation) throws Exception {
         when(mockRequest.getMethod()).thenReturn("POST");
         when(mockRequest.getParameter("pdfAction")).thenReturn(operation);
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
         verify(mockResponse).sendError(eq(403), any(String.class));
     }
 
@@ -134,7 +125,7 @@ class ViewIncomingDocumentsControllerUnitTest extends CarlosUnitTestBase {
         when(mockRequest.getMethod()).thenReturn("POST");
         when(mockRequest.getParameter("pdfAction")).thenReturn(operation);
         when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_edoc", "w", null)).thenReturn(true);
-        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
     }
 
     @Test
@@ -142,14 +133,14 @@ class ViewIncomingDocumentsControllerUnitTest extends CarlosUnitTestBase {
         when(mockRequest.getMethod()).thenReturn("POST");
         when(mockRequest.getParameter("pdfAction")).thenReturn("Unknown");
         when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_edoc", "w", null)).thenReturn(true);
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
         verify(mockResponse).sendError(eq(400), any(String.class));
     }
 
     @Test
     void shouldKeepReadGate_whenCallerCannotReadDocuments() throws Exception {
         when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_edoc", "r", null)).thenReturn(false);
-        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse)).isInstanceOf(SecurityException.class);
         verify(mockSecurityInfoManager, never()).hasPrivilege(mockLoggedInInfo, "_edoc", "w", null);
     }
 

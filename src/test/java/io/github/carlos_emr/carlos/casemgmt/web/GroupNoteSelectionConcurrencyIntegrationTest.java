@@ -22,7 +22,6 @@
  */
 package io.github.carlos_emr.carlos.casemgmt.web;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDaoBaseIntegrationTest;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
@@ -156,14 +155,13 @@ class GroupNoteSelectionConcurrencyIntegrationTest extends CaseManagementNoteDao
                 LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(),login);
                 var form=new CaseManagementEntryFormBean();form.setCaseNote(source);
                 String key=ChartProgramContext.formKey(request,"1");request.getSession().setAttribute(key,form);
-                try(MockedStatic<SpringUtils> beans=mockStatic(SpringUtils.class);MockedStatic<CurrentRequest> servlet=mockStatic(CurrentRequest.class)){
+                try(MockedStatic<SpringUtils> beans=mockStatic(SpringUtils.class)){
                     beans.when(()->SpringUtils.getBean(PlatformTransactionManager.class)).thenReturn(transactions);beans.when(()->SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
                     beans.when(()->SpringUtils.getBean(CaseManagementManager.class)).thenReturn(manager);
                     beans.when(()->SpringUtils.getBean(DemographicDao.class)).thenReturn(demographics);beans.when(()->SpringUtils.getBean(SystemPreferencesDao.class)).thenReturn(sysPrefs);
                 beans.when(()->SpringUtils.getBean(GroupNoteDao.class)).thenReturn(observed);
                     var response=new MockHttpServletResponse();
-                    servlet.when(CurrentRequest::getRequest).thenReturn(request);servlet.when(CurrentRequest::getResponse).thenReturn(response);
-                    assertThat(newController(GroupNoteSelectController.class).save()).isEqualTo("none");assertThat(response.getStatus()).isEqualTo(303);return new Result(request,key,form);
+                    assertThat(newController(GroupNoteSelectController.class).save(request, response)).isEqualTo("none");assertThat(response.getStatus()).isEqualTo(303);return new Result(request,key,form);
                 } finally {label.remove();}
             };
             futures.add(executor.submit(operation.apply("X","202")));await(xPlan,"first real transaction reads its initially empty plan");

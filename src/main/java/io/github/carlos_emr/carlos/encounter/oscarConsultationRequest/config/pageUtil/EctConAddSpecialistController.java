@@ -30,7 +30,6 @@
 
 package io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageAttribute;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
@@ -65,10 +64,6 @@ import io.github.carlos_emr.CarlosProperties;
 
 @PageController
 public class EctConAddSpecialistController extends PageSupport {
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
-
     private static final Logger logger = MiscUtils.getLogger();
 
     private final ProfessionalSpecialistDao professionalSpecialistDao;
@@ -86,7 +81,7 @@ public class EctConAddSpecialistController extends PageSupport {
     @Outcome(name = "phoneError", view = "/WEB-INF/jsp/common/phoneFormError.jsp")
     @Outcome(view = "/WEB-INF/jsp/encounter/oscarConsultationRequest/config/AddSpecialist.jsp")
     @Outcome(name = "edited", view = "/WEB-INF/jsp/encounter/oscarConsultationRequest/config/EditSpecialists.jsp")
-    public String execute()
+    public String execute(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
@@ -107,23 +102,23 @@ public class EctConAddSpecialistController extends PageSupport {
         if (whichType == 1) //create
         {
             professionalSpecialist = new ProfessionalSpecialist();
-            var phones = phoneForm(professionalSpecialist);
+            var phones = phoneForm(request, professionalSpecialist);
             var checked = phones.check();
             if (checked.refused()) return phones.refuse(checked, response);
             populateFields(professionalSpecialist);
-            if (lastNameMissing() || anyValueTooLong(professionalSpecialist)) return showFormAgain();
+            if (lastNameMissing(request) || anyValueTooLong(request, professionalSpecialist)) return showFormAgain(request);
             if (professionalSpecialist.getReferralNo() != null && professionalSpecialist.getReferralNo().length() > 0) {
                 if (referralNoValid(professionalSpecialist.getReferralNo())) {
                     if (referralNoInUse(professionalSpecialist.getReferralNo())) {
                         request.setAttribute("refnoinuse", true);
-                        return showFormAgain();
+                        return showFormAgain(request);
                     }
                 } else {
                     request.setAttribute("refnoinvalid", true);
-                    return showFormAgain();
+                    return showFormAgain(request);
                 }
             }
-            if (!saveSpecialist(professionalSpecialist, phones, checked)) return NONE;
+            if (!saveSpecialist(request, response, professionalSpecialist, phones, checked)) return NONE;
         } else if (whichType == 2) // update
         {
             request.setAttribute("upd", true);
@@ -136,23 +131,23 @@ public class EctConAddSpecialistController extends PageSupport {
             }
             // Validation must not dirty a managed entity before the transactional save.
             professionalSpecialistDao.detach(professionalSpecialist);
-            var phones = phoneForm(professionalSpecialist);
+            var phones = phoneForm(request, professionalSpecialist);
             var checked = phones.check();
             if (checked.refused()) return phones.refuse(checked, response);
             populateFields(professionalSpecialist);
-            if (lastNameMissing() || anyValueTooLong(professionalSpecialist)) return showFormAgain();
+            if (lastNameMissing(request) || anyValueTooLong(request, professionalSpecialist)) return showFormAgain(request);
             if (professionalSpecialist.getReferralNo() != null && professionalSpecialist.getReferralNo().length() > 0) {
                 if (referralNoValid(professionalSpecialist.getReferralNo())) {
                     if (referralNoInUse(professionalSpecialist.getReferralNo(), specId)) {
                         request.setAttribute("refnoinuse", true);
-                        return showFormAgain();
+                        return showFormAgain(request);
                     }
                 } else {
                     request.setAttribute("refnoinvalid", true);
-                    return showFormAgain();
+                    return showFormAgain(request);
                 }
             }
-            if (!saveSpecialist(professionalSpecialist, phones, checked)) return NONE;
+            if (!saveSpecialist(request, response, professionalSpecialist, phones, checked)) return NONE;
         } else {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
@@ -169,7 +164,7 @@ public class EctConAddSpecialistController extends PageSupport {
     }
 
     /** The form keeps what was typed. It reads these two names here and every other entry from this action. */
-    private String showFormAgain() {
+    private String showFormAgain(HttpServletRequest request) {
         request.setAttribute("fName", getFirstName());
         request.setAttribute("lName", getLastName());
         request.setAttribute("actionErrors", new ArrayList<>(getActionErrors()));
@@ -177,7 +172,7 @@ public class EctConAddSpecialistController extends PageSupport {
     }
 
     /** The lists show a specialist by the last name, so one without it cannot be found or opened again. */
-    private boolean lastNameMissing() {
+    private boolean lastNameMissing(HttpServletRequest request) {
         if (!StringUtils.isBlank(getLastName())) return false;
         addActionError(LocaleUtils.getMessage(LocaleUtils.resolveBundleLocale(request),
                 "encounter.oscarConsultationRequest.config.AddSpecialist.msgLastNameRequired"));
@@ -188,25 +183,26 @@ public class EctConAddSpecialistController extends PageSupport {
      * Refuses a value that is wider than its {@code professionalSpecialists} column. The packaged database
      * cuts such a value without an error, and a shortened referral number can belong to another doctor.
      */
-    private boolean anyValueTooLong(ProfessionalSpecialist specialist) {
-        requireFits("firstName", specialist.getFirstName(), 32);
-        requireFits("lastName", specialist.getLastName(), 32);
-        requireFits("professionalLetters", specialist.getProfessionalLetters(), 20);
-        requireFits("address", specialist.getStreetAddress(), 255);
-        requireFits("website", specialist.getWebSite(), 128);
-        requireFits("email", specialist.getEmailAddress(), 128);
-        requireFits("referralNo", specialist.getReferralNo(), 6);
+    private boolean anyValueTooLong(HttpServletRequest request, ProfessionalSpecialist specialist) {
+        requireFits(request, "firstName", specialist.getFirstName(), 32);
+        requireFits(request, "lastName", specialist.getLastName(), 32);
+        requireFits(request, "professionalLetters", specialist.getProfessionalLetters(), 20);
+        requireFits(request, "address", specialist.getStreetAddress(), 255);
+        requireFits(request, "website", specialist.getWebSite(), 128);
+        requireFits(request, "email", specialist.getEmailAddress(), 128);
+        requireFits(request, "referralNo", specialist.getReferralNo(), 6);
         return hasActionErrors();
     }
 
-    private void requireFits(String label, String value, int width) {
+    private void requireFits(HttpServletRequest request, String label, String value, int width) {
         if (value == null || value.codePointCount(0, value.length()) <= width) return;
         Locale locale = LocaleUtils.resolveBundleLocale(request);
         addActionError(MessageFormat.format(LocaleUtils.getMessage(locale, "Appointment.textTooLong"),
                 LocaleUtils.getMessage(locale, "encounter.oscarConsultationRequest.config.AddSpecialist." + label), width));
     }
 
-    private boolean saveSpecialist(ProfessionalSpecialist specialist, PhoneColumnForm phones, PhoneFormResult checked) throws IOException {
+    private boolean saveSpecialist(HttpServletRequest request, HttpServletResponse response,
+            ProfessionalSpecialist specialist, PhoneColumnForm phones, PhoneFormResult checked) throws IOException {
         try {
             phones.save(checked, () -> professionalSpecialistsManager.saveProfessionalSpecialist(
                     LoggedInInfo.getLoggedInInfoFromSession(request), specialist), specialist::getId);
@@ -217,7 +213,7 @@ public class EctConAddSpecialistController extends PageSupport {
         }
     }
 
-    private PhoneColumnForm phoneForm(ProfessionalSpecialist row) {
+    private PhoneColumnForm phoneForm(HttpServletRequest request, ProfessionalSpecialist row) {
         var form = new PhoneColumnForm(request, "professionalSpecialists",
                 "encounter.oscarConsultationRequest.config.EditSpecialists.Annotation");
         String label = "encounter.oscarConsultationRequest.config.AddSpecialist.";

@@ -22,7 +22,6 @@
  */
 package io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.MeasurementManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -70,14 +69,10 @@ class EctMeasurementGroupDecisionSupportControllerUnitTest {
     private final SecurityInfoManager security = mock(SecurityInfoManager.class);
     private final MeasurementManager measurements = mock(MeasurementManager.class);
     private final LoggedInInfo login = mock(LoggedInInfo.class);
-    private MockedStatic<CurrentRequest> servlet;
     private MockedStatic<LoggedInInfo> loggedIn;
 
     @BeforeEach
     void setUp() {
-        servlet = mockStatic(CurrentRequest.class);
-        servlet.when(CurrentRequest::getRequest).thenReturn(request);
-        servlet.when(CurrentRequest::getResponse).thenReturn(response);
         loggedIn = mockStatic(LoggedInInfo.class);
         loggedIn.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class))).thenReturn(login);
         request.setParameter("groupName", "FAKE group");
@@ -87,7 +82,6 @@ class EctMeasurementGroupDecisionSupportControllerUnitTest {
     @AfterEach
     void tearDown() {
         loggedIn.close();
-        servlet.close();
     }
 
     private EctMeasurementGroupDecisionSupportController action() {
@@ -111,7 +105,7 @@ class EctMeasurementGroupDecisionSupportControllerUnitTest {
         request.setParameter("add", "Add");
         request.setParameter("htmlName", "FAKE.html");
 
-        assertThat(action().execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action().execute(request, response)).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
@@ -125,7 +119,7 @@ class EctMeasurementGroupDecisionSupportControllerUnitTest {
         request.setParameter("add", "Add");
         request.setParameter("htmlName", "FAKE.html");
 
-        assertThatThrownBy(() -> action().execute()).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action().execute(request, response)).isInstanceOf(SecurityException.class);
 
         verifyNoInteractions(measurements);
     }
@@ -138,7 +132,7 @@ class EctMeasurementGroupDecisionSupportControllerUnitTest {
         request.setParameter("add", "Add");
         request.setParameter("htmlName", "FAKE.html");
 
-        assertThat(action().execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action().execute(request, response)).isEqualTo(PageSupport.SUCCESS);
 
         verify(measurements).addMeasurementGroupDS("FAKE group", "FAKE.html");
         assertThat(request.getAttribute("dsState")).isEqualTo("added");
@@ -151,7 +145,7 @@ class EctMeasurementGroupDecisionSupportControllerUnitTest {
         request.setMethod("POST");
         request.setParameter("remove", "Remove");
 
-        assertThat(action().execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action().execute(request, response)).isEqualTo(PageSupport.SUCCESS);
 
         verify(measurements).removeMeasurementGroupDS("mgroup.ds.html.14");
         assertThat(request.getAttribute("dsState")).isEqualTo("removed");
@@ -166,7 +160,7 @@ class EctMeasurementGroupDecisionSupportControllerUnitTest {
         request.setParameter("add", "Add");
         request.setParameter("htmlName", htmlName);
 
-        assertThat(action().execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action().execute(request, response)).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(400);
         verify(measurements, never()).addMeasurementGroupDS(any(), any());
@@ -180,7 +174,7 @@ class EctMeasurementGroupDecisionSupportControllerUnitTest {
         request.setMethod("POST");
         request.setParameter("remove", "Remove");
 
-        assertThat(action().execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action().execute(request, response)).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(measurements);
@@ -195,7 +189,7 @@ class EctMeasurementGroupDecisionSupportControllerUnitTest {
         request.setParameter("add", "Add");
         request.setParameter("htmlName", "FAKE.html");
 
-        assertThat(action().execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action().execute(request, response)).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(400);
         verify(measurements, never()).addMeasurementGroupDS(any(), any());
@@ -212,7 +206,7 @@ class EctMeasurementGroupDecisionSupportControllerUnitTest {
         request.setParameter("add", "Add");
         request.setParameter("htmlName", "FAKE.html");
 
-        assertThat(action().execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action().execute(request, response)).isEqualTo(PageSupport.SUCCESS);
 
         verify(measurements).addMeasurementGroupDS("FAKE group", "FAKE.html");
     }
@@ -224,7 +218,7 @@ class EctMeasurementGroupDecisionSupportControllerUnitTest {
         request.setMethod("POST");
         request.setParameter("remove", "Remove");
 
-        assertThatThrownBy(() -> action().execute()).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action().execute(request, response)).isInstanceOf(SecurityException.class);
 
         verifyNoInteractions(measurements);
     }

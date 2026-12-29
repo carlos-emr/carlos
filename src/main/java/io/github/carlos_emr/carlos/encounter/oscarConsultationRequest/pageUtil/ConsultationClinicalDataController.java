@@ -37,7 +37,6 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.commons.text.WordUtils;
 import org.apache.logging.log4j.Logger;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -64,10 +63,6 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 
 @PageController
 public class ConsultationClinicalDataController extends PageSupport {
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
-
     private static Logger logger = MiscUtils.getLogger();
     private final SecurityInfoManager securityInfoManager;
     private final PrescriptionManager prescriptionManager;
@@ -98,7 +93,8 @@ public class ConsultationClinicalDataController extends PageSupport {
         }
     }
 
-    private List<CaseManagementNote> visibleNotes(LoggedInInfo login, String patient, Issue issue) {
+    private List<CaseManagementNote> visibleNotes(HttpServletRequest request,
+            LoggedInInfo login, String patient, Issue issue) {
         if (issue.getCode() == null
                 || !CaseManagementViewController.canReadIssueCode(securityInfoManager, login, patient, issue.getCode())) {
             throw new SecurityException("Clinical section access denied");
@@ -116,7 +112,7 @@ public class ConsultationClinicalDataController extends PageSupport {
 
     @RequestMapping(path = "/oscarConsultationRequest/consultationClinicalData",
             method = {RequestMethod.GET, RequestMethod.POST})
-    public String execute() {
+    public String execute(HttpServletRequest request, HttpServletResponse response) {
         LoggedInInfo login = LoggedInInfo.getLoggedInInfoFromSession(request);
         String patient = PatientRecordAccess.canonicalizePositiveDemographicNo(request.getParameter("demographicNo"));
         if (patient == null) {
@@ -130,19 +126,19 @@ public class ConsultationClinicalDataController extends PageSupport {
         PatientRecordAccess.require(securityInfoManager, login, patient, "_con", "r");
         String method = request.getParameter("method");
         if ("fetchLongTermMedications".equals(method)) {
-            return fetchLongTermMedications();
+            return fetchLongTermMedications(request, response);
         } else if ("fetchAllergies".equals(method)) {
-            return fetchAllergies();
+            return fetchAllergies(request, response);
         } else if ("fetchRiskFactors".equals(method)) {
-            return fetchRiskFactors();
+            return fetchRiskFactors(request, response);
         } else if ("fetchIssueNote".equals(method)) {
-            return fetchIssueNote();
+            return fetchIssueNote(request, response);
         }
-        return fetchMedications();
+        return fetchMedications(request, response);
     }
 
     @SuppressWarnings("unused")
-    private String fetchMedications() {
+    private String fetchMedications(HttpServletRequest request, HttpServletResponse response) {
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         String demographicNo = request.getParameter("demographicNo");
@@ -158,7 +154,7 @@ public class ConsultationClinicalDataController extends PageSupport {
     }
 
     @SuppressWarnings("unused")
-    private String fetchLongTermMedications() {
+    private String fetchLongTermMedications(HttpServletRequest request, HttpServletResponse response) {
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         String demographicNo = request.getParameter("demographicNo");
@@ -188,7 +184,7 @@ public class ConsultationClinicalDataController extends PageSupport {
     // FindSecBugs XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink.
     @SuppressFBWarnings(value = "XSS_SERVLET", justification = "response is JSON/encoded/static/binary/text content, not an HTML XSS sink")
     @SuppressWarnings("unused")
-    private String fetchAllergies() {
+    private String fetchAllergies(HttpServletRequest request, HttpServletResponse response) {
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         String demographicNo = request.getParameter("demographicNo");
@@ -257,7 +253,7 @@ public class ConsultationClinicalDataController extends PageSupport {
      */
     // FindSecBugs XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink.
     @SuppressFBWarnings(value = "XSS_SERVLET", justification = "response is JSON/encoded/static/binary/text content, not an HTML XSS sink")
-    private String fetchRiskFactors() {
+    private String fetchRiskFactors(HttpServletRequest request, HttpServletResponse response) {
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         String demographicNo = request.getParameter("demographicNo");
@@ -277,7 +273,7 @@ public class ConsultationClinicalDataController extends PageSupport {
             }
             return null;
         }
-        List<CaseManagementNote> riskFactors = visibleNotes(loggedInInfo, demographicNo, issue);
+        List<CaseManagementNote> riskFactors = visibleNotes(request, loggedInInfo, demographicNo, issue);
 
         ObjectNode json = objectMapper.createObjectNode();
         json.put("noteType", noteType);
@@ -305,7 +301,7 @@ public class ConsultationClinicalDataController extends PageSupport {
     // FindSecBugs XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink.
     @SuppressFBWarnings(value = "XSS_SERVLET", justification = "response is JSON/encoded/static/binary/text content, not an HTML XSS sink")
     @SuppressWarnings("unused")
-    private String fetchIssueNote() {
+    private String fetchIssueNote(HttpServletRequest request, HttpServletResponse response) {
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         String issueType = request.getParameter("issueType");
@@ -339,7 +335,7 @@ public class ConsultationClinicalDataController extends PageSupport {
             return null;
         }
 
-        List<CaseManagementNote> issueNoteList = visibleNotes(loggedInInfo, demographicNo, issue);
+        List<CaseManagementNote> issueNoteList = visibleNotes(request, loggedInInfo, demographicNo, issue);
 
         ObjectNode json = objectMapper.createObjectNode();
         json.put("noteType", issueTypeEnum.name());

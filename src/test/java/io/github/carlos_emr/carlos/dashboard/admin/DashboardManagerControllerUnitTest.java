@@ -42,7 +42,6 @@ import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.transaction.TransactionSystemException;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.test.unit.RecordingTransactionManager;
 
@@ -61,7 +60,6 @@ class DashboardManagerControllerUnitTest {
     private DashboardManager manager;
     private SecurityInfoManager security;
     private LoggedInInfo info;
-    private MockedStatic<CurrentRequest> servlet;
     private MockedStatic<LoggedInInfo> login;
     private Dashboard existing;
     private RecordingTransactionManager transactions;
@@ -76,9 +74,6 @@ class DashboardManagerControllerUnitTest {
         transactions = new RecordingTransactionManager();
         security = mock(SecurityInfoManager.class);
         info = mock(LoggedInInfo.class);
-        servlet = mockStatic(CurrentRequest.class);
-        servlet.when(CurrentRequest::getRequest).thenReturn(request);
-        servlet.when(CurrentRequest::getResponse).thenReturn(response);
         login = mockStatic(LoggedInInfo.class);
         login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(info);
         when(security.hasPrivilege(info, "_dashboardManager", "r", null)).thenReturn(true);
@@ -94,11 +89,10 @@ class DashboardManagerControllerUnitTest {
     @AfterEach
     void tearDown() {
         login.close();
-        servlet.close();
     }
 
     private String execute() throws Exception {
-        return new DashboardManagerController(manager, security, transactions).execute();
+        return new DashboardManagerController(manager, security, transactions).execute(request, response);
     }
 
     @Test
@@ -155,6 +149,7 @@ class DashboardManagerControllerUnitTest {
     @Test
     @DisplayName("should deny readers write access even when the submitted dashboard exists")
     void shouldDenySave_whenReadOnly() throws Exception {
+        response = mock(MockHttpServletResponse.class);
         request.setMethod("POST");
         request.setParameter("operation", "save");
         when(security.hasPrivilege(info, "_dashboardManager", "w", null)).thenReturn(false);
@@ -164,13 +159,13 @@ class DashboardManagerControllerUnitTest {
             audit.verify(() -> LogAction.addLog(info, "DashboardManager2Action", "Dashboard", null, null,
                     "Dashboard write access denied"));
         }
-        servlet.verify(CurrentRequest::getResponse, never());
-        verifyNoInteractions(manager);
+        verifyNoInteractions(manager, response);
     }
 
     @Test
     @DisplayName("should deny dashboard enumeration without read access")
     void shouldDenyView_whenUnauthorized() throws Exception {
+        response = mock(MockHttpServletResponse.class);
         when(security.hasPrivilege(info, "_dashboardManager", "r", null)).thenReturn(false);
         try (var audit = mockStatic(LogAction.class)) {
             assertThatThrownBy(this::execute).isInstanceOf(SecurityException.class)
@@ -178,8 +173,7 @@ class DashboardManagerControllerUnitTest {
             audit.verify(() -> LogAction.addLog(info, "DashboardManager2Action", "Dashboard", null, null,
                     "Dashboard read access denied"));
         }
-        servlet.verify(CurrentRequest::getResponse, never());
-        verifyNoInteractions(manager);
+        verifyNoInteractions(manager, response);
     }
 
     @Test
@@ -230,7 +224,6 @@ class DashboardManagerControllerUnitTest {
         assertThat(execute()).isEqualTo(PageSupport.NONE);
         String redirect = response.getRedirectedUrl();
         response = new MockHttpServletResponse();
-        servlet.when(CurrentRequest::getResponse).thenReturn(response);
         assertThat(execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getRedirectedUrl()).isEqualTo(redirect);
         verify(manager, times(1)).addDashboard(eq(info), any());
@@ -259,7 +252,6 @@ class DashboardManagerControllerUnitTest {
         request.setParameter("name", "FAKE corrected name");
         when(manager.addDashboard(eq(info), any())).thenReturn(true);
         response = new MockHttpServletResponse();
-        servlet.when(CurrentRequest::getResponse).thenReturn(response);
         assertThat(execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(302);
         verify(manager, times(1)).addDashboard(eq(info), any());
@@ -307,11 +299,9 @@ class DashboardManagerControllerUnitTest {
         when(manager.addDashboard(eq(info), any())).thenReturn(true);
         response = spy(response);
         doThrow(new IOException("Disconnected client")).when(response).sendRedirect(anyString());
-        servlet.when(CurrentRequest::getResponse).thenReturn(response);
         assertThatThrownBy(this::execute).isInstanceOf(IOException.class);
 
         response = new MockHttpServletResponse();
-        servlet.when(CurrentRequest::getResponse).thenReturn(response);
         assertThat(execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/web/dashboard/admin/DashboardManager");
         verify(manager, times(1)).addDashboard(eq(info), any());

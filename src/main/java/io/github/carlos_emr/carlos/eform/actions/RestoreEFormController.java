@@ -33,7 +33,6 @@ package io.github.carlos_emr.carlos.eform.actions;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -71,10 +70,7 @@ public class RestoreEFormController extends PageSupport {
     // A redirect: a forward would keep the POST, which the list of deleted forms refuses.
     @Outcome(redirect = "/eform/efmformmanagerdeleted")
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an HTTP method constant; not a security or authorization decision")
-    public String execute() throws java.io.IOException {
-        HttpServletRequest request = CurrentRequest.getRequest();
-        HttpServletResponse response = CurrentRequest.getResponse();
-
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws java.io.IOException {
         // Restoring an eForm puts it back in the live library, so it is a mutation and must not
         // be reachable by GET. CSRFGuard validates the token on the POST body / XHR header and
         // does not cover GET, so without this an <img src=".../eform/restoreEForm?fid=42"> on any

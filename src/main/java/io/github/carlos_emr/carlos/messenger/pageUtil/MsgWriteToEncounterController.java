@@ -30,7 +30,6 @@
 
 package io.github.carlos_emr.carlos.messenger.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -80,16 +79,6 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 @PageController
 public class MsgWriteToEncounterController extends PageSupport {
     /**
-     * HTTP request object for accessing session and parameters.
-     */
-    HttpServletRequest request = CurrentRequest.getRequest();
-
-    /**
-     * HTTP response object used for redirecting to encounter module.
-     */
-    HttpServletResponse response = CurrentRequest.getResponse();
-
-    /**
      * Security manager for privilege checks — required before accessing patient data.
      */
     private final transient SecurityInfoManager securityInfoManager;
@@ -130,7 +119,8 @@ public class MsgWriteToEncounterController extends PageSupport {
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
     @RequestMapping(path = "/messenger/WriteToEncounter", method = {RequestMethod.GET, RequestMethod.POST})
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
-    public String execute() throws IOException, ServletException {
+    public String execute(HttpServletRequest request, HttpServletResponse response)
+            throws IOException, ServletException {
         // Validate session and check privilege before any processing
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (loggedInInfo == null) {

@@ -21,7 +21,6 @@
  */
 package io.github.carlos_emr.carlos.messenger.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.MessageListDao;
 import io.github.carlos_emr.carlos.commn.dao.MessageTblDao;
@@ -72,7 +71,6 @@ class MsgSavedMessageAuthorizationUnitTest extends CarlosUnitTestBase {
     private LoggedInInfo login;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
-    private MockedStatic<CurrentRequest> servletContext;
     private MockedStatic<LoggedInInfo> loginContext;
 
     @BeforeEach
@@ -102,9 +100,6 @@ class MsgSavedMessageAuthorizationUnitTest extends CarlosUnitTestBase {
 
         request = new MockHttpServletRequest();
         response = new MockHttpServletResponse();
-        servletContext = mockStatic(CurrentRequest.class);
-        servletContext.when(CurrentRequest::getRequest).thenReturn(request);
-        servletContext.when(CurrentRequest::getResponse).thenReturn(response);
         loginContext = mockStatic(LoggedInInfo.class);
         loginContext.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(login);
@@ -113,7 +108,6 @@ class MsgSavedMessageAuthorizationUnitTest extends CarlosUnitTestBase {
     @AfterEach
     void closeContexts() {
         loginContext.close();
-        servletContext.close();
     }
 
     @ParameterizedTest
@@ -240,8 +234,8 @@ class MsgSavedMessageAuthorizationUnitTest extends CarlosUnitTestBase {
         bean.setProviderNo("101");
         request.getSession().setAttribute("msgSessionBean", bean);
 
-        String result = "dedicated".equals(route) ? newController(MsgDisplayDemographicMessagesController.class).execute()
-                : newController(MsgDisplayMessagesController.class).execute();
+        String result = "dedicated".equals(route) ? newController(MsgDisplayDemographicMessagesController.class).execute(request, response)
+                : newController(MsgDisplayMessagesController.class).execute(request, response);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(404);
@@ -262,7 +256,7 @@ class MsgSavedMessageAuthorizationUnitTest extends CarlosUnitTestBase {
         var action = newController(MsgDisplayDemographicMessagesController.class);
         action.setMessageNo(new String[]{"100", "999"});
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo("POST".equals(method) ? 404 : 405);
         verifyNoInteractions(messaging, demographics);
@@ -287,11 +281,11 @@ class MsgSavedMessageAuthorizationUnitTest extends CarlosUnitTestBase {
 
         if (writable) {
             when(transactions.getTransaction(any())).thenReturn(status);
-            assertThat(action.execute()).isEqualTo("demoMsg");
+            assertThat(action.execute(request, response)).isEqualTo("demoMsg");
             verify(mappings).remove(100, 42);
             verify(transactions).commit(status);
         } else {
-            org.assertj.core.api.Assertions.assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class);
             verify(mappings, never()).remove(anyInt(), anyInt());
             verifyNoInteractions(transactions);
         }
@@ -310,11 +304,11 @@ class MsgSavedMessageAuthorizationUnitTest extends CarlosUnitTestBase {
     private String execute(String operation) throws Exception {
         if ("view".equals(operation)) {
             request.addParameter("messageID", "100");
-            return newController(MsgViewMessageController.class).execute();
+            return newController(MsgViewMessageController.class).execute(request, response);
         }
         request.addParameter(operation, "1");
         var action = newController(MsgHandleMessagesController.class);
         action.setMessageNo("100");
-        return action.execute();
+        return action.execute(request, response);
     }
 }

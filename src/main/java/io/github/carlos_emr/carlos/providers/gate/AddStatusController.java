@@ -18,6 +18,9 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+
 /**
  * Mutation gate for {@code provider/provideraddstatus.jsp}. The JSP scriptlet
  * performs {@code appointmentDao.merge()}. Enforces POST-only (GET returns 405)
@@ -49,7 +52,7 @@ public final class AddStatusController extends BaseProviderViewGateController {
 
     @RequestMapping(path = "/provider/AddStatus", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/provider/provideraddstatus.jsp")
-    public String addStatus() throws Exception {
-        return execute();
+    public String addStatus(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        return execute(request, response);
     }
 }

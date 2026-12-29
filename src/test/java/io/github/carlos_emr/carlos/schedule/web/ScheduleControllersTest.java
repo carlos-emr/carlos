@@ -525,7 +525,7 @@ class ScheduleControllersTest extends CarlosWebTestBase {
             request.setParameter("reason", reason);
             try (var ignored = PageRequestContext.open(request,
                     new org.springframework.mock.web.MockHttpServletResponse(), request.getServletContext())) {
-                assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+                assertThat(action.execute(request, new org.springframework.mock.web.MockHttpServletResponse())).isEqualTo(PageSupport.SUCCESS);
             }
         }
 

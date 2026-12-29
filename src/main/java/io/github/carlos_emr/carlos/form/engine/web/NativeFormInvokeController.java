@@ -23,6 +23,7 @@ import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycle;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal;
 import io.github.carlos_emr.carlos.form.engine.operation.OperationResult;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.Map;
@@ -58,7 +59,7 @@ public class NativeFormInvokeController extends FormRouteController {
     }
 
     @RequestMapping(path = "/form/nativeInvoke", method = {RequestMethod.GET, RequestMethod.POST})
-    public String nativeInvoke() throws IOException {
-        return execute();
+    public String nativeInvoke(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        return execute(request, response);
     }
 }

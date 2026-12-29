@@ -47,6 +47,7 @@ import io.github.carlos_emr.carlos.util.StringUtils;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.*;
 
@@ -275,7 +276,8 @@ public class EctDisplayEFormController extends EctDisplayController {
     @RequestMapping(path = "/encounter/displayEForms", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/encounter/LeftNavBarDisplay.jsp")
     @Outcome(name = "error", view = "/WEB-INF/jsp/encounter/LeftNavBarError.jsp", onFailure = true)
-    public String displayEForms() throws IOException, ServletException {
-        return execute();
+    public String displayEForms(HttpServletRequest request, HttpServletResponse response)
+            throws IOException, ServletException {
+        return execute(request, response);
     }
 }

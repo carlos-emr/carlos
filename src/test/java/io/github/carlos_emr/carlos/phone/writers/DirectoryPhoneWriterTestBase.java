@@ -4,7 +4,6 @@
  */
 package io.github.carlos_emr.carlos.phone.writers;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -29,7 +28,6 @@ abstract class DirectoryPhoneWriterTestBase {
     protected final MockHttpServletResponse response = new MockHttpServletResponse();
     private final Map<Class<?>, Object> beans = new LinkedHashMap<>();
     private MockedStatic<SpringUtils> spring;
-    private MockedStatic<CurrentRequest> servlet;
     private MockedStatic<LoggedInInfo> sessions;
     private final Consumer<Object> writes = mock(Consumer.class);
     private Object saved;
@@ -38,9 +36,6 @@ abstract class DirectoryPhoneWriterTestBase {
     void authorizeForm() {
         spring = mockStatic(SpringUtils.class);
         spring.when(() -> SpringUtils.getBean(any(Class.class))).thenAnswer(i -> bean(i.getArgument(0, Class.class)));
-        servlet = mockStatic(CurrentRequest.class);
-        servlet.when(CurrentRequest::getRequest).thenReturn(request);
-        servlet.when(CurrentRequest::getResponse).thenReturn(response);
         sessions = mockStatic(LoggedInInfo.class);
         var actor = mock(LoggedInInfo.class);
         sessions.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(actor);
@@ -50,7 +45,6 @@ abstract class DirectoryPhoneWriterTestBase {
     @AfterEach
     void releaseFormContext() {
         sessions.close();
-        servlet.close();
         spring.close();
     }
 

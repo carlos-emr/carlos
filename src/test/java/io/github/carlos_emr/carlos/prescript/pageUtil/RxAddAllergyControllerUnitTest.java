@@ -12,7 +12,6 @@
  */
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
@@ -87,7 +86,6 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 @Tag("rx")
 class RxAddAllergyControllerUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private AutoCloseable mocks;
 
@@ -130,10 +128,6 @@ class RxAddAllergyControllerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(mockLoggedInInfo);
         when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("provider1");
 
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
-
         mockRequest.setParameter("type", "1");
         mockRequest.setParameter("startDate", "");
         mockRequest.setParameter("formDemographicNo", "123");
@@ -148,9 +142,6 @@ class RxAddAllergyControllerUnitTest extends CarlosUnitTestBase {
 
     @AfterEach
     void tearDown() throws Exception {
-        if (servletActionContextMock != null) {
-            servletActionContextMock.close();
-        }
         if (loggedInInfoMock != null) {
             loggedInInfoMock.close();
         }
@@ -198,7 +189,7 @@ class RxAddAllergyControllerUnitTest extends CarlosUnitTestBase {
         when(mockRxPatient.getActiveAllergies()).thenReturn(new Allergy[]{nkda});
         mockRequest.setParameter("type", "14");
         mockRequest.setParameter("name", "Penicillin");
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(409);
         verify(mockRxPatient, never()).addAllergy(any(), any());
     }
@@ -217,15 +208,14 @@ class RxAddAllergyControllerUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("type", "14");
         mockRequest.setParameter("name", "Penicillin");
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(409);
         verify(mockRxPatient, never()).addAllergy(any(), any());
 
         // The owner chart has since inactivated the linked entry. Retry on the original chart.
         mockResponse = new MockHttpServletResponse();
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
         action = newController(RxAddAllergyController.class);
-        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
         assertThat(action.getDemographicNo()).isEqualTo(123);
         verify(mockRxPatient).addAllergy(any(), any());
         verify(mockRxPatient, never()).amendActiveAllergy(any(), any(), anyInt());
@@ -241,7 +231,7 @@ class RxAddAllergyControllerUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("allergyToArchive", "42");
         mockRequest.setParameter("type", type);
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(400);
         verify(mockRxPatient, never()).amendActiveAllergy(any(), any(), anyInt());
         verify(mockRxPatient, never()).addAllergy(any(), any());
@@ -341,7 +331,7 @@ class RxAddAllergyControllerUnitTest extends CarlosUnitTestBase {
                 .isInstanceOf(IllegalStateException.class);
         mockRequest.setParameter("name", "Penicillin");
         mockRequest.setParameter("type", "14");
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(409);
         verify(mockRxPatient, never()).addAllergy(any(), any());
         verify(dao, never()).findActiveAllergies(789);
@@ -470,7 +460,7 @@ class RxAddAllergyControllerUnitTest extends CarlosUnitTestBase {
         when(allergies.findActiveAllergies(789)).thenReturn(java.util.List.of(drug));
         mockRequest.setParameter("type", "0");
         mockRequest.setParameter("name", "No Known Drug Allergies");
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(409);
         var order = org.mockito.Mockito.inOrder(patients, allergies);
         order.verify(patients).findForUpdate(123);
@@ -509,7 +499,7 @@ class RxAddAllergyControllerUnitTest extends CarlosUnitTestBase {
         drug.setTypeCode(14);
         when(mockRxPatient.getActiveAllergies()).thenReturn(new Allergy[]{drug});
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(409);
         var order = org.mockito.Mockito.inOrder(patients, mockRxPatient);
         order.verify(patients).findForUpdate(123);
@@ -521,7 +511,7 @@ class RxAddAllergyControllerUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldRefuseAllergySave_whenThePatientCannotBeLocked() throws Exception {
         openCarlosRx();
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(409);
         verify(mockRxPatient, never()).addAllergy(any(), any());
     }
@@ -550,7 +540,7 @@ class RxAddAllergyControllerUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("type", "0");
         mockRequest.setParameter("nonDrug", "off");
 
-        assertThat(action.execute()).isEqualTo(anotherNkda ? PageSupport.NONE : PageSupport.SUCCESS);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(anotherNkda ? PageSupport.NONE : PageSupport.SUCCESS);
         verify(mockRxPatient, times(anotherNkda ? 0 : 1)).amendActiveAllergy(any(), any(), eq(42));
         verify(mockRxPatient, never()).addAllergy(any(), any());
     }
@@ -561,7 +551,7 @@ class RxAddAllergyControllerUnitTest extends CarlosUnitTestBase {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_allergy"), eq("w"), isNull()))
                 .thenReturn(false);
 
-        assertThatThrownBy(() -> action.execute())
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_allergy");
         verify(mockRxPatient, never()).addAllergy(any(), any());
@@ -572,7 +562,7 @@ class RxAddAllergyControllerUnitTest extends CarlosUnitTestBase {
     void shouldRejectAdd_whenRequestMethodIsNotPost() throws Exception {
         mockRequest.setMethod("GET");
 
-        String result = action.execute();
+        String result = action.execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(405);
@@ -587,7 +577,7 @@ class RxAddAllergyControllerUnitTest extends CarlosUnitTestBase {
     void shouldRejectAdd_whenRequestMethodIsLowerCasePost() throws Exception {
         mockRequest.setMethod("post");
 
-        String result = action.execute();
+        String result = action.execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(405);
@@ -602,7 +592,7 @@ class RxAddAllergyControllerUnitTest extends CarlosUnitTestBase {
     void shouldRejectAdd_whenFormDemographicNoIsMissing() throws Exception {
         mockRequest.removeParameter("formDemographicNo");
 
-        String result = action.execute();
+        String result = action.execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(403);
@@ -617,7 +607,7 @@ class RxAddAllergyControllerUnitTest extends CarlosUnitTestBase {
         // Rx/allergies was never opened for the form's patient in this session.
         mockRequest.getSession().removeAttribute(RxSessionBeanResolver.BEANS_ATTRIBUTE);
 
-        String result = action.execute();
+        String result = action.execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(403);
@@ -632,7 +622,7 @@ class RxAddAllergyControllerUnitTest extends CarlosUnitTestBase {
     void shouldRejectAdd_whenPatientOrOriginalAllergyDoesNotMatch(String parameter, String value) throws Exception {
         mockRequest.setParameter(parameter, value);
 
-        String result = action.execute();
+        String result = action.execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(403);
@@ -652,7 +642,7 @@ class RxAddAllergyControllerUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("formDemographicNo", "456");
         mockRequest.setParameter("allergyToArchive", "42");
 
-        String result = action.execute();
+        String result = action.execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(403);
@@ -667,7 +657,7 @@ class RxAddAllergyControllerUnitTest extends CarlosUnitTestBase {
     void shouldRejectAdd_whenRequestNamesNoPatient() throws Exception {
         mockRequest.removeParameter("demographicNo");
 
-        String result = action.execute();
+        String result = action.execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(403);
@@ -679,7 +669,7 @@ class RxAddAllergyControllerUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should add allergy and log ADD when no prior allergy is archived")
     void shouldAddAllergyAndLogAdd_whenNoAllergyToArchive() throws Exception {
-        String result = action.execute();
+        String result = action.execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
         // The success redirect returns to this patient's allergy page.
@@ -699,7 +689,7 @@ class RxAddAllergyControllerUnitTest extends CarlosUnitTestBase {
             "/carlosrx/addAllergy, /carlosrx/allergies", "/carlosrx/addAllergy2, /carlosrx/allergies"})
     @DisplayName("should go back to the allergies of the patient that the request named")
     void shouldReturnToThisPatientsAllergies_whenSaved(String address, String allergies) throws Exception {
-        assertThat(PageRoutes.of(address).call(action))
+        assertThat(PageRoutes.of(address).call(action, mockRequest, mockResponse))
                 .isEqualTo("redirect:" + allergies + "?demographicNo=123&identifiersUnresolved=false");
     }
 
@@ -716,7 +706,7 @@ class RxAddAllergyControllerUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("ID", "");
         mockRequest.setParameter("name", "AMOXIL");
 
-        assertThat(PageRoutes.of("/rx/addAllergy").call(action)).isEqualTo(
+        assertThat(PageRoutes.of("/rx/addAllergy").call(action, mockRequest, mockResponse)).isEqualTo(
                 "redirect:/rx/showAllergy?demographicNo=123&identifiersUnresolved=true&chartContext="
                         + URLEncoder.encode(window, StandardCharsets.UTF_8));
     }
@@ -726,7 +716,7 @@ class RxAddAllergyControllerUnitTest extends CarlosUnitTestBase {
     void shouldNotRedirect_whenTheSaveIsRefused() throws Exception {
         mockRequest.setParameter("startDate", "2026-02-30");
 
-        assertThat(PageRoutes.of("/rx/addAllergy").call(action)).isEqualTo(PageSupport.NONE);
+        assertThat(PageRoutes.of("/rx/addAllergy").call(action, mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(400);
     }
 
@@ -742,7 +732,7 @@ class RxAddAllergyControllerUnitTest extends CarlosUnitTestBase {
         ChartProgramContext.remember(chart, "0");
         assertThat(ChartProgramContext.token(chart)).isNotEqualTo(firstWindow);
 
-        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
         mockRequest.removeParameter("chartContext");
         assertThat(action.getChartContext()).isEqualTo(firstWindow);
     }
@@ -755,7 +745,7 @@ class RxAddAllergyControllerUnitTest extends CarlosUnitTestBase {
         ChartProgramContext.remember(other, "0");
         mockRequest.setParameter("chartContext", ChartProgramContext.token(other));
 
-        assertThatThrownBy(() -> action.execute()).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse)).isInstanceOf(SecurityException.class);
         verify(mockRxPatient, never()).addAllergy(any(), any());
         verify(mockRxPatient, never()).amendActiveAllergy(any(), any(), anyInt());
         logActionMock.verifyNoInteractions();
@@ -780,7 +770,7 @@ class RxAddAllergyControllerUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("reactionDescription", "Hives");
         if (submitted != null) mockRequest.setParameter("nonDrug", submitted);
 
-        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
 
         var replacement = org.mockito.ArgumentCaptor.forClass(Allergy.class);
         verify(mockRxPatient).amendActiveAllergy(any(), replacement.capture(), eq(42));
@@ -807,7 +797,7 @@ class RxAddAllergyControllerUnitTest extends CarlosUnitTestBase {
         if (atc != null) mockRequest.setParameter("atc", atc);
         mockRequest.setParameter("name", "Antibiotics");
 
-        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
 
         var replacement = org.mockito.ArgumentCaptor.forClass(Allergy.class);
         verify(mockRxPatient).amendActiveAllergy(any(), replacement.capture(), eq(42));
@@ -832,7 +822,7 @@ class RxAddAllergyControllerUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("type", "0");
         mockRequest.setParameter("name", "Latex");
 
-        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
 
         var replacement = org.mockito.ArgumentCaptor.forClass(Allergy.class);
         verify(mockRxPatient).amendActiveAllergy(any(), replacement.capture(), eq(42));
@@ -850,7 +840,7 @@ class RxAddAllergyControllerUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("name", "PENICILLINS");
 
         try (MockedConstruction<RxDrugData> drugData = mockConstruction(RxDrugData.class)) {
-            String result = action.execute();
+            String result = action.execute(mockRequest, mockResponse);
 
             assertThat(result).isEqualTo(PageSupport.SUCCESS);
             assertThat(drugData.constructed()).isEmpty();
@@ -872,7 +862,7 @@ class RxAddAllergyControllerUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("atc", atc);
 
         try (MockedConstruction<RxDrugData> drugData = mockConstruction(RxDrugData.class)) {
-            assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+            assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
             // A class has no product to look up.
             assertThat(drugData.constructed()).isEmpty();
         }
@@ -897,7 +887,7 @@ class RxAddAllergyControllerUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("ID", id);
         mockRequest.setParameter("name", name);
 
-        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
 
         org.mockito.ArgumentCaptor<Allergy> saved = org.mockito.ArgumentCaptor.forClass(Allergy.class);
         verify(mockRxPatient).addAllergy(any(), saved.capture());
@@ -922,7 +912,7 @@ class RxAddAllergyControllerUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("name", "PENICILLINS");
         mockRequest.setParameter("atc", "J01C");
 
-        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
 
         org.mockito.ArgumentCaptor<Allergy> replacement = org.mockito.ArgumentCaptor.forClass(Allergy.class);
         verify(mockRxPatient).amendActiveAllergy(any(), replacement.capture(), eq(42));
@@ -939,7 +929,7 @@ class RxAddAllergyControllerUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("name", "AMOXICILLIN");
         mockRequest.setParameter("atc", "J01C");
 
-        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
 
         org.mockito.ArgumentCaptor<Allergy> saved = org.mockito.ArgumentCaptor.forClass(Allergy.class);
         verify(mockRxPatient).addAllergy(any(), saved.capture());
@@ -958,13 +948,13 @@ class RxAddAllergyControllerUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("name", "PENICILLINS");
         mockRequest.setParameter("atc", atc);
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(400);
         verify(mockRxPatient, never()).addAllergy(any(), any());
         logActionMock.verifyNoInteractions();
 
         mockRequest.setParameter("atc", "J01C");
-        assertThat(newController(RxAddAllergyController.class).execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(RxAddAllergyController.class).execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
         verify(mockRxPatient, times(1)).addAllergy(any(), any());
     }
 
@@ -976,10 +966,10 @@ class RxAddAllergyControllerUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("ID", "");
         mockRequest.setParameter("name", "PENICILLINS");
         mockRequest.setParameter("atc", "J01C");
-        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
 
         mockRequest.setParameter("atc", "J01E");
-        assertThat(newController(RxAddAllergyController.class).execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(RxAddAllergyController.class).execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
 
         assertThat(mockResponse.getStatus()).isEqualTo(409);
         verify(mockRxPatient, times(1)).addAllergy(any(), any());
@@ -995,7 +985,7 @@ class RxAddAllergyControllerUnitTest extends CarlosUnitTestBase {
 
         try (MockedConstruction<RxDrugData> ignored = mockConstruction(RxDrugData.class,
                 (m, c) -> when(m.getDrug("100")).thenReturn(monograph))) {
-            action.execute();
+            action.execute(mockRequest, mockResponse);
         }
 
         org.mockito.ArgumentCaptor<Allergy> saved = org.mockito.ArgumentCaptor.forClass(Allergy.class);
@@ -1014,7 +1004,7 @@ class RxAddAllergyControllerUnitTest extends CarlosUnitTestBase {
 
         try (MockedConstruction<RxDrugData> ignored = mockConstruction(RxDrugData.class,
                 (m, c) -> when(m.getDrug("39007")).thenThrow(new java.util.NoSuchElementException("none")))) {
-            String result = action.execute();
+            String result = action.execute(mockRequest, mockResponse);
             assertThat(result).isEqualTo(PageSupport.SUCCESS);
         }
 
@@ -1036,7 +1026,7 @@ class RxAddAllergyControllerUnitTest extends CarlosUnitTestBase {
 
         // An unstubbed client answers null: the search id is not a product DrugRef holds.
         try (MockedConstruction<RxDrugData> drugData = mockConstruction(RxDrugData.class)) {
-            assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+            assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
             assertThat(drugData.constructed()).isNotEmpty();
         }
 
@@ -1056,7 +1046,7 @@ class RxAddAllergyControllerUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("name", "AMOXIL");
 
         try (MockedConstruction<RxDrugData> drugData = mockConstruction(RxDrugData.class)) {
-            String result = action.execute();
+            String result = action.execute(mockRequest, mockResponse);
 
             assertThat(result).isEqualTo(PageSupport.SUCCESS);
             assertThat(drugData.constructed()).isEmpty();
@@ -1076,7 +1066,7 @@ class RxAddAllergyControllerUnitTest extends CarlosUnitTestBase {
 
         try (MockedConstruction<RxDrugData> ignored = mockConstruction(RxDrugData.class,
                 (m, c) -> when(m.getDrug("100")).thenReturn(other))) {
-            assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+            assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
         }
 
         org.mockito.ArgumentCaptor<Allergy> saved = org.mockito.ArgumentCaptor.forClass(Allergy.class);
@@ -1098,7 +1088,7 @@ class RxAddAllergyControllerUnitTest extends CarlosUnitTestBase {
 
         try (MockedConstruction<RxDrugData> drugData = mockConstruction(RxDrugData.class,
                 (m, c) -> when(m.getDrug("100")).thenReturn(other))) {
-            assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+            assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
 
             assertThat(drugData.constructed()).isEmpty();
         }
@@ -1125,7 +1115,7 @@ class RxAddAllergyControllerUnitTest extends CarlosUnitTestBase {
             when(m.getDrugByDIN("00012345")).thenReturn(sameDrug);
             when(m.getDrug("100")).thenReturn(other);
         })) {
-            assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+            assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
 
             for (RxDrugData client : drugData.constructed()) {
                 verify(client, never()).getDrug(anyString());
@@ -1149,7 +1139,7 @@ class RxAddAllergyControllerUnitTest extends CarlosUnitTestBase {
 
         try (MockedConstruction<RxDrugData> ignored = mockConstruction(RxDrugData.class,
                 (m, c) -> when(m.getDrug("100")).thenReturn(other))) {
-            assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+            assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
         }
 
         org.mockito.ArgumentCaptor<Allergy> replacement = org.mockito.ArgumentCaptor.forClass(Allergy.class);
@@ -1178,7 +1168,7 @@ class RxAddAllergyControllerUnitTest extends CarlosUnitTestBase {
 
         try (MockedConstruction<RxDrugData> ignored = mockConstruction(RxDrugData.class,
                 (m, c) -> when(m.getDrug("100")).thenReturn(newDrug))) {
-            assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+            assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
         }
 
         org.mockito.ArgumentCaptor<Allergy> replacement = org.mockito.ArgumentCaptor.forClass(Allergy.class);
@@ -1223,7 +1213,7 @@ class RxAddAllergyControllerUnitTest extends CarlosUnitTestBase {
         when(mockRxPatient.getAllergy(42)).thenReturn(new Allergy());
         when(mockRxPatient.amendActiveAllergy(any(), any(), eq(42))).thenReturn(true);
 
-        String result = action.execute();
+        String result = action.execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
         verify(mockRxPatient).amendActiveAllergy(any(), any(), eq(42));
@@ -1245,7 +1235,7 @@ class RxAddAllergyControllerUnitTest extends CarlosUnitTestBase {
         archived.setArchived(true);
         when(mockRxPatient.getAllergy(42)).thenReturn(archived);
 
-        String result = action.execute();
+        String result = action.execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(409);
@@ -1264,7 +1254,7 @@ class RxAddAllergyControllerUnitTest extends CarlosUnitTestBase {
         when(mockRxPatient.getAllergy(42)).thenReturn(new Allergy());
         when(mockRxPatient.amendActiveAllergy(any(), any(), eq(42))).thenReturn(false);
 
-        String result = action.execute();
+        String result = action.execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(409);
@@ -1278,7 +1268,7 @@ class RxAddAllergyControllerUnitTest extends CarlosUnitTestBase {
     void shouldRejectEdit_whenAllergyToArchiveIsMalformed(String archiveId) throws Exception {
         mockRequest.setParameter("allergyToArchive", archiveId);
 
-        String result = action.execute();
+        String result = action.execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(400);
@@ -1292,9 +1282,9 @@ class RxAddAllergyControllerUnitTest extends CarlosUnitTestBase {
     void shouldSaveOnce_whenSaveTokenRetriedAfterSuccess() throws Exception {
         mockRequest.setParameter("saveToken", "11111111-2222-3333-4444-555555555555");
 
-        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
         // The first response was lost, so the clinician presses Add Allergy again.
-        assertThat(newController(RxAddAllergyController.class).execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(RxAddAllergyController.class).execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
 
         verify(mockRxPatient, times(1)).addAllergy(any(), any());
         assertThat(mockResponse.getStatus()).isEqualTo(200);
@@ -1306,8 +1296,8 @@ class RxAddAllergyControllerUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("saveToken", "11111111-2222-3333-4444-555555555555");
         doThrow(new IllegalStateException("db down")).doNothing().when(mockRxPatient).addAllergy(any(), any());
 
-        assertThatThrownBy(() -> action.execute()).isInstanceOf(IllegalStateException.class);
-        assertThat(newController(RxAddAllergyController.class).execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse)).isInstanceOf(IllegalStateException.class);
+        assertThat(newController(RxAddAllergyController.class).execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
 
         verify(mockRxPatient, times(2)).addAllergy(any(), any());
     }
@@ -1317,11 +1307,11 @@ class RxAddAllergyControllerUnitTest extends CarlosUnitTestBase {
     void shouldKeepSaveTokenUsable_whenValidationRejects() throws Exception {
         mockRequest.setParameter("saveToken", "11111111-2222-3333-4444-555555555555");
         mockRequest.setParameter("allergyToArchive", "42");
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(403);
 
         mockRequest.removeParameter("allergyToArchive");
-        assertThat(newController(RxAddAllergyController.class).execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(RxAddAllergyController.class).execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
         verify(mockRxPatient, times(1)).addAllergy(any(), any());
     }
 
@@ -1333,11 +1323,11 @@ class RxAddAllergyControllerUnitTest extends CarlosUnitTestBase {
         Allergy original = new Allergy();
         when(mockRxPatient.getAllergy(42)).thenReturn(original);
         when(mockRxPatient.amendActiveAllergy(any(), any(), eq(42))).thenReturn(true);
-        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
 
         // The response was lost; the original is archived now, and the retry must not read as stale.
         original.setArchived(true);
-        assertThat(newController(RxAddAllergyController.class).execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(RxAddAllergyController.class).execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(mockResponse.getStatus()).isEqualTo(200);
         verify(mockRxPatient, times(1)).amendActiveAllergy(any(), any(), eq(42));
@@ -1352,7 +1342,7 @@ class RxAddAllergyControllerUnitTest extends CarlosUnitTestBase {
         when(mockRxPatient.getAllergy(42)).thenReturn(new Allergy());
         when(mockRxPatient.amendActiveAllergy(any(), any(), eq(42))).thenReturn(false);
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(409);
         // Not the save-token conflict: the dialogue must report it as the stale-amendment refusal.
         assertThat(mockResponse.getHeader("X-Allergy-Save-Token")).isNull();
@@ -1360,8 +1350,7 @@ class RxAddAllergyControllerUnitTest extends CarlosUnitTestBase {
         // The refusal released the token, so the retry reaches the conditional archive again
         // rather than being answered from the ledger.
         MockHttpServletResponse retryResponse = new MockHttpServletResponse();
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(retryResponse);
-        assertThat(newController(RxAddAllergyController.class).execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(RxAddAllergyController.class).execute(mockRequest, retryResponse)).isEqualTo(PageSupport.NONE);
 
         assertThat(retryResponse.getStatus()).isEqualTo(409);
         verify(mockRxPatient, times(2)).amendActiveAllergy(any(), any(), eq(42));
@@ -1373,10 +1362,10 @@ class RxAddAllergyControllerUnitTest extends CarlosUnitTestBase {
     void shouldRejectRetry_whenValuesChangedForUsedToken() throws Exception {
         mockRequest.setParameter("saveToken", "11111111-2222-3333-4444-555555555555");
         mockRequest.setParameter("reactionDescription", "rash");
-        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
 
         mockRequest.setParameter("reactionDescription", "anaphylaxis");
-        assertThat(newController(RxAddAllergyController.class).execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(RxAddAllergyController.class).execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
 
         assertThat(mockResponse.getStatus()).isEqualTo(409);
         // Marked so the dialogue does not read it as the stale-amendment refusal (#4410).
@@ -1389,7 +1378,7 @@ class RxAddAllergyControllerUnitTest extends CarlosUnitTestBase {
     void shouldRejectAdd_whenSaveTokenIsMalformed() throws Exception {
         mockRequest.setParameter("saveToken", "<script>");
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(400);
         verify(mockRxPatient, never()).addAllergy(any(), any());
     }
@@ -1397,8 +1386,8 @@ class RxAddAllergyControllerUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should still save when no saveToken is supplied")
     void shouldSave_whenNoSaveTokenSupplied() throws Exception {
-        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
-        assertThat(newController(RxAddAllergyController.class).execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(RxAddAllergyController.class).execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
         verify(mockRxPatient, times(2)).addAllergy(any(), any());
     }
 
@@ -1410,7 +1399,7 @@ class RxAddAllergyControllerUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("saveToken", "11111111-2222-3333-4444-555555555555");
         mockRequest.setParameter("startDate", startDate);
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
 
         assertThat(mockResponse.getStatus()).isEqualTo(400);
         assertThat(mockResponse.getHeader("X-Allergy-Invalid-Field")).isEqualTo("startDate");
@@ -1419,7 +1408,7 @@ class RxAddAllergyControllerUnitTest extends CarlosUnitTestBase {
 
         // The dialogue keeps its token: the corrected date is saved with it.
         mockRequest.setParameter("startDate", "2024-03-01");
-        assertThat(newController(RxAddAllergyController.class).execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(RxAddAllergyController.class).execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
         verify(mockRxPatient, times(1)).addAllergy(any(), any());
     }
 
@@ -1430,7 +1419,7 @@ class RxAddAllergyControllerUnitTest extends CarlosUnitTestBase {
     void shouldStoreStartDate_withItsTypedPrecision(String typed, String shown, String format) throws Exception {
         mockRequest.setParameter("startDate", typed);
 
-        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
 
         org.mockito.ArgumentCaptor<Allergy> saved = org.mockito.ArgumentCaptor.forClass(Allergy.class);
         verify(mockRxPatient).addAllergy(any(), saved.capture());
@@ -1444,7 +1433,7 @@ class RxAddAllergyControllerUnitTest extends CarlosUnitTestBase {
     void shouldRejectSave_whenAgeOfOnsetIsNotANumber(String ageOfOnset) throws Exception {
         mockRequest.setParameter("ageOfOnset", ageOfOnset);
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
 
         assertThat(mockResponse.getStatus()).isEqualTo(400);
         assertThat(mockResponse.getHeader("X-Allergy-Invalid-Field")).isEqualTo("ageOfOnset");
@@ -1458,7 +1447,7 @@ class RxAddAllergyControllerUnitTest extends CarlosUnitTestBase {
     void shouldStoreAgeOfOnset_whenItIsANumber(String ageOfOnset) throws Exception {
         mockRequest.setParameter("ageOfOnset", ageOfOnset);
 
-        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
 
         org.mockito.ArgumentCaptor<Allergy> saved = org.mockito.ArgumentCaptor.forClass(Allergy.class);
         verify(mockRxPatient).addAllergy(any(), saved.capture());
@@ -1475,12 +1464,12 @@ class RxAddAllergyControllerUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("allergyToArchive", "42");
 
         mockRequest.setParameter("ageOfOnset", "50s");
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(400);
         verify(mockRxPatient, never()).amendActiveAllergy(any(), any(), anyInt());
 
         mockRequest.setParameter("ageOfOnset", "40s");
-        assertThat(newController(RxAddAllergyController.class).execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(RxAddAllergyController.class).execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
         org.mockito.ArgumentCaptor<Allergy> replacement = org.mockito.ArgumentCaptor.forClass(Allergy.class);
         verify(mockRxPatient).amendActiveAllergy(any(), replacement.capture(), eq(42));
         assertThat(replacement.getValue().getAgeOfOnset()).isEqualTo("40s");
@@ -1501,7 +1490,7 @@ class RxAddAllergyControllerUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldSaveWithoutAnOnsetDate_whenStartDateIsOmitted() throws Exception {
         mockRequest.removeParameter("startDate");
-        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
         verify(mockRxPatient).addAllergy(any(), any());
     }
 }

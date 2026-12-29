@@ -39,7 +39,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -84,10 +83,6 @@ public class GenerateTeleplanFileController extends PageSupport {
     private final BillingmasterDAO billingmasterDAO;
     private final DemographicManager demographicManager;
 
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
-
     /**
      * Creates a new instance of GenerateTeleplanFileController
      */
@@ -104,14 +99,14 @@ public class GenerateTeleplanFileController extends PageSupport {
 
     @RequestMapping(path = "/billing/CA/BC/GenerateTeleplanFile", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/billing/CA/BC/TeleplanSubmission.jsp")
-    public String execute() throws Exception {
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         // A plain GET or HEAD only opens the page and its Activity List; anything else is a request to generate.
         String method = request.getMethod();
         boolean readOnly = ("GET".equals(method) || "HEAD".equals(method)) && request.getParameter("providers") == null;
         if (readOnly) {
             BcTeleplanAccessValidator.requireBillingRead(securityInfoManager, loggedInInfo);
-            return renderPage(loggedInInfo);
+            return renderPage(request, loggedInInfo);
         }
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)) {
             throw new SecurityException("missing required sec object (_billing)");
@@ -122,7 +117,7 @@ public class GenerateTeleplanFileController extends PageSupport {
         if (StringUtils.isBlank(request.getParameter("providers"))) {
             // With no physician chosen the lookup matches none, and the commit still wrote an empty batch.
             request.setAttribute("error", "Select a provider to generate the Teleplan file.");
-            return renderPage(loggedInInfo);
+            return renderPage(request, loggedInInfo);
         }
 
         // Check both the provider selection and the practitioners on the final claim lines.
@@ -168,11 +163,11 @@ public class GenerateTeleplanFileController extends PageSupport {
             response.setStatus(error.status());
             request.setAttribute("error", TeleplanExportErrors.operatorMessage(failure));
         }
-        return renderPage(loggedInInfo);
+        return renderPage(request, loggedInInfo);
     }
 
     /** Renders the page with the choices {@link TeleplanSubmissionPage#publishScopes} allows this caller. */
-    private String renderPage(LoggedInInfo loggedInInfo) {
+    private String renderPage(HttpServletRequest request, LoggedInInfo loggedInInfo) {
         TeleplanSubmissionPage.publishScopes(request, securityInfoManager, providerDataDao, loggedInInfo);
         return SUCCESS;
     }

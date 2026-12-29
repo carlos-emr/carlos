@@ -14,7 +14,6 @@ package io.github.carlos_emr.carlos.login.gate;
 
 import java.io.IOException;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.login.Login2Action;
@@ -51,10 +50,7 @@ public final class ViewForcePasswordResetController extends BaseLoginPageViewCon
     @Outcome(view = "/WEB-INF/jsp/login/forcepasswordreset.jsp")
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     @Override
-    public String execute() throws Exception {
-        HttpServletRequest request = CurrentRequest.getRequest();
-        HttpServletResponse response = CurrentRequest.getResponse();
-
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         String method = request.getMethod();
         if (!"GET".equalsIgnoreCase(method) && !"HEAD".equalsIgnoreCase(method)) {
             LOGGER.info("Rejected /forcepasswordreset: unsupported method={}, uri={}, remote={}",
@@ -70,7 +66,7 @@ public final class ViewForcePasswordResetController extends BaseLoginPageViewCon
         if (session == null) {
             LOGGER.info("Rejected /forcepasswordreset: missing session, remote={}",
                     LogSafe.sanitize(request.getRemoteAddr()));
-            return redirectToExpiredSession(request);
+            return redirectToExpiredSession(request, response);
         }
         Object tokenAttr = session.getAttribute(Login2Action.LOGIN_CREDENTIALS_TOKEN_ATTR);
         if (!(tokenAttr instanceof String) || !Login2Action.hasValidLoginCredentialsToken(request)) {
@@ -78,7 +74,7 @@ public final class ViewForcePasswordResetController extends BaseLoginPageViewCon
             session.removeAttribute(Login2Action.FORCE_PASSWORD_RESET_ERROR_ATTR);
             LOGGER.info("Rejected /forcepasswordreset: missing or stale credential token, remote={}",
                     LogSafe.sanitize(request.getRemoteAddr()));
-            return redirectToExpiredSession(request);
+            return redirectToExpiredSession(request, response);
         }
 
         copyForcePasswordResetError(request, session);
@@ -102,8 +98,7 @@ public final class ViewForcePasswordResetController extends BaseLoginPageViewCon
 
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
-    private String redirectToExpiredSession(HttpServletRequest request) throws IOException {
-        HttpServletResponse response = CurrentRequest.getResponse();
+    private String redirectToExpiredSession(HttpServletRequest request, HttpServletResponse response) throws IOException {
         String redirectUrl = Login2Action.loginFailedRedirectUrl(request,
                 "provider.providerchangepassword.errorSessionExpired");
         try {

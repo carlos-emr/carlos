@@ -39,7 +39,6 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -70,8 +69,6 @@ public class ObecController extends PageSupport {
     public static final int MAX_NUM_DAYS = 90;
     public static final String DOWNLOAD_CATEGORY = "obecDownloads";
     public static final String DOWNLOAD_PREFIX = "obec.generatedDownload.";
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
 
 	
 	private final SecurityInfoManager securityInfoManager;
@@ -83,7 +80,7 @@ public class ObecController extends PageSupport {
    @RequestMapping(path = "/oscarReport/obec", method = {RequestMethod.GET, RequestMethod.POST})
    @Outcome(view = "/WEB-INF/jsp/oscarReport/obec.jsp")
    @Outcome(name = "input", view = "/WEB-INF/jsp/oscarReport/obec.jsp")
-   public String execute()
+   public String execute(HttpServletRequest request, HttpServletResponse response)
    throws ServletException, IOException {
 	   
 	   if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_report", "r", null)) {

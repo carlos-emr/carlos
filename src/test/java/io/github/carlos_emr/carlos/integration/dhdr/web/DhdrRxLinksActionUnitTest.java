@@ -22,7 +22,6 @@
  */
 package io.github.carlos_emr.carlos.integration.dhdr.web;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.integration.dhdr.assembler.DhdrRxLinksViewModelAssembler;
 import io.github.carlos_emr.carlos.integration.dhdr.dto.DhdrAvailability;
@@ -85,15 +84,11 @@ class DhdrRxLinksActionUnitTest {
     private final ViewDhdrRxLinksController action = new ViewDhdrRxLinksController(security, providerOf(availabilityResolver),
             providerOf(new DhdrRxLinksViewModelAssembler()));
 
-    private MockedStatic<CurrentRequest> servlet;
     private MockedStatic<LoggedInInfo> login;
     private MockedStatic<LogAction> log;
 
     @BeforeEach
     void setUp() {
-        servlet = mockStatic(CurrentRequest.class);
-        servlet.when(CurrentRequest::getRequest).thenReturn(request);
-        servlet.when(CurrentRequest::getResponse).thenReturn(response);
         login = mockStatic(LoggedInInfo.class);
         login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(loggedIn);
         log = mockStatic(LogAction.class);
@@ -108,7 +103,6 @@ class DhdrRxLinksActionUnitTest {
     void tearDown() {
         log.close();
         login.close();
-        servlet.close();
     }
 
     private DhdrRxLinksViewModel model() {
@@ -118,7 +112,7 @@ class DhdrRxLinksActionUnitTest {
     @Test
     @DisplayName("should render the three links for the patient when DHDR can be used")
     void shouldRenderLinks_whenDhdrAvailable() throws Exception {
-        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(model().showHistory()).isTrue();
         assertThat(model().historyPath()).isEqualTo("/dhdr/history?demographicNo=123");
@@ -132,7 +126,7 @@ class DhdrRxLinksActionUnitTest {
     void shouldRenderCoverageLinks_whenDhdrDisabled() throws Exception {
         when(availabilityResolver.resolve()).thenReturn(DhdrAvailability.disabled(settings));
 
-        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(model().showHistory()).isFalse();
         assertThat(model().coverageLinks()).hasSize(2);
@@ -143,7 +137,7 @@ class DhdrRxLinksActionUnitTest {
     void shouldRenderEmptyFragment_whenSchemaNotReady() throws Exception {
         when(availabilityResolver.resolve()).thenReturn(DhdrAvailability.schemaNotReady());
 
-        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(model()).isEqualTo(DhdrRxLinksViewModel.EMPTY);
     }
@@ -153,7 +147,7 @@ class DhdrRxLinksActionUnitTest {
     void shouldAnswerNotFound_whenNotOntario() throws Exception {
         when(availabilityResolver.resolve()).thenReturn(DhdrAvailability.notOntario());
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(404);
         assertThat(request.getAttribute("model")).isNull();
@@ -165,7 +159,7 @@ class DhdrRxLinksActionUnitTest {
     void shouldAnswerMethodNotAllowed_whenNotGet(String method) throws Exception {
         request.setMethod(method);
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("GET");
@@ -177,7 +171,7 @@ class DhdrRxLinksActionUnitTest {
     void shouldRefuse_whenNoRxReadForPatient() {
         when(security.hasPrivilege(any(), eq("_rx"), eq("r"), eq(DEMO))).thenReturn(false);
 
-        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class)
+        assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_rx)");
         verifyNoInteractions(availabilityResolver);
     }
@@ -187,7 +181,7 @@ class DhdrRxLinksActionUnitTest {
     void shouldRefuse_whenPatientRecordClosedToUser() {
         when(security.isAllowedAccessToPatientRecord(any(), eq(DEMO))).thenReturn(false);
 
-        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class);
         verifyNoInteractions(availabilityResolver);
     }
 
@@ -196,7 +190,7 @@ class DhdrRxLinksActionUnitTest {
     void shouldRefuse_whenNoPatientNamed() {
         request.removeParameter("demographicNo");
 
-        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class)
+        assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_rx)");
         verifyNoInteractions(availabilityResolver);
     }

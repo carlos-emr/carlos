@@ -27,13 +27,11 @@ import org.mockito.Mockito;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.springframework.transaction.PlatformTransactionManager;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.test.unit.RecordingTransactionManager;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
@@ -42,12 +40,10 @@ import static org.mockito.Mockito.when;
 import java.util.List;
 import java.util.Locale;
 
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
@@ -87,7 +83,6 @@ class UserPreferenceControllerPasswordPolicyUnitTest extends CarlosUnitTestBase 
     private final io.github.carlos_emr.carlos.security.AccountAccessRevocationService revocationService =
             mock(io.github.carlos_emr.carlos.security.AccountAccessRevocationService.class);
     private final Security stored = new Security();
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
 
@@ -124,14 +119,6 @@ class UserPreferenceControllerPasswordPolicyUnitTest extends CarlosUnitTestBase 
         request.setParameter("current_password", CURRENT);
         request.setParameter("pref.colour", "blue");
         response = new MockHttpServletResponse();
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
-    }
-
-    @AfterEach
-    void tearDown() {
-        servletActionContextMock.close();
     }
 
     @Test
@@ -244,20 +231,21 @@ class UserPreferenceControllerPasswordPolicyUnitTest extends CarlosUnitTestBase 
     @Test
     void shouldKeepExplicitlyClearedInheritedFaxOnReload() {
         var context = mock(jakarta.servlet.ServletContext.class);
-        servletActionContextMock.when(CurrentRequest::getServletContext).thenReturn(context);
         when(context.getResourceAsStream("/WEB-INF/classes/pref.defaults"))
                 .thenAnswer(invocation -> UserPreferenceController.class.getResourceAsStream("/pref.defaults"));
+        request = spy(request);
+        when(request.getServletContext()).thenReturn(context);
         request.removeParameter("pref.colour");
-        newController(UserPreferenceController.class).form();
+        newController(UserPreferenceController.class).form(request);
         String inherited = (String) ((java.util.Map<?, ?>) request.getAttribute("prefs")).get("pref.fax");
         assertThat(inherited).isNotBlank();
 
         request.setParameter("pref.fax", inherited);
-        assertThat(newController(UserPreferenceController.class).saveGeneral()).isEqualTo("form");
+        assertThat(newController(UserPreferenceController.class).saveGeneral(request, response)).isEqualTo("form");
         verify(userPropertyDao, never()).saveProp(any(UserProperty.class));
 
         request.setParameter("pref.fax", "");
-        assertThat(newController(UserPreferenceController.class).saveGeneral()).isEqualTo("form");
+        assertThat(newController(UserPreferenceController.class).saveGeneral(request, response)).isEqualTo("form");
         var saved = ArgumentCaptor.forClass(UserProperty.class);
         verify(userPropertyDao).saveProp(saved.capture());
         assertThat(saved.getValue().getProviderNo()).isEqualTo("999998");
@@ -266,15 +254,15 @@ class UserPreferenceControllerPasswordPolicyUnitTest extends CarlosUnitTestBase 
 
         when(userPropertyDao.getDemographicProperties("999998")).thenReturn(List.of(saved.getValue()));
         request.removeParameter("pref.fax");
-        newController(UserPreferenceController.class).form();
+        newController(UserPreferenceController.class).form(request);
         assertThat(request.getAttribute("prefs")).asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.MAP)
                 .containsEntry("pref.fax", "");
     }
 
     private String save() {
         UserPreferenceController action = spy(newController(UserPreferenceController.class));
-        doNothing().when(action).init();
-        return action.saveGeneral();
+        doNothing().when(action).init(any());
+        return action.saveGeneral(request, response);
     }
 
     private void assertRefused(String message) {

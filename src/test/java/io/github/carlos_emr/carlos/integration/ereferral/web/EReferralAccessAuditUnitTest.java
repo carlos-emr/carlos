@@ -36,7 +36,6 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
@@ -58,7 +57,6 @@ import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -123,11 +121,6 @@ class EReferralAccessAuditUnitTest extends CarlosUnitTestBase {
         registerMock(SdcQuestionnaireService.class, new SdcQuestionnaireService());
         registerMock(EReferralPdfComposer.class, new EReferralPdfComposer());
         clinician.setLoggedInProvider(new Provider("999998"));
-    }
-
-    @AfterEach
-    void clearActionContext() {
-        PageRequests.clear();
     }
 
     @ParameterizedTest
@@ -269,29 +262,26 @@ class EReferralAccessAuditUnitTest extends CarlosUnitTestBase {
                 new MockHttpServletRequest(page == Page.MESSAGE ? "POST" : "GET", "/carlos/ereferral/any");
         request.getSession(true).setAttribute(clinician.LOGGED_IN_INFO_KEY, clinician);
         response = new MockHttpServletResponse();
-        PageRequests.clear();
-        PageRequests.request(request);
-        PageRequests.response(response);
         switch (page) {
             case WORKQUEUE -> {
                 var action = newController(ViewEReferralWorkqueueController.class);
                 action.setDemographicNo(patient);
-                action.execute();
+                action.execute(request, response);
             }
             case DETAILS -> {
                 var action = newController(ViewEReferralDetailController.class);
                 action.setServiceRequestId(serviceRequestId);
-                action.execute();
+                action.execute(request, response);
             }
             case PACKET -> {
                 var action = newController(PrintEReferralPacketController.class);
                 action.setServiceRequestId(serviceRequestId);
-                action.execute();
+                action.execute(request, response);
             }
             case SUMMARY -> {
                 var action = newController(EReferralPdfDownloadController.class);
                 action.setServiceRequestId(serviceRequestId);
-                action.execute();
+                action.execute(request, response);
             }
             case MESSAGE -> {
                 var action = newController(SendEReferralMessageController.class, security, mockOf(SmartFeatureAvailability.class),
@@ -299,7 +289,7 @@ class EReferralAccessAuditUnitTest extends CarlosUnitTestBase {
                         mockOf(EReferralMessageLogDao.class), Clock.systemUTC());
                 action.setServiceRequestId(serviceRequestId);
                 action.setMessageText("FAKE question to the specialist");
-                action.execute();
+                action.execute(request, response);
             }
         }
     }

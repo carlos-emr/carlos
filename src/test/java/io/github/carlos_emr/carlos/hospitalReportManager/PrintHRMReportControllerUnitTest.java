@@ -46,7 +46,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
@@ -90,7 +89,6 @@ class PrintHRMReportControllerUnitTest extends CarlosUnitTestBase {
             'H', 'R', 'M', ' ', 'P', 'D', 'F', 0x0A
     };
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
@@ -124,10 +122,6 @@ class PrintHRMReportControllerUnitTest extends CarlosUnitTestBase {
             permitPatient(patient);
         }
 
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
-
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
@@ -146,9 +140,6 @@ class PrintHRMReportControllerUnitTest extends CarlosUnitTestBase {
         if (loggedInInfoMock != null) {
             loggedInInfoMock.close();
         }
-        if (servletActionContextMock != null) {
-            servletActionContextMock.close();
-        }
     }
 
     @Test
@@ -163,7 +154,7 @@ class PrintHRMReportControllerUnitTest extends CarlosUnitTestBase {
                         return null;
                     });
 
-            String result = newController(PrintHRMReportController.class).execute();
+            String result = newController(PrintHRMReportController.class).execute(request, response);
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getContentType()).isEqualTo("application/pdf");
@@ -182,11 +173,10 @@ class PrintHRMReportControllerUnitTest extends CarlosUnitTestBase {
         HttpServletResponse failingResponse = mock(HttpServletResponse.class);
         when(failingResponse.isCommitted()).thenReturn(false);
         doThrow(new IOException("stream unavailable")).when(failingResponse).getOutputStream();
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(failingResponse);
 
         String result;
         try (MockedConstruction<HRMPDFCreator> ignored = mockConstruction(HRMPDFCreator.class)) {
-            result = newController(PrintHRMReportController.class).execute();
+            result = newController(PrintHRMReportController.class).execute(request, failingResponse);
         }
 
         assertThat(result).isEqualTo(PageSupport.NONE);
@@ -202,7 +192,7 @@ class PrintHRMReportControllerUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, 1)).thenReturn(false);
 
         try (MockedConstruction<HRMPDFCreator> creators = mockConstruction(HRMPDFCreator.class)) {
-            assertThatThrownBy(() -> newController(PrintHRMReportController.class).execute())
+            assertThatThrownBy(() -> newController(PrintHRMReportController.class).execute(request, response))
                     .isInstanceOf(SecurityException.class)
                     .hasMessage("missing required patient read access");
 
@@ -223,7 +213,7 @@ class PrintHRMReportControllerUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_hrm", "r", "2")).thenReturn(false);
 
         try (MockedConstruction<HRMPDFCreator> creators = mockConstruction(HRMPDFCreator.class)) {
-            assertThatThrownBy(() -> newController(PrintHRMReportController.class).execute()).isInstanceOf(SecurityException.class);
+            assertThatThrownBy(() -> newController(PrintHRMReportController.class).execute(request, response)).isInstanceOf(SecurityException.class);
 
             assertThat(creators.constructed()).isEmpty();
         }
@@ -244,7 +234,7 @@ class PrintHRMReportControllerUnitTest extends CarlosUnitTestBase {
                         return null;
                     });
 
-            assertThat(newController(PrintHRMReportController.class).execute()).isEqualTo(PageSupport.NONE);
+            assertThat(newController(PrintHRMReportController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
 
             assertThat(creators.constructed()).hasSize(1);
             assertThat(response.getContentAsByteArray()).startsWith(PDF_BYTES);
@@ -271,7 +261,7 @@ class PrintHRMReportControllerUnitTest extends CarlosUnitTestBase {
                         return null;
                     });
 
-            newController(PrintHRMReportController.class).execute();
+            newController(PrintHRMReportController.class).execute(request, response);
 
             logActionMock.verifyNoMoreInteractions();
         }
@@ -288,7 +278,7 @@ class PrintHRMReportControllerUnitTest extends CarlosUnitTestBase {
             logActionMock.when(() -> LogAction.addLogStrict(any(LoggedInInfo.class), any(), any(), any(), any(), any()))
                     .thenThrow(new IllegalStateException("audit unavailable"));
 
-            newController(PrintHRMReportController.class).execute();
+            newController(PrintHRMReportController.class).execute(request, response);
 
             concatPdfMock.verifyNoInteractions();
         }
@@ -300,7 +290,7 @@ class PrintHRMReportControllerUnitTest extends CarlosUnitTestBase {
     void shouldRejectRequest_whenHrmReportIdIsInvalid() throws Exception {
         request.setParameter("hrmReportId", "101", "../patient-name");
 
-        String result = newController(PrintHRMReportController.class).execute();
+        String result = newController(PrintHRMReportController.class).execute(request, response);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
@@ -310,7 +300,7 @@ class PrintHRMReportControllerUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should reject request when HRM report id is missing")
     void shouldRejectRequest_whenHrmReportIdIsMissing() throws Exception {
-        String result = newController(PrintHRMReportController.class).execute();
+        String result = newController(PrintHRMReportController.class).execute(request, response);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
@@ -381,7 +371,7 @@ class PrintHRMReportControllerUnitTest extends CarlosUnitTestBase {
                         return null;
                     });
 
-            String result = newController(PrintHRMReportController.class).execute();
+            String result = newController(PrintHRMReportController.class).execute(request, response);
 
             assertThat(result).isEqualTo(PageSupport.NONE);
         }
@@ -400,7 +390,7 @@ class PrintHRMReportControllerUnitTest extends CarlosUnitTestBase {
             concatPdfMock.when(() -> ConcatPDF.concatRequired(any(ArrayList.class), any(OutputStream.class)))
                     .thenThrow(new RuntimeException("merge failed"));
 
-            String result = newController(PrintHRMReportController.class).execute();
+            String result = newController(PrintHRMReportController.class).execute(request, response);
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(500);
@@ -417,7 +407,7 @@ class PrintHRMReportControllerUnitTest extends CarlosUnitTestBase {
                         .when(creator).printPdf());
                 MockedStatic<ConcatPDF> concatPdfMock = mockStatic(ConcatPDF.class)) {
 
-            String result = newController(PrintHRMReportController.class).execute();
+            String result = newController(PrintHRMReportController.class).execute(request, response);
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(500);
@@ -448,7 +438,7 @@ class PrintHRMReportControllerUnitTest extends CarlosUnitTestBase {
                 LogCapture capture = LogCapture.forLogger(PrintHRMReportController.class)) {
             parser.when(() -> HRMReportParser.parseReport(loggedInInfo, "FAKE-rich-text.xml")).thenReturn(report);
 
-            assertThat(newController(PrintHRMReportController.class).execute()).isEqualTo(PageSupport.NONE);
+            assertThat(newController(PrintHRMReportController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
 
             assertThat(response.getStatus()).isEqualTo(422);
             assertThat(request.getAttribute("carlosRefusalKey")).isEqualTo("hrm.print.attachmentNotPrintable");
@@ -465,7 +455,6 @@ class PrintHRMReportControllerUnitTest extends CarlosUnitTestBase {
     void shouldLogCommittedResponse_whenPdfMergeFailsAfterCommit() throws Exception {
         stageSingleHrmReport();
         CommittedMockHttpServletResponse committedResponse = new CommittedMockHttpServletResponse();
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(committedResponse);
 
         try (MockedConstruction<HRMPDFCreator> ignored = mockConstruction(HRMPDFCreator.class);
                 MockedStatic<ConcatPDF> concatPdfMock = mockStatic(ConcatPDF.class);
@@ -473,7 +462,7 @@ class PrintHRMReportControllerUnitTest extends CarlosUnitTestBase {
             concatPdfMock.when(() -> ConcatPDF.concatRequired(any(ArrayList.class), any(OutputStream.class)))
                     .thenThrow(new RuntimeException("merge failed after commit"));
 
-            String result = newController(PrintHRMReportController.class).execute();
+            String result = newController(PrintHRMReportController.class).execute(request, committedResponse);
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(capture.events()).anySatisfy(event -> {

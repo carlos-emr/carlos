@@ -22,7 +22,6 @@
  */
 package io.github.carlos_emr.carlos.integration.ereferral;
 
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.integration.smart.dao.SmartJtiReplayDao;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartExpiryService;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportMaintenanceService;
@@ -820,18 +819,15 @@ class FhirR4RestAndRetryUnitTest {
         staff.setLoggedInProvider(prov);
 
         // M2: ViewEReferralWorkqueueController filters out Patient 2002
-        try {
+        {
             MockHttpServletRequest wqReq = new MockHttpServletRequest("GET", "/carlos/ereferral/viewWorkqueue");
             wqReq.getSession(true).setAttribute(staff.LOGGED_IN_INFO_KEY, staff);
             MockHttpServletResponse wqResp = new MockHttpServletResponse();
-            PageRequests.clear();
-            PageRequests.request(wqReq);
-            PageRequests.response(wqResp);
 
             var wqAction = new io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralWorkqueueController(
                     sec, onAvail, providerOf(reqDao), providerOf(mock(EReferralCommunicationDao.class)),
                     mock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class), registered(CaseManagementManager.class));
-            assertThat(wqAction.execute()).isEqualTo("success");
+            assertThat(wqAction.execute(wqReq, wqResp)).isEqualTo("success");
             @SuppressWarnings("unchecked")
             List<EReferralRequest> visible = (List<EReferralRequest>) wqReq.getAttribute("ereferralRequests");
             assertThat(visible).extracting(EReferralRequest::getFhirServiceRequestId)
@@ -841,10 +837,10 @@ class FhirR4RestAndRetryUnitTest {
             when(sec.hasPrivilege(any(), eq("_con"), eq("r"), eq("2147483647"))).thenReturn(true);
             when(sec.isAllowedAccessToPatientRecord(any(), eq(Integer.MAX_VALUE))).thenReturn(true);
             wqAction.setDemographicNo("2147483647");
-            assertThat(wqAction.execute()).isEqualTo("success");
+            assertThat(wqAction.execute(wqReq, wqResp)).isEqualTo("success");
             verify(reqDao).findForWorkqueue(eq(Integer.MAX_VALUE), eq(false), org.mockito.ArgumentMatchers.isNull(), org.mockito.ArgumentMatchers.isNull(), anyInt());
             wqAction.setDemographicNo("2147483648");
-            wqAction.execute();
+            wqAction.execute(wqReq, wqResp);
             assertThat(wqResp.getStatus()).isEqualTo(400);
 
             // M4: SendEReferralMessageController stages outbound EReferralMessageLog when directMessagingEnabled
@@ -861,8 +857,6 @@ class FhirR4RestAndRetryUnitTest {
             MockHttpServletRequest sendReq = new MockHttpServletRequest("POST", "/carlos/ereferral/sendMessage");
             sendReq.getSession(true).setAttribute(staff.LOGGED_IN_INFO_KEY, staff);
             MockHttpServletResponse sendResp = new MockHttpServletResponse();
-            PageRequests.request(sendReq);
-            PageRequests.response(sendResp);
 
             var sendAction = newController(io.github.carlos_emr.carlos.integration.ereferral.web.SendEReferralMessageController.class,
                     sec, onAvail, cfgDao, reqDao, commDao, msgLogDao, fixedClock);
@@ -876,13 +870,11 @@ class FhirR4RestAndRetryUnitTest {
                     .thenReturn(Optional.of(rowAllowed));
             for (int attempt = 0; attempt < 2; attempt++) {
                 var conflict = new MockHttpServletResponse();
-                PageRequests.response(conflict);
-                sendAction.execute();
+                sendAction.execute(sendReq, conflict);
                 assertThat(conflict.getStatus()).isEqualTo(409);
                 org.mockito.Mockito.verifyNoInteractions(commDao, msgLogDao);
             }
-            PageRequests.response(sendResp);
-            sendAction.execute();
+            sendAction.execute(sendReq, sendResp);
             assertThat(sendResp.getStatus()).isEqualTo(303);
             verify(commDao).persist(any());
             verify(msgLogDao).persist(any(EReferralMessageLog.class));
@@ -891,24 +883,19 @@ class FhirR4RestAndRetryUnitTest {
             MockHttpServletRequest saveReq = new MockHttpServletRequest("POST", "/carlos/admin/ereferral/saveSettings");
             saveReq.getSession(true).setAttribute(staff.LOGGED_IN_INFO_KEY, staff);
             MockHttpServletResponse saveResp1 = new MockHttpServletResponse();
-            PageRequests.request(saveReq);
-            PageRequests.response(saveResp1);
 
             var saveAction = new io.github.carlos_emr.carlos.integration.ereferral.web.SaveEReferralSettingsController(sec, onAvail, providerOf(cfgDao), providerOf(msgLogDao),
                     providerOf(mock(io.github.carlos_emr.carlos.integration.ereferral.service.EReferralPartnerCredentialService.class)),
                     providerOf(new io.github.carlos_emr.carlos.integration.smart.protocol.SmartOriginValidator()), registeredProvider(SmartAuditService.class), fixedClock, registered(PlatformTransactionManager.class));
             saveAction.setPccgEndpointUrl("http://insecure.example.test/pccg");
-            saveAction.execute();
+            saveAction.execute(saveReq, saveResp1);
             assertThat(saveResp1.getStatus()).isEqualTo(400);
 
             MockHttpServletResponse saveResp2 = new MockHttpServletResponse();
-            PageRequests.response(saveResp2);
             saveAction.setPccgEndpointUrl("/gateway/pccg/v1");
             saveAction.setAllowedPartnerOrigins("https://127.0.0.1");
-            saveAction.execute();
+            saveAction.execute(saveReq, saveResp2);
             assertThat(saveResp2.getStatus()).isEqualTo(400);
-        } finally {
-            PageRequests.clear();
         }
 
         // M4: EReferralMaintenanceActiveSupplier fail-closed + EReferralRetryBootstrap BC zero-thread guard
@@ -1275,23 +1262,16 @@ class FhirR4RestAndRetryUnitTest {
         prov.setProviderNo("999998");
         staff.setLoggedInProvider(prov);
 
-        try {
-            PageRequests.clear();
-            for (String bodyText : List.of("FAKE first outbound note", "FAKE second outbound note")) {
-                MockHttpServletRequest sendReq = new MockHttpServletRequest("POST", "/carlos/ereferral/sendMessage");
-                sendReq.getSession(true).setAttribute(staff.LOGGED_IN_INFO_KEY, staff);
-                MockHttpServletResponse sendResp = new MockHttpServletResponse();
-                PageRequests.request(sendReq);
-                PageRequests.response(sendResp);
-                var sendAction = newController(io.github.carlos_emr.carlos.integration.ereferral.web.SendEReferralMessageController.class,
-                        sec, onAvail, cfgDao, reqDao, commDao, msgLogDao, fixedClock);
-                sendAction.setServiceRequestId("fake-sr-multi-comm");
-                sendAction.setMessageText(bodyText);
-                sendAction.execute();
-                assertThat(sendResp.getStatus()).isEqualTo(303);
-            }
-        } finally {
-            PageRequests.clear();
+        for (String bodyText : List.of("FAKE first outbound note", "FAKE second outbound note")) {
+            MockHttpServletRequest sendReq = new MockHttpServletRequest("POST", "/carlos/ereferral/sendMessage");
+            sendReq.getSession(true).setAttribute(staff.LOGGED_IN_INFO_KEY, staff);
+            MockHttpServletResponse sendResp = new MockHttpServletResponse();
+            var sendAction = newController(io.github.carlos_emr.carlos.integration.ereferral.web.SendEReferralMessageController.class,
+                    sec, onAvail, cfgDao, reqDao, commDao, msgLogDao, fixedClock);
+            sendAction.setServiceRequestId("fake-sr-multi-comm");
+            sendAction.setMessageText(bodyText);
+            sendAction.execute(sendReq, sendResp);
+            assertThat(sendResp.getStatus()).isEqualTo(303);
         }
 
         assertThat(persistedComms).hasSize(2);

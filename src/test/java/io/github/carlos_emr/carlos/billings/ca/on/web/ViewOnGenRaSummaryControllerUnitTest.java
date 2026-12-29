@@ -21,7 +21,6 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.OnRaSummaryViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.service.OnRaSummaryTotalsService;
@@ -70,7 +69,6 @@ class ViewOnGenRaSummaryControllerUnitTest {
     private OnRaSummaryTotalsService totalsService;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private OnRaSummaryViewModel model;
     private ViewOnGenRaSummaryController action;
@@ -87,9 +85,6 @@ class ViewOnGenRaSummaryControllerUnitTest {
         LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(jakarta.servlet.http.HttpServletRequest.class))).thenReturn(loggedInInfo);
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)).thenReturn(true);
 
         model = OnRaSummaryViewModel.builder().raNo("17").build();
@@ -100,7 +95,6 @@ class ViewOnGenRaSummaryControllerUnitTest {
 
     @AfterEach
     void tearDown() {
-        servletActionContextMock.close();
         loggedInInfoMock.close();
     }
 
@@ -112,7 +106,7 @@ class ViewOnGenRaSummaryControllerUnitTest {
             request.setParameter("proNo", proNo);
         }
 
-        String result = action.execute();
+        String result = action.execute(request, response);
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute("model")).isSameAs(model);
@@ -123,7 +117,7 @@ class ViewOnGenRaSummaryControllerUnitTest {
     void shouldRewriteHeaderTotals_whenSummaryIsForNamedProvider() throws Exception {
         request.setParameter("proNo", "123456");
 
-        String result = action.execute();
+        String result = action.execute(request, response);
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
         verify(assembler).assemble("17", "123456");

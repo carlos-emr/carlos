@@ -14,7 +14,6 @@ package io.github.carlos_emr.carlos.prescript.gate;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -46,14 +45,14 @@ public final class ViewPreview2Controller extends PageSupport {
 
     @RequestMapping(path = "/carlosrx/ViewPreview2", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/carlosrx/Preview2.jsp")
-    public String viewPreview2() throws Exception {
-        return execute();
+    public String viewPreview2(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        return execute(request, response);
     }
 
     @RequestMapping(path = "/rx/ViewPreview2", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/rx/Preview2.jsp")
-    public String rxViewPreview2() throws Exception {
-        return execute();
+    public String rxViewPreview2(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        return execute(request, response);
     }
 
     /**
@@ -64,8 +63,7 @@ public final class ViewPreview2Controller extends PageSupport {
      * @return {@code success} to render the view
      * @throws SecurityException when the caller may not view the module or the named patient
      */
-    public String execute() throws Exception {
-        HttpServletRequest request = CurrentRequest.getRequest();
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_rx", "r", null)) {
@@ -79,25 +77,24 @@ public final class ViewPreview2Controller extends PageSupport {
             RxSessionBean patient = RxRequestedPatientAccess.resolveForRead(
                     securityInfoManager, request, "_rx", "r");
             if (patient == null) {
-                CurrentRequest.getResponse().sendError(HttpServletResponse.SC_NOT_FOUND);
+                response.sendError(HttpServletResponse.SC_NOT_FOUND);
                 return NONE;
             }
             RxPreviewSnapshot snapshot;
             try {
                 snapshot = RxPreviewSnapshot.load(patient.getDemographicNo(), scriptId);
             } catch (IllegalArgumentException e) {
-                CurrentRequest.getResponse().sendError(HttpServletResponse.SC_BAD_REQUEST);
+                response.sendError(HttpServletResponse.SC_BAD_REQUEST);
                 return NONE;
             }
             if (snapshot == null) {
-                CurrentRequest.getResponse().sendError(HttpServletResponse.SC_NOT_FOUND);
+                response.sendError(HttpServletResponse.SC_NOT_FOUND);
                 return NONE;
             }
             // Browser printing uses the open iframe. Re-read under the same patient access
             // checks immediately before a print or its associated encounter entry.
             String review = request.getHeader("X-Carlos-Rx-Print-Review");
             if (review != null) {
-                HttpServletResponse response = CurrentRequest.getResponse();
                 response.setHeader("Cache-Control", "no-store");
                 boolean current = snapshot.matchesPrintReview(review, request.getHeader("X-Carlos-Rx-Signature"),
                         request.getHeader("X-Carlos-Rx-Comment-Hash"));

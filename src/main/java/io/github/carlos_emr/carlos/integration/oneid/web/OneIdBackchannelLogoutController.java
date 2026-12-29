@@ -67,9 +67,7 @@ public class OneIdBackchannelLogoutController extends OneIdControllerSupport {
     @RequestMapping(path = "/oneId/backchannelLogout", method = {RequestMethod.GET, RequestMethod.POST})
     @BarePage
     @SuppressFBWarnings(value = "XSS_SERVLET", justification = "writes static allowlisted JSON status codes only")
-    public String execute() throws Exception {
-        HttpServletRequest req = request();
-        HttpServletResponse resp = response();
+    public String execute(HttpServletRequest req, HttpServletResponse resp) throws Exception {
         applySensitiveHeaders(resp);
 
         if (!"POST".equalsIgnoreCase(req.getMethod())) {

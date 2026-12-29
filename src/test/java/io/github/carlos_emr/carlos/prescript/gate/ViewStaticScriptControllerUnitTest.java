@@ -22,7 +22,6 @@
  */
 package io.github.carlos_emr.carlos.prescript.gate;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -68,7 +67,6 @@ class ViewStaticScriptControllerUnitTest extends CarlosUnitTestBase {
     private MockHttpServletRequest request;
     private SecurityInfoManager securityInfoManager;
     private LoggedInInfo loggedInInfo;
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
 
     @BeforeEach
@@ -83,8 +81,6 @@ class ViewStaticScriptControllerUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_rx", "r", DEMOGRAPHIC_NO)).thenReturn(true);
         when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, DEMOGRAPHIC_NO)).thenReturn(true);
 
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
@@ -95,15 +91,12 @@ class ViewStaticScriptControllerUnitTest extends CarlosUnitTestBase {
         if (loggedInInfoMock != null) {
             loggedInInfoMock.close();
         }
-        if (servletActionContextMock != null) {
-            servletActionContextMock.close();
-        }
     }
 
     @Test
     @DisplayName("should forward when the caller may read the named patient's Rx")
     void shouldForward_whenNamedPatientIsAuthorised() throws Exception {
-        assertThat(newController(ViewStaticScriptController.class).execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(ViewStaticScriptController.class).execute(request)).isEqualTo(PageSupport.SUCCESS);
     }
 
     @Test
@@ -112,7 +105,7 @@ class ViewStaticScriptControllerUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_rx", "r", DEMOGRAPHIC_NO)).thenReturn(false);
 
         ViewStaticScriptController action = newController(ViewStaticScriptController.class);
-        assertThatThrownBy(action::execute)
+        assertThatThrownBy(() -> action.execute(request))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_rx)");
     }
@@ -123,7 +116,7 @@ class ViewStaticScriptControllerUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, DEMOGRAPHIC_NO)).thenReturn(false);
 
         ViewStaticScriptController action = newController(ViewStaticScriptController.class);
-        assertThatThrownBy(action::execute)
+        assertThatThrownBy(() -> action.execute(request))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_rx)");
     }
@@ -134,7 +127,7 @@ class ViewStaticScriptControllerUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_rx"), eq("r"), isNull())).thenReturn(false);
 
         ViewStaticScriptController action = newController(ViewStaticScriptController.class);
-        assertThatThrownBy(action::execute)
+        assertThatThrownBy(() -> action.execute(request))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_rx)");
         verify(securityInfoManager, never()).isAllowedAccessToPatientRecord(any(), anyInt());
@@ -145,7 +138,7 @@ class ViewStaticScriptControllerUnitTest extends CarlosUnitTestBase {
     void shouldRefusePatientCheck_whenNoPatientNamed() throws Exception {
         request.removeParameter("demographicNo");
 
-        assertThatThrownBy(() -> newController(ViewStaticScriptController.class).execute()).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> newController(ViewStaticScriptController.class).execute(request)).isInstanceOf(SecurityException.class);
         verify(securityInfoManager, never()).isAllowedAccessToPatientRecord(any(), anyInt());
     }
 }

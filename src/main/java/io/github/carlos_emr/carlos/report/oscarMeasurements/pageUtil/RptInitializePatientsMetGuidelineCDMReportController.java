@@ -29,7 +29,6 @@
 
 package io.github.carlos_emr.carlos.report.oscarMeasurements.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -56,10 +55,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
 
 @PageController
 public class RptInitializePatientsMetGuidelineCDMReportController extends PageSupport {
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
-
     private final SecurityInfoManager securityInfoManager;
     private final MeasurementDao measurementDao;
     private final FormsDao formsDao;
@@ -76,7 +71,8 @@ public class RptInitializePatientsMetGuidelineCDMReportController extends PageSu
     @Outcome(name = "input",
             view = "/WEB-INF/jsp/oscarReport/oscarMeasurements/InitializePatientsMetGuidelineCDMReport.jsp")
     @Outcome(view = "/WEB-INF/jsp/oscarReport/oscarMeasurements/CDMReport.jsp")
-    public String execute() throws ServletException, IOException {
+    public String execute(HttpServletRequest request, HttpServletResponse response)
+            throws ServletException, IOException {
 
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_report", "r", null)) {
             throw new SecurityException("missing required sec object (_report)");
@@ -108,7 +104,7 @@ public class RptInitializePatientsMetGuidelineCDMReportController extends PageSu
             reportMsg.add("");
         }
 
-        getMetGuidelinePercentage(reportMsg);
+        getMetGuidelinePercentage(request, reportMsg);
         //getPatientsMetAllSelectedGuideline(db, frm, reportMsg, request);
 
         String title = getText("oscarReport.CDMReport.msgPercentageOfPatientWhoMetGuideline");
@@ -148,7 +144,8 @@ public class RptInitializePatientsMetGuidelineCDMReportController extends PageSu
                 String startDate = startDateB[ctr];
                 String endDate = endDateB[ctr];
                 String guideline = guidelineB[ctr];
-                String measurementType = selection.acceptedMeasurementType(ctr, (String) this.getValue("measurementType" + ctr));
+                String measurementType = selection.acceptedMeasurementType(ctr, (String) this.getValue(request,
+                        "measurementType" + ctr));
                 if (measurementType == null) {
                     continue;
                 }
@@ -172,7 +169,8 @@ public class RptInitializePatientsMetGuidelineCDMReportController extends PageSu
 
                 for (int j = 0; j < iNumMInstrc; j++) {
 
-                    String mInstrc = selection.acceptedMeasuringInstruction(ctr, (String) this.getValue("mInstrcsCheckbox" + ctr + j));
+                    String mInstrc = selection.acceptedMeasuringInstruction(ctr, (String) this.getValue(request,
+                            "mInstrcsCheckbox" + ctr + j));
                     if (mInstrc != null) {
                         List<Validations> vs = ectValidation.getValidationType(measurementType, mInstrc);
                         String regExp = null;
@@ -243,7 +241,7 @@ public class RptInitializePatientsMetGuidelineCDMReportController extends PageSu
      *
      * @return ArrayList which contain the result in String format
      ******************************************************************************************/
-    private ArrayList getMetGuidelinePercentage(ArrayList metGLPercentageMsg) {
+    private ArrayList getMetGuidelinePercentage(HttpServletRequest request, ArrayList metGLPercentageMsg) {
         String[] startDateB = this.getStartDateB();
         String[] endDateB = this.getEndDateB();
         String[] idB = this.getIdB();
@@ -269,13 +267,14 @@ public class RptInitializePatientsMetGuidelineCDMReportController extends PageSu
             String endDate = endDateB[ctr];
             String guideline = guidelineB[ctr];
             // Only a type the server rendered for this row may drive the patient-wide queries.
-            String measurementType = selection.acceptedMeasurementType(ctr, (String) this.getValue("measurementType" + ctr));
+            String measurementType = selection.acceptedMeasurementType(ctr, (String) this.getValue(request,
+                    "measurementType" + ctr));
             if (measurementType == null) {
                 continue;
             }
             // The comparison operator selects a constant statement below, so only the two operators
             // the form offers are accepted; anything else (a tampered request) skips this row.
-            String comparator = guidelineComparator((String) this.getValue("aboveBelow" + ctr));
+            String comparator = guidelineComparator((String) this.getValue(request, "aboveBelow" + ctr));
             if (comparator == null) {
                 MiscUtils.getLogger().warn("CDM met-guideline report: rejected an unsupported guideline comparator");
                 continue;
@@ -288,7 +287,8 @@ public class RptInitializePatientsMetGuidelineCDMReportController extends PageSu
             for (int j = 0; j < iNumMInstrc; j++) {
                 metGLPercentage = 0;
                 nbMetGL = 0;
-                String mInstrc = selection.acceptedMeasuringInstruction(ctr, (String) this.getValue("mInstrcsCheckbox" + ctr + j));
+                String mInstrc = selection.acceptedMeasuringInstruction(ctr, (String) this.getValue(request,
+                        "mInstrcsCheckbox" + ctr + j));
 
                 if (mInstrc != null) {
                     double nbGeneral = 0;
@@ -455,7 +455,7 @@ public class RptInitializePatientsMetGuidelineCDMReportController extends PageSu
      * {@link #setValue}, so the posted request parameter is the source; see
      * {@link MappedFormValues}.
      */
-    public Object getValue(String key) {
+    public Object getValue(HttpServletRequest request, String key) {
         Object value = values.get(key);
         return value != null ? value : MappedFormValues.get(request, key);
     }

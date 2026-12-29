@@ -35,7 +35,6 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -82,16 +81,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
 @PageController
 public class MsgViewAttachmentController extends PageSupport {
     /**
-     * HTTP request object for accessing parameters and setting attributes.
-     */
-    HttpServletRequest request = CurrentRequest.getRequest();
-    
-    /**
-     * HTTP response object, maintained for consistency but not actively used.
-     */
-    HttpServletResponse response = CurrentRequest.getResponse();
-
-    /**
      * Security manager for enforcing read permissions on messaging operations.
      */
     private final transient SecurityInfoManager securityInfoManager;
@@ -126,7 +115,8 @@ public class MsgViewAttachmentController extends PageSupport {
      */
     @RequestMapping(path = "/messenger/ViewAttach", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/messenger/ViewAttachment.jsp")
-    public String execute() throws IOException, ServletException {
+    public String execute(HttpServletRequest request, HttpServletResponse response)
+            throws IOException, ServletException {
 
         // Verify user has read permission for messages
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_msg", "r", null)) {

@@ -22,7 +22,6 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.on.command.BillingCorrectionSubmitCommand;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionSubmissionService;
@@ -67,7 +66,6 @@ import static org.mockito.Mockito.when;
 @Tag("billing")
 class BillingCorrectionSubmitControllerUnitTest {
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private AutoCloseable mockitoCloseable;
 
@@ -87,10 +85,6 @@ class BillingCorrectionSubmitControllerUnitTest {
         // itemCount=0 → empty items list, avoids the parser branch.
         mockRequest.setParameter("itemCount", "0");
 
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
-
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(mockLoggedInInfo);
@@ -99,7 +93,6 @@ class BillingCorrectionSubmitControllerUnitTest {
     @AfterEach
     void tearDown() throws Exception {
         if (loggedInInfoMock != null) loggedInInfoMock.close();
-        if (servletActionContextMock != null) servletActionContextMock.close();
         if (mockitoCloseable != null) mockitoCloseable.close();
     }
 
@@ -112,7 +105,7 @@ class BillingCorrectionSubmitControllerUnitTest {
         BillingCorrectionSubmitController action = new BillingCorrectionSubmitController(
                 mockSecurityInfoManager, mockSubmissionService);
 
-        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
         verify(mockSubmissionService).submit(eq(mockLoggedInInfo), any(BillingCorrectionSubmitCommand.class));
     }
 
@@ -124,7 +117,7 @@ class BillingCorrectionSubmitControllerUnitTest {
         BillingCorrectionSubmitController action = new BillingCorrectionSubmitController(
                 mockSecurityInfoManager, mockSubmissionService);
 
-        assertThatThrownBy(action::execute)
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_billing");
         verify(mockSubmissionService, never()).submit(any(LoggedInInfo.class), any(BillingCorrectionSubmitCommand.class));
@@ -141,7 +134,7 @@ class BillingCorrectionSubmitControllerUnitTest {
         BillingCorrectionSubmitController action = new BillingCorrectionSubmitController(
                 mockSecurityInfoManager, mockSubmissionService);
 
-        assertThat(action.execute()).isEqualTo(PageSupport.ERROR);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.ERROR);
         assertThat(mockRequest.getAttribute("correctionError")).isEqualTo(Boolean.TRUE);
         // The specific message must round-trip to the request so the JSP
         // can render the cause inline instead of a generic banner.
@@ -158,7 +151,7 @@ class BillingCorrectionSubmitControllerUnitTest {
         BillingCorrectionSubmitController action = new BillingCorrectionSubmitController(
                 mockSecurityInfoManager, mockSubmissionService);
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         verify(mockSubmissionService, never()).submit(any(LoggedInInfo.class), any(BillingCorrectionSubmitCommand.class));
     }
@@ -173,7 +166,7 @@ class BillingCorrectionSubmitControllerUnitTest {
         BillingCorrectionSubmitController action = new BillingCorrectionSubmitController(
                 mockSecurityInfoManager, mockSubmissionService);
 
-        assertThat(action.execute()).isEqualTo(PageSupport.ERROR);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.ERROR);
         assertThat((String) mockRequest.getAttribute("correctionErrorMessage"))
                 .contains("invalid item count")
                 .doesNotContain("\n")

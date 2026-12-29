@@ -6,7 +6,6 @@ import java.util.List;
 import java.util.Set;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
@@ -49,7 +48,6 @@ class PatientLockReadRoutesUnitTest extends CarlosUnitTestBase {
     private LoggedInInfo user;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
-    private MockedStatic<CurrentRequest> servlet;
     private MockedStatic<LoggedInInfo> sessions;
 
     @BeforeEach void setup() {
@@ -65,16 +63,14 @@ class PatientLockReadRoutesUnitTest extends CarlosUnitTestBase {
         registerMock(TicklerAttachmentService.class,attachments);
         request=new MockHttpServletRequest("GET","/patient/read");response=new MockHttpServletResponse();
         request.setParameter("demographicNo","7");request.setParameter("demographic_no","7");
-        servlet=mockStatic(CurrentRequest.class);servlet.when(CurrentRequest::getRequest).thenReturn(request);
-        servlet.when(CurrentRequest::getResponse).thenReturn(response);
         sessions=mockStatic(LoggedInInfo.class);sessions.when(()->LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(user);
     }
-    @AfterEach void closeStatics(){sessions.close();servlet.close();}
+    @AfterEach void closeStatics(){sessions.close();}
     private String execute(Route route)throws Exception{return switch(route){
-        case BILLING->newController(BillingONReviewController.class).getDemographic();
-        case ENROLLMENT->newController(ViewEnrollmentHistoryController.class).execute();
-        case LABEL->newController(ViewDemographicLabelPrintSettingController.class).execute();
-        case TICKLER_FORM->newController(ViewAddTicklerController.class).execute();};}
+        case BILLING->newController(BillingONReviewController.class).getDemographic(request, response);
+        case ENROLLMENT->newController(ViewEnrollmentHistoryController.class).execute(request, response);
+        case LABEL->newController(ViewDemographicLabelPrintSettingController.class).execute(request, response);
+        case TICKLER_FORM->newController(ViewAddTicklerController.class).execute(request, response);};}
     private void selected(String patient){request.setParameter("demographicNo",patient);request.setParameter("demographic_no",patient);}
     private void locks(){when(security.isAllowedAccessToPatientRecord(user,7)).thenReturn(false);
         when(security.getSecurityObjects(user)).thenReturn(List.of(new Secobjprivilege("doctor","_eChart$7","|o|",0,"999998")));}
@@ -117,21 +113,21 @@ class PatientLockReadRoutesUnitTest extends CarlosUnitTestBase {
     }
     @Test void blankNativeTicklerAddStillOpensWithoutInventingAPatient()throws Exception{
         request.removeParameter("demographicNo");request.removeParameter("demographic_no");
-        assertThat(newController(ViewAddTicklerController.class).execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(ViewAddTicklerController.class).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
         verify(security,never()).isAllowedAccessToPatientRecord(any(),anyInt());
     }
     @ParameterizedTest @ValueSource(strings={"","0"})
     void neutralNativeTicklerSelectionRetainsTheEmptyForm(String selection)throws Exception{
-        selected(selection);assertThat(newController(ViewAddTicklerController.class).execute()).isEqualTo(PageSupport.SUCCESS);
+        selected(selection);assertThat(newController(ViewAddTicklerController.class).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
         verify(security,never()).isAllowedAccessToPatientRecord(any(),anyInt());verifyNoInteractions(demographics,ticklers);
     }
     @ParameterizedTest @ValueSource(strings={"2147483648","-1","bad"})
     void invalidTicklerListIdentityIs400BeforeAnyDataRead(String selection)throws Exception{
-        selected(selection);newController(TicklerListController.class).execute();assertThat(response.getStatus()).isEqualTo(400);
+        selected(selection);newController(TicklerListController.class).execute(request, response);assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(ticklers,attachments);verify(security,never()).isAllowedAccessToPatientRecord(any(),anyInt());
     }
     @Test void lockedExplicitTicklerListFailsBeforeCountsOrDtoAndCommentLoading()throws Exception{
-        locks();assertThat(newController(TicklerListController.class).execute()).isNull();assertThat(response.getStatus()).isEqualTo(403);
+        locks();assertThat(newController(TicklerListController.class).execute(request, response)).isNull();assertThat(response.getStatus()).isEqualTo(403);
         assertThat(response.getContentAsString()).doesNotContain("FAKE");verifyNoInteractions(ticklers,attachments);
     }
     @Test void allClientsSetsServerExclusionsBeforeCountsAndHidesAnyStaleDeniedDto()throws Exception{
@@ -145,7 +141,7 @@ class PatientLockReadRoutesUnitTest extends CarlosUnitTestBase {
             assertThat(((CustomFilter)c.getArgument(1)).getExcludedDemographicNos()).containsExactly(7);return 2;});
         when(ticklers.getTicklerDTOs(eq(user),any(CustomFilter.class),eq(0),eq(25))).thenAnswer(c->{
             assertThat(((CustomFilter)c.getArgument(1)).getExcludedDemographicNos()).containsExactly(7);return List.of(hidden,open,unassigned);});
-        newController(TicklerListController.class).execute();assertThat(response.getStatus()).isEqualTo(200);
+        newController(TicklerListController.class).execute(request, response);assertThat(response.getStatus()).isEqualTo(200);
         JsonNode result=new ObjectMapper().readTree(response.getContentAsString());
         assertThat(result.get("recordsTotal").asInt()).isEqualTo(2);assertThat(result.get("data").size()).isEqualTo(2);
         assertThat(result.get("data").get(1).get("message").asText()).isEqualTo("FAKE-UNASSIGNED-TICKLER");
@@ -157,17 +153,17 @@ class PatientLockReadRoutesUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest @ValueSource(strings={"Search","Search "})
     void bothNativeSearchViewsReceiveTheSameCanonicalExclusionsBeforeRendering(String view){
         locks();request.setParameter("displaymode",view);request.setParameter("keyword","");
-        assertThat(newController(DemographicSearchController.class).execute()).isEqualTo(view.endsWith(" ")?"apptResults":PageSupport.SUCCESS);
+        assertThat(newController(DemographicSearchController.class).execute(request)).isEqualTo(view.endsWith(" ")?"apptResults":PageSupport.SUCCESS);
         assertThat(PatientReadAccess.deniedPatientsFromRequest(request,security,user,"_demographic","r")).containsExactly(7);
         verify(security,times(1)).getSecurityObjects(user);
     }
     @Test void missingMetadataCannotSilentlyBecomeAnUnfilteredPatientSearch(){
         when(security.getSecurityObjects(user)).thenReturn(null);
-        assertThatThrownBy(()->newController(DemographicSearchController.class).execute()).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(()->newController(DemographicSearchController.class).execute(request)).isInstanceOf(SecurityException.class);
     }
     @Test void missingTicklerSessionRetainsUnauthorizedJsonWithoutAnyDataReads()throws Exception{
         sessions.when(()->LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(null);
-        newController(TicklerListController.class).execute();assertThat(response.getStatus()).isEqualTo(401);verifyNoInteractions(ticklers,attachments,security);
+        newController(TicklerListController.class).execute(request, response);assertThat(response.getStatus()).isEqualTo(401);verifyNoInteractions(ticklers,attachments,security);
     }
     @Test void forwardedNativeTicklerJspPreflightsBeforeReadingAnyPatient()throws Exception{
         String jsp=java.nio.file.Files.readString(java.nio.file.Path.of(System.getProperty("user.dir"),

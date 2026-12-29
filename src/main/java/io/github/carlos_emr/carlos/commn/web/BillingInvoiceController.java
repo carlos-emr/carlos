@@ -41,7 +41,6 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.service.PdfRecordPrinter;
@@ -72,9 +71,6 @@ public class BillingInvoiceController extends PageSupport {
      */
     public static final int MAX_INVOICES_PER_LIST_PRINT = 100;
 
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     private final SecurityInfoManager securityInfoManager;
     private final BillingONManager billingManager;
 
@@ -84,28 +80,28 @@ public class BillingInvoiceController extends PageSupport {
     }
 
     @RequestMapping(path = "/BillingInvoice", method = {RequestMethod.GET, RequestMethod.POST})
-    public String execute() throws Exception {
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         String method = request.getParameter("method");
         if ("getPrintPDF".equals(method)) {
-            return getPrintPDF();
+            return getPrintPDF(request, response);
         } else if ("getListPrintPDF".equals(method)) {
-            return getListPrintPDF();
+            return getListPrintPDF(request, response);
         } else if ("sendEmail".equals(method)) {
             return sendEmail();
         } else if ("sendEmail".equals(method)) {
             return sendEmail();
         }
-        return getPrintPDF();
+        return getPrintPDF(request, response);
     }
 
-    public String getPrintPDF() throws IOException {
+    public String getPrintPDF(HttpServletRequest request, HttpServletResponse response) throws IOException {
         String invoiceNo = request.getParameter("invoiceNo");
 
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_billing", "r", null)) {
             throw new SecurityException("missing required sec object (_billing)");
         }
-        if (!isPost()) {
-            return refuseNonPost();
+        if (!isPost(request)) {
+            return refuseNonPost(response);
         }
 
         if (invoiceNo != null) {
@@ -115,7 +111,8 @@ public class BillingInvoiceController extends PageSupport {
 
             // Check if we have a valid invoice number after sanitization
             if (sanitizedInvoiceNo.isEmpty()) {
-                return failPdfResponse("Invalid invoice number - no digits found: " + LogSafe.sanitize(invoiceNo), null);
+                return failPdfResponse(response,
+                        "Invalid invoice number - no digits found: " + LogSafe.sanitize(invoiceNo), null);
             }
 
             try {
@@ -128,9 +125,11 @@ public class BillingInvoiceController extends PageSupport {
                 try {
                     bResult = renderPrintPDF(invoiceId, request.getLocale(), pdfBuffer);
                 } catch (RuntimeException e) {
-                    return failPdfResponse("Billing invoice PDF generation failed for invoiceNo " + invoiceId, e);
+                    return failPdfResponse(response,
+                            "Billing invoice PDF generation failed for invoiceNo " + invoiceId, e);
                 } catch (LinkageError e) {
-                    return failPdfResponse("Billing invoice PDF exporter dependency failure for invoiceNo " + invoiceId, e);
+                    return failPdfResponse(response,
+                            "Billing invoice PDF exporter dependency failure for invoiceNo " + invoiceId, e);
                 }
                 
                 if (bResult && isPdf(pdfBuffer)) {
@@ -140,7 +139,8 @@ public class BillingInvoiceController extends PageSupport {
                         pdfBuffer.writeTo(response.getOutputStream());
                         addPrintedBillingComment(invoiceId, request.getLocale());
                     } catch (RuntimeException | IOException e) {
-                        return failPdfResponse("Billing invoice PDF response write failed for invoiceNo " + invoiceId, e);
+                        return failPdfResponse(response,
+                                "Billing invoice PDF response write failed for invoiceNo " + invoiceId, e);
                     }
 
                     // Direct-response PDF actions must not return JSP result names. See:
@@ -148,12 +148,13 @@ public class BillingInvoiceController extends PageSupport {
                     // Returning a named result would forward a JSP into the download and corrupt the PDF.
                     return NONE;
                 }
-                return failPdfResponse("Billing invoice PDF generation produced no PDF output for invoiceNo " + invoiceId, null);
+                return failPdfResponse(response,
+                        "Billing invoice PDF generation produced no PDF output for invoiceNo " + invoiceId, null);
             } catch (NumberFormatException e) {
-                return failPdfResponse("Invoice number too large or invalid: " + sanitizedInvoiceNo, e);
+                return failPdfResponse(response, "Invoice number too large or invalid: " + sanitizedInvoiceNo, e);
             }
         }
-        return failPdfResponse("Billing invoice PDF generation requested without invoiceNo", null);
+        return failPdfResponse(response, "Billing invoice PDF generation requested without invoiceNo", null);
     }
 
     private String sanitizeInvoiceNumber(String input) {
@@ -165,13 +166,13 @@ public class BillingInvoiceController extends PageSupport {
 
     // FindSecBugs PATH_TRAVERSAL_IN: path derived from trusted configuration/constant/DB value, not user-controllable input
     @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "path derived from trusted configuration/constant/DB value, not user-controllable input")
-    public String getListPrintPDF() throws IOException {
+    public String getListPrintPDF(HttpServletRequest request, HttpServletResponse response) throws IOException {
 
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_billing", "r", null)) {
             throw new SecurityException("missing required sec object (_billing)");
         }
-        if (!isPost()) {
-            return refuseNonPost();
+        if (!isPost(request)) {
+            return refuseNonPost(response);
         }
 
         String[] invoiceNos = request.getParameterValues("invoiceAction");
@@ -195,7 +196,8 @@ public class BillingInvoiceController extends PageSupport {
                     ByteArrayOutputStream invoicePdf = new ByteArrayOutputStream();
                     renderPrintPDF(invoiceNo, request.getLocale(), invoicePdf);
                     if (!isPdf(invoicePdf)) {
-                        return failPdfResponse("Billing invoice list PDF render produced no PDF output for invoiceNo " + invoiceNo, null);
+                        return failPdfResponse(response,
+                                "Billing invoice list PDF render produced no PDF output for invoiceNo " + invoiceNo, null);
                     }
                     String filename = "BillingInvoice" + invoiceNo + "_" + UtilDateUtilities.getToday("yyyy-MM-dd.hh.mm.ss") + ".pdf";
                     String savePath = CarlosProperties.getInstance().getProperty("INVOICE_DIR") + "/" + filename;
@@ -209,7 +211,7 @@ public class BillingInvoiceController extends PageSupport {
                 } catch (Exception e) {
                     // One invoice that cannot be rendered refuses the whole list: a merged PDF
                     // silently missing a selected bill reads as a complete print (#7154 F6).
-                    return failPdfResponse("Billing invoice list PDF render failed", e);
+                    return failPdfResponse(response, "Billing invoice list PDF render failed", e);
                 }
             }
         }
@@ -222,7 +224,7 @@ public class BillingInvoiceController extends PageSupport {
                 if (skipped > 0) {
                     // The lenient merge leaves out a copy it cannot read (one that starts "%PDF" but
                     // is damaged); the list would then lack that bill but still stamp it "Printed".
-                    return failPdfResponse("Billing invoice list PDF merge left out " + skipped + " of "
+                    return failPdfResponse(response, "Billing invoice list PDF merge left out " + skipped + " of "
                             + renderedInvoiceNos.size() + " invoice(s)", null);
                 }
                 if (isPdf(pdfBuffer)) {
@@ -234,19 +236,20 @@ public class BillingInvoiceController extends PageSupport {
                             addPrintedBillingComment(invoiceNo, request.getLocale());
                         }
                     } catch (RuntimeException | IOException e) {
-                        return failPdfResponse("Billing invoice list PDF response write failed", e);
+                        return failPdfResponse(response, "Billing invoice list PDF response write failed", e);
                     }
                     // Direct-response PDF actions must not return JSP result names. See:
                     // https://github.com/carlos-emr/carlos/issues/2064
                     return NONE;
                 }
-                return failPdfResponse("Billing invoice list PDF merge produced no PDF output for " + renderedInvoiceNos.size() + " invoice(s)", null);
+                return failPdfResponse(response,
+                        "Billing invoice list PDF merge produced no PDF output for " + renderedInvoiceNos.size() + " invoice(s)", null);
             } catch (Exception e) {
-                return failPdfResponse("Billing invoice list PDF merge failed", e);
+                return failPdfResponse(response, "Billing invoice list PDF merge failed", e);
             }
         }
 
-        return failPdfResponse("Billing invoice list PDF generation produced no invoices", null);
+        return failPdfResponse(response, "Billing invoice list PDF generation produced no invoices", null);
     }
 
     /*
@@ -305,7 +308,7 @@ public class BillingInvoiceController extends PageSupport {
         // return mapping.findForward(actionResult);
     }
 
-    private boolean isPost() {
+    private boolean isPost(HttpServletRequest request) {
         // HTTP methods are case-sensitive (RFC 9110): exact match, like the other POST-only actions.
         return "POST".equals(request.getMethod());
     }
@@ -314,7 +317,7 @@ public class BillingInvoiceController extends PageSupport {
      * Refuses a GET or HEAD print. Every print stamps a "Printed" comment on the bill, so a link,
      * prefetch or crawler must not reach it (#7154 F8).
      */
-    private String refuseNonPost() throws IOException {
+    private String refuseNonPost(HttpServletResponse response) throws IOException {
         response.setHeader("Allow", "POST");
         response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         return NONE;
@@ -344,7 +347,7 @@ public class BillingInvoiceController extends PageSupport {
         }
     }
 
-    private String failPdfResponse(String logMessage, Throwable e) throws IOException {
+    private String failPdfResponse(HttpServletResponse response, String logMessage, Throwable e) throws IOException {
         String safeLogMessage = LogSafe.sanitize(logMessage);
         if (e == null) {
             MiscUtils.getLogger().error(safeLogMessage); // NOSONAR javasecurity:S5145 - wrapper message sanitized at helper boundary

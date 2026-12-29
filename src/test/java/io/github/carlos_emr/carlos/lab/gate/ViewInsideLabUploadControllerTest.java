@@ -22,7 +22,6 @@
  */
 package io.github.carlos_emr.carlos.lab.gate;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -64,7 +63,6 @@ import static org.mockito.Mockito.when;
 @Tag("lab")
 class ViewInsideLabUploadControllerTest extends CarlosUnitTestBase {
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private SecurityInfoManager mockSecurityInfoManager;
     private LoggedInInfo mockLoggedInInfo;
@@ -79,7 +77,6 @@ class ViewInsideLabUploadControllerTest extends CarlosUnitTestBase {
         mockRequest = new MockHttpServletRequest();
         mockRequest.setMethod("GET");
         mockResponse = new MockHttpServletResponse();
-        stubServletActionContext();
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         stubLoggedInInfo(mockLoggedInInfo);
         stubLabWritePrivilege(false);
@@ -89,7 +86,6 @@ class ViewInsideLabUploadControllerTest extends CarlosUnitTestBase {
     @AfterEach
     void tearDown() {
         if (loggedInInfoMock != null) loggedInInfoMock.close();
-        if (servletActionContextMock != null) servletActionContextMock.close();
     }
 
     @ParameterizedTest
@@ -98,20 +94,20 @@ class ViewInsideLabUploadControllerTest extends CarlosUnitTestBase {
         stubLabWritePrivilege(true);
         mockRequest.setMethod(method);
 
-        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
     }
 
     @Test
     void shouldThrow_whenSessionMissing() {
         stubLoggedInInfo(null);
 
-        assertThatThrownBy(() -> action.execute()).isInstanceOf(SecurityException.class)
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse)).isInstanceOf(SecurityException.class)
                 .hasMessageContaining(ViewInsideLabUploadController.VIEW_ROUTE);
     }
 
     @Test
     void shouldThrow_whenPrivilegeMissing() {
-        assertThatThrownBy(() -> action.execute()).isInstanceOf(SecurityException.class)
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse)).isInstanceOf(SecurityException.class)
                 .hasMessageContaining(ViewInsideLabUploadController.VIEW_ROUTE);
     }
 
@@ -120,15 +116,9 @@ class ViewInsideLabUploadControllerTest extends CarlosUnitTestBase {
         stubLabWritePrivilege(true);
         mockRequest.setMethod("POST");
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(mockResponse.getHeader("Allow")).isEqualTo("GET, HEAD");
-    }
-
-    private void stubServletActionContext() {
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
     }
 
     private void stubLoggedInInfo(LoggedInInfo loggedInInfo) {

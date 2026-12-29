@@ -152,7 +152,7 @@ class OneIdAdminUaoControllerUnitTest {
         try (OneIdActionScenario scenario = new OneIdActionScenario(method)) {
             scenario.grantOnly(CONFIG, "r");
 
-            String result = action(scenario).execute();
+            String result = action(scenario).execute(scenario.request, scenario.response);
 
             assertThat(result).isEqualTo(PageSupport.SUCCESS);
             verify(scenario.securityInfoManager).hasPrivilege(scenario.loggedInInfo, CONFIG, "r", null);
@@ -168,7 +168,7 @@ class OneIdAdminUaoControllerUnitTest {
             scenario.grantEverythingBut(CONFIG, "w");
             post(scenario, "save", "999997", "fake-upi", "FAKE Clinic");
 
-            assertThatThrownBy(() -> action(scenario).execute())
+            assertThatThrownBy(() -> action(scenario).execute(scenario.request, scenario.response))
                     .isInstanceOf(SecurityException.class)
                     .hasMessage("missing required sec object (_admin.oneid.config)");
             verifyNoInteractions(dao);
@@ -182,7 +182,7 @@ class OneIdAdminUaoControllerUnitTest {
         try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
             scenario.grantOnly(CONFIG, "w");
 
-            action(scenario).execute();
+            action(scenario).execute(scenario.request, scenario.response);
 
             verify(scenario.securityInfoManager).hasPrivilege(scenario.loggedInInfo, CONFIG, "w", null);
             verify(scenario.securityInfoManager, never())
@@ -196,7 +196,7 @@ class OneIdAdminUaoControllerUnitTest {
         try (OneIdActionScenario scenario = new OneIdActionScenario("GET")) {
             scenario.grantEverythingBut(CONFIG, "r");
 
-            assertThatThrownBy(() -> action(scenario).execute())
+            assertThatThrownBy(() -> action(scenario).execute(scenario.request, scenario.response))
                     .isInstanceOf(SecurityException.class)
                     .hasMessage("missing required sec object (_admin.oneid.config)");
         }
@@ -209,7 +209,7 @@ class OneIdAdminUaoControllerUnitTest {
             scenario.withNoSignedInUser();
             scenario.grantOnly(CONFIG, "r");
 
-            assertThatThrownBy(() -> action(scenario).execute())
+            assertThatThrownBy(() -> action(scenario).execute(scenario.request, scenario.response))
                     .isInstanceOf(SecurityException.class)
                     .hasMessage("missing required sec object (_admin.oneid.config)");
         }
@@ -224,7 +224,7 @@ class OneIdAdminUaoControllerUnitTest {
         try (OneIdActionScenario scenario = new OneIdActionScenario(method)) {
             scenario.grantOnly(CONFIG, "r");
 
-            String result = action(scenario).execute();
+            String result = action(scenario).execute(scenario.request, scenario.response);
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(scenario.response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -238,7 +238,7 @@ class OneIdAdminUaoControllerUnitTest {
     @DisplayName("should refuse a PUT from a user without the read right before it answers 405")
     void shouldRefuseBeforeAnswering405_whenAPutComesFromAUserWithoutThePrivilege() {
         try (OneIdActionScenario scenario = new OneIdActionScenario("PUT")) {
-            assertThatThrownBy(() -> action(scenario).execute())
+            assertThatThrownBy(() -> action(scenario).execute(scenario.request, scenario.response))
                     .isInstanceOf(SecurityException.class)
                     .hasMessage("missing required sec object (_admin.oneid.config)");
             assertThat(scenario.response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
@@ -256,7 +256,7 @@ class OneIdAdminUaoControllerUnitTest {
             scenario.request.setParameter("providerNo", "999997");
             scenario.request.setParameter("friendlyName", "FAKE Clinic");
 
-            String result = action(scenario).execute();
+            String result = action(scenario).execute(scenario.request, scenario.response);
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(scenario.response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -274,7 +274,7 @@ class OneIdAdminUaoControllerUnitTest {
             post(scenario, "save", "999997", "fake-upi", "FAKE Clinic");
 
             String result = newController(OneIdAdminUaoController.class, OneIdActionScenario.notOntario(), scenario.securityInfoManager,
-                    runtimeLoader, dao, audit, grantDao, queueDao, providerDao, securityDao).execute();
+                    runtimeLoader, dao, audit, grantDao, queueDao, providerDao, securityDao).execute(scenario.request, scenario.response);
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(scenario.response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
@@ -295,7 +295,7 @@ class OneIdAdminUaoControllerUnitTest {
             scenario.grantOnly(CONFIG, "w");
             post(scenario, "save", providerNo, upi, "FAKE Clinic");
 
-            String result = action(scenario).execute();
+            String result = action(scenario).execute(scenario.request, scenario.response);
 
             assertThat(result).isEqualTo(PageSupport.SUCCESS);
             assertThat(scenario.request.getAttribute("oneIdUaoError"))
@@ -314,7 +314,7 @@ class OneIdAdminUaoControllerUnitTest {
             scenario.grantOnly(CONFIG, "w");
             post(scenario, "save", "999997", "fake-upi", name);
 
-            action(scenario).execute();
+            action(scenario).execute(scenario.request, scenario.response);
 
             assertThat(scenario.request.getAttribute("oneIdUaoError"))
                     .isEqualTo("Provider number, UAO UPI, and friendly name are required.");
@@ -339,7 +339,7 @@ class OneIdAdminUaoControllerUnitTest {
             scenario.grantOnly(CONFIG, "w");
             post(scenario, "save", "999997", submitted, "FAKE Clinic again");
 
-            String result = action(scenario).execute();
+            String result = action(scenario).execute(scenario.request, scenario.response);
 
             assertThat(result).isEqualTo(PageSupport.SUCCESS);
             assertThat(scenario.request.getAttribute("oneIdUaoError")).isEqualTo(
@@ -362,7 +362,7 @@ class OneIdAdminUaoControllerUnitTest {
             scenario.grantOnly(CONFIG, "w");
             post(scenario, "save", "999997", "100000000001", "FAKE Clinic");
 
-            action(scenario).execute();
+            action(scenario).execute(scenario.request, scenario.response);
 
             assertThat(scenario.request.getAttribute("oneIdUaoError")).isNull();
             assertThat(scenario.request.getAttribute("oneIdUaoSuccess")).isEqualTo(Boolean.TRUE);
@@ -379,7 +379,7 @@ class OneIdAdminUaoControllerUnitTest {
             scenario.request.setParameter("defaultAuthority", "TRUE");
             Instant before = Instant.now();
 
-            String result = action(scenario).execute();
+            String result = action(scenario).execute(scenario.request, scenario.response);
 
             assertThat(result).isEqualTo(PageSupport.SUCCESS);
             ArgumentCaptor<OneIdUaoAuthority> saved = ArgumentCaptor.forClass(OneIdUaoAuthority.class);
@@ -408,7 +408,7 @@ class OneIdAdminUaoControllerUnitTest {
             when(clinician.getSecurityNo()).thenReturn(4711);
             when(securityDao.findByProviderNo("999997")).thenReturn(List.of(clinician));
 
-            action(scenario).execute();
+            action(scenario).execute(scenario.request, scenario.response);
 
             verify(audit).recordInTransaction(DEPLOYMENT, "ONEID_UAO_UPDATED", "SUCCESS", "save", 4711,
                     OneIdActionScenario.SECURITY_NO, null, OneIdActionScenario.REMOTE_ADDR, null,
@@ -428,7 +428,7 @@ class OneIdAdminUaoControllerUnitTest {
             post(scenario, "save", "999997", "fake-upi", "FAKE Clinic");
             scenario.request.setParameter("defaultAuthority", raw);
 
-            action(scenario).execute();
+            action(scenario).execute(scenario.request, scenario.response);
 
             ArgumentCaptor<OneIdUaoAuthority> saved = ArgumentCaptor.forClass(OneIdUaoAuthority.class);
             verify(dao).persist(saved.capture());
@@ -448,7 +448,7 @@ class OneIdAdminUaoControllerUnitTest {
                 scenario.request.setParameter("active", raw);
             }
 
-            action(scenario).execute();
+            action(scenario).execute(scenario.request, scenario.response);
 
             ArgumentCaptor<OneIdUaoAuthority> saved = ArgumentCaptor.forClass(OneIdUaoAuthority.class);
             verify(dao).persist(saved.capture());
@@ -463,7 +463,7 @@ class OneIdAdminUaoControllerUnitTest {
             scenario.grantOnly(CONFIG, "w");
             post(scenario, null, "999997", "fake-upi", "FAKE Clinic");
 
-            action(scenario).execute();
+            action(scenario).execute(scenario.request, scenario.response);
 
             verify(audit).recordInTransaction(eq(DEPLOYMENT), eq("ONEID_UAO_UPDATED"), eq("SUCCESS"), eq("save"), any(), any(),
                     any(), any(), any(), anyString());
@@ -480,7 +480,7 @@ class OneIdAdminUaoControllerUnitTest {
             post(scenario, "save", "999997", "fake-upi", "New name");
             scenario.request.setParameter("defaultAuthority", "true");
 
-            action(scenario).execute();
+            action(scenario).execute(scenario.request, scenario.response);
 
             verify(dao).merge(row);
             verify(dao, never()).persist(any(OneIdUaoAuthority.class));
@@ -503,7 +503,7 @@ class OneIdAdminUaoControllerUnitTest {
             post(scenario, "save", "999997", "fake-upi", "Name");
             scenario.request.setParameter("active", "false");
 
-            action(scenario).execute();
+            action(scenario).execute(scenario.request, scenario.response);
 
             assertThat(row.isActive()).isFalse();
             byte[] deployment = DEPLOYMENT.getBytes(StandardCharsets.UTF_8);
@@ -527,7 +527,7 @@ class OneIdAdminUaoControllerUnitTest {
             post(scenario, "save", "999997", "fake-upi", "Name");
             scenario.request.setParameter("active", "false");
 
-            action(scenario).execute();
+            action(scenario).execute(scenario.request, scenario.response);
 
             verify(dao).merge(row);
             verifyNoInteractions(grantDao, queueDao);
@@ -543,7 +543,7 @@ class OneIdAdminUaoControllerUnitTest {
             when(dao.findByProviderNoAndUaoUpi(eq("999997"), any(byte[].class))).thenReturn(Optional.of(row));
             post(scenario, "save", "999997", "fake-upi", "Name");
 
-            action(scenario).execute();
+            action(scenario).execute(scenario.request, scenario.response);
 
             verifyNoInteractions(grantDao, queueDao);
         }
@@ -560,7 +560,7 @@ class OneIdAdminUaoControllerUnitTest {
             when(dao.findByProviderNoAndUaoUpi(eq("999997"), any(byte[].class))).thenReturn(Optional.of(row));
             post(scenario, "deactivate", "999997", "fake-upi", null);
 
-            String result = action(scenario).execute();
+            String result = action(scenario).execute(scenario.request, scenario.response);
 
             assertThat(result).isEqualTo(PageSupport.SUCCESS);
             assertThat(row.isActive()).isFalse();
@@ -589,7 +589,7 @@ class OneIdAdminUaoControllerUnitTest {
             scenario.grantOnly(CONFIG, "w");
             post(scenario, "deactivate", "999997", "fake-upi", null);
 
-            action(scenario).execute();
+            action(scenario).execute(scenario.request, scenario.response);
 
             assertThat(scenario.request.getAttribute("oneIdUaoErrorKey"))
                     .isEqualTo("oneid.admin.uao.error.assignmentNotFound");
@@ -606,7 +606,7 @@ class OneIdAdminUaoControllerUnitTest {
             scenario.grantOnly(CONFIG, "w");
             post(scenario, operation, "999997", "fake-upi", null);
 
-            action(scenario).execute();
+            action(scenario).execute(scenario.request, scenario.response);
 
             assertThat(scenario.request.getAttribute("oneIdUaoError"))
                     .isEqualTo("Provider number, UAO UPI, and friendly name are required.");
@@ -616,7 +616,7 @@ class OneIdAdminUaoControllerUnitTest {
             scenario.grantOnly(CONFIG, "w");
             post(scenario, operation, "999997", "fake-upi", "FAKE Clinic");
 
-            action(scenario).execute();
+            action(scenario).execute(scenario.request, scenario.response);
 
             verify(dao).persist(any(OneIdUaoAuthority.class));
             assertThat(scenario.request.getAttribute("oneIdUaoError")).isNull();
@@ -632,7 +632,7 @@ class OneIdAdminUaoControllerUnitTest {
             when(dao.findByProviderNoAndUaoUpi(eq("999997"), any(byte[].class))).thenReturn(Optional.of(row));
             post(scenario, null, "999997", "fake-upi", null);
 
-            action(scenario).execute();
+            action(scenario).execute(scenario.request, scenario.response);
 
             assertThat(row.getFriendlyName()).isEqualTo("Old name");
             verifyNothingWritten();
@@ -646,7 +646,7 @@ class OneIdAdminUaoControllerUnitTest {
             scenario.grantOnly(CONFIG, "w");
             post(scenario, "save", "999997", "fake-upi", "FAKE Clinic");
 
-            String result = action(scenario).execute();
+            String result = action(scenario).execute(scenario.request, scenario.response);
 
             assertThat(result).isEqualTo(PageSupport.SUCCESS);
             assertThat(scenario.response.getStatus()).isNotEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -664,7 +664,7 @@ class OneIdAdminUaoControllerUnitTest {
             post(scenario, "deactivate", "999997", "fake-upi", null);
             Instant before = Instant.now();
 
-            action(scenario).execute();
+            action(scenario).execute(scenario.request, scenario.response);
 
             assertThat(row.getUpdatedAt()).isBetween(before, Instant.now());
             assertThat(row.getUpdatedBySecurityNo()).isEqualTo(OneIdActionScenario.SECURITY_NO);
@@ -680,7 +680,7 @@ class OneIdAdminUaoControllerUnitTest {
             when(dao.findByProviderNoAndUaoUpi(eq("999997"), any(byte[].class))).thenReturn(Optional.of(row));
             post(scenario, "save", "999997", "fake-upi", "Name");
 
-            action(scenario).execute();
+            action(scenario).execute(scenario.request, scenario.response);
 
             assertThat(row.isDefaultAuthority()).isFalse();
             assertThat(row.isActive()).isTrue();
@@ -696,7 +696,7 @@ class OneIdAdminUaoControllerUnitTest {
             when(dao.findByProviderNoAndUaoUpi(eq("999997"), any(byte[].class))).thenReturn(Optional.of(row));
             post(scenario, "DEACTIVATE", "999997", "fake-upi", "Name");
 
-            action(scenario).execute();
+            action(scenario).execute(scenario.request, scenario.response);
 
             assertThat(row.isActive()).isTrue();
             verify(dao).merge(row);

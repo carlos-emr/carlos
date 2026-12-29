@@ -1,7 +1,6 @@
 /* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 package io.github.carlos_emr.carlos.casemgmt.web;
 
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.GroupNoteDao;
@@ -11,7 +10,6 @@ import io.github.carlos_emr.carlos.commn.model.GroupNoteLink;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -62,13 +60,7 @@ class CaseManagementGroupNoteHistoryUnitTest extends CarlosUnitTestBase {
         when(manager.getNote("502")).thenReturn(selected);
         when(manager.getHistory("502")).thenReturn(List.of(selected));
         when(groups.findLinksByDemographic(101)).thenReturn(List.of(link(502, true)));
-        PageRequests.open(request, response);
         action = newController(CaseManagementEntryController.class, manager, security);
-    }
-
-    @AfterEach
-    void closeThePageRequest() {
-        PageRequests.clear();
     }
 
     private CaseManagementNote note(long id, String text) {
@@ -91,7 +83,7 @@ class CaseManagementGroupNoteHistoryUnitTest extends CarlosUnitTestBase {
     }
 
     private void refused() {
-        assertThat(action.notehistory()).isEqualTo("none");
+        assertThat(action.notehistory(request, response)).isEqualTo("none");
         assertThat(response.getStatus()).isEqualTo(403);
         assertThat(request.getAttribute("history")).isNull();
         assertThat(request.getAttribute("demoName")).isNull();
@@ -104,7 +96,7 @@ class CaseManagementGroupNoteHistoryUnitTest extends CarlosUnitTestBase {
         logActionMock.when(() -> io.github.carlos_emr.carlos.log.LogAction.addLogStrict(user,
                 "read", "CME note", "502", "101", null))
                 .thenThrow(new IllegalStateException("synthetic unavailable audit"));
-        assertThat("history".equals(route) ? action.history() : action.notehistory()).isEqualTo("none");
+        assertThat("history".equals(route) ? action.history(request, response) : action.notehistory(request, response)).isEqualTo("none");
         assertThat(response.getStatus()).isEqualTo(500);
         assertThat(request.getAttribute("history")).isNull();
         assertThat(request.getAttribute("demoName")).isNull();
@@ -114,7 +106,7 @@ class CaseManagementGroupNoteHistoryUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldAllowSharedRevision_whenOwnerChartIsUnavailableToRecipient() {
         request.getSession().setAttribute("case_program_id", "7");
-        assertThat(action.notehistory()).isEqualTo("showHistory");
+        assertThat(action.notehistory(request, response)).isEqualTo("showHistory");
         assertThat(response.getStatus()).isEqualTo(200);
         List<?> history = (List<?>) request.getAttribute("history");
         assertThat(history).hasSize(1);
@@ -136,7 +128,7 @@ class CaseManagementGroupNoteHistoryUnitTest extends CarlosUnitTestBase {
         CaseManagementNote privateRow = note(501, "Private sibling");
         when(manager.getHistory("502")).thenReturn(List.of(privateRow, selected));
 
-        assertThat(action.history()).isEqualTo("showHistory");
+        assertThat(action.history(request, response)).isEqualTo("showHistory");
 
         assertThat(response.getStatus()).isEqualTo(200);
         @SuppressWarnings("unchecked") List<CaseManagementNote> visible = (List<CaseManagementNote>) request.getAttribute("history");
@@ -154,7 +146,7 @@ class CaseManagementGroupNoteHistoryUnitTest extends CarlosUnitTestBase {
         CaseManagementNote future = note(503, "Future sibling");
         when(manager.getHistory("502")).thenReturn(List.of(older, privateRow, selected, future));
         when(groups.findLinksByDemographic(101)).thenReturn(List.of(link(500, true), link(502, true), link(503, true)));
-        assertThat(action.notehistory()).isEqualTo("showHistory");
+        assertThat(action.notehistory(request, response)).isEqualTo("showHistory");
         @SuppressWarnings("unchecked") List<CaseManagementNote> history = (List<CaseManagementNote>) request.getAttribute("history");
         assertThat(history).extracting(CaseManagementNote::getId).containsExactly(500L, 502L);
         assertThat(history).allMatch(note -> note.getHistory() == null);
@@ -217,7 +209,7 @@ class CaseManagementGroupNoteHistoryUnitTest extends CarlosUnitTestBase {
     void shouldReadTheGrantedRevision_whenTheReporterRoleIsDifferentOrUnknown(String reporterRole) {
         request.getSession().setAttribute("userrole", "custom_reader");
         selected.setReporter_caisi_role(reporterRole);
-        assertThat(action.notehistory()).isEqualTo("showHistory");
+        assertThat(action.notehistory(request, response)).isEqualTo("showHistory");
         @SuppressWarnings("unchecked") List<CaseManagementNote> history = (List<CaseManagementNote>) request.getAttribute("history");
         assertThat(history).extracting(CaseManagementNote::getId).containsExactly(502L);
         assertThat(history.getFirst().getReporter_caisi_role()).isEqualTo(reporterRole);
@@ -230,7 +222,7 @@ class CaseManagementGroupNoteHistoryUnitTest extends CarlosUnitTestBase {
         earlier.setReporter_caisi_role("2147483000");
         when(groups.findLinksByDemographic(101)).thenReturn(List.of(link(501, true), link(502, true)));
         when(manager.getHistory("502")).thenReturn(List.of(earlier, selected));
-        assertThat(action.notehistory()).isEqualTo("showHistory");
+        assertThat(action.notehistory(request, response)).isEqualTo("showHistory");
         @SuppressWarnings("unchecked") List<CaseManagementNote> history = (List<CaseManagementNote>) request.getAttribute("history");
         assertThat(history).extracting(CaseManagementNote::getId).containsExactly(501L, 502L);
         assertThat(history).allMatch(note -> note.getHistory() == null);
@@ -239,7 +231,7 @@ class CaseManagementGroupNoteHistoryUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldRenderOnlyTheExactLinkedRow_whenTheLegacyNoteHasNoUuid() {
         selected.setUuid(null);
-        assertThat(action.notehistory()).isEqualTo("showHistory");
+        assertThat(action.notehistory(request, response)).isEqualTo("showHistory");
         assertThat((List<?>) request.getAttribute("history")).hasSize(1);
         verify(manager, never()).getHistory(anyString());
     }

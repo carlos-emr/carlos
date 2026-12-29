@@ -33,7 +33,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -78,8 +77,7 @@ public class DashboardManagerController extends PageSupport {
     @RequestMapping(path = "/web/dashboard/admin/DashboardManager", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/web/dashboard/admin/DashboardManager.jsp")
     @Outcome(name = "submissionRefused", view = "/WEB-INF/jsp/common/formSubmissionRefused.jsp")
-    public String execute() throws IOException {
-        HttpServletRequest request = CurrentRequest.getRequest();
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         requireDashboardPrivilege(loggedInInfo, SecurityInfoManager.READ, "Dashboard read access denied");
 
@@ -89,7 +87,6 @@ public class DashboardManagerController extends PageSupport {
             requireDashboardPrivilege(loggedInInfo, SecurityInfoManager.WRITE, "Dashboard write access denied");
         }
 
-        HttpServletResponse response = CurrentRequest.getResponse();
         String operation = request.getParameter("operation");
         if ((!post && !"GET".equals(method) && !"HEAD".equals(method)) || (!post && operation != null)) {
             response.setHeader("Allow", operation == null ? "GET, HEAD, POST" : "POST");

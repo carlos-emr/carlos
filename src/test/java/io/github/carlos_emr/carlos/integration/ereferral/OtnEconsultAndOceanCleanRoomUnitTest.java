@@ -29,7 +29,6 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
@@ -79,7 +78,6 @@ class OtnEconsultAndOceanCleanRoomUnitTest {
 
     @AfterEach
     void tearDown() {
-        PageRequests.clear();
         io.github.carlos_emr.carlos.utility.SpringUtils.setBeanFactory(null);
     }
 
@@ -163,14 +161,10 @@ class OtnEconsultAndOceanCleanRoomUnitTest {
         req.getSession().setAttribute(SessionConstants.LOGGED_IN_PROVIDER, info.getLoggedInProvider());
         req.getSession().setAttribute(info.LOGGED_IN_INFO_KEY, info);
 
-        PageRequests.clear();
-        PageRequests.request(req);
-        PageRequests.response(resp);
-
         // Missing _con r privilege throws SecurityException
         when(sec.hasPrivilege(any(), eq("_con"), eq("r"), eq(null))).thenReturn(false);
         action.setDemographicNo("1001");
-        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action.execute(req, resp)).isInstanceOf(SecurityException.class);
 
         // Granted _con r (global + per-patient) + _demographic r, STEP_UP_REQUIRED -> renders CSRF-protected stepUp JSP
         when(sec.hasPrivilege(any(), eq("_con"), eq("r"), eq(null))).thenReturn(true);
@@ -178,12 +172,12 @@ class OtnEconsultAndOceanCleanRoomUnitTest {
         when(sec.isAllowedAccessToPatientRecord(any(), eq(1001))).thenReturn(true);
         // Per-patient _con$1001 denied -> throws SecurityException (HIGH-6)
         when(sec.hasPrivilege(any(), eq("_con"), eq("r"), eq("1001"))).thenReturn(false);
-        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action.execute(req, resp)).isInstanceOf(SecurityException.class);
 
         when(sec.hasPrivilege(any(), eq("_con"), eq("r"), eq("1001"))).thenReturn(true);
         when(launch.prepareLaunch(any(), any(), any())).thenReturn(
                 ContextualLaunchResult.stepUpRequired(OneIdReturnDestination.ECONSULT_RESUME, "NO_ACTIVE_GRANT"));
-        String stepUpResult = action.execute();
+        String stepUpResult = action.execute(req, resp);
         assertThat(stepUpResult).isEqualTo("stepUp");
         assertThat(resp.getRedirectedUrl()).isNull();
         assertThat(req.getAttribute("econsultResumeStatus")).isEqualTo("STEP_UP_REQUIRED");
@@ -192,20 +186,17 @@ class OtnEconsultAndOceanCleanRoomUnitTest {
 
         // READY -> redirects directly to validated HTTPS OTNhub launch URL
         MockHttpServletResponse readyResp = new MockHttpServletResponse();
-        PageRequests.response(readyResp);
         when(launch.prepareLaunch(any(), any(), any())).thenReturn(
                 ContextualLaunchResult.ready(
                         "https://otnhub.example.test/econsult?launch=opaque", "opaque",
                         Instant.parse("2026-12-21T07:10:00Z"), "topic-1", "uao-1"));
-        action.execute();
+        action.execute(req, readyResp);
         assertThat(readyResp.getRedirectedUrl()).isEqualTo("https://otnhub.example.test/econsult?launch=opaque");
 
         // Unsupported HTTP method PUT -> 405 Method Not Allowed
         MockHttpServletRequest putReq = new MockHttpServletRequest("PUT", "/carlos/econsult");
         MockHttpServletResponse putResp = new MockHttpServletResponse();
-        PageRequests.request(putReq);
-        PageRequests.response(putResp);
-        action.execute();
+        action.execute(putReq, putResp);
         assertThat(putResp.getStatus()).isEqualTo(405);
     }
 
@@ -276,9 +267,6 @@ class OtnEconsultAndOceanCleanRoomUnitTest {
         req.getSession(true).setAttribute(SessionConstants.LOGGED_IN_SECURITY, info.getLoggedInSecurity());
         req.getSession().setAttribute(SessionConstants.LOGGED_IN_PROVIDER, info.getLoggedInProvider());
         req.getSession().setAttribute(info.LOGGED_IN_INFO_KEY, info);
-        PageRequests.clear();
-        PageRequests.request(req);
-        PageRequests.response(new MockHttpServletResponse());
 
         EctDisplayEconsultController action = newController(EctDisplayEconsultController.class, sec, consultMgr);
         EctSessionBean bean = new EctSessionBean();

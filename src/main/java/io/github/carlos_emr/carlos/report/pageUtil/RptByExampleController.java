@@ -43,7 +43,6 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -86,9 +85,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
 public class RptByExampleController extends PageSupport {
     public static final String ENABLED_PROPERTY = "QUERY_BY_EXAMPLE_ENABLED";
 
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     private final ReportByExamplesDao dao;
     private final SecurityInfoManager securityInfoManager;
 
@@ -101,7 +97,7 @@ public class RptByExampleController extends PageSupport {
     @RequestMapping(path = "/oscarReport/RptByExample", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/oscarReport/RptByExample.jsp")
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
-    public String execute()
+    public String execute(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (loggedInInfo == null) {
@@ -150,7 +146,7 @@ public class RptByExampleController extends PageSupport {
         String outcome = RptByExampleData.OUTCOME_FAILED;
         RptByExampleData.QueryResult result = null;
         try {
-            QueryRun run = runQuery(loggedInInfo, providerNo, properties);
+            QueryRun run = runQuery(request, loggedInInfo, providerNo, properties);
             outcome = run.outcome();
             result = run.result();
             if (result != null) {
@@ -193,7 +189,8 @@ public class RptByExampleController extends PageSupport {
      * the page why (rejected, no reporting account, refused by the database, timed out, failed)
      * and returns the outcome without a result; {@link RptByExampleData} has already logged it.
      */
-    private QueryRun runQuery(LoggedInInfo loggedInInfo, String providerNo, Properties properties) {
+    private QueryRun runQuery(HttpServletRequest request,
+            LoggedInInfo loggedInInfo, String providerNo, Properties properties) {
         try {
             RptByExampleData reportData = new RptByExampleData();
             reportData.setLoggedInInfo(loggedInInfo);

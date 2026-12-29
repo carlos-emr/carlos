@@ -18,6 +18,9 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+
 /**
  * View gate for {@code prevention/index}, the prevention-module
  * landing page launched from the encounter left-nav popup and the demographic
@@ -45,7 +48,7 @@ public final class ViewPreventionIndexController extends AbstractPreventionGateC
 
     @RequestMapping(path = "/prevention/ViewPreventionIndex", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/prevention/index.jsp")
-    public String viewPreventionIndex() throws Exception {
-        return execute();
+    public String viewPreventionIndex(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        return execute(request, response);
     }
 }

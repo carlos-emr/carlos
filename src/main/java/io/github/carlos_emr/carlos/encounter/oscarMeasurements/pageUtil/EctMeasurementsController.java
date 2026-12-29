@@ -32,7 +32,6 @@ package io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -92,8 +91,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
 
 @PageController
 public class EctMeasurementsController extends PageSupport {
-    private final HttpServletRequest request = CurrentRequest.getRequest();
-    private final HttpServletResponse response = CurrentRequest.getResponse();
     private final SecurityInfoManager securityInfoManager;
     private static final ObjectMapper objectMapper = new ObjectMapper();
     private static final Logger logger = MiscUtils.getLogger();
@@ -139,8 +136,9 @@ public class EctMeasurementsController extends PageSupport {
     @Outcome(name = "submissionRefused", view = "/WEB-INF/jsp/common/formSubmissionRefused.jsp")
     @Outcome(name = "submissionErrors",
             view = "/WEB-INF/jsp/encounter/oscarMeasurements/ProcessMeasurementsSubmission.jsp")
-    public String measurements() throws ServletException, IOException {
-        return execute();
+    public String measurements(HttpServletRequest request, HttpServletResponse response)
+            throws ServletException, IOException {
+        return execute(request, response);
     }
 
     @RequestMapping(path = "/encounter/Measurements2", method = {RequestMethod.GET, RequestMethod.POST})
@@ -148,13 +146,15 @@ public class EctMeasurementsController extends PageSupport {
     @Outcome(name = "submissionRefused", view = "/WEB-INF/jsp/common/formSubmissionRefused.jsp")
     @Outcome(name = "submissionErrors",
             view = "/WEB-INF/jsp/encounter/oscarMeasurements/ProcessMeasurementsSubmission.jsp")
-    public String measurements2() throws ServletException, IOException {
-        return execute();
+    public String measurements2(HttpServletRequest request, HttpServletResponse response)
+            throws ServletException, IOException {
+        return execute(request, response);
     }
 
     // Comparison of the HTTP method
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "Comparison of the HTTP method")
-    public String execute() throws ServletException, IOException {
+    public String execute(HttpServletRequest request, HttpServletResponse response)
+            throws ServletException, IOException {
         if (!"POST".equalsIgnoreCase(request.getMethod())) {
             logger.warn("Rejected measurement submission request with method {} from {}",
                     LogSafe.sanitize(String.valueOf(request.getMethod())),
@@ -216,11 +216,11 @@ public class EctMeasurementsController extends PageSupport {
         if (hasActionErrors()) {
             String replacement = ajax && priorText != null ? FormSubmissionGuard.replaceUnused(session, token,
                     FormSubmissionGuard.Scope.ENCOUNTER_MEASUREMENTS, demographicNo) : null;
-            return errors(ajax, demographicNo, token, replacement);
+            return errors(request, response, ajax, demographicNo, token, replacement);
         }
 
         String separator = StringUtils.isNotEmpty(priorText) && !priorText.endsWith("\n") ? "\n" : "";
-        String encounterText = separator + describe(readings, demographicNo, providerNo);
+        String encounterText = separator + describe(request, readings, demographicNo, providerNo);
         // Older clients explicitly requested readings alone. The shipped entry forms save either the
         // active encounter draft or a standalone chart note with the group.
         boolean draft = priorText != null;
@@ -250,16 +250,16 @@ public class EctMeasurementsController extends PageSupport {
                         receipt[0].getBytes(StandardCharsets.US_ASCII))) {
                     response.setStatus(HttpServletResponse.SC_CONFLICT);
                     addActionError(getText("oscarEncounter.measurements.previouslySaved"));
-                    return errors(ajax);
+                    return errors(request, response, ajax);
                 }
                 // Replay the ID from this commit, even if the provider has since edited another draft.
                 if (receipt.length == 2) {
                     response.setIntHeader(EncounterDraftService.DRAFT_ID_HEADER, Integer.parseInt(receipt[1]));
                 }
-                return success(ajax, demographicNo, encounterText, token, draft);
+                return success(request, response, ajax, demographicNo, encounterText, token, draft);
             }
             case PROCEED, ABSENT -> { /* One group, including tokenless legacy callers. */ }
-            default -> { return refused(ajax, attempt.verdict()); }
+            default -> { return refused(request, response, ajax, attempt.verdict()); }
         }
 
         try (var claim = attempt.claim()) {
@@ -299,14 +299,14 @@ public class EctMeasurementsController extends PageSupport {
                     if (note != null) caseManagementManager.saveNoteSimple(note);
                 });
             } catch (NoteLockLostException conflict) {
-                return refused(ajax, FormSubmissionGuard.Verdict.STALE);
+                return refused(request, response, ajax, FormSubmissionGuard.Verdict.STALE);
             }
             if (claim != null) {
                 int savedDraft = draft ? NumberUtils.toInt(response.getHeader(EncounterDraftService.DRAFT_ID_HEADER)) : 0;
                 claim.saved(savedDraft > 0 ? digest + "/" + savedDraft : digest);
             }
         }
-        return success(ajax, demographicNo, encounterText, token, draft);
+        return success(request, response, ajax, demographicNo, encounterText, token, draft);
     }
 
     private void validateReading(EctValidation checker, Reading row, String label) {
@@ -338,7 +338,7 @@ public class EctMeasurementsController extends PageSupport {
         if (!checker.isNumeric(rule.isNumeric(), row.value())) addActionError(getText("errors.numeric", new String[]{label}));
     }
 
-    private String describe(List<Reading> readings, String patient, String provider) {
+    private String describe(HttpServletRequest request, List<Reading> readings, String patient, String provider) {
         String template = request.getParameter("template");
         MeasurementFlowSheet sheet = null;
         if (template != null) {
@@ -398,18 +398,20 @@ public class EctMeasurementsController extends PageSupport {
         return note;
     }
 
-    private String refused(boolean ajax, FormSubmissionGuard.Verdict verdict) throws IOException {
+    private String refused(HttpServletRequest request, HttpServletResponse response,
+            boolean ajax, FormSubmissionGuard.Verdict verdict) throws IOException {
         String result = FormSubmissionGuard.refuse(request, response, verdict);
         if (!ajax) return result;
         addActionError(getText(FormSubmissionGuard.messageKey(verdict)));
-        return errors(true);
+        return errors(request, response, true);
     }
 
-    private String errors(boolean ajax) throws IOException {
-        return errors(ajax, null, null, null);
+    private String errors(HttpServletRequest request, HttpServletResponse response, boolean ajax) throws IOException {
+        return errors(request, response, ajax, null, null, null);
     }
 
-    private String errors(boolean ajax, String patient, String token, String replacement) throws IOException {
+    private String errors(HttpServletRequest request, HttpServletResponse response,
+            boolean ajax, String patient, String token, String replacement) throws IOException {
         if (!ajax) {
             request.setAttribute("actionErrors", getActionErrors());
             return "submissionErrors";
@@ -421,11 +423,12 @@ public class EctMeasurementsController extends PageSupport {
             json.put("submission", token);
             json.put("replacementSubmission", replacement);
         }
-        writeJson(json);
+        writeJson(response, json);
         return NONE;
     }
 
-    private String success(boolean ajax, String patient, String text, String token, boolean draft) throws IOException {
+    private String success(HttpServletRequest request, HttpServletResponse response,
+            boolean ajax, String patient, String text, String token, boolean draft) throws IOException {
         request.getSession().removeAttribute("textOnEncounter");
         if (!ajax) {
             request.setAttribute("textOnEncounter", Encode.forJavaScript(text));
@@ -436,13 +439,13 @@ public class EctMeasurementsController extends PageSupport {
         json.put("demographicNo", patient);
         json.put("draftSaved", draft);
         json.put("submission", token);
-        writeJson(json);
+        writeJson(response, json);
         return NONE;
     }
 
     // Jackson serializes a JSON response.
     @SuppressFBWarnings(value = "XSS_SERVLET", justification = "Jackson serializes a JSON response.")
-    private void writeJson(ObjectNode json) throws IOException {
+    private void writeJson(HttpServletResponse response, ObjectNode json) throws IOException {
         response.setContentType("application/json");
         response.setCharacterEncoding("UTF-8");
         response.setHeader("Cache-Control", "no-store");

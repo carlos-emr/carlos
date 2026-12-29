@@ -86,7 +86,8 @@ public class ViewVisualEFormEditorController extends BaseEFormViewController {
     }
 
     @RequestMapping(path = "/eform/visualEformEditor", method = {RequestMethod.GET, RequestMethod.POST})
-    public String visualEformEditor() throws ServletException, IOException {
-        return execute();
+    public String visualEformEditor(HttpServletRequest request, HttpServletResponse response)
+            throws ServletException, IOException {
+        return execute(request, response);
     }
 }

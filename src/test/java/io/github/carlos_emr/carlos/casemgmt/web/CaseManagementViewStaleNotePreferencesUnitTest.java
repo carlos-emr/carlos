@@ -1,7 +1,6 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.casemgmt.web;
 
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
@@ -11,7 +10,6 @@ import io.github.carlos_emr.carlos.casemgmt.service.NoteService;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -55,13 +53,7 @@ class CaseManagementViewStaleNotePreferencesUnitTest extends CarlosUnitTestBase 
         when(manager.isClientInProgramDomain("4249", "101")).thenReturn(true);
         NoteService noteService = mock(NoteService.class);
         when(noteService.findNotes(eq(user), any(NoteSelectionCriteria.class))).thenReturn(new NoteSelectionResult());
-        PageRequests.open(request, new MockHttpServletResponse());
         action = newController(CaseManagementViewController.class, manager, security, noteService);
-    }
-
-    @AfterEach
-    void closeThePageRequest() {
-        PageRequests.clear();
     }
 
     private static UserProperty property(String name, String value) {
@@ -78,7 +70,7 @@ class CaseManagementViewStaleNotePreferencesUnitTest extends CarlosUnitTestBase 
         UserProperty staleDate = property(UserProperty.STALE_NOTEDATE, "-1");
         when(manager.getUserProperty("4249", UserProperty.STALE_NOTEDATE)).thenReturn(staleDate);
 
-        assertThat(action.viewNotesOpt()).isEqualTo("ajaxDisplayNotes");
+        assertThat(action.viewNotesOpt(request, new MockHttpServletResponse())).isEqualTo("ajaxDisplayNotes");
 
         assertThat(request.getAttribute(UserProperty.STALE_NOTEDATE)).isSameAs(staleDate);
         verify(manager).getUserProperty("4249", UserProperty.STALE_NOTEDATE);
@@ -87,7 +79,7 @@ class CaseManagementViewStaleNotePreferencesUnitTest extends CarlosUnitTestBase 
     @Test
     @DisplayName("should leave the note list's one-year default when the provider has no stale date")
     void shouldLeaveDefault_whenProviderHasNoStaleDate() {
-        assertThat(action.viewNotesOpt()).isEqualTo("ajaxDisplayNotes");
+        assertThat(action.viewNotesOpt(request, new MockHttpServletResponse())).isEqualTo("ajaxDisplayNotes");
 
         assertThat(request.getAttribute(UserProperty.STALE_NOTEDATE)).isNull();
     }
@@ -98,7 +90,7 @@ class CaseManagementViewStaleNotePreferencesUnitTest extends CarlosUnitTestBase 
         UserProperty format = property(UserProperty.STALE_FORMAT, "yes");
         when(manager.getUserProperty("4249", UserProperty.STALE_FORMAT)).thenReturn(format);
 
-        assertThat(action.viewNotesOpt()).isEqualTo("ajaxDisplayNotes");
+        assertThat(action.viewNotesOpt(request, new MockHttpServletResponse())).isEqualTo("ajaxDisplayNotes");
 
         assertThat(request.getAttribute(UserProperty.STALE_FORMAT)).isSameAs(format);
         verify(manager).getUserProperty("4249", UserProperty.STALE_FORMAT);
@@ -107,7 +99,7 @@ class CaseManagementViewStaleNotePreferencesUnitTest extends CarlosUnitTestBase 
     @Test
     @DisplayName("should leave stale notes unfolded when the provider has no single-line format")
     void shouldLeaveNotesUnfolded_whenProviderHasNoFormat() {
-        assertThat(action.viewNotesOpt()).isEqualTo("ajaxDisplayNotes");
+        assertThat(action.viewNotesOpt(request, new MockHttpServletResponse())).isEqualTo("ajaxDisplayNotes");
 
         assertThat(request.getAttribute(UserProperty.STALE_FORMAT)).isNull();
     }

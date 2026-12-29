@@ -36,7 +36,6 @@ import java.util.List;
 
 import jakarta.servlet.http.HttpServletRequest;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextMessage;
@@ -76,7 +75,6 @@ import org.springframework.mock.web.MockHttpServletResponse;
 @ExtendWith(MockInvocationReleaseExtension.class)
 class DownloadEmbeddedDocumentFromLabControllerUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private SecurityInfoManager securityInfoManager;
     private Hl7TextMessageDao hl7TextMessageDao;
@@ -97,9 +95,6 @@ class DownloadEmbeddedDocumentFromLabControllerUnitTest extends CarlosUnitTestBa
         request.setParameter("segment", "1");
         request.setParameter("group", "0");
         response = new MockHttpServletResponse();
-        servletActionContextMock = org.mockito.Mockito.mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
         loggedInInfoMock = org.mockito.Mockito.mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
@@ -108,7 +103,6 @@ class DownloadEmbeddedDocumentFromLabControllerUnitTest extends CarlosUnitTestBa
     @AfterEach
     void tearDown() {
         loggedInInfoMock.close();
-        servletActionContextMock.close();
     }
 
     private DownloadEmbeddedDocumentFromLabController action() {
@@ -129,7 +123,7 @@ class DownloadEmbeddedDocumentFromLabControllerUnitTest extends CarlosUnitTestBa
         when(patientLabRoutingDao.findByLabNoAndLabType(789, "HL7")).thenReturn(List.of(new PatientLabRouting(789, "HL7", 55)));
         storeLab(PathL7EmbeddedDocumentMessage.message());
 
-        assertThat(action().execute()).isEqualTo("none");
+        assertThat(action().execute(request, response)).isEqualTo("none");
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getHeader("Content-Disposition")).isEqualTo("attachment; filename=\"Lab-789.pdf\"");
@@ -156,7 +150,7 @@ class DownloadEmbeddedDocumentFromLabControllerUnitTest extends CarlosUnitTestBa
                 Base64.getEncoder().encodeToString(PathL7EmbeddedDocumentMessage.PDF),
                 Base64.getEncoder().encodeToString(large)));
 
-        assertThat(action().execute()).isEqualTo("none");
+        assertThat(action().execute(request, response)).isEqualTo("none");
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getContentLength()).isEqualTo(large.length);
@@ -171,7 +165,7 @@ class DownloadEmbeddedDocumentFromLabControllerUnitTest extends CarlosUnitTestBa
                 Base64.getEncoder().encodeToString(PathL7EmbeddedDocumentMessage.PDF),
                 Base64.getEncoder().encodeToString("MZ not a pdf".getBytes(StandardCharsets.US_ASCII))));
 
-        action().execute();
+        action().execute(request, response);
 
         assertThat(response.getStatus()).isEqualTo(415);
         assertThat(response.getContentAsByteArray()).isEmpty();
@@ -183,7 +177,7 @@ class DownloadEmbeddedDocumentFromLabControllerUnitTest extends CarlosUnitTestBa
         when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), anyString(), anyString(), any())).thenReturn(true);
         request.setParameter("segment", "one");
 
-        action().execute();
+        action().execute(request, response);
 
         assertThat(response.getStatus()).isEqualTo(400);
     }
@@ -194,7 +188,7 @@ class DownloadEmbeddedDocumentFromLabControllerUnitTest extends CarlosUnitTestBa
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_lab", "r", null)).thenReturn(true);
         when(patientLabRoutingDao.findByLabNoAndLabType(789, "HL7")).thenReturn(List.of(new PatientLabRouting(789, "HL7", 55)));
 
-        assertThatThrownBy(() -> action().execute()).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action().execute(request, response)).isInstanceOf(SecurityException.class);
         verifyNoInteractions(hl7TextMessageDao);
         assertThat(response.getContentAsByteArray()).isEmpty();
     }
@@ -206,7 +200,7 @@ class DownloadEmbeddedDocumentFromLabControllerUnitTest extends CarlosUnitTestBa
         when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), anyString(), anyString(), any())).thenReturn(true);
         when(patientLabRoutingDao.findByLabNoAndLabType(789, "HL7")).thenReturn(List.of(new PatientLabRouting(789, "HL7", 55)));
         when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, 55)).thenReturn(false);
-        assertThatThrownBy(() -> action().execute()).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action().execute(request, response)).isInstanceOf(SecurityException.class);
         verifyNoInteractions(hl7TextMessageDao);
         logActionMock.verifyNoInteractions();
         assertThat(response.getContentType()).isNull();

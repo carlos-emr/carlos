@@ -22,7 +22,6 @@
 
 package io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartSessionKeys;
 import io.github.carlos_emr.carlos.commn.dao.FlowSheetCustomizationDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
@@ -86,7 +85,6 @@ class HealthTrackerUpdateControllerUnitTest {
 
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
-    private MockedStatic<CurrentRequest> servletActionContext;
     private MockedStatic<LoggedInInfo> loggedInInfo;
     private MockedStatic<MeasurementTemplateFlowSheetConfig> flowSheetConfigStatic;
     private MeasurementTemplateFlowSheetConfig flowSheetConfig;
@@ -103,10 +101,6 @@ class HealthTrackerUpdateControllerUnitTest {
         request = new MockHttpServletRequest();
         request.setContextPath("/carlos");
         response = new MockHttpServletResponse();
-
-        servletActionContext = mockStatic(CurrentRequest.class);
-        servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
-        servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
 
         loggedInInfo = mockStatic(LoggedInInfo.class);
         loggedInInfo.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
@@ -136,7 +130,6 @@ class HealthTrackerUpdateControllerUnitTest {
 
     @AfterEach
     void tearDown() {
-        servletActionContext.close();
         loggedInInfo.close();
         flowSheetConfigStatic.close();
         ectProgram.close();
@@ -150,7 +143,7 @@ class HealthTrackerUpdateControllerUnitTest {
         request.addParameter("demographic_no", "111");
         request.addParameter("template", "tracker");
 
-        String result = action.execute();
+        String result = action.execute(request, response);
 
         assertThat(result).isEqualTo("none");
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -166,7 +159,7 @@ class HealthTrackerUpdateControllerUnitTest {
         request.addParameter("template", "tracker");
         grantPrivilege(false);
 
-        assertThatThrownBy(() -> action.execute())
+        assertThatThrownBy(() -> action.execute(request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_measurement)");
 
@@ -186,7 +179,7 @@ class HealthTrackerUpdateControllerUnitTest {
         when(securityInfoManager.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), anyInt()))
                 .thenReturn(false);
 
-        assertThatThrownBy(() -> action.execute())
+        assertThatThrownBy(() -> action.execute(request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_measurement)");
 
@@ -203,7 +196,7 @@ class HealthTrackerUpdateControllerUnitTest {
         when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), anyString(), anyString(), eq("111")))
                 .thenReturn(false);
 
-        assertThatThrownBy(() -> action.execute())
+        assertThatThrownBy(() -> action.execute(request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_measurement)");
 
@@ -218,7 +211,7 @@ class HealthTrackerUpdateControllerUnitTest {
         request.addParameter("template", "tracker");
         grantPrivilege(true);
 
-        String result = action.execute();
+        String result = action.execute(request, response);
 
         assertThat(result).isEqualTo("none");
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
@@ -233,7 +226,7 @@ class HealthTrackerUpdateControllerUnitTest {
         request.addParameter("template", "tracker");
         grantPrivilege(true);
 
-        String result = action.execute();
+        String result = action.execute(request, response);
 
         assertThat(result).isEqualTo("none");
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
@@ -247,7 +240,7 @@ class HealthTrackerUpdateControllerUnitTest {
         request.addParameter("demographic_no", "111");
         grantPrivilege(true);
 
-        String result = action.execute();
+        String result = action.execute(request, response);
 
         assertThat(result).isEqualTo("none");
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
@@ -267,7 +260,7 @@ class HealthTrackerUpdateControllerUnitTest {
                         List.of(new ValidationFailure("errors.range", List.of("Weight (kg)", "0.0", "500.0"))),
                         ""));
 
-        String result = action.execute();
+        String result = action.execute(request, response);
 
         assertThat(result).isEqualTo("failure");
         assertThat(String.valueOf(request.getAttribute("testOutput")))
@@ -285,7 +278,7 @@ class HealthTrackerUpdateControllerUnitTest {
         request.addParameter("ycoord", "480");
         givenCleanSubmission();
 
-        String result = action.execute();
+        String result = action.execute(request, response);
 
         assertThat(result).isEqualTo("none");
         assertThat(response.getRedirectedUrl())
@@ -301,7 +294,7 @@ class HealthTrackerUpdateControllerUnitTest {
         request.addParameter("ycoord", "javascript:alert(1)");
         givenCleanSubmission();
 
-        action.execute();
+        action.execute(request, response);
 
         assertThat(response.getRedirectedUrl())
                 .isEqualTo("/carlos/encounter/oscarMeasurements/ViewHealthTracker"
@@ -316,7 +309,7 @@ class HealthTrackerUpdateControllerUnitTest {
                 nullable(String.class), anyString()))
                 .thenReturn(new HealthTrackerSubmissionResult(1, List.of(),
                         List.of(new ValidationFailure("oscarEncounter.healthTracker.noteSaveFailed", List.of())), ""));
-        assertThat(action.execute()).isEqualTo("failure");
+        assertThat(action.execute(request, response)).isEqualTo("failure");
         assertThat(request.getAttribute("testOutput")).isEqualTo("The measurements were saved, but the progress note "
                 + "could not be confirmed. Check the chart before adding the note manually. "
                 + "Do not submit the measurements again.");
@@ -332,7 +325,7 @@ class HealthTrackerUpdateControllerUnitTest {
         request.getSession().setAttribute(ChartSessionKeys.currentAppointment("111"), "501");
         when(appointmentDao.find(501)).thenReturn(appointment(501, 111));
 
-        action.execute();
+        action.execute(request, response);
 
         verify(submissionService).submit(any(), any(), eq(111), any(LoggedInInfo.class), eq(501),
                 nullable(String.class), anyString());
@@ -349,7 +342,7 @@ class HealthTrackerUpdateControllerUnitTest {
         request.getSession().setAttribute(ChartSessionKeys.currentAppointment("222"), "502");
         request.getSession().setAttribute("cur_appointment_no", "502");
 
-        action.execute();
+        action.execute(request, response);
 
         verify(submissionService).submit(any(), any(), eq(111), any(LoggedInInfo.class), eq(0),
                 nullable(String.class), anyString());
@@ -365,7 +358,7 @@ class HealthTrackerUpdateControllerUnitTest {
         request.getSession().setAttribute(ChartSessionKeys.currentAppointment("111"), "503");
         when(appointmentDao.find(503)).thenReturn(appointment(503, 222));
 
-        action.execute();
+        action.execute(request, response);
 
         verify(submissionService).submit(any(), any(), eq(111), any(LoggedInInfo.class), eq(0),
                 nullable(String.class), anyString());
@@ -409,7 +402,7 @@ class HealthTrackerUpdateControllerUnitTest {
                 .thenReturn(List.of());
         when(flowSheetConfig.getFlowSheet(anyString(), nullable(String.class), anyInt(), any(List.class))).thenReturn(null);
 
-        String result = action.execute();
+        String result = action.execute(request, response);
 
         assertThat(result).isEqualTo("none");
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);

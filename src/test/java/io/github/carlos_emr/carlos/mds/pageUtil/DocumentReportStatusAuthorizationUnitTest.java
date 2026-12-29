@@ -4,7 +4,6 @@ package io.github.carlos_emr.carlos.mds.pageUtil;
 
 import io.github.carlos_emr.carlos.commn.dao.*;
 import io.github.carlos_emr.carlos.commn.model.*;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
 import io.github.carlos_emr.carlos.managers.ProgramManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -59,11 +58,7 @@ class DocumentReportStatusAuthorizationUnitTest extends CarlosUnitTestBase {
     }
 
     private void invoke(boolean comment) {
-        try (var servlet = mockStatic(CurrentRequest.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            if (comment) newController(ReportStatusUpdateController.class).addComment(); else newController(ReportStatusUpdateController.class).executemain();
-        }
+        if (comment) newController(ReportStatusUpdateController.class).addComment(request, response); else newController(ReportStatusUpdateController.class).executemain(request, response);
     }
 
     @ParameterizedTest @ValueSource(strings = {"doc", "Doc", "DOC ", " DOC", "DÓC", "", "HL7 ", "unknown"})

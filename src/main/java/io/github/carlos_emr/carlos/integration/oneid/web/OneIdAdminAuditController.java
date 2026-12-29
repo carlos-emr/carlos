@@ -88,10 +88,7 @@ public class OneIdAdminAuditController extends OneIdControllerSupport {
 
     @RequestMapping(path = "/admin/oneId/audit", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/admin/oneid/audit.jsp")
-    public String execute() throws Exception {
-        HttpServletRequest req = request();
-        HttpServletResponse resp = response();
-
+    public String execute(HttpServletRequest req, HttpServletResponse resp) throws Exception {
         requirePrivilege(securityInfoManager, req, OneIdPrivileges.ADMIN_AUDIT, "r");
 
         applySensitiveHeaders(resp);

@@ -4,7 +4,6 @@ package io.github.carlos_emr.carlos.commn.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.*;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
 import io.github.carlos_emr.carlos.commn.dao.QueryPage;
@@ -69,11 +68,7 @@ class BillingreferralEditControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         request.setParameter("id", id);
         request.setParameter("checked", "true");
-        try (var servlet = mockStatic(CurrentRequest.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            newController(BillingreferralEditController.class).modifyBatch();
-        }
+        newController(BillingreferralEditController.class).modifyBatch(request, response);
         assertThat(response.getStatus()).isEqualTo("7".equals(id) ? 404 : 400);
         assertThat(request.getSession().getAttribute("billingReferralAdminCheckList")).isSameAs(previous);
     }
@@ -137,11 +132,7 @@ class BillingreferralEditControllerUnitTest extends CarlosUnitTestBase {
 
     private String modifyLabels(MockHttpServletRequest request, MockHttpServletResponse response)
             throws java.io.IOException {
-        try (var servlet = mockStatic(CurrentRequest.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            return newController(BillingreferralEditController.class).modifyBatch();
-        }
+        return newController(BillingreferralEditController.class).modifyBatch(request, response);
     }
 
     private List<Integer> changeLabels(MockHttpSession session, String id, boolean checked) throws Exception {
@@ -160,11 +151,7 @@ class BillingreferralEditControllerUnitTest extends CarlosUnitTestBase {
             request.setParameter("id", id);
             request.setParameter("checked", Boolean.toString(checked));
         }
-        try (var servlet = mockStatic(CurrentRequest.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            newController(BillingreferralEditController.class).modifyBatch();
-        }
+        newController(BillingreferralEditController.class).modifyBatch(request, response);
         assertThat(response.getStatus()).isEqualTo(status);
         assertThat(response.getHeader(ReferralLabelChecklist.REVISION_HEADER))
                 .isEqualTo(Long.toString(ReferralLabelChecklist.revision(session)));
@@ -186,11 +173,7 @@ class BillingreferralEditControllerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(new QueryPage<>(List.of(), 0, 0, 15));
         var request = new MockHttpServletRequest();
         request.addParameter("nameQuery", input);
-        try (var servlet = mockStatic(CurrentRequest.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
-            assertThat(newController(BillingreferralEditController.class).advancedSearch()).isEqualTo("list");
-        }
+        assertThat(newController(BillingreferralEditController.class).advancedSearch(request, new MockHttpServletResponse())).isEqualTo("list");
         verify(dao).findDirectoryPage(expected, null, null, null, null, true, 0);
     }
 
@@ -203,11 +186,7 @@ class BillingreferralEditControllerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(new QueryPage<>(List.of(), 0, 0, 15));
         var request = new MockHttpServletRequest();
         request.addParameter("nameQuery", input);
-        try (var servlet = mockStatic(CurrentRequest.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
-            assertThat(newController(BillingreferralEditController.class).advancedSearch()).isEqualTo("list");
-        }
+        assertThat(newController(BillingreferralEditController.class).advancedSearch(request, new MockHttpServletResponse())).isEqualTo("list");
         verify(dao).findDirectoryPage(null, input, "", null, null, false, 0);
     }
 
@@ -285,18 +264,14 @@ class BillingreferralEditControllerUnitTest extends CarlosUnitTestBase {
     }
 
     private String run(MockHttpServletRequest request, MockHttpServletResponse response, String method, String... search) {
-        try (var servlet = mockStatic(CurrentRequest.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            var action = newController(BillingreferralEditController.class);
-            if (search.length > 0) action.setSearch(search[0]);
-            return switch (method) {
-                case "searchByNo" -> action.searchByNo();
-                case "searchBySpecialty" -> action.searchBySpecialty();
-                case "searchByName" -> action.searchByName();
-                case "advancedSearch" -> action.advancedSearch();
-                default -> action.list();
-            };
-        }
+        var action = newController(BillingreferralEditController.class);
+        if (search.length > 0) action.setSearch(search[0]);
+        return switch (method) {
+            case "searchByNo" -> action.searchByNo(request, response);
+            case "searchBySpecialty" -> action.searchBySpecialty(request, response);
+            case "searchByName" -> action.searchByName(request, response);
+            case "advancedSearch" -> action.advancedSearch(request, response);
+            default -> action.list(request, response);
+        };
     }
 }

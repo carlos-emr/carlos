@@ -21,7 +21,6 @@ import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -46,13 +45,10 @@ class ViewDemographicAddARecordHtmControllerUnitTest {
     private final MockHttpServletRequest request = new MockHttpServletRequest();
     private final SecurityInfoManager security = mock(SecurityInfoManager.class);
     private final LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
-    private MockedStatic<CurrentRequest> servlet;
     private MockedStatic<LoggedInInfo> login;
 
     @BeforeEach
     void setUp() {
-        servlet = mockStatic(CurrentRequest.class);
-        servlet.when(CurrentRequest::getRequest).thenReturn(request);
         login = mockStatic(LoggedInInfo.class);
         login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(loggedInInfo);
     }
@@ -60,14 +56,13 @@ class ViewDemographicAddARecordHtmControllerUnitTest {
     @AfterEach
     void tearDown() {
         login.close();
-        servlet.close();
     }
 
     @Test
     void shouldOpenTheForm_withDemographicWriteAccess() throws Exception {
         when(security.hasPrivilege(loggedInInfo, "_demographic", "w", null)).thenReturn(true);
 
-        assertThat(new ViewDemographicAddARecordHtmController(security).execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(new ViewDemographicAddARecordHtmController(security).execute(request)).isEqualTo(PageSupport.SUCCESS);
     }
 
     @Test
@@ -76,7 +71,7 @@ class ViewDemographicAddARecordHtmControllerUnitTest {
 
         ViewDemographicAddARecordHtmController action = new ViewDemographicAddARecordHtmController(security);
 
-        assertThatThrownBy(action::execute)
+        assertThatThrownBy(() -> action.execute(request))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_demographic)");
     }

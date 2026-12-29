@@ -21,7 +21,6 @@
  */
 package io.github.carlos_emr.carlos.encounter.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.EpisodeDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
@@ -80,7 +79,6 @@ class EncounterPanelPrivilegeRegressionUnitTest extends CarlosUnitTestBase {
     private static final String ROLE_NAME = "doctor,999998";
 
     private AutoCloseable mocks;
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<OscarRoleObjectPrivilege> rolePrivilegeMock;
 
     @Mock private SecurityInfoManager securityInfoManager;
@@ -117,10 +115,6 @@ class EncounterPanelPrivilegeRegressionUnitTest extends CarlosUnitTestBase {
 
         response = new MockHttpServletResponse();
 
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
-
         rolePrivilegeMock = mockStatic(OscarRoleObjectPrivilege.class);
         rolePrivilegeMock.when(() -> OscarRoleObjectPrivilege.asciiLowerCase(org.mockito.ArgumentMatchers.any()))
                 .thenCallRealMethod();
@@ -134,9 +128,6 @@ class EncounterPanelPrivilegeRegressionUnitTest extends CarlosUnitTestBase {
     void tearDown() throws Exception {
         if (rolePrivilegeMock != null) {
             rolePrivilegeMock.close();
-        }
-        if (servletActionContextMock != null) {
-            servletActionContextMock.close();
         }
         if (mocks != null) {
             mocks.close();
@@ -153,7 +144,7 @@ class EncounterPanelPrivilegeRegressionUnitTest extends CarlosUnitTestBase {
 
         EctDisplayEpisodeController action = newController(EctDisplayEpisodeController.class);
 
-        assertThatThrownBy(action::execute)
+        assertThatThrownBy(() -> action.execute(request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_eChart");
 
@@ -178,7 +169,7 @@ class EncounterPanelPrivilegeRegressionUnitTest extends CarlosUnitTestBase {
 
         String result;
         try (MockedConstruction<EctSessionBean> beans = mockConstruction(EctSessionBean.class)) {
-            result = action.execute();
+            result = action.execute(request, response);
         }
 
         assertThat(result).isEqualTo("success");
@@ -197,7 +188,7 @@ class EncounterPanelPrivilegeRegressionUnitTest extends CarlosUnitTestBase {
 
         EctDisplayEpisodeController action = newController(EctDisplayEpisodeController.class);
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
 
         verifyNoInteractions(securityInfoManager, episodeDao);
@@ -218,7 +209,7 @@ class EncounterPanelPrivilegeRegressionUnitTest extends CarlosUnitTestBase {
 
         String result;
         try (MockedConstruction<EctSessionBean> beans = mockConstruction(EctSessionBean.class)) {
-            result = action.execute();
+            result = action.execute(request, response);
         }
 
         assertThat(result).isEqualTo(PageSupport.NONE);
@@ -400,12 +391,12 @@ class EncounterPanelPrivilegeRegressionUnitTest extends CarlosUnitTestBase {
                 .thenReturn(List.of(new OscarRoleObjectPrivilege.PrivilegeRow("_episode", "doctor", "o", 0)));
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_episode", "r", "123")).thenReturn(false);
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(action.wasInvoked()).isFalse();
         verify(securityInfoManager).hasPrivilege(loggedInInfo, "_episode", "r", "123");
 
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_episode", "r", "123")).thenReturn(true);
-        assertThat(action.execute()).isEqualTo("success");
+        assertThat(action.execute(request, response)).isEqualTo("success");
         assertThat(action.wasInvoked()).isTrue();
     }
 
@@ -430,7 +421,7 @@ class EncounterPanelPrivilegeRegressionUnitTest extends CarlosUnitTestBase {
         // A nurse-only lock on this patient's episode module does not hide it from the doctor.
         rolePrivilegeMock.when(() -> OscarRoleObjectPrivilege.getPrivilegeRows("_episode$123"))
                 .thenReturn(List.of(new OscarRoleObjectPrivilege.PrivilegeRow("_episode$123", "nurse", "o", 0)));
-        assertThat(action.execute()).isEqualTo("success");
+        assertThat(action.execute(request, response)).isEqualTo("success");
         assertThat(action.wasInvoked()).isTrue();
         verify(securityInfoManager, org.mockito.Mockito.never()).hasPrivilege(loggedInInfo, "_episode", "r", "123");
 
@@ -439,7 +430,7 @@ class EncounterPanelPrivilegeRegressionUnitTest extends CarlosUnitTestBase {
                 .thenReturn(List.of(new OscarRoleObjectPrivilege.PrivilegeRow("_episode$123", "_all", "|or|", 0),
                         new OscarRoleObjectPrivilege.PrivilegeRow("_episode$123", "nurse", "o", 0)));
         RecordingDisplayAction capped = new RecordingDisplayAction();
-        assertThat(capped.execute()).isEqualTo("success");
+        assertThat(capped.execute(request, response)).isEqualTo("success");
         assertThat(capped.wasInvoked()).isTrue();
         verify(securityInfoManager, org.mockito.Mockito.never()).hasPrivilege(loggedInInfo, "_episode", "r", "123");
 
@@ -448,7 +439,7 @@ class EncounterPanelPrivilegeRegressionUnitTest extends CarlosUnitTestBase {
                 .thenReturn(List.of(new OscarRoleObjectPrivilege.PrivilegeRow("_episode$123", "_all", "o", 0)));
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_episode", "r", "123")).thenReturn(false);
         RecordingDisplayAction locked = new RecordingDisplayAction();
-        assertThat(locked.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(locked.execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(locked.wasInvoked()).isFalse();
         verify(securityInfoManager).hasPrivilege(loggedInInfo, "_episode", "r", "123");
         org.mockito.Mockito.clearInvocations(securityInfoManager);
@@ -458,7 +449,7 @@ class EncounterPanelPrivilegeRegressionUnitTest extends CarlosUnitTestBase {
                 .thenReturn(List.of(new OscarRoleObjectPrivilege.PrivilegeRow("_episode$123", "Doctor", "o", 0)));
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_episode", "r", "123")).thenReturn(false);
         RecordingDisplayAction denied = new RecordingDisplayAction();
-        assertThat(denied.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(denied.execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(denied.wasInvoked()).isFalse();
         verify(securityInfoManager).hasPrivilege(loggedInInfo, "_episode", "r", "123");
     }
@@ -604,6 +595,6 @@ class EncounterPanelPrivilegeRegressionUnitTest extends CarlosUnitTestBase {
         request.setParameter("demographicNo", "123");
         request.getSession().setAttribute("EctSessionBean", encounterSession());
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_eChart", "r", "123")).thenReturn(true);
-        assertThat(blankCmdAction.execute()).isEqualTo("success");
+        assertThat(blankCmdAction.execute(request, response)).isEqualTo("success");
     }
 }

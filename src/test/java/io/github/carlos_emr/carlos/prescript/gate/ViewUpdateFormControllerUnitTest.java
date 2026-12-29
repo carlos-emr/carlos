@@ -21,7 +21,6 @@
  */
 package io.github.carlos_emr.carlos.prescript.gate;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.model.Drug;
@@ -76,7 +75,6 @@ class ViewUpdateFormControllerUnitTest extends CarlosUnitTestBase {
     private DrugDao drugDao;
     private LoggedInInfo loggedInInfo;
     private Drug drug;
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
 
     @BeforeEach
@@ -98,9 +96,6 @@ class ViewUpdateFormControllerUnitTest extends CarlosUnitTestBase {
         drug.setDrugForm("Tablet");
         when(drugDao.find(DRUG_ID)).thenReturn(drug);
 
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(jakarta.servlet.http.HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
@@ -109,13 +104,12 @@ class ViewUpdateFormControllerUnitTest extends CarlosUnitTestBase {
     @AfterEach
     void tearDown() {
         loggedInInfoMock.close();
-        servletActionContextMock.close();
     }
 
     @Test
     @DisplayName("should render the drug's form for a patient the caller may read")
     void shouldRenderDrugForm_whenPatientReadable() throws Exception {
-        assertThat(newController(ViewUpdateFormController.class).execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(ViewUpdateFormController.class).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(request.getAttribute("drugId")).isEqualTo(DRUG_ID);
         assertThat(request.getAttribute("drugForm")).isEqualTo("Tablet");
@@ -134,7 +128,7 @@ class ViewUpdateFormControllerUnitTest extends CarlosUnitTestBase {
         }
 
         ViewUpdateFormController action = newController(ViewUpdateFormController.class);
-        assertThatThrownBy(action::execute)
+        assertThatThrownBy(() -> action.execute(request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_rx)");
         assertThat(request.getAttribute("drugForm")).isNull();
@@ -148,7 +142,7 @@ class ViewUpdateFormControllerUnitTest extends CarlosUnitTestBase {
         request.addParameter("action", "update");
         request.addParameter("drugForm", "Capsule");
 
-        assertThat(newController(ViewUpdateFormController.class).execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(ViewUpdateFormController.class).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(drug.getDrugForm()).isEqualTo("Capsule");
         verify(drugDao).merge(drug);
@@ -164,7 +158,7 @@ class ViewUpdateFormControllerUnitTest extends CarlosUnitTestBase {
         request.addParameter("action", "update");
         request.addParameter("drugForm", "Capsule");
 
-        assertThat(newController(ViewUpdateFormController.class).execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(ViewUpdateFormController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(405);
         verifyNoInteractions(drugDao, securityInfoManager);
@@ -179,7 +173,7 @@ class ViewUpdateFormControllerUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(any(), eq("_rx"), eq("w"), eq(DEMOGRAPHIC_NO))).thenReturn(false);
 
         ViewUpdateFormController action = newController(ViewUpdateFormController.class);
-        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class);
         verify(drugDao, never()).merge(any());
     }
 
@@ -189,7 +183,7 @@ class ViewUpdateFormControllerUnitTest extends CarlosUnitTestBase {
     void shouldReturnBadRequest_whenDrugIdMalformed(String id) throws Exception {
         request.setParameter("id", id);
 
-        assertThat(newController(ViewUpdateFormController.class).execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(ViewUpdateFormController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(drugDao);
     }
@@ -199,13 +193,13 @@ class ViewUpdateFormControllerUnitTest extends CarlosUnitTestBase {
     void shouldReturnNotFound_whenDrugMissing() throws Exception {
         when(drugDao.find(DRUG_ID)).thenReturn(null);
 
-        assertThat(newController(ViewUpdateFormController.class).execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(ViewUpdateFormController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(404);
     }
 
     @Test
     void shouldShowTheCheckedRecord_whenItsPatientIsReadable() throws Exception {
-        assertThat(newController(ViewDisplayRxRecordController.class).execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(ViewDisplayRxRecordController.class).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
         verify(securityInfoManager).isAllowedAccessToPatientRecord(loggedInInfo, DEMOGRAPHIC_NO);
         assertThat(request.getAttribute("reviewedDrug")).isSameAs(drug);
     }
@@ -216,7 +210,7 @@ class ViewUpdateFormControllerUnitTest extends CarlosUnitTestBase {
         drug.setId(Integer.MAX_VALUE);
         when(drugDao.find(Integer.MAX_VALUE)).thenReturn(drug);
 
-        assertThat(newController(ViewDisplayRxRecordController.class).execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(ViewDisplayRxRecordController.class).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute("reviewedDrug")).isSameAs(drug);
         verify(securityInfoManager).isAllowedAccessToPatientRecord(loggedInInfo, DEMOGRAPHIC_NO);
     }
@@ -226,7 +220,7 @@ class ViewUpdateFormControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("demographicNo", "123");
         when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, DEMOGRAPHIC_NO)).thenReturn(false);
         ViewDisplayRxRecordController action = newController(ViewDisplayRxRecordController.class);
-        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class);
         assertThat(request.getAttribute("reviewedDrug")).isNull();
     }
 
@@ -234,7 +228,7 @@ class ViewUpdateFormControllerUnitTest extends CarlosUnitTestBase {
     void shouldRejectAmbiguousIds_beforeRenderingDetails() throws Exception {
         request.addParameter("id", "3");
         ViewDisplayRxRecordController action = newController(ViewDisplayRxRecordController.class);
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(drugDao);
         assertThat(request.getAttribute("reviewedDrug")).isNull();
@@ -243,7 +237,7 @@ class ViewUpdateFormControllerUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldReturnNotFound_whenTheRequestedRecordIsMissing() throws Exception {
         request.setParameter("id", "3");
-        assertThat(newController(ViewDisplayRxRecordController.class).execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(ViewDisplayRxRecordController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(404);
         assertThat(request.getAttribute("reviewedDrug")).isNull();
     }
@@ -252,7 +246,7 @@ class ViewUpdateFormControllerUnitTest extends CarlosUnitTestBase {
     void shouldRejectMedicationDetailsBeforeLookup_whenReadPrivilegeIsMissing() {
         when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_rx"), eq("r"), isNull())).thenReturn(false);
         ViewDisplayRxRecordController action = newController(ViewDisplayRxRecordController.class);
-        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class);
         verifyNoInteractions(drugDao);
     }
 
@@ -262,7 +256,7 @@ class ViewUpdateFormControllerUnitTest extends CarlosUnitTestBase {
     void shouldRejectMissingOrInvalidIds_beforeLookingUpDetails(String value) throws Exception {
         if (value == null) request.removeParameter("id");
         else request.setParameter("id", value);
-        assertThat(newController(ViewDisplayRxRecordController.class).execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(ViewDisplayRxRecordController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(drugDao);
     }
@@ -270,7 +264,7 @@ class ViewUpdateFormControllerUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldReturnNotFound_whenTheMedicationHasNoOwner() throws Exception {
         drug.setDemographicId(null);
-        assertThat(newController(ViewDisplayRxRecordController.class).execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(ViewDisplayRxRecordController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(404);
         assertThat(request.getAttribute("reviewedDrug")).isNull();
     }

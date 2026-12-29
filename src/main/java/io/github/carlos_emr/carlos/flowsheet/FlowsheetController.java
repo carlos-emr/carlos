@@ -62,7 +62,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
 import org.xml.sax.SAXException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
@@ -114,9 +113,6 @@ public class FlowsheetController extends PageSupport {
 
     private final SecurityInfoManager securityInfoManager;
 
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     private static final ObjectMapper objectMapper = new ObjectMapper();
 
     private final FlowSheetUserCreatedDao flowsheetUserCreatedDao;
@@ -141,7 +137,7 @@ public class FlowsheetController extends PageSupport {
     }
 
     @RequestMapping(path = "/admin/Flowsheet", method = {RequestMethod.GET, RequestMethod.POST})
-    public String execute() throws Exception {
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         String method = request.getParameter("method");
         boolean write = method != null && MUTATING_METHODS.contains(method);
         String privilege = write ? "w" : "r";
@@ -157,56 +153,56 @@ public class FlowsheetController extends PageSupport {
         }
 
         if ("getTemplateDetails".equals(method)) {
-            return getTemplateDetails();
+            return getTemplateDetails(request, response);
         } else if ("addMeasurement".equals(method)) {
-            return addMeasurement();
+            return addMeasurement(request);
         } else if ("addPrevention".equals(method)) {
-            return addPrevention();
+            return addPrevention(request);
         } else if ("getValidations".equals(method)) {
-            return getValidations();
+            return getValidations(response);
         } else if ("getMeasurementTypes".equals(method)) {
-            return getMeasurementTypes();
+            return getMeasurementTypes(response);
         } else if ("getPreventionTypes".equals(method)) {
-            return getPreventionTypes();
+            return getPreventionTypes(response);
         } else if ("addNewFlowsheet".equals(method)) {
-            return addNewFlowsheet();
+            return addNewFlowsheet(request, response);
         } else if ("deleteFlowsheet".equals(method)) {
-            return deleteFlowsheet();
+            return deleteFlowsheet(request, response);
         } else if ("removeItem".equals(method)) {
-            return removeItem();
+            return removeItem(request, response);
         } else if ("getWarnings".equals(method)) {
-            return getWarnings();
+            return getWarnings(request, response);
         } else if ("removeWarning".equals(method)) {
-            return removeWarning();
+            return removeWarning(request, response);
         } else if ("removeTarget".equals(method)) {
-            return removeTarget();
+            return removeTarget(request, response);
         } else if ("getIndicators".equals(method)) {
-            return getIndicators();
+            return getIndicators(request, response);
         } else if ("getTargets".equals(method)) {
-            return getTargets();
+            return getTargets(request, response);
         } else if ("saveFlowsheetItemWarning".equals(method)) {
-            return saveFlowsheetItemWarning();
+            return saveFlowsheetItemWarning(request, response);
         } else if ("saveFlowsheetItemTarget".equals(method)) {
-            return saveFlowsheetItemTarget();
+            return saveFlowsheetItemTarget(request, response);
         } else if ("saveFlowsheetItem".equals(method)) {
-            return saveFlowsheetItem();
+            return saveFlowsheetItem(request, response);
         } else if ("getFlowsheetItem".equals(method)) {
-            return getFlowsheetItem();
+            return getFlowsheetItem(request, response);
         } else if ("getFlowsheet".equals(method)) {
-            return getFlowsheet();
+            return getFlowsheet(request, response);
         } else if ("getTemplateNames".equals(method)) {
-            return getTemplateNames();
+            return getTemplateNames(response);
         } else if ("listSystem".equals(method)) {
-            return listSystem();
+            return listSystem(response);
         } else if ("list".equals(method)) {
-            return list();
+            return list(request, response);
         } else if ("reload".equals(method)) {
             return reload();
         } 
-        return list();
+        return list(request, response);
     }
 
-    private void writeJsonResponse(Object json) throws IOException {
+    private void writeJsonResponse(HttpServletResponse response, Object json) throws IOException {
         JsonResponseWriter.write(response, json);
     }
 
@@ -459,7 +455,7 @@ public class FlowsheetController extends PageSupport {
 
     }
 
-    public String getTemplateDetails() throws IOException {
+    public String getTemplateDetails(HttpServletRequest request, HttpServletResponse response) throws IOException {
         String template = request.getParameter("template");
 
         Hashtable<String, String> systemFlowsheets = MeasurementTemplateFlowSheetConfig.getInstance().getFlowsheetDisplayNames();
@@ -474,11 +470,11 @@ public class FlowsheetController extends PageSupport {
             }
         }
 
-        writeJsonResponse(resp);
+        writeJsonResponse(response, resp);
         return NONE;
     }
 
-    public String addMeasurement() {
+    public String addMeasurement(HttpServletRequest request) {
         String flowsheetId = request.getParameter("flowsheetId");
         String measurementTypeId = request.getParameter("measurementTypeId");
 
@@ -497,7 +493,7 @@ public class FlowsheetController extends PageSupport {
         return null;
     }
 
-    public String addPrevention() {
+    public String addPrevention(HttpServletRequest request) {
         String flowsheetId = request.getParameter("flowsheetId");
         String preventionType = request.getParameter("preventionType");
 
@@ -515,7 +511,7 @@ public class FlowsheetController extends PageSupport {
         return null;
     }
 
-    public String getValidations() throws IOException {
+    public String getValidations(HttpServletResponse response) throws IOException {
         List<Validations> validationList = validationsDao.findAll();
 
         ObjectNode resp = objectMapper.createObjectNode();
@@ -534,13 +530,13 @@ public class FlowsheetController extends PageSupport {
         }
         resp.put("results", respArr);
 
-        writeJsonResponse(resp);
+        writeJsonResponse(response, resp);
 
         return NONE;
 
     }
 
-    public String getMeasurementTypes() throws IOException {
+    public String getMeasurementTypes(HttpServletResponse response) throws IOException {
 
         List<MeasurementType> typeList = measurementTypeDao.findAll();
 
@@ -563,12 +559,12 @@ public class FlowsheetController extends PageSupport {
         }
         resp.put("results", respArr);
 
-        writeJsonResponse(resp);
+        writeJsonResponse(response, resp);
 
         return NONE;
     }
 
-    public String getPreventionTypes() throws IOException {
+    public String getPreventionTypes(HttpServletResponse response) throws IOException {
 
         PreventionDisplayConfig pdc = PreventionDisplayConfig.getInstance();
         ArrayList<HashMap<String, String>> prevList = pdc.getPreventions();
@@ -584,12 +580,12 @@ public class FlowsheetController extends PageSupport {
         }
         resp.put("results", respArr);
 
-        writeJsonResponse(resp);
+        writeJsonResponse(response, resp);
 
         return NONE;
     }
 
-    public String addNewFlowsheet() throws IOException {
+    public String addNewFlowsheet(HttpServletRequest request, HttpServletResponse response) throws IOException {
 
         String name = request.getParameter("name");
         String template = request.getParameter("template");
@@ -623,7 +619,8 @@ public class FlowsheetController extends PageSupport {
         if (StringUtils.isNotBlank(template)) {
             XmlElement definition = templateDefinition(template);
             if (definition == null) {
-                return ruleSaveFailure(HttpServletResponse.SC_BAD_REQUEST, "Unable to copy the flowsheet template");
+                return ruleSaveFailure(response,
+                        HttpServletResponse.SC_BAD_REQUEST, "Unable to copy the flowsheet template");
             }
             fsuc.setXmlContent(copyOf(definition, fsuc));
         }
@@ -634,12 +631,12 @@ public class FlowsheetController extends PageSupport {
         obj.put("success", true);
         obj.put("id", fsuc.getId());
         refreshAfterWrite(obj, null);
-        writeJsonResponse(obj);
+        writeJsonResponse(response, obj);
 
         return NONE;
     }
 
-    public String deleteFlowsheet() throws IOException {
+    public String deleteFlowsheet(HttpServletRequest request, HttpServletResponse response) throws IOException {
         String id = request.getParameter("id");
 
         int deletedId = Integer.parseInt(id);
@@ -650,7 +647,7 @@ public class FlowsheetController extends PageSupport {
         obj.put("id", id);
 
         refreshAfterWrite(obj, deletedId);
-        writeJsonResponse(obj);
+        writeJsonResponse(response, obj);
 
         return NONE;
     }
@@ -670,7 +667,7 @@ public class FlowsheetController extends PageSupport {
         }
     }
 
-    public String removeItem() throws IOException {
+    public String removeItem(HttpServletRequest request, HttpServletResponse response) throws IOException {
         String flowsheetId = request.getParameter("flowsheetId");
         String type = request.getParameter("id");
 
@@ -731,11 +728,11 @@ public class FlowsheetController extends PageSupport {
 
         ObjectNode obj = objectMapper.createObjectNode();
         obj.put("success", true);
-        writeJsonResponse(obj);
+        writeJsonResponse(response, obj);
         return NONE;
     }
 
-    public String getWarnings() throws IOException {
+    public String getWarnings(HttpServletRequest request, HttpServletResponse response) throws IOException {
 
         String flowsheetId = request.getParameter("flowsheetId");
         String measurementType = request.getParameter("measurementType");
@@ -785,12 +782,12 @@ public class FlowsheetController extends PageSupport {
             }
         }
 
-        writeJsonResponse(obj);
+        writeJsonResponse(response, obj);
         return NONE;
 
     }
 
-    public String removeWarning() throws IOException {
+    public String removeWarning(HttpServletRequest request, HttpServletResponse response) throws IOException {
         String flowsheetId = request.getParameter("flowsheetId");
         String measurementType = request.getParameter("type");
         String hash = request.getParameter("hash");
@@ -854,11 +851,11 @@ public class FlowsheetController extends PageSupport {
 
         ObjectNode obj = objectMapper.createObjectNode();
         obj.put("success", true);
-        writeJsonResponse(obj);
+        writeJsonResponse(response, obj);
         return NONE;
     }
 
-    public String removeTarget() throws IOException {
+    public String removeTarget(HttpServletRequest request, HttpServletResponse response) throws IOException {
         String flowsheetId = request.getParameter("flowsheetId");
         String measurementType = request.getParameter("type");
         String hash = request.getParameter("hash");
@@ -929,11 +926,11 @@ public class FlowsheetController extends PageSupport {
 
         ObjectNode obj = objectMapper.createObjectNode();
         obj.put("success", true);
-        writeJsonResponse(obj);
+        writeJsonResponse(response, obj);
         return NONE;
     }
 
-    public String getIndicators() throws IOException {
+    public String getIndicators(HttpServletRequest request, HttpServletResponse response) throws IOException {
 
         String flowsheetId = request.getParameter("flowsheetId");
 
@@ -968,12 +965,12 @@ public class FlowsheetController extends PageSupport {
 
         obj.put("indicators", jIndicators);
 
-        writeJsonResponse(obj);
+        writeJsonResponse(response, obj);
         return NONE;
 
     }
 
-    public String getTargets() throws IOException {
+    public String getTargets(HttpServletRequest request, HttpServletResponse response) throws IOException {
 
         String flowsheetId = request.getParameter("flowsheetId");
         String measurementType = request.getParameter("measurementType");
@@ -1028,12 +1025,13 @@ public class FlowsheetController extends PageSupport {
             }
         }
 
-        writeJsonResponse(obj);
+        writeJsonResponse(response, obj);
         return NONE;
 
     }
 
-    public String saveFlowsheetItemWarning() throws IOException {
+    public String saveFlowsheetItemWarning(HttpServletRequest request, HttpServletResponse response)
+            throws IOException {
         String measurement = request.getParameter("measurementType");
         var warning = new io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.Recommendation();
         warning.setStrength(request.getParameter("strength"));
@@ -1049,9 +1047,9 @@ public class FlowsheetController extends PageSupport {
             FlowsheetRuleValidator.validate(warning, measurement);
             recommendation = warning.getFlowsheetXML();
         } catch (IllegalArgumentException e) {
-            return ruleSaveFailure(HttpServletResponse.SC_BAD_REQUEST, "Invalid rule definition");
+            return ruleSaveFailure(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid rule definition");
         }
-        return saveRule(measurement, item -> {
+        return saveRule(request, response, measurement, item -> {
             XmlElement rules = getOrAddChild(item, "rules");
             recommendation.setNamespace(rules.getNamespace());
             recommendation.getChildren().forEach(child -> child.setNamespace(rules.getNamespace()));
@@ -1059,7 +1057,7 @@ public class FlowsheetController extends PageSupport {
         });
     }
 
-    public String saveFlowsheetItemTarget() throws IOException {
+    public String saveFlowsheetItemTarget(HttpServletRequest request, HttpServletResponse response) throws IOException {
         String measurement = request.getParameter("measurementType");
         String value = request.getParameter("value");
         String indicator = request.getParameter("indicator");
@@ -1077,9 +1075,9 @@ public class FlowsheetController extends PageSupport {
             FlowsheetRuleValidator.validate(target);
             targetCondition = condition.getFlowsheetXML();
         } catch (IllegalArgumentException e) {
-            return ruleSaveFailure(HttpServletResponse.SC_BAD_REQUEST, "Invalid rule definition");
+            return ruleSaveFailure(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid rule definition");
         }
-        return saveRule(measurement, item -> {
+        return saveRule(request, response, measurement, item -> {
             XmlElement rules = getOrAddChild(item, "ruleset");
             XmlElement rule = rules.getChildren("rule", rules.getNamespace()).stream()
                     .filter(candidate -> indicator.equals(candidate.getAttributeValue("indicationColor")))
@@ -1093,46 +1091,47 @@ public class FlowsheetController extends PageSupport {
         });
     }
 
-    private String saveRule(String measurement, Consumer<XmlElement> update) throws IOException {
+    private String saveRule(HttpServletRequest request, HttpServletResponse response,
+            String measurement, Consumer<XmlElement> update) throws IOException {
         int id;
         try {
             id = Integer.parseInt(request.getParameter("flowsheetId"));
         } catch (NumberFormatException e) {
-            return ruleSaveFailure(HttpServletResponse.SC_BAD_REQUEST, "Invalid flowsheet id");
+            return ruleSaveFailure(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid flowsheet id");
         }
         FlowSheetUserCreated flowsheet = flowsheetUserCreatedDao.find(id);
         if (flowsheet == null) {
-            return ruleSaveFailure(HttpServletResponse.SC_NOT_FOUND, "Flowsheet not found");
+            return ruleSaveFailure(response, HttpServletResponse.SC_NOT_FOUND, "Flowsheet not found");
         }
         if (flowsheet.getXmlContent() == null) {
-            return ruleSaveFailure(HttpServletResponse.SC_BAD_REQUEST, "Unable to read flowsheet definition");
+            return ruleSaveFailure(response, HttpServletResponse.SC_BAD_REQUEST, "Unable to read flowsheet definition");
         }
 
         XmlDocument document;
         try {
             document = XmlUtils.createSecureXmlTreeParser().parse(new StringReader(flowsheet.getXmlContent()));
         } catch (SAXException | IOException e) {
-            return ruleSaveFailure(HttpServletResponse.SC_BAD_REQUEST, "Unable to read flowsheet definition");
+            return ruleSaveFailure(response, HttpServletResponse.SC_BAD_REQUEST, "Unable to read flowsheet definition");
         }
         XmlElement root = document.getRootElement();
         if (!"flowsheet".equals(root.getName())) {
-            return ruleSaveFailure(HttpServletResponse.SC_BAD_REQUEST, "Unable to read flowsheet definition");
+            return ruleSaveFailure(response, HttpServletResponse.SC_BAD_REQUEST, "Unable to read flowsheet definition");
         }
         for (XmlElement item : root.getDescendants("item", root.getNamespace())) {
             if (measurement != null && measurement.equals(item.getAttributeValue("measurement_type"))) {
                 try {
                     update.accept(item);
                 } catch (IllegalArgumentException e) {
-                    return ruleSaveFailure(HttpServletResponse.SC_BAD_REQUEST, "Invalid rule definition");
+                    return ruleSaveFailure(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid rule definition");
                 }
                 flowsheet.setXmlContent(document.toXml(XmlFormat.raw()));
                 flowsheetUserCreatedDao.merge(flowsheet);
                 ObjectNode json = objectMapper.createObjectNode().put("success", true);
-                writeJsonResponse(json);
+                writeJsonResponse(response, json);
                 return NONE;
             }
         }
-        return ruleSaveFailure(HttpServletResponse.SC_NOT_FOUND, "Flowsheet item not found");
+        return ruleSaveFailure(response, HttpServletResponse.SC_NOT_FOUND, "Flowsheet item not found");
     }
 
     private static XmlElement getOrAddChild(XmlElement parent, String name) {
@@ -1144,12 +1143,12 @@ public class FlowsheetController extends PageSupport {
         return child;
     }
 
-    private String ruleSaveFailure(int status, String message) throws IOException {
+    private String ruleSaveFailure(HttpServletResponse response, int status, String message) throws IOException {
         response.setStatus(status);
         ObjectNode json = objectMapper.createObjectNode();
         json.put("success", false);
         json.put("error", message);
-        writeJsonResponse(json);
+        writeJsonResponse(response, json);
         return NONE;
     }
 
@@ -1163,13 +1162,13 @@ public class FlowsheetController extends PageSupport {
         return null;
     }
 
-    public String saveFlowsheetItem() throws IOException {
+    public String saveFlowsheetItem(HttpServletRequest request, HttpServletResponse response) throws IOException {
 
         String measurementType = StringUtils.defaultString(request.getParameter("measurementType"));
 
         FlowSheetUserCreated fsuc = flowsheetUserCreatedDao.find(NumberUtils.toInt(request.getParameter("flowsheetId")));
         if (fsuc == null) {
-            return ruleSaveFailure(HttpServletResponse.SC_NOT_FOUND, "Flowsheet not found");
+            return ruleSaveFailure(response, HttpServletResponse.SC_NOT_FOUND, "Flowsheet not found");
         }
 
         FlowsheetDocument fd;
@@ -1180,10 +1179,10 @@ public class FlowsheetController extends PageSupport {
             i = findItem(fd.getFlowsheet(), measurementType);
         } catch (Exception e) {
             MiscUtils.getLogger().error("Error", e);
-            return ruleSaveFailure(HttpServletResponse.SC_BAD_REQUEST, "Unable to read flowsheet definition");
+            return ruleSaveFailure(response, HttpServletResponse.SC_BAD_REQUEST, "Unable to read flowsheet definition");
         }
         if (i == null) {
-            return ruleSaveFailure(HttpServletResponse.SC_NOT_FOUND, "Flowsheet item not found");
+            return ruleSaveFailure(response, HttpServletResponse.SC_NOT_FOUND, "Flowsheet item not found");
         }
 
         i.setDisplayName(request.getParameter("displayName"));
@@ -1220,11 +1219,11 @@ public class FlowsheetController extends PageSupport {
 
         ObjectNode obj = objectMapper.createObjectNode();
         obj.put("success", true);
-        writeJsonResponse(obj);
+        writeJsonResponse(response, obj);
         return NONE;
     }
 
-    public String getFlowsheetItem() throws IOException {
+    public String getFlowsheetItem(HttpServletRequest request, HttpServletResponse response) throws IOException {
         String flowsheetId = request.getParameter("flowsheetId");
         String measurementType = request.getParameter("measurementType");
 
@@ -1264,11 +1263,11 @@ public class FlowsheetController extends PageSupport {
             }
         }
 
-        writeJsonResponse(obj);
+        writeJsonResponse(response, obj);
         return NONE;
     }
 
-    public String getFlowsheet() throws IOException {
+    public String getFlowsheet(HttpServletRequest request, HttpServletResponse response) throws IOException {
         String id = request.getParameter("id");
 
         FlowSheetUserCreated fsuc = flowsheetUserCreatedDao.find(Integer.parseInt(id));
@@ -1341,7 +1340,7 @@ public class FlowsheetController extends PageSupport {
             obj.put("items", iArr);
         }
 
-        writeJsonResponse(obj);
+        writeJsonResponse(response, obj);
         return NONE;
     }
 
@@ -1368,7 +1367,7 @@ public class FlowsheetController extends PageSupport {
         return null;
     }
 
-    public String getTemplateNames() throws IOException {
+    public String getTemplateNames(HttpServletResponse response) throws IOException {
         Hashtable<String, String> systemFlowsheets = MeasurementTemplateFlowSheetConfig.getInstance().getFlowsheetDisplayNames();
         ObjectNode resp = objectMapper.createObjectNode();
         ArrayNode fsList = objectMapper.createArrayNode();
@@ -1386,12 +1385,12 @@ public class FlowsheetController extends PageSupport {
         }
 
         resp.put("results", fsList);
-        writeJsonResponse(resp);
+        writeJsonResponse(response, resp);
 
         return NONE;
     }
 
-    public String listSystem() throws IOException {
+    public String listSystem(HttpServletResponse response) throws IOException {
         Hashtable<String, String> systemFlowsheets = MeasurementTemplateFlowSheetConfig.getInstance().getFlowsheetDisplayNames();
         ObjectNode resp = objectMapper.createObjectNode();
         ArrayNode fsList = objectMapper.createArrayNode();
@@ -1412,12 +1411,12 @@ public class FlowsheetController extends PageSupport {
         }
 
         resp.put("results", fsList);
-        writeJsonResponse(resp);
+        writeJsonResponse(response, resp);
 
         return NONE;
     }
 
-    public String list() throws IOException {
+    public String list(HttpServletRequest request, HttpServletResponse response) throws IOException {
 
         String scope = request.getParameter("scope");
         List<FlowSheetUserCreated> flowsheets = null;
@@ -1455,7 +1454,7 @@ public class FlowsheetController extends PageSupport {
         }
         resp.put("results", fsList);
 
-        writeJsonResponse(resp);
+        writeJsonResponse(response, resp);
         return NONE;
     }
 

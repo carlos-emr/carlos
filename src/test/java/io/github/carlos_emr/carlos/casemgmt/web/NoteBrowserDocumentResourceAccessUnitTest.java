@@ -23,7 +23,6 @@ package io.github.carlos_emr.carlos.casemgmt.web;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao;
 import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
@@ -153,7 +152,6 @@ class NoteBrowserDocumentResourceAccessUnitTest extends CarlosUnitTestBase {
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), login);
         ChartProgramContext.remember(request, "7");
         response = new MockHttpServletResponse();
-        PageRequests.open(request, response);
     }
 
     @AfterEach
@@ -161,7 +159,6 @@ class NoteBrowserDocumentResourceAccessUnitTest extends CarlosUnitTestBase {
         if (cachedDocumentDao != null) cachedDocumentDao.set(null, previousDocumentDao);
         restore("DOCUMENT_DIR", previousDocumentDir);
         restore("INCOMINGDOCUMENT_DIR", previousIncomingDir);
-        PageRequests.clear();
     }
 
     static Stream<Arguments> deniedResources() {
@@ -200,7 +197,7 @@ class NoteBrowserDocumentResourceAccessUnitTest extends CarlosUnitTestBase {
         }
         char status = document.getStatus();
         Date updated = document.getUpdatedatetime();
-        assertThatThrownBy(() -> action(operation).execute()).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action(operation).execute(request, response)).isInstanceOf(SecurityException.class);
         assertUnchanged(status, updated);
     }
 
@@ -219,7 +216,7 @@ class NoteBrowserDocumentResourceAccessUnitTest extends CarlosUnitTestBase {
         when(queues.getQueueFromDocument(42)).thenReturn(List.of(queue));
         when(security.hasPrivilege(login, "_queue.9", "r", (String) null)).thenReturn(true);
         if (operation == Operation.UNDELETE) document.setStatus('D');
-        assertThat(action(operation).execute()).isEqualTo(
+        assertThat(action(operation).execute(request, response)).isEqualTo(
                 "redirect:/casemgmt/ViewNoteBrowser?demographic_no=1001&chartContext=" + ChartProgramContext.token(request));
         assertThat(Files.readAllBytes(source)).containsExactly(originalBytes);
         if (operation == Operation.REFILE) {
@@ -235,7 +232,7 @@ class NoteBrowserDocumentResourceAccessUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldLeaveNoCopyOrMetadataChange_whenTheRefileDestinationIsNotAuthorized() throws Exception {
         when(security.hasPrivilege(login, "_queue.7", "r", (String) null)).thenReturn(false);
-        assertThatThrownBy(() -> action(Operation.REFILE).execute()).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action(Operation.REFILE).execute(request, response)).isInstanceOf(SecurityException.class);
         assertUnchanged('A', document.getUpdatedatetime());
     }
 
@@ -245,8 +242,7 @@ class NoteBrowserDocumentResourceAccessUnitTest extends CarlosUnitTestBase {
         // A fresh legacy request has no signed token that would reject it even earlier.
         MockHttpServletRequest missing = new MockHttpServletRequest("POST", request.getRequestURI());
         missing.setSession(request.getSession());
-        PageRequests.request(missing);
-        assertThat(action(operation).execute()).isEqualTo("none");
+        assertThat(action(operation).execute(missing, response)).isEqualTo("none");
         assertThat(response.getStatus()).isEqualTo(400);
         verify(documents, never()).find(anyInt());
         assertUnchanged('A', document.getUpdatedatetime());

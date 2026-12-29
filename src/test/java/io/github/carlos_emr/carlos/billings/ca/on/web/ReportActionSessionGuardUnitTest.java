@@ -21,7 +21,6 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingReportControlViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingReportFragmentViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnDiskService;
@@ -67,7 +66,6 @@ import static org.mockito.Mockito.verify;
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class ReportActionSessionGuardUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private AutoCloseable mockitoCloseable;
 
@@ -84,10 +82,6 @@ class ReportActionSessionGuardUnitTest extends CarlosUnitTestBase {
         response = new MockHttpServletResponse();
         request.setMethod("POST");
 
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
-
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(null);
@@ -96,7 +90,6 @@ class ReportActionSessionGuardUnitTest extends CarlosUnitTestBase {
     @AfterEach
     void tearDown() throws Exception {
         if (loggedInInfoMock != null) loggedInInfoMock.close();
-        if (servletActionContextMock != null) servletActionContextMock.close();
         if (mockitoCloseable != null) mockitoCloseable.close();
     }
 
@@ -105,36 +98,36 @@ class ReportActionSessionGuardUnitTest extends CarlosUnitTestBase {
                 Arguments.of("ViewGenReportController",
                         (Callable<String>) () -> new ViewGenReportController(
                                 securityInfoManager,
-                                mock(OhipReportGenerationService.class)).execute()),
+                                mock(OhipReportGenerationService.class)).execute(request, response)),
                 Arguments.of("ViewGenGroupReportController",
                         (Callable<String>) () -> new ViewGenGroupReportController(
                                 securityInfoManager,
-                                mock(OhipReportGenerationService.class)).execute()),
+                                mock(OhipReportGenerationService.class)).execute(request, response)),
                 Arguments.of("ViewOnReportGenerationController",
                         (Callable<String>) () -> new ViewOnReportGenerationController(
                                 securityInfoManager,
-                                mock(BillingOnDiskService.class)).execute()),
+                                mock(BillingOnDiskService.class)).execute(request, response)),
                 Arguments.of("ViewOnReportRegenerationController",
                         (Callable<String>) () -> new ViewOnReportRegenerationController(
                                 securityInfoManager,
-                                mock(BillingOnDiskService.class)).execute()),
+                                mock(BillingOnDiskService.class)).execute(request, response)),
                 Arguments.of("ViewOnGenRaSettleController",
                         (Callable<String>) () -> new ViewOnGenRaSettleController(
                                 securityInfoManager,
-                                mock(OnRaSettlementService.class)).execute()),
+                                mock(OnRaSettlementService.class)).execute(request, response)),
                 Arguments.of("ViewOnGenRaSettle35Controller",
                         (Callable<String>) () -> new ViewOnGenRaSettle35Controller(
                                 securityInfoManager,
-                                mock(OnRaSettlementService.class)).execute()),
+                                mock(OnRaSettlementService.class)).execute(request, response)),
                 Arguments.of("ViewBillingReportCenterController",
                         (Callable<String>) () -> new ViewBillingReportCenterController(
                                 securityInfoManager,
-                                mock(ReportProviderDao.class)).execute()),
+                                mock(ReportProviderDao.class)).execute(request)),
                 Arguments.of("ViewBillingReportControlController",
                         (Callable<String>) () -> new ViewBillingReportControlController(
                                 securityInfoManager,
                                 mock(BillingReportFragmentViewModelAssembler.class),
-                                mock(BillingReportControlViewModelAssembler.class)).execute()));
+                                mock(BillingReportControlViewModelAssembler.class)).execute(request)));
     }
 
     @ParameterizedTest(name = "{0} rejects missing session before privilege check")

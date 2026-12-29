@@ -3,7 +3,6 @@ package io.github.carlos_emr.carlos.appointment.pageUtil;
 
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.Map;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.demographic.data.DemographicData;
@@ -50,7 +49,6 @@ class AppointmentTextBoundsUnitTest extends CarlosUnitTestBase {
  private final AtomicReference<Appointment> written=new AtomicReference<>();
  private MockHttpServletRequest request;
  private MockHttpServletResponse response;
- private MockedStatic<CurrentRequest> servlet;
  private MockedStatic<LoggedInInfo> sessions;
  private MockedStatic<OtherIdManager> otherIds;
  private MockedStatic<WaitingList> waitingLists;
@@ -71,7 +69,6 @@ class AppointmentTextBoundsUnitTest extends CarlosUnitTestBase {
   registerMock(ScheduleManager.class,schedule);
   when(schedule.updateAppointment(eq(info),eq(61),any(),any())).thenAnswer(x->{archives.archiveAppointment(existing);
    java.util.function.Consumer<Appointment> edit=x.getArgument(3);edit.accept(existing);appointments.merge(existing);return existing;});
-  servlet=mockStatic(CurrentRequest.class);servlet.when(CurrentRequest::getRequest).thenAnswer(x->request);servlet.when(CurrentRequest::getResponse).thenAnswer(x->response);
   sessions=mockStatic(LoggedInInfo.class);sessions.when(()->LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class))).thenReturn(info);
   otherIds=mockStatic(OtherIdManager.class);waitingLists=mockStatic(WaitingList.class);WaitingList waiting=mock(WaitingList.class);when(waiting.getFound()).thenReturn(false);waitingLists.when(WaitingList::getInstance).thenReturn(waiting);
   when(info.getLoggedInProviderNo()).thenReturn("999998");when(security.hasPrivilege(eq(info),eq("_appointment"),eq("w"),isNull())).thenReturn(true);
@@ -83,9 +80,9 @@ class AppointmentTextBoundsUnitTest extends CarlosUnitTestBase {
   for(String[] p:new String[][]{{"provider_no","999998"},{"appointment_no","61"},{"appointment_date","2026-10-21"},{"start_time","09:00"},{"end_time","09:14"},{"keyword","FAKE-PATIENT,Check"},{"reason","reason"},{"notes","notes"},{"resources","resources"},{"demographic_no",""},{"status","t"}})request.setParameter(p[0],p[1]);
   response=new MockHttpServletResponse();
  }
- @AfterEach void close(){for(MockedStatic<?> m:new MockedStatic<?>[]{waitingLists,otherIds,sessions,servlet})if(m!=null)m.close();}
+ @AfterEach void close(){for(MockedStatic<?> m:new MockedStatic<?>[]{waitingLists,otherIds,sessions})if(m!=null)m.close();}
  private void refused(boolean update,String field,String value)throws Exception{
-  request.setParameter(field,value);lastResult=update?newController(AppointmentUpdateRecordController.class).execute():newController(AppointmentAddRecordController.class).execute();
+  request.setParameter(field,value);lastResult=update?newController(AppointmentUpdateRecordController.class).execute(request, response):newController(AppointmentAddRecordController.class).execute(request, response);
   assertThat(response.getStatus()).as("explicit native length refusal for %s",field).isEqualTo(400);
   verify(appointments,never()).persist(any());verify(appointments,never()).merge(any());verifyNoInteractions(archives,events);otherIds.verifyNoInteractions();
   assertThat(request.getParameter(field)).isEqualTo(value);assertThat(request.getAttribute("success")).isNull();
@@ -95,21 +92,21 @@ class AppointmentTextBoundsUnitTest extends CarlosUnitTestBase {
  @Test void updateRefusesTwoHundredFiftySixCharacterNameBeforeArchiving()throws Exception{refused(true,"keyword","N".repeat(256));}
  @Test void updateRefusesEightyOneCharacterReasonBeforeArchiving()throws Exception{refused(true,"reason","R".repeat(81));}
  @Test void addPreservesLastCharacterOfFullLogicalReasonWithPostedCrLf()throws Exception{
-  String logical="R".repeat(78)+"\nZ";request.setParameter("reason",logical.replace("\n","\r\n"));newController(AppointmentAddRecordController.class).execute();
+  String logical="R".repeat(78)+"\nZ";request.setParameter("reason",logical.replace("\n","\r\n"));newController(AppointmentAddRecordController.class).execute(request, response);
   assertThat(written.get().getReason()).isEqualTo(logical).endsWith("Z");
  }
  @Test void updatePreservesLastCharacterOfFullLogicalNotesWithPostedCrLf()throws Exception{
-  String logical="N".repeat(253)+"\nZ";request.setParameter("notes",logical.replace("\n","\r\n"));newController(AppointmentUpdateRecordController.class).execute();
+  String logical="N".repeat(253)+"\nZ";request.setParameter("notes",logical.replace("\n","\r\n"));newController(AppointmentUpdateRecordController.class).execute(request, response);
   assertThat(written.get().getNotes()).isEqualTo(logical).endsWith("Z");
  }
  @Test void addAcceptsTwoHundredFiftyFiveFullUnicodeCodePointsWithoutSplittingSurrogates()throws Exception{
-  String name="😀".repeat(255);request.setParameter("keyword",name);newController(AppointmentAddRecordController.class).execute();assertThat(written.get().getName()).isEqualTo(name);
+  String name="😀".repeat(255);request.setParameter("keyword",name);newController(AppointmentAddRecordController.class).execute(request, response);assertThat(written.get().getName()).isEqualTo(name);
  }
  static Stream<Arguments> fields(){
   return Stream.of(false,true).flatMap(update->Stream.of(new Object[]{"keyword",255},new Object[]{"reason",80},new Object[]{"notes",32768},new Object[]{"resources",255})
    .map(field->Arguments.of(update,field[0],field[1])));
  }
- private String execute(boolean update)throws Exception{return update?newController(AppointmentUpdateRecordController.class).execute():newController(AppointmentAddRecordController.class).execute();}
+ private String execute(boolean update)throws Exception{return update?newController(AppointmentUpdateRecordController.class).execute(request, response):newController(AppointmentAddRecordController.class).execute(request, response);}
  private String unicodeValue(int codepoints){String prefix="O'Bé中文😀&amp;\"\\%41+;";return prefix+"x".repeat(codepoints-prefix.codePointCount(0,prefix.length())-1)+"Z";}
  private String stored(String field){return switch(field){case "keyword"->written.get().getName();case "reason"->written.get().getReason();case "notes"->written.get().getNotes();default->written.get().getResources();};}
  @ParameterizedTest @MethodSource("fields")

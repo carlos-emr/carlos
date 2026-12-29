@@ -81,7 +81,7 @@ class ViewClinicalControllerTest extends CarlosWebTestBase {
     void shouldOpenCreationForm_forFlowsheetAdministratorWithoutChartAccess() throws Exception {
         allowPrivilege("_admin.flowsheet", "w");
 
-        assertThat(newController(ViewClinicalController.class).newFlowsheet()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(ViewClinicalController.class).newFlowsheet(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
         assertThatThrownBy(() -> executeAction(newController(ViewClinicalController.class)))
                 .isInstanceOf(SecurityException.class).hasMessageContaining("_eChart");
     }
@@ -89,13 +89,13 @@ class ViewClinicalControllerTest extends CarlosWebTestBase {
     @Test
     void shouldOpenCreationForm_forGeneralAdministrator() throws Exception {
         allowPrivilege("_admin", "w");
-        assertThat(newController(ViewClinicalController.class).newFlowsheet()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(ViewClinicalController.class).newFlowsheet(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
     }
 
     @Test
     void shouldRefuseCreationForm_whenNoAdministratorIsAuthenticated() {
         setSessionAttribute(LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY", null);
-        assertThatThrownBy(() -> newController(ViewClinicalController.class).newFlowsheet())
+        assertThatThrownBy(() -> newController(ViewClinicalController.class).newFlowsheet(mockRequest, mockResponse))
                 .isInstanceOf(SecurityException.class).hasMessageContaining("_admin.flowsheet");
     }
 
@@ -103,7 +103,7 @@ class ViewClinicalControllerTest extends CarlosWebTestBase {
     void shouldRefuseCreationForm_forChartReaderWithoutFlowsheetAdministration() {
         allowPrivilege("_eChart", "r");
 
-        assertThatThrownBy(() -> newController(ViewClinicalController.class).newFlowsheet())
+        assertThatThrownBy(() -> newController(ViewClinicalController.class).newFlowsheet(mockRequest, mockResponse))
                 .isInstanceOf(SecurityException.class).hasMessageContaining("_admin.flowsheet");
     }
 

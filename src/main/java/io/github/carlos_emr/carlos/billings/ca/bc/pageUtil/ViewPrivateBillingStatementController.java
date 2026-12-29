@@ -13,8 +13,8 @@
 package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -55,15 +55,14 @@ public final class ViewPrivateBillingStatementController extends PageSupport {
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/billing/CA/BC/privateBilling/viewStatement.jsp")
     @edu.umd.cs.findbugs.annotations.SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "Destination has a fixed local route and encoded provider query value; the complete destination is checked by RedirectValidationUtils before redirecting")
-    public String execute() throws Exception {
-        HttpServletRequest request = CurrentRequest.getRequest();
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "r", null)) {
             throw new SecurityException("missing required sec object (_billing)");
         }
 
-        if (!BcBillingRequestGuards.requireBcProvince(CurrentRequest.getResponse())) {
+        if (!BcBillingRequestGuards.requireBcProvince(response)) {
             return NONE;
         }
 
@@ -74,10 +73,10 @@ public final class ViewPrivateBillingStatementController extends PageSupport {
             destination += "&providerview=" + java.net.URLEncoder.encode(provider, java.nio.charset.StandardCharsets.UTF_8);
         }
         if (!io.github.carlos_emr.carlos.utility.RedirectValidationUtils.isValidRelativeRedirect(destination)) {
-            CurrentRequest.getResponse().sendError(jakarta.servlet.http.HttpServletResponse.SC_BAD_REQUEST);
+            response.sendError(jakarta.servlet.http.HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
-        CurrentRequest.getResponse().sendRedirect(destination);
+        response.sendRedirect(destination);
         return NONE;
     }
 }

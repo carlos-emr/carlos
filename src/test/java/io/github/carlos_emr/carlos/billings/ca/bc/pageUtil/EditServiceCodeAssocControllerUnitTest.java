@@ -28,7 +28,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -43,9 +42,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedConstruction;
-import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.mock.web.MockHttpServletResponse;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -54,7 +51,6 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockConstruction;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -78,7 +74,6 @@ class EditServiceCodeAssocControllerUnitTest extends CarlosUnitTestBase {
 
     private MockHttpServletRequest request;
     private SecurityInfoManager security;
-    private MockedStatic<CurrentRequest> servlet;
     private MockedConstruction<BillingAssociationPersistence> persistence;
 
     @BeforeEach
@@ -88,9 +83,6 @@ class EditServiceCodeAssocControllerUnitTest extends CarlosUnitTestBase {
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), info);
         security = createAndRegisterMock(SecurityInfoManager.class);
         when(security.hasPrivilege(info, "_billing", "w", null)).thenReturn(true);
-        servlet = mockStatic(CurrentRequest.class);
-        servlet.when(CurrentRequest::getRequest).thenReturn(request);
-        servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
         persistence = mockConstruction(BillingAssociationPersistence.class, (mock, context) -> {
             ServiceCodeAssociation existing = new ServiceCodeAssociation();
             existing.setServiceCode(CODE);
@@ -104,13 +96,12 @@ class EditServiceCodeAssocControllerUnitTest extends CarlosUnitTestBase {
     @AfterEach
     void tearDown() {
         persistence.close();
-        servlet.close();
     }
 
     private EditServiceCodeAssocController open(String svcCode) {
         EditServiceCodeAssocController action = newController(EditServiceCodeAssocController.class);
         action.setSvcCode(svcCode);
-        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(request)).isEqualTo(PageSupport.SUCCESS);
         return action;
     }
 
@@ -167,7 +158,7 @@ class EditServiceCodeAssocControllerUnitTest extends CarlosUnitTestBase {
         EditServiceCodeAssocController action = newController(EditServiceCodeAssocController.class);
         action.setSvcCode(CODE);
 
-        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class)
+        assertThatThrownBy(() -> action.execute(request)).isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_billing)");
         assertThat(persistence.constructed()).isEmpty();
     }

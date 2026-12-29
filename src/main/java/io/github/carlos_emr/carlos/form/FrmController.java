@@ -33,7 +33,6 @@
 // c_lastVisited, formId - if the form has multiple pages
 package io.github.carlos_emr.carlos.form;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -72,8 +71,6 @@ public final class FrmController extends PageSupport {
     private static final String PATIENT_PARAMETER = "demographic_no";
     private static final String FORM_PRIVILEGE = "_form";
 
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
     private static final String SAVE_ACTION_PREFIX = "save?";
     private final ObjectMapper objectMapper = new ObjectMapper();
     Logger log = MiscUtils.getLogger();
@@ -95,7 +92,7 @@ public final class FrmController extends PageSupport {
     @Outcome(name = "graph", forward = "/form/createpdf")
     @Outcome(name = "failure", view = "/WEB-INF/jsp/error/errorpage.jsp")
     @SuppressWarnings("rawtypes")
-    public String execute() {
+    public String execute(HttpServletRequest request, HttpServletResponse response) {
 
         String submitType = request.getParameter("submit");
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request),
@@ -168,7 +165,7 @@ public final class FrmController extends PageSupport {
         }
         var coverageWarning = LabCoverage.warning(formClassName, request::getParameter);
         if (coverageWarning.isPresent()) {
-            return refuseAnswers(coverageWarning.get());
+            return refuseAnswers(response, coverageWarning.get());
         }
         // Old read-only print and graph requests only need the refusal. Do not copy any
         // saved answers into the request or let a print-only POST fall through to a save.
@@ -274,7 +271,7 @@ public final class FrmController extends PageSupport {
 
                 var mergedCoverageWarning = LabCoverage.warning(formClassName, props::getProperty);
                 if (mergedCoverageWarning.isPresent()) {
-                    return refuseAnswers(mergedCoverageWarning.get());
+                    return refuseAnswers(response, mergedCoverageWarning.get());
                 }
 
                 props.setProperty("provider_no", loggedInInfo.getLoggedInProviderNo());
@@ -300,7 +297,7 @@ public final class FrmController extends PageSupport {
                 String strAction = rec.findActionValue(submitType);
                 String actionUrl = rec.createActionURL(strAction, strAction, demographicNo + "", "" + newID);
                 if (actionUrl.startsWith(SAVE_ACTION_PREFIX)) {
-                    sendForwardNameRedirect(legacySaveUrl(actionUrl));
+                    sendForwardNameRedirect(response, legacySaveUrl(request, actionUrl));
                     return null;
                 }
                 // An outcome is a name. Only the save redirect needs the URL above.
@@ -308,7 +305,7 @@ public final class FrmController extends PageSupport {
             }
 
         } catch (StaleFormRevisionException stale) {
-            if (!isExplained(formClassName)) LegacyFormRefusal.reject(request, response, stale);
+            if (!isExplained(request, response, formClassName)) LegacyFormRefusal.reject(request, response, stale);
             return NONE;
         } catch (FormStorageUnavailableException unavailable) {
             LegacyFormRefusal.reject(request, response, unavailable);
@@ -330,7 +327,7 @@ public final class FrmController extends PageSupport {
         return saved;
     }
 
-    private String legacySaveUrl(String actionUrl) {
+    private String legacySaveUrl(HttpServletRequest request, String actionUrl) {
         return forwardNameRedirectUrl(request.getContextPath(), request.getParameter("form_link"), actionUrl);
     }
 
@@ -351,7 +348,7 @@ public final class FrmController extends PageSupport {
 
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is fixed to the same-origin /form/forwardname action; form_link is URL-encoded, the remaining query comes from server-generated save action parameters, and the final URL is validated as a safe relative redirect.
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "redirect target is fixed to same-origin /form/forwardname; form_link is URL-encoded, save action query is server-generated, and RedirectValidationUtils validates the final URL")
-    private void sendForwardNameRedirect(String redirectUrl) throws IOException {
+    private void sendForwardNameRedirect(HttpServletResponse response, String redirectUrl) throws IOException {
         response.sendRedirect(redirectUrl);
     }
 
@@ -384,7 +381,7 @@ public final class FrmController extends PageSupport {
     }
 
     /** The form that took this page over was removed. What was typed is not saved, but still in the window. */
-    private boolean isExplained(String formClassName) {
+    private boolean isExplained(HttpServletRequest request, HttpServletResponse response, String formClassName) {
         try {
             return removedForms.explainUnsaved(request, response, formClassName);
         } catch (ServletException | IOException unsent) {
@@ -395,7 +392,7 @@ public final class FrmController extends PageSupport {
         }
     }
 
-    private String refuseAnswers(String warning) {
+    private String refuseAnswers(HttpServletResponse response, String warning) {
         response.setStatus(422);
         try {
             response.sendError(422, warning);

@@ -36,7 +36,6 @@ import java.util.concurrent.atomic.AtomicInteger;
 import javax.sql.DataSource;
 
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.EncounterFormDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
@@ -246,19 +245,15 @@ class FrmVtSaveIntegrityIntegrationTest {
         doAnswer(invocation -> invocation.getArgument(0) + ":" + String.join("|", (String[]) invocation.getArgument(1)))
                 .when(action).getText(anyString(), any(String[].class));
         doAnswer(invocation -> invocation.getArgument(0)).when(action).getText(anyString());
-        doReturn(PageSupport.NONE).when(action).redisplayInvalid(anyString(), anyString(), anyString(), any());
+        doReturn(PageSupport.NONE).when(action).redisplayInvalid(any(), any(), anyString(), anyString(), anyString(), any());
         return action;
     }
 
     private FrmFormController submit(String submit) throws Exception {
         request.setParameter("submit", submit);
-        try (var servlet = mockStatic(CurrentRequest.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            FrmFormController action = action();
-            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
-            return action;
-        }
+        FrmFormController action = action();
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+        return action;
     }
 
     private int formRows() {
@@ -294,7 +289,7 @@ class FrmVtSaveIntegrityIntegrationTest {
     @SuppressWarnings("unchecked")
     private Map<String, String> redisplayedValues(FrmFormController action) throws Exception {
         ArgumentCaptor<Map<String, String>> values = ArgumentCaptor.forClass(Map.class);
-        verify(action).redisplayInvalid(eq("VTForm"), eq("0"), eq("101"), values.capture());
+        verify(action).redisplayInvalid(any(), any(), eq("VTForm"), eq("0"), eq("101"), values.capture());
         return values.getValue();
     }
 

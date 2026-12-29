@@ -33,7 +33,6 @@ package io.github.carlos_emr.carlos.eform.actions;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.eform.EFormLibraryAccess;
@@ -47,10 +46,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
 
 @PageController
 public class DeleteGroupController extends PageSupport {
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
-
     private final SecurityInfoManager securityInfoManager;
 
     public DeleteGroupController(SecurityInfoManager securityInfoManager) {
@@ -58,7 +53,7 @@ public class DeleteGroupController extends PageSupport {
     }
 
     @RequestMapping(path = "/eforms/delGroup", method = {RequestMethod.GET, RequestMethod.POST})
-    public String execute() {
+    public String execute(HttpServletRequest request, HttpServletResponse response) {
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
             response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -70,7 +65,7 @@ public class DeleteGroupController extends PageSupport {
         String groupName = request.getParameter("group_name");
         EFormUtil.delEFormGroup(groupName);
         // The group is gone; show the page's default group.
-        return REDIRECT + redirectTarget();
+        return REDIRECT + redirectTarget(request);
     }
 
 
@@ -81,7 +76,7 @@ public class DeleteGroupController extends PageSupport {
      *
      * @return the application-relative redirect target, never null
      */
-    String redirectTarget() {
+    String redirectTarget(HttpServletRequest request) {
         return EFormGroupRedirect.toGroup(null, request);
     }
 }

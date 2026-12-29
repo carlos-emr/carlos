@@ -21,7 +21,6 @@
  */
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.AllergyDao;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.model.Allergy;
@@ -94,7 +93,6 @@ class RxWriteScriptControllerCreateNewRxUnitTest extends CarlosUnitTestBase {
     /** The request attribute naming the staging pane's notice by bundle key. */
     private static final String STAGE_ERROR_KEY = "rxStageErrorKey";
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private MockedStatic<RxPatientData> patientDataMock;
     private MockedStatic<RxInteractionData> interactionDataMock;
@@ -120,6 +118,7 @@ class RxWriteScriptControllerCreateNewRxUnitTest extends CarlosUnitTestBase {
     private MockHttpServletRequest request;
     private RxSessionBean bean;
     private RxWriteScriptController action;
+    private MockHttpServletResponse response;
 
     @BeforeEach
     void setUp() {
@@ -136,12 +135,9 @@ class RxWriteScriptControllerCreateNewRxUnitTest extends CarlosUnitTestBase {
         when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(), any())).thenReturn(true);
 
         request = new MockHttpServletRequest();
-        MockHttpServletResponse response = new MockHttpServletResponse();
+        response = new MockHttpServletResponse();
         request.setMethod("POST");
 
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(mockLoggedInInfo);
@@ -181,9 +177,6 @@ class RxWriteScriptControllerCreateNewRxUnitTest extends CarlosUnitTestBase {
         }
         if (loggedInInfoMock != null) {
             loggedInInfoMock.close();
-        }
-        if (servletActionContextMock != null) {
-            servletActionContextMock.close();
         }
         if (mocks != null) {
             mocks.close();
@@ -281,7 +274,7 @@ class RxWriteScriptControllerCreateNewRxUnitTest extends CarlosUnitTestBase {
         assertThat(stage(monograph("SYNTHETIC SINGLE")).getQuantity()).as("catalogue drug").isEqualTo(expected);
 
         request.setParameter("randomId", "4243");
-        assertThat(action.newCustomDrug()).isEqualTo("newRx");
+        assertThat(action.newCustomDrug(request, response)).isEqualTo("newRx");
         assertThat(bean.getStashItem(1).getCustomName()).isEqualTo("FAKE CUSTOM DRUG");
         assertThat(bean.getStashItem(1).getQuantity()).as("custom drug").isEqualTo(expected);
     }
@@ -303,16 +296,15 @@ class RxWriteScriptControllerCreateNewRxUnitTest extends CarlosUnitTestBase {
         otherRequest.setParameter("randomId", "5151");
         otherRequest.setParameter("name", "FAKE CUSTOM DRUG");
         storeDefaultQuantity(otherRequest, "999997", null);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(otherRequest);
         RxWriteScriptController other = newController(RxWriteScriptController.class, mockSignatureStampService);
 
         // The first card waits for DrugRef; the second one is staged completely in that gap.
         try (MockedConstruction<RxDrugData> drugData = mockConstruction(RxDrugData.class,
                 (mock, context) -> when(mock.getDrug2(anyString())).thenAnswer(lookup -> {
-                    assertThat(other.newCustomDrug()).isEqualTo("newRx");
+                    assertThat(other.newCustomDrug(otherRequest, response)).isEqualTo("newRx");
                     return monograph("SYNTHETIC SINGLE");
                 }))) {
-            assertThat(action.createNewRx()).isEqualTo("newRx");
+            assertThat(action.createNewRx(request, response)).isEqualTo("newRx");
         }
 
         assertThat(otherBean.getStashItem(0).getQuantity()).isEqualTo("30");
@@ -354,13 +346,13 @@ class RxWriteScriptControllerCreateNewRxUnitTest extends CarlosUnitTestBase {
         request.setParameter("calculationAck", "0");
         request.setParameter("calculationSequence", "1");
         request.setParameter("instruction", staged.getSpecial());
-        assertThat(action.updateDrug()).isNull();
+        assertThat(action.updateDrug(request, response)).isNull();
         assertThat(staged.getRecordedQuantity()).isNull();
 
         request.setParameter("calculationAck", "1");
         request.setParameter("calculationSequence", "2");
         request.setParameter("instruction", "Take 1 tab BID x 7 days");
-        assertThat(action.updateDrug()).isNull();
+        assertThat(action.updateDrug(request, response)).isNull();
         assertThat(staged.getDispenseQuantityText()).isEqualTo("14");
         assertThat(staged.isQuantityTyped()).isFalse();
     }
@@ -462,7 +454,7 @@ class RxWriteScriptControllerCreateNewRxUnitTest extends CarlosUnitTestBase {
 
         try (MockedConstruction<RxDrugData> drugData = mockConstruction(RxDrugData.class,
                 (mock, context) -> when(mock.getDrug2(anyString())).thenReturn(new RxDrugData().new DrugMonograph()))) {
-            action.createNewRx();
+            action.createNewRx(request, response);
         }
 
         assertThat(request.getAttribute(STAGE_ERROR_KEY))
@@ -479,7 +471,7 @@ class RxWriteScriptControllerCreateNewRxUnitTest extends CarlosUnitTestBase {
 
         try (MockedConstruction<RxDrugData> drugData = mockConstruction(RxDrugData.class,
                 (mock, context) -> when(mock.getDrug2(anyString())).thenThrow(new ClassCastException()))) {
-            action.createNewRx();
+            action.createNewRx(request, response);
         }
 
         assertThat(request.getAttribute(STAGE_ERROR_KEY))
@@ -496,7 +488,7 @@ class RxWriteScriptControllerCreateNewRxUnitTest extends CarlosUnitTestBase {
 
         try (MockedConstruction<RxDrugData> drugData = mockConstruction(RxDrugData.class,
                 (mock, context) -> when(mock.getDrug2(anyString())).thenReturn(monograph("CHILDREN'S BENADRYL ALLERGY LIQUID")))) {
-            action.createNewRx();
+            action.createNewRx(request, response);
         }
 
         assertThat(request.getAttribute(STAGE_ERROR_KEY))
@@ -515,7 +507,7 @@ class RxWriteScriptControllerCreateNewRxUnitTest extends CarlosUnitTestBase {
 
         try (MockedConstruction<RxDrugData> drugData = mockConstruction(RxDrugData.class,
                 (mock, context) -> when(mock.getDrug2(anyString())).thenReturn(monograph(product)))) {
-            assertThat(action.createNewRx()).isEqualTo("newRx");
+            assertThat(action.createNewRx(request, response)).isEqualTo("newRx");
         }
 
         assertStagedAndDrawn(2);
@@ -527,7 +519,7 @@ class RxWriteScriptControllerCreateNewRxUnitTest extends CarlosUnitTestBase {
         renewalOf(77).setCustomName("FAKE compounded cream");
         request.setParameter("name", "FAKE compounded cream");
 
-        assertThat(action.newCustomDrug()).isEqualTo("newRx");
+        assertThat(action.newCustomDrug(request, response)).isEqualTo("newRx");
 
         assertStagedAndDrawn(2);
     }
@@ -536,10 +528,10 @@ class RxWriteScriptControllerCreateNewRxUnitTest extends CarlosUnitTestBase {
     @DisplayName("should say that a custom drug is already staged when its name is entered twice")
     void shouldLeaveAlreadyStagedKey_whenCustomNameEnteredTwice() throws Exception {
         request.setParameter("name", "FAKE compounded cream");
-        action.newCustomDrug();
+        action.newCustomDrug(request, response);
         assertStagedAndDrawn(1);
 
-        assertThat(action.newCustomDrug()).isEqualTo("newRx");
+        assertThat(action.newCustomDrug(request, response)).isEqualTo("newRx");
 
         assertThat(bean.getStashSize()).isEqualTo(1);
         assertThat((List<?>) request.getAttribute("listRxDrugs")).isEmpty();
@@ -554,7 +546,7 @@ class RxWriteScriptControllerCreateNewRxUnitTest extends CarlosUnitTestBase {
 
         try (MockedConstruction<RxDrugData> drugData = mockConstruction(RxDrugData.class,
                 (mock, context) -> when(mock.getDrug2(anyString())).thenReturn(monograph("SYNTHETIC SINGLE")))) {
-            action.createNewRx();
+            action.createNewRx(request, response);
         }
 
         // Save compares the page's cards with the draft: a card the page never drew would block it.
@@ -598,7 +590,7 @@ class RxWriteScriptControllerCreateNewRxUnitTest extends CarlosUnitTestBase {
 
         try (MockedConstruction<RxDrugData> drugData = mockConstruction(RxDrugData.class,
                 (mock, context) -> when(mock.getDrug2(anyString())).thenReturn(monograph("CHILDREN'S BENADRYL ALLERGY LIQUID")))) {
-            action.createNewRx();
+            action.createNewRx(request, response);
         }
 
         // prescribe.jsp shows the notice with <fmt:message key="${requestScope.rxStageErrorKey}"/> from the
@@ -623,7 +615,7 @@ class RxWriteScriptControllerCreateNewRxUnitTest extends CarlosUnitTestBase {
     private RxPrescriptionData.Prescription stage(RxDrugData.DrugMonograph monograph) throws Exception {
         try (MockedConstruction<RxDrugData> drugData = mockConstruction(RxDrugData.class,
                 (mock, context) -> when(mock.getDrug2(anyString())).thenReturn(monograph))) {
-            assertThat(action.createNewRx()).isEqualTo("newRx");
+            assertThat(action.createNewRx(request, response)).isEqualTo("newRx");
             verify(drugData.constructed().get(0)).getDrug2(DRUG_ID);
         }
         assertThat(bean.getStashSize()).as("the card is staged").isEqualTo(1);

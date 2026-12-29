@@ -56,7 +56,6 @@ import org.apache.commons.io.FilenameUtils;
 import org.apache.commons.io.IOUtils;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -139,10 +138,6 @@ public class AddEditDocumentController extends PageSupport implements UploadRece
     private static final String PARAM_APPOINTMENT_NO = "appointmentNo";
     private static final String PARAM_PARENT_AJAX_ID = "parentAjaxId";
 
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
-
     private final transient SecurityInfoManager securityInfoManager;
     private final ProgramManager2 programManager2;
     private final ProviderDao providerDao;
@@ -180,11 +175,11 @@ public class AddEditDocumentController extends PageSupport implements UploadRece
      * @throws Exception if file write or document persistence fails
      * @throws SecurityException if the user lacks _edoc write privilege
      */
-    public String html5MultiUpload() throws Exception {
+    public String html5MultiUpload(HttpServletRequest request, HttpServletResponse response) throws Exception {
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_edoc", "w", null)) {
             throw new SecurityException("missing required sec object (_edoc)");
         }
-        if (rejectNonPost()) return NONE;
+        if (rejectNonPost(request, response)) return NONE;
         String queueId = request.getParameter("queue");
         if (queueId != null && !"-1".equals(queueId)) {
             IncomingDocumentCapacityResponse.requireQueueAccess(securityInfoManager,
@@ -199,7 +194,7 @@ public class AddEditDocumentController extends PageSupport implements UploadRece
                 response.sendError(HttpServletResponse.SC_BAD_REQUEST, props.getString("dms.error.invalidFilename"));
                 return NONE;
             }
-            sendHtml5UploadError(props, HttpServletResponse.SC_BAD_REQUEST, ERROR_ZERO_SIZE_KEY);
+            sendHtml5UploadError(response, props, HttpServletResponse.SC_BAD_REQUEST, ERROR_ZERO_SIZE_KEY);
             return NONE;
         }
 
@@ -209,7 +204,7 @@ public class AddEditDocumentController extends PageSupport implements UploadRece
             validatedSource = PathValidationUtils.validateUpload(uploadedDocFile);
         } catch (SecurityException e) {
             MiscUtils.getLogger().error("Invalid uploaded document file ({})", e.getClass().getSimpleName());
-            sendHtml5UploadError(props, ERROR_NO_WRITE_KEY);
+            sendHtml5UploadError(response, props, ERROR_NO_WRITE_KEY);
             return NONE;
         }
 
@@ -239,12 +234,12 @@ public class AddEditDocumentController extends PageSupport implements UploadRece
             expectedFileSize = validatedUploadSize(validatedSource);
         } catch (IOException e) {
             MiscUtils.getLogger().error("Failed to determine uploaded document file size ({})", e.getClass().getSimpleName());
-            sendHtml5UploadError(props, ERROR_NO_WRITE_KEY);
+            sendHtml5UploadError(response, props, ERROR_NO_WRITE_KEY);
             return NONE;
         }
         // save local file;
         if (expectedFileSize == 0) {
-            sendHtml5UploadError(props, HttpServletResponse.SC_BAD_REQUEST, ERROR_ZERO_SIZE_KEY);
+            sendHtml5UploadError(response, props, HttpServletResponse.SC_BAD_REQUEST, ERROR_ZERO_SIZE_KEY);
             return NONE;
         }
         // The upload source was validated above; keep all subsequent file I/O scoped to the
@@ -265,7 +260,7 @@ public class AddEditDocumentController extends PageSupport implements UploadRece
             // possible cause, so the stack trace adds nothing that would justify writing a
             // potential patient name into the log.
             MiscUtils.getLogger().warn("Uploaded document name already taken; asking the user to retry");
-            sendHtml5UploadError(props, HttpServletResponse.SC_CONFLICT, ERROR_DUPLICATE_KEY);
+            sendHtml5UploadError(response, props, HttpServletResponse.SC_CONFLICT, ERROR_DUPLICATE_KEY);
             return NONE;
         } catch (IOException | RuntimeException e) {
             // RuntimeException belongs here too, now that writeValidatedUpload rethrows
@@ -275,13 +270,13 @@ public class AddEditDocumentController extends PageSupport implements UploadRece
             // client treats anything under 400 as success, so a rejected upload would be
             // reported to the user as "Upload complete".
             MiscUtils.getLogger().error("Failed to write uploaded document file ({})", e.getClass().getSimpleName());
-            sendHtml5UploadError(props, ERROR_NO_WRITE_KEY);
+            sendHtml5UploadError(response, props, ERROR_NO_WRITE_KEY);
             return NONE;
         }
 
         if (!isWrittenUploadComplete(file, expectedFileSize)) {
             deleteIncompleteWrittenUpload(file);
-            sendHtml5UploadError(props, ERROR_NO_WRITE_KEY);
+            sendHtml5UploadError(response, props, ERROR_NO_WRITE_KEY);
             return NONE;
         }
 
@@ -358,9 +353,9 @@ public class AddEditDocumentController extends PageSupport implements UploadRece
     }
 
     /**
-     * Main Struts2 entry point. Dispatches to {@link #html5MultiUpload()} if the
+     * Main Struts2 entry point. Dispatches to {@link #html5MultiUpload} if the
      * request method parameter is "html5MultiUpload", otherwise delegates to
-     * {@link #execute2()} for standard add/edit operations.
+     * {@link #execute2} for standard add/edit operations.
      *
      * @return String the Struts2 result name
      * @throws Exception if document processing fails
@@ -370,11 +365,11 @@ public class AddEditDocumentController extends PageSupport implements UploadRece
     @Outcome(name = "failAdd", view = "/WEB-INF/jsp/documentManager/documentReport.jsp")
     @Outcome(name = "failEdit", view = "/WEB-INF/jsp/documentManager/editDocument.jsp")
     @Outcome(name = "successEdit", view = "/documentManager/closeWindow.html")
-    public String execute() throws Exception {
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         if ("html5MultiUpload".equals(request.getParameter("method"))) {
-            return html5MultiUpload();
+            return html5MultiUpload(request, response);
         }
-        return execute2();
+        return execute2(request, response);
     }
 
     /**
@@ -386,8 +381,8 @@ public class AddEditDocumentController extends PageSupport implements UploadRece
      */
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
     @SuppressFBWarnings(value = {"UNVALIDATED_REDIRECT", "IMPROPER_UNICODE"}, justification = "Redirects are same-origin application paths; Locale.ROOT module folding uses a closed ASCII allowlist and rejects all non-matching tokens")
-    public String execute2() {
-        if (rejectNonPost()) return NONE;
+    public String execute2(HttpServletRequest request, HttpServletResponse response) {
+        if (rejectNonPost(request, response)) return NONE;
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_edoc", "w", null)) {
             throw new SecurityException("missing required sec object (_edoc)");
         }
@@ -414,7 +409,7 @@ public class AddEditDocumentController extends PageSupport implements UploadRece
             // if add/edit success then send redirect, if failed send a forward (need the formdata and errors hashtables while trying to avoid POSTDATA messages)
             if (addDocument(request)) { // if success
                 try {
-                    response.sendRedirect(buildAddSuccessRedirect());
+                    response.sendRedirect(buildAddSuccessRedirect(request));
                 } catch (IOException e) {
                     throw new RuntimeException(e);
                 }
@@ -435,13 +430,13 @@ public class AddEditDocumentController extends PageSupport implements UploadRece
     /**
      * Builds the post-add redirect back to the document report.
      *
-     * <p>Extracted from {@link #execute2()} to keep that method's cognitive complexity within the
+     * <p>Extracted from {@link #execute2} to keep that method's cognitive complexity within the
      * project's limit; the query it assembles is unchanged. Every value goes through
      * {@link #appendQueryParameter} so it is URI-component encoded.
      *
      * @return an application-relative redirect target
      */
-    private String buildAddSuccessRedirect() {
+    private String buildAddSuccessRedirect(HttpServletRequest request) {
         StringBuilder redirect = new StringBuilder(
                 request.getContextPath() + "/documentManager/ViewDocumentReport");
         redirect.append("?docerrors=docerrors"); // Allows the JSP to check if the document was just submitted
@@ -864,7 +859,7 @@ this.getSource(), 'A', this.getObservationDate(), reviewerId, reviewDateTime, th
         return "successEdit";
     }
 
-    private boolean rejectNonPost() {
+    private boolean rejectNonPost(HttpServletRequest request, HttpServletResponse response) {
         if ("POST".equals(request.getMethod())) return false;
         response.setHeader("Allow", "POST");
         response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -1247,11 +1242,13 @@ this.getSource(), 'A', this.getObservationDate(), reviewerId, reviewDateTime, th
                 .append(SafeEncode.forUriComponent(value));
     }
 
-    private void sendHtml5UploadError(ResourceBundle props, String errorKey) throws IOException {
-        sendHtml5UploadError(props, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, errorKey);
+    private void sendHtml5UploadError(HttpServletResponse response,
+            ResourceBundle props, String errorKey) throws IOException {
+        sendHtml5UploadError(response, props, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, errorKey);
     }
 
-    private void sendHtml5UploadError(ResourceBundle props, int statusCode, String errorKey) throws IOException {
+    private void sendHtml5UploadError(HttpServletResponse response,
+            ResourceBundle props, int statusCode, String errorKey) throws IOException {
         String message = props.getString(errorKey);
         // Servlet response headers are ISO-8859-1, so a localized message reaches the browser
         // mangled the moment it leaves Latin-1 -- the Polish and Portuguese bundles do. Strip the

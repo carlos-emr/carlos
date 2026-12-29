@@ -31,9 +31,7 @@
 package io.github.carlos_emr.carlos.tickler.pageUtil;
 
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -54,10 +52,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
 
 @PageController
 public class AddTicklerController extends PageSupport {
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
-
     private final transient TicklerManager ticklerManager;
     private final transient SecurityInfoManager securityInfoManager;
 
@@ -68,7 +62,7 @@ public class AddTicklerController extends PageSupport {
 
     @RequestMapping(path = "/tickler/AddTickler", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "close", view = "/close.html")
-    public String execute() {
+    public String execute(HttpServletRequest request) {
         LoggedInInfo actor = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(actor, "_tickler", "w", null)) {
             throw new SecurityException("missing required sec object (_tickler)");

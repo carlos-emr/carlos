@@ -1,7 +1,6 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.tickler.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.model.enumerator.DocumentType;
 import io.github.carlos_emr.carlos.documentManager.TicklerAttachmentService;
@@ -17,7 +16,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.mock.web.MockHttpServletResponse;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -48,7 +46,6 @@ class ForwardDemographicTicklerControllerUnitTest {
     private static final int PROVIDER_DOCUMENT = 13;
     private static final int MISSING_DOCUMENT = 99999;
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private MockHttpServletRequest request;
     private SecurityInfoManager securityInfoManager;
@@ -58,9 +55,6 @@ class ForwardDemographicTicklerControllerUnitTest {
     @BeforeEach
     void setUp() {
         request = new MockHttpServletRequest("GET", "/tickler/ForwardDemographicTickler");
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
 
         loggedInInfo = mock(LoggedInInfo.class);
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
@@ -80,7 +74,6 @@ class ForwardDemographicTicklerControllerUnitTest {
     @AfterEach
     void tearDown() {
         loggedInInfoMock.close();
-        servletActionContextMock.close();
     }
 
     private String forward(String docType, String docId, String demographicNo) {
@@ -93,7 +86,7 @@ class ForwardDemographicTicklerControllerUnitTest {
         if (demographicNo != null) {
             request.setParameter("demographic_no", demographicNo);
         }
-        return new ForwardDemographicTicklerController(securityInfoManager, ticklerAttachmentService).execute();
+        return new ForwardDemographicTicklerController(securityInfoManager, ticklerAttachmentService).execute(request);
     }
 
     private Object dropped() {

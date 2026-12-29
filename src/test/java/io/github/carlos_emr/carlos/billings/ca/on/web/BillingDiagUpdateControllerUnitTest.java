@@ -22,7 +22,6 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingDiagCodeViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.service.DiagDescriptionUpdateException;
@@ -69,7 +68,6 @@ import static org.mockito.Mockito.when;
 @Tag("billing")
 class BillingDiagUpdateControllerUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private AutoCloseable mockitoCloseable;
 
@@ -88,10 +86,6 @@ class BillingDiagUpdateControllerUnitTest extends CarlosUnitTestBase {
         mockResponse = new MockHttpServletResponse();
         mockRequest.setMethod("POST");
 
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
-
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(mockLoggedInInfo);
@@ -100,7 +94,6 @@ class BillingDiagUpdateControllerUnitTest extends CarlosUnitTestBase {
     @AfterEach
     void tearDown() throws Exception {
         if (loggedInInfoMock != null) loggedInInfoMock.close();
-        if (servletActionContextMock != null) servletActionContextMock.close();
         if (mockitoCloseable != null) mockitoCloseable.close();
     }
 
@@ -118,7 +111,7 @@ class BillingDiagUpdateControllerUnitTest extends CarlosUnitTestBase {
         BillingDiagUpdateController action = new BillingDiagUpdateController(
                 mockSecurityInfoManager, mockAssembler, mockPersister);
 
-        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
         assertThat(mockRequest.getAttribute("digUpdateModel")).isSameAs(vm);
         verify(mockSecurityInfoManager).hasPrivilege(any(LoggedInInfo.class), eq("_billing"), eq("w"), isNull());
         verify(mockPersister).updateDescription("update001", "Acute infection");
@@ -137,7 +130,7 @@ class BillingDiagUpdateControllerUnitTest extends CarlosUnitTestBase {
         BillingDiagUpdateController action = new BillingDiagUpdateController(
                 mockSecurityInfoManager, mockAssembler, mockPersister);
 
-        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
         verify(mockPersister).updateDescription("Update 250", "Diabetes mellitus");
     }
 
@@ -154,7 +147,7 @@ class BillingDiagUpdateControllerUnitTest extends CarlosUnitTestBase {
         BillingDiagUpdateController action = new BillingDiagUpdateController(
                 mockSecurityInfoManager, mockAssembler, mockPersister);
 
-        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
         verify(mockPersister).updateDescription("Update 2740", "Gout");
     }
 
@@ -171,7 +164,7 @@ class BillingDiagUpdateControllerUnitTest extends CarlosUnitTestBase {
         BillingDiagUpdateController action = new BillingDiagUpdateController(
                 mockSecurityInfoManager, mockAssembler, mockPersister);
 
-        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
         verify(mockPersister).updateDescription("Update 250", "New text");
     }
 
@@ -183,7 +176,7 @@ class BillingDiagUpdateControllerUnitTest extends CarlosUnitTestBase {
         BillingDiagUpdateController action = new BillingDiagUpdateController(
                 mockSecurityInfoManager, mockAssembler, mockPersister);
 
-        assertThatThrownBy(action::execute)
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_billing");
     }
@@ -196,7 +189,7 @@ class BillingDiagUpdateControllerUnitTest extends CarlosUnitTestBase {
         BillingDiagUpdateController action = new BillingDiagUpdateController(
                 mockSecurityInfoManager, mockAssembler, mockPersister);
 
-        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse)).isInstanceOf(SecurityException.class);
         verify(mockPersister, never()).updateDescription(anyString(), any());
         verify(mockAssembler, never()).assembleUpdate(anyBoolean());
     }
@@ -210,7 +203,7 @@ class BillingDiagUpdateControllerUnitTest extends CarlosUnitTestBase {
         BillingDiagUpdateController action = new BillingDiagUpdateController(
                 mockSecurityInfoManager, mockAssembler, mockPersister);
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(405);
         verify(mockPersister, never()).updateDescription(anyString(), any());
         verify(mockAssembler, never()).assembleUpdate(anyBoolean());
@@ -229,7 +222,7 @@ class BillingDiagUpdateControllerUnitTest extends CarlosUnitTestBase {
         BillingDiagUpdateController action = new BillingDiagUpdateController(
                 mockSecurityInfoManager, mockAssembler, mockPersister);
 
-        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
         assertThat(mockRequest.getAttribute("digUpdateModel")).isSameAs(vm);
         verify(mockAssembler).assembleUpdate(true);
     }
@@ -247,7 +240,7 @@ class BillingDiagUpdateControllerUnitTest extends CarlosUnitTestBase {
         BillingDiagUpdateController action = new BillingDiagUpdateController(
                 mockSecurityInfoManager, mockAssembler, mockPersister);
 
-        assertThatThrownBy(action::execute).isSameAs(failure);
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse)).isSameAs(failure);
         verify(mockAssembler, never()).assembleUpdate(anyBoolean());
     }
 }

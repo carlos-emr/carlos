@@ -37,7 +37,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.logging.log4j.Logger;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -61,10 +60,6 @@ public class ExtPrintRegistryController extends PageSupport {
     private final SecurityInfoManager securityInfoManager;
     private final Map<String, ExtPrint> printExtensions;
 
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
-
     private static Logger logger = MiscUtils.getLogger();
 
     /** @param printExtensions the configured extensions by the name of their bean */
@@ -80,8 +75,8 @@ public class ExtPrintRegistryController extends PageSupport {
      * @throws IOException if an error response cannot be written
      */
     @RequestMapping(path = "/casemgmt/ExtPrintRegistry", method = {RequestMethod.GET, RequestMethod.POST})
-    public String execute() throws IOException {
-        return register();
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        return register(request, response);
     }
 
     /**
@@ -90,7 +85,7 @@ public class ExtPrintRegistryController extends PageSupport {
      * @return no view; malformed registrations receive 400 and a full registry receives 409
      * @throws IOException if an error response cannot be written
      */
-    public String register() throws IOException {
+    public String register(HttpServletRequest request, HttpServletResponse response) throws IOException {
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);

@@ -31,7 +31,6 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -40,7 +39,6 @@ import static org.mockito.Mockito.when;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao;
 import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
@@ -82,7 +80,6 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.mockito.ArgumentCaptor;
-import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -192,19 +189,14 @@ class StoredDocumentPageMutationCleanRoomUnitTest extends CarlosUnitTestBase {
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), loggedInInfo);
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        try (MockedStatic<CurrentRequest> ctx = mockStatic(CurrentRequest.class)) {
-            ctx.when(CurrentRequest::getRequest).thenReturn(request);
-            ctx.when(CurrentRequest::getResponse).thenReturn(response);
+        StoredDocumentPageMutationController action = newController(StoredDocumentPageMutationController.class);
+        action.execute(request, response);
 
-            StoredDocumentPageMutationController action = newController(StoredDocumentPageMutationController.class);
-            action.execute();
-
-            assertThat(response.getStatus()).isEqualTo(409);
-            assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
-            JsonNode body = JSON.readTree(response.getContentAsString());
-            assertThat(body.get("sourceChanged").asBoolean()).isTrue();
-            assertThat(body.get("accepted").asBoolean()).isFalse();
-        }
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
+        JsonNode body = JSON.readTree(response.getContentAsString());
+        assertThat(body.get("sourceChanged").asBoolean()).isTrue();
+        assertThat(body.get("accepted").asBoolean()).isFalse();
     }
 
     @Test

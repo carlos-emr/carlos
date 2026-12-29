@@ -8,7 +8,6 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.dao.DemographicCustDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
@@ -73,12 +72,10 @@ class SearchDemographicPatientLockUnitTest extends CarlosUnitTestBase {
         when(appointments.findNextAppointmentDates(anyCollection())).thenReturn(Map.of());
         request.setParameter("term", "FAKE");
         request.setParameter("jqueryJSON", "true");
-        PageRequests.open(request, response);
     }
 
     @AfterEach
     void restoreRequestAndProperties() {
-        PageRequests.clear();
         if (previousWorkflowEnhance == null) {
             CarlosProperties.getInstance().remove("workflow_enhance");
         } else {
@@ -119,7 +116,7 @@ class SearchDemographicPatientLockUnitTest extends CarlosUnitTestBase {
     }
 
     private List<Map<String, Object>> search() throws Exception {
-        assertThat(newController(SearchDemographicAutoCompleteController.class).execute()).isNull();
+        assertThat(newController(SearchDemographicAutoCompleteController.class).execute(request, response)).isNull();
         assertThat(response.getContentType()).startsWith("application/json");
         return new ObjectMapper().readValue(response.getContentAsString(), new TypeReference<>() { });
     }
@@ -180,7 +177,7 @@ class SearchDemographicPatientLockUnitTest extends CarlosUnitTestBase {
         stubEverySearch(openLockedOpen());
         lockPatientSeven();
 
-        newController(SearchDemographicAutoCompleteController.class).execute();
+        newController(SearchDemographicAutoCompleteController.class).execute(request, response);
 
         Map<String, List<Map<String, Object>>> envelope = new ObjectMapper()
                 .readValue(response.getContentAsString(), new TypeReference<>() { });
@@ -208,7 +205,7 @@ class SearchDemographicPatientLockUnitTest extends CarlosUnitTestBase {
     void shouldFailClosed_whenPrivilegeMetadataIsMissing() {
         when(security.getSecurityObjects(user)).thenReturn(null);
 
-        assertThatThrownBy(() -> newController(SearchDemographicAutoCompleteController.class).execute())
+        assertThatThrownBy(() -> newController(SearchDemographicAutoCompleteController.class).execute(request, response))
                 .isInstanceOf(SecurityException.class);
 
         assertThat(response.getContentAsByteArray()).isEmpty();

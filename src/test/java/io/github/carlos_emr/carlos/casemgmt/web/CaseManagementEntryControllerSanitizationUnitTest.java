@@ -25,7 +25,6 @@ package io.github.carlos_emr.carlos.casemgmt.web;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 
 import io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager;
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.model.Admission;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -34,8 +33,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.mock.web.MockHttpServletResponse;
 
 import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -540,16 +537,11 @@ class CaseManagementEntryControllerSanitizationUnitTest {
         // Still being renewed. A lock nobody renews is handed on whoever owned it: NoteLockLeaseUnitTest.
         lock.setLockAcquired(new java.util.Date());
         when(dao.findByNoteDemo(1, 42L)).thenReturn(lock);
-        PageRequests.open(new MockHttpServletRequest(), new MockHttpServletResponse());
-        try {
-            var actual = newController(CaseManagementEntryController.class, dao)
-                    .isNoteEdited(42L, 1, "999998", "127.0.0.1", "new-session");
-            assertThat(actual).isSameAs(lock);
-            assertThat(actual.isLocked()).isTrue();
-            org.mockito.Mockito.verify(dao, org.mockito.Mockito.never()).persist(org.mockito.ArgumentMatchers.any());
-        } finally {
-            PageRequests.clear();
-        }
+        var actual = newController(CaseManagementEntryController.class, dao)
+                .isNoteEdited(42L, 1, "999998", "127.0.0.1", "new-session");
+        assertThat(actual).isSameAs(lock);
+        assertThat(actual.isLocked()).isTrue();
+        org.mockito.Mockito.verify(dao, org.mockito.Mockito.never()).persist(org.mockito.ArgumentMatchers.any());
     }
 
     @Test

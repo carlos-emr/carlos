@@ -12,7 +12,6 @@
  */
 package io.github.carlos_emr.carlos.demographic.gate;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -46,8 +45,7 @@ public final class ViewEnrollmentHistoryController extends PageSupport {
 
     @RequestMapping(path = "/demographic/ViewEnrollmentHistory", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/demographic/EnrollmentHistory.jsp")
-    public String execute() throws Exception {
-        HttpServletRequest request = CurrentRequest.getRequest();
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", null)) {
@@ -58,7 +56,7 @@ public final class ViewEnrollmentHistoryController extends PageSupport {
         try {
             patient = PatientReadAccess.requestedPatient(request, true);
         } catch (IllegalArgumentException invalid) {
-            CurrentRequest.getResponse().setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
         if (patient > 0) {

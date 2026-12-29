@@ -28,7 +28,6 @@
  */
 package io.github.carlos_emr.carlos.integration.mcedt.mailbox;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageAttribute;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
@@ -51,7 +50,6 @@ import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import io.github.carlos_emr.CarlosProperties;
 
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
@@ -65,10 +63,6 @@ import java.util.List;
 
 @PageController
 public class UploadController extends PageSupport implements UploadReceiver {
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
-
     private static Logger logger = MiscUtils.getLogger();
 
     @RequestMapping(path = "/mcedt/autoUpload", method = {RequestMethod.GET, RequestMethod.POST})
@@ -77,8 +71,8 @@ public class UploadController extends PageSupport implements UploadReceiver {
     @Outcome(view = "/WEB-INF/jsp/mcedt/mailbox/autoUpload.jsp")
     @Outcome(name = "failure", view = "/WEB-INF/jsp/mcedt/mailbox/autoUpload.jsp?connection=failed")
     @Outcome(name = "cancel", forward = "/mcedt/kaimcedt")
-    public String autoUpload() throws Exception {
-        return execute();
+    public String autoUpload(HttpServletRequest request) throws Exception {
+        return execute(request);
     }
 
     @RequestMapping(path = "/mcedt/upload", method = {RequestMethod.GET, RequestMethod.POST})
@@ -86,8 +80,8 @@ public class UploadController extends PageSupport implements UploadReceiver {
     @Outcome(view = "/WEB-INF/jsp/mcedt/mailbox/index.jsp?tab=upload")
     @Outcome(name = "failure", view = "/WEB-INF/jsp/mcedt/mailbox/index.jsp?tab=upload")
     @Outcome(name = "cancel", forward = "/mcedt/kaimcedt")
-    public String upload() throws Exception {
-        return execute();
+    public String upload(HttpServletRequest request) throws Exception {
+        return execute(request);
     }
 
     @RequestMapping(path = "/mcedt/addUpload", method = {RequestMethod.GET, RequestMethod.POST})
@@ -95,11 +89,11 @@ public class UploadController extends PageSupport implements UploadReceiver {
     @Outcome(view = "/WEB-INF/jsp/mcedt/mailbox/index.jsp?tab=upload")
     @Outcome(name = "failure", view = "/WEB-INF/jsp/mcedt/mailbox/addUpload.jsp")
     @Outcome(name = "cancel", forward = "/mcedt/kaimcedt")
-    public String mcedtAddUpload() throws Exception {
-        return execute();
+    public String mcedtAddUpload(HttpServletRequest request) throws Exception {
+        return execute(request);
     }
 
-    public String execute() throws Exception {
+    public String execute(HttpServletRequest request) throws Exception {
         McedtSecurity.requireRead(request);
         String method = request.getParameter("method");
         if ("cancelUpload".equals(method) || "removeSelected".equals(method) || "uploadToMcedt".equals(method)
@@ -109,19 +103,19 @@ public class UploadController extends PageSupport implements UploadReceiver {
             McedtSecurity.requirePost(request);
         }
         if ("cancelUpload".equals(method)) {
-            return cancelUpload();
+            return cancelUpload(request);
         } else if ("addNew".equals(method)) {
             return addNew();
         } else if ("removeSelected".equals(method)) {
             return removeSelected();
         } else if ("uploadToMcedt".equals(method)) {
-            return uploadToMcedt();
+            return uploadToMcedt(request);
         } else if ("submitToMcedt".equals(method)) {
-            return submitToMcedt();
+            return submitToMcedt(request);
         } else if ("uploadSubmitToMcedt".equals(method)) {
-            return uploadSubmitToMcedt();
+            return uploadSubmitToMcedt(request);
         } else if ("deleteUpload".equals(method)) {
-            return deleteUpload();
+            return deleteUpload(request);
         } else if ("addUpload".equals(method)) {
             return addUpload();
         }
@@ -145,7 +139,7 @@ public class UploadController extends PageSupport implements UploadReceiver {
         return SUCCESS;
     }
 
-    public String cancelUpload() throws Exception {
+    public String cancelUpload(HttpServletRequest request) throws Exception {
         ActionUtils.removeUploadResourceId(request);
         ActionUtils.removeUploadFileName(request);
         List<File> files = ActionUtils.getSuccessfulUploads(request);
@@ -189,7 +183,7 @@ public class UploadController extends PageSupport implements UploadReceiver {
         return SUCCESS;
     }
 
-    public String uploadToMcedt() {
+    public String uploadToMcedt(HttpServletRequest request) {
         if (this.getResourceId().equals(new BigInteger("-1"))) {
             List<UploadData> uploads = new ArrayList<UploadData>();
 
@@ -197,7 +191,7 @@ public class UploadController extends PageSupport implements UploadReceiver {
                 // toUpload() resolves ONEDT_OUTBOX and can throw (blank/misconfigured outbox →
                 // SecurityException, or unreadable file → RuntimeException). Build it inside the try so
                 // the outer catch returns a graceful "failure" instead of escaping as an unhandled 500.
-                uploads.add(toUpload());
+                uploads.add(toUpload(request));
                 EDTDelegate delegate = DelegateFactory.getEDTDelegateInstance(ActionUtils.getServiceId(this.getDescription()));
                 ResourceResult result;
 
@@ -211,7 +205,7 @@ public class UploadController extends PageSupport implements UploadReceiver {
                     return "failure";
                 }
 
-                String submittedFileName = validatedStrictOutboxName(resolveOutboxFileName());
+                String submittedFileName = validatedStrictOutboxName(resolveOutboxFileName(request));
                 if (result.getResponse().get(0).getResult().getCode().equals("IEDTS0001")) {
                     ActionUtils.setUploadResourceId(request, result.getResponse().get(0).getResourceID());
 
@@ -238,12 +232,12 @@ public class UploadController extends PageSupport implements UploadReceiver {
         return SUCCESS;
     }
 
-    public String submitToMcedt() {
+    public String submitToMcedt(HttpServletRequest request) {
         if (!this.getResourceId().equals(new BigInteger("-2"))) {
             List<BigInteger> ids = new ArrayList<BigInteger>();
             ids.add(this.getResourceId());
             try {
-                String submittedFileName = validatedStrictOutboxName(resolveOutboxFileName());
+                String submittedFileName = validatedStrictOutboxName(resolveOutboxFileName(request));
                 EDTDelegate delegate = DelegateFactory.getEDTDelegateInstance(ActionUtils.getServiceId(submittedFileName));
                 ResourceResult result;
 
@@ -294,13 +288,13 @@ public class UploadController extends PageSupport implements UploadReceiver {
         return receipt;
     }
 
-    public String uploadSubmitToMcedt() {
+    public String uploadSubmitToMcedt(HttpServletRequest request) {
         try {
             List<String> successUploads = new ArrayList<String>();
             List<String> failUploads = new ArrayList<String>();
             List<String> successSubmits = new ArrayList<String>();
             List<String> failSubmits = new ArrayList<String>();
-            List<UploadData> uploads = toUploadMultipe();
+            List<UploadData> uploads = toUploadMultipe(request);
             for (UploadData upload : uploads) {
                 List<UploadData> uploadData = new ArrayList<UploadData>();
                 uploadData.add(upload);
@@ -385,9 +379,9 @@ public class UploadController extends PageSupport implements UploadReceiver {
         return SUCCESS;
     }
 
-    public String deleteUpload() {
+    public String deleteUpload(HttpServletRequest request) {
         try {
-            String submittedFileName = resolveOutboxFileName();
+            String submittedFileName = resolveOutboxFileName(request);
             if (submittedFileName == null || submittedFileName.isBlank()) {
                 throw new IllegalArgumentException(PathValidationUtils.INVALID_FILENAME_MESSAGE);
             }
@@ -457,13 +451,13 @@ public class UploadController extends PageSupport implements UploadReceiver {
 
     }
 
-    public UploadData toUpload() {
+    public UploadData toUpload(HttpServletRequest request) {
         UploadData result = new UploadData();
         result.setDescription(this.getDescription());
         result.setResourceType(this.getResourceType());
         CarlosProperties props = CarlosProperties.getInstance();
         File outboxDir = PathValidationUtils.resolveConfiguredDirectory(props.getProperty("ONEDT_OUTBOX", ""), "ONEDT_OUTBOX");
-        File file = validatedOutboxFile(resolveOutboxFileName(), outboxDir);
+        File file = validatedOutboxFile(resolveOutboxFileName(request), outboxDir);
         try (FileInputStream fis = new FileInputStream(file)) {
             // available() is only an estimate and one read may stop short; an MCEDT upload must
             // carry the whole outbox file (#3027).
@@ -477,9 +471,9 @@ public class UploadController extends PageSupport implements UploadReceiver {
         return result;
     }
 
-    public List<UploadData> toUploadMultipe() {
+    public List<UploadData> toUploadMultipe(HttpServletRequest request) {
         List<UploadData> results = new ArrayList<UploadData>();
-        String rawFileNames = resolveOutboxFileName();
+        String rawFileNames = resolveOutboxFileName(request);
         String rawResourceTypes = this.getResourceType();
         if (rawFileNames == null || rawFileNames.isBlank() || rawResourceTypes == null || rawResourceTypes.isBlank()) {
             throw new IllegalArgumentException(PathValidationUtils.INVALID_FILENAME_MESSAGE);
@@ -566,7 +560,7 @@ public class UploadController extends PageSupport implements UploadReceiver {
         this.resourceType = resourceType;
     }
 
-    private String resolveOutboxFileName() {
+    private String resolveOutboxFileName(HttpServletRequest request) {
         return this.fileName != null ? this.fileName : request.getParameter("fileName");
     }
 

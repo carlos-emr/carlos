@@ -172,7 +172,7 @@ public final class ViewDocumentReportReadController extends ViewDocumentReadCont
 
     @RequestMapping(path = "/documentManager/ViewDocumentReport", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/documentManager/documentReport.jsp")
-    public String viewDocumentReport() throws Exception {
-        return execute();
+    public String viewDocumentReport(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        return execute(request, response);
     }
 }

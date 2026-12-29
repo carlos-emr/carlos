@@ -24,7 +24,6 @@ package io.github.carlos_emr.carlos.billings.ca.on.web;
 import java.util.Collections;
 import java.util.List;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billing.CA.dao.BillingInrDao;
 import io.github.carlos_emr.carlos.billing.CA.model.BillingInr;
@@ -92,7 +91,6 @@ import static org.mockito.Mockito.when;
 @Tag("billing")
 class ViewOnInrBillingGenerationControllerUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private AutoCloseable mockitoCloseable;
 
@@ -124,10 +122,6 @@ class ViewOnInrBillingGenerationControllerUnitTest extends CarlosUnitTestBase {
         mockResponse = new MockHttpServletResponse();
         mockRequest.setMethod("POST");
 
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
-
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(mockLoggedInInfo);
@@ -144,7 +138,6 @@ class ViewOnInrBillingGenerationControllerUnitTest extends CarlosUnitTestBase {
     @AfterEach
     void tearDown() throws Exception {
         if (loggedInInfoMock != null) loggedInInfoMock.close();
-        if (servletActionContextMock != null) servletActionContextMock.close();
         if (mockitoCloseable != null) mockitoCloseable.close();
     }
 
@@ -201,7 +194,7 @@ class ViewOnInrBillingGenerationControllerUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("curUser", "spoofed");
         mockRequest.setParameter("xml_appointment_date", "2026-04-26");
 
-        String result = newAction().execute();
+        String result = newAction().execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
 
@@ -249,7 +242,7 @@ class ViewOnInrBillingGenerationControllerUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("inrbilling7", "on");
         mockRequest.setParameter("xml_appointment_date", "2026-04-26");
 
-        newAction().execute();
+        newAction().execute(mockRequest, mockResponse);
 
         ArgumentCaptor<BillingClaimHeaderDto> headerCaptor =
                 ArgumentCaptor.forClass(BillingClaimHeaderDto.class);
@@ -272,7 +265,7 @@ class ViewOnInrBillingGenerationControllerUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("inrbilling7", "on");
         mockRequest.setParameter("xml_appointment_date", "2026-04-26");
 
-        newAction().execute();
+        newAction().execute(mockRequest, mockResponse);
 
         verify(mockBillingInrDao, never()).merge(any(BillingInr.class));
         assertThat(inr.getStatus()).isEqualTo("D");
@@ -284,7 +277,7 @@ class ViewOnInrBillingGenerationControllerUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("not_inr_at_all", "x");
         mockRequest.setParameter("xml_appointment_date", "2026-04-26");
 
-        String result = newAction().execute();
+        String result = newAction().execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
         verify(mockPersistenceService, never()).addOneClaimHeaderRecord(any());
@@ -298,7 +291,7 @@ class ViewOnInrBillingGenerationControllerUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("inrbillingABC", "on");
         mockRequest.setParameter("xml_appointment_date", "2026-04-26");
 
-        String result = newAction().execute();
+        String result = newAction().execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
         verify(mockPersistenceService, never()).addOneClaimHeaderRecord(any());
@@ -310,7 +303,7 @@ class ViewOnInrBillingGenerationControllerUnitTest extends CarlosUnitTestBase {
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(null);
 
-        assertThatThrownBy(() -> newAction().execute())
+        assertThatThrownBy(() -> newAction().execute(mockRequest, mockResponse))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("missing session");
 
@@ -322,7 +315,7 @@ class ViewOnInrBillingGenerationControllerUnitTest extends CarlosUnitTestBase {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_billing"), eq("w"), isNull()))
                 .thenReturn(false);
 
-        assertThatThrownBy(() -> newAction().execute())
+        assertThatThrownBy(() -> newAction().execute(mockRequest, mockResponse))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_billing");
 
@@ -333,7 +326,7 @@ class ViewOnInrBillingGenerationControllerUnitTest extends CarlosUnitTestBase {
     void shouldReturn405_whenNotPost() {
         mockRequest.setMethod("GET");
 
-        String result = newAction().execute();
+        String result = newAction().execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -388,7 +381,7 @@ class ViewOnInrBillingGenerationControllerUnitTest extends CarlosUnitTestBase {
         BillingInrReportViewModel page = stubRefusalPage();
         postBatchFor(7);
 
-        String result = newAction().execute();
+        String result = newAction().execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo("refused");
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
@@ -411,7 +404,7 @@ class ViewOnInrBillingGenerationControllerUnitTest extends CarlosUnitTestBase {
         stubRefusalPage();
         postBatchFor(3, 7);
 
-        String result = newAction().execute();
+        String result = newAction().execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo("refused");
         assertThat(capturedRefusal()).startsWith("1 of the 2 selected INR rows");
@@ -429,7 +422,7 @@ class ViewOnInrBillingGenerationControllerUnitTest extends CarlosUnitTestBase {
         when(mockPersistenceService.addOneClaimHeaderRecord(any(BillingClaimHeaderDto.class))).thenReturn(555);
         postBatchFor(7);
 
-        String result = newAction().execute();
+        String result = newAction().execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
         verify(mockPersistenceService, times(1)).addOneClaimHeaderRecord(any(BillingClaimHeaderDto.class));
@@ -444,7 +437,7 @@ class ViewOnInrBillingGenerationControllerUnitTest extends CarlosUnitTestBase {
         when(mockPersistenceService.addOneClaimHeaderRecord(any(BillingClaimHeaderDto.class))).thenReturn(555);
         postBatchFor(12, 3);
 
-        newAction().execute();
+        newAction().execute(mockRequest, mockResponse);
 
         InOrder order = inOrder(mockBillingInrDao, mockPersistenceService);
         order.verify(mockBillingInrDao).findForUpdate(3);
@@ -465,7 +458,7 @@ class ViewOnInrBillingGenerationControllerUnitTest extends CarlosUnitTestBase {
                 .thenThrow(new IllegalStateException("synthetic claim failure"));
         postBatchFor(3, 7);
 
-        assertThatThrownBy(() -> newAction().execute())
+        assertThatThrownBy(() -> newAction().execute(mockRequest, mockResponse))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("synthetic claim failure");
 
@@ -482,8 +475,8 @@ class ViewOnInrBillingGenerationControllerUnitTest extends CarlosUnitTestBase {
         when(mockPersistenceService.addOneClaimHeaderRecord(any(BillingClaimHeaderDto.class))).thenReturn(555);
         postBatchFor(7);
 
-        assertThat(newAction().execute()).isEqualTo(PageSupport.SUCCESS);
-        String second = newAction().execute();
+        assertThat(newAction().execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
+        String second = newAction().execute(mockRequest, mockResponse);
 
         assertThat(second).isEqualTo(PageSupport.SUCCESS);
         verify(mockPersistenceService, times(1)).addOneClaimHeaderRecord(any(BillingClaimHeaderDto.class));
@@ -496,7 +489,7 @@ class ViewOnInrBillingGenerationControllerUnitTest extends CarlosUnitTestBase {
         postBatchFor(7);
         mockRequest.removeParameter(FormSubmissionGuard.PARAMETER);
 
-        String result = newAction().execute();
+        String result = newAction().execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(FormSubmissionGuard.REFUSED_RESULT);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
@@ -511,7 +504,7 @@ class ViewOnInrBillingGenerationControllerUnitTest extends CarlosUnitTestBase {
         postBatchFor(7);
         mockRequest.setParameter(FormSubmissionGuard.PARAMETER, "not-issued");
 
-        String result = newAction().execute();
+        String result = newAction().execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(FormSubmissionGuard.REFUSED_RESULT);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
@@ -530,7 +523,7 @@ class ViewOnInrBillingGenerationControllerUnitTest extends CarlosUnitTestBase {
             first.storageStarted();
         }
 
-        String result = newAction().execute();
+        String result = newAction().execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(FormSubmissionGuard.REFUSED_RESULT);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
@@ -545,7 +538,7 @@ class ViewOnInrBillingGenerationControllerUnitTest extends CarlosUnitTestBase {
         postBatchFor(7);
         mockRequest.removeParameter("xml_appointment_date");
 
-        String result = newAction().execute();
+        String result = newAction().execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo("refused");
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
@@ -562,7 +555,7 @@ class ViewOnInrBillingGenerationControllerUnitTest extends CarlosUnitTestBase {
         postBatchFor(7);
         mockRequest.setParameter("xml_appointment_date", "not-a-date");
 
-        String result = newAction().execute();
+        String result = newAction().execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo("refused");
         assertThat(capturedRefusal())
@@ -575,7 +568,7 @@ class ViewOnInrBillingGenerationControllerUnitTest extends CarlosUnitTestBase {
         postBatchFor(7);
         mockRequest.setMethod("GET");
 
-        String result = newAction().execute();
+        String result = newAction().execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -592,7 +585,7 @@ class ViewOnInrBillingGenerationControllerUnitTest extends CarlosUnitTestBase {
         stubRefusalPage();
         postBatchFor(7);
 
-        newAction().execute();
+        newAction().execute(mockRequest, mockResponse);
 
         // Nothing was written, so the rendering may be submitted again once rows are deselected.
         assertThat(FormSubmissionGuard.attempt(mockRequest.getSession(),
@@ -605,7 +598,7 @@ class ViewOnInrBillingGenerationControllerUnitTest extends CarlosUnitTestBase {
         when(mockBillingInrDao.findForUpdate(7)).thenReturn(null);
         postBatchFor(7);
 
-        String result = newAction().execute();
+        String result = newAction().execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo("refused");
         assertThat(mockResponse.getStatus()).isEqualTo(409);

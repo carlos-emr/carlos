@@ -40,7 +40,6 @@ import java.util.Optional;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -66,9 +65,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
 
 @PageController
 public class AddEditHtmlController extends PageSupport {
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     private final transient SecurityInfoManager securityInfoManager;
     private final ProgramManager2 programManager2;
     private final DocumentReviewService documentReviewService;
@@ -84,14 +80,14 @@ public class AddEditHtmlController extends PageSupport {
 
     @RequestMapping(path = "/documentManager/addLink", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "failed", view = "/WEB-INF/jsp/documentManager/documentReport.jsp")
-    public String addLink() {
-        return execute();
+    public String addLink(HttpServletRequest request, HttpServletResponse response) {
+        return execute(request, response);
     }
 
     @RequestMapping(path = "/documentManager/addEditHtml", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "failed", view = "/WEB-INF/jsp/documentManager/addedithtmldocument.jsp")
-    public String addEditHtml() {
-        return execute();
+    public String addEditHtml(HttpServletRequest request, HttpServletResponse response) {
+        return execute(request, response);
     }
 
     /**
@@ -99,7 +95,7 @@ public class AddEditHtmlController extends PageSupport {
      */
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
-    public String execute() {
+    public String execute(HttpServletRequest request, HttpServletResponse response) {
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_edoc", "w", null)) {
             throw new SecurityException("missing required sec object (_edoc)");
         }

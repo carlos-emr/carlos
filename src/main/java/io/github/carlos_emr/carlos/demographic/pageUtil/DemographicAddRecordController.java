@@ -22,7 +22,6 @@
 package io.github.carlos_emr.carlos.demographic.pageUtil;
 
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -96,9 +95,6 @@ public class DemographicAddRecordController extends PageSupport {
 
     private static final Logger logger = MiscUtils.getLogger();
 
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     private final SecurityInfoManager securityInfoManager;
     private final DemographicDao demographicDao;
     private final DemographicCustDao demographicCustDao;
@@ -146,7 +142,7 @@ public class DemographicAddRecordController extends PageSupport {
     @Outcome(name = "validationError", forward = "/demographic/DemographicAdd")
     @Outcome(name = "submissionRefused", view = "/WEB-INF/jsp/common/formSubmissionRefused.jsp")
     @Outcome(name = "methodNotAllowed", status = 405)
-    public String execute() throws IOException {
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
         if (!"POST".equals(request.getMethod())) {
             return "methodNotAllowed";
         }
@@ -175,18 +171,18 @@ public class DemographicAddRecordController extends PageSupport {
         switch (attempt.verdict()) {
             case PROCEED, ABSENT -> { }
             case ALREADY_SAVED -> {
-                return showAdded(attempt.result(), demographicDao.getDemographic(attempt.result()));
+                return showAdded(request, attempt.result(), demographicDao.getDemographic(attempt.result()));
             }
             default -> {
                 return FormSubmissionGuard.refuse(request, response, attempt.verdict());
             }
         }
         try (FormSubmissionGuard.Claim claim = attempt.claim()) {
-            return addRecord(loggedInInfo, claim);
+            return addRecord(request, response, loggedInInfo, claim);
         } catch (DemographicConsentInput.InvalidChoiceException _) {
             request.setAttribute("invalidConsent", Boolean.TRUE);
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-            return refuse("validationError");
+            return refuse(request, "validationError");
         } catch (RuntimeException e) {
             // The patient row is already committed and the form is spent, so a reload shows the
             // registered patient rather than adding another; record that the rest may be missing.
@@ -203,7 +199,7 @@ public class DemographicAddRecordController extends PageSupport {
      * Answers a refusal with the form and everything the user entered, as a refused phone number is
      * answered. The form is {@code autocomplete="off"}, so the browser's Back would bring it back empty.
      */
-    private String refuse(String result) {
+    private String refuse(HttpServletRequest request, String result) {
         request.setAttribute("phoneMessagesByInput", Map.of());
         return result;
     }
@@ -214,7 +210,8 @@ public class DemographicAddRecordController extends PageSupport {
      * patient was saved as soon as that row exists: a later failure must not let a repeat of the
      * form register the patient a second time.
      */
-    private String addRecord(LoggedInInfo loggedInInfo, FormSubmissionGuard.Claim claim) throws IOException {
+    private String addRecord(HttpServletRequest request, HttpServletResponse response,
+            LoggedInInfo loggedInInfo, FormSubmissionGuard.Claim claim) throws IOException {
         String curUser_no = (String) request.getSession().getAttribute("user"); // NOSONAR javabugs:S2259 - getSession() never returns null
         String proNo = curUser_no;
 
@@ -368,7 +365,7 @@ public class DemographicAddRecordController extends PageSupport {
                     LogSafe.sanitize(String.join("; ", fieldLengthValidationErrors)));
             request.setAttribute("fieldLengthValidationErrors", fieldLengthValidationErrors);
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-            return refuse("validationError");
+            return refuse(request, "validationError");
         }
         if (waitingListChosen && WLWaitingListUtil.isInvalidOnListSince(request.getParameter("waiting_list_referral_date"))) {
             logger.warn("DemographicAddRecordController: refused an unreadable waiting-list date");
@@ -376,7 +373,7 @@ public class DemographicAddRecordController extends PageSupport {
             request.setAttribute("fieldLengthValidationErrors",
                     List.of("Waiting list referral date is not a valid calendar date (yyyy-mm-dd)."));
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-            return refuse("validationError");
+            return refuse(request, "validationError");
         }
 
         // --- HIN duplicate check ---
@@ -394,7 +391,7 @@ public class DemographicAddRecordController extends PageSupport {
             for (Demographic hinDemo : demographicDao.searchByHealthCard(paramNameHin)) {
                 if (!"66".equals(hinDemo.getVer()) && !mergedCharts.isMergedAway(hinDemo)) {
                     request.setAttribute("hinDuplicateDemo", hinDemo);
-                    return refuse("duplicate");
+                    return refuse(request, "duplicate");
                 }
             }
         }
@@ -490,7 +487,7 @@ public class DemographicAddRecordController extends PageSupport {
                     request.getParameter("waiting_list_referral_date"));
         }
 
-        return showAdded(dem, demographic);
+        return showAdded(request, dem, demographic);
     }
 
     /**
@@ -502,7 +499,7 @@ public class DemographicAddRecordController extends PageSupport {
      *
      * @param saved the registered patient, or null when it can no longer be read
      */
-    private String showAdded(String dem, Demographic saved) {
+    private String showAdded(HttpServletRequest request, String dem, Demographic saved) {
         request.setAttribute("demographicNo", dem);
         request.setAttribute("fromAppt", request.getParameter("fromAppt"));
         request.setAttribute("startTime", request.getParameter("start_time"));

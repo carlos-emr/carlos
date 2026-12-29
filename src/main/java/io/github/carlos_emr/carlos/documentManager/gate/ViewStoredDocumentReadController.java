@@ -40,13 +40,13 @@ public final class ViewStoredDocumentReadController extends ViewDocumentReadCont
 
     @RequestMapping(path = "/documentManager/ViewShowDocument", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/documentManager/showDocument.jsp")
-    public String viewShowDocument() throws Exception {
-        return execute();
+    public String viewShowDocument(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        return execute(request, response);
     }
 
     @RequestMapping(path = "/documentManager/ViewMultiPageDocDisplay", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/documentManager/MultiPageDocDisplay.jsp")
-    public String viewMultiPageDocDisplay() throws Exception {
-        return execute();
+    public String viewMultiPageDocDisplay(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        return execute(request, response);
     }
 }

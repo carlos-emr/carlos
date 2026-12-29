@@ -21,7 +21,6 @@
  */
 package io.github.carlos_emr.carlos.encounter.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.EncounterWindowDao;
 import io.github.carlos_emr.carlos.commn.model.EChart;
@@ -347,11 +346,8 @@ class EctSaveEncounterPatientIsolationUnitTest {
     }
 
     private String execute() throws Exception {
-        try (var servlet = mockStatic(CurrentRequest.class);
-             var _ = mockStatic(LogAction.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            return new EctSaveEncounterController(security, persister, windows).execute();
+        try (var _ = mockStatic(LogAction.class)) {
+            return new EctSaveEncounterController(security, persister, windows).execute(request, response);
         }
     }
 

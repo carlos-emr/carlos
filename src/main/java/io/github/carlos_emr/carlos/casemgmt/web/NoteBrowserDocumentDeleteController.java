@@ -33,6 +33,9 @@ import io.github.carlos_emr.carlos.utility.LogSafe;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+
 /**
  * Deletes a note-browser document through the POST-only mutation action flow.
  *
@@ -99,7 +102,7 @@ public class NoteBrowserDocumentDeleteController extends AbstractNoteBrowserDocu
 
     @RequestMapping(path = "/casemgmt/NoteBrowserDocumentDelete", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "methodNotAllowed", status = 405)
-    public String noteBrowserDocumentDelete() throws Exception {
-        return execute();
+    public String noteBrowserDocumentDelete(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        return execute(request, response);
     }
 }

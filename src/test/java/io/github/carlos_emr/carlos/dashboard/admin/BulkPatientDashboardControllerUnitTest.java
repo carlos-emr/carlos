@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 package io.github.carlos_emr.carlos.dashboard.admin;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.dashboard.handler.DiseaseRegistryHandler;
 import io.github.carlos_emr.carlos.dashboard.handler.ExcludeDemographicHandler;
 import io.github.carlos_emr.carlos.dashboard.handler.DemographicPatientStatusRosterStatusHandler;
@@ -56,8 +57,6 @@ class BulkPatientDashboardControllerUnitTest extends CarlosUnitTestBase {
         action = mock(BulkPatientDashboardController.class, CALLS_REAL_METHODS);
         request = new MockHttpServletRequest();
         response = new MockHttpServletResponse();
-        action.request = request;
-        action.response = response;
         user = mock(LoggedInInfo.class);
         when(user.getLoggedInProviderNo()).thenReturn("4245");
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), user);
@@ -93,7 +92,7 @@ class BulkPatientDashboardControllerUnitTest extends CarlosUnitTestBase {
     void shouldRejectGet_beforeDispatchCanMutatePatients(String method) {
         request.setMethod("GET");
         request.setParameter("method", method);
-        assertThat(action.execute()).isEqualTo("none");
+        assertThat(action.execute(request, response)).isEqualTo("none");
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(registry, messages);
@@ -103,7 +102,7 @@ class BulkPatientDashboardControllerUnitTest extends CarlosUnitTestBase {
     @ValueSource(strings = {"addToDiseaseRegistry", "excludePatients", "setPatientsInactive"})
     void shouldRejectGet_onDirectMutationEntryPoints(String method) throws Exception {
         request.setMethod("GET");
-        assertThat(action.getClass().getMethod(method).invoke(action)).isEqualTo("none");
+        assertThat(PageRequests.call(action, method, request, response)).isEqualTo("none");
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(registry, messages);
@@ -114,7 +113,7 @@ class BulkPatientDashboardControllerUnitTest extends CarlosUnitTestBase {
     void shouldRejectOtherMethodTokens_withoutMutatingPatients(String httpMethod) {
         request.setMethod(httpMethod);
         request.setParameter("method", "addToDiseaseRegistry");
-        assertThat(action.execute()).isEqualTo("none");
+        assertThat(action.execute(request, response)).isEqualTo("none");
         assertThat(response.getStatus()).isEqualTo(405);
         verifyNoInteractions(registry, messages);
     }
@@ -124,7 +123,7 @@ class BulkPatientDashboardControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod("GET");
         request.setParameter("method", "getICD9Description");
         when(registry.getDescription("250")).thenReturn("Diabetes");
-        assertThat(action.execute()).isNull();
+        assertThat(action.execute(request, response)).isNull();
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getContentAsString()).contains("\"icd9code\":\"250\"", "\"description\":\"Diabetes\"");
         verify(registry).getDescription("250");
@@ -135,7 +134,7 @@ class BulkPatientDashboardControllerUnitTest extends CarlosUnitTestBase {
     void shouldRegisterOnlySelectedPatients_whenPostIsAuthorized() {
         request.setMethod("POST");
         request.setParameter("method", "addToDiseaseRegistry");
-        assertThat(action.execute()).isNull();
+        assertThat(action.execute(request, response)).isNull();
         verify(registry).addToDiseaseRegistry(101, "250", "4245");
         verify(registry).addToDiseaseRegistry(102, "250", "4245");
         verifyNoMoreInteractions(registry);
@@ -148,14 +147,14 @@ class BulkPatientDashboardControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         request.setParameter("method", method);
         when(security.hasPrivilege(eq(user), anyString(), anyString(), isNull())).thenReturn(false);
-        assertThat(action.execute()).isEqualTo("unauthorized");
+        assertThat(action.execute(request, response)).isEqualTo("unauthorized");
         verifyNoInteractions(registry, messages);
     }
     @Test
     void shouldAuditAndNotifyOnlyInsertedPatients_whenAnActiveDiagnosisIsSkipped() {
         request.setMethod("POST");
         when(registry.addToDiseaseRegistry(101, "250", "4245")).thenReturn(501);
-        assertThat(action.addToDiseaseRegistry()).isNull();
+        assertThat(action.addToDiseaseRegistry(request, response)).isNull();
         logActionMock.verify(() -> LogAction.addLog("4245", LogConst.ADD, "DX", "501", request.getRemoteAddr(), "101"));
         logActionMock.verifyNoMoreInteractions();
         verify(messages).notifyProvider(anyString(), argThat(text -> text.contains("[101]") && !text.contains("102")), eq("4245"), isNull());
@@ -164,7 +163,7 @@ class BulkPatientDashboardControllerUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldNotAuditOrNotify_whenAllDiagnosesAlreadyExist() {
         request.setMethod("POST");
-        assertThat(action.addToDiseaseRegistry()).isNull();
+        assertThat(action.addToDiseaseRegistry(request, response)).isNull();
         logActionMock.verifyNoInteractions();
         verifyNoInteractions(messages);
     }
@@ -175,7 +174,7 @@ class BulkPatientDashboardControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("indicatorId", "42");
         when(exclusions.getDrilldownIdentifier(42)).thenReturn("owned-indicator");
         when(exclusions.excludeDemoIds(List.of(101, 102), "owned-indicator")).thenReturn(List.of(101));
-        assertThat(action.excludePatients()).isNull();
+        assertThat(action.excludePatients(request, response)).isNull();
         verify(messages).notifyProvider(anyString(), argThat(text -> text.contains("[101]") && !text.contains("102")), eq("4245"), isNull());
     }
 
@@ -185,7 +184,7 @@ class BulkPatientDashboardControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("indicatorId", "42");
         when(exclusions.getDrilldownIdentifier(42)).thenReturn("owned-indicator");
         when(exclusions.excludeDemoIds(List.of(101, 102), "owned-indicator")).thenReturn(List.of());
-        assertThat(action.excludePatients()).isNull();
+        assertThat(action.excludePatients(request, response)).isNull();
         verify(exclusions).excludeDemoIds(List.of(101, 102), "owned-indicator");
         verifyNoInteractions(messages);
     }
@@ -195,7 +194,7 @@ class BulkPatientDashboardControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         when(statuses.setPatientStatusInactive("101")).thenReturn(true);
         when(statuses.setPatientStatusInactive("102")).thenReturn(false);
-        assertThat(action.setPatientsInactive()).isNull();
+        assertThat(action.setPatientsInactive(request, response)).isNull();
         assertThat(response.getStatus()).isEqualTo(400);
         logActionMock.verify(() -> LogAction.addLog("4245", LogConst.UPDATE, LogConst.CON_DEMOGRAPHIC,
                 "101", request.getRemoteAddr(), "101", "patient_status: IN"));
@@ -206,7 +205,7 @@ class BulkPatientDashboardControllerUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldNotClaimInactiveUpdates_whenEveryUpdateFailed() {
         request.setMethod("POST");
-        assertThat(action.setPatientsInactive()).isNull();
+        assertThat(action.setPatientsInactive(request, response)).isNull();
         assertThat(response.getStatus()).isEqualTo(400);
         logActionMock.verifyNoInteractions();
         verifyNoInteractions(messages);
@@ -229,7 +228,7 @@ class BulkPatientDashboardControllerUnitTest extends CarlosUnitTestBase {
         when(messages.notifyProvider(anyString(), anyString(), eq("5000"), isNull())).thenReturn(false);
 
         try (LogCapture logs = LogCapture.forLogger(BulkPatientDashboardController.class)) {
-            action.execute();
+            action.execute(request, response);
 
             assertThat(logs.messages()).containsExactly(expected);
         }
@@ -245,7 +244,7 @@ class BulkPatientDashboardControllerUnitTest extends CarlosUnitTestBase {
         when(messages.notifyProvider(anyString(), anyString(), anyString(), isNull())).thenReturn(true);
 
         try (LogCapture logs = LogCapture.forLogger(BulkPatientDashboardController.class)) {
-            action.execute();
+            action.execute(request, response);
 
             assertThat(logs.messages()).singleElement().asString().endsWith(" reached 2 of 2 provider(s)");
         }
@@ -261,7 +260,7 @@ class BulkPatientDashboardControllerUnitTest extends CarlosUnitTestBase {
         when(messages.notifyProvider(anyString(), anyString(), eq("4245"), isNull())).thenReturn(true);
 
         try (LogCapture logs = LogCapture.forLogger(BulkPatientDashboardController.class)) {
-            action.execute();
+            action.execute(request, response);
 
             assertThat(logs.messages()).singleElement().asString().endsWith(" reached 1 of 1 provider(s)");
         }
@@ -275,7 +274,7 @@ class BulkPatientDashboardControllerUnitTest extends CarlosUnitTestBase {
         when(dashboards.getRequestedProviderNo(user)).thenReturn("5000");
 
         try (LogCapture logs = LogCapture.forLogger(BulkPatientDashboardController.class)) {
-            action.execute();
+            action.execute(request, response);
 
             assertThat(logs.messages()).singleElement().asString().endsWith(" reached 0 of 2 provider(s)");
         }
@@ -304,7 +303,7 @@ class BulkPatientDashboardControllerUnitTest extends CarlosUnitTestBase {
         when(lockedSnapshot.hasPrivilege(anyString(), anyString(), anyString())).thenReturn(true);
         when(security.readOnlySnapshot(eq(user), any())).thenReturn(lockedSnapshot);
 
-        assertThat(action.execute()).isEqualTo("none");
+        assertThat(action.execute(request, response)).isEqualTo("none");
         assertThat(response.getStatus()).isEqualTo(403);
         verifyNoInteractions(registry, exclusions, statuses, messages);
     }

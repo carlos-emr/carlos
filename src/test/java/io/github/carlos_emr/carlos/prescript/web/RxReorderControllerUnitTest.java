@@ -21,7 +21,6 @@
  */
 package io.github.carlos_emr.carlos.prescript.web;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
@@ -77,7 +76,6 @@ class RxReorderControllerUnitTest extends CarlosUnitTestBase {
 
     private static final int DEMOGRAPHIC_NO = 1001;
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private AutoCloseable mocks;
 
@@ -115,9 +113,6 @@ class RxReorderControllerUnitTest extends CarlosUnitTestBase {
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(mockLoggedInInfo);
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
         first = drug(77, 1);
         second = drug(78, 2);
@@ -127,7 +122,6 @@ class RxReorderControllerUnitTest extends CarlosUnitTestBase {
 
     @AfterEach
     void tearDown() throws Exception {
-        servletActionContextMock.close();
         loggedInInfoMock.close();
         mocks.close();
     }
@@ -146,7 +140,7 @@ class RxReorderControllerUnitTest extends CarlosUnitTestBase {
     void shouldRefuseNonPost_beforeAnySideEffect(String httpMethod) throws Exception {
         request.setMethod(httpMethod);
 
-        String result = newController(RxReorderController.class).execute();
+        String result = newController(RxReorderController.class).execute(request, response);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
@@ -169,7 +163,7 @@ class RxReorderControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("drugId", drugId == null ? "" : drugId);
         request.setParameter("swapDrugId", swapDrugId == null ? "" : swapDrugId);
 
-        String result = newController(RxReorderController.class).execute();
+        String result = newController(RxReorderController.class).execute(request, response);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
@@ -183,7 +177,7 @@ class RxReorderControllerUnitTest extends CarlosUnitTestBase {
         when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(), eq(DEMOGRAPHIC_NO))).thenReturn(false);
 
         RxReorderController action = newController(RxReorderController.class);
-        assertThatThrownBy(action::execute)
+        assertThatThrownBy(() -> action.execute(request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_rx)");
         verifyNoInteractions(mockDrugDao, mockCaseManagementManager);
@@ -192,7 +186,7 @@ class RxReorderControllerUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should swap the two drugs' positions for the named patient and answer ok")
     void shouldSwapPositions_whenBothDrugsBelongToPatient() throws Exception {
-        String result = newController(RxReorderController.class).execute();
+        String result = newController(RxReorderController.class).execute(request, response);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(200);
@@ -215,7 +209,7 @@ class RxReorderControllerUnitTest extends CarlosUnitTestBase {
         draft.getStashList().add(renewal);
         RxSessionBeanResolver.register(request.getSession(), draft);
 
-        assertThat(newController(RxReorderController.class).execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(RxReorderController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(status);
         assertThat(draft.getStashItem(0)).isSameAs(renewal);
@@ -236,7 +230,7 @@ class RxReorderControllerUnitTest extends CarlosUnitTestBase {
     @ValueSource(booleans = {true, false})
     void shouldRejectSwaps_acrossMergedChartBoundaries(boolean firstIsLinked) throws Exception {
         (firstIsLinked ? first : second).setDemographicId(DEMOGRAPHIC_NO + 1);
-        assertThat(newController(RxReorderController.class).execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(RxReorderController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(first.getPosition()).isEqualTo(1);
         assertThat(second.getPosition()).isEqualTo(2);
@@ -247,7 +241,7 @@ class RxReorderControllerUnitTest extends CarlosUnitTestBase {
     void shouldRejectTwoRows_fromTheSameLinkedChart() throws Exception {
         first.setDemographicId(DEMOGRAPHIC_NO + 1);
         second.setDemographicId(DEMOGRAPHIC_NO + 1);
-        assertThat(newController(RxReorderController.class).execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(RxReorderController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(409);
         verifyNoInteractions(mockDrugDao);
     }
@@ -257,7 +251,7 @@ class RxReorderControllerUnitTest extends CarlosUnitTestBase {
     void shouldRejectSwaps_whenPositionsAreMissingOrEqual(Integer from, Integer to) throws Exception {
         first.setPosition(from);
         second.setPosition(to);
-        assertThat(newController(RxReorderController.class).execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(RxReorderController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(409);
         verifyNoInteractions(mockDrugDao);
     }
@@ -268,7 +262,7 @@ class RxReorderControllerUnitTest extends CarlosUnitTestBase {
         // Another patient's drug id: it is never looked up outside this patient's list.
         request.setParameter("swapDrugId", "99");
 
-        String result = newController(RxReorderController.class).execute();
+        String result = newController(RxReorderController.class).execute(request, response);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(first.getPosition()).isEqualTo(1);

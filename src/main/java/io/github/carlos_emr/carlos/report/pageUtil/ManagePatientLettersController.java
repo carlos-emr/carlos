@@ -37,7 +37,6 @@ import java.util.List;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -76,9 +75,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
  */
 @PageController
 public class ManagePatientLettersController extends PageSupport implements UploadReceiver {
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
     private static Logger log = MiscUtils.getLogger();
     private final SecurityInfoManager securityInfoManager;
 
@@ -116,7 +112,7 @@ public class ManagePatientLettersController extends PageSupport implements Uploa
     @Outcome(name = "input", view = "/WEB-INF/jsp/report/ManageLetters.jsp")
     @Outcome(view = "/WEB-INF/jsp/report/GenerateLetters.jsp")
     @Outcome(name = "success_manage_from_prevention", view = "/WEB-INF/jsp/prevention/PreventionReporting.jsp")
-    public String execute() {
+    public String execute(HttpServletRequest request, HttpServletResponse response) {
         LoggedInInfo info = LoggedInInfo.getLoggedInInfoFromSession(request);
         PatientLetterTemplateAccess.requireManage(securityInfoManager, info);
 
@@ -137,7 +133,7 @@ public class ManagePatientLettersController extends PageSupport implements Uploa
 
         String reportName = request.getParameter("reportName");
         if (reportName == null || reportName.isBlank() || reportName.length() > 255 || reportFile == null) {
-            return uploadFailure(HttpServletResponse.SC_BAD_REQUEST, null);
+            return uploadFailure(request, response, HttpServletResponse.SC_BAD_REQUEST, null);
         }
         try (var input = PathValidationUtils.openValidatedUploadInputStream(reportFile)) {
             byte[] fileData = input.readNBytes(PatientLetterTemplateParser.MAX_TEMPLATE_BYTES + 1);
@@ -153,27 +149,28 @@ public class ManagePatientLettersController extends PageSupport implements Uploa
                     canonicalBytes);
         } catch (PatientLetterTemplateException ex) {
             log.warn("Letter template upload refused ({})", ex.problems().get(0).reason().name());
-            return uploadFailure(HttpServletResponse.SC_BAD_REQUEST, ex.problems());
+            return uploadFailure(request, response, HttpServletResponse.SC_BAD_REQUEST, ex.problems());
         } catch (PatientLetterRenderException ex) {
             if (ex.reason() == PatientLetterRenderException.Reason.BUSY) {
                 log.warn("Letter template upload refused (BUSY)");
-                return uploadFailure(HttpServletResponse.SC_SERVICE_UNAVAILABLE, null);
+                return uploadFailure(request, response, HttpServletResponse.SC_SERVICE_UNAVAILABLE, null);
             }
             log.warn("Letter template upload refused (CANNOT_PRINT)");
-            return uploadFailure(HttpServletResponse.SC_BAD_REQUEST, List.of(new Problem(Reason.CANNOT_PRINT, "")));
+            return uploadFailure(request, response,
+                    HttpServletResponse.SC_BAD_REQUEST, List.of(new Problem(Reason.CANNOT_PRINT, "")));
         } catch (FileValidationException ex) {
             log.warn("Letter template upload rejected ({})", ex.getClass().getSimpleName());
-            return uploadFailure(HttpServletResponse.SC_BAD_REQUEST, null);
+            return uploadFailure(request, response, HttpServletResponse.SC_BAD_REQUEST, null);
         } catch (IOException ex) {
             if (ex.getCause() instanceof SecurityException) {
                 log.warn("Letter template upload content rejected");
-                return uploadFailure(HttpServletResponse.SC_BAD_REQUEST, null);
+                return uploadFailure(request, response, HttpServletResponse.SC_BAD_REQUEST, null);
             }
             log.error("Letter template upload failed ({})", ex.getClass().getSimpleName());
-            return uploadFailure(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, null);
+            return uploadFailure(request, response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, null);
         } catch (RuntimeException ex) {
             log.error("Letter template upload failed ({})", ex.getClass().getSimpleName());
-            return uploadFailure(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, null);
+            return uploadFailure(request, response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, null);
         }
 
         if (log.isTraceEnabled()) {
@@ -186,7 +183,8 @@ public class ManagePatientLettersController extends PageSupport implements Uploa
         return SUCCESS;
     }
 
-    private String uploadFailure(int status, List<Problem> problems) {
+    private String uploadFailure(HttpServletRequest request, HttpServletResponse response,
+            int status, List<Problem> problems) {
         response.setStatus(status);
         request.setAttribute("letterUploadFailed", Boolean.TRUE);
         if (problems != null && !problems.isEmpty()) {
@@ -249,7 +247,7 @@ public class ManagePatientLettersController extends PageSupport implements Uploa
     /**
      * Receives the multipart upload from Struts 7's {@code ActionFileUploadInterceptor}.
      * Only the {@code reportFile} input is accepted; its temp file is checked against the allowed
-     * upload roots here and again in {@link #execute()} before it is read.
+     * upload roots here and again in {@link #execute} before it is read.
      *
      * @param uploadedFiles List&lt;UploadedFile&gt; the files in the request; may be {@code null}
      */

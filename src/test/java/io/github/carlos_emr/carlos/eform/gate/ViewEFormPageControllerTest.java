@@ -17,8 +17,6 @@ import jakarta.servlet.RequestDispatcher;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -48,7 +46,6 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 @Tag("eform")
 class ViewEFormPageControllerTest extends CarlosUnitTestBase {
 
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private AutoCloseable mocks;
 
@@ -70,10 +67,6 @@ class ViewEFormPageControllerTest extends CarlosUnitTestBase {
         mocks = MockitoAnnotations.openMocks(this);
         registerMock(SecurityInfoManager.class, mockSecurityInfoManager);
 
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
-
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(mockLoggedInInfo);
@@ -92,20 +85,16 @@ class ViewEFormPageControllerTest extends CarlosUnitTestBase {
         if (loggedInInfoMock != null) {
             loggedInInfoMock.close();
         }
-        if (servletActionContextMock != null) {
-            servletActionContextMock.close();
-        }
         if (mocks != null) {
             mocks.close();
         }
-        PageRequests.clear();
     }
 
     @Test
     void shouldForwardResolvedView() throws Exception {
         when(mockRequest.getServletPath()).thenReturn("/eform/efmformmanager");
 
-        String result = action.execute();
+        String result = action.execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         verify(mockDispatcher).forward(mockRequest, mockResponse);
@@ -119,7 +108,7 @@ class ViewEFormPageControllerTest extends CarlosUnitTestBase {
         when(mockRequest.getServletPath()).thenReturn("/eform/fieldNoteReport/" + page);
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_eform"), eq("r"), isNull()))
                 .thenReturn(true);
-        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class)
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse)).isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_admin.fieldnote)");
     }
 
@@ -130,7 +119,7 @@ class ViewEFormPageControllerTest extends CarlosUnitTestBase {
         when(mockRequest.getServletPath()).thenReturn("/eform/fieldNoteReport/fieldnoteselect");
         when(mockRequest.getMethod()).thenReturn(method);
         when(mockRequest.getParameter(parameter)).thenReturn("1");
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
         verify(mockResponse).setHeader("Allow", "POST");
         verify(mockResponse).sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         org.mockito.Mockito.verifyNoInteractions(mockDispatcher);
@@ -146,7 +135,7 @@ class ViewEFormPageControllerTest extends CarlosUnitTestBase {
                 .thenReturn(writable);
         when(mockRequest.getRequestDispatcher("/WEB-INF/jsp/eform/fieldNoteReport/fieldnotereport.jsp"))
                 .thenReturn(mockDispatcher);
-        action.execute();
+        action.execute(mockRequest, mockResponse);
         verify(mockRequest).setAttribute("canManageFieldNotes", writable);
         verify(mockDispatcher).forward(mockRequest, mockResponse);
     }
@@ -160,7 +149,7 @@ class ViewEFormPageControllerTest extends CarlosUnitTestBase {
                 .thenReturn(true);
         when(mockRequest.getRequestDispatcher("/WEB-INF/jsp/eform/fieldNoteReport/fieldnoteselect.jsp"))
                 .thenReturn(mockDispatcher);
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
         verify(mockDispatcher).forward(mockRequest, mockResponse);
     }
 
@@ -168,7 +157,7 @@ class ViewEFormPageControllerTest extends CarlosUnitTestBase {
     void shouldReturn404WhenRouteIsUnknown() throws Exception {
         when(mockRequest.getServletPath()).thenReturn("/eform/doesNotExist");
 
-        String result = action.execute();
+        String result = action.execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         verify(mockResponse).sendError(HttpServletResponse.SC_NOT_FOUND);
@@ -179,7 +168,7 @@ class ViewEFormPageControllerTest extends CarlosUnitTestBase {
         when(mockRequest.getMethod()).thenReturn("POST");
         when(mockRequest.getServletPath()).thenReturn("/eform/efmformmanager");
 
-        String result = action.execute();
+        String result = action.execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         verify(mockResponse).setHeader("Allow", "GET, HEAD");
@@ -191,7 +180,7 @@ class ViewEFormPageControllerTest extends CarlosUnitTestBase {
         when(mockRequest.getMethod()).thenReturn("POST");
         when(mockRequest.getServletPath()).thenReturn("/eform/efmformmanageredit");
 
-        String result = action.execute();
+        String result = action.execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         verify(mockResponse).setHeader("Allow", "GET, HEAD, POST");
@@ -206,7 +195,7 @@ class ViewEFormPageControllerTest extends CarlosUnitTestBase {
                 .thenReturn(mockDispatcher);
         when(mockRequest.getServletPath()).thenReturn("/eform/efmformmanageredit");
 
-        String result = action.execute();
+        String result = action.execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         verify(mockDispatcher).forward(mockRequest, mockResponse);
@@ -220,7 +209,7 @@ class ViewEFormPageControllerTest extends CarlosUnitTestBase {
         when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_eform", "w", null))
                 .thenReturn(true);
 
-        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class)
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse)).isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_admin.eform or _admin)");
         org.mockito.Mockito.verifyNoInteractions(mockDispatcher);
     }
@@ -233,7 +222,7 @@ class ViewEFormPageControllerTest extends CarlosUnitTestBase {
         when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_admin", "w", null))
                 .thenReturn(true);
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
         verify(mockDispatcher).forward(mockRequest, mockResponse);
     }
 
@@ -243,7 +232,7 @@ class ViewEFormPageControllerTest extends CarlosUnitTestBase {
                 .thenReturn(false);
         when(mockRequest.getServletPath()).thenReturn("/eform/efmpatientformlist");
 
-        assertThatThrownBy(() -> action.execute())
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_eform");
     }
@@ -256,7 +245,7 @@ class ViewEFormPageControllerTest extends CarlosUnitTestBase {
                 .thenReturn(mockDispatcher);
         when(mockRequest.getServletPath()).thenReturn("/eform/eformGenerator");
 
-        String result = action.execute();
+        String result = action.execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         verify(mockSecurityInfoManager)
@@ -270,7 +259,7 @@ class ViewEFormPageControllerTest extends CarlosUnitTestBase {
                 .thenReturn(false);
         when(mockRequest.getServletPath()).thenReturn("/eform/eformGenerator");
 
-        assertThatThrownBy(() -> action.execute())
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_admin.eform or _admin)");
     }

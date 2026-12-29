@@ -22,7 +22,6 @@
  */
 package io.github.carlos_emr.carlos.admin.web;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -60,7 +59,6 @@ class DisplayDocumentDescriptionTemplateControllerUnitTest {
     private MockHttpServletRequest request;
     private SecurityInfoManager security;
     private LoggedInInfo user;
-    private MockedStatic<CurrentRequest> servletContext;
     private MockedStatic<LoggedInInfo> loggedInInfoStatic;
 
     @BeforeEach
@@ -68,8 +66,6 @@ class DisplayDocumentDescriptionTemplateControllerUnitTest {
         request = new MockHttpServletRequest("GET", "/carlos/admin/DisplayDocumentDescriptionTemplate");
         security = mock(SecurityInfoManager.class);
         user = mock(LoggedInInfo.class);
-        servletContext = mockStatic(CurrentRequest.class);
-        servletContext.when(CurrentRequest::getRequest).thenReturn(request);
         loggedInInfoStatic = mockStatic(LoggedInInfo.class);
         loggedInInfoStatic.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(user);
@@ -78,7 +74,6 @@ class DisplayDocumentDescriptionTemplateControllerUnitTest {
     @AfterEach
     void tearDown() {
         loggedInInfoStatic.close();
-        servletContext.close();
     }
 
     private void grant(String object, String right) {
@@ -86,7 +81,7 @@ class DisplayDocumentDescriptionTemplateControllerUnitTest {
     }
 
     private String open() {
-        return new DisplayDocumentDescriptionTemplateController(security).execute();
+        return new DisplayDocumentDescriptionTemplateController(security).execute(request);
     }
 
     @Test

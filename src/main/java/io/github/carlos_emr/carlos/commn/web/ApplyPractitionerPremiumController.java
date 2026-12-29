@@ -35,7 +35,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -54,10 +53,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 @PageController
 public class ApplyPractitionerPremiumController extends PageSupport {
-    HttpServletRequest request = CurrentRequest.getRequest();
-    HttpServletResponse response = CurrentRequest.getResponse();
-
-
     private final BillingONPremiumDao bPremiumDao;
     private final SecurityInfoManager securityInfoManager;
     private final ProviderDao providerDao;
@@ -72,11 +67,11 @@ public class ApplyPractitionerPremiumController extends PageSupport {
     @RequestMapping(path = "/billing/CA/ON/ApplyPractitionerPremium", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(forward = "/billing/CA/ON/ViewGenRADesc")
     @Outcome(name = "failure", view = "/WEB-INF/jsp/error/failure.jsp")
-    public String execute() {
-        return applyPremium();
+    public String execute(HttpServletRequest request, HttpServletResponse response) {
+        return applyPremium(request, response);
     }
 
-    public String applyPremium() {
+    public String applyPremium(HttpServletRequest request, HttpServletResponse response) {
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_billing", "w", null)) {
             throw new SecurityException("missing required sec object (_billing)");
         }

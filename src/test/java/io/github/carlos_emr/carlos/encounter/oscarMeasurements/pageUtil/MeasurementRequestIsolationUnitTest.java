@@ -1,7 +1,6 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
@@ -267,28 +266,20 @@ class MeasurementRequestIsolationUnitTest extends CarlosUnitTestBase {
     }
 
     private String read(Read endpoint, MockHttpServletRequest request, MockHttpServletResponse response) throws Exception {
-        try (var servlet = mockStatic(CurrentRequest.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            PageSupport action = switch (endpoint) {
-                case HISTORY -> newController(EctSetupDisplayHistoryController.class);
-                case INDEX -> newController(EctSetupHistoryIndexController.class);
-                case SETUP -> newController(EctSetupMeasurementsController.class);
-            };
-            return PageRequests.call(action, "execute");
-        }
+        PageSupport action = switch (endpoint) {
+            case HISTORY -> newController(EctSetupDisplayHistoryController.class);
+            case INDEX -> newController(EctSetupHistoryIndexController.class);
+            case SETUP -> newController(EctSetupMeasurementsController.class);
+        };
+        return PageRequests.call(action, "execute", request, response);
     }
 
     private String delete(MockHttpServletRequest request, MockHttpServletResponse response,
                           String type, String... ids) throws Exception {
-        try (var servlet = mockStatic(CurrentRequest.class)) {
-            servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            EctDeleteDataController action = newController(EctDeleteDataController.class);
-            action.setType(type);
-            action.setDeleteCheckbox(ids);
-            return action.execute();
-        }
+        EctDeleteDataController action = newController(EctDeleteDataController.class);
+        action.setType(type);
+        action.setDeleteCheckbox(ids);
+        return action.execute(request, response);
     }
 
     private void assertGlobalUnchanged() {
