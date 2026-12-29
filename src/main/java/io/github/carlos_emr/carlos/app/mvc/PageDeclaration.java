@@ -32,6 +32,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseBody;
 import org.springframework.web.bind.annotation.ValueConstants;
 
 import io.github.carlos_emr.carlos.app.mvc.access.AccessInterceptor;
@@ -153,8 +154,10 @@ final class PageDeclaration {
         if (!Modifier.isPublic(method.getModifiers()) || Modifier.isStatic(method.getModifiers())) {
             mistakes.add("a handler is a public instance method");
         }
-        if (method.getReturnType() != String.class && method.getReturnType() != void.class) {
-            mistakes.add("a handler returns the name of its answer, or nothing");
+        if (method.isAnnotationPresent(ResponseBody.class)
+                || method.getReturnType() != String.class && method.getReturnType() != void.class) {
+            mistakes.add("a handler returns the name of its answer, or nothing if it writes the answer itself:"
+                    + " JSON with JsonResponseWriter, a PDF with ReportPdfResponse");
         }
         if (standard && method.getReturnType() == void.class && !takes(HttpServletResponse.class::equals)) {
             mistakes.add("a handler that returns nothing needs the response to write its answer to");

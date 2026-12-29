@@ -322,10 +322,12 @@ A handler that writes the answer itself follows these rules:
 
 - Build the content first. Then set the headers, then write. An exception before the first byte still gets the error page
   with its status, and what the headers said about the file is taken back.
-- Check generated content before you announce it. A PDF starts with `%PDF`.
+- Check generated content before you announce it.
 - Notes such as "printed" and audit entries come before the headers, or are caught and logged after the last byte. A
   failure at that point cannot be shown any more: the connection is cut, so that half a file does not look complete.
-- Serialize JSON with Jackson and set `application/json`. UTF-8 is set already.
+- Write JSON with `JsonResponseWriter.write(response, body)`, or `write(response, status, body)` for a refusal that a
+  script reads. Write a PDF with `ReportPdfResponse`, which checks it. Nothing else is needed against caches and guessed
+  types: `ResponseDefaultsFilter` sets those headers for every address.
 - Use an address of its own for a download. A handler that sometimes shows a page and sometimes sends a file returns the
   page name in one case and `null` in the other.
 
@@ -526,7 +528,7 @@ io.github.carlos_emr.carlos.admin.web.ClinicNoticesController.save: nothing says
 | `the address "x" must start with one slash` | Write the address from the root of the application |
 | `a page is chosen by address and HTTP method only` | Remove `headers`, `consumes`, `produces` or `version` |
 | `params can only refuse a parameter the address no longer takes` | Give [the operation an address of its own](#http-methods-and-operations) |
-| `a handler returns the name of its answer, or nothing` | Return a `String`, or write to the response in a `void` handler |
+| `a handler returns the name of its answer, or nothing if it writes the answer itself …` | Return a `String`, or [write to the response](#downloads-and-json) in a `void` handler. Nothing here reads a `ResponseEntity` or a `@ResponseBody` |
 | `a handler that returns nothing needs the response to write its answer to` | Add the argument `HttpServletResponse` |
 | `nothing says where the argument … comes from` | Use an argument from [the list](#what-a-handler-can-take), or add `@RequestParam` or `@ModelAttribute` |
 | `the argument … can be missing, and there is no int for that` | Use `Integer` |

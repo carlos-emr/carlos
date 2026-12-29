@@ -463,7 +463,7 @@ class StandardControllerUnitTest {
                 Arguments.of(Silent.class, "needs the response to write its answer to"),
                 Arguments.of(SilentAboutException.class, "failed: a handler that returns nothing needs the response"),
                 Arguments.of(DataAboutException.class, "failed: a handler returns the name of its answer, or nothing"),
-                Arguments.of(Data.class, "nothing acts on @ResponseBody"),
+                Arguments.of(Data.class, "or nothing if it writes the answer itself: JSON with JsonResponseWriter"),
                 Arguments.of(InTransaction.class, "nothing acts on @Transactional"),
                 Arguments.of(Mixed.class, "nothing acts on @Outcome"),
                 Arguments.of(ListInForm.class, "ListForm.files cannot be read from a request as List<File>"),
