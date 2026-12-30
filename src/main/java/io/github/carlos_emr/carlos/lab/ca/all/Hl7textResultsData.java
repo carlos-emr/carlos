@@ -54,7 +54,6 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
-import io.github.carlos_emr.carlos.lab.ca.all.parsers.PATHL7Handler;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.dao.ConsultDocsDao;
@@ -457,19 +456,7 @@ public class Hl7textResultsData {
                 String labname = h.getPatientLocation();
                 String accession = h.getAccessionNum();
                 String req_datetime = h.getRequestDate(i);
-                String observationDate = h.getTimeStamp(i, j);
-
-                // Excelleris sends in OBR-7 when the specimen was collected and in OBX-14 when the result
-                // was completed, which can be days later. The other parsers choose in getTimeStamp.
-                String collected = "";
-                if (h instanceof PATHL7Handler bc) {
-                    collected = bc.getObservationDate(i);
-                } else if (h instanceof ExcellerisOntarioHandler on) {
-                    collected = on.getObservationDate(i);
-                }
-                if (parseObservationDate(collected) != null) {
-                    observationDate = collected;
-                }
+                String observationDate = MessageHandler.measurementTime(h, i, j);
 
                 String olis_status = h.getOBXResultStatus(i, j);
                 String sourceFlag = h.getOBXAbnormalFlag(i, j);
