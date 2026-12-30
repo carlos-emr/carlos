@@ -41,6 +41,7 @@ RELEASE_BUILD_INPUTS = frozenset({
     "scripts/check-demo-additive.sh",
     "scripts/ontario-clinic/browser.js",
     "scripts/ontario-clinic/requirements.txt",
+    "scripts/ontario-clinic/requirements-audit.txt",
     "LICENSES/AGPL-3.0-or-later.txt",
     "scripts/schema-contract.py",
     "scripts/check-war-container-apis.py",

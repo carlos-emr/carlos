@@ -473,7 +473,7 @@ class ScopeInventoryTest(unittest.TestCase):
     def test_scripts_named_by_debian_rules_are_production_inputs(self):
         scope = module_from("release_scope_rules_inputs", "release-scope-audit.py")
         rules = (Path(__file__).resolve().parents[2] / "debian/rules").read_text()
-        inputs = set(re.findall(r"scripts/[A-Za-z0-9_./-]+\.(?:sh|py)\b", rules))
+        inputs = set(re.findall(r"scripts/[A-Za-z0-9_./-]+\.(?:sh|py|txt)\b", rules))
         self.assertGreaterEqual(len(inputs), 6)
         for path in inputs:
             with self.subTest(path=path):
@@ -484,7 +484,8 @@ class ScopeInventoryTest(unittest.TestCase):
         # stage-demo ships the standalone self-test too. New matching sources ship automatically.
         for path in ("scripts/ontario-clinic/test_clinic.py", "scripts/ontario-clinic/another.py",
                      "scripts/ontario-clinic/another.sql", "scripts/ontario-clinic/another.toml",
-                     "scripts/ontario-clinic/requirements.txt", "scripts/ontario-clinic/browser.js",
+                     "scripts/ontario-clinic/requirements.txt", "scripts/ontario-clinic/requirements-audit.txt",
+                     "scripts/ontario-clinic/browser.js",
                      "LICENSES/AGPL-3.0-or-later.txt", "docs/ontario-demo.md", "docs/ontario-demo-review.md"):
             with self.subTest(path=path):
                 self.assertTrue(scope.runtime_path(path), path)
