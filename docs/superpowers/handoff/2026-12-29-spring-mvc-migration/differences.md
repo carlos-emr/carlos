@@ -101,6 +101,7 @@ D136. A bulk message update warns about invalid selections without copying the s
 - The Excelleris ownership test sets its temporary directory to 0750 explicitly. With a 0077 umask the fixture used to start at 0700, so the test could not tell whether the client had changed its permissions. The client and upload protocol are unchanged.
 - The test route table keeps the full dispatch target for each outcome. When assembling the test web application, outcomes such as `setTicklerPreferences.jsp?error` refer to the same file as the plain JSP. The server used to look for a second file with a question mark in its name.
 - Test data generation uses Java reflection to leave static fields alone. Removing the validation and Struts dependencies also removed the transitive Javassist class that the test helper imported. `EntityDataGeneratorUnitTest` checks both the generated instance field and the shared default.
+- The prevention chart fixture runs the manager’s real `getHiddenItems()` method. A mock of the interface returned an empty set without reading the clinic setting. The test checks one bulk lookup and one setting read for several doses.
 
 ## Coverage
 

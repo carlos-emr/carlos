@@ -45,6 +45,7 @@ import io.github.carlos_emr.carlos.managers.CanadianVaccineCatalogueManager;
 import io.github.carlos_emr.carlos.managers.DHIRSubmissionManager;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.PreventionManager;
+import io.github.carlos_emr.carlos.managers.PreventionManagerImpl;
 import io.github.carlos_emr.carlos.test.mocks.MockInvocationReleaseExtension;
 import io.github.carlos_emr.carlos.test.web.FieldNames;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
@@ -206,6 +207,10 @@ class AddPreventionDataDisambiguateJspIntegrationTest {
         PartialDateDao dates = mock(PartialDateDao.class);
         when(dates.getDatePartial(any(String.class), any(Integer.class), any(Integer.class), any(Integer.class)))
                 .thenAnswer(call -> call.getArgument(0));
+        // Exercise the page's bulk lookup and count the underlying clinic setting read as well.
+        var settings = mock(PreventionManagerImpl.class);
+        when(settings.getCustomPreventionItems()).thenReturn("");
+        when(settings.getHiddenItems()).thenCallRealMethod();
         server = JspRenderServer.builder(directory)
                 .jsp(PAGE)
                 .jsp(ADD)
@@ -214,7 +219,7 @@ class AddPreventionDataDisambiguateJspIntegrationTest {
                 .bean(ProviderDao.class, mock(ProviderDao.class))
                 .bean(DHIRSubmissionManager.class, mock(DHIRSubmissionManager.class))
                 .bean(UserPropertyDAO.class, mock(UserPropertyDAO.class))
-                .bean(PreventionManager.class, mock(PreventionManager.class))
+                .bean(PreventionManager.class, settings)
                 .bean(PreventionDS.class, new PreventionDSImpl())
                 .bean(CdsSourceFieldPresenceResolver.class, mock(CdsSourceFieldPresenceResolver.class))
                 .bean(CaseManagementManager.class, mock(CaseManagementManager.class))
@@ -533,6 +538,7 @@ class AddPreventionDataDisambiguateJspIntegrationTest {
                 Document chart = openChart();
                 assertThat(entry(chart, 18).text()).contains("Submitted");
                 assertThat(entry(chart, 19).text()).doesNotContain("Submitted");
+                verify(settings).getHiddenItems();
                 verify(settings).getCustomPreventionItems();
                 verify(settings, never()).hideItem(any());
                 verify(dao).findNotDeletedByDemographicId(CHART_PATIENT);
