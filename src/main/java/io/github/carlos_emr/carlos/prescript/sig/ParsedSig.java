@@ -83,7 +83,7 @@ public record ParsedSig(ExactAmount minDose, ExactAmount maxDose, String method,
 
     /** A daily supply calculation does not imply a once-daily administration. */
     public String administrationFrequency() {
-        if (use == Use.UNRESOLVED || use == Use.CONDITIONAL) {
+        if (use == Use.UNRESOLVED || use == Use.CONDITIONAL && minDose.isZero()) {
             return "";
         }
         return division == null || frequencyCode.isEmpty() ? frequencyCode : division.frequency();

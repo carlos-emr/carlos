@@ -109,7 +109,7 @@ final class SigAnswerComposer {
             }
             // An explicit route, verb or named dosage form can independently introduce a count.
             if (dose.unit() == DoseUnit.UNSTATED && dose.strength() != null && reading.routes().isEmpty()
-                    && reading.method().verb().isEmpty()
+                    && reading.method().verb().isEmpty() && !DoseUnit.isFormInAStrength(tokens.at(i - 1).word())
                     && (form.isUnknown() || !strength.isComparableWith(unit.unit()))) {
                 unconfirmed(i, i + 3);
             }

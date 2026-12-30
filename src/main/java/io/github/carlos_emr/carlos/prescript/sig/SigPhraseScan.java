@@ -107,7 +107,7 @@ final class SigPhraseScan {
     void add(SigPhrase phrase) {
         int numInName = state.numberInName();
         if (phrase instanceof Dose && numInName >= 0) {
-            buffer.append(new SigPhrase.Doubtful(SigDoubt.UNREAD_NUMBER, tokens.at(numInName).text()));
+            buffer.append(new SigPhrase.Doubtful(SigDoubt.UNREAD_NUMBER, tokens.originalWord(numInName)));
             state.clearNumberInName();
         }
         if (phrase instanceof SigPhrase.Joint joint) {
@@ -128,7 +128,7 @@ final class SigPhraseScan {
     }
 
     void doubt(SigDoubt why, int i) {
-        add(new SigPhrase.Doubtful(why, tokens.at(i).text()));
+        add(new SigPhrase.Doubtful(why, tokens.originalWord(i)));
     }
 
     /** Quote the whole unresolved phrase, including the verb, in the card's existing unread-text notice. */
@@ -159,7 +159,7 @@ final class SigPhraseScan {
     }
 
     void leaveUnexplained(int i) {
-        buffer.leaveUnexplained(tokens.at(i).text());
+        buffer.leaveUnexplained(tokens.originalWord(i));
     }
 
     void replaceLast(SigPhrase phrase) {

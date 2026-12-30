@@ -77,6 +77,10 @@ final class SigTokens {
         this(SigText.normalized(text), false, tokens);
     }
 
+    String originalWord(int i) {
+        return at(i) == SigToken.ABSENT ? "" : span(i, i + 1).words();
+    }
+
     SigText.Span span(int from, int next) {
         return source.span(at(from).start(), at(next - 1).end());
     }

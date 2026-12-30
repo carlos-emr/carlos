@@ -116,6 +116,8 @@ class SigInterpretationUnitTest {
     void shouldRequireProductEvidence_whenAUnitlessCountFollowsStrength() {
         String course = "lévofloxacine 500 milligrammes 1 par jour pendant 7 jours";
         var tablets = new ProductContext("TABLET", "500 mg", "mg", "", false, "");
+        String named = "azithromycine comprimés 500 milligrammes 1 par jour pendant 3 jours";
+        assertThat(SigParser.parse(named, ProductContext.EMPTY).suggestedQuantity()).isEqualTo(3);
         assertThat(SigParser.parse(course, tablets).suggestedQuantity()).isEqualTo(7);
         for (var product : new ProductContext[]{ProductContext.EMPTY, ProductContext.ofForm("TABLET"),
                 new ProductContext("TABLET", "250 mg", "mg", "", false, ""),
@@ -164,6 +166,14 @@ class SigInterpretationUnitTest {
                 .isEqualTo(SigReading.Relation.SUCCESSIVE);
     }
 
+
+    @Test
+    void shouldRetainExplicitFrequency_whenAConditionQualifiesACountableDose() {
+        ParsedSig answer = SigParser.parse("Take 1 tablet BID if BP 120-140 for 7 days", ProductContext.EMPTY);
+        assertThat(answer.use()).isEqualTo(ParsedSig.Use.CONDITIONAL);
+        assertThat(answer.administrationFrequency()).isEqualTo("BID");
+        assertThat(answer.quantityKind()).isEqualTo(ParsedSig.QuantityKind.BOUND);
+    }
 
     @Test
     void shouldMapOriginalOffsets_whenAccentsAndWhitespaceCollapse() {
