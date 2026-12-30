@@ -12,6 +12,7 @@
  * inclusive (an appointment and an encounter note dated on it are counted) and that percentages read as
  * clean numbers (issue #4176; both hold on 2026.08 now). The Billing figure counts Ontario invoices: on an Ontario
  * schema it reads 0 for the idle provider, on any other (BC) it reads "n/a", where the report used to answer HTTP 500.
+ * The final comparison adds one HL7 lab and one non-lab document in separate months (#7766).
  * Fixtures: an idle demo provider (no patients or activity of any kind, else SKIP), six active + one inactive patient (marker surname), appointments, encounter
  * notes and prescriptions with the marker; all deleted in cleanup and checked gone. Counts are scoped to the
  * owned provider, so nothing global is asserted.
@@ -65,8 +66,77 @@ function idleProviderNo(sql) {
   return free[0][0];
 }
 
+/**
+ * An electronic result received in May and a non-lab document received in June (#7766).
+ * Seed their own message, metadata and patient links so a report joining to the source
+ * records can distinguish both. No files are opened or created by this aggregate report.
+ */
+function seedUsageInbox(s, prov, patient) {
+  const { sql, marker } = s;
+  const may = '2024-05-15 12:00:00';
+  const june = '2024-06-15 12:00:00';
+  const message = Buffer.from([
+    `MSH|^~\\&|PATHL7|CW|CARLOS|TEST|20240515120000||ORU^R01|${marker}|P|2.3`,
+    `PID|||||${marker}^Usage0||20200101|M`,
+    `OBR|1||${marker}|CHEM^Chemistry|||20240515120000`,
+    'OBX|1|NM|2345-7^Glucose Random||5.2|mmol/L|3.3-7.7|N|||F|||20240515120000',
+  ].join('\r')).toString('base64');
+  const filename = marker + '.pdf';
+  // The roster patient was created by this workflow. Count its link rows independently
+  // of the source records so a dangling link still fails cleanup.
+  const owned = () => sql.value(`SELECT
+    (SELECT COUNT(*) FROM providerLabRouting WHERE provider_no=? AND comment=?)
+    + (SELECT COUNT(*) FROM hl7TextMessage WHERE message=?)
+    + (SELECT COUNT(*) FROM hl7TextInfo WHERE accessionNum=?)
+    + (SELECT COUNT(*) FROM document WHERE docfilename=?)
+    + (SELECT COUNT(*) FROM patientLabRouting WHERE demographic_no=?)
+    + (SELECT COUNT(*) FROM ctl_document WHERE module='demographic' AND module_id=?)`,
+  [prov, marker, message, marker, filename, patient, patient]);
+  h.assert(owned() === '0', 'Usage Report inbox fixture already exists');
+  const lab = 'SELECT lab_id FROM hl7TextMessage WHERE message=?';
+  const doc = 'SELECT document_no FROM document WHERE docfilename=? AND docdesc=?';
+  const statement = (query, ...parameters) => ({ query, parameters });
+  s.cleanup(() => {
+    sql.transaction([
+      statement('DELETE FROM providerLabRouting WHERE provider_no=? AND comment=?', prov, marker),
+      statement(`DELETE FROM patientLabRouting WHERE demographic_no=? AND
+        ((lab_type='HL7' AND lab_no IN (${lab})) OR (lab_type='DOC' AND lab_no IN (${doc})))`,
+        patient, message, filename, marker),
+      statement(`DELETE FROM ctl_document WHERE module='demographic' AND module_id=? AND document_no IN (${doc})`,
+        patient, filename, marker),
+      statement('DELETE FROM hl7TextInfo WHERE accessionNum=? AND label=?', marker, marker),
+      statement('DELETE FROM hl7TextMessage WHERE message=?', message),
+      statement('DELETE FROM document WHERE docfilename=? AND docdesc=?', filename, marker),
+    ]);
+    h.assert(owned() === '0', 'Usage Report inbox fixtures were not removed');
+  });
+  sql.transaction([
+    statement(`INSERT INTO hl7TextMessage (fileUploadCheck_id,message,type,serviceName,created)
+      VALUES (0,?,'PATHL7','UsageReport',?)`, message, may),
+    statement('SET @usageLab=LAST_INSERT_ID()'),
+    statement(`INSERT INTO hl7TextInfo (lab_no,sex,result_status,final_result_count,obr_date,priority,
+      discipline,last_name,first_name,report_status,accessionNum,label)
+      VALUES (@usageLab,'M','A',1,?,'R','CHEM',?,'Usage0','F',?,?)`, may, marker, marker, marker),
+    statement(`INSERT INTO document (doctype,docdesc,docfilename,doccreator,responsible,status,contenttype,
+      public1,number_of_pages,restrictToProgram,observationdate,updatedatetime,contentdatetime)
+      VALUES ('others',?,?,?,?,'A','application/pdf',0,1,0,DATE(?),?,?)`, marker, filename, prov, prov, june, june, june),
+    statement('SET @usageDoc=LAST_INSERT_ID()'),
+    statement(`INSERT INTO ctl_document (module,module_id,document_no,status)
+      VALUES ('demographic',?,@usageDoc,'A')`, patient),
+    statement(`INSERT INTO patientLabRouting (demographic_no,lab_no,lab_type,created)
+      VALUES (?,@usageLab,'HL7',?),(?,@usageDoc,'DOC',?)`, patient, may, patient, june),
+    statement(`INSERT INTO providerLabRouting (provider_no,lab_no,status,comment,timestamp,lab_type)
+      VALUES (?,@usageLab,'N',?,?,'HL7'),(?,@usageDoc,'N',?,?,'DOC')`, prov, marker, may, prov, marker, june),
+  ]);
+  const routes = sql.rows(`SELECT lab_type, DATE(timestamp) FROM providerLabRouting
+    WHERE provider_no=? ORDER BY timestamp`, [prov]);
+  h.assert(owned() === '8' && routes.length === 2 && routes[0].join() === 'HL7,2024-05-15' && routes[1].join() === 'DOC,2024-06-15',
+    'Usage Report needs one owned May lab and one June document with their patient and provider links');
+}
+
 async function workflow(s) {
-  const { sql, marker, context, recorder, patient } = s;
+  const { sql, marker, context, recorder } = s;
+  let rosterPatient;
   const q = h.sqlString;
   const prov = idleProviderNo(sql);
   const today = new Date();
@@ -96,6 +166,7 @@ async function workflow(s) {
         VALUES (${q(marker)}, ${q('Usage' + index)}, ${q(y)}, ${q(m)}, ${q(d)}, ${q(sex)}, ${q(status)}, ${q(prov)},
         'ON', 'ON', 'NR', NOW()); SELECT LAST_INSERT_ID()`);
     });
+    rosterPatient = ids[0];
     const appt = (date, label) => sql.execute(`INSERT INTO appointment (provider_no, appointment_date, start_time, end_time, name,
       demographic_no, status, creator, lastUpdateUser) VALUES (${q(prov)}, ${q(date)}, '09:00:00', '09:15:00', ${q(marker)},
       ${ids[0]}, 't', ${q(s.provider)}, ${q(s.provider)})`);
@@ -126,23 +197,36 @@ async function workflow(s) {
     s.admin = admin;
   });
 
-  let numbers;
-  await s.step('Run Report shows the roster size, age/sex shares and the counts for the typed range', async () => {
+  async function runReport(start, end) {
     const admin = s.admin;
     const type = async (id, value) => {
       const box = panel.locator(id); await box.click(); await box.press('Control+a'); await box.pressSequentially(value); await box.press('Tab');
     };
-    await type('#startDate', '2024-05-01');
-    await type('#endDate', '2024-05-31');
-    await panel.locator('select[name="providerNo"]').selectOption(prov);
+    await type('#startDate', start);
+    await type('#endDate', end);
+    const provider = panel.locator('select[name="providerNo"]');
+    await provider.selectOption(prov);
+    const previous = await panel.locator('#usageForm').elementHandle();
     await panel.locator('button[type="submit"]').click();
-    await admin.locator('#dynamic-content legend').first().waitFor({ timeout: TIMEOUT });
+    // The old legend also exists on subsequent runs. Wait for the panel to be replaced.
+    await admin.waitForFunction(form => !form.isConnected, previous, { timeout: TIMEOUT });
+    await panel.locator('legend').first().waitFor({ timeout: TIMEOUT });
+    h.assert(await provider.inputValue() === prov && await panel.locator('#startDate').inputValue() === start
+      && await panel.locator('#endDate').inputValue() === end, 'The report changed its provider or dates');
+    const table = panel.locator('table.tooltips');
+    h.assert((await table.locator('thead th').nth(7).innerText()).trim() === 'Labs', 'Missing Labs column');
+    return (await table.locator('tbody tr td').allInnerTexts()).map(text => text.trim());
+  }
+
+  let numbers;
+  await s.step('Run Report shows the roster size, age/sex shares and the counts for the typed range', async () => {
+    const admin = s.admin;
+    const cells = await runReport('2024-05-01', '2024-05-31');
     const size = (await admin.locator('#dynamic-content dl dd .badge').first().innerText()).trim();
     h.assert(size === '6', `Practice Size reads ${size} instead of the six active patients`);
     const rows = await admin.locator('#dynamic-content table').first().locator('tbody tr').evaluateAll(trs =>
       trs.map(tr => [...tr.querySelectorAll('td')].map(td => td.textContent.trim())));
     h.assert(rows.length === 5, 'The age/sex table does not have its five age groups');
-    const cells = (await admin.locator('#dynamic-content table').nth(1).locator('tbody tr td').allInnerTexts()).map(text => text.trim());
     const counts = cells.map(Number);
     numbers = { rows, counts, cells };
     // Share of the six-patient roster, within 0.01 (exact: 16.67 / 33.33 / 16.67 / 16.67 / 16.67).
@@ -173,6 +257,20 @@ async function workflow(s) {
     const dirty = rows.flatMap(row => row.slice(1)).filter(cell => !/^(---|\d+(\.\d{1,2})?%)$/.test(cell));
     if (dirty.length) problems.push(`percentages carry float noise (${dirty.slice(0, 2).join(', ')})`);
     h.assert(problems.length === 0, `Usage Report: ${problems.join('; ')}`);
+  });
+
+  let mayLabs, juneLabs;
+  await s.step('rerun the report for the same provider with a May HL7 result and a June document', async () => {
+    h.assert(numbers.cells.length === 8 && numbers.cells[7] === '0', 'The idle provider already has Labs');
+    seedUsageInbox(s, prov, rosterPatient);
+    mayLabs = (await runReport('2024-05-01', '2024-05-31'))[7];
+    juneLabs = (await runReport('2024-06-01', '2024-06-30'))[7];
+    // Only the exact all-routes result may reach the known-failure step.
+    h.assert((mayLabs === '1' && juneLabs === '0') || (mayLabs === '2' && juneLabs === '2'),
+      `Unexpected Labs counts for May and June: ${mayLabs}, ${juneLabs}`);
+  });
+  await s.step('Labs counts only electronic labs received inside the selected dates', async () => {
+    h.assert(mayLabs === '1' && juneLabs === '0', `Labs reads ${mayLabs} in May and ${juneLabs} in June, expected 1 and 0`);
   });
 }
 
