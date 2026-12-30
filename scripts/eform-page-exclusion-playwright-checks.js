@@ -133,7 +133,8 @@ function check(label, actual, expected) {
 
 h.runCheck({name:'eform-page-exclusion',async run({cancellation}) {
     const source = fs.readFileSync(SERVICE_JAVA, 'utf8');
-    const geometryJs = extractJavaStringConstant(source, 'COMPUTE_PAGE_GEOMETRY_JS');
+    const geometryJs = extractJavaStringConstant(source, 'CLIP_VISIBILITY_JS')
+        + extractJavaStringConstant(source, 'COMPUTE_PAGE_GEOMETRY_JS');
 
     // Guard the extraction itself: if these markers vanish the constant moved and the check is
     // testing something else. Better to fail here than to report a green run on the wrong script.

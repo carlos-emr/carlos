@@ -207,11 +207,6 @@ public class GDMLLabHL7Generator {
 			.append("||||||").append(currentDateTime()).append("|||||\n");
 	}
 
-	// OBX segments - EXACT format from sample
-	// OBX format matching GDML sample EXACTLY:
-	// OBX|1|ST|253&21^GLUCOSE|1|NEG|mmol/L|-NEG^NEGATIVE (mmol/L)|N||F||||||
-	// Fields: 1=setId, 2=type, 3=identifier, 4=subId, 5=value, 6=units, 7=refRange,
-	//         8=abnormalFlag, 9=probability, 10=natureOfAbnormal, 11=resultStatus,
 	/**
 	 * Appends OBX segments (and optional NTE notes) for every LabTest in the provided Lab to the given StringBuilder.
 	 *
@@ -265,8 +260,8 @@ public class GDMLLabHL7Generator {
 	 *
 	 * The appended OBX sets OBX-1 to the provided set ID, OBX-2 to the value type, OBX-3 to the identifier,
 	 * OBX-4 to "1", OBX-5 to the test value, OBX-6 to the unit, OBX-7 to the reference range, OBX-8 to the test flag
-	 * (empty when none was chosen), OBX-11 to the test status (defaults to "F"), OBX-13 to the blocked status, and
-	 * leaves other fields as empty placeholders; the segment is terminated with a newline.
+	 * (empty when none was chosen), OBX-11 to the test status (defaults to "F"), OBX-13 to the blocked status,
+	 * and OBX-14 to this test's observation time. The order carries only the first test's time.
 	 *
 	 * @param sb the StringBuilder to append the OBX segment to
 	 * @param testCounter the sequence number to use for OBX-1 (set ID)
@@ -289,7 +284,7 @@ public class GDMLLabHL7Generator {
 			.append(escapeText(safeWithDefault(test.getStat(), "F"))).append("|") // OBX-11
 			.append("|")  // OBX-12
 			.append(getBlockedStatus(test)).append("|") // OBX-13
-			.append("|")  // OBX-14
+			.append(formatDateTime(test.getDate())).append("|") // OBX-14
 			.append("|")  // OBX-15
 			.append("|\n"); // OBX-16
 	}
