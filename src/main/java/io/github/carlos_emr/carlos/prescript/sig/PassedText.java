@@ -164,7 +164,8 @@ final class PassedText {
         int from = 0;
         for (int i = 0; i < started && !tokens.isEnd(started); i++) {
             if (tokens.endsSentence(i)) {
-                if (!doubted.get(from) && changesDoses(from, i)) {
+                int known = doubted.nextSetBit(from);
+                if ((known < 0 || known >= i) && changesDoses(from, i)) {
                     withhold(from, i);
                     return;
                 }
@@ -382,6 +383,10 @@ final class PassedText {
     }
 
     private Said said(int i) {
+        if (tokens.is(i, "also") && tokens.is(i - 1, "may", "can", "could")
+                && tokens.is(i + 1, "stop", "discontinue")) {
+            return null; // Links permission to the stop, without adding a dose.
+        }
         if (isPrimaryDeniableChange(i)) {
             return isDenied(i) ? null : Said.CHANGE;
         }

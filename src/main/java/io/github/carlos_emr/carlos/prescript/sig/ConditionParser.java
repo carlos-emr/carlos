@@ -513,15 +513,25 @@ final class ConditionParser {
                 break;
             }
         }
-        if (tokens.is(i - 1, "may", "can", "could", "not", "never", "don't", "dont", "avoid", "without")
+        int qualifier = i - 1;
+        while (qualifier >= start && tokens.is(qualifier, "please", "also", "temporarily")) {
+            qualifier--;
+        }
+        if (tokens.is(qualifier, "may", "can", "could", "not", "never", "don't", "dont", "avoid", "without")
                 || firstCondition(start) < i) {
             return false;
         }
-        int next = tokens.skip(end, ",", "and", "then");
-        if (doses.asNeeded(next) >= 0) {
-            return false;
+        int condition = firstCondition(end);
+        for (int at = end; !tokens.isEnd(at) && !tokens.endsSentence(at) && !tokens.is(at, ")"); at++) {
+            if (at == condition || doses.asNeeded(at) >= 0) {
+                return false;
+            }
+            // “Please call if dizzy” and any PRN on a following instruction have their own scope.
+            if (tokens.in(at, SigVocabulary.ADVICE) || tokens.in(at, SigVocabulary.METHODS)) {
+                break;
+            }
         }
-        return firstCondition(end) == tokens.size() || next > end && tokens.in(next, SigVocabulary.ADVICE);
+        return true;
     }
 
     /**

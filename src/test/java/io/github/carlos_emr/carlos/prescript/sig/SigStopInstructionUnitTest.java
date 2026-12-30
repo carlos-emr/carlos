@@ -99,6 +99,11 @@ class SigStopInstructionUnitTest {
             "Take 1 tab daily x 4 weeks. Skip every other dose and call if dizzy.",
             "Take 1 tab daily x 4 weeks, skip every other dose and call if dizzy.",
             "Take 1 tab daily x 4 weeks. Stop tomorrow, then call if dizzy.",
+            "Take 1 tab daily x 4 weeks. Stop tomorrow, please call if dizzy.",
+            "Take 1 tab daily x 4 weeks. Stop tomorrow, also call if dizzy.",
+            "Take 1 tab daily x 4 weeks PRN stop tomorrow",
+            "Take 1 tab daily x 4 weeks for pain discontinue today",
+            "Take 1 tab daily x 4 weeks. Remember to stop tomorrow.",
             "Take 1 tab BID x 28 doses, discontinue today",
             "Take 1 tab daily x 4 weeks; hold the last week",
             "Take 1 tab daily, stop tomorrow, x 4 weeks",
@@ -123,6 +128,8 @@ class SigStopInstructionUnitTest {
     })
     void shouldKeepTheWrittenRegimenAndCheckIndependentCounts_whenTheCourseChanges(String directions) {
         assertThat(SigParser.chartRegimen(directions)).isNotNull();
+        assertThat(SigParser.parse(directions + " Dispense 28 tablets.", TABLET, BigDecimal.TEN).saveBlocker())
+                .isEqualTo(SigClarification.DISPENSING);
         assertThat(SigParser.parse(directions + " Dispense 30 tablets.", TABLET).saveBlocker())
                 .isEqualTo(SigClarification.DISPENSING);
     }
@@ -135,6 +142,13 @@ class SigStopInstructionUnitTest {
         assertThat(answer.atMost()).isFalse();
         assertThat(answer.suggestedQuantityText()).isEmpty();
         assertThat(answer.durationSpecifiedByUser()).isFalse();
+    }
+
+    @Test
+    void shouldCheckIndependentEyeCount_whenTheOmissionPrecedesTheCourse() {
+        ParsedSig answer = SigParser.parse("Skip every other dose. 1 drop OU daily x 4 weeks (100 drops total).",
+                ProductContext.ofForm("OPHTHALMIC SOLUTION"));
+        assertThat(answer.saveBlocker()).isEqualTo(SigClarification.COURSE);
     }
 
     @Test
@@ -173,7 +187,8 @@ class SigStopInstructionUnitTest {
             "Hold the last week if dizzy", "Stop tomorrow if dizzy", "Do not discontinue today",
             "May stop tonight", "Hold the next dose before surgery",
             "Skip every other dose as needed for diarrhea", "Skip every other dose PRN for diarrhea",
-            "Hold the first week as required", "Stop tomorrow as necessary",
+            "Hold the first week as required", "Stop tomorrow as necessary", "May also stop tomorrow",
+            "Skip every other dose for diarrhea PRN", "Skip every other dose for diarrhea as needed",
             "If BP is low, hold the last week and call if dizzy"
     })
     void shouldKeepPlannedCourse_whenTheChangeIsNotRequiredForThisDrug(String advice) {
