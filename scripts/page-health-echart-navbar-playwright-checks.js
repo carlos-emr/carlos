@@ -15,18 +15,18 @@
  * in visible text or pre-filled fields, no off-host or mixed-content request (aborted and
  * recorded), the front door's security headers once each on every document.
  *
- * READ-ONLY, no fixtures: an existing demo patient, nothing submitted; chart locks are
- * released after each destination as the existing audit does.
+ * Uses an existing demo patient and submits no forms. Run with --residue-audit
+ * to restore the signed-in provider's quick-list preference after the crawl.
  *
  * Implements: wave-7 `page-health` sweep (E-Chart modules: Rx, eForms, billing links).
  */
 
 const h = require('./lib/playwright-harness');
 const { catalogueLinks, dedupe } = require('./lib/playwright-link-audit');
-const { closeBrowserWithChartCleanup, releaseChartLocks } = require('./lib/chart-lock-cleanup');
+const { closeBrowserWithChartCleanup } = require('./lib/chart-lock-cleanup');
 const { assertHealthy, beginEntry, crawl, judgePage, startSession } = require('./lib/page-health-engine');
 const { openMasterRecord } = require('./master-record-tabs-playwright-checks');
-const { NAVBAR_SELECTOR, SKIP_ITEMS, openChart, waitForNavbars } = require('./echart-navbar-modules-playwright-checks');
+const { NAVBAR_SELECTOR, SKIP_ITEMS, navbarRefreshHooks, openChart, waitForNavbars } = require('./echart-navbar-modules-playwright-checks');
 
 async function main() {
   const config = h.readConfig();
@@ -43,14 +43,19 @@ async function main() {
     const chartPage = await openChart(session.context, masterPage, session.recorder, timeout);
     await waitForNavbars(chartPage, timeout);
     await judgePage(session.ledger, session.probe, 'echart (landing)', chartPage, {});
-    const items = dedupe(await catalogueLinks(chartPage, { selector: NAVBAR_SELECTOR, identity: true }));
+    const catalogued = dedupe(await catalogueLinks(chartPage, { selector: NAVBAR_SELECTOR, identity: true }));
+    // The Preventions heading rebuilds the row handlers with a new reload URL.
+    // Open these rows while their full original popup identities still match.
+    const preventionRow = item => item.identity.onclick.includes('addPreventionData');
+    const items = [...catalogued.filter(preventionRow), ...catalogued.filter(item => !preventionRow(item))];
     h.assert(items.length > 0, 'The E-Chart navigation loaded but offered no navigable links');
+    const refresh = navbarRefreshHooks(session.context, config.baseUrl, chartPage, timeout);
     const result = await crawl({
       context: session.context, hostPage: chartPage, items, recorder: session.recorder, probe: session.probe,
-      labelPrefix: 'echart-nav', timeout, entry: { window: entry, label: 'echart (entry)' }, tolerateReshuffle: true, skipRules: SKIP_ITEMS, ledger: session.ledger,
-      beforeItem: () => waitForNavbars(chartPage, timeout),
-      beforePopupClose: page => releaseChartLocks(session.context, config.baseUrl, [page]),
+      labelPrefix: 'echart-nav', timeout, entry: { window: entry, label: 'echart (entry)' }, skipRules: SKIP_ITEMS, ledger: session.ledger,
+      ...refresh,
     });
+    await refresh.beforeItem();
     console.log(`  opened ${result.opened.length} E-Chart module link(s), skipped ${result.skipped}`);
     assertHealthy(result, { surface: 'the E-Chart navigation', minimumOpened: 5 });
   } finally {
