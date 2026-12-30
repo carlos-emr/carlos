@@ -36,6 +36,7 @@ import io.github.carlos_emr.carlos.commn.dao.RBTGroupDao;
 import io.github.carlos_emr.carlos.commn.model.RBTGroup;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 
 
@@ -60,6 +61,12 @@ public class RBTGroupManager {
     @Autowired
     private SecurityInfoManager securityInfoManager;
 
+    private void requireAdmin(LoggedInInfo loggedInInfo, String level) {
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", level, null)) {
+            throw new AccessDeniedException("Unauthorised Access. Object[_admin]");
+        }
+    }
+
     /**
      * Removes all templates in a given template group and deletes the group from the database.
      *
@@ -67,9 +74,7 @@ public class RBTGroupManager {
      * @param name         Group name to be deleted
      */
     public void delTemplateGroup(LoggedInInfo loggedInInfo, String name) {
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", SecurityInfoManager.WRITE, null)) {
-            throw new RuntimeException("Unauthorised Access. Object[_admin]");
-        }
+        requireAdmin(loggedInInfo, SecurityInfoManager.WRITE);
         rbtGroupDao.deleteByName(name);
     }
 
@@ -85,9 +90,7 @@ public class RBTGroupManager {
      *                                  names a group that already exists
      */
     public void addTemplateToGroup(LoggedInInfo loggedInInfo, String groupName, int tid) {
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", SecurityInfoManager.WRITE, null)) {
-            throw new RuntimeException("Unauthorised Access. Object[_admin]");
-        }
+        requireAdmin(loggedInInfo, SecurityInfoManager.WRITE);
 
         // The label is persisted exactly as typed (trimmed). It is user text, not Java source, so it is
         // NOT run through Encode.forJava (#5639): that rewrote apostrophes, accents and backslashes into
@@ -139,9 +142,7 @@ public class RBTGroupManager {
      * @param tid          Template id of the template to delete from the group
      */
     public void remTemplateFromGroup(LoggedInInfo loggedInInfo, String groupName, int tid) {
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", SecurityInfoManager.WRITE, null)) {
-            throw new RuntimeException("Unauthorised Access. Object[_admin]");
-        }
+        requireAdmin(loggedInInfo, SecurityInfoManager.WRITE);
 
         rbtGroupDao.deleteByNameAndTemplateId(groupName, tid);
     }
@@ -152,9 +153,7 @@ public class RBTGroupManager {
      * @param loggedInInfo User current login information and credentials
      */
     public List<String> getTemplateGroups(LoggedInInfo loggedInInfo) {
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", SecurityInfoManager.READ, null)) {
-            throw new RuntimeException("Unauthorised Access. Object[_admin]");
-        }
+        requireAdmin(loggedInInfo, SecurityInfoManager.READ);
 
         return rbtGroupDao.getGroupNames();
     }
@@ -166,9 +165,7 @@ public class RBTGroupManager {
      * @param groupName    Name of the group to retrieve
      */
     public List<RBTGroup> getGroup(LoggedInInfo loggedInInfo, String groupName) {
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", SecurityInfoManager.READ, null)) {
-            throw new RuntimeException("Unauthorised Access. Object[_admin]");
-        }
+        requireAdmin(loggedInInfo, SecurityInfoManager.READ);
 
         return rbtGroupDao.getByGroupName(groupName);
     }

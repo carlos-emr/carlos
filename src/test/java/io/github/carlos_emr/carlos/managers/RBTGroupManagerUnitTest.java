@@ -17,6 +17,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.access.AccessDeniedException;
 
 import java.time.Duration;
 
@@ -230,5 +231,56 @@ class RBTGroupManagerUnitTest extends CarlosUnitTestBase {
         assertThatThrownBy(() -> manager.addTemplateToGroup(mockLoggedInInfo, "x", 0))
                 .isInstanceOf(RuntimeException.class);
         verifyNoInteractions(mockRbtGroupDao);
+    }
+
+    @Test
+    void shouldRefuseGroupReads_beforeLookingUpNamesOrTemplates() {
+        when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_admin", SecurityInfoManager.READ, null))
+                .thenReturn(false);
+
+        assertThatThrownBy(() -> manager.getTemplateGroups(mockLoggedInInfo))
+                .isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> manager.getGroup(mockLoggedInInfo, "Clinic"))
+                .isInstanceOf(AccessDeniedException.class);
+        verifyNoInteractions(mockRbtGroupDao);
+    }
+
+    @Test
+    void shouldReadGroups_withAdminReadAccess() {
+        when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_admin", SecurityInfoManager.READ, null))
+                .thenReturn(true);
+        RBTGroup member = new RBTGroup();
+        when(mockRbtGroupDao.getGroupNames()).thenReturn(java.util.List.of("Clinic"));
+        when(mockRbtGroupDao.getByGroupName("Clinic")).thenReturn(java.util.List.of(member));
+
+        assertThat(manager.getTemplateGroups(mockLoggedInInfo)).containsExactly("Clinic");
+        assertThat(manager.getGroup(mockLoggedInInfo, "Clinic")).containsExactly(member);
+    }
+
+    @Test
+    void shouldRefuseGroupWrites_beforeCreatingOrChangingGroups() {
+        when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_admin", SecurityInfoManager.WRITE, null))
+                .thenReturn(false);
+
+        assertThatThrownBy(() -> manager.addTemplateToGroup(mockLoggedInInfo, "Clinic", 0))
+                .isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> manager.addTemplateToGroup(mockLoggedInInfo, "Clinic", 1))
+                .isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> manager.remTemplateFromGroup(mockLoggedInInfo, "Clinic", 1))
+                .isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> manager.delTemplateGroup(mockLoggedInInfo, "Clinic"))
+                .isInstanceOf(AccessDeniedException.class);
+        verifyNoInteractions(mockRbtGroupDao);
+    }
+
+    @Test
+    void shouldRemoveMembershipAndGroup_withAdminWriteAccess() {
+        allowAdminWrite();
+
+        manager.remTemplateFromGroup(mockLoggedInInfo, "Clinic", 1);
+        manager.delTemplateGroup(mockLoggedInInfo, "Clinic");
+
+        verify(mockRbtGroupDao).deleteByNameAndTemplateId("Clinic", 1);
+        verify(mockRbtGroupDao).deleteByName("Clinic");
     }
 }
