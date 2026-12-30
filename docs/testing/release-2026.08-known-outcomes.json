@@ -44,12 +44,6 @@
       "disposition": "required installed retake; blocks release readiness"
     },
     {
-      "check": "admin-audit-log",
-      "finding": 365,
-      "step": "Log in stays selected after running the provider report",
-      "disposition": "A repeat test on an installed system is required before release."
-    },
-    {
       "check": "billing-on-super-codes",
       "finding": 366,
       "step": "Super Codes applies all diagnoses at ten through twelve services",

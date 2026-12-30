@@ -5087,11 +5087,7 @@
         "MYSQL_PASSWORD"
       ],
       "fixtures": "Owned synthetic patient (given a synthetic HIN); audit rows are left in place except those referencing the owned demographic_no, which cleanup deletes. Parallel-safe: parity and purge assertions are scoped to attributable rows. Never purges.",
-      "notes": "Re-run the login report without changing the selections. Only the Content Type reset is expected (#7761).",
-      "expectedFailure": {
-        "finding": 365,
-        "step": "Log in stays selected after running the provider report"
-      }
+      "notes": "Repeat the login report without changing the filters and compare both runs with the provider's login rows."
     },
     {
       "name": "demographic-merge",
