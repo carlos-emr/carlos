@@ -219,7 +219,8 @@ class RxPageOutputEncodingJspIntegrationTest {
     @ValueSource(strings = {RX + "SearchDrug3.jsp", "/WEB-INF/jsp/carlosrx/SearchDrug.jsp"})
     void shouldOfferOnlyPatientSearch_whenChartDisappearsBeforePickerRenders(String picker) throws Exception {
         Document page = render(picker, new RxSessionBean(), request -> { }, server.request(picker), PATIENT + 1);
-        assertThat(page.select("#rx-patient-unavailable a").attr("href")).endsWith("/demographic/ViewSearch");
+        assertThat(page.select("#rx-patient-unavailable a").attr("href"))
+                .matches("/carlos/demographic/ViewSearch(?:;jsessionid=[a-zA-Z0-9]+)?");
         assertThat(page.text()).contains("Patient chart unavailable", "Patient Search");
         assertThat(page.select("form, #searchString, #searchDrug3Wrapper")).isEmpty();
     }
