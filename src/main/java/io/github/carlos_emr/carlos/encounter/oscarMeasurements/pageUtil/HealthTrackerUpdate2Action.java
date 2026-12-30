@@ -26,7 +26,6 @@ import io.github.carlos_emr.carlos.commn.dao.FlowSheetCustomizationDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.dao.SecRoleDao;
-import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.commn.model.FlowSheetCustomization;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.encounter.data.EctProgram;
@@ -38,6 +37,7 @@ import io.github.carlos_emr.carlos.encounter.oscarMeasurements.healthtracker.Hea
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.healthtracker.HealthTrackerSubmissionParser;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.healthtracker.HealthTrackerSubmissionResult;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.healthtracker.HealthTrackerSubmissionService;
+import io.github.carlos_emr.carlos.encounter.pageUtil.EncounterPatientContext;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 import io.github.carlos_emr.carlos.utility.LogSafe;
@@ -49,7 +49,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 
-import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
@@ -198,7 +197,8 @@ public class HealthTrackerUpdate2Action extends ActionSupport {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
-        if (appointmentNo != 0 && !availableVisit(appointmentNo, demographicNo)) {
+        if (appointmentNo != 0 && !EncounterPatientContext.isAvailableVisit(
+                appointmentDao.find(appointmentNo), Integer.toString(demographicNo))) {
             response.sendError(HttpServletResponse.SC_CONFLICT, "The appointment is no longer available for this patient.");
             return NONE;
         }
@@ -223,13 +223,6 @@ public class HealthTrackerUpdate2Action extends ActionSupport {
 
         response.sendRedirect(trackerUrl(request, demographicNo, appointmentNo, template));
         return NONE;
-    }
-
-    /** Only the exact status D means deleted. Clinics can use d and longer status codes. */
-    private boolean availableVisit(int appointmentNo, int demographicNo) {
-        Appointment visit = appointmentDao.find(appointmentNo);
-        return visit != null && visit.getDemographicNo() == demographicNo
-                && !"D".equals(StringUtils.trim(visit.getStatus()));
     }
 
     /**

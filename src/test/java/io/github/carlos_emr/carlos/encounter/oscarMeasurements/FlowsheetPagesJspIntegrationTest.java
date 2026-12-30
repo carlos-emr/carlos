@@ -219,6 +219,14 @@ class FlowsheetPagesJspIntegrationTest {
     }
 
     @Test
+    void shouldRejectMalformedVisit_whenOpeningTracker() throws Exception {
+        var response = server.request(HEALTH_TRACKER).parameter("demographic_no", PATIENT)
+                .parameter("template", "tracker").parameter("appointmentNo", "abc").render(this::logIn);
+
+        assertThat(response.status()).isEqualTo(400);
+    }
+
+    @Test
     void shouldKeepVisitInFormAndLinks_whenTrackerOpenedFromChart() throws Exception {
         Files.writeString(files.resolve("tracker.xml"), """
                 <flowsheet name="tracker" display_name="Health Tracker">

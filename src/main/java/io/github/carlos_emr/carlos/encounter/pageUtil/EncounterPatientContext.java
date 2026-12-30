@@ -15,6 +15,7 @@ import jakarta.servlet.http.HttpSession;
 import java.io.Serializable;
 import java.util.Date;
 import java.util.Objects;
+import org.apache.commons.lang3.StringUtils;
 
 /**
  * Resolves the patient carried by an encounter request, independently of other chart windows.
@@ -47,6 +48,15 @@ public final class EncounterPatientContext {
         }
         if (patient == null) throw new IllegalArgumentException("Missing required demographicNo");
         return patient;
+    }
+
+    /**
+     * A chart can use only an existing visit still booked for its patient.
+     * Only the exact status D means deleted. Clinics can use d and longer codes.
+     */
+    public static boolean isAvailableVisit(Appointment visit, String demographicNo) {
+        return visit != null && Integer.toString(visit.getDemographicNo()).equals(demographicNo)
+                && !"D".equals(StringUtils.trim(visit.getStatus()));
     }
 
     /** Retains immutable entry metadata separately for each patient opened in this login. */

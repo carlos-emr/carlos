@@ -279,9 +279,12 @@ async function healthTrackerVisits(s, A, B) {
     const [saved] = await Promise.all([
       tracker.waitForResponse(r => r.request().method() === 'POST'
         && new URL(r.url()).pathname.endsWith('/encounter/oscarMeasurements/HealthTrackerUpdate'), { timeout: TIMEOUT }),
+      tracker.waitForEvent('domcontentloaded', { timeout: TIMEOUT }),
       tracker.locator('button[form="trackerForm"][value="Save All"]').click(),
     ]);
     h.assert(saved.status() === 302, `${label}'s Health Tracker save answered HTTP ${saved.status()}`);
+    h.assert(new URL(saved.headers().location, saved.url()).searchParams.get('appointmentNo') === appointmentOf[label],
+      `${label}'s Health Tracker redirect lost the original appointment`);
     await settle(tracker, `${label}'s Health Tracker after Save All`);
     h.assert(await tracker.locator('#trackerForm input[name="appointmentNo"]').inputValue() === appointmentOf[label],
       `${label}'s tracker lost the original appointment after Save All`);

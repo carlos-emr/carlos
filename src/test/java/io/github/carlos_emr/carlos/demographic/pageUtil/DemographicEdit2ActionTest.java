@@ -33,11 +33,13 @@ import io.github.carlos_emr.carlos.commn.dao.DemographicCustDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtArchiveDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
+import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
 import io.github.carlos_emr.carlos.commn.dao.ScheduleTemplateCodeDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.dao.WaitingListDao;
 import io.github.carlos_emr.carlos.commn.dao.WaitingListNameDao;
+import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.ProviderPreference;
@@ -425,6 +427,7 @@ class DemographicEdit2ActionTest extends CarlosWebTestBase {
         @Mock private DemographicManager mockDemographicManager;
         @Mock private ProgramManager mockProgramManager;
         @Mock private ProgramDao mockProgramDao;
+        @Mock private OscarAppointmentDao appointments;
         @Mock private OscarLogDao mockOscarLogDao;
         @Mock private WaitingListAvailabilityService mockWaitingListAvailability;
 
@@ -455,6 +458,7 @@ class DemographicEdit2ActionTest extends CarlosWebTestBase {
 
         /** Registers all SpringUtils beans needed by execute(). */
         private void registerSpringBeans() {
+            replaceSpringUtilsBean(OscarAppointmentDao.class, appointments);
             replaceSpringUtilsBean(OscarLogDao.class, mockOscarLogDao);
             replaceSpringUtilsBean(DemographicExtDao.class, mockExtDao);
             replaceSpringUtilsBean(DemographicCustDao.class, mockCustDao);
@@ -503,6 +507,47 @@ class DemographicEdit2ActionTest extends CarlosWebTestBase {
             when(mockPatientConsentManager.getActiveConsentTypes()).thenReturn(new ArrayList<>());
             when(mockPatientConsentManager.getAllConsentsByDemographic(any(), anyInt()))
                     .thenReturn(new ArrayList<>());
+        }
+
+        @org.junit.jupiter.params.ParameterizedTest
+        @org.junit.jupiter.params.provider.CsvSource({"12345,t,501", "12345,d,501", "12345,' D ',''", "23456,t,''"})
+        void shouldKeepOnlyAnAvailableVisitForThisPatient(int patient, String status, String expected) throws Exception {
+            Appointment visit = new Appointment();
+            visit.setDemographicNo(patient);
+            visit.setStatus(status);
+            when(appointments.find(501)).thenReturn(visit);
+            addRequestParameter("appointment", "501");
+
+            assertThat(executeAction(action)).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(mockRequest.getAttribute("appointment")).isEqualTo(expected);
+        }
+
+        @Test
+        void shouldOpenWithoutVisit_whenAppointmentNoLongerExists() throws Exception {
+            addRequestParameter("appointment", "501");
+
+            assertThat(executeAction(action)).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(mockRequest.getAttribute("appointment")).isEqualTo("");
+            verify(appointments).find(501);
+        }
+
+        @org.junit.jupiter.params.ParameterizedTest
+        @org.junit.jupiter.params.provider.ValueSource(strings = {"", "0", "-1", "0501", "abc", " 501", "1000000000"})
+        void shouldIgnoreMalformedAppointmentWithoutLookup(String value) throws Exception {
+            addRequestParameter("appointment", value);
+
+            assertThat(executeAction(action)).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(mockRequest.getAttribute("appointment")).isEqualTo("");
+            verifyNoInteractions(appointments);
+        }
+
+        @Test
+        void shouldIgnoreAmbiguousAppointmentWithoutLookup() throws Exception {
+            mockRequest.setParameter("appointment", new String[]{"501", "502"});
+
+            assertThat(executeAction(action)).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(mockRequest.getAttribute("appointment")).isEqualTo("");
+            verifyNoInteractions(appointments);
         }
 
         @Test

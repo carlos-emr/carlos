@@ -12,6 +12,7 @@ import io.github.carlos_emr.carlos.commn.dao.FlowSheetUserCreatedDao;
 import io.github.carlos_emr.carlos.commn.dao.FlowsheetDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
 import io.github.carlos_emr.carlos.commn.dao.ValidationsDao;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.FlowSheetCustomization;
 import io.github.carlos_emr.carlos.commn.model.Flowsheet;
 import io.github.carlos_emr.carlos.commn.service.FlowSheetCustomizationService;
@@ -96,6 +97,8 @@ class UpdateFlowsheetJspIntegrationTest {
             setting.setEnabled(true);
             return setting;
         });
+        DemographicDao patients = mock(DemographicDao.class);
+        when(patients.getDemographic("1001")).thenReturn(new Demographic());
         server = JspRenderServer.builder(files)
                 .jsp(UPDATE, EDIT)
                 .grantRole("doctor", "x", security)
@@ -106,7 +109,7 @@ class UpdateFlowsheetJspIntegrationTest {
                 .bean(FlowsheetDao.class, settings)
                 .bean(MeasurementTypeDao.class, mock(MeasurementTypeDao.class))
                 .bean(ValidationsDao.class, mock(ValidationsDao.class))
-                .bean(DemographicDao.class, mock(DemographicDao.class))
+                .bean(DemographicDao.class, patients)
                 .bean(DemographicCustDao.class, mock(DemographicCustDao.class))
                 .bean(DemographicManager.class, mock(DemographicManager.class))
                 .start();
@@ -252,6 +255,29 @@ class UpdateFlowsheetJspIntegrationTest {
     }
 
     @Test
+    void shouldKeepVisitInLinksAndCustomizations_whenEditingFromTracker() throws Exception {
+        use(shipped("omdDiabetesFlowsheet.xml"));
+        Document page = render(server.request(EDIT).parameter("demographic", "1001")
+                .parameter("htracker", "true").parameter("appointmentNo", "501"), "diab2", "ECG");
+
+        assertThat(page.expectFirst("a[href*=ViewHealthTracker]").attr("href")).contains("&appointmentNo=501");
+        assertThat(page.select("a[href*=ViewUpdateFlowsheet]").eachAttr("href"))
+                .isNotEmpty().allSatisfy(link -> assertThat(link).contains("&htracker&appointmentNo=501"));
+        assertThat(page.expectFirst("script:containsData(function submitFlowsheetCustom)").data())
+                .contains("params.appointmentNo = '501'");
+        assertThat(page.expectFirst("#FlowSheetCustomActionForm input[type=hidden][name=appointmentNo]").val())
+                .isEqualTo("501");
+    }
+
+    @Test
+    void shouldRejectMalformedVisit_whenOpeningEditorFromTracker() throws Exception {
+        var response = renderPage(server.request(EDIT).parameter("demographic", "1001")
+                .parameter("htracker", "true").parameter("appointmentNo", "abc"), "diab2", "ECG");
+
+        assertThat(response.status()).isEqualTo(400);
+    }
+
+    @Test
     void shouldKeepVisitOnSubmitAndCancel_whenEditingFromTracker() throws Exception {
         use(shipped("omdDiabetesFlowsheet.xml"));
         Document page = render(server.request(UPDATE).parameter("htracker", "true")
@@ -295,6 +321,11 @@ class UpdateFlowsheetJspIntegrationTest {
     }
 
     private Document render(JspRenderServer.Request request, String flowsheet, String item) throws Exception {
+        return renderPage(request, flowsheet, item).assertOk().document();
+    }
+
+    private JspRenderServer.RenderedPage renderPage(JspRenderServer.Request request, String flowsheet, String item)
+            throws Exception {
         return request.parameter("flowsheet", flowsheet).parameter("measurement", item).render(page -> {
             page.getSession().setAttribute("user", PROVIDER);
             page.getSession().setAttribute("userrole", "doctor");
@@ -302,7 +333,7 @@ class UpdateFlowsheetJspIntegrationTest {
             WebApplicationContext beans = mock(WebApplicationContext.class);
             when(beans.getBean(FlowSheetCustomizationDao.class)).thenReturn(stored);
             page.getServletContext().setAttribute(WebApplicationContext.ROOT_WEB_APPLICATION_CONTEXT_ATTRIBUTE, beans);
-        }).assertOk().document();
+        });
     }
 
     private static void choose(Document page, String list, String value) {
