@@ -502,3 +502,15 @@ both grants. Each grant applies to its respective portion.
 
 These notices cover CARLOS contributions. Any rights in third-party marks, fonts,
 clinical instruments and external specifications remain with their owners.
+
+## XML downloads and chart selection
+
+Chromium opened the JSPs from CARLOS #7676 with fictional data and simulated
+status responses. These screenshots show the selection step before any submission.
+The browser tests checked single patients, named sets, invalid selections and
+the absence of an automatic submission.
+
+- [FHIR R4 XML for all saved versions](export-forms-fhir-xml.png)
+- [Package XML and the optional review files](export-forms-package-xml-mobile.png)
+- [Chart export when no package is available](export-forms-empty-mobile.png)
+- [Review Reports and required demographics](export-forms-reports.png)

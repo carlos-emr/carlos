@@ -9,6 +9,9 @@ path = [
   "cdsExportSettings.png",
   "downloads.png",
   "export-forms.png",
+  "export-forms-empty-mobile.png",
+  "export-forms-package-xml-mobile.png",
+  "export-forms-fhir-xml.png",
   "layout.png",
   "live-clinic.png",
   "on-outside.png",
@@ -36,6 +39,7 @@ SPDX-License-Identifier = "GPL-3.0-or-later"
 [[annotations]]
 path = [
   "chart-prefill.png",
+  "export-forms-reports.png",
   "delivery-certificate.png",
   "delivery-desktop.png",
   "delivery-phone.png",
