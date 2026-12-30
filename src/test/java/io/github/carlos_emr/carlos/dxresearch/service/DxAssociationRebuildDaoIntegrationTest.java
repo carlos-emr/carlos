@@ -14,6 +14,7 @@ import io.github.carlos_emr.carlos.commn.dao.DxresearchDAO;
 import io.github.carlos_emr.carlos.commn.model.CasemgmtNoteLock;
 import io.github.carlos_emr.carlos.commn.model.DxAssociation;
 import io.github.carlos_emr.carlos.commn.model.Dxresearch;
+import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.persistence.EntityManager;
@@ -59,7 +60,7 @@ class DxAssociationRebuildDaoIntegrationTest extends CarlosTestBase {
     @Autowired @Qualifier("IssueDAO") private IssueDAO issueDao;
     @PersistenceContext(unitName = "entityManagerFactory") private EntityManager em;
 
-    private final LoggedInInfo user = mock(LoggedInInfo.class);
+    private final LoggedInInfo user = new LoggedInInfo();
     @Autowired @Qualifier("caseManagementManager") private CaseManagementManager charts;
     private final CasemgmtNoteLock[] locks = new CasemgmtNoteLock[COUNT];
     private final CountDownLatch deleting = new CountDownLatch(1);
@@ -74,7 +75,8 @@ class DxAssociationRebuildDaoIntegrationTest extends CarlosTestBase {
     void prepare() {
         chart = new TransactionTemplate(transactions);
         chart.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
-        when(user.getLoggedInProviderNo()).thenReturn("FAKE");
+        user.setLoggedInProvider(new Provider("FAKE"));
+        user.setIp("127.0.0.1");
         chart.executeWithoutResult(status -> {
             Issue issue = new Issue();
             issue.setCode("DX7137");
