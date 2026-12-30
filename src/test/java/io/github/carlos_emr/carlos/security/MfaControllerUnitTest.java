@@ -25,6 +25,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -42,6 +43,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -93,6 +96,23 @@ class MfaControllerUnitTest extends CarlosUnitTestBase {
     void shouldKnowTheMethodValue_ofTheLoginRecordPage() throws IOException {
         assertThat(Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/admin/securityupdatesecurity.jsp")))
                 .contains("var params = 'method=" + MfaController.METHOD_RESET_MFA + "&securityId=' + ");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"GET,", "HEAD,", "POST,", "GET, ''", "POST, ''", "GET, unknown", "POST, unknown"})
+    void shouldAnswerNotFound_whenThereIsNoSuchOperation(String verb, String operation) throws Exception {
+        try (PageServletFixture pages = PageServletFixture.withRegisteredMocks(MfaController.class)) {
+            MockHttpServletRequest incoming = pages.signedIn(verb, "/securityRecord/mfa");
+            if (operation != null) {
+                incoming.setParameter("method", operation);
+            }
+
+            MockHttpServletResponse reply = pages.send(incoming);
+
+            assertThat(reply.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
+            assertThat(reply.getForwardedUrl()).isNull();
+            verifyNoInteractions(securityManager, securityInfoManager, accountAccessRevocationService, targetValidator);
+        }
     }
 
     @Test

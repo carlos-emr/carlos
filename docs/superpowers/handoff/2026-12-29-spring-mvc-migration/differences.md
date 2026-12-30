@@ -9,7 +9,7 @@ Every change that a clinic, an administrator or a developer can notice is writte
 
 **How a number becomes a row there.** While a module is worked on, its differences have numbers of their own, such as `rx-1`, in `differences/<module>.md` and in `tables/later/<module>.tsv` (the
 comparison of both versions reads them there). When the module is merged, each entry that somebody can notice becomes a row of the page with the next free number; an entry that
-nobody can notice gets none. The rows are renumbered once, at the end. The older numbers with D come from one common list; the next free one is D142.
+nobody can notice gets none. The rows are renumbered once, at the end. The older numbers with D come from one common list; the next free one is D143.
 
 ## Numbers that are rows already (D-number → row)
 
@@ -113,6 +113,10 @@ D140. The Tickler window accepts only requests to view or save the default assig
 ## Laboratory feeds
 
 D141. A missing or unusable sender registration could terminate an upload without a reply that the sender could interpret. The feed now uses its existing exception response before copying or processing the file. Clients that request HTTP status codes receive 500 so they can retry. A registered sender with no report format uses the default parser. `LabUploadControllerUnitTest` covers both modes on the existing upload address.
+
+## Account settings
+
+D142. The MFA address has no standalone page. An absent or unrecognized operation once caused a server error in Spring. It again returns 404 without opening a view or changing an account. `MfaControllerUnitTest` also checks the supported operation.
 
 ## Test fixtures
 

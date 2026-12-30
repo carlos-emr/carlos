@@ -40,6 +40,8 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 
 /**
  * This class handles actions related to Multi-Factor Authentication (MFA).
@@ -81,7 +83,8 @@ public final class MfaController extends PageSupport {
         if (METHOD_RESET_MFA.equals(method)) {
             return resetMfa(request, response);
         }
-        return SUCCESS;
+        // This address has no page of its own.
+        throw new ResponseStatusException(HttpStatus.NOT_FOUND);
     }
 
     /**

@@ -73,7 +73,6 @@ class ReturnedOutcomesUnitTest {
             genLabMacroPrefs, genLabRecallPrefs, genPatientNameLength, genPreventionPrefs, genQuickChartSize, \
             genRxDefaultQuantity, genRxPageSize, genRxProfileView, genShowPatientDOB, phoneError
             report.oscarMeasurements.pageUtil.RptSelectCDMReportController#execute medicationsPrescribed
-            security.MfaController#execute success
 
             # Never returned: the code before it has already left with another answer.
             appointment.gate.ViewAppointmentSelfPostController#appointmentaddrecordprint groupSaved, submissionRefused
