@@ -73,7 +73,8 @@ Before adding a library, identify the task it improves and compare it with the e
 | --- | --- | --- |
 | Everything that no other row takes | `pages` at `/`, the class `PageDispatcherServlet` | A page, or 404 if no controller has the address |
 | `*.css`, `*.js`, `*.json`, `*.map`, `*.wasm`, `*.html`, `*.htm`, the usual image and font types, and a few single files | `default`, the file servlet of Tomcat | The file |
-| `*.jsp`, `*.jspf` | `jsp` | The container draws pages with it. No browser can open a JSP below `WEB-INF` |
+| `/eform/efmformrtl_templates.jsp`, `/library/eforms/signatureControl.jsp` | `pages` | Installed eForms use these exact addresses. Their servlet mappings take precedence over `*.jsp`. |
+| Other `*.jsp`, `*.jspf` | `jsp` | The container draws pages with it. No browser can open a JSP below `WEB-INF` |
 | `/ws/…`, `/servlet/…`, `/form/createpdf`, `/csrfguard` and others | One servlet each | Web services, PDFs, images, scripts |
 
 A file of any other type is not sent to browsers. `WebXmlServletMappingUnitTest` fails for such a new file until its type is added to the servlet `default`, or its name to `src/test/resources/mvc/files-not-served.txt` if nobody should read it over the network.
@@ -128,6 +129,18 @@ Address and HTTP method choose the handler; parameters, headers and content type
 Spring Security usually puts a proxy around a class for such rules. A proxy is called with the finished arguments, and that is too late here: a user without the right would first get answers about the values of the form. So `@PreAuthorize` itself does nothing on a controller, and the start refuses it.
 
 ## Preserve the contract during a refactor
+
+Keep the clinical workflow and the published interface stable while replacing the implementation. A request that reaches a Spring controller can still end in a JSP that saves data. Trace the request through the view, its includes and any callbacks before calling the conversion complete.
+
+| What to preserve | What to compare on the same synthetic case |
+|---|---|
+| What the user sees | In the same browser, viewport, language and province, compare paired screenshots or print previews alongside the rendered screens, labels, field order, defaults, enabled controls, validation messages and focus. Check keyboard use, back navigation and popups. Compare the printed page or exported file as well as the confirmation. |
+| What a submission does | Compare the selected patient, saved values, audit events and what appears on reopening the record. Exercise a rejected submission, rollback and retry. A failed save must preserve the user's input where safe and must never report success. |
+| What another system receives | Replay the original eForm, REST, SOAP or other client request against both versions. Compare the URL, verb, input names and encoding, required rights, status, headers, payload, redirects and callback behavior. Check documented failures and downloaded bytes too. |
+
+An HTTP replay cannot establish visual parity or run client scripts. A browser test cannot establish an API contract it never calls. Record the release and candidate revisions, fixture, province and results for each applicable check. Keep untested paths open. For a confirmed defect, add a regression test and an entry in the [migration differences](../spring-mvc-migration.md#differences) explaining the intended result.
+
+### Move the implementation
 
 1. Record the existing routes, verbs, caller parameters, privileges, redirects, JSON fields, preference precedence and legacy entry points. Test these before moving logic.
 2. Move one operation at a time. Check failure, empty, denied and partial results separately. Never acknowledge an unsuccessful write. For a create or filing operation, account for a lost response and duplicate submission. See [FormSubmissionGuard](../form-submission-guard.md) for applicable workflows.

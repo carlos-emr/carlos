@@ -7,7 +7,8 @@ The pages of CARLOS used to run on Apache Struts, last on version 7.5.1. Now the
 Spring already did everything behind the pages, so there is one framework less to keep secure. This page records what
 changed, for those who run CARLOS and those who maintain it. How to write a page is in [Web pages](web-pages.md).
 
-- **Users** find the same pages in the same places. The [differences](#clinic-users) are corrections.
+- **Users** should see the same screens, follow the same steps and get the same printed results. The
+  [differences](#clinic-users) describe intentional corrections.
 - **Administrators** update as usual. A clinic with settings or programs of its own reads
   [what to check](#what-an-administrator-has-to-check).
 - **Developers** find the address, the rights and the code of a page together in one Java class.
@@ -24,7 +25,7 @@ Nothing, if the clinic uses the packages as they are. Otherwise:
 - **Programs that read the log.** The lines of Struts no longer exist. [The new lines](#administrators-and-packagers) have
   one form for all pages.
 - **Links and programs that open a page with a parameter such as `method=`.** Compare them with
-  [the table of new addresses](#operations-with-an-address-of-their-own).
+  [the list of moved operations](../src/test/resources/mvc/moved-operations.tsv).
 - **Your own firewall or proxy rules.** The same table shows which addresses to look for. The rules in the packages are
   adapted already.
 - **Your own JSPs or Java classes.** What uses the tags or classes of Struts no longer works. The
@@ -33,10 +34,12 @@ Nothing, if the clinic uses the packages as they are. Otherwise:
 
 ## What did not change
 
-- **The pages.** They are still JSPs and look the same. Installed eForms and form packages need no change.
+- **The screens and forms.** Keep the layout, controls, validation feedback and print layouts familiar. Installed
+  eForms and form packages must keep working with their original requests and callbacks.
 - **Signing in, sessions and the protection against forged requests (CSRF).** This is CARLOS's own code, as before. Spring
   Security evaluates [the right a page asks for](web-pages.md#who-may-use-a-page), but it does not sign anybody in.
-- **The services below `/ws`,** REST and SOAP.
+- **REST and SOAP clients below `/ws`.** Preserve their methods, input names, response formats and error behavior
+  except for [documented corrections](#differences), such as the eForm image list in difference 65.
 - **The database, `carlos.properties` and `carlos-ctl`.** There is no migration and no new setting.
 - **The way CARLOS is built and started.** It is one WAR on Tomcat 11, and services and data access objects are still
   defined in the XML files of the root context. Only the controllers have a context of their own, written in Java.
@@ -45,7 +48,13 @@ Each of these would be a change with its own risks, and none was needed to repla
 
 ## Addresses
 
-All 1,284 addresses are still there. Two things are different in the list:
+Internal page operations can move to clearer controller addresses when their callers move with them. Keep published
+addresses used by eForms, APIs and outside systems, including historical names ending in `.jsp` or `.do`.
+For example, Spring accepts `/library/eforms/signatureControl.jsp` for installed forms. The JSP itself stays under
+`WEB-INF`. The [compatibility checks](architecture/mvc.md#preserve-the-contract-during-a-refactor) cover the
+rendered page, saved data and client response separately.
+
+Two special cases in the address list are worth noting.
 
 | Address | Before | Now |
 |---|---|---|
@@ -54,21 +63,14 @@ All 1,284 addresses are still there. Two things are different in the list:
 
 ### Operations with an address of their own
 
-Many addresses stood for several operations, and a parameter chose one: `/admin/ManageClinic?method=update`. The right, the
-HTTP method and the firewall rule then had to fit all of them. Now an operation has its own address, in the same directory:
-the old one with the name of the operation added.
+A parameter such as `method=update` used to select an operation. Moving it to an address of its own lets the
+controller declare the HTTP method and right for that operation. Check the
+[list of moved operations](../src/test/resources/mvc/moved-operations.tsv) for the old address, selector,
+replacement, continued support at the old address and applicable firewall rules. The
+[route table](../src/test/resources/mvc/page-routes.tsv) lists the methods and rights of each page.
 
-- Without the parameter the old address does what it did. With the parameter it answers 400, so that a forgotten link is
-  noticed, and a line in the log names the address.
-- An address that installed eForms, other systems or settings of a clinic use still takes the parameter as well. The last
-  column says so.
-- A page that was open during the update still sends to the old address. Load it again.
-
-| Old address | New address | Does the old one still work? |
-|---|---|---|
-<!-- One row for each operation, sorted by old address. Example:
-| `/admin/ManageClinic?method=update` | `/admin/ManageClinicUpdate` | No |
--->
+Use the new address for internal callers. Test any retained external entry point with the original parameters.
+Reload pages that were open during an upgrade before submitting a form.
 
 ## Differences
 

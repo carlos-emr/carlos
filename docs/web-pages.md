@@ -269,9 +269,9 @@ model does not go along, and neither do messages.
 
 ### Forwards
 
-The target of a forward or an include is an address like any other: its own right is checked, and its own method
-applies. The HTTP method is that of the first request, so the target accepts GET and POST. A value for the target is
-better put into the model than into the address. After an include the page finds the values of its own model again.
+A forward or include keeps the original HTTP method. The target checks its own right and accepts only the methods
+its callers need. Test each one. Pass values to the target in the model where possible. After an include the page
+finds the values of its own model again.
 
 The container ignores the status of an included address. A JSP that shows nothing but such an address calls
 `IncludedResponse.repeatRefusal(request, response)` after the include, as `providercontrol.jsp` does. Otherwise a
@@ -424,17 +424,23 @@ address that a machine calls, such as those of the ONE ID protocol, and its hand
 
 ## HTTP methods and operations
 
+A browser opens a form at a controller address. The JSP renders the form and submits to the address of the operation.
+For a successful save, prefer a redirect to a GET so that refresh repeats the read. On validation failure, render the
+form with the submitted values and errors. Preserve an existing popup callback, file response or API response when
+a redirect would break its caller.
+
 | Annotation | For |
 |---|---|
-| `@PostMapping` | Everything that changes something |
+| `@PostMapping` | Every write. Also a search that takes sensitive criteria only in the request body |
 | `@GetMapping` | A page, a file or data that only reads and is only opened by links and scripts. Also answers HEAD |
 | `@GetOrPostMapping` | A page that only reads and is reached by a POST as well: a form sends its search fields to it, or a handler that has saved something forwards to it |
 
 - Only a POST has to bring the CSRF token. A link on any other web site could start a change that also answers GET, so a
   handler that changes something is always a `@PostMapping`. If an address shows a form for GET and saves it for POST,
   write two handlers for the address: each then has its own right as well.
-- Take `@GetOrPostMapping` only when a POST really arrives. A forward and an include keep the method of the request, so
-  the target of a forward from a `@PostMapping` handler has to accept POST.
+- Use `@GetOrPostMapping` only for the same read when callers need both methods. Trace and test a caller of each.
+  A forward or include keeps the original method. A POST form can still expose a patient identifier in its action URL.
+  Send sensitive search values in the body and check the request the browser actually sends.
 - The servlet answers any other method with 405 and the header `Allow`. The handler does not check the method itself.
 - Every operation has its own address. No parameter such as `method`, `action` or `submit` chooses between a list and a
   delete: the right, the HTTP method and the firewall rule would then have to fit all of them.
@@ -608,9 +614,19 @@ A medical form that is installed as a package needs no controller. The addresses
 
 ## Moving an old JSP page
 
+- Capture the workflow and its [compatibility checks](architecture/mvc.md#preserve-the-contract-during-a-refactor)
+  before changing it. Preserve what the user sees, including error messages, keyboard behavior and printed output.
+- Convert a whole controller to a stateless singleton `@Controller` with constructor injection. Keep patient, user,
+  input and error data in handler arguments, local variables and the request model. Check inherited fields, advice
+  and shared helpers. Even a `static final` array can change. Exercise two simultaneous requests for different users
+  and patients.
+- Bind the submitted names to explicit arguments or a dedicated form record. Check the operation's right, province
+  and patient access. Move business rules and related writes into a transactional service. Verify rollback through
+  the Spring bean. Leave the JSP and its includes only the work of rendering the prepared model.
 - Move the JSP below `WEB-INF/jsp` and write a handler for it, also if the page is only shown.
-- Replace links to `something.jsp` and `something.do` by the address without extension. Search JSPs, scripts, Java code
-  and settings.
+- Change internal links and form actions to the controller address. Check JSPs, scripts, Java code and settings.
+  Preserve addresses that installed forms and external callers use. Route historical page addresses through an
+  explicit handler and test the original request. Keep REST and SOAP traffic on its published service endpoints.
 - Keep a name that users know.
 - If installed eForms ask for the old address, answer it on the server as described in
   [OSCAR 19 eForms in CARLOS](eform-oscar19-compatibility.md). Do not add a general rule.
