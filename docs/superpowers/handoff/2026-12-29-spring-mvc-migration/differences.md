@@ -9,7 +9,7 @@ Every change that a clinic, an administrator or a developer can notice is writte
 
 **How a number becomes a row there.** While a module is worked on, its differences have numbers of their own, such as `rx-1`, in `differences/<module>.md` and in `tables/later/<module>.tsv` (the
 comparison of both versions reads them there). When the module is merged, each entry that somebody can notice becomes a row of the page with the next free number; an entry that
-nobody can notice gets none. The rows are renumbered once, at the end. The older numbers with D come from one common list; the next free one is D141.
+nobody can notice gets none. The rows are renumbered once, at the end. The older numbers with D come from one common list; the next free one is D142.
 
 ## Numbers that are rows already (D-number → row)
 
@@ -109,6 +109,10 @@ D139. The registry accepts each checked diagnosis with its own coding system and
 ## Provider preferences
 
 D140. The Tickler window accepts only requests to view or save the default assignee. Other preferences sent there could open the wrong form or change a setting before failing. The stale date window also refuses assignee requests. Neither page accepts requests for the missing old chart link form. A save sent by GET or HEAD still receives 405 with POST as the allowed method. `ProviderPreferenceRoutesUnitTest` verifies that these refusals leave the settings alone.
+
+## Laboratory feeds
+
+D141. A missing or unusable sender registration could terminate an upload without a reply that the sender could interpret. The feed now uses its existing exception response before copying or processing the file. Clients that request HTTP status codes receive 500 so they can retry. A registered sender with no report format uses the default parser. `LabUploadControllerUnitTest` covers both modes on the existing upload address.
 
 ## Test fixtures
 

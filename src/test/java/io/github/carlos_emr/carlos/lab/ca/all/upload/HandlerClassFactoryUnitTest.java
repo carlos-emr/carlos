@@ -48,6 +48,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Tag("fast")
 class HandlerClassFactoryUnitTest {
 
+    @Test
+    void shouldUseDefaultHandler_whenRegisteredServiceHasNoFormat() {
+        assertThat(HandlerClassFactory.getHandler(null)).isInstanceOf(DefaultHandler.class);
+        assertThat(HandlerClassFactory.getHandler("")).isInstanceOf(DefaultHandler.class);
+    }
+
     abstract static class AbstractStubHandler implements MessageHandler {
     }
 

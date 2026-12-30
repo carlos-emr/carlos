@@ -137,7 +137,7 @@ class LabUploadControllerUnitTest extends CarlosUnitTestBase {
         ACCEPTED, DUPLICATE, PARSE_NULL, PARSE_REJECTED, NOT_APPLIED, PARSE_THROW, LOOKUP_FAILED, UNKNOWN_COMMIT,
         CONFIRMED_ROLLBACK, SIGNATURE_BAD, SIGNATURE_MISSING, SIGNATURE_MALFORMED,
         SAVED_TRUNCATED, SAVE_NULL, WRONG_RECEIVER_KEY, BAD_AES_BLOCK, RECEIVER_KEY_MISSING,
-        SERVICE_UNKNOWN, SERVICE_MISSING, SENDER_LOOKUP_FAILED, SENDER_KEY_INVALID,
+        SERVICE_UNKNOWN, SERVICE_MISSING, SERVICE_BLANK, UNKNOWN_WITH_LONG_FIELD, SENDER_LOOKUP_FAILED, SENDER_KEY_INVALID,
         NO_FILE, INVALID_FILENAME, SOURCE_REJECTED, HHS_FILTERED, PRIVILEGE_DENIED,
         STAGED_SIGNATURE_READ_FAILURE, SAVED_SIGNATURE_READ_FAILURE, STAGING_CREATE_FAILURE,
         STAGING_INSIDE_DOCUMENT_DIR
@@ -263,6 +263,26 @@ class LabUploadControllerUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest(name = "{0}, use_http_response_code={1}")
     @MethodSource("responseCases")
     void shouldPreserveReleaseContracts_forEveryUploadCase(Case testCase, boolean useHttpResponseCode) throws Exception {
+        assertUploadContract(testCase, useHttpResponseCode);
+    }
+
+    static Stream<Arguments> defaultFormats() {
+        return Stream.of(Arguments.of("", false), Arguments.of("", true),
+                Arguments.of(null, false), Arguments.of(null, true));
+    }
+
+    @ParameterizedTest
+    @MethodSource("defaultFormats")
+    void shouldUseDefaultHandler_whenRegisteredSenderOmitsFormat(String format, boolean useHttpResponseCode) throws Exception {
+        when(senderRow.getType()).thenReturn(format);
+        handlers.when(() -> HandlerClassFactory.getHandler(format)).thenReturn(handler);
+
+        assertUploadContract(Case.ACCEPTED, useHttpResponseCode);
+
+        handlers.verify(() -> HandlerClassFactory.getHandler(format));
+    }
+
+    private void assertUploadContract(Case testCase, boolean useHttpResponseCode) throws Exception {
         currentCase = testCase;
         if (useHttpResponseCode) request.setParameter("use_http_response_code", "true");
         switch (testCase) {
@@ -298,6 +318,11 @@ class LabUploadControllerUnitTest extends CarlosUnitTestBase {
             case RECEIVER_KEY_MISSING -> when(oscarKeyDao.find("oscar")).thenReturn(null);
             case SERVICE_UNKNOWN -> request.setParameter("service", "SYNTHETIC_UNKNOWN");
             case SERVICE_MISSING -> request.removeParameter("service");
+            case SERVICE_BLANK -> request.setParameter("service", "  ");
+            case UNKNOWN_WITH_LONG_FIELD -> {
+                request.setParameter("service", "FAKE_UNREGISTERED");
+                request.setParameter("FAKElong", "x".repeat(5_000));
+            }
             case SENDER_LOOKUP_FAILED -> when(publicKeyDao.find(SERVICE))
                     .thenThrow(new IllegalStateException("synthetic sender key lookup fault"));
             case SENDER_KEY_INVALID -> when(senderRow.getBase64EncodedPublicKey()).thenReturn("AQA=");
@@ -351,16 +376,23 @@ class LabUploadControllerUnitTest extends CarlosUnitTestBase {
                 assertBeforeActionFailure();
                 return;
             }
-            if (EnumSet.of(Case.SERVICE_UNKNOWN, Case.SERVICE_MISSING, Case.SENDER_LOOKUP_FAILED,
-                    Case.SENDER_KEY_INVALID).contains(testCase)) {
-                assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(IndexOutOfBoundsException.class);
-                assertBeforeActionFailure();
-                return;
-            }
             String result = action.execute(request, response);
             // A passing failure response must come from the intended phase, not an earlier
             // source-validation rejection that happens to share its outcome or status.
-            boolean noStage = EnumSet.of(Case.NO_FILE, Case.INVALID_FILENAME,
+            boolean unavailableSender = EnumSet.of(Case.SERVICE_UNKNOWN, Case.SERVICE_MISSING, Case.SERVICE_BLANK,
+                    Case.UNKNOWN_WITH_LONG_FIELD, Case.SENDER_LOOKUP_FAILED, Case.SENDER_KEY_INVALID).contains(testCase);
+            if (unavailableSender) {
+                // A sender without a usable registration receives the failure response before any file is opened.
+                verifyNoInteractions(oscarKeyDao, uploadDao, handler);
+                assertThat(saveCalls).isZero();
+                assertThat(savedFiles).isEmpty();
+                if (testCase == Case.SERVICE_MISSING || testCase == Case.SERVICE_BLANK) {
+                    verifyNoInteractions(publicKeyDao);
+                } else {
+                    verify(publicKeyDao).find(request.getParameter("service"));
+                }
+            }
+            boolean noStage = unavailableSender || EnumSet.of(Case.NO_FILE, Case.INVALID_FILENAME,
                     Case.SOURCE_REJECTED, Case.STAGING_CREATE_FAILURE).contains(testCase);
             assertThat(stagedFiles).hasSize(noStage ? 0 : 1);
             boolean opensEncrypted = !noStage && testCase != Case.STAGING_INSIDE_DOCUMENT_DIR;

@@ -75,13 +75,13 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.*;
 import java.nio.file.Files;
 import java.nio.file.StandardOpenOption;
+import java.security.GeneralSecurityException;
 import java.security.KeyFactory;
 import java.security.PrivateKey;
 import java.security.PublicKey;
 import java.security.Signature;
 import java.security.spec.PKCS8EncodedKeySpec;
 import java.security.spec.X509EncodedKeySpec;
-import java.util.ArrayList;
 import java.util.List;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
@@ -117,10 +117,6 @@ public class LabUploadController extends PageSupport implements UploadReceiver {
         String rejectionReason = null;
         Integer httpCode = 200;
 
-        ArrayList<Object> clientInfo = getClientInfo(service);
-        PublicKey clientKey = (PublicKey) clientInfo.get(0);
-        String type = (String) clientInfo.get(1);
-
         // The decrypted copy this request wrote to DOCUMENT_DIR. Until it is handed to the store
         // step (which then owns its cleanup), a failure or rejection here removes it: nothing
         // references it, and each sender retry writes a new copy.
@@ -150,6 +146,10 @@ public class LabUploadController extends PageSupport implements UploadReceiver {
                 return SUCCESS;
             }
 
+            Sender sender = getClientInfo(service);
+            PublicKey clientKey = sender.publicKey();
+            // An omitted format on a registered service selects the factory's default handler.
+            String type = sender.type();
             String fileName = importFile.getName();
             // Authenticate a request-owned temporary copy before writing into DOCUMENT_DIR.
             // createSecureTempFile is owner-only on POSIX; its non-POSIX fallback uses the
@@ -169,7 +169,7 @@ public class LabUploadController extends PageSupport implements UploadReceiver {
             if (signatureValid) {
                 String savedPath;
                 try (InputStream verified = new BufferedInputStream(Files.newInputStream(staged.toPath()))) {
-                    savedPath = type.equals("PDFDOC")
+                    savedPath = "PDFDOC".equals(type)
                             ? Utilities.savePdfFile(verified, fileName) : Utilities.saveFile(verified, fileName);
                 }
                 if (savedPath == null) {
@@ -187,7 +187,7 @@ public class LabUploadController extends PageSupport implements UploadReceiver {
                 logger.debug("Validated Successfully");
                 MessageHandler msgHandler = HandlerClassFactory.getHandler(type);
 
-                if (type.equals("HHSEMR") && CarlosProperties.getInstance().getProperty("lab.hhsemr.filter_ordering_provider", "false").equals("true")) {
+                if ("HHSEMR".equals(type) && CarlosProperties.getInstance().getProperty("lab.hhsemr.filter_ordering_provider", "false").equals("true")) {
                     logger.info("Applying filter to HHS EMR lab");
                     String hl7Data = FileUtils.readFileToString(file, "UTF-8");
                     HHSEmrDownloadHandler filterHandler = new HHSEmrDownloadHandler();
@@ -395,37 +395,22 @@ public class LabUploadController extends PageSupport implements UploadReceiver {
         }
     }
 
-    /*
-     * Retrieve the clients public key from the database
-     */
-    public ArrayList<Object> getClientInfo(String service) {
+    /** The registered sender determines both the verification key and the report format. */
+    public record Sender(PublicKey publicKey, String type) {
+    }
 
-        PublicKey Key = null;
-        String keyString = "";
-        String type = "";
-        byte[] publicKey;
-        ArrayList<Object> info = new ArrayList<Object>();
-
-        try {
-            io.github.carlos_emr.carlos.commn.model.PublicKey publicKeyObject = publicKeyDao.find(service);
-
-            if (publicKeyObject != null) {
-                keyString = publicKeyObject.getBase64EncodedPublicKey();
-                type = publicKeyObject.getType();
-            }
-
-            publicKey = Base64.decodeBase64(keyString);
-            X509EncodedKeySpec pubKeySpec = new X509EncodedKeySpec(publicKey);
-            KeyFactory keyFactory = KeyFactory.getInstance("RSA");
-            Key = keyFactory.generatePublic(pubKeySpec);
-
-            info.add(Key);
-            info.add(type);
-
-        } catch (Exception e) {
-            logger.error("Could not retrieve private key: {}", LogSafe.exceptionTrace(e));
+    /** An unavailable registration must follow the feed's failure protocol before staging any bytes. */
+    public Sender getClientInfo(String service) throws GeneralSecurityException {
+        if (service == null || service.isBlank()) {
+            throw new IllegalArgumentException("Missing lab service");
         }
-        return (info);
+        var registration = publicKeyDao.find(service);
+        if (registration == null) {
+            throw new IllegalStateException("No usable lab sender registration");
+        }
+        byte[] encoded = Base64.decodeBase64(registration.getBase64EncodedPublicKey());
+        PublicKey publicKey = KeyFactory.getInstance("RSA").generatePublic(new X509EncodedKeySpec(encoded));
+        return new Sender(publicKey, registration.getType());
     }
 
     /*

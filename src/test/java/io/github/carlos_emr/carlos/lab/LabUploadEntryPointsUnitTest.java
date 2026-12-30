@@ -43,7 +43,6 @@ import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.PublicKey;
-import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -385,7 +384,7 @@ class LabUploadEntryPointsUnitTest extends CarlosUnitTestBase {
             feed.when(() -> LabUploadController.validateSignature(key, "test", saved.toFile())).thenReturn(true);
             replay[0] = true;
             LabUploadController action = spy(newController(LabUploadController.class));
-            doReturn(new ArrayList<>(List.of(key, "CML"))).when(action).getClientInfo("synthetic");
+            doReturn(new LabUploadController.Sender(key, "CML")).when(action).getClientInfo("synthetic");
             doAnswer(invocation -> invocation.getArgument(0))
                     .when(action).decryptMessage(any(InputStream.class), eq("test"), eq(key));
             action.setImportFile(uploaded.toFile());
