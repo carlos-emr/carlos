@@ -742,17 +742,17 @@ public class CaseManagementNote extends BaseObject {
     }
 
     public RxPrescriptionData.Prescription getRxFromAnnotation(CaseManagementNoteLink cmnl) {
-        if (this.isRxAnnotation()) {
-            String drugId = cmnl.getTableId().toString();
+        return isRxAnnotation() ? loadLinkedPrescription(cmnl) : null;
+    }
 
-            //get drug id from cmn_link table
-            RxPrescriptionData rxData = new RxPrescriptionData();
-            // create Prescription
-            RxPrescriptionData.Prescription rx = rxData.getLatestPrescriptionScriptByPatientDrugId(Integer.parseInt(this.getDemographic_no()), drugId);
-            return rx;
+    /** Read the prescription once the caller has classified the latest link as a drug annotation. */
+    public RxPrescriptionData.Prescription loadLinkedPrescription(CaseManagementNoteLink link) {
+        if (link == null || !CaseManagementNoteLink.DRUGS.equals(link.getTableName())
+                || getId() == null || !getId().equals(link.getNoteId()) || link.getTableId() == null) {
+            return null;
         }
-
-        return null;
+        return new RxPrescriptionData().getLatestPrescriptionScriptByPatientDrugId(
+                Integer.parseInt(getDemographic_no()), link.getTableId().toString());
     }
 
     @jakarta.persistence.Transient

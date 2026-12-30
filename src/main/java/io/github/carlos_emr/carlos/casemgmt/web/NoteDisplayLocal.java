@@ -47,6 +47,9 @@ import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 
 public class NoteDisplayLocal implements NoteDisplay {
     private CaseManagementNote caseManagementNote;
+    // ChartNotesAjax owns these display objects. Never put this snapshot on a session or managed note.
+    private boolean linkLoaded;
+    private CaseManagementNoteLink latestLink;
     private boolean editable = false;
     private boolean readonly;
     private boolean groupNote;
@@ -166,29 +169,49 @@ public class NoteDisplayLocal implements NoteDisplay {
         return (caseManagementNote.getUuid());
     }
 
+    Long localNoteId() {
+        return caseManagementNote.getId();
+    }
+
+    /** A null result is a known absence, distinct from displays that still use lazy lookups. */
+    void setLatestLink(CaseManagementNoteLink link) {
+        latestLink = link;
+        linkLoaded = true;
+    }
+
+    private boolean linkedTo(Integer type) {
+        return latestLink != null && type.equals(latestLink.getTableName());
+    }
+
     public boolean isDocument() {
-        return (caseManagementNote.isDocumentNote());
+        return linkLoaded ? linkedTo(CaseManagementNoteLink.DOCUMENT) : caseManagementNote.isDocumentNote();
     }
 
     public boolean isEformData() {
-        return (caseManagementNote.isEformData());
+        return linkLoaded ? linkedTo(CaseManagementNoteLink.EFORMDATA) : caseManagementNote.isEformData();
     }
 
     public boolean isEmailNote() {
-        return (caseManagementNote.isEmailNote());
+        return linkLoaded ? linkedTo(CaseManagementNoteLink.EMAIL) : caseManagementNote.isEmailNote();
     }
 
     public CaseManagementNoteLink getNoteLink() {
+        if (linkLoaded) {
+            return latestLink;
+        }
         CaseManagementNoteLinkDAO cmDao = (CaseManagementNoteLinkDAO) SpringUtils.getBean(CaseManagementNoteLinkDAO.class);
         return cmDao.getLastLinkByNote(caseManagementNote.getId());
     }
 
     public boolean isRxAnnotation() {
-        return (caseManagementNote.isRxAnnotation());
+        return linkLoaded ? linkedTo(CaseManagementNoteLink.DRUGS) : caseManagementNote.isRxAnnotation();
     }
 
     public RxPrescriptionData.Prescription getRxFromAnnotation(CaseManagementNoteLink cmnl) {
-        return (caseManagementNote.getRxFromAnnotation(cmnl));
+        if (linkLoaded) {
+            return isRxAnnotation() ? caseManagementNote.loadLinkedPrescription(latestLink) : null;
+        }
+        return caseManagementNote.getRxFromAnnotation(cmnl);
     }
 
     public boolean isEditable() {

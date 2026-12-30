@@ -1,0 +1,82 @@
+{
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "7e765146923324551b8e69fe3568a385de28b37d",
+  "comparisonSha256": "c5a3b484dc6045a726eda96a2c0fd5c54254b06053c27fea20f6b13eedf47015",
+  "schemaVersion": 1,
+  "baselineCommit": "7626b503dd83cbfd6c803ac1b4df22a7863f6a5d",
+  "baselineSourceTree": "7e765146923324551b8e69fe3568a385de28b37d",
+  "baselineReportSha256": "94f458557cc806b5da875e2c9c5ec821654461404fa39685dd46a7d536d196c8",
+  "baselineLane": "Focused Java 25 H2, embedded Tomcat JSP, eChart, email, document, Rx and REST tests for #7703. Tests run: 617, Failures: 0, Errors: 0, Skipped: 0. Changed lines against currentMain, not the full release suite.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/CaseManagementNoteLinkDAO.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "055af1da6bdc44a1fdbf62f02449e05a2bbfb688"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/CaseManagementNoteLinkDAOImpl.java": {
+      "lines": 85.71428571428571,
+      "instructions": 80.97560975609755,
+      "branches": 64.70588235294117,
+      "executableLines": 35,
+      "sourceBlob": "2f9e1c218aae03addd05412fbd962a0d5fa0096a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/model/CaseManagementNote.java": {
+      "lines": 82.6086956521739,
+      "instructions": 71.9298245614035,
+      "branches": 80.0,
+      "executableLines": 23,
+      "sourceBlob": "eebbe60b726bedff36f4d1ba036d2acc4450be9b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/web/ChartNoteLinkLoader.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 31,
+      "sourceBlob": "32c798703dfc065fb7d175ba6e134af2080c715a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/web/NoteDisplayLocal.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 23,
+      "sourceBlob": "d6ba2188adb19e3556753fd1c8a3182905d724b0"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DocumentDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "07c382166363a8c2298da241bbae44c1fcd946df"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DocumentDaoImpl.java": {
+      "lines": 64.81481481481481,
+      "instructions": 60.62717770034843,
+      "branches": 80.0,
+      "executableLines": 54,
+      "sourceBlob": "8532ec564885b3b2695d83f82e8f9bdbed5b9fb9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/EmailLogDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 1,
+      "sourceBlob": "a0b721d8162ea13843c0d352ca57c761b61a49f2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/EmailLogDaoImpl.java": {
+      "lines": 88.05970149253731,
+      "instructions": 93.70370370370371,
+      "branches": 76.78571428571429,
+      "executableLines": 67,
+      "sourceBlob": "922bfe52726accb6a6b4500643635ceaeadd4624"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/EmailManager.java": {
+      "lines": 93.22033898305085,
+      "instructions": 91.87279151943463,
+      "branches": 89.28571428571429,
+      "executableLines": 59,
+      "sourceBlob": "6f48c55db69d154691855cb2ab33168cacae091a"
+    }
+  }
+}

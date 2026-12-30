@@ -21,9 +21,14 @@ package io.github.carlos_emr.carlos.commn.dao;
 
 import java.time.Instant;
 import java.util.Calendar;
+import java.util.Collection;
 import java.util.Date;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
+import java.util.Set;
 
+import com.google.common.collect.Lists;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.PersistenceException;
 import jakarta.persistence.Query;
@@ -66,6 +71,25 @@ import io.github.carlos_emr.carlos.commn.model.EmailLog;
  */
 @Repository
 public class EmailLogDaoImpl extends AbstractDaoImpl<EmailLog> implements EmailLogDao {
+
+    private static final int BATCH_SIZE = 500;
+
+    @Override
+    @Transactional(readOnly = true)
+    public Set<Integer> findExistingIds(Collection<Integer> ids) {
+        if (ids == null || ids.isEmpty()) {
+            return Set.of();
+        }
+        List<Integer> distinctIds = ids.stream().filter(Objects::nonNull).distinct().toList();
+        Set<Integer> existing = new HashSet<>();
+        for (List<Integer> batch : Lists.partition(distinctIds, BATCH_SIZE)) {
+            existing.addAll(entityManager.createQuery(
+                            "select e.id from EmailLog e where e.id in (:ids)", Integer.class)
+                    .setParameter("ids", batch)
+                    .getResultList());
+        }
+        return existing;
+    }
 
     /** Serialize the final address check with patient edits. Release the row before SMTP. */
     @Override

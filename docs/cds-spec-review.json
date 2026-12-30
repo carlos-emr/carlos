@@ -4422,7 +4422,7 @@
     "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/CaseManagementIssueDAO.java": "f470215091cd1b431f95ac43ddf90a8e8de54ef9462f57183c027040adbbfe1e",
     "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/CaseManagementIssueDAOImpl.java": "de112aa42f82a670c46eaf78f336f2557d5824e243c07da8433a4c83f17811bd",
     "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/CaseManagementNoteDAOImpl.java": "aec4c5d0092107551b210c607ba241174b07b224f5c88e449693b6fd390297fa",
-    "src/main/java/io/github/carlos_emr/carlos/casemgmt/model/CaseManagementNote.java": "5b2d4e52043962d4d56e3f2d7270a69b76a8893860f7f102b75c2b88febc4246",
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/model/CaseManagementNote.java": "ba309e94cfcca1859ac9fbea539f91b4b0517ce67fd5de87427e5cfb4ec5cc18",
     "src/main/java/io/github/carlos_emr/carlos/casemgmt/model/CaseManagementNoteExt.java": "a1fa6312b7ad88d02e86f05a8818463af47a45219fee0f17d411c4ea67fa43b4",
     "src/main/java/io/github/carlos_emr/carlos/commn/dao/CVCMappingDao.java": "1235041392f3e76f15eb0610e505bc23824fb52ca4cd677bf71a5a1954b4c9ef",
     "src/main/java/io/github/carlos_emr/carlos/commn/dao/CVCMappingDaoImpl.java": "9ecce50920aa7ab992517620f9687741d02fa893f2de7f202170349716da8a60",
