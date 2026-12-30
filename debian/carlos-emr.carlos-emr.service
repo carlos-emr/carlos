@@ -85,6 +85,8 @@ ExecStart=/usr/lib/carlos-emr/carlos-emr-tomcat run
 # exits with when it is asked to stop; without this systemd records every clean
 # stop as a failure.
 SuccessExitStatus=143
+# Failure to save the JSP cache only costs a cold start.
+ExecStopPost=-/usr/lib/carlos-emr/carlos-emr-tomcat jsp-cache-stop
 Restart=on-failure
 RestartSec=15s
 # A cold start explodes no WARs but does deploy a very large application and

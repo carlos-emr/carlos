@@ -62,6 +62,9 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.commn.model.PartialDate;
+import io.github.carlos_emr.carlos.provider.dto.ProviderSummaryDTO;
 import io.github.carlos_emr.carlos.prevention.pageUtil.PreventionPrintLoader;
 import io.github.carlos_emr.carlos.commn.dao.CVCImmunizationDao;
 import io.github.carlos_emr.carlos.commn.dao.CVCMappingDao;
@@ -73,6 +76,7 @@ import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.CVCImmunization;
 import io.github.carlos_emr.carlos.commn.model.CVCMapping;
 import io.github.carlos_emr.carlos.commn.model.Prevention;
+import io.github.carlos_emr.carlos.commn.model.PreventionExt;
 import io.github.carlos_emr.carlos.demographic.data.DemographicData;
 import io.github.carlos_emr.carlos.managers.CanadianVaccineCatalogueManager;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
@@ -143,7 +147,7 @@ class PreventionPageDataUnitTest extends CarlosUnitTestBase {
     @DisplayName("should refuse an unavailable source instead of returning an empty or partial chart")
     void shouldRefuseUnavailableSource_insteadOfSilentlyDroppingPreventions() {
         var failure = new org.springframework.dao.DataAccessResourceFailureException("synthetic source failure");
-        when(preventionDao.findByTypeAndDemoNo("Flu", 7)).thenThrow(failure);
+        when(preventionDao.findNotDeletedByDemographicId(7)).thenThrow(failure);
         PreventionPageData pageData = new PreventionPageData(user, PATIENT, demographicManager);
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> pageData.getPreventionData("Flu"))
                 .isExactlyInstanceOf(PreventionSourceUnavailableException.class).hasCause(failure);
@@ -154,8 +158,9 @@ class PreventionPageDataUnitTest extends CarlosUnitTestBase {
     void shouldRefuseEveryType_onceOneReadHasFailed() {
         var failure = new org.springframework.dao.DataAccessResourceFailureException("synthetic source failure");
         Prevention flu = prevention(1, "Flu", 2020);
-        when(preventionDao.findByTypeAndDemoNo("Flu", 7)).thenReturn(List.of(flu));
-        when(preventionDao.findByTypeAndDemoNo("PAP", 7)).thenThrow(failure);
+        Prevention pap = prevention(2, "PAP", 2021);
+        when(pap.getPreventionExts()).thenThrow(failure);
+        when(preventionDao.findNotDeletedByDemographicId(7)).thenReturn(List.of(flu, pap));
         PreventionPageData pageData = new PreventionPageData(user, PATIENT, demographicManager);
         assertThat(pageData.getPreventionData("Flu")).hasSize(1);
 
@@ -168,16 +173,22 @@ class PreventionPageDataUnitTest extends CarlosUnitTestBase {
                 .isExactlyInstanceOf(PreventionSourceUnavailableException.class).hasCause(failure);
         assertThatThrownBy(() -> pageData.getPreventionData("MMR"))
                 .isExactlyInstanceOf(PreventionSourceUnavailableException.class);
-        verify(preventionDao, times(0)).findByTypeAndDemoNo("MMR", 7);
+        assertThatThrownBy(() -> pageData.getPreventionKeyValues("1"))
+                .isExactlyInstanceOf(PreventionSourceUnavailableException.class).hasCause(failure);
+        assertThatThrownBy(pageData::getListedPreventionIds)
+                .isExactlyInstanceOf(PreventionSourceUnavailableException.class).hasCause(failure);
+        verify(preventionDao).findNotDeletedByDemographicId(7);
+        verifyNoMoreInteractions(preventionDao);
     }
 
     @Test
     @DisplayName("should tell a page before it writes anything that the preventions cannot be read")
     void shouldReportUnreadable_beforeThePageWritesAnyType() {
         Prevention flu = prevention(1, "Flu", 2020);
-        when(preventionDao.findByTypeAndDemoNo("Flu", 7)).thenReturn(List.of(flu));
-        when(preventionDao.findByTypeAndDemoNo("PAP", 7))
+        Prevention pap = prevention(2, "PAP", 2021);
+        when(pap.getPreventionExts())
                 .thenThrow(new org.springframework.dao.DataAccessResourceFailureException("synthetic source failure"));
+        when(preventionDao.findNotDeletedByDemographicId(7)).thenReturn(List.of(flu, pap));
         PreventionPageData pageData = new PreventionPageData(user, PATIENT, demographicManager);
 
         assertThat(pageData.canReadAll(java.util.Arrays.asList("Flu", null, "PAP", "MMR"))).isFalse();
@@ -190,29 +201,38 @@ class PreventionPageDataUnitTest extends CarlosUnitTestBase {
     @DisplayName("should read each listed type once when all of them can be read")
     void shouldKeepPreloadedLists_whenEveryTypeCanBeRead() {
         Prevention flu = prevention(1, "Flu", 2020);
-        when(preventionDao.findByTypeAndDemoNo("Flu", 7)).thenReturn(List.of(flu));
+        when(preventionDao.findNotDeletedByDemographicId(7)).thenReturn(List.of(flu));
         PreventionPageData pageData = new PreventionPageData(user, PATIENT, demographicManager);
 
         assertThat(pageData.canReadAll(List.of("Flu", "PAP"))).isTrue();
 
         assertThat(pageData.getPreventionData("Flu")).hasSize(1);
         assertThat(pageData.getPreventionData("PAP")).isEmpty();
-        verify(preventionDao, times(1)).findByTypeAndDemoNo("Flu", 7);
-        verify(preventionDao, times(1)).findByTypeAndDemoNo("PAP", 7);
+        verify(preventionDao).findNotDeletedByDemographicId(7);
+        verifyNoMoreInteractions(preventionDao);
     }
 
     @Test
     @DisplayName("should pass a date that needs review through without remembering it as unreadable")
     void shouldPassTheDateReviewRefusalThrough_withoutMarkingThePageUnreadable() {
-        when(preventionDao.findByTypeAndDemoNo("Flu", 7)).thenThrow(new PreventionDatePrecisionException());
+        Prevention flu = prevention(1, "Flu", 2020);
+        var result = new PreventionExt();
+        result.setKeyval("result");
+        result.setVal("abnormal");
+        when(flu.getPreventionExts()).thenReturn(List.of(result));
         Prevention pap = prevention(2, "PAP", 2021);
-        when(preventionDao.findByTypeAndDemoNo("PAP", 7)).thenReturn(List.of(pap));
+        when(preventionDao.findNotDeletedByDemographicId(7)).thenReturn(List.of(flu, pap));
+        when(partialDateDao.findFormatsByTableFieldAndIds(PartialDate.PREVENTION,
+                PartialDate.PREVENTION_PREVENTIONDATE, List.of(1, 2))).thenReturn(Map.of(1, "unsupported"));
         PreventionPageData pageData = new PreventionPageData(user, PATIENT, demographicManager);
 
         assertThatThrownBy(() -> pageData.getPreventionData("Flu"))
                 .isExactlyInstanceOf(PreventionDatePrecisionException.class);
+        assertThat(pageData.getListedPreventionIds()).isEmpty();
+        assertThat(pageData.getPreventionKeyValues("1")).isEmpty();
 
         assertThat(pageData.getPreventionData("PAP")).hasSize(1);
+        assertThat(pageData.getListedPreventionIds()).containsExactly(2);
     }
 
     @Test
@@ -229,20 +249,132 @@ class PreventionPageDataUnitTest extends CarlosUnitTestBase {
         assertThat(pageData.getDateOfBirth()).isEqualTo(patient.getBirthDay().getTime());
         verify(demographicManager).getDemographic(user, PATIENT);
         verifyNoMoreInteractions(demographicManager);
-        // Each distinct type is still read, once, alongside the single patient lookup. "Flu" is a
-        // retired code, so it is read under the current "Inf" as well (issue #6987).
-        verify(preventionDao).findByTypeAndDemoNo("Inf", 7);
-        verify(preventionDao).findByTypeAndDemoNo("Flu", 7);
-        verify(preventionDao).findByTypeAndDemoNo("PAP", 7);
-        verify(preventionDao).findByTypeAndDemoNo("MMR", 7);
+        verify(preventionDao).findNotDeletedByDemographicId(7);
         verifyNoMoreInteractions(preventionDao);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {40, 400})
+    void shouldReadHistoryDatesAndProvidersOnce_whenListingManyDoses(int count) {
+        var providers = mock(ProviderDao.class);
+        registerMock(ProviderDao.class, providers);
+        var doses = new ArrayList<Prevention>();
+        for (int id = 1; id <= count; id++) {
+            Prevention dose = new Prevention();
+            org.springframework.test.util.ReflectionTestUtils.setField(dose, "id", id);
+            dose.setPreventionType(id % 2 == 0 ? "Flu" : "Inf");
+            dose.setPreventionDate(new GregorianCalendar(2023, 3, 4).getTime());
+            dose.setProviderNo("staff1 ");
+            doses.add(dose);
+        }
+        when(providers.getProviderSummariesByIds(List.of("staff1 "))).thenReturn(Map.of(
+                "STAFF1", new ProviderSummaryDTO("STAFF1", "Clinician ", " FAKE", null, "0", null)));
+        when(preventionDao.findNotDeletedByDemographicId(7)).thenReturn(doses);
+        PreventionPageData page = new PreventionPageData(user, PATIENT, demographicManager);
+
+        assertThat(page.canReadAll(List.of("Inf", "PAP", "MMR", "Inf"))).isTrue();
+        assertThat(page.getPreventionData("Inf")).hasSize(count)
+                .allSatisfy(row -> assertThat(row).containsEntry("provider_name", " FAKE Clinician "));
+        assertThat(page.getListedPreventionIds()).hasSize(count);
+        for (int id = 1; id <= count; id++) {
+            assertThat(page.getPreventionKeyValues(String.valueOf(id))).isEmpty();
+        }
+        verify(preventionDao).findNotDeletedByDemographicId(7);
+        verify(partialDateDao).findFormatsByTableFieldAndIds(PartialDate.PREVENTION,
+                PartialDate.PREVENTION_PREVENTIONDATE, doses.stream().map(Prevention::getId).toList());
+        verify(providers).getProviderSummariesByIds(List.of("staff1 "));
+        verifyNoMoreInteractions(preventionDao, partialDateDao, providers, extensionDao);
+    }
+
+    @Test
+    void shouldExposeExtensionsAndBadgeIdsOnlyForListedRows_whenOtherTypesAreLoadedInTheBatch() {
+        var flu = prevention(1, "Flu", 2020);
+        var td = prevention(2, "Td", 2021);
+        var result = new PreventionExt();
+        result.setKeyval("result");
+        result.setVal("abnormal");
+        when(td.getPreventionExts()).thenReturn(List.of(result));
+        when(preventionDao.findNotDeletedByDemographicId(7)).thenReturn(List.of(flu, td));
+        var page = new PreventionPageData(user, PATIENT, demographicManager);
+
+        assertThat(page.getListedPreventionIds()).isEmpty();
+        assertThat(page.getPreventionKeyValues("2")).isEmpty();
+        verifyNoInteractions(preventionDao);
+
+        assertThat(page.canReadAll(List.of("Inf", "Flu"))).isTrue();
+        assertThat(page.getListedPreventionIds()).containsExactly(1);
+        assertThat(page.getPreventionKeyValues("2")).isEmpty();
+        assertThat(page.getPreventionKeyValues(null)).isEmpty();
+        assertThat(page.getPreventionKeyValues("")).isEmpty();
+        assertThatThrownBy(() -> page.getPreventionKeyValues("invalid")).isInstanceOf(NumberFormatException.class);
+
+        assertThat(page.getPreventionData(null)).extracting(row -> row.get("id")).containsExactly("1", "2");
+        assertThat(page.getPreventionKeyValues("2")).containsEntry("result", "abnormal");
+        assertThat(page.getListedPreventionIds()).containsExactlyInAnyOrder(1, 2);
+        verify(preventionDao).findNotDeletedByDemographicId(7);
+        verifyNoMoreInteractions(preventionDao, extensionDao);
+    }
+
+    @Test
+    void shouldPreserveRecordedProviderAndOutcome_whenAProviderIsExternalMissingOrBlank() {
+        var providers = mock(ProviderDao.class);
+        registerMock(ProviderDao.class, providers);
+        var external = new Prevention();
+        org.springframework.test.util.ReflectionTestUtils.setField(external, "id", 1);
+        external.setDemographicId(7);
+        external.setPreventionType("Td");
+        external.setProviderNo("-1");
+        external.setCompletedExternally(true);
+        var name = new PreventionExt();
+        name.setKeyval("providerName");
+        name.setVal("FAKE External Clinic");
+        external.addPreventionExt(name);
+        var missing = prevention(2, "Td", 2021);
+        when(missing.getDemographicId()).thenReturn(7);
+        when(missing.getProviderNo()).thenReturn("missing");
+        when(missing.isIneligible()).thenReturn(true);
+        var blank = prevention(3, "Td", 2022);
+        when(blank.getDemographicId()).thenReturn(7);
+        when(blank.getProviderNo()).thenReturn("");
+        when(blank.isRefused()).thenReturn(true);
+        when(preventionDao.findNotDeletedByDemographicId(7)).thenReturn(List.of(blank, missing, external));
+        var page = new PreventionPageData(user, PATIENT, demographicManager);
+
+        var rows = page.getPreventionData("Td");
+
+        assertThat(rows).hasSize(3);
+        assertThat(rows.getFirst()).containsEntry("provider_name", "FAKE External Clinic")
+                .containsEntry("refused", "3").containsEntry("prevention_date", "Unknown");
+        assertThat(rows.get(1)).containsEntry("provider_name", "").containsEntry("refused", "2");
+        assertThat(rows.getLast()).doesNotContainKey("provider_name").containsEntry("refused", "1");
+        verify(providers).getProviderSummariesByIds(List.of("missing"));
+        verifyNoMoreInteractions(providers, extensionDao);
+    }
+
+    @Test
+    void shouldPreserveChartBlocksAndOrderAliasesTogether_whenHistoryIncludesMergedPatients() {
+        var head = prevention(1, "Td", 2025);
+        var child = prevention(2, "Td", 2020);
+        var earlier = prevention(3, "Td", 2024);
+        var retired = prevention(4, "dTap", 2023);
+        var current = prevention(5, "Tdap", 2022);
+        var pediatric = prevention(6, "DTaP", 2021);
+        when(child.getDemographicId()).thenReturn(8);
+        when(current.getDemographicId()).thenReturn(8);
+        when(preventionDao.findNotDeletedByDemographicId(7)).thenReturn(
+                List.of(head, earlier, retired, pediatric, child, current));
+        PreventionPageData page = new PreventionPageData(user, PATIENT, demographicManager);
+
+        assertThat(page.getPreventionData("Td")).extracting(row -> row.get("id")).containsExactly("3", "1", "2");
+        assertThat(page.getPreventionData("Tdap")).extracting(row -> row.get("id")).containsExactly("5", "4");
+        assertThat(page.getPreventionData("DTaP")).extracting(row -> row.get("id")).containsExactly("6");
     }
 
     @Test
     @DisplayName("should read a type's preventions once and give the same list again in the request")
     void shouldReadTypeOnce_whenReadAgainInTheSameRequest() {
         Prevention flu = prevention(11, "Flu", 2024);
-        when(preventionDao.findByTypeAndDemoNo("Flu", 7)).thenReturn(List.of(flu));
+        when(preventionDao.findNotDeletedByDemographicId(7)).thenReturn(List.of(flu));
         PreventionPageData pageData = new PreventionPageData(user, PATIENT, demographicManager);
 
         ArrayList<Map<String, Object>> first = pageData.getPreventionData("Flu");
@@ -254,7 +386,7 @@ class PreventionPageDataUnitTest extends CarlosUnitTestBase {
             assertThat(row).containsEntry("age",
                     UtilDateUtilities.calcAgeAtDate(patient.getBirthDay().getTime(), flu.getPreventionDate()));
         });
-        verify(preventionDao, times(1)).findByTypeAndDemoNo("Flu", 7);
+        verify(preventionDao, times(1)).findNotDeletedByDemographicId(7);
     }
 
     @Test
@@ -262,9 +394,9 @@ class PreventionPageDataUnitTest extends CarlosUnitTestBase {
     void shouldLeaveAgesOut_whenPatientOrBirthDateIsMissing() {
         Prevention patientsFlu = prevention(11, "Flu", 2024);
         Prevention missingPatientsFlu = prevention(12, "Flu", 2024);
-        when(preventionDao.findByTypeAndDemoNo("Flu", 7)).thenReturn(List.of(patientsFlu));
+        when(preventionDao.findNotDeletedByDemographicId(7)).thenReturn(List.of(patientsFlu));
         when(demographicManager.getDemographic(user, "8")).thenReturn(null);
-        when(preventionDao.findByTypeAndDemoNo("Flu", 8)).thenReturn(List.of(missingPatientsFlu));
+        when(preventionDao.findNotDeletedByDemographicId(8)).thenReturn(List.of(missingPatientsFlu));
         patient.setYearOfBirth(null);
 
         PreventionPageData noBirthDate = new PreventionPageData(user, PATIENT, demographicManager);
@@ -294,8 +426,8 @@ class PreventionPageDataUnitTest extends CarlosUnitTestBase {
         assertThat(other.getDemographic()).isSameAs(otherPatient);
         verify(demographicManager, times(2)).getDemographic(user, PATIENT);
         verify(demographicManager).getDemographic(otherUser, "8");
-        verify(preventionDao, times(2)).findByTypeAndDemoNo("Flu", 7);
-        verify(preventionDao).findByTypeAndDemoNo("Flu", 8);
+        verify(preventionDao, times(2)).findNotDeletedByDemographicId(7);
+        verify(preventionDao).findNotDeletedByDemographicId(8);
     }
 
     @Test
@@ -579,8 +711,7 @@ class PreventionPageDataUnitTest extends CarlosUnitTestBase {
         when(catalogue.getGenericImmunizationList()).thenReturn(List.of(vaccine, vaccine));
         Prevention imported = prevention(11, "Inf", 2022);
         Prevention recent = prevention(12, "Generic influenza", 2024);
-        when(preventionDao.findByTypeAndDemoNo("Inf", 7)).thenReturn(List.of(imported));
-        when(preventionDao.findByTypeAndDemoNo("Generic influenza", 7)).thenReturn(List.of(recent));
+        when(preventionDao.findNotDeletedByDemographicId(7)).thenReturn(List.of(imported, recent));
         try {
             PreventionDisplayConfig.cvcMapping = mappings;
             PreventionDisplayConfig.cvcImmunizationDao = immunizations;
@@ -684,7 +815,7 @@ class PreventionPageDataUnitTest extends CarlosUnitTestBase {
             default -> List.of(missing, first);
         });
         var dose = prevention(42, name, 2024);
-        when(preventionDao.findByTypeAndDemoNo(name, 7)).thenReturn(List.of(dose));
+        when(preventionDao.findNotDeletedByDemographicId(7)).thenReturn(List.of(dose));
 
         var modern = config.getPreventions().stream().map(item -> item.get("name")).toList();
         assertThat(recordedIds(config, modern)).containsExactly("42");
@@ -717,8 +848,7 @@ class PreventionPageDataUnitTest extends CarlosUnitTestBase {
         var config = influenzaCatalogue(reverse ? List.of(other, first, other) : List.of(first, other, first));
         var earlierDose = prevention(41, first.getPicklistName(), 2023);
         var laterDose = prevention(42, other.getPicklistName(), 2024);
-        when(preventionDao.findByTypeAndDemoNo(first.getPicklistName(), 7)).thenReturn(List.of(earlierDose));
-        when(preventionDao.findByTypeAndDemoNo(other.getPicklistName(), 7)).thenReturn(List.of(laterDose));
+        when(preventionDao.findNotDeletedByDemographicId(7)).thenReturn(List.of(earlierDose, laterDose));
         var womens = config.getConfigurationSets().stream()
                 .filter(set -> "Women's Preventive Care".equals(set.get("title"))).findFirst().orElseThrow();
         var names = (String[]) womens.get("prevList");
@@ -767,8 +897,7 @@ class PreventionPageDataUnitTest extends CarlosUnitTestBase {
         String later = other.getPicklistName();
         var earlierDose = prevention(41, earlier, 2023);
         var laterDose = prevention(42, later, 2024);
-        when(preventionDao.findByTypeAndDemoNo(earlier, 7)).thenReturn(List.of(earlierDose));
-        when(preventionDao.findByTypeAndDemoNo(later, 7)).thenReturn(List.of(laterDose));
+        when(preventionDao.findNotDeletedByDemographicId(7)).thenReturn(List.of(earlierDose, laterDose));
 
         var modern = config.getPreventions().stream().map(item -> item.get("name")).toList();
         assertThat(recordedIds(config, modern)).containsExactlyInAnyOrder("41", "42");
@@ -936,7 +1065,7 @@ class PreventionPageDataUnitTest extends CarlosUnitTestBase {
                 .containsExactly("Local influenza", "Generic influenza", "Inf");
 
         var genericDose = prevention(12, "Generic influenza", 2024);
-        when(preventionDao.findByTypeAndDemoNo("Generic influenza", 7)).thenReturn(List.of(genericDose));
+        when(preventionDao.findNotDeletedByDemographicId(7)).thenReturn(List.of(genericDose));
         var page = new PreventionPageData(user, PATIENT, demographicManager);
         for (var set : classic) {
             assertThat(java.util.Arrays.stream((String[]) set.get("prevList"))

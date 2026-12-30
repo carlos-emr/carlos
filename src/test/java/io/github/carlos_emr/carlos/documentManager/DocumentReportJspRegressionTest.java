@@ -35,6 +35,25 @@ import static org.assertj.core.api.Assertions.assertThat;
 class DocumentReportJspRegressionTest {
 
     @Test
+    @DisplayName("should resolve staff and the administrator delete privilege before rendering rows")
+    void shouldReuseStaffAndDeletePrivilege_forEveryDocument() throws IOException {
+        String source = Files.readString(DOCUMENT_REPORT_JSP, StandardCharsets.UTF_8);
+        int loop = source.indexOf("for (int i = 0; i < categories.size(); i++)");
+        assertThat(loop).isPositive();
+        assertThat(source.substring(0, loop))
+                .contains("EDocUtil.getDocumentProviderNames(categories)")
+                .contains("boolean canDeleteOthers = false;")
+                .contains("objectName=\"_admin,_admin.edocdelete\" rights=\"r\"")
+                .contains("canDeleteOthers = true;");
+        assertThat(source.substring(loop))
+                .contains("providerNames.getOrDefault(curdoc.getCreatorId(), \"\") %>' context=\"html\"")
+                .contains("providerNames.getOrDefault(curdoc.getResponsibleId(), \"\") %>' context=\"html\"")
+                .contains("user_no.equalsIgnoreCase(curdoc.getCreatorId())")
+                .contains("if (creator || canDeleteOthers)")
+                .doesNotContain("curdoc.getCreatorName()", "curdoc.getResponsibleName()", "<security:oscarSec");
+    }
+
+    @Test
     @DisplayName("should JavaScript-encode the localized no-document-selected message")
     void shouldEncodeNoDocumentMessage_whenRenderingScript() throws IOException {
         String source = Files.readString(DOCUMENT_REPORT_JSP, StandardCharsets.UTF_8);

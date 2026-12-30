@@ -100,7 +100,8 @@ public interface ChartSpaceRoleChecks {
                     // No provider identity to evaluate the rules against: fail closed.
                     return false;
                 }
-                return OscarRoleObjectPrivilege.checkPrivilege(providerNo,
+                return OscarRoleObjectPrivilege.checkPrivilege(
+                        OscarRoleObjectPrivilege.providerGroup(securityInfoManager, providerNo),
                         OscarRoleObjectPrivilege.resolveActiveRoleNames(securityInfoManager, login),
                         OscarRoleObjectPrivilege.getPrivilegeProp("_eform." + roleType), SecurityInfoManager.READ);
             }

@@ -32,6 +32,7 @@
 package io.github.carlos_emr.carlos.commn.dao;
 
 import java.util.List;
+import java.util.Map;
 
 import io.github.carlos_emr.carlos.commn.model.DHIRSubmissionLog;
 
@@ -45,4 +46,7 @@ public interface DHIRSubmissionLogDao extends AbstractDao<DHIRSubmissionLog> {
     public DHIRSubmissionLog findLatestPendingByPreventionId(Integer preventionId);
 
     public List<DHIRSubmissionLog> findByPreventionId(Integer preventionId);
+
+    /** Latest submission status by prevention, omitting ids that have never been submitted. */
+    Map<Integer, String> findLatestStatuses(List<Integer> preventionIds);
 }

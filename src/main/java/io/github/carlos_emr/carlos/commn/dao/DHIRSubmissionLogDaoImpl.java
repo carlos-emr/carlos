@@ -31,7 +31,9 @@
  */
 package io.github.carlos_emr.carlos.commn.dao;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import jakarta.persistence.Query;
 
@@ -85,5 +87,24 @@ public class DHIRSubmissionLogDaoImpl extends AbstractDaoImpl<DHIRSubmissionLog>
         List<DHIRSubmissionLog> results = query.getResultList();
 
         return results;
+    }
+
+    @Override
+    public Map<Integer, String> findLatestStatuses(List<Integer> preventionIds) {
+        Map<Integer, String> statuses = new HashMap<>();
+        // The page needs only the first badge per id. Never fetch the submission response bodies.
+        for (var ids : com.google.common.collect.Lists.partition(preventionIds, 500)) {
+            List<Object[]> rows = entityManager.createQuery("""
+                    select x.preventionId, x.status from DHIRSubmissionLog x
+                    where x.preventionId in :ids order by x.dateCreated desc, x.id desc
+                    """, Object[].class).setParameter("ids", ids).getResultList();
+            for (Object[] row : rows) {
+                Integer id = (Integer) row[0];
+                if (!statuses.containsKey(id)) {
+                    statuses.put(id, (String) row[1]);
+                }
+            }
+        }
+        return statuses;
     }
 }

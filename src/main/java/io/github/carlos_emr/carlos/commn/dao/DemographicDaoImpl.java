@@ -2253,8 +2253,11 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
     @SuppressWarnings("unchecked")
     @Override
     public List<String> getRosterStatuses() {
+        // Preserve the old primary-key scan's first-seen order when MariaDB uses the status index.
         List<String> results = (List<String>) JpqlQueryHelper.find(entityManager(),
-            "SELECT DISTINCT d.rosterStatus FROM Demographic d where d.rosterStatus != '' and d.rosterStatus != 'RO' and d.rosterStatus != 'TE' and d.rosterStatus != 'FS'");
+            "SELECT d.rosterStatus FROM Demographic d " +
+            "WHERE d.rosterStatus NOT IN ('', 'RO', 'TE', 'FS') " +
+            "GROUP BY d.rosterStatus ORDER BY MIN(d.demographicNo)");
         return results;
     }
 

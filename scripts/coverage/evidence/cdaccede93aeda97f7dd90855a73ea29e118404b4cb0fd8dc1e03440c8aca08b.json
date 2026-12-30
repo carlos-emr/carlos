@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "5c41ae8f7194a2adf052184d9ff5a0f412df0b2c",
+  "comparisonSha256": "737deff40b2e2d4172027a3b0cf2da0b20f88a627626ea5fe2ffa9984e695252",
+  "baselineCommit": "2c415bd7527578ecba28a2e8144c157827e85fdc",
+  "baselineSourceTree": "5c41ae8f7194a2adf052184d9ff5a0f412df0b2c",
+  "baselineReportSha256": "2c69c405bf8339a7a102f41e2d08aba022ef61c85802e2dbb7071004d4037eba",
+  "baselineLane": "Focused HRM tests (80): routing and display, unreadable reports, versions, eChart, report viewer and patient access",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/HrmDisplayNameResolver.java": {
+      "executableLines": 110,
+      "lines": 77.27272727272727,
+      "instructions": 80.6896551724138,
+      "branches": 63.333333333333336,
+      "sourceBlob": "3f24fd4ba642dde891dc32fd4abb5a2e105bf2d7"
+    }
+  }
+}

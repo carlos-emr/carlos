@@ -23,6 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
+import io.github.carlos_emr.carlos.commn.dao.SecRoleDao;
 import io.github.carlos_emr.carlos.commn.model.ProfessionalContact;
 import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
 import io.github.carlos_emr.carlos.commn.model.Provider;
@@ -62,6 +63,9 @@ class SpecialistContactEditPersisterIntegrationTest extends CarlosTestBase {
 
     @Autowired
     private SecuserroleDao secUserRoleDao;
+
+    @Autowired
+    private SecRoleDao secRoleDao;
 
     @Autowired
     private SecobjprivilegeDao secobjprivilegeDao;
@@ -315,6 +319,7 @@ class SpecialistContactEditPersisterIntegrationTest extends CarlosTestBase {
         io.github.carlos_emr.carlos.managers.SecurityInfoManagerImpl realSecurity =
                 new io.github.carlos_emr.carlos.managers.SecurityInfoManagerImpl();
         ReflectionTestUtils.setField(realSecurity, "secUserRoleDao", secUserRoleDao);
+        ReflectionTestUtils.setField(realSecurity, "secRoleDao", secRoleDao);
         ReflectionTestUtils.setField(realSecurity, "secobjprivilegeDao", secobjprivilegeDao);
         SpecialistContactEditPersister enforcedPersister = new SpecialistContactEditPersister(realSecurity);
         ReflectionTestUtils.setField(enforcedPersister, "entityManager", entityManager);

@@ -27,6 +27,7 @@ class SecurityPrivilegeReadOnlyUnitTest extends CarlosUnitTestBase {
     @BeforeEach void prepare() {
         registerMock(SecObjPrivilegeDao.class, privileges);
         injectDependency(security, "secUserRoleDao", roles);
+        injectDependency(security, "secRoleDao", mock(SecRoleDao.class));
         when(info.getLoggedInProviderNo()).thenReturn("900001");
         lenient().when(info.getSession()).thenReturn(session);
         Secuserrole role = new Secuserrole(); role.setRoleName("doctor"); role.setProviderNo("900001");

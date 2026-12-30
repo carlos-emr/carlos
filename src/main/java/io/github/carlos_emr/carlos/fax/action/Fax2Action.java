@@ -936,7 +936,8 @@ public class Fax2Action extends ActionSupport {
                                 EFormRenderApprovalService.Operation.FAX, continuation);
                     }
                     logger.error("eForm fax PDF preparation failed ({})", e.getClass().getSimpleName());
-                    request.setAttribute("errorMessage", EFormRenderMessage.FAX_NOT_PREPARED.text(request));
+                    request.setAttribute("errorMessage", EFormRenderMessage.withOverflowAdvice(request,
+                            EFormRenderMessage.FAX_NOT_PREPARED.text(request), e));
                     return "eFormError";
                 }
             } else if (transactionType.equals(TransactionType.DOCUMENT)) {

@@ -1,14 +1,20 @@
 /* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 package io.github.carlos_emr.carlos.report.service;
 
-import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
+import io.github.carlos_emr.carlos.commn.model.ProviderData;
 import io.github.carlos_emr.carlos.daos.security.SecuserroleDao;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdLifecycleInvalidationService;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator;
+import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.model.security.Secuserrole;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
+import jakarta.persistence.PersistenceContext;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -27,7 +33,11 @@ public class ReportProviderRoleService {
     public static final List<String> CLINICAL_ROLES = List.of("doctor", "resident", "nurse", "social worker", "other");
     private final SecurityInfoManager security;
     private final SecuserroleDao roles;
-    private final ProviderDao providers;
+    private final UserAdminTargetValidator targets;
+
+    @PersistenceContext(unitName = "entityManagerFactory")
+    private EntityManager entityManager;
+
     private ObjectProvider<SmartGrantRevocationCollaborator> smartRevocationProvider;
     private ObjectProvider<OneIdLifecycleInvalidationService> oneIdLifecycleProvider;
     private ObjectProvider<SmartFeatureAvailability> availabilityProvider;
@@ -35,10 +45,11 @@ public class ReportProviderRoleService {
     private OneIdLifecycleInvalidationService directOneIdLifecycle;
     private SmartFeatureAvailability directAvailability;
 
-    public ReportProviderRoleService(SecurityInfoManager security, SecuserroleDao roles, ProviderDao providers) {
+    public ReportProviderRoleService(SecurityInfoManager security, SecuserroleDao roles,
+                                     UserAdminTargetValidator targets) {
         this.security = security;
         this.roles = roles;
-        this.providers = providers;
+        this.targets = targets;
     }
 
     @Autowired(required = false)
@@ -76,30 +87,41 @@ public class ReportProviderRoleService {
                 || security.hasPrivilege(user, "_admin.userAdmin", "w", null));
     }
 
-    private void requireWrite(LoggedInInfo user) {
-        if (!canManage(user)) throw new SecurityException("missing required sec object (_admin.userAdmin w)");
-    }
-
-    private void validate(String provider, String role) {
-        if (provider == null || !provider.matches("[0-9]+") || !CLINICAL_ROLES.contains(role == null ? "" : role)
-                || providers.getProvider(provider) == null) {
+    private List<Secuserrole> lockAssignments(LoggedInInfo user, String provider, String role) {
+        if (provider == null || !provider.matches("[0-9]+") || role == null || !CLINICAL_ROLES.contains(role)
+                || entityManager.find(ProviderData.class, provider, LockModeType.PESSIMISTIC_WRITE) == null) {
             throw new IllegalArgumentException("Select an existing provider and an allowed clinical role.");
         }
+        if (!targets.mayAdministerProvider(user, provider) || !targets.mayAssignRole(user, role)) {
+            throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
+        }
+        // findByProviderNo can return cached copies. Check and audit the rows locked for this write.
+        return entityManager.createQuery("select r from Secuserrole r where r.providerNo = :provider", Secuserrole.class)
+                .setParameter("provider", provider)
+                .setLockMode(LockModeType.PESSIMISTIC_WRITE)
+                .getResultList();
     }
 
     @Transactional
     public void update(LoggedInInfo user, String provider, String role) {
-        requireWrite(user);
-        validate(provider, role);
-        List<Secuserrole> assignments = roles.findByProviderNo(provider);
-        List<Secuserrole> existing = assignments.stream()
+        targets.lockForStaffAdministration(user);
+        List<Secuserrole> existing = lockAssignments(user, provider, role).stream()
                 .filter(row -> row.getRoleName() != null && CLINICAL_ROLES.contains(row.getRoleName())).toList();
         if (existing.isEmpty()) throw new IllegalArgumentException("No clinical role exists for this provider.");
-        // Never replace unrelated administrator/program roles from this clinical-role report.
+
+        // One form submission replaces all clinical rows. Check every former role before changing any.
+        for (Secuserrole row : existing) {
+            if (!targets.mayManageExistingRole(user, row.getRoleName())) {
+                throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
+            }
+        }
         boolean changed = false;
         for (Secuserrole row : existing) {
-            if (!role.equals(row.getRoleName())) {
+            String previous = row.getRoleName();
+            if (!role.equals(previous)) {
                 roles.updateRoleName(row.getId(), role);
+                LogAction.addLogStrict(user, LogConst.UPDATE, LogConst.CON_ROLE,
+                        provider + "|" + previous + ">" + role, null, null);
                 changed = true;
             }
         }
@@ -108,18 +130,19 @@ public class ReportProviderRoleService {
 
     @Transactional
     public void add(LoggedInInfo user, Map<String, String> requested) {
-        requireWrite(user);
+        targets.lockForStaffAdministration(user);
         Map<String, String> additions = new LinkedHashMap<>();
         // Validate the whole batch before the first write; existing role assignments are preserved.
         requested.forEach((provider, role) -> {
-            validate(provider, role);
-            if (roles.findByProviderNo(provider).isEmpty()) additions.put(provider, role);
+            if (lockAssignments(user, provider, role).isEmpty()) additions.put(provider, role);
         });
         additions.forEach((provider, role) -> {
             Secuserrole row = new Secuserrole();
             row.setProviderNo(provider);
             row.setRoleName(role);
+            // Preserve the report's unactivated assignment. Only user administration activates a grant.
             roles.save(row);
+            LogAction.addLogStrict(user, LogConst.ADD, LogConst.CON_ROLE, provider + "|" + role, null, null);
             revokeDelegatedGrantsForProvider(user, provider);
         });
     }

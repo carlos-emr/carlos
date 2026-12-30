@@ -639,7 +639,8 @@ public class EctDisplayAction extends ActionSupport {
     private String resolveRoleNames(LoggedInInfo login) {
         StringJoiner roles = new StringJoiner(",");
         securityInfoManager.getRoles(login).forEach(role -> roles.add(role.getRoleName()));
-        roles.add(login.getLoggedInProvider().getProviderNo());
+        String group = OscarRoleObjectPrivilege.providerGroup(securityInfoManager, login.getLoggedInProvider().getProviderNo());
+        if (!group.isEmpty()) roles.add(group);
         return roles.toString();
     }
 

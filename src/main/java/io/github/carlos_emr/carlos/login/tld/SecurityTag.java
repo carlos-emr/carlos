@@ -63,14 +63,14 @@ import io.github.carlos_emr.carlos.utility.SafeEncode;
  * rather than trusting login-frozen {@code session["userrole"]}, and evaluates privileges through
  * {@link OscarRoleObjectPrivilege}'s unified per-object, priority- and {@code o}-aware contract.
  * Of those live roles only the ones the tag's {@code roleName} names take part, and the provider
- * number is always evaluated; with no signed-in provider every tag, reversed or not, shows nothing.
+ * number participates only when it is not a role group; with no signed-in provider every tag, reversed or not, shows nothing.
  * Synthetic policy queries ({@code roleName="_all"} / {@code roleName="_principal"}) continue to
  * query those policy markers directly (e.g. legacy merged-chart read-only checks).</p>
  */
 public class SecurityTag implements Tag {
     private static final String REQUEST_ACTIVE_ROLES_ATTR = SecurityTag.class.getName() + ".REQUEST_ACTIVE_ROLES";
 
-    private record CachedRequestRoles(String providerNo, List<String> activeRoles) {
+    private record CachedRequestRoles(String providerNo, String providerGroup, List<String> activeRoles) {
     }
 
     private PageContext pageContext;
@@ -151,14 +151,15 @@ public class SecurityTag implements Tag {
         if (securityInfoManager != null) {
             // Only roles the page asked about (roleName, normally the login's userrole) that the
             // login still holds now take part (#6955): a role revoked since login no longer counts,
-            // and a page never gains a role it did not name. The provider number always takes part,
+            // and a page never gains a role it did not name. An unambiguous provider group always takes part,
             // so a page cannot drop an individual provider's lock by leaving it out of roleName.
-            List<String> activeRoles = requestedRolesStillHeld(
-                    resolveActiveRolesForRequest(securityInfoManager, loggedInInfo, providerNo));
+            CachedRequestRoles identity = resolveActiveRolesForRequest(securityInfoManager, loggedInInfo, providerNo);
+            List<String> activeRoles = requestedRolesStillHeld(identity.activeRoles());
             Vector<Object> vec = OscarRoleObjectPrivilege.getPrivilegeProp(normalizedObjectExpression);
             List<PrivilegeRow> rows = OscarRoleObjectPrivilege.extractRows(vec, normalizedObjectExpression);
             return OscarRoleObjectPrivilege.evaluateRows(rows, normalizedObjectExpression,
-                    providerNo, activeRoles, isPatientSpecific, rights);
+                    identity.providerGroup(),
+                    activeRoles, isPatientSpecific, rights);
         }
 
         // In any deployed Spring ApplicationContext (or when securityInfoManager is registered),
@@ -201,7 +202,7 @@ public class SecurityTag implements Tag {
      * dozens of {@code <security:oscarSec>} tags avoid N+1 {@code secUserRole} queries while still
      * enforcing mid-session role revocations immediately on the next HTTP request.
      */
-    private List<String> resolveActiveRolesForRequest(SecurityInfoManager securityInfoManager,
+    private CachedRequestRoles resolveActiveRolesForRequest(SecurityInfoManager securityInfoManager,
                                                       LoggedInInfo loggedInInfo,
                                                       String providerNo) {
         HttpServletRequest httpRequest = (pageContext != null
@@ -209,7 +210,7 @@ public class SecurityTag implements Tag {
         if (httpRequest != null) {
             Object existing = httpRequest.getAttribute(REQUEST_ACTIVE_ROLES_ATTR);
             if (existing instanceof CachedRequestRoles cached && providerNo.equals(cached.providerNo())) {
-                return cached.activeRoles();
+                return cached;
             }
         }
         List<String> activeRoles = new ArrayList<>();
@@ -221,11 +222,12 @@ public class SecurityTag implements Tag {
                 }
             }
         }
-        List<String> immutable = Collections.unmodifiableList(activeRoles);
+        CachedRequestRoles identity = new CachedRequestRoles(providerNo,
+                OscarRoleObjectPrivilege.providerGroup(securityInfoManager, providerNo), Collections.unmodifiableList(activeRoles));
         if (httpRequest != null) {
-            httpRequest.setAttribute(REQUEST_ACTIVE_ROLES_ATTR, new CachedRequestRoles(providerNo, immutable));
+            httpRequest.setAttribute(REQUEST_ACTIVE_ROLES_ATTR, identity);
         }
-        return immutable;
+        return identity;
     }
 
     /**

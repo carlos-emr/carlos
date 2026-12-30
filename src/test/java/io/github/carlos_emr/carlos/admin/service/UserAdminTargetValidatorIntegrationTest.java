@@ -50,6 +50,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
+import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderSiteDao;
 import io.github.carlos_emr.carlos.commn.dao.RecycleBinDao;
 import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
@@ -67,9 +68,12 @@ import io.github.carlos_emr.carlos.commn.model.Site;
 import io.github.carlos_emr.carlos.daos.security.SecobjprivilegeDao;
 import io.github.carlos_emr.carlos.daos.security.SecuserroleDao;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator;
+import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManagerImpl;
 import io.github.carlos_emr.carlos.model.security.Secuserrole;
+import io.github.carlos_emr.carlos.report.service.ReportProviderRoleService;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
@@ -140,6 +144,7 @@ class UserAdminTargetValidatorIntegrationTest extends CarlosTestBase {
 
         SecurityInfoManagerImpl securityImpl = new SecurityInfoManagerImpl();
         ReflectionTestUtils.setField(securityImpl, "secUserRoleDao", secuserroleDao);
+        ReflectionTestUtils.setField(securityImpl, "secRoleDao", secRoleDao);
         ReflectionTestUtils.setField(securityImpl, "secobjprivilegeDao", secobjprivilegeDao);
         realSecurityInfoManager = securityImpl;
 
@@ -297,6 +302,33 @@ class UserAdminTargetValidatorIntegrationTest extends CarlosTestBase {
         Provider p = providerDao.getProvider(providerNo);
         info.setLoggedInProvider(p);
         return info;
+    }
+
+    @Test
+    void shouldAuditLockedClinicalRows_whenDelegatedAdministratorEditsBilledVisitRoles() {
+        mergeRole(686009, "nurse");
+        createProvider("686009", "BilledVisit");
+        entityManager.flush();
+        LoggedInInfo delegated = actorInfo("686002");
+        var report = new ReportProviderRoleService(realSecurityInfoManager, secuserroleDao, validator);
+        ReflectionTestUtils.setField(report, "entityManager", entityManager);
+        Object previousLogDao = ReflectionTestUtils.getField(LogAction.class, "oscarLogDao");
+        try {
+            ReflectionTestUtils.setField(LogAction.class, "oscarLogDao", applicationContext.getBean(OscarLogDao.class));
+            report.add(delegated, Map.of("686009", "nurse"));
+            report.update(delegated, "686009", "doctor");
+            report.update(delegated, "686009", "doctor");
+            entityManager.flush();
+            assertThat(entityManager.createQuery(
+                    "select r.roleName from Secuserrole r where r.providerNo = '686009'", String.class)
+                    .getResultList()).containsExactly("doctor");
+            assertThat(entityManager.createQuery(
+                    "select l.contentId from OscarLog l where l.providerNo = '686002' and l.content = :content", String.class)
+                    .setParameter("content", LogConst.CON_ROLE).getResultList())
+                    .containsExactlyInAnyOrder("686009|nurse", "686009|nurse>doctor");
+        } finally {
+            ReflectionTestUtils.setField(LogAction.class, "oscarLogDao", previousLogDao);
+        }
     }
 
     @Test

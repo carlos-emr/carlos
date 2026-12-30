@@ -128,7 +128,6 @@
             String curUser_no = (String) session.getAttribute("user");
 
             Provider p = phoneForm.provider();
-            p.setProviderNo(request.getParameter("provider_no"));
             p.setLastName(request.getParameter("last_name"));
             p.setFirstName(request.getParameter("first_name"));
             p.setProviderType(request.getParameter("provider_type"));
@@ -158,7 +157,7 @@
 
             if (IsPropertiesOn.isProviderFormalizeEnable()) {
 
-                String StrProviderId = request.getParameter("provider_no");
+                String StrProviderId = p.getProviderNo();
                 CarlosProperties props = CarlosProperties.getInstance();
 
                 String[] provider_sites = {};
@@ -207,15 +206,6 @@
             }
 
             if (!IsPropertiesOn.isProviderFormalizeEnable() || isProviderFormalize) {
-
-                // check if the providers no need to be auto generated
-                if (CarlosProperties.getInstance().isProviderNoAuto()) {
-                    String providerNo;
-                    do {
-                        providerNo = Misc.getRandomNumber(6);
-                    } while (providerNo == null || providerNo.startsWith("0") || providerDao.providerExists(providerNo));
-                    p.setProviderNo(providerNo);
-                }
 
                 if (providerDao.providerExists(p.getProviderNo())) {
                     isOk = false;

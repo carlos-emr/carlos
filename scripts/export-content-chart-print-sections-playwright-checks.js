@@ -93,7 +93,7 @@ async function workflow(s) {
     await chart.locator('#printopAll').check();
     await print.setFlags(chart, ['printAllergies', 'printPreventions', 'printRx']);
     ({ text } = await print.pressPrint(chart, scratch));
-    h.assert(text.includes('Patient Allergies') && text.includes('Patient Preventions History') && text.includes('Patient Rx History'),
+    h.assert(text.includes('Patient Allergies') && text.includes('Patient Preventions History') && text.includes('Current medications'),
       'The print lacks one of the Allergies, Preventions and Rx sections');
   });
   const section = (from, to) => {
@@ -119,9 +119,9 @@ async function workflow(s) {
   });
 
   await s.step('the current medications print and the discontinued and the expired one do not', async () => {
-    const rx = squashed(section('Patient Rx History', 'Patient Preventions History'));
-    h.assert(rx.includes(squashed(`${marker}-Y 10 mg once daily`)), 'The current medication Y is missing from the Rx history');
-    h.assert(rx.includes(squashed(`${marker}-X 10 mg once daily`)), 'The current medication X is missing from the Rx history');
+    const rx = squashed(section('Current medications', 'Patient Preventions History'));
+    h.assert(rx.includes(squashed(`${marker}-Y 10 mg once daily`)), 'The current medication Y is missing from the current medication list');
+    h.assert(rx.includes(squashed(`${marker}-X 10 mg once daily`)), 'The current medication X is missing from the current medication list');
     h.assert(!rx.includes('DISCONTINUED'), 'A discontinued medication is printed as current');
     h.assert(!rx.includes('EXPIRED'), 'An expired medication is printed as current');
   });
@@ -159,15 +159,15 @@ async function workflow(s) {
     h.assert(!omittedText.includes('Patient Allergies'), 'An unselected Allergies section is printed');
     for (const name of Object.values(names)) h.assert(!squashed(omittedText).includes(squashed(name)),
       'An allergy is printed when its section is unselected');
-    h.assert(omittedText.includes('Patient Rx History') && omittedText.includes('Patient Preventions History'),
+    h.assert(omittedText.includes('Current medications') && omittedText.includes('Patient Preventions History'),
       'Deselecting Allergies also removed another selected section');
   });
 
   await s.step('equivalent medications and renewals collapse while distinct regimens remain visible', async () => {
-    const rx = squashed(section('Patient Rx History', 'Patient Preventions History'));
+    const rx = squashed(section('Current medications', 'Patient Preventions History'));
     const count = value => rx.split(squashed(value)).length - 1;
     const times = count(`${marker}-X 10 mg once daily`);
-    h.assert(times === 1, `The medication prescribed twice is listed ${times} times in the Rx history`);
+    h.assert(times === 1, `The medication prescribed twice is listed ${times} times in the current medication list`);
     for (const name of ['CODED', 'REGIMEN']) {
       for (const dose of [10, 20]) h.assert(count(`${marker}-${name} ${dose} mg once daily`) === 1,
         `The ${name} ${dose} mg regimen is missing or duplicated`);

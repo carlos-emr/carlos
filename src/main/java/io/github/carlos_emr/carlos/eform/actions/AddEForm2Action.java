@@ -1009,12 +1009,12 @@ public class AddEForm2Action extends ActionSupport {
     private void setPdfError(String message, Exception e) {
         logger.error("eForm PDF preparation failed ({})", e.getClass().getSimpleName());
         request.setAttribute(ERROR_ATTRIBUTE, "true");
-        request.setAttribute(ERROR_MESSAGE_ATTRIBUTE, message);
+        request.setAttribute(ERROR_MESSAGE_ATTRIBUTE, EFormRenderMessage.withOverflowAdvice(request, message, e));
     }
 
     private void setPdfWarning(String message, Exception e) {
         logger.warn("eForm PDF preview unavailable ({})", e.getClass().getSimpleName());
-        addWarning(message);
+        addWarning(EFormRenderMessage.withOverflowAdvice(request, message, e));
     }
 
     /** The pages after a save have room for one warning, so a second one joins the first. */

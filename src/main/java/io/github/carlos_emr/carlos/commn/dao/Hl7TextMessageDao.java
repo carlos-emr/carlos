@@ -45,6 +45,9 @@ public interface Hl7TextMessageDao extends AbstractDao<Hl7TextMessage>, CdsExpor
 
 	public List<Hl7TextMessage> findByIds(List<Integer> ids);
 
+    /** Encoded payload lengths for bounding the memory used to load report dates. */
+    Map<Integer, Integer> findEncodedLengths(Collection<Integer> ids);
+
     public List<Integer> getLabResultsSince(Integer demographicNo, Date updateDate);
 
     public List<Hl7TextMessage> findByDemographicNo(Integer demographicNo, int offset, int limit);

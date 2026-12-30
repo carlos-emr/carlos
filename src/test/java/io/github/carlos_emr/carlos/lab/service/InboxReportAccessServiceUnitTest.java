@@ -8,6 +8,7 @@ import io.github.carlos_emr.carlos.commn.dao.DocumentResultsDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao;
 import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
+import io.github.carlos_emr.carlos.commn.dao.SecRoleDao;
 import io.github.carlos_emr.carlos.commn.model.CtlDocument;
 import io.github.carlos_emr.carlos.commn.model.CtlDocumentPK;
 import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
@@ -53,6 +54,7 @@ class InboxReportAccessServiceUnitTest extends CarlosUnitTestBase {
         var security = new SecurityInfoManagerImpl();
         var roles = mock(SecuserroleDao.class);
         ReflectionTestUtils.setField(security, "secUserRoleDao", roles);
+        ReflectionTestUtils.setField(security, "secRoleDao", mock(SecRoleDao.class));
         var doctor = new Secuserrole();
         doctor.setRoleName("doctor");
         doctor.setActiveyn(1);

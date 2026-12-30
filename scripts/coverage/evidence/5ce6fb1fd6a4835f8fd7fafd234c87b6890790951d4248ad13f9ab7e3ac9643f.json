@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "c820e86c0aaac7d249affe2c387d6bf536cb167d",
+  "comparisonSha256": "b150df2cd36bd6ce7e887a06b0f892e50940ef5e934e119ba6f5dff01823536c",
+  "baselineCommit": "e979f00221e93fbc57c349008f08857ee43ea419",
+  "baselineSourceTree": "c820e86c0aaac7d249affe2c387d6bf536cb167d",
+  "baselineTestSourceTree": "e2ca60f8a3cd3c4503c2ffdd678ecb9907518884",
+  "baselineReportSha256": "d7fb5eb2a2123be56fe1bb0c39d024dfdcdcd7e3e5c621b4689a538ed4bc08ca",
+  "baselineTestReportsSha256": "80fc1716a5ea93461c681ad5aa2043b2b3a9170f8117069cdf13546c02b0b0a2",
+  "baselineTestCounts": {
+    "tests": 145,
+    "errors": 0,
+    "failures": 0,
+    "skipped": 0
+  },
+  "baselineLane": "PR #7695 focused Java 25 demographic DAO and add/edit JSP tests with JaCoCo 0.8.16. Changed lines against the release comparison base. Higher existing floors retained.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DemographicDaoImpl.java": {
+      "lines": 59.523809523809526,
+      "instructions": 58.72281351226284,
+      "branches": 52.56410256410256,
+      "executableLines": 378,
+      "sourceBlob": "0207bda1ba3dff2ac9c52da4b6b73f29247f2649"
+    }
+  }
+}
