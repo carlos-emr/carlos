@@ -530,19 +530,21 @@ class MeasurementGraphErrorResponseUnitTest extends CarlosUnitTestBase {
         request.setParameter("testName", "Synthetic potassium");
         var noRange = new java.util.HashMap<>(labValue("3.5 - 5.0"));
         noRange.remove("range");
+        var unavailableRange = new java.util.HashMap<>(labValue("Unavailable"));
+        unavailableRange.put("result", "5.1");
         var undated = new java.util.HashMap<>(labValue("3.5 - 5.0"));
         undated.remove("collDate");
         undated.remove("collDateDate");
         AtomicReference<MeasurementChart> rendered = new AtomicReference<>();
         try (var labs = mockStatic(CommonLabTestValues.class)) {
             labs.when(() -> CommonLabTestValues.findValuesForTest("CML", 101, "Synthetic potassium", "synthetic-code"))
-                    .thenReturn(new ArrayList<>(List.of(noRange, labValue("Unavailable"), undated)));
+                    .thenReturn(new ArrayList<>(List.of(noRange, unavailableRange, undated)));
             executeMeasurementChart(null, rendered);
         }
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(datasets(rendered.get())).filteredOn(dataset -> "line".equals(dataset.get("kind"))).singleElement()
-                .satisfies(dataset -> assertThat(points(dataset)).extracting(point -> point.get("y")).containsExactly(4.2));
+                .satisfies(dataset -> assertThat(points(dataset)).extracting(point -> point.get("y")).containsExactly(4.2, 5.1));
         assertThat(datasets(rendered.get())).filteredOn(dataset -> "range".equals(dataset.get("kind")))
                 .allSatisfy(dataset -> assertThat(points(dataset)).isEmpty());
     }

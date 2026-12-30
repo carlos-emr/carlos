@@ -2,6 +2,7 @@
 package io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil;
 
 import java.time.Instant;
+import java.time.LocalTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -254,7 +255,10 @@ public final class MeasurementChart {
                 point.forEach((key, value) -> decorated.put(String.valueOf(key), value));
                 if (point.get("y") instanceof Number value) {
                     decorated.put("labelValue", numbers.format(value.doubleValue()));
-                    decorated.put("labelDate", dates.format(new java.util.Date(((Number) point.get("x")).longValue())));
+                    var observed = new java.util.Date(((Number) point.get("x")).longValue());
+                    LocalTime time = observed.toInstant().atZone(dates.getTimeZone().toZoneId()).toLocalTime();
+                    // A date-only source and daily measurements use midnight. Do not invent a time for them.
+                    decorated.put("labelDate", dates.format(observed) + (time.equals(LocalTime.MIDNIGHT) ? "" : " " + time));
                 }
                 points.add(decorated);
             }
@@ -270,9 +274,8 @@ public final class MeasurementChart {
         Series(String name) { this.name = name; }
         void setKey(String name) { this.name = name; }
         void addOrUpdate(Day day, double value) { values.put(day.start.toEpochMilli(), new ArrayList<>(List.of(value))); }
-        // XYSeries accepted duplicate x coordinates; unlike a daily TimeSeries update, adding a
-        // scatter observation must not erase another observation that falls on the same x value.
-        void add(long x, long y) { values.computeIfAbsent(x, ignored -> new ArrayList<>()).add((double) y); }
+        // Both scatter observations and lab results can share an x coordinate.
+        void add(long x, double y) { values.computeIfAbsent(x, ignored -> new ArrayList<>()).add(y); }
         int getItemCount() { return values.values().stream().mapToInt(List::size).sum(); }
     }
 

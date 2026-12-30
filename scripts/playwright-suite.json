@@ -6988,8 +6988,8 @@
       "env": [
         "LAB_UPLOAD_DOCUMENT_STORE"
       ],
-      "fixtures": "Owns one patient, two manual CML results and one synthetic prescription. Requires LAB_UPLOAD_DOCUMENT_STORE to remove archived lab files.",
-      "notes": "Checks the printed hematocrit table, plotted readings and reference limits before and after selecting a medication overlay."
+      "fixtures": "Owns one patient, three manual CML results and one synthetic prescription. Requires LAB_UPLOAD_DOCUMENT_STORE to remove archived lab files.",
+      "notes": "Checks the printed hematocrit table, same-day plotted readings and reference limits before and after selecting a medication overlay."
     },
     {
       "name": "lab-manual-entry-cumulative",

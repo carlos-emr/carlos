@@ -8,55 +8,100 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
+import org.junit.jupiter.api.parallel.Resources;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.*;
 
 @Tag("unit")
 @Tag("measurement")
 class MeasurementChartDataUnitTest {
-    @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.ValueSource(strings = {"2024-05-10 14:30:00.1234", "2024-05-10 14:30:00.123456789",
-            "2024-03-10 02:30:00", "2024-05-10", "2024-05-10 14", "2024-05-10 14:30"})
-    void shouldResolveLocalCollectionTimes_withFractionsAndDaylightSavingGaps(String source) throws Exception {
+    @ParameterizedTest
+    @CsvSource({
+            "2024-05-10 14:30:00.1234,2024-05-10T18:30:00.1234Z",
+            "2024-05-10 14:30:00.123456789,2024-05-10T18:30:00.123456789Z",
+            "2024-03-10 02:30:00,2024-03-10T07:30:00Z",
+            "2024-05-10,2024-05-10T04:00:00Z",
+            "2024-05-10 14,2024-05-10T18:00:00Z",
+            "2024-05-10 14:30,2024-05-10T18:30:00Z"})
+    @ResourceLock(Resources.TIME_ZONE)
+    void shouldResolveLocalCollectionTimes_withFractionsAndDaylightSavingGaps(String source, String instant) {
         var previous = java.util.TimeZone.getDefault();
         try {
             java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("America/Toronto"));
-            var method = MeasurementGraphAction22Action.class.getDeclaredMethod("collectionDay", Map.class, String.class);
-            method.setAccessible(true);
-            var actual = (MeasurementChart.Day) method.invoke(null, Map.of("collDate", source), "FAKE test");
-            String date = source.substring(0, 10);
-            assertThat(actual.getStart()).isEqualTo(new MeasurementChart.Day(java.time.LocalDate.parse(date)
-                    .atStartOfDay(java.time.ZoneId.systemDefault()).toInstant()).getStart());
+            assertThat(MeasurementGraphAction22Action.collectionTime(Map.of("collDate", source), "FAKE test"))
+                    .isEqualTo(Instant.parse(instant));
         } finally {
             java.util.TimeZone.setDefault(previous);
         }
     }
-    @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.CsvSource({
+
+    @ParameterizedTest
+    @CsvSource({
             "2024-03-10 02:30:00-05:00,2024-03-10T07:30:00Z",
             "2024-03-10 23:30:00-05:00,2024-03-11T04:30:00Z",
             "2024-03-10 00:30:00+05:30,2024-03-09T19:00:00Z",
             "2024-03-10 02:30-05:00,2024-03-10T07:30:00Z",
             "2024-03-10 02:30:00.123456789-05:00,2024-03-10T07:30:00.123456789Z"})
-    void shouldPreserveTimestampInstant_whenCdsCollectionDateHasOffset(String source, String instant) throws Exception {
-        var method = MeasurementGraphAction22Action.class.getDeclaredMethod("collectionDay", Map.class, String.class);
-        method.setAccessible(true);
-        var day = (MeasurementChart.Day) method.invoke(null, Map.of("collDate", source), "FAKE test");
-        assertThat(day.getStart()).isEqualTo(new MeasurementChart.Day(Instant.parse(instant)).getStart());
+    void shouldPreserveTimestampInstant_whenCdsCollectionDateHasOffset(String source, String instant) {
+        assertThat(MeasurementGraphAction22Action.collectionTime(Map.of("collDate", source), "FAKE test"))
+                .isEqualTo(Instant.parse(instant));
     }
 
-    @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.ValueSource(strings = {"2024-02-30 02:30:00-05:00", "2024-03-10 02:30:00+25:00", "2024-03-10 02:30:00-05:00 extra"})
-    void shouldRejectInvalidCollectionTimestamp_withoutDiscardingOffsetOrTrailingText(String source) throws Exception {
-        var method = MeasurementGraphAction22Action.class.getDeclaredMethod("collectionDay", Map.class, String.class);
-        method.setAccessible(true);
+    @ParameterizedTest
+    @ValueSource(strings = {"2024-02-30 02:30:00-05:00", "2024-03-10 02:30:00+25:00", "2024-03-10 02:30:00-05:00 extra"})
+    void shouldRejectInvalidCollectionTimestamp_withoutDiscardingOffsetOrTrailingText(String source) {
         // #5853: an unreadable date names the test it belongs to, so the graph window can say which.
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> method.invoke(null, Map.of("collDate", source), "FAKE test"))
-                .cause().isInstanceOfSatisfying(GraphDataException.class, problem -> {
-                    org.assertj.core.api.Assertions.assertThat(problem.problem())
-                            .isEqualTo(GraphDataException.Problem.UNREADABLE_DATE);
-                    org.assertj.core.api.Assertions.assertThat(problem.subject()).isEqualTo("FAKE test");
+        org.assertj.core.api.Assertions.assertThatThrownBy(() ->
+                MeasurementGraphAction22Action.collectionTime(Map.of("collDate", source), "FAKE test"))
+                .isInstanceOfSatisfying(GraphDataException.class, problem -> {
+                    assertThat(problem.problem()).isEqualTo(GraphDataException.Problem.UNREADABLE_DATE);
+                    assertThat(problem.subject()).isEqualTo("FAKE test");
                 });
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void shouldKeepEachCollectionAndRange_whenTheLatestTwoLabsShareADay() {
+        // The lab history hands the plot its newest result first. A day-keyed update lost the 0.52.
+        var latest = java.sql.Timestamp.valueOf("2026-09-30 16:30:00");
+        var morning = java.sql.Timestamp.valueOf("2026-09-30 09:10:00");
+        var earlier = java.sql.Timestamp.valueOf("2026-09-03 09:00:00");
+        var chart = MeasurementGraphAction22Action.actualLabChart(List.of(
+                Map.of("collDateDate", latest, "collDate", "30-Sep-26", "result", "0.52", "range", "0.36 - 0.46"),
+                Map.of("collDate", morning.toString(), "result", "0.39", "range", "0.35 - 0.45"),
+                Map.of("collDateDate", earlier.toString(), "result", "0.42", "range", "0.34 - 0.44")),
+                "HEMATOCRIT", "Synthetic", 10);
+
+        var datasets = (List<Map<String, Object>>) chart.toConfig().get("datasets");
+        var points = (List<Map<String, Object>>) datasets.getFirst().get("data");
+        assertThat(points).extracting(row -> row.get("x"))
+                .containsExactly(earlier.getTime(), morning.getTime(), latest.getTime());
+        assertThat(points).extracting(row -> row.get("y")).containsExactly(0.42, 0.39, 0.52);
+        assertThat((String) points.get(1).get("labelDate")).endsWith(" 09:10");
+        assertThat((String) points.get(2).get("labelDate")).endsWith(" 16:30");
+        assertThat((List<Map<String, Object>>) datasets.get(1).get("data")).containsExactly(
+                Map.of("x", earlier.getTime(), "low", 0.34, "high", 0.44),
+                Map.of("x", morning.getTime(), "low", 0.35, "high", 0.45),
+                Map.of("x", latest.getTime(), "low", 0.36, "high", 0.46));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void shouldKeepTwoResults_whenOnlyTheSameCollectionDateIsAvailable() {
+        var chart = MeasurementGraphAction22Action.actualLabChart(List.of(
+                Map.of("collDate", "2026-09-30", "result", "0.52"),
+                Map.of("collDate", "2026-09-30", "result", "see note"),
+                Map.of("collDate", "2026-09-30", "result", "0.39")), "HEMATOCRIT", "Synthetic", 6);
+        var datasets = (List<Map<String, Object>>) chart.toConfig().get("datasets");
+        var points = (List<Map<String, Object>>) datasets.getFirst().get("data");
+        assertThat(points).extracting(row -> row.get("y")).containsExactly(0.52, 0.39);
+        assertThat(points.getFirst().get("x")).isEqualTo(points.getLast().get("x"));
+        assertThat((String) points.getFirst().get("labelDate")).doesNotContain(":");
     }
 
     @Test
