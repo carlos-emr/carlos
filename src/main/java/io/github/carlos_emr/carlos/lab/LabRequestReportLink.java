@@ -33,6 +33,7 @@ package io.github.carlos_emr.carlos.lab;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import io.github.carlos_emr.carlos.commn.dao.LabRequestReportLinkDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementsExtDao;
@@ -48,20 +49,31 @@ public class LabRequestReportLink {
     private static LabRequestReportLinkDao dao = SpringUtils.getBean(LabRequestReportLinkDao.class);
     private static MeasurementsExtDao measurementsExtDao = SpringUtils.getBean(MeasurementsExtDao.class);
 
-    public static HashMap<String, Object> getLinkByReport(String reportTable, Long reportId) {
-        HashMap<String, Object> link = new HashMap<String, Object>();
+    private static io.github.carlos_emr.carlos.commn.model.LabRequestReportLink findReportRow(String reportTable, Long reportId) {
+        var rows = dao.findByReportTableAndReportId(reportTable, reportId.intValue());
+        // Preserve the last matching request. A row without a request can still be updated when linking.
+        for (var row : rows.reversed()) {
+            if (row.getRequestId() != null) {
+                return row;
+            }
+        }
+        return rows.isEmpty() ? null : rows.getLast();
+    }
 
-        List<io.github.carlos_emr.carlos.commn.model.LabRequestReportLink> results = dao.findByReportTableAndReportId(reportTable, reportId.intValue());
-        for (io.github.carlos_emr.carlos.commn.model.LabRequestReportLink l : results) {
-            link.put("id", l.getId().longValue());
-            link.put("request_table", l.getRequestTable());
-            link.put("request_id", Long.valueOf(l.getRequestId()));
-            link.put("request_date", l.getRequestDate());
-            link.put("report_table", reportTable);
-            link.put("report_id", reportId);
+    /** Returns an empty map for an unlinked report, including a stored row with no request ID. */
+    public static HashMap<String, Object> getLinkByReport(String reportTable, Long reportId) {
+        HashMap<String, Object> link = new HashMap<>();
+        var row = findReportRow(reportTable, reportId);
+        if (row == null || row.getRequestId() == null) {
+            return link;
         }
 
-
+        link.put("id", row.getId().longValue());
+        link.put("request_table", row.getRequestTable());
+        link.put("request_id", row.getRequestId().longValue());
+        link.put("request_date", row.getRequestDate());
+        link.put("report_table", reportTable);
+        link.put("report_id", reportId);
         return link;
     }
 
@@ -91,16 +103,20 @@ public class LabRequestReportLink {
         return UtilDateUtilities.DateToString(requestDate, "yyyy-MM-dd HH:mm:ss");
     }
 
+    /** Row to update when linking a requisition, even if the previous request ID is missing. */
     public static Long getIdByReport(String reportTable, Long reportId) {
-        HashMap<String, Object> link = getLinkByReport(reportTable, reportId);
-        return (Long) link.get("id");
+        var row = findReportRow(reportTable, reportId);
+        return row == null ? null : row.getId().longValue();
     }
 
     public static Long getRequestTableIdByReport(String reportTable, Long reportId) {
-        HashMap<String, Object> link = getLinkByReport(reportTable, reportId);
+        return getRequestTableId(getLinkByReport(reportTable, reportId));
+    }
+
+    /** Reader View and CML use a blank number for a zero request ID. */
+    public static Long getRequestTableId(Map<String, Object> link) {
         Long requestId = (Long) link.get("request_id");
-        if (requestId == null || requestId == 0) requestId = null;
-        return requestId;
+        return requestId == null || requestId == 0 ? null : requestId;
     }
 
     public static void save(String requestTable, Long requestId, String requestDate, String reportTable, Long reportId) {

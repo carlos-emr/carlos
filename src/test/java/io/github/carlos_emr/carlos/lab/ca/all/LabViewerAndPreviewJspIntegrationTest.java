@@ -64,6 +64,44 @@ class LabViewerAndPreviewJspIntegrationTest {
             + "OBR|1||FAKE1|CHEM^Synthetic panel|||20260310080000\r"
             + "OBX|1|NM|K^Potassium||6.9|mmol/L|3.5-5.0|HH|||F\r";
 
+    @ParameterizedTest
+    @MethodSource("requisitions")
+    void shouldShowReportAndOnlyAvailableRequisition_whenLinksVary(Integer[] requests, String rowId, String requestId) throws Exception {
+        int lab = pages.store("HL7", PLAIN);
+        pages.requisitions("hl7TextMessage", lab, requests);
+
+        Document viewer = pages.viewer(lab);
+        Document preview = pages.preview(lab);
+        assertThat(viewer.text()).contains("Potassium", "6.9");
+        assertThat(preview.text()).contains("Potassium", "6.9");
+        assertRequisition(viewer, lab, rowId, requestId);
+        // Reader View and CML have always left the number blank for an explicit zero.
+        String number = "0".equals(requestId) ? "" : requestId;
+        assertRequisition(preview, lab, rowId, number);
+        int cmlLab = lab + 10000;
+        pages.requisitions("labPatientPhysicianInfo", cmlLab, requests);
+        Document cml = pages.cml(cmlLab);
+        assertThat(cml.text()).contains("FAKE-CML");
+        assertRequisition(cml, cmlLab, rowId, number);
+    }
+
+    private static Stream<Arguments> requisitions() {
+        return Stream.of(
+                Arguments.of(new Integer[] {}, "", ""),
+                Arguments.of(new Integer[] {null}, "", ""),
+                Arguments.of(new Integer[] {0}, "41", "0"),
+                Arguments.of(new Integer[] {5}, "41", "5"),
+                Arguments.of(new Integer[] {null, 5}, "42", "5"),
+                Arguments.of(new Integer[] {5, null}, "41", "5"),
+                Arguments.of(new Integer[] {3, 5, null}, "42", "5"));
+    }
+
+    private static void assertRequisition(Document page, int lab, String rowId, String number) {
+        Element button = page.expectFirst("input[title='Link to Requisition']");
+        assertThat(button.val()).isEqualTo("Req# " + number);
+        assertThat(button.attr("onclick")).isEqualTo("linkreq('" + lab + "','" + rowId + "');");
+    }
+
     @Test
     void shouldFindTheOwnComment_whenPractitionerNumberDiffersFromProviderNumber() throws Exception {
         int lab = pages.store("HL7", PLAIN);

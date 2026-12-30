@@ -120,10 +120,9 @@
         }
     }
 
-    Long reqIDL = LabRequestReportLink.getIdByReport("hl7TextMessage", Long.valueOf(segmentID.trim()));
-    String reqID = reqIDL == null ? "" : reqIDL.toString();
-    reqIDL = LabRequestReportLink.getRequestTableIdByReport("hl7TextMessage", Long.valueOf(segmentID.trim()));
-    String reqTableID = reqIDL == null ? "" : reqIDL.toString();
+    Map<String, Object> reqMap = LabRequestReportLink.getLinkByReport("hl7TextMessage", Long.valueOf(segmentID.trim()));
+    String reqID = Objects.toString(reqMap.get("id"), "");
+    String reqTableID = Objects.toString(LabRequestReportLink.getRequestTableId(reqMap), "");
 
     PatientLabRoutingDao dao = SpringUtils.getBean(PatientLabRoutingDao.class);
     String demographicID = "";
