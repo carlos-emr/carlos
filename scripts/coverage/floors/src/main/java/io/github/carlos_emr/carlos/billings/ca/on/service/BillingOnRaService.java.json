@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingOnRaService.java",
   "kind": "floor",
   "floor": {
-    "lines": 100.0,
-    "instructions": 99.34354485776805,
-    "branches": 97.27272727272727,
     "executableLines": 558,
+    "lines": 100.0,
+    "instructions": 99.19786096256685,
+    "branches": 97.27272727272727,
     "sourceBlob": "36613904286add7be92b660f6d39de3ced275ccc"
   },
-  "evidenceSha256": "915c6f915379c1908b3da93ea808637c68532efb3d670518bf13e21e6b041d90"
+  "evidenceSha256": "7e780ba30b1d5313dfba520bbc4475ef98720ad3981e121523285bb252c704d1"
 }

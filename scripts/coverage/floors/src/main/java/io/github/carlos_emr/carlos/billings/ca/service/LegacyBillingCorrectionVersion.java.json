@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/service/LegacyBillingCorrectionVersion.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 43,
     "lines": 90.0,
     "instructions": 96.55172413793103,
     "branches": 100.0,
-    "executableLines": 43,
     "sourceBlob": "971de4bfcd0d126548fca93fe89e4f86592c599c"
   },
-  "evidenceSha256": "915c6f915379c1908b3da93ea808637c68532efb3d670518bf13e21e6b041d90"
+  "evidenceSha256": "7e780ba30b1d5313dfba520bbc4475ef98720ad3981e121523285bb252c704d1"
 }

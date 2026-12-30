@@ -83,7 +83,7 @@ function chartMessageAttributes() {
 }
 
 /** The first page of a chart's notes: one older note and the editor the server opened. */
-function firstNotes({text = '\n[25-Dec-2026 .: ]\n', id = '0', reason = '\n[25-Dec-2026 .: ]\n'} = {}) {
+function firstNotes({text = '\n[25-Dec-2026 .: ]\n', id = '0', templates = [], reason = '\n[25-Dec-2026 .: ]\n'} = {}) {
   return `<div id="nc1" class="note"><div id="n501"><div id="txt501">FAKE older note</div></div></div>
     <div id="nc0${id}" class="note"><input type="hidden" id="signed${id}" value="false"><input type="hidden" id="full${id}" value="true">
     <input type="hidden" id="bgColour${id}" value="color:#000000;background-color:#CCCCFF;"><input type="hidden" id="editWarn${id}" value="false">
@@ -91,7 +91,8 @@ function firstNotes({text = '\n[25-Dec-2026 .: ]\n', id = '0', reason = '\n[25-D
     <div class="sig" id="sig${id}">${noteIssues(id)}</div></div></div>
     <div hidden data-note-batch data-size="1" data-offset="0" data-max-id="1" data-found="${id !== '0'}" data-saved-id="${id}"
     data-initial="true" data-restored-draft-pending="false" data-locked="false" data-same-user="false" data-lock-address=""
-    data-single-line="false" data-reason="${attribute(reason)}"></div>${batchEnd}`;
+    data-single-line="false" data-reason="${attribute(reason)}">${templates.map(name =>
+      `<span data-template="${attribute(name)}"></span>`).join('')}</div>${batchEnd}`;
 }
 
 /** The notes behind the first page, as one batch. */

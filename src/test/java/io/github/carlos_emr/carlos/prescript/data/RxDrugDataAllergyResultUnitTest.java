@@ -60,6 +60,13 @@ class RxDrugDataAllergyResultUnitTest {
     }
 
     @Test
+    void shouldRefuseAnAllClear_whenNeitherProductNorUncheckedAllergiesCanBeReported() {
+        assertThatThrownBy(() -> new RxDrugData().getAllergyWarnings(null, new Allergy[]{new Allergy()}, null))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("Product has no allergy check identifier");
+    }
+
+    @Test
     void shouldFlagDrugAllergiesWithoutCallingDrugRef_whenProductHasNeitherAtcNorDin() throws Exception {
         Allergy drug = new Allergy();
         Allergy pollen = new Allergy();
