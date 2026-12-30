@@ -429,12 +429,13 @@ public class CaseManagementNote extends BaseObject {
     public void setProgram_no(String program_no) {
         this.program_no = program_no;
     }
-    @jakarta.persistence.ManyToOne(fetch = jakarta.persistence.FetchType.EAGER)
 
-    @jakarta.persistence.JoinColumn(name = "provider_no", insertable = false, updatable = false)
-
-    @org.hibernate.annotations.NotFound(action = org.hibernate.annotations.NotFoundAction.IGNORE)
-
+    /**
+     * Display author supplied by the note DAO. Historical identifiers may no longer
+     * resolve. Mapping this read-only association with NotFound(IGNORE) forces
+     * Hibernate to query the provider even for a write lock or a scalar edit.
+     */
+    @jakarta.persistence.Transient
     public Provider getProvider() {
         return provider;
     }
@@ -447,7 +448,7 @@ public class CaseManagementNote extends BaseObject {
      * deprecated too inefficient and too many dependencies use CaseManagementIssueNotesDao
      */
     @org.hibernate.annotations.BatchSize(size = 32)
-    @jakarta.persistence.ManyToMany(fetch = jakarta.persistence.FetchType.EAGER)
+    @jakarta.persistence.ManyToMany(fetch = jakarta.persistence.FetchType.LAZY)
     @jakarta.persistence.JoinTable(name = "casemgmt_issue_notes", joinColumns = @jakarta.persistence.JoinColumn(name = "note_id"), inverseJoinColumns = @jakarta.persistence.JoinColumn(name = "id"))
     public Set<CaseManagementIssue> getIssues() {
         return issues;
@@ -460,7 +461,7 @@ public class CaseManagementNote extends BaseObject {
         this.issues = issues;
     }
     @org.hibernate.annotations.BatchSize(size = 32)
-    @jakarta.persistence.OneToMany(fetch = jakarta.persistence.FetchType.EAGER, targetEntity = CaseManagementNoteExt.class)
+    @jakarta.persistence.OneToMany(fetch = jakarta.persistence.FetchType.LAZY, targetEntity = CaseManagementNoteExt.class)
 
     @jakarta.persistence.JoinColumn(name = "note_id", updatable = false)
 

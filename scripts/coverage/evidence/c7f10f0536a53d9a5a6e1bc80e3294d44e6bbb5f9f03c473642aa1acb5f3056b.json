@@ -1,0 +1,54 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "a794e0fa8f39a711030ee683e5274299cb09b484",
+  "comparisonSha256": "9cb0dc499d9fdf729190995f47fdb9a1fd98049f555375e357953f5deb9c50f7",
+  "baselineCommit": "e84a074611a6ccd3a1788e6f7e75ea2bc1a4b1ce",
+  "baselineSourceTree": "a794e0fa8f39a711030ee683e5274299cb09b484",
+  "baselineReportSha256": "d6dac1f7b92958f7fb8ab04a7dc227a04cb362bd21a7f29884f2be309759f05b",
+  "baselineLane": "Focused Java 25, JUnit Platform 6.1.3 and JaCoCo 0.8.16, Health Tracker, eChart, visit context and rendered JSPs, 407 tests passed, no skips or failures",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/common/ChartSessionKeys.java": {
+      "executableLines": 9,
+      "lines": 88.88888888888889,
+      "instructions": 90.69767441860465,
+      "branches": 100.0,
+      "sourceBlob": "3c201456fd44d72bb07a0d5f6f5023f8a8cab55c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/HealthTrackerUpdate2Action.java": {
+      "executableLines": 95,
+      "lines": 98.94736842105263,
+      "instructions": 96.36363636363636,
+      "branches": 86.36363636363636,
+      "sourceBlob": "cc8cd6274a94c2c171665c5f355ceceec7d721a2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/HealthTrackerVisit.java": {
+      "executableLines": 6,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "b1da1cb0b8590678859448758889459258014e43"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayMeasurements2Action.java": {
+      "executableLines": 120,
+      "lines": 94.16666666666667,
+      "instructions": 91.52249134948097,
+      "branches": 88.63636363636364,
+      "sourceBlob": "77385ed8ebb784fd7c9d0f572cbac1003762d55a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EncounterPatientContext.java": {
+      "executableLines": 82,
+      "lines": 95.1219512195122,
+      "instructions": 97.56637168141593,
+      "branches": 85.18518518518519,
+      "sourceBlob": "22ceaa0b090d16f73e5abfb657f7f162b6e478a6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/providers/gate/ViewStoreApptInSession2Action.java": {
+      "executableLines": 34,
+      "lines": 94.11764705882354,
+      "instructions": 94.51219512195122,
+      "branches": 96.875,
+      "sourceBlob": "97b55c1eae2db3cd26c1f8e4083c868d268ced20"
+    }
+  }
+}

@@ -117,6 +117,9 @@ class EncounterPanelPrivilegeRegressionUnitTest extends CarlosUnitTestBase {
         servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
 
         rolePrivilegeMock = mockStatic(OscarRoleObjectPrivilege.class);
+        rolePrivilegeMock.when(() -> OscarRoleObjectPrivilege.providerGroup(
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any()))
+                .thenCallRealMethod();
         rolePrivilegeMock.when(() -> OscarRoleObjectPrivilege.asciiLowerCase(org.mockito.ArgumentMatchers.any()))
                 .thenCallRealMethod();
         rolePrivilegeMock.when(() -> OscarRoleObjectPrivilege.canonicalizePositiveDemographicNo(org.mockito.ArgumentMatchers.any()))
@@ -463,6 +466,14 @@ class EncounterPanelPrivilegeRegressionUnitTest extends CarlosUnitTestBase {
         request.getSession().setAttribute("userrole", "admin");
         RecordingDisplayAction action = new RecordingDisplayAction();
         assertThat(action.getRoleNames(request)).isEqualTo("doctor,999998");
+    }
+
+    @Test
+    @DisplayName("should include only assigned roles when the provider number names a role")
+    void shouldOmitProviderGroup_whenProviderNumberNamesARole() {
+        when(securityInfoManager.isRoleGroup("999998")).thenReturn(true);
+
+        assertThat(new RecordingDisplayAction().getRoleNames(request)).isEqualTo("doctor");
     }
 
     @Test

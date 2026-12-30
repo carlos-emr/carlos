@@ -30,9 +30,7 @@ import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
 import io.github.carlos_emr.carlos.utility.DtoFormatUtils;
 
 /**
- * Lightweight DTO for consultation request list views. Eliminates the 3 EAGER
- * relationships (ProfessionalSpecialist, DemographicContact, LookupListItem)
- * that are loaded on every ConsultationRequest entity fetch.
+ * Lightweight DTO for consultation request list views.
  *
  * <p>Pre-joins specialist name via LEFT JOIN. Omits: full entity relationships,
  * clinicalInfo, currentMeds, allergies, signature, letterhead details.</p>

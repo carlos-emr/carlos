@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "23569b8cb059826e9ebbafdd359c86893f3226fe",
+  "comparisonSha256": "d633b59e844b7c426f75f2209354e764b381b5bbcee1e7f105abf7b336d9bc8d",
+  "baselineCommit": "d5deb8cc740de98eb6ad85af7a95f13c0758736e",
+  "baselineSourceTree": "23569b8cb059826e9ebbafdd359c86893f3226fe",
+  "baselineReportSha256": "4b0f9f6836efcf8fed7efc6b07e792d5fa379902d2eb4ac2a4f4438405637159",
+  "baselineLane": "Changed lines against the release comparison base, focused Java 25 and JaCoCo 0.8.16, Master Record, chart entry, navbar, Health Tracker and rendered JSPs, 658 tests passed, no skips or failures",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicEdit2Action.java": {
+      "executableLines": 69,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "370ec4a2aebae266dcbde67ac9c709d0e8bb0929"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/HealthTrackerUpdate2Action.java": {
+      "executableLines": 14,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "0746c2a71f5d8fc84f8ea3399e8adca5bbc5acba"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayAction.java": {
+      "executableLines": 57,
+      "lines": 100.0,
+      "instructions": 99.66555183946488,
+      "branches": 93.18181818181819,
+      "sourceBlob": "7d4d9465bbd0650a601171773034fd57a069bf8f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctIncomingEncounter2Action.java": {
+      "executableLines": 21,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "94f5e693de9ece287a1f815c3347c930ac5daaf8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EncounterPatientContext.java": {
+      "executableLines": 2,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "8603e9722c767a0581c11253832f6ce696abac23"
+    }
+  }
+}

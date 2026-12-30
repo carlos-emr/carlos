@@ -61,6 +61,7 @@ class ConsultationEditSnapshotLoaderUnitTest extends CarlosUnitTestBase {
         var loader = new ConsultationEditSnapshotLoader(requests, extras, attachments, security, panels, unavailable,
                 mock(AttachmentOwnershipService.class), mock(AttachmentSelectionAccess.class));
         assertThatThrownBy(() -> loader.load(user, "7", "99", null, null)).isInstanceOf(SecurityException.class);
+        verify(requests, never()).getConsultation(any());
         verifyNoInteractions(extras, attachments, panels, unavailable);
     }
 
@@ -85,6 +86,7 @@ class ConsultationEditSnapshotLoaderUnitTest extends CarlosUnitTestBase {
         org.springframework.test.util.ReflectionTestUtils.setField(stored, "id", 7);
         stored.setDemographicId(42);
         when(requests.find(7)).thenReturn(stored);
+        when(requests.getConsultation(7)).thenReturn(stored);
         when(security.hasPrivilege(user, "_con", "r", "42")).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(user, 42)).thenReturn(true);
         when(security.hasPrivilege(user, "_con", "r", (String) null)).thenReturn(true);

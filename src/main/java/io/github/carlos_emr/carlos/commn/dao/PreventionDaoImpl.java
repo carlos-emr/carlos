@@ -41,6 +41,7 @@ import java.util.Set;
 import com.google.common.collect.Lists;
 
 import jakarta.persistence.Query;
+import org.hibernate.Hibernate;
 
 import io.github.carlos_emr.carlos.commn.model.Prevention;
 import io.github.carlos_emr.carlos.prevention.dto.PreventionListItemDTO;
@@ -65,14 +66,27 @@ public class PreventionDaoImpl extends AbstractDaoImpl<Prevention> implements Pr
     }
 
     @Override
+    public Prevention findWithExtensions(Integer id) {
+        return entityManager.createQuery("""
+                select p from Prevention p left join fetch p.preventionExts where p.id = :id
+                """, Prevention.class).setParameter("id", id).getSingleResultOrNull();
+    }
+
+    @Override
     public List<Prevention> findByDemographicId(Integer demographicId) {
-        String sqlCommand = "select x from " + modelClass.getSimpleName() + " x where demographicId=?1";
-        Query query = entityManager.createQuery(sqlCommand);
-        query.setParameter(1, demographicId);
+        return entityManager.createQuery("""
+                select p from Prevention p left join fetch p.preventionExts
+                where p.demographicId = :patient order by p.id
+                """, Prevention.class).setParameter("patient", demographicId).getResultList();
+    }
 
-        List<Prevention> results = query.getResultList();
-
-        return (results);
+    // The native latest-per-type query and limited sync pages must select the roots first.
+    // @BatchSize loads their metadata without altering root order or paginating a collection join.
+    private static List<Prevention> initializeExtensions(List<Prevention> rows) {
+        for (Prevention row : rows) {
+            Hibernate.initialize(row.getPreventionExts());
+        }
+        return rows;
     }
 
     /**
@@ -89,7 +103,7 @@ public class PreventionDaoImpl extends AbstractDaoImpl<Prevention> implements Pr
         query.setParameter("after", after);
         query.setParameter("afterId", afterId);
         setLimit(query, limit);
-        return query.getResultList();
+        return initializeExtensions(query.getResultList());
     }
 
     @Override
@@ -102,35 +116,27 @@ public class PreventionDaoImpl extends AbstractDaoImpl<Prevention> implements Pr
 
         @SuppressWarnings("unchecked")
         List<Prevention> results = query.getResultList();
-        return (results);
+        return initializeExtensions(results);
     }
 
     @Override
     public List<Prevention> findByDemographicIdAfterDatetime(Integer demographicId, Date dateTime) {
-        String sqlCommand = "select x from " + modelClass.getSimpleName() + " x where demographicId=?1 and lastUpdateDate>=?2 and deleted='0'";
-
-        Query query = entityManager.createQuery(sqlCommand);
-        query.setParameter(1, demographicId);
-        query.setParameter(2, dateTime);
-
-        @SuppressWarnings("unchecked")
-        List<Prevention> results = query.getResultList();
-
-        return (results);
+        return entityManager.createQuery("""
+                select p from Prevention p left join fetch p.preventionExts
+                where p.demographicId = :patient and p.lastUpdateDate >= :after and p.deleted = '0'
+                order by p.id
+                """, Prevention.class).setParameter("patient", demographicId)
+                .setParameter("after", dateTime).getResultList();
     }
 
     @Override
     public List<Prevention> findByDemographicIdAfterDatetimeExclusive(Integer demographicId, Date dateTime) {
-        String sqlCommand = "select x from " + modelClass.getSimpleName() + " x where demographicId=?1 and lastUpdateDate>?2 and deleted='0'";
-
-        Query query = entityManager.createQuery(sqlCommand);
-        query.setParameter(1, demographicId);
-        query.setParameter(2, dateTime);
-
-        @SuppressWarnings("unchecked")
-        List<Prevention> results = query.getResultList();
-
-        return (results);
+        return entityManager.createQuery("""
+                select p from Prevention p left join fetch p.preventionExts
+                where p.demographicId = :patient and p.lastUpdateDate > :after and p.deleted = '0'
+                order by p.id
+                """, Prevention.class).setParameter("patient", demographicId)
+                .setParameter("after", dateTime).getResultList();
     }
 
     @Override
@@ -145,7 +151,7 @@ public class PreventionDaoImpl extends AbstractDaoImpl<Prevention> implements Pr
 
         @SuppressWarnings("unchecked")
         List<Prevention> results = query.getResultList();
-        return (results);
+        return initializeExtensions(results);
     }
 
     @Override
@@ -258,7 +264,7 @@ public class PreventionDaoImpl extends AbstractDaoImpl<Prevention> implements Pr
 
         @SuppressWarnings("unchecked")
         List<Prevention> results = query.getResultList();
-        return results;
+        return initializeExtensions(results);
     }
 
     private void requireExactDates(DateScope scope, Object value) {
@@ -284,7 +290,7 @@ public class PreventionDaoImpl extends AbstractDaoImpl<Prevention> implements Pr
 
     /**
      * Returns lightweight prevention/immunization list DTOs for a demographic, ordered by
-     * prevention date descending. Eliminates the EAGER-loaded {@code PreventionExt} collection.
+     * prevention date descending. Omits the {@code PreventionExt} collection.
      *
      * @param demographicId Integer the patient demographic identifier
      * @return List&lt;PreventionListItemDTO&gt; ordered by preventionDate descending; empty if none found

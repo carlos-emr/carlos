@@ -23,13 +23,24 @@ package io.github.carlos_emr.carlos.prevention;
 
 import java.util.ArrayList;
 import java.util.Calendar;
+import java.util.Comparator;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 
+import com.google.common.collect.Lists;
+import org.apache.commons.lang3.StringUtils;
+
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.commn.dao.PreventionDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.commn.model.Prevention;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
+import io.github.carlos_emr.carlos.prevention.dto.PreventionDatePrecisionException;
 import io.github.carlos_emr.carlos.prevention.dto.PreventionSourceUnavailableException;
+import io.github.carlos_emr.carlos.provider.dto.ProviderSummaryDTO;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
@@ -56,6 +67,7 @@ public final class PreventionPageData {
     private final Date dateOfBirth;
     private final Map<String, ArrayList<Map<String, Object>>> preventionDataByType = new HashMap<>();
     private PreventionSourceUnavailableException unavailable;
+    private History history;
 
     /**
      * Looks the patient up for the logged-in user.
@@ -95,10 +107,90 @@ public final class PreventionPageData {
         return dateOfBirth == null ? null : new Date(dateOfBirth.getTime());
     }
 
+    /** Raw records and related data for the already checked chart. No lookups inside the page loops. */
+    private static final class History {
+        private final List<Prevention> records;
+        private final Map<String, List<Prevention>> byType = new HashMap<>();
+        private final Map<Integer, String> formats;
+        private final Map<String, ProviderSummaryDTO> providers = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        private final Map<Integer, Map<String, String>> extensions = new HashMap<>();
+
+        History(Integer demographicId) {
+            records = SpringUtils.getBean(PreventionDao.class).findNotDeletedByDemographicId(demographicId);
+            formats = PreventionData.formatsOf(records);
+            var numbers = records.stream().map(Prevention::getProviderNo)
+                    .filter(no -> no != null && !no.isEmpty() && !"-1".equals(no)).distinct().toList();
+            // As in the original MariaDB lookup, the stored number may differ in case or trailing spaces.
+            for (var batch : Lists.partition(numbers, 1000)) {
+                SpringUtils.getBean(ProviderDao.class).getProviderSummariesByIds(batch)
+                        .forEach((id, provider) -> providers.put(StringUtils.stripEnd(id, " "), provider));
+            }
+
+            // The merged DAO appends one chart at a time. A single stored name kept those chart
+            // blocks, each in date order. Aliases were combined and sorted across all charts.
+            Map<Integer, Integer> charts = new HashMap<>();
+            for (Prevention record : records) {
+                charts.putIfAbsent(record.getDemographicId(), charts.size());
+                String type = PreventionTypeAliases.current(record.getPreventionType());
+                byType.computeIfAbsent(type, _ -> new ArrayList<>()).add(record);
+            }
+            Comparator<Prevention> byChart = Comparator.comparingInt(row -> charts.get(row.getDemographicId()));
+            byType.forEach((type, rows) -> rows.sort(PreventionTypeAliases.storedNames(type).size() > 1
+                    ? PreventionData.OLDEST_FIRST : byChart.thenComparing(PreventionData.OLDEST_FIRST)));
+        }
+
+        private String providerName(String number) {
+            // ProviderData.getProviderName concatenates the raw fields, including their whitespace.
+            var provider = providers.get(StringUtils.stripEnd(number, " "));
+            return provider == null ? "" : provider.getFirstName() + " " + provider.getLastName();
+        }
+
+        ArrayList<Map<String, Object>> list(String type, Date dob) {
+            List<Prevention> selected = type == null ? records
+                    : byType.getOrDefault(PreventionTypeAliases.current(type), List.of());
+            // A date precision refusal leaves other types readable. Publish IDs only after this list succeeds.
+            var rows = PreventionData.displayRows(selected, dob, formats, this::providerName);
+            for (Prevention record : selected) {
+                // The DAO fetch-joins these. Preserve the CDS name fallback used by the edit form.
+                extensions.computeIfAbsent(record.getId(), _ -> PreventionData.extensionValues(record.getPreventionExts()));
+            }
+            return rows;
+        }
+    }
+
+    /**
+     * Read extensions already loaded by {@link #getPreventionData(String)}.
+     *
+     * @param id String prevention record ID
+     * @return {@code Map<String, String>} of extension values, empty before history is
+     *         loaded or when the ID is missing or has not been listed
+     * @throws PreventionSourceUnavailableException if the history previously failed to load
+     * @throws NumberFormatException if history is loaded and a nonempty ID is not an integer
+     * @since 2026-12-29
+     */
+    public Map<String, String> getPreventionKeyValues(String id) {
+        if (unavailable != null) throw unavailable;
+        if (history == null || id == null || id.isEmpty()) return Map.of();
+        return history.extensions.getOrDefault(Integer.valueOf(id), Map.of());
+    }
+
+    /**
+     * Select only listed records for submission status badges.
+     *
+     * @return {@code List<Integer>} of distinct prevention IDs, empty before any are listed
+     * @throws PreventionSourceUnavailableException if the history previously failed to load
+     * @since 2026-12-29
+     */
+    public List<Integer> getListedPreventionIds() {
+        if (unavailable != null) throw unavailable;
+        return history == null ? List.of() : List.copyOf(history.extensions.keySet());
+    }
+
     /**
      * Returns the patient's preventions of one type, as
      * {@link PreventionData#getPreventionData(LoggedInInfo, String, Integer)} lists them. The
-     * first call for a type reads them; later calls in the request return the same list.
+     * first call loads the history and date metadata together. Later calls reuse the history,
+     * returning the same list for each type.
      *
      * <p>The list and its row maps are shared, not copied: every loop in the request that reads
      * this type gets the same objects, so a change made by one would show up in the others.
@@ -122,11 +214,15 @@ public final class PreventionPageData {
             throw unavailable;
         }
         try {
-            return preventionDataByType.computeIfAbsent(preventionType,
-                    type -> PreventionData.listForCheckedPatient(type, demographicId, dateOfBirth));
-        } catch (PreventionSourceUnavailableException failure) {
-            unavailable = failure;
-            throw failure;
+            if (history == null) {
+                history = new History(demographicId);
+            }
+            return preventionDataByType.computeIfAbsent(preventionType, type -> history.list(type, dateOfBirth));
+        } catch (PreventionDatePrecisionException unsafeDate) {
+            throw unsafeDate;
+        } catch (Exception failure) {
+            unavailable = PreventionData.sourceUnavailable(failure);
+            throw unavailable;
         }
     }
 

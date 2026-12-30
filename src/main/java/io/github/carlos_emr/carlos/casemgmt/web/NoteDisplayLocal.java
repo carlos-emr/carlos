@@ -28,7 +28,9 @@
 package io.github.carlos_emr.carlos.casemgmt.web;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Date;
+import java.util.LinkedHashSet;
 import java.util.List;
 
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteLinkDAO;
@@ -269,8 +271,17 @@ public class NoteDisplayLocal implements NoteDisplay {
     public ArrayList<String> getIssueDescriptions() {
         ArrayList<String> issueDescriptions = new ArrayList<String>();
 
-        for (CaseManagementIssue issue : caseManagementNote.getIssues())
-            issueDescriptions.add(issue.getIssue().getDescription());
+        // Unsaved drafts have only in-memory links. Persisted notes use the
+        // same snapshot as the CPP flags, including on a detached timeline.
+        Collection<CaseManagementIssue> issues = caseManagementNote.getId() == null
+                ? caseManagementNote.getIssues() : caseManagementIssues;
+        if (issues != null) {
+            // The legacy link table permits duplicate pairs. Preserve the
+            // original Set semantics of CaseManagementNote.issues.
+            for (CaseManagementIssue issue : new LinkedHashSet<>(issues)) {
+                issueDescriptions.add(issue.getIssue().getDescription());
+            }
+        }
 
         return (issueDescriptions);
     }

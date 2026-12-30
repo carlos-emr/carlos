@@ -16,6 +16,7 @@ import static org.mockito.Mockito.when;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.casemgmt.dao.CdsExportNoteAccessDao;
 import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
+import io.github.carlos_emr.carlos.commn.dao.SecRoleDao;
 import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.SecObjPrivilege;
@@ -118,6 +119,7 @@ class CdsExportAuthorizationPassUnitTest extends CarlosUnitTestBase {
         registerMock(SecObjPrivilegeDao.class, privileges);
         var security = new SecurityInfoManagerImpl();
         injectDependency(security, "secUserRoleDao", roles);
+        injectDependency(security, "secRoleDao", mock(SecRoleDao.class));
 
         var provider = new Provider();
         provider.setProviderNo("100");

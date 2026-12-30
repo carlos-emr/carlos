@@ -22,6 +22,7 @@
 package io.github.carlos_emr.carlos.managers;
 
 import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
+import io.github.carlos_emr.carlos.commn.dao.SecRoleDao;
 import io.github.carlos_emr.carlos.commn.exception.PatientDirectiveException;
 import io.github.carlos_emr.carlos.commn.model.SecObjPrivilege;
 import io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey;
@@ -82,6 +83,9 @@ public class SecurityInfoManagerUnitTest extends CarlosUnitTestBase {
     private SecuserroleDao mockSecuserroleDao;
 
     @Mock
+    private SecRoleDao roleCatalogue;
+
+    @Mock
     private SecobjprivilegeDao mockSecobjprivilegeDao;
 
     @Mock
@@ -120,6 +124,8 @@ public class SecurityInfoManagerUnitTest extends CarlosUnitTestBase {
         securityInfoManager = new SecurityInfoManagerImpl();
         injectDependency(securityInfoManager, "secUserRoleDao", mockSecuserroleDao);
         injectDependency(securityInfoManager, "secobjprivilegeDao", mockSecobjprivilegeDao);
+
+        injectDependency(securityInfoManager, "secRoleDao", roleCatalogue);
 
         // Default LoggedInInfo stubs
         when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn(TEST_PROVIDER_NO);
@@ -303,6 +309,70 @@ public class SecurityInfoManagerUnitTest extends CarlosUnitTestBase {
             verify(mockSecuserroleDao).findActiveByProviderNo(TEST_PROVIDER_NO);
             verify(mockSecuserroleDao, never()).findByProviderNo(any());
         }
+    }
+
+    @Test
+    void shouldExcludePseudoRolesAndMalformedGroups_fromProviderMatching() {
+        for (String id : List.of("_principal", "_ALL", "12,34", " ")) {
+            assertThat(OscarRoleObjectPrivilege.providerGroup(securityInfoManager, id)).isEmpty();
+        }
+        verifyNoInteractions(roleCatalogue);
+    }
+
+    @Test
+    void shouldIgnoreBlankPatientGroup_whenProviderGroupIsReserved() {
+        when(roleCatalogue.findAllNames()).thenReturn(List.of(TEST_PROVIDER_NO));
+        stubRows(createPrivilege(" ", "_lab$42", "w", 0), createPrivilege(ROLE_DOCTOR, "_lab", "r", 0));
+        assertThat(securityInfoManager.hasPrivilege(mockLoggedInInfo, "_lab", "r", "42")).isTrue();
+        assertThat(securityInfoManager.hasPrivilege(mockLoggedInInfo, "_lab", "w", "42")).isFalse();
+    }
+
+    @Test
+    void shouldRequireAssignment_whenProviderNumberNamesAConfiguredRole() {
+        when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("Doctor");
+        when(roleCatalogue.findAllNames()).thenReturn(List.of(" DOCTOR "));
+        stubRows(createPrivilege("doctor", "_lab", "w", 0),
+                createPrivilege("doctor", "_demographic$42", "r", 0));
+
+        assertThat(securityInfoManager.hasPrivilege(mockLoggedInInfo, "_lab", "r", null)).isFalse();
+        assertThat(securityInfoManager.hasDemographicReadPrivileges(mockLoggedInInfo, List.of(42))).isFalse();
+        assertThat(securityInfoManager.getReadableDemographicIds(mockLoggedInInfo, List.of(42))).isEmpty();
+        assertThat(OscarRoleObjectPrivilege.resolveCallerTokens(securityInfoManager, mockLoggedInInfo)).isEmpty();
+        securityInfoManager.getSecurityObjects(mockLoggedInInfo);
+        verify(mockSecobjprivilegeDao).getByRoles(List.of());
+
+        when(mockSecuserroleDao.findActiveByProviderNo("Doctor")).thenReturn(List.of(createRole("Doctor", "doctor")));
+        assertThat(securityInfoManager.hasPrivilege(mockLoggedInInfo, "_lab", "w", null)).isTrue();
+        assertThat(securityInfoManager.hasDemographicReadPrivileges(mockLoggedInInfo, List.of(42))).isTrue();
+    }
+
+    @Test
+    void shouldApplyRolePriority_whenAssignedRoleAlsoMatchesProviderNumber() {
+        when(roleCatalogue.findAllNames()).thenReturn(List.of(TEST_PROVIDER_NO, ROLE_DOCTOR));
+        when(mockSecuserroleDao.findActiveByProviderNo(TEST_PROVIDER_NO)).thenReturn(List.of(
+                createRole(TEST_PROVIDER_NO, ROLE_DOCTOR), createRole(TEST_PROVIDER_NO, TEST_PROVIDER_NO)));
+        stubRows(createPrivilege(TEST_PROVIDER_NO, "_lab", "w", 0),
+                createPrivilege(ROLE_DOCTOR, "_lab", "o", 0));
+        assertThat(securityInfoManager.hasPrivilege(mockLoggedInInfo, "_lab", "w", null)).isFalse();
+    }
+
+    @Test
+    void shouldPreserveProviderRules_forUnambiguousLegacyIdentifiers() {
+        when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("Dr001");
+        when(roleCatalogue.findAllNames()).thenReturn(List.of("doctor"));
+        stubRows(createPrivilege("DR001", "_lab", "w", 0), createPrivilege("dr001", "_lab$42", "o", 0));
+        assertThat(securityInfoManager.hasPrivilege(mockLoggedInInfo, "_lab", "w", null)).isTrue();
+        assertThat(securityInfoManager.hasPrivilege(mockLoggedInInfo, "_lab", "r", "42")).isFalse();
+        verify(mockSession).setAttribute("accountLocked", true);
+    }
+
+    @Test
+    void shouldFailClosed_whenRoleCatalogueIsUnavailable() {
+        when(roleCatalogue.findAllNames()).thenThrow(new IllegalStateException("lookup failed"));
+        stubRows(createPrivilege(TEST_PROVIDER_NO, "_lab", "w", 0));
+        assertThat(securityInfoManager.hasPrivilege(mockLoggedInInfo, "_lab", "r", null)).isFalse();
+        assertThatThrownBy(() -> securityInfoManager.hasPrivilegeOrThrow(mockLoggedInInfo, "_lab", "r", null))
+                .isInstanceOf(IllegalStateException.class);
     }
 
     // =========================================================================

@@ -206,7 +206,11 @@ public class CMLHandler implements MessageHandler {
 
     @Override
     public String getTimeStamp(int i, int j){
-        return getObrField(i, obr -> formatDateTime(getString(obr.getObservationDateTime().getTimeOfAnEvent().getValue())));
+        // OBX-14 belongs to this result. Only a missing time can inherit OBR-7.
+        // Substituting the order time for a malformed observation could change the day.
+        String observed = j >= 0 && j < getOBXCount(i) ? getObxField(i, j, 14, 1) : "";
+        if (!observed.isEmpty()) return formatDateTime(observed);
+        return formatDateTime(getObrField(i, obr -> obr.getObservationDateTime().getTimeOfAnEvent().getValue()));
     }
 
     @Override

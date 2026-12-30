@@ -3,24 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/managers/EformDataManagerImpl.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 122,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 72.22222222222223,
-    "missedLines": [
-      127,
-      128,
-      129,
-      131,
-      132
-    ],
-    "missedBranchLines": [
-      119,
-      121,
-      122,
-      337
-    ],
-    "executableLines": 32,
-    "sourceBlob": "4de3141a9c17b061c739425e4173ee1bf4aa80b4"
+    "sourceBlob": "c2e1628f05ed61f0bc2074c429654aafbed035b4"
   },
-  "evidenceSha256": "d26994aed55d6fb3f4d40a8cce1f1b6e0e6779481ee352ed882ade5dc397f934"
+  "evidenceSha256": "9be684212b6abf20b126b708057f13c8387c97ba362e24bf2da53b0f9915a330"
 }

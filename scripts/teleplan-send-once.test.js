@@ -3,8 +3,8 @@
 
 // Issue #7011: Send on the BC Teleplan submission page uploads a batch's claims to MSP. A
 // double click used to post two Sends, and both uploaded the batch, so MSP received every
-// claim twice. The server now holds the batch's row from its status check until it is marked
-// sent (TeleplanBatchSendService, pinned by its unit and integration tests); the page also
+// claim twice. The server now commits a claim for the whole file before uploading it
+// (TeleplanBatchSendService, pinned by its unit and integration tests). The page also
 // stops a second click from asking again while the first Send is on its way, and gives Send
 // back when no request could be sent at all. This runs the page's own script against a small
 // fake DOM.

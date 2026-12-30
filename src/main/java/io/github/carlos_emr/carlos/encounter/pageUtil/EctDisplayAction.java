@@ -255,7 +255,7 @@ public class EctDisplayAction extends ActionSupport {
     }
 
     /**
-     * The requested appointment when it still exists and belongs to the requested patient, else null.
+     * The requested appointment when it is available for the requested patient, else null.
      * This is the only appointment lookup a navbar request needs; do not initialize the full chart.
      *
      * @throws IllegalArgumentException (as NumberFormatException) for a blank or out-of-range number
@@ -265,8 +265,7 @@ public class EctDisplayAction extends ActionSupport {
             return null;
         }
         Appointment appointment = SpringUtils.getBean(OscarAppointmentDao.class).find(Integer.valueOf(appointmentNo));
-        return appointment != null && demographicNo.equals(String.valueOf(appointment.getDemographicNo()))
-                ? appointment : null;
+        return EncounterPatientContext.isAvailableVisit(appointment, demographicNo) ? appointment : null;
     }
 
     /**
@@ -640,7 +639,8 @@ public class EctDisplayAction extends ActionSupport {
     private String resolveRoleNames(LoggedInInfo login) {
         StringJoiner roles = new StringJoiner(",");
         securityInfoManager.getRoles(login).forEach(role -> roles.add(role.getRoleName()));
-        roles.add(login.getLoggedInProvider().getProviderNo());
+        String group = OscarRoleObjectPrivilege.providerGroup(securityInfoManager, login.getLoggedInProvider().getProviderNo());
+        if (!group.isEmpty()) roles.add(group);
         return roles.toString();
     }
 

@@ -14,8 +14,8 @@ import java.nio.file.Path;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * {@code TicklerComment.provider} is mapped {@code @NotFound(IGNORE)}, so a legacy comment whose
- * provider row is gone loads with a null provider. The tickler views render comments in a loop;
+ * The optional author lookup preserves a legacy comment whose
+ * provider row is gone. Its provider is null. The tickler views render comments in a loop;
  * an unguarded {@code tc.getProvider().getLastName()} lets one orphaned comment abort the page.
  */
 @DisplayName("Tickler comment provider rendering regressions")

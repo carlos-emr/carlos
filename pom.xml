@@ -1522,7 +1522,8 @@
                 </exclusion>
             </exclusions>
         </dependency>
-        <!-- QuestionnaireProfileUnitTest mocks IWorkerContext, whose API exposes the optional UCUM service. -->
+        <!-- QuestionnaireProfileUnitTest mocks IWorkerContext. Its method signatures
+             reference UcumService even when no unit conversion is requested. -->
         <dependency>
             <groupId>org.fhir</groupId>
             <artifactId>ucum</artifactId>

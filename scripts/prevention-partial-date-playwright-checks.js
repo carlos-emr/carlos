@@ -114,7 +114,7 @@ async function workflow(s) {
 
   await s.step('a year-only prevention cannot be saved year-only; typing a full date saves that day', async () => {
     const editor = await edit(yearOnly, 'prevention-editor');
-    const comment = `${marker} FAKE comment`;
+    const comment = `${marker} FAKE A &amp; B`;
     const box = editor.locator('#prevDate');
     const found = { type: await box.getAttribute('type'), required: await box.evaluate(el => el.required), value: await box.inputValue() };
     assert(found.type === 'date' && found.required && found.value === '',
@@ -137,6 +137,30 @@ async function workflow(s) {
     const rows = active();
     assert(rows.includes(`2019-03-12|full|${comment}`) && !rows.some(row => row.includes('|YYYY|')),
       `After the edit the active preventions are ${JSON.stringify(rows)}`);
+
+    // The default install shows a footnote instead of inline comments. Read
+    // the rendered text, including the literal entity, on the surface in use.
+    const replacement = sql.value(`SELECT id FROM preventions WHERE demographic_no=${patient}
+      AND deleted='0' AND prevention_type='Inf' AND DATE(prevention_date)='2019-03-12'`);
+    assert(/^[1-9]\d*$/.test(replacement), 'The full-date replacement is missing');
+    const procedure = index.locator(`.preventionProcedure[onclick*="id=${replacement}&"]`);
+    await procedure.waitFor({ state: 'visible' });
+    await index.waitForLoadState('load');
+    const inline = procedure.locator('.comments');
+    if (await inline.isVisible()) {
+      assert((await inline.innerText()).trim() === comment, 'The inline comment changed the saved text');
+    } else {
+      const footnote = procedure.locator('.footnote').filter({ hasText: /^1$/ });
+      await footnote.waitFor({ state: 'visible' });
+      // Scrolling dismisses the tooltip. Finish the reload and scroll before
+      // entering the marker so the application sees a fresh mouseover.
+      await footnote.scrollIntoViewIfNeeded();
+      await index.mouse.move(0, 0);
+      await footnote.hover();
+      const tooltip = index.locator('#carlos-tooltip .carlos-tooltip-body');
+      await tooltip.waitFor({ state: 'visible' });
+      assert((await tooltip.innerText()).split('\n').includes(comment), 'The tooltip changed the saved comment');
+    }
   });
 }
 

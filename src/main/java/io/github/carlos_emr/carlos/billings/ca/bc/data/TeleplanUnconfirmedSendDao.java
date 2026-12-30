@@ -26,7 +26,6 @@ import jakarta.persistence.PersistenceContext;
 import org.apache.logging.log4j.Logger;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Isolation;
-import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -40,10 +39,8 @@ import org.springframework.transaction.annotation.Transactional;
  * settled outcome, the time it ended is appended, {@code <number>@<started>@<ended>}. A claim file shared by
  * several batches gets one record per batch, all with the same number and times.</p>
  *
- * <p>Records are added in a transaction of their own, committed before the upload starts, marked ended in another,
- * and removed by row id in the sending transaction. A batch can hold more than one record for a moment; the newest
- * (highest id) is the one that counts. Every write is made by a Send holding the {@code billactivity} row lock of
- * every batch that names the claim file.</p>
+ * <p>Writes join the caller's short claim or settlement transaction. During a retry a batch can have several
+ * records. The newest (highest id) is the one that counts.</p>
  *
  * @since 2026-12-08
  */
@@ -124,17 +121,16 @@ public class TeleplanUnconfirmedSendDao {
     }
 
     /**
-     * Adds a record for each of these batches and commits them before returning, in a transaction of its own: they
-     * then outlive the caller's transaction, whether that commits, rolls back or never ends because CARLOS stopped.
+     * Adds one record per batch in the transaction that holds the claim file's row locks.
      *
      * @param batchIds the {@code billactivity} ids of the batches that name the claim file being uploaded
      * @param attempt the upload's number
      * @param at when the upload starts; kept to the millisecond, as it is stored
-     * @return the committed records, in the order of {@code batchIds}, equal to the ones a later read returns
+     * @return the inserted records, in the order of {@code batchIds}, equal to the ones a later read returns
      */
     @org.springframework.cache.annotation.CacheEvict(cacheNames = io.github.carlos_emr.carlos.config.CacheConfig.PROPERTIES, allEntries = true)
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public List<Row> addCommitted(Collection<Integer> batchIds, long attempt, Instant at) {
+    @Transactional
+    public List<Row> add(Collection<Integer> batchIds, long attempt, Instant at) {
         Instant stored = at.truncatedTo(ChronoUnit.MILLIS);
         List<Property> added = new ArrayList<>(batchIds.size());
         for (Integer batchId : batchIds) {
@@ -152,8 +148,7 @@ public class TeleplanUnconfirmedSendDao {
     }
 
     /**
-     * Marks these records' uploads ended and commits before returning, in a transaction of its own, so the mark
-     * stands whatever happens to the caller's transaction. A record already marked keeps its first end time.
+     * Marks these records ended in the settlement transaction. A record already marked keeps its first end time.
      *
      * @param ids the records to mark, by row id; nothing is done when empty
      * @param endedAt when the upload ended; kept to the millisecond, as it is stored
@@ -161,7 +156,7 @@ public class TeleplanUnconfirmedSendDao {
     // Read committed: a record changed between this read and its update is updated, not refused as changed since
     // the snapshot (MariaDB 11.8's innodb_snapshot_isolation, under repeatable read).
     @org.springframework.cache.annotation.CacheEvict(cacheNames = io.github.carlos_emr.carlos.config.CacheConfig.PROPERTIES, allEntries = true)
-    @Transactional(propagation = Propagation.REQUIRES_NEW, isolation = Isolation.READ_COMMITTED)
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void markEnded(Collection<Integer> ids, Instant endedAt) {
         if (ids.isEmpty()) {
             return;
@@ -180,11 +175,7 @@ public class TeleplanUnconfirmedSendDao {
     }
 
     /**
-     * Removes the records with these row ids, in the caller's transaction. By id, and as a statement rather than
-     * through loaded rows, so that a record committed after the caller's transaction first read the table is
-     * removed too, and only those rows are locked. Such a caller's transaction runs at read committed: under
-     * repeatable read, MariaDB 11.8 ({@code innodb_snapshot_isolation=ON}) refuses to remove a row committed after
-     * its snapshot.
+     * Removes just these rows in the caller's transaction, so the records and the batch status commit together.
      *
      * @param ids the rows to remove; nothing is done when empty
      */

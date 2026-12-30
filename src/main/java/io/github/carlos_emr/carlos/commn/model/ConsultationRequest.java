@@ -22,6 +22,7 @@
  * Ontario, Canada
  
  * <p>
+ * Modifications by CARLOS Contributors, 2026.
  * Now maintained by the CARLOS EMR Project (2026+).
  * https://github.com/carlos-emr/carlos
  * CARLOS has no affiliation with OSCAR or McMaster University.
@@ -57,11 +58,11 @@ public class ConsultationRequest extends AbstractModel<Integer> implements Seria
 
     private Integer serviceId;
 
-    @ManyToOne(fetch = FetchType.EAGER, targetEntity = ProfessionalSpecialist.class, cascade = CascadeType.MERGE)
+    @ManyToOne(fetch = FetchType.LAZY, targetEntity = ProfessionalSpecialist.class, cascade = CascadeType.MERGE)
     @JoinColumn(name = "specId", referencedColumnName = "specId")
     private ProfessionalSpecialist professionalSpecialist;
 
-    @ManyToOne(fetch = FetchType.EAGER, targetEntity = DemographicContact.class)
+    @ManyToOne(fetch = FetchType.LAZY, targetEntity = DemographicContact.class)
     @JoinColumn(name = "demographicContactId", referencedColumnName = "id")
     private DemographicContact demographicContact;
 
@@ -290,10 +291,7 @@ public class ConsultationRequest extends AbstractModel<Integer> implements Seria
     }
 
     public Integer getSpecialistId() {
-        if (professionalSpecialist != null)
-            return this.professionalSpecialist.getId();
-        else
-            return null;
+        return professionalSpecialist == null ? null : (Integer) persistentId(professionalSpecialist);
     }
 
     public DemographicContact getDemographicContact() {
@@ -305,10 +303,7 @@ public class ConsultationRequest extends AbstractModel<Integer> implements Seria
     }
 
     public Integer getDemographicContactId() {
-        if (demographicContact != null) {
-            return this.demographicContact.getId();
-        }
-        return null;
+        return demographicContact == null ? null : (Integer) persistentId(demographicContact);
     }
 
     public String getSignatureImg() {

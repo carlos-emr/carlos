@@ -47,12 +47,17 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
-
 import java.util.Date;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.ResourceBundle;
+import java.util.Set;
+import java.util.TreeMap;
 
+import com.google.common.collect.Lists;
 import io.github.carlos_emr.carlos.commn.dao.*;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
@@ -246,9 +251,44 @@ public final class EDocUtil {
         }
         Provider p = providerDao().getProvider(providerNo);
         if (p != null) {
-            return p.getLastName().toUpperCase() + ", " + p.getFirstName().toUpperCase();
+            return formatProviderName(p.getLastName(), p.getFirstName());
         }
         return "";
+    }
+
+    private static String formatProviderName(String lastName, String firstName) {
+        // The summary projection bypasses the trimming done by Provider's getters.
+        return StringUtils.trimToEmpty(lastName).toUpperCase(Locale.getDefault()) + ", "
+                + StringUtils.trimToEmpty(firstName).toUpperCase(Locale.getDefault());
+    }
+
+    /**
+     * Loads both staff columns for the already filtered document lists on one report.
+     * Keys are the IDs as stored on the documents. Missing providers display as an empty cell.
+     */
+    public static Map<String, String> getDocumentProviderNames(List<List<EDoc>> categories) {
+        Set<String> ids = new LinkedHashSet<>();
+        for (List<EDoc> category : categories) {
+            for (EDoc doc : category) {
+                ids.add(doc.getCreatorId());
+                ids.add(doc.getResponsibleId());
+            }
+        }
+        ids.remove(null);
+        ids.remove("");
+
+        // Older records can differ from the provider's key in case or trailing space.
+        Map<String, String> byProvider = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        for (List<String> batch : Lists.partition(List.copyOf(ids), 1000)) {
+            providerDao().getProviderSummariesByIds(batch).forEach((id, provider) ->
+                    byProvider.put(StringUtils.stripEnd(id, " "),
+                            formatProviderName(provider.getLastName(), provider.getFirstName())));
+        }
+        Map<String, String> names = new HashMap<>();
+        for (String id : ids) {
+            names.put(id, byProvider.getOrDefault(StringUtils.stripEnd(id, " "), ""));
+        }
+        return names;
     }
 
     public static String getDemographicName(LoggedInInfo loggedInInfo, String demographicNo) {

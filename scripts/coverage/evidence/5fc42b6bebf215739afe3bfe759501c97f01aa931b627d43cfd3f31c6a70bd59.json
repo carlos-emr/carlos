@@ -1,0 +1,96 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "65571303c2d043e76e7c33a485452adcc9008cf5",
+  "comparisonSha256": "72137a071d2c0ef0cdbb4e4968485d473f849fdc5d927a13b15899ff7abc6bad",
+  "baselineCommit": "8b29cbecd13ff23937c1b6af32fb307aea387a4f",
+  "baselineSourceTree": "65571303c2d043e76e7c33a485452adcc9008cf5",
+  "baselineReportSha256": "74722467ac5178820e7ea997a0d52f64d14aca9964a48063dfdae7cc82e99a2b",
+  "baselineLane": "Issue 7118 focused Maven suite with JaCoCo, JDK 25, 909 tests passed, no skips",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/admin/web/ProviderRecordPhoneForm.java": {
+      "executableLines": 141,
+      "lines": 97.16312056737588,
+      "instructions": 96.42458100558659,
+      "branches": 96.42857142857143,
+      "sourceBlob": "937e35663d0d6721c4f18bc3356bbc180c421bd9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/ChartSpaceRoleChecks.java": {
+      "executableLines": 12,
+      "lines": 100.0,
+      "instructions": 96.36363636363636,
+      "branches": 66.66666666666667,
+      "sourceBlob": "cb736be6180445ee1f24bc4b48e649c753b1ee23"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/EFormBlockLoader.java": {
+      "executableLines": 33,
+      "lines": 84.84848484848484,
+      "instructions": 84.30232558139535,
+      "branches": 77.27272727272727,
+      "sourceBlob": "0eb7e779a4c69cbf625d3ee0b81a408f8fd1e9fe"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/EFormUtil.java": {
+      "executableLines": 1016,
+      "lines": 70.66929133858268,
+      "instructions": 70.65217391304348,
+      "branches": 60.35502958579882,
+      "sourceBlob": "ff949a78c90ba8d83c85ac91e5bfd9d103047653"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayAction.java": {
+      "executableLines": 287,
+      "lines": 81.18466898954703,
+      "instructions": 82.70849273144606,
+      "branches": 72.77227722772277,
+      "sourceBlob": "d05180428e5bf5c77437f30a7c5490b97ecf1c45"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayEForm2Action.java": {
+      "executableLines": 123,
+      "lines": 87.8048780487805,
+      "instructions": 85.2991452991453,
+      "branches": 91.17647058823529,
+      "sourceBlob": "adbd2d5771caaefd91aa29dac7458cd30a77260f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/engine/availability/FormAccess.java": {
+      "executableLines": 44,
+      "lines": 100.0,
+      "instructions": 98.83990719257541,
+      "branches": 95.83333333333333,
+      "sourceBlob": "c4dd1d59f82de6ecc50093ee497aed5f5b1e7aa1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/login/tld/SecurityTag.java": {
+      "executableLines": 117,
+      "lines": 86.32478632478633,
+      "instructions": 89.2578125,
+      "branches": 76.74418604651163,
+      "sourceBlob": "9f5934669b6e774f265c897ab3be0c41690c8dee"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/ProviderNumberValidator.java": {
+      "executableLines": 13,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "06f2c3c284f0bd04d651d6bc94f1a6c1db6769c8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/SecurityInfoManager.java": {
+      "executableLines": 16,
+      "lines": 68.75,
+      "instructions": 72.03389830508475,
+      "branches": 50.0,
+      "sourceBlob": "f60f5987d6e850dce63bc2020565b356cec065ea"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/SecurityInfoManagerImpl.java": {
+      "executableLines": 179,
+      "lines": 100.0,
+      "instructions": 99.63008631319359,
+      "branches": 99.15254237288136,
+      "sourceBlob": "f45de070c1160bf9dd15afb81e79c96e030df279"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/util/OscarRoleObjectPrivilege.java": {
+      "executableLines": 570,
+      "lines": 99.12280701754386,
+      "instructions": 99.07097733184689,
+      "branches": 92.73648648648648,
+      "sourceBlob": "dd03a22e8bf71409827587d1f492d1dfe434f7b1"
+    }
+  }
+}

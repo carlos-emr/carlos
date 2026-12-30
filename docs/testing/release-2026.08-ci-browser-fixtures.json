@@ -267,6 +267,36 @@
       "minimumAssertions": 177
     },
     {
+      "id": "inboxhub-pages-browser-check",
+      "command": [
+        "node",
+        "scripts/inboxhub-pages-browser-check.js"
+      ],
+      "source": "scripts/inboxhub-pages-browser-check.js",
+      "sourceSha256": "0bcf1647193b47c869995e82a4bdc7ce963fa64cfe34c7bf0a284ac2ef2b030a",
+      "minimumAssertions": 56
+    },
+    {
+      "id": "inboxhub-sort-browser-check",
+      "command": [
+        "node",
+        "scripts/inboxhub-sort-browser-check.js"
+      ],
+      "source": "scripts/inboxhub-sort-browser-check.js",
+      "sourceSha256": "938af1a3bee3ecaca38954039e61ad50f392b485559c41c6c2d18cf5cc68a25c",
+      "minimumAssertions": 8
+    },
+    {
+      "id": "inboxhub-patients-browser-check",
+      "command": [
+        "node",
+        "scripts/inboxhub-patients-browser-check.js"
+      ],
+      "source": "scripts/inboxhub-patients-browser-check.js",
+      "sourceSha256": "00efe64a73955a0855ac823a3c2b18bd0cbbf398c9404e4ba82455abdc3a0ad4",
+      "minimumAssertions": 44
+    },
+    {
       "id": "inbox-classic-list-browser-checks",
       "command": [
         "node",
@@ -759,5 +789,5 @@
       ]
     }
   ],
-  "workflowSha256": "1e764fa6071a402a7861954c787e4c1658e79673aeb2a6a50f26e0f712b76b49"
+  "workflowSha256": "d1c0fa988f2ab6434d114ac3af6a370c5555a92da3fb546ddeb30f31ba80b90d"
 }

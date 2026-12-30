@@ -122,6 +122,36 @@ class ProviderPreferencesUIBeanUnitTest extends CarlosUnitTestBase {
     }
 
     @org.junit.jupiter.api.Test
+    void shouldRequireHttps_whenAddingAnExternalQuickLinkWithHealthData() throws Exception {
+        var add = beanClass.getMethod("addQuickLink", String.class, String.class, String.class);
+        String address = "://example.invalid/?hin=${demographicHin}";
+
+        assertThatThrownBy(() -> add.invoke(null, "999998", "FAKE link", "http" + address))
+                .hasCauseInstanceOf(IllegalArgumentException.class);
+        org.mockito.Mockito.verifyNoInteractions(preferenceDao);
+
+        add.invoke(null, "999998", "FAKE link", "https" + address);
+
+        assertThat(preference.getAppointmentScreenQuickLinks()).extracting(ProviderPreference.QuickLink::getUrl)
+                .containsExactly("https" + address);
+        verify(preferenceDao).merge(preference);
+    }
+
+    @org.junit.jupiter.api.Test
+    void shouldSaveOtherPreferences_whenAStoredQuickLinkRequiresHttps() throws Exception {
+        var stored = new ProviderPreference.QuickLink("FAKE link", "http://example.invalid/?ver=${demographicVer}");
+        preference.getAppointmentScreenQuickLinks().add(stored);
+        request.setParameter(io.github.carlos_emr.carlos.provider.web.ProviderPropertyAction.FULL_FORM_PARAMETER, "1");
+        request.setParameter("mygroup_no", "Group B");
+
+        savePreferences();
+
+        assertThat(preference.getMyGroupNo()).isEqualTo("Group B");
+        assertThat(preference.getAppointmentScreenQuickLinks()).containsExactly(stored);
+        verify(preferenceDao).merge(preference);
+    }
+
+    @org.junit.jupiter.api.Test
     void shouldStoreAQuickLinkWholeOrNotAtAll_byItsColumnLimits() throws Exception {
         var add = beanClass.getMethod("addQuickLink", String.class, String.class, String.class);
         String longest = "https://example.invalid/" + "a".repeat(231);

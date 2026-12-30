@@ -956,31 +956,14 @@
     // --- Notes pagination state ---
     var notesOffset = 0;              // current offset into the full notes list
     var notesIncrement = 20;          // batch size for each pagination fetch
-    var notesRetrieveOk = false;      // true when the last fetch returned at least one note
+    var notesRetrieveOk = false;      // the scroll poll can fetch or retry a page
     var notesScrollCheckInterval = null;
-    /*
-     * Fetches still in flight, and the id of the most recent one. Loads can overlap: a
-     * filter or save reload re-renders ChartNotes.jsp into #notCPP and starts a fresh
-     * offset-0 load while a pagination fetch may still be pending. The count holds off the
-     * scroll poll until every pending load has landed — a pagination fetch racing a pending
-     * initial load inserts its notes out of order. The id makes the older, superseded load a
-     * no-op at completion, so a request that fails or gets redirected cannot stop the poll
-     * the latest render just armed.
-     */
+    // Chart search observes outstanding requests. Only the current pane's request can
+    // install a batch, defer Load All, or hold off Retry and the scroll poll.
     var notesLoadsInFlight = 0;
-    var notesLoadSequence = 0;
-    var notesActiveLoadId = 0;
-    /*
-     * Number of notes rendered by the fetch currently in flight. ChartNotesAjax.jsp sets
-     * this while its response scripts run; notesLoader() resets it to -1 before every
-     * request. Never test the raw response body for emptiness instead: that fragment always
-     * emits bootstrap scripts (maxNcId, fullView listeners), so a batch with zero notes
-     * still comes back non-empty and the "no more notes" stop condition never fires.
-     * A response that leaves this at -1 (error page, CSRF rejection, login redirect, dropped
-     * connection) rendered nothing and is NOT the end of the list: notesLoader() rolls the
-     * offset back so the batch is asked for again, and only a run of such failures stops the
-     * poll (issue #3609). Only 0 means the server said the chart is fully loaded.
-     */
+    var notesActiveLoad = null;
+    // A valid ChartNotesAjax.jsp marker reports the count, including 0 at the end of
+    // the chart. A missing marker leaves -1 (load failed, issue #3609).
     var notesLastBatchSize = -1;
     const MAXNOTES = 1000000;         // upper bound to stop pagination
     /*
@@ -1099,29 +1082,6 @@
     }
 
     /**
-     * Removes what a 2xx response that was not the notes fragment left at the top of the
-     * pane: expired.jsp ("Your session has expired") and domain-error.jsp ("Access Denied")
-     * answer 200, so CarlosAjax.updater inserts them above the notes as if they were a
-     * batch. The fragment's scripts never ran for such a response, so the loader knows it
-     * rendered nothing; the indicator and its Retry link are what the clinician sees.
-     *
-     * The insert is 'top', so everything ahead of the child that was first before the insert
-     * is the response's. A container that was empty before keeps nothing; a container the
-     * first child is no longer in (replaced by a reload) is left alone.
-     *
-     * @param {HTMLElement} notesContainer - The #encMainDiv the response went into
-     * @param {?Node} firstChildBefore - Its first child before the insert, null when empty
-     */
-    function notesDiscardUnrenderedResponse(notesContainer, firstChildBefore) {
-        if (!notesContainer || (firstChildBefore && !notesContainer.contains(firstChildBefore))) {
-            return;
-        }
-        while (notesContainer.firstChild && notesContainer.firstChild !== firstChildBefore) {
-            notesContainer.removeChild(notesContainer.firstChild);
-        }
-    }
-
-    /**
      * Whether the next page to load is the first one while a note is already open: a new note, started after the
      * first page failed. The chart is then loaded anew (viewFullChart), which saves or closes that note first.
      */
@@ -1152,7 +1112,7 @@
      * (the first page, after a failed initial load).
      */
     function notesRetryLoad() {
-        if (notesLoadsInFlight > 0) {
+        if (notesActiveLoad) {
             return;
         }
         if (notesFirstPageMeetsOpenNote()) {
@@ -1177,7 +1137,7 @@
      * Records where the topmost note sits in the notes pane, so a batch of older notes
      * inserted above it can be followed by a scroll that keeps the reader on that note.
      *
-     * Must run immediately before the insert (CarlosAjax.updater calls onSuccess first),
+     * Must run immediately before the insert,
      * not when the request is sent: the reader may scroll while the fetch is in flight,
      * and restoring a position measured back then would yank the pane away from them.
      *
@@ -1241,11 +1201,16 @@
      * Loads the next batch of older notes (inserted at top of the list).
      */
     function notesIncrementAndLoadMore() {
-        if (notesLoadsInFlight > 0 || !notesRetrieveOk || notesFirstPageMeetsOpenNote()) {
+        if (notesActiveLoad || !notesRetrieveOk || notesFirstPageMeetsOpenNote()) {
             return;
         }
         var wrapper = $("encMainDivWrapper");
         if (!wrapper || wrapper.scrollTop !== 0 || wrapper.scrollHeight <= wrapper.getHeight()) {
+            return;
+        }
+        // The poll can beat a manual Retry while the reader is still at the top.
+        if (notesFailedLoadAll) {
+            notesLoadAll();
             return;
         }
         notesOffset += notesIncrement;
@@ -1258,19 +1223,22 @@
     }
 
     function notesLoadAll() {
-        loadAllAwaitsNotes = notesFirstPageLoading || notesFirstPageMeetsOpenNote();
-        if (loadAllAwaitsNotes) {
-            if (!notesFirstPageLoading) viewFullChart(fullChart === "true");
+        if (notesActiveLoad) {
+            // Keep first-page intent across a retry or editor reload. Later pages
+            // own their queued click, so replacing the pane cancels it (#7697).
+            if (notesFirstPageLoading) loadAllAwaitsNotes = true;
+            else notesActiveLoad.loadAllAfter = true;
             return;
         }
+        loadAllAwaitsNotes = notesFirstPageMeetsOpenNote();
+        if (loadAllAwaitsNotes) {
+            viewFullChart(fullChart === "true");
+            return;
+        }
+        if (notesOffset + notesIncrement >= MAXNOTES) return;
         notesOffset += notesIncrement;
         notesRetrieveOk = false;
-        if (notesOffset < MAXNOTES) {
-            notesLoader(notesOffset, MAXNOTES, demographicNo);
-        }
-        // Park the offset past MAXNOTES so the scroll poll cannot re-request notes
-        // that this single full fetch already inserted.
-        notesOffset += MAXNOTES;
+        notesLoader(notesOffset, MAXNOTES, demographicNo);
     }
 
     /**
@@ -1284,83 +1252,56 @@
      *
      * Callers are never turned away: a filter or save reload replaces #encMainDiv and issues
      * a new initial load while an earlier one may still be pending, and the newest load must
-     * run or the surviving container is left empty. The in-flight count only holds off the
-     * scroll poll, which would otherwise stack requests behind a pending batch.
+     * run or the surviving container is left empty.
      *
      * @param {number} offset - Zero-based offset into the patient's note list (0 = newest batch)
      * @param {number} numToReturn - Maximum number of notes to fetch in this batch
      * @param {number} demoNo - Demographic (patient) number to load notes for
      */
     function notesLoader(offset, numToReturn, demoNo) {
-        var loadId = ++notesLoadSequence;
-        notesActiveLoadId = loadId;
+        var load = {loadAllAfter: false};
+        notesActiveLoad = load;
         notesLoadsInFlight++;
         notesFirstPageLoading = offset === 0;
         notesLastBatchSize = -1;
         $("notesLoading").show();
         var params = "method=viewNotesOpt&offset=" + offset + "&numToReturn=" + numToReturn + "&demographicNo=" + demoNo;
+        var opening = globalThis.document?.body?.dataset;
+        if (offset === 0 && opening?.timelineOpening) {
+            params += "&formOpening=" + encodeURIComponent(opening.timelineOpening);
+            delete opening.timelineOpening;
+        }
         if (notesFilterParams.length > 0) {
             params = params + "&" + notesFilterParams;
         }
         var notesContainer = $("encMainDiv");
-        var scrollAnchor = null;
-        var inserted = false;          // a 2xx response was inserted above the notes
-        var firstChildBefore = null;   // what was on top before it
-        // Success only: with a plain container CarlosAjax.updater also inserts a non-2xx
-        // body, so a Tomcat error page or the CSRF rejection text would land at the top of
-        // the chart as if it were a note. A failed fetch renders nothing; the indicator
-        // below is what the clinician sees instead (issue #3609).
-        CarlosAjax.updater({success: notesContainer},
+        // The updater writes before onComplete. Stage each successful response in
+        // its own inert template so even a late or incomplete 200 cannot touch the
+        // live chart or borrow a previous batch's marker.
+        var response = document.createElement("template");
+        CarlosAjax.updater({success: response},
             chartActionUrl("/CaseManagementView"),
             {
                 method: 'post',
                 postBody: params,
                 evalScripts: false,
-                insertion: 'top',
-                onSuccess: function () {
-                    // Runs just before the batch is inserted — see notesCaptureScrollAnchor.
-                    if (offset > 0) {
-                        scrollAnchor = notesCaptureScrollAnchor(notesContainer);
-                    }
-                    inserted = true;
-                    firstChildBefore = notesContainer ? notesContainer.firstChild : null;
-                },
                 onComplete: function () {
                     notesLoadsInFlight--;
-                    if (notesLoadsInFlight === 0) {
-                        $("notesLoading").hide();
-                    }
-                    if (loadId !== notesActiveLoadId) {
-                        // Superseded by a later load — its response owns the shared state
-                        // below. Without this an initial load that failed would stop the
-                        // poll the second chart render just armed, and no older note could
-                        // ever be paged in again. The count this response's fragment script
-                        // just wrote is discarded too: left in place, a newer load that then
-                        // fails would read it as its own rendered batch.
-                        notesLastBatchSize = -1;
-                        return;
-                    }
+                    if (load !== notesActiveLoad) return;
+                    notesActiveLoad = null;
                     notesFirstPageLoading = false;
-                    if (inserted && typeof initializeNoteBatch === 'function') {
-                        initializeNoteBatch(notesContainer);
-                    }
-                    if (notesLastBatchSize < 0) {
-                        // Nothing rendered: the response never ran ChartNotesAjax.jsp's
-                        // scripts (error page, CSRF rejection, login redirect, dropped
-                        // connection). A 200 that was not the fragment (expired.jsp,
-                        // domain-error.jsp) has already been inserted above the notes by
-                        // the updater; take it back out. Not the end of the chart. Roll
-                        // the offset back to
-                        // what it was before this fetch so the next scroll-to-top (or the
-                        // Retry link) asks for this batch again; a failed Load All comes
-                        // back from past MAXNOTES the same way. The poll stays armed until
-                        // NOTES_MAX_FAILED_LOADS fetches in a row have rendered nothing, so a
-                        // persistent error cannot turn it into a request a second.
-                        if (inserted) {
-                            notesDiscardUnrenderedResponse(notesContainer, firstChildBefore);
-                        }
+                    if (!notesContainer || notesContainer !== $("encMainDiv")) return;
+                    $("notesLoading").hide();
+
+                    var markers = response.content.querySelectorAll("[data-note-batch]");
+                    var batch = markers[0];
+                    var size = batch && Number(batch.dataset.size);
+                    if (markers.length !== 1 || batch.dataset.offset !== String(offset) || !/^\d+$/.test(batch.dataset.size)
+                            || !Number.isSafeInteger(size)) {
+                        // Roll back to the last confirmed page. Retry can then fetch
+                        // everything from the gap, even if Load All was still queued.
                         notesFailedLoads++;
-                        notesFailedLoadAll = numToReturn >= MAXNOTES;
+                        notesFailedLoadAll = numToReturn >= MAXNOTES || load.loadAllAfter;
                         notesOffset = offset - notesIncrement;
                         notesRetrieveOk = notesFailedLoads < NOTES_MAX_FAILED_LOADS;
                         if (!notesRetrieveOk) {
@@ -1370,12 +1311,17 @@
                         notesOpenAwaitedNewNote();
                         return;
                     }
+                    var scrollAnchor = offset > 0 ? notesCaptureScrollAnchor(notesContainer) : null;
+                    batch.remove();
+                    notesContainer.prepend(response.content);
+                    notesLastBatchSize = size;
+                    initializeNoteBatch(batch);
                     notesFailedLoads = 0;
                     notesFailedLoadAll = false;
                     notesShowLoadFailure(false);
-                    // An empty batch means the chart is fully loaded: stop the poll
-                    // instead of requesting ever-higher offsets.
-                    notesRetrieveOk = notesLastBatchSize > 0;
+                    // Only park the offset once the full response has been confirmed.
+                    if (numToReturn >= MAXNOTES) notesOffset = offset + MAXNOTES;
+                    notesRetrieveOk = size > 0 && notesOffset < MAXNOTES;
                     if (!notesRetrieveOk) {
                         stopNotesScrollCheck();
                     }
@@ -1389,7 +1335,7 @@
                     } else {
                         notesRestoreScrollAnchor(scrollAnchor);
                     }
-                    if (loadAllAwaitsNotes) {
+                    if (loadAllAwaitsNotes || load.loadAllAfter) {
                         loadAllAwaitsNotes = false;
                         if (notesRetrieveOk) notesLoadAll();
                     }
@@ -1429,6 +1375,11 @@
         params = (params ? params + "&" : "") + "demographicNo=" + encodeURIComponent(demographicNo)
             + "&appointmentNo=" + encodeURIComponent(typeof appointmentNo === "undefined" || appointmentNo == null ? "0" : appointmentNo)
             + (chartContext ? "&chartContext=" + encodeURIComponent(chartContext) : "");
+        var opening = globalThis.document?.body?.dataset;
+        if (div === "forms" && opening?.sidebarOpening) {
+            params += "&formOpening=" + encodeURIComponent(opening.sidebarOpening);
+            delete opening.sidebarOpening;
+        }
         var previous = state.modules[div];
         var module = {column: column || (previous && previous.column), status: "loading"};
         if (module.column !== "leftNavBar" && module.column !== "rightNavBar") {

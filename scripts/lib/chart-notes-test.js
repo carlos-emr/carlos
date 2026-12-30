@@ -30,7 +30,7 @@ function loadBatch(context, offset, maxId) {
   // An appended print batch has no compact-save issue marker in the document.
   context.document.querySelector ??= () => null;
   const marker = {dataset: {offset, maxId, size: '0'}, remove() {}, querySelectorAll: () => []};
-  context.initializeNoteBatch({querySelector: () => marker});
+  context.initializeNoteBatch(marker);
 }
 
 module.exports = {install, loadBatch};

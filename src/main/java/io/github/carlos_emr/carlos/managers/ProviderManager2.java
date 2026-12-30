@@ -47,6 +47,7 @@ import io.github.carlos_emr.carlos.commn.model.ProviderPreference;
 import io.github.carlos_emr.carlos.commn.model.ProviderPreference.QuickLink;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.managers.model.ProviderSettings;
+import io.github.carlos_emr.carlos.utility.AppointmentQuickLinks;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -506,12 +507,20 @@ public class ProviderManager2 {
         }
     }
 
+    /** A replacement list introduces an insecure quick link that sends a health number or version code. */
+    public static final class QuickLinkHttpsRequiredException extends IllegalArgumentException {
+        private static final long serialVersionUID = 1L;
+
+        private QuickLinkHttpsRequiredException() {
+            super("Quick links that send a health number or version code outside the local network must use HTTPS.");
+        }
+    }
+
     // Retain the public manager signature used by provider settings clients.
     @SuppressWarnings("java:S1172")
     @Transactional
     public void updateProviderSettings(LoggedInInfo loggedInInfo, String providerNo, ProviderSettings settings) {
-        if (settings == null || !io.github.carlos_emr.carlos.utility.AppointmentQuickLinks.valid(
-                settings.getAppointmentScreenQuickLinks())) {
+        if (settings == null || !AppointmentQuickLinks.validFormat(settings.getAppointmentScreenQuickLinks())) {
             throw new IllegalArgumentException("Invalid appointment quick link");
         }
         if (!ProviderExt.signatureFits(settings.getSignature())) {
@@ -523,9 +532,14 @@ public class ProviderManager2 {
         String warningPeriod = io.github.carlos_emr.carlos.utility.ConsultationWarningPeriod
                 .normalized(settings.getConsultationTimePeriodWarning());
 
-        ProviderPreference pp = providerPreferenceDao.find(providerNo);
+        // A cached preference could still contain a link the provider has since removed.
+        ProviderPreference pp = providerPreferenceDao.findForUpdate(providerNo);
         if (pp == null) {
             pp = new ProviderPreference();
+        }
+        if (AppointmentQuickLinks.requiresHttps(settings.getAppointmentScreenQuickLinks(),
+                pp.getAppointmentScreenQuickLinks())) {
+            throw new QuickLinkHttpsRequiredException();
         }
 
         ProviderExt providerExt = providerExtDao.find(providerNo);
