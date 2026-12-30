@@ -25,6 +25,7 @@
  */
 package io.github.carlos_emr.carlos.commn.dao;
 
+import io.github.carlos_emr.carlos.commn.model.Hl7TextInfo;
 import io.github.carlos_emr.carlos.commn.model.TicklerDocs;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import jakarta.persistence.EntityManager;
@@ -60,6 +61,9 @@ class TicklerDocsDaoIntegrationTest extends CarlosTestBase {
 
     @Autowired
     private TicklerDocsDao ticklerDocsDao;
+
+    @Autowired
+    private Hl7TextInfoDao hl7TextInfoDao;
 
     @PersistenceContext(unitName = "entityManagerFactory")
     private EntityManager entityManager;
@@ -233,6 +237,33 @@ class TicklerDocsDaoIntegrationTest extends CarlosTestBase {
 
             assertThat(results).extracting(TicklerDocs::getTicklerId).containsExactly(TICKLER_ID);
         }
+
+        @Test
+        void shouldReturnEachLinkedTicklerOnce_whenReportHasMultipleVersions() {
+            storeReport(73751, "SYN-7375");
+            storeReport(73752, "SYN-7375");
+            storeReport(73753, "SYN-73750");
+            persistAttachment(10, 73751, TicklerDocs.DOCTYPE_LAB, "HL7");
+            persistAttachment(20, 73752, TicklerDocs.DOCTYPE_LAB, "HL7");
+            persistAttachment(30, 73751, TicklerDocs.DOCTYPE_LAB, "HL7");
+            persistAttachment(30, 73752, TicklerDocs.DOCTYPE_LAB, "HL7");
+            persistAttachment(40, 73753, TicklerDocs.DOCTYPE_LAB, "HL7");
+            persistAttachment(50, 73752, TicklerDocs.DOCTYPE_LAB, "MDS");
+
+            List<Integer> versions = hl7TextInfoDao.findByLabIdViaMagic(73752).stream()
+                    .map(pair -> ((Hl7TextInfo) pair[0]).getLabNumber()).toList();
+            assertThat(ticklerDocsDao.findTicklerIdsByLabs(versions, "HL7")).containsExactlyInAnyOrder(10, 20, 30);
+        }
+
+        private void storeReport(int lab, String accession) {
+            Hl7TextInfo info = new Hl7TextInfo();
+            info.setLabNumber(lab);
+            info.setAccessionNumber(accession);
+            info.setObrDate("2026-10-01 10:00:00");
+            info.setReportStatus("F");
+            info.setFinalResultCount(1);
+            entityManager.persist(info);
+        }
     }
 
     @Nested
@@ -259,6 +290,7 @@ class TicklerDocsDaoIntegrationTest extends CarlosTestBase {
             assertThat(ticklerDocsDao.findByTicklerIdDocNoDocType(TICKLER_ID, 11, TicklerDocs.DOCTYPE_DOC)).isEmpty();
             assertThat(ticklerDocsDao.findByDocument(11, TicklerDocs.DOCTYPE_DOC)).isEmpty();
             assertThat(ticklerDocsDao.findByLab(77, "HL7")).isEmpty();
+            assertThat(ticklerDocsDao.findTicklerIdsByLabs(List.of(77), "HL7")).isEmpty();
             assertThat(ticklerDocsDao.findByTicklerIds(List.of(TICKLER_ID, TICKLER_ID + 1)))
                     .extracting(TicklerDocs::getDocumentNo).containsExactly(33);
         }
