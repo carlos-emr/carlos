@@ -1819,6 +1819,41 @@ class AddEditDocument2ActionUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"add,failAdd", "123,failEdit"})
+    void shouldReportInvalidFilename_whenTheNameChangesAfterBinding(String mode, String result) throws Exception {
+        prepareReviewPost(false, false);
+        action.setMode(mode);
+        tempUploadFile = File.createTempFile("synthetic-document", ".pdf");
+        Files.writeString(tempUploadFile.toPath(), "synthetic content");
+        bindDocFileUpload(tempUploadFile, "scan.pdf");
+        action.setDocFileFileName(".hidden.pdf");
+
+        assertThat(action.execute2()).isEqualTo(result);
+        assertInvalidFilenameWithoutSave();
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
+    void shouldRejectInvalidReplacementNames_beforeSavingAnEdit(boolean rejectedAtBinding) throws Exception {
+        prepareReviewPost(false, false);
+        tempUploadFile = File.createTempFile("synthetic-document", ".pdf");
+        Files.writeString(tempUploadFile.toPath(), "synthetic content");
+        // The long extension fits as supplied but cannot be retained alongside the replacement prefix.
+        bindDocFileUpload(tempUploadFile, rejectedAtBinding ? ".hidden.pdf" : "scan." + "a".repeat(220));
+        assertThat(action.getDocFile() == null).isEqualTo(rejectedAtBinding);
+
+        assertThat(action.execute2()).isEqualTo("failEdit");
+        assertInvalidFilenameWithoutSave();
+    }
+
+    private void assertInvalidFilenameWithoutSave() {
+        assertThat(request.getAttribute("docerrors")).isEqualTo(
+                new Hashtable<>(java.util.Map.of("filenameinvalid", "dms.error.invalidFilename")));
+        assertThat(transactions.begun).isZero();
+        logActionMock.verifyNoInteractions();
+    }
+
     @Test
     @DisplayName("should return failAdd with filenameinvalid error when uploaded filename is invalid")
     @SuppressWarnings("unchecked")
