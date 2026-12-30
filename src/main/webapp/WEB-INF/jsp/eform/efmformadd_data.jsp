@@ -159,7 +159,8 @@
 
     // A rendering is a new editing opportunity; a replay of its POST keeps the original identity.
     if (!"-1".equals(thisEForm.getDemographicNo())) {
-        thisEForm.setSubmissionToken(EFormSubmissionGuard.issue(session, thisEForm.getFid(), thisEForm.getDemographicNo()));
+        thisEForm.setSubmissionToken(EFormSubmissionGuard.issue(session, thisEForm.getFid(), thisEForm.getDemographicNo(),
+                null, thisEForm.measurementFields()));
     }
 
     /*

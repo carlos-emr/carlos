@@ -378,6 +378,24 @@ public class EForm extends EFormBase {
         this.formHtml = html.toString();
     }
 
+    /** Initial values of export controls belonging to the save form, including saved-form revisions. */
+    public Map<String, String> measurementFields() {
+        Map<String, String> fields = new LinkedHashMap<>();
+        for (Element control : EFormSelectMarkup.submittedControls(getDocument())) {
+            String name = control.attr("name");
+            if (!name.startsWith("m$") || !(name.endsWith("#value") || name.endsWith("#dateObserved")
+                    || name.endsWith("#comments"))) continue;
+            String value = switch (submittedFieldType(control)) {
+                case "select" -> EFormSelectMarkup.effectiveValue(control);
+                case "textarea" -> control.wholeText();
+                case "checkbox", "radio" -> control.hasAttr("checked") ? control.val() : "";
+                default -> control.val();
+            };
+            fields.merge(name, Objects.toString(value, "").trim(), (first, next) -> first.isEmpty() ? next : first);
+        }
+        return fields;
+    }
+
     /** Replaces any old submission identity on the actual save form, including saved-form revisions. */
     public void setSubmissionToken(String token) {
         String parameter = io.github.carlos_emr.carlos.eform.EFormSubmissionGuard.PARAMETER;

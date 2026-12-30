@@ -189,6 +189,7 @@ class AddPreventionDataDisambiguateJspIntegrationTest {
         genericMedication.setSnomedCode("123");
         CVCMedicationLotNumber genericLot = new CVCMedicationLotNumber();
         genericLot.setMedication(genericMedication);
+        genericLot.setExpiryDate(java.sql.Date.valueOf("2022-01-31"));
         when(catalogue.findByLotNumber(any(), eq("LOT-123"))).thenReturn(genericLot);
         when(mappings.findBySnomedId("123")).thenReturn(inf);
         CVCMedication medication = new CVCMedication();
@@ -472,6 +473,23 @@ class AddPreventionDataDisambiguateJspIntegrationTest {
             reset(dao, extensions);
             ReflectionTestUtils.setField(PreventionData.class, "preventionDao", oldDao);
             ReflectionTestUtils.setField(PreventionDisplayConfig.class, "preventionDisplayConfig", oldConfig);
+        }
+
+        @Test
+        void shouldRecognizeRecordedLot_onlyForTheOriginalVaccineLotAndDay() {
+            Prevention dose = new Prevention();
+            ReflectionTestUtils.setField(dose, "id", 18);
+            dose.setSnomedId("123");
+            dose.setPreventionDate(java.sql.Date.valueOf("2022-01-31"));
+            when(dao.find(18)).thenReturn(dose);
+            when(extensions.findByPreventionId(18)).thenReturn(List.of(
+                    extension("brandSnomedId", "200"), extension("lot", "LOT-7")));
+
+            assertThat(PreventionData.matchesRecordedLot("18", "123", "200", "LOT-7", "2022-01-31")).isTrue();
+            assertThat(PreventionData.matchesRecordedLot("18", "123", "200", "LOT-7", "2022-02-01")).isFalse();
+            assertThat(PreventionData.matchesRecordedLot("18", "123", "200", "LOT-8", "2022-01-31")).isFalse();
+            assertThat(PreventionData.matchesRecordedLot("18", "123", "201", "LOT-7", "2022-01-31")).isFalse();
+            assertThat(PreventionData.matchesRecordedLot("18", "456", "200", "LOT-7", "2022-01-31")).isFalse();
         }
 
         @Test
@@ -794,6 +812,8 @@ class AddPreventionDataDisambiguateJspIntegrationTest {
         assertThat(fromLot.select("#cvcName")).isEmpty();
         assertThat(fromLot.select("input[name=lot]")).hasSize(1);
         assertThat(fromLot.select("input[name=lot]").val()).isEqualTo("LOT-123");
+        assertThat(fromLot.select("#expiryDate").val()).isEqualTo("2022-01-31");
+        assertThat(fromLot.select("#cvcLotWarning")).hasSize(1);
 
         Document fromSearch = server.request(ADD).parameter("demographic_no", String.valueOf(CHART_PATIENT))
                 .parameter("search", "1").parameter("snomedId", "123").parameter("brandSnomedId", "123")

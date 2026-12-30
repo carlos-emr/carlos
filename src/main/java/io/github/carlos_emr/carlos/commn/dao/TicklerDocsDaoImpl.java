@@ -25,7 +25,9 @@
 package io.github.carlos_emr.carlos.commn.dao;
 
 import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 import jakarta.persistence.Query;
 
@@ -41,6 +43,8 @@ import org.springframework.stereotype.Repository;
 @Repository
 @SuppressWarnings("unchecked")
 public class TicklerDocsDaoImpl extends AbstractDaoImpl<TicklerDocs> implements TicklerDocsDao {
+
+    private static final int IN_CLAUSE_BATCH_SIZE = 500;
 
     public TicklerDocsDaoImpl() {
         super(TicklerDocs.class);
@@ -120,6 +124,23 @@ public class TicklerDocsDaoImpl extends AbstractDaoImpl<TicklerDocs> implements 
                 .setParameter("docType", TicklerDocs.DOCTYPE_EFORM)
                 .setLockMode(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
                 .getResultList().isEmpty();
+    }
+
+    @Override
+    public List<Integer> findTicklerIdsByLabs(List<Integer> labNos, String labType) {
+        // One tickler can be attached to versions in separate batches.
+        Set<Integer> ids = new LinkedHashSet<>();
+        for (int start = 0; start < labNos.size(); start += IN_CLAUSE_BATCH_SIZE) {
+            List<Integer> batch = labNos.subList(start, Math.min(start + IN_CLAUSE_BATCH_SIZE, labNos.size()));
+            ids.addAll(entityManager.createQuery(
+                    "select distinct x.ticklerId from TicklerDocs x where x.documentNo in :labNos"
+                            + " and x.docType = :docType and x.labType = :labType and x.deleted is null", Integer.class)
+                    .setParameter("labNos", batch)
+                    .setParameter("docType", TicklerDocs.DOCTYPE_LAB)
+                    .setParameter("labType", labType)
+                    .getResultList());
+        }
+        return List.copyOf(ids);
     }
 
     @Override

@@ -27,6 +27,7 @@ import io.github.carlos_emr.carlos.commn.model.IncomingLabRules;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.ProviderInboxItem;
 import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
+import io.github.carlos_emr.carlos.report.UsageReportSupport;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
@@ -39,6 +40,9 @@ import org.springframework.transaction.annotation.Transactional;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import jakarta.persistence.PersistenceException;
+
+import java.sql.Timestamp;
+import java.util.Date;
 
 import static org.assertj.core.api.Assertions.*;
 
@@ -92,6 +96,94 @@ public class ProviderInboxRoutingDaoIntegrationTest extends CarlosTestBase {
             dao.addToProviderInbox("1", 1, LabResultData.DOCUMENT);
         } catch (PersistenceException e) {
             fail("PersistenceException indicates JPA configuration issue: " + e.getMessage());
+        }
+    }
+
+    @Nested
+    @DisplayName("Usage Report labs")
+    class ReceivedLabs {
+        private static final String PROVIDER = "776601";
+        private final Date start = Timestamp.valueOf("2023-08-04 00:00:00");
+        private final Date end = UsageReportSupport.exclusiveEnd(Timestamp.valueOf("2023-08-06 00:00:00"));
+
+        private void route(String provider, int labNo, String type, String status) {
+            ProviderInboxItem item = new ProviderInboxItem();
+            item.setProviderNo(provider);
+            item.setLabNo(labNo);
+            item.setLabType(type);
+            item.setStatus(status);
+            item.setTimestamp(Timestamp.valueOf("2023-08-05 12:00:00"));
+            dao.persist(item);
+        }
+
+        private void hl7(int labNo, String received) {
+            em.createNativeQuery("""
+                    INSERT INTO hl7TextMessage (lab_id, fileUploadCheck_id, message, type, serviceName, created)
+                    VALUES (?1, 0, 'FAKE', 'HL7', 'FAKE', ?2)
+                    """).setParameter(1, labNo).setParameter(2, Timestamp.valueOf(received)).executeUpdate();
+            em.createNativeQuery("""
+                    INSERT INTO hl7TextInfo (lab_no, report_status, final_result_count, obr_date)
+                    VALUES (?1, 'F', 1, '2023-06-09')
+                    """).setParameter(1, labNo).executeUpdate();
+        }
+
+        @Test
+        void shouldIncludeBothSelectedDays_whenReceiptDiffersFromObservationAndRouting() {
+            hl7(776610, "2023-08-03 23:59:59");
+            hl7(776611, "2023-08-04 00:00:00");
+            hl7(776612, "2023-08-06 23:59:59");
+            hl7(776613, "2023-08-07 00:00:00");
+            for (int id = 776610; id <= 776613; id++) {
+                route(PROVIDER, id, "HL7", "A");
+            }
+
+            assertThat(dao.countLabsReceivedByProvider(PROVIDER, start, end)).isEqualTo(2);
+            assertThat(dao.countLabsReceivedByProvider(PROVIDER, start, UsageReportSupport.exclusiveEnd(start))).isOne();
+            assertThat(dao.countLabsReceivedByProvider(PROVIDER,
+                    Timestamp.valueOf("1990-01-01 00:00:00"), Timestamp.valueOf("1990-01-03 00:00:00"))).isZero();
+        }
+
+        @Test
+        void shouldCountOnlyDistinctProviderResults_whenRoutesOverlapOrHaveNoLab() {
+            hl7(776620, "2023-08-05 10:00:00");
+            route(PROVIDER, 776620, "DOC", "N");
+            route(PROVIDER, 776620, "HRM", "N");
+            route(PROVIDER, 776621, "HL7", "N");
+            route("776602", 776620, "HL7", "N");
+
+            assertThat(dao.countLabsReceivedByProvider(PROVIDER, start, end)).isZero();
+
+            route(PROVIDER, 776620, "HL7", "F");
+            route(PROVIDER, 776620, "HL7", "N");
+
+            assertThat(dao.countLabsReceivedByProvider(PROVIDER, start, end)).isOne();
+        }
+
+        @Test
+        void shouldReturnZero_whenProviderOrPeriodIsInvalid() {
+            assertThat(dao.countLabsReceivedByProvider(null, start, end)).isZero();
+            assertThat(dao.countLabsReceivedByProvider(" ", start, end)).isZero();
+            assertThat(dao.countLabsReceivedByProvider(PROVIDER, null, end)).isZero();
+            assertThat(dao.countLabsReceivedByProvider(PROVIDER, start, null)).isZero();
+            assertThat(dao.countLabsReceivedByProvider(PROVIDER, end, start)).isZero();
+        }
+
+        @Test
+        void shouldCountEachLabSource_whenReportNumbersCoincide() {
+            em.createNativeQuery("INSERT INTO mdsMSH (segmentID, dateTime, demographic_no) VALUES (776630, ?1, 0)")
+                    .setParameter(1, start).executeUpdate();
+            em.createNativeQuery("INSERT INTO labPatientPhysicianInfo (id, labReportInfo_id, lastUpdateDate) VALUES (776630, 0, ?1)")
+                    .setParameter(1, start).executeUpdate();
+            em.createNativeQuery("INSERT INTO hl7_message (message_id, date_time) VALUES (776630, ?1)")
+                    .setParameter(1, start).executeUpdate();
+            em.createNativeQuery("INSERT INTO hl7_msh (message_id) VALUES (776630)").executeUpdate();
+            hl7(776630, "2023-08-04 12:00:00");
+            for (String type : new String[]{"HL7", "CML", "MDS", "BCP"}) {
+                route(PROVIDER, 776630, type, "N");
+            }
+
+            assertThat(dao.countLabsReceivedByProvider(PROVIDER, start, end)).isEqualTo(4);
+            assertThat(dao.countLabsReceivedByProvider(PROVIDER, UsageReportSupport.exclusiveEnd(start), end)).isZero();
         }
     }
 

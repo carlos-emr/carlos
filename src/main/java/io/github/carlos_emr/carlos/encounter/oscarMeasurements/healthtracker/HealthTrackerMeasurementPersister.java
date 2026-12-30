@@ -118,7 +118,14 @@ public class HealthTrackerMeasurementPersister {
      * @return the outcome; never {@code null}
      */
     public EntryOutcome persist(HealthTrackerEntry entry, int demographicNo, String providerNo, int appointmentNo) {
-        List<ValidationFailure> failures = validate(entry);
+        return persist(entry, demographicNo, providerNo, appointmentNo,
+                validation.getValidationType(entry.measurementType(), entry.measuringInstruction()));
+    }
+
+    /** Uses the rules already resolved with the instruction, avoiding a second catalogue lookup. */
+    public EntryOutcome persist(HealthTrackerEntry entry, int demographicNo, String providerNo, int appointmentNo,
+                                List<Validations> rules) {
+        List<ValidationFailure> failures = validate(entry, rules);
         if (!failures.isEmpty()) {
             return new EntryOutcome(false, failures);
         }
@@ -159,10 +166,6 @@ public class HealthTrackerMeasurementPersister {
 
         measurementDao.persist(measurement);
         return new EntryOutcome(true, List.of());
-    }
-
-    private List<ValidationFailure> validate(HealthTrackerEntry entry) {
-        return validate(entry, validation.getValidationType(entry.measurementType(), entry.measuringInstruction()));
     }
 
     /**
