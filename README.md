@@ -294,3 +294,38 @@ patient already selected. The protected ZIP was the default. The worker
 processed one chart with zero holds, the browser downloaded the package,
 and a separate authorized request returned the ZIP password with no-store.
 An independent reader decrypted and read every inner entry.
+
+## Delivery choices in the saved job
+
+On fresh Ontario and BC test databases we opened a synthetic chart in Chromium
+over TLS. A clinic administrator enabled password, certificate and explicitly
+acknowledged unprotected delivery. The password ZIP remained the default.
+Each delivery used a separate submission key. All six jobs processed one
+patient with zero holds.
+
+| Published package | Download enabled | Password retrieval offered |
+| --- | --- | --- |
+| Password ZIP | Yes | Yes |
+| Recipient certificate | Yes | No |
+| Unprotected ZIP after acknowledgement | Yes | No |
+
+We downloaded the password ZIP, requested its password separately and read
+every entry with an independent ZIP reader. The response used `Cache-Control: no-store`. For the other two jobs we checked that the status withheld password
+availability, the form was hidden, the button was disabled and no previous job
+number remained on that form. This check covers availability for those two
+modes. The [earlier installed run](#installed-browser-and-cli) checks the
+certificate package contents.
+
+### Download controls
+
+The Ontario screenshots use the updated JSP and application classes from
+[CARLOS #7676](https://github.com/carlos-emr/carlos/pull/7676) in a test WAR
+with SHA-256 `e44763fd9ef434b0490de0f582e1e0798e58e8f19d04f94bf5f5a5b486246db0`.
+Chromium checked that the actions were separated at both 375 and 1280 pixels,
+that the status panel did not overflow and that the password button referred
+to the instructions for sharing it safely. The screenshots contain no password,
+patient details or job identifier.
+
+![Download and password actions at desktop width](delivery-desktop.png)
+
+[Phone width](delivery-phone.png) · [Recipient certificate](delivery-certificate.png) · [Acknowledged unprotected ZIP](delivery-plain.png)
