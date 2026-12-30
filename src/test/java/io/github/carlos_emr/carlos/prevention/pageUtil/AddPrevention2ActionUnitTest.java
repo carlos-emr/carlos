@@ -36,6 +36,7 @@ class AddPrevention2ActionUnitTest extends CarlosWebTestBase {
     private MockedStatic<PreventionDisplayConfig> display;
     private DemographicDao demographic;
     private PreventionManager manager;
+    private CanadianVaccineCatalogueManager catalogue;
     private WorkFlowDao workflows;
 
     @BeforeEach void setUpPrevention() {
@@ -54,6 +55,8 @@ class AddPrevention2ActionUnitTest extends CarlosWebTestBase {
         replaceSpringUtilsBean(DemographicDao.class, demographic);
         manager = mock(PreventionManager.class);
         replaceSpringUtilsBean(PreventionManager.class, manager);
+        catalogue = mock(CanadianVaccineCatalogueManager.class);
+        replaceSpringUtilsBean(CanadianVaccineCatalogueManager.class, catalogue);
         try (MockedStatic<io.github.carlos_emr.carlos.utility.SpringUtils> ignored =
                 mockStatic(io.github.carlos_emr.carlos.utility.SpringUtils.class)) {
             data = mockStatic(PreventionData.class);
@@ -71,8 +74,6 @@ class AddPrevention2ActionUnitTest extends CarlosWebTestBase {
     }
 
     private void submitCatalogueLot(String date) {
-        CanadianVaccineCatalogueManager catalogue = mock(CanadianVaccineCatalogueManager.class);
-        replaceSpringUtilsBean(CanadianVaccineCatalogueManager.class, catalogue);
         CVCMedication medication = mock(CVCMedication.class);
         when(catalogue.getMedicationBySnomedConceptId("123456")).thenReturn(medication);
         when(medication.getLotNumberList()).thenReturn(java.util.Set.of(
