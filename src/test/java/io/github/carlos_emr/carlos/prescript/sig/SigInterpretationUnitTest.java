@@ -38,14 +38,19 @@ class SigInterpretationUnitTest {
         ParsedSig course = SigParser.parse(first + " then " + second, ProductContext.EMPTY);
         assertThat(course.suggestedQuantityText()).isEqualTo("16");
         assertThat(course.duration()).isEqualTo("23");
-        for (String unclear : new String[]{first + ". 1 tab daily x 5 days",
+        String both = first + " then " + second;
+        ParsedSig third = SigParser.parse(both + " then 1 tab daily x 4 days", ProductContext.EMPTY);
+        assertThat(third.suggestedQuantityText()).isEqualTo("20");
+        assertThat(third.duration()).isEqualTo("27");
+        for (String unclear : new String[]{both + " and 1 tab daily x 4 days",
+                both + ". 1 tab daily x 4 days", both + " or 1 tab daily x 4 days",
+                first + ". 1 tab daily x 5 days",
                 first + " then 1 tab daily x 5 days x 2 cycles",
                 first + " and 1 tab daily x 5 days", "1 tab daily x 2 days x 3 cycles then 1 tab daily x 5 days",
                 "1 tab daily x 2 days, 1 day off x 999999 cycles then 1 tab daily x 5 days"}) {
             assertThat(SigParser.parse(unclear, ProductContext.EMPTY).suggestedQuantityText()).as(unclear).isEmpty();
         }
     }
-
 
     @Test
     void shouldNotMultiplyALaterStep_whenOnlyTheRestCycleRepeats() {

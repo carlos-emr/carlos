@@ -170,13 +170,8 @@ final class CourseRules {
     static int restDay(SigPhraseScan scan, int i) {
         SigTokens tokens = scan.tokens;
         if (scan.lastBeforeJoint() instanceof SigPhrase.DaysOff off && extraCycles(tokens, i) > 0) {
-            int next = i + 5;
-            if (startsNextPhase(tokens, next) || tokens.isEnd(tokens.skip(next, "."))) {
-                scan.dropLast();
-                return repeatPhase(scan, off.days(), 1 + extraCycles(tokens, i), i, next);
-            }
-            scan.doubt(SigDoubt.BOUNDARY_WORDS, i, next);
-            return next;
+            scan.dropLast();
+            return repeatPhase(scan, off.days(), 1 + extraCycles(tokens, i), i, i + 5);
         }
         if (!(scan.lastBeforeJoint() instanceof Course course) || !course.eachDay()) {
             return NOT_MINE;
@@ -191,7 +186,7 @@ final class CourseRules {
         int at = tokens.skip(i + 3, ",");
         int more = extraCycles(tokens, at);
         boolean terminal = tokens.isEnd(tokens.skip(at + 5, "."));
-        if (more > 0 && (terminal || startsNextPhase(tokens, at + 5)) && !scan.hasSteps()
+        if (more > 0 && !scan.hasSteps()
                 && !scan.has(SigPhrase.Cycles.class)
                 && tokens.at(i + 2).wholeValue() == course.days().wholeValue() + 1
                 && scan.cycles.lastDayBefore(i) == course.days().wholeValue()) {
@@ -231,7 +226,8 @@ final class CourseRules {
         Schedule rate = scan.last(Schedule.class);
         int on = course == null ? 0 : course.days().wholeValue();
         long period = (long) on + off;
-        if (on > 0 && period * count <= Timetable.LONGEST.wholeValue()
+        boolean boundary = scan.tokens.isEnd(scan.tokens.skip(next, ".")) || startsNextPhase(scan.tokens, next);
+        if (boundary && on > 0 && period * count <= Timetable.LONGEST.wholeValue()
                 && (course.counted() == Course.Counted.TIME || course.eachDay())
                 && rate != null && (rate.isDailyRate() || rate.isMoments())
                 && singleRepeatedDose(scan) && !scan.has(SigPhrase.Cycles.class)
