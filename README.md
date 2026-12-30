@@ -514,3 +514,10 @@ the absence of an automatic submission.
 - [Package XML and the optional review files](export-forms-package-xml-mobile.png)
 - [Chart export when no package is available](export-forms-empty-mobile.png)
 - [Review Reports and required demographics](export-forms-reports.png)
+
+### Installed administration menu
+
+[The Data Management menu](installed-export-menu.png) comes from a real
+Chromium session against the packaged application with a synthetic Ontario
+database. Both administration menus offered one link each for CDS and forms.
+Both pages loaded successfully. The two removed action URLs returned HTTP 404.
