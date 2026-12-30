@@ -71,11 +71,14 @@ class ExcellerisOntarioUploadUnitTest {
         // Change only the first OBR-25. The other two orders remain final.
         String body = fixtureBody().replaceFirst("PROTEIN ELECTROPHORESIS[|]F", "PROTEIN ELECTROPHORESIS|" + firstStatus);
         var report = Factory.getHandler(FEED, body);
-        var listing = new LabResultData(LabResultData.HL7TEXT);
-        listing.applyListingReportStatus(report.getOrderStatus());
+        // LabResultData looks up the audit DAO on construction.
+        try (var spring = mockStatic(SpringUtils.class)) {
+            var listing = new LabResultData(LabResultData.HL7TEXT);
+            listing.applyListingReportStatus(report.getOrderStatus());
 
-        assertThat(listing.reportStatus).isEqualTo(expectedStatus);
-        assertThat(listing.isFinal()).isEqualTo(expectedFinal);
+            assertThat(listing.reportStatus).isEqualTo(expectedStatus);
+            assertThat(listing.isFinal()).isEqualTo(expectedFinal);
+        }
     }
 
     @Test
