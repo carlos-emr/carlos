@@ -114,7 +114,7 @@ class RxPageOutputEncodingJspIntegrationTest {
         DemographicDao demographics = mock(DemographicDao.class);
         when(demographics.getDemographic(anyString())).thenReturn(patient);
         DemographicManager demographicManager = mock(DemographicManager.class);
-        when(demographicManager.getDemographic(any(), any(Integer.class))).thenReturn(patient);
+        when(demographicManager.getDemographic(any(), org.mockito.ArgumentMatchers.eq(PATIENT))).thenReturn(patient);
         when(demographicManager.getDemographic(any(), anyString())).thenReturn(patient);
         PharmacyInfo pharmacy = new PharmacyInfo();
         pharmacy.setName("FAKE Pharmacy " + SCRIPT);
@@ -141,7 +141,8 @@ class RxPageOutputEncodingJspIntegrationTest {
         spring = mock(WebApplicationContext.class);
         when(spring.getBean(UserPropertyDAO.class)).thenReturn(properties);
         server = JspRenderServer.builder(directory)
-                .jsp(RX + "DisplayRxRecord.jsp", RX + "ChooseAllergy2.jsp", RX + "ChooseDrug.jsp",
+                .jsp(RX + "SearchDrug3.jsp", "/WEB-INF/jsp/carlosrx/SearchDrug.jsp", RX + "PatientUnavailable.jsp",
+                        RX + "DisplayRxRecord.jsp", RX + "ChooseAllergy2.jsp", RX + "ChooseDrug.jsp",
                         RX + "Preview2.jsp", RX + "SelectReason.jsp", RX + "InteractionDisplay.jsp",
                         RX + "prescribe.jsp", "/WEB-INF/jsp/carlosrx/prescribe.jsp",
                         "/WEB-INF/jsp/carlosrx/displayMedHistory.jsp")
@@ -191,7 +192,12 @@ class RxPageOutputEncodingJspIntegrationTest {
 
     private static Document render(String page, RxSessionBean bean, JspRenderServer.RequestSetup before,
             JspRenderServer.Request view) throws Exception {
-        return view.parameter("demographicNo", String.valueOf(PATIENT)).render(request -> {
+        return render(page, bean, before, view, PATIENT);
+    }
+
+    private static Document render(String page, RxSessionBean bean, JspRenderServer.RequestSetup before,
+            JspRenderServer.Request view, int patientNo) throws Exception {
+        return view.parameter("demographicNo", String.valueOf(patientNo)).render(request -> {
                     request.getServletContext()
                             .setAttribute(WebApplicationContext.ROOT_WEB_APPLICATION_CONTEXT_ATTRIBUTE, spring);
                     Provider provider = new Provider();
@@ -201,12 +207,21 @@ class RxPageOutputEncodingJspIntegrationTest {
                     LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), user);
                     request.getSession().setAttribute("userrole", "doctor");
                     request.getSession().setAttribute("user", PROVIDER);
-                    bean.setDemographicNo(PATIENT);
+                    bean.setDemographicNo(patientNo);
                     bean.setProviderNo(PROVIDER);
                     RxSessionBeanResolver.register(request.getSession(), bean);
                     if ("DisplayRxRecord.jsp".equals(page)) request.setAttribute("reviewedDrug", DRUG);
                     before.prepare(request);
                 }).assertOk().document();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {RX + "SearchDrug3.jsp", "/WEB-INF/jsp/carlosrx/SearchDrug.jsp"})
+    void shouldOfferOnlyPatientSearch_whenChartDisappearsBeforePickerRenders(String picker) throws Exception {
+        Document page = render(picker, new RxSessionBean(), request -> { }, server.request(picker), PATIENT + 1);
+        assertThat(page.select("#rx-patient-unavailable a").attr("href")).endsWith("/demographic/ViewSearch");
+        assertThat(page.text()).contains("Patient chart unavailable", "Patient Search");
+        assertThat(page.select("form, #searchString, #searchDrug3Wrapper")).isEmpty();
     }
 
     private static Document render(String page, JspRenderServer.RequestSetup before) throws Exception {

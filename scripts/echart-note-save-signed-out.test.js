@@ -608,6 +608,8 @@ test('Close keeps held clinical text until the heartbeat releases it', async () 
 test('clinical note Save holds chart Close and prompts on browser navigation until its response completes', () => {
   const h = harness();
   let closed = false, beforeUnload;
+  Object.assign(h.context, {origCaseNote: TYPED, acknowledgedDrafts: new WeakMap(), autoSaveOperation: null});
+  vm.runInContext(slice('    function draftTextChanged(', '    function backup('), h.context);
   h.context.Event = {stop() {}};
   h.context.window.close = () => { closed = true; };
   h.context.window.addEventListener = (type, handler) => { beforeUnload = handler; };
