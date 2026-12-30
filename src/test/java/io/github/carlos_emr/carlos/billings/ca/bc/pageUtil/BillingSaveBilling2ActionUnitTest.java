@@ -987,6 +987,24 @@ class BillingSaveBilling2ActionUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldRefuseAnotherBill_whenMandatoryRuleListIsMissing(boolean missingTimeRules) throws Exception {
+        stageSavableBill(1);
+        reviewToken();
+        var rules = createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.BillingServiceDao.class);
+        if (missingTimeRules) {
+            when(rules.findTimeRules()).thenReturn(null);
+        } else {
+            when(rules.findAllConditionRules()).thenReturn(null);
+        }
+
+        assertThat(saveAs("Another Bill")).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(503);
+        verifyNoInteractions(billingmasterDAO, appointmentDao, appointmentArchiveDao);
+        assertThat(revisionOfNamedBill()).isEqualTo(request.getParameter(BcBillStaging.REVISION_PARAMETER));
+    }
+
     @Test
     void shouldRefuseFinalSave_whenMandatoryRulesCannotBeRead() throws Exception {
         request.setMethod("POST");
