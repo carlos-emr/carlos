@@ -42,8 +42,12 @@ import org.apache.logging.log4j.Logger;
 import org.hibernate.Timeouts;
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Sends one Teleplan claim file to MSP at most once (issue #7011).
@@ -52,16 +56,11 @@ import org.springframework.transaction.annotation.Transactional;
  * sent, with nothing held in between. A double click, a second window or a second billing clerk sending the same
  * batch while the first upload was on its way uploaded the claims again, and MSP received every claim twice.</p>
  *
- * <p>{@link #sendOnce} holds the batch's {@code billactivity} row locked from the status check until the batch is
- * marked sent. The upload runs inside that lock, and the batch is marked sent in the same transaction once Teleplan
- * reports success. A second Send of the same batch while the first holds it is refused at once rather than queued
- * behind it: had it waited, it would have found the batch still unsent after a first upload whose outcome was unknown
- * and uploaded the claims again. Other batches are not held.</p>
- *
- * <p>What goes to Teleplan is the claim file, and a BC group export writes one claim file for several providers with a
- * batch for each, all naming that file. So a Send holds every batch the export wrote into the file, not only the one
- * clicked: it is refused while another Send holds any of them, finds the file sent when any of them is sent, marks
- * them all sent when Teleplan accepts the file, and records an upload against each of them.</p>
+ * <p>{@link #sendOnce} locks every batch naming the export's claim file and commits a numbered upload record
+ * for each. These records guard the file while CARLOS logs on and sends it, without holding a database connection
+ * or row locks during the exchange (#7129). A second Send is refused immediately, even if it names a different
+ * provider's batch in the same export. A second short transaction locks the batches again and settles the reply
+ * only if the file still belongs to this attempt.</p>
  *
  * <p>No new status is introduced: a batch is unsent ({@code A}) or sent ({@code S}), as in OSCAR 19. When the
  * upload started but CARLOS cannot tell whether Teleplan accepted it (no reply, an unreadable reply, an error after
@@ -105,10 +104,8 @@ public class TeleplanBatchSendService {
     /**
      * How long after it started an upload not marked ended is taken to have ended. A Send marks its upload ended
      * when the outcome is unknown, and the action does when settling it failed; a record left unmarked means CARLOS
-     * stopped during the upload or lost its database connection while the upload went on. TeleplanAPI gives up on
-     * Teleplan after 30 seconds without a connection or without data, for the login and again for the upload, so an
-     * upload still on its way after fifteen minutes is not expected; until then the page shows it as under way rather
-     * than offer to send the claims again beside it.
+     * stopped during the upload or could not settle it. The two exchange deadlines (login and upload) together
+     * are well inside this window. Until then even Send again is refused.
      */
     public static final Duration ENDED_AFTER = Duration.ofMinutes(15);
 
@@ -127,7 +124,14 @@ public class TeleplanBatchSendService {
      */
     private final SecureRandom attempts = new SecureRandom();
 
-    public TeleplanBatchSendService(TeleplanUnconfirmedSendDao records, BillActivityDao batches) {
+    private final TransactionTemplate transactions;
+
+    public TeleplanBatchSendService(TeleplanUnconfirmedSendDao records, BillActivityDao batches,
+            PlatformTransactionManager manager) {
+        transactions = new TransactionTemplate(manager);
+        // See the latest committed records under the batch locks, including on MariaDB 11.8 with
+        // innodb_snapshot_isolation enabled (a stale repeatable-read snapshot can fail with error 1020).
+        transactions.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
         this.records = records;
         this.batches = batches;
     }
@@ -219,23 +223,14 @@ public class TeleplanBatchSendService {
      * Uploads batch {@code batchId}'s claim file unless it is already sent, and marks it sent, with every batch the
      * same export wrote into that file, when Teleplan accepts it.
      *
-     * <p>The row locks are taken before any status is read and released when this transaction ends: the batch's
-     * first, then the other batches naming its claim file, lowest id first. They are taken without waiting: a call
-     * while another Send holds any of them fails at once with {@link BatchBusyException}. Any other failure before
-     * {@code upload} is called (the database unavailable, say) is thrown as it is; in both cases nothing was
-     * uploaded. A failure of the upload itself is
-     * never thrown: it is {@link Outcome#NOT_SENT} when the upload says nothing reached Teleplan
-     * ({@link TeleplanNotSentException}), and {@link Outcome#OUTCOME_UNKNOWN} otherwise, because the request may have
-     * reached Teleplan. An exception thrown once the upload started comes from settling it (removing its records,
-     * marking the batches sent, the commit): the upload's records were committed before the upload and are not
-     * removed, so the batches are left unsent with the warning in place, which the caller reports as an unknown
-     * outcome, after {@link #settleFailedSend}.</p>
+     * <p>Call outside a transaction. Claiming the file takes its row locks without waiting. Only after that
+     * transaction commits does the upload start. A failure to settle its reply leaves the durable records in
+     * place. The caller can then use {@link #settleFailedSend} to report an unknown outcome immediately.</p>
      *
      * <p>While an earlier upload of the file is unsettled, only a Send that names it in {@code reconciledAttempt}
      * uploads, and only once that upload has {@linkplain UnconfirmedSend#ended ended}; any other is
      * {@link Outcome#EARLIER_SEND_UNCONFIRMED}, or {@link Outcome#UPLOAD_IN_PROGRESS} while it has not ended.
-     * {@code upload} should do all of its slow work, logging in to Teleplan included, so that a second Send cannot
-     * wait outside the lock and upload after this one's outcome turned out unknown.</p>
+     * The upload callback includes login so the claim covers the whole exchange.</p>
      *
      * @param batchId the batch's {@code billactivity} id
      * @param reconciledAttempt the {@link UnconfirmedSend#attempt} the page warned about when the user chose Send
@@ -245,9 +240,9 @@ public class TeleplanBatchSendService {
      * @throws BatchBusyException when another Send holds the batch or another batch naming its claim file; nothing was
      *         uploaded
      */
-    @Transactional(isolation = Isolation.READ_COMMITTED)
+    @Transactional(propagation = Propagation.NEVER)
     public SendResult sendOnce(int batchId, Long reconciledAttempt, BatchUpload upload) {
-        return send(batchId, reconciledAttempt, upload, attempt -> { });
+        return sendOnce(batchId, reconciledAttempt, upload, attempt -> { });
     }
 
     /**
@@ -255,26 +250,33 @@ public class TeleplanBatchSendService {
      * are committed, before {@code upload} is called: a caller whose Send then fails settles that upload, and no other
      * ({@link #settleFailedSend}).
      */
-    // Read committed, as ProviderLabRouting does: this transaction removes records it did not read, its own upload's
-    // among them, committed by addCommitted after its first read. Under repeatable read, MariaDB 11.8's default
-    // innodb_snapshot_isolation refuses that removal (error 1020, "Record has changed since last read"), which made
-    // an accepted upload read as one of unknown outcome and a refused login as a Send that failed to start.
-    @Transactional(isolation = Isolation.READ_COMMITTED)
+    @Transactional(propagation = Propagation.NEVER)
     public SendResult sendOnce(int batchId, Long reconciledAttempt, BatchUpload upload, LongConsumer recorded) {
-        return send(batchId, reconciledAttempt, upload, recorded);
+        ClaimResult result = transactions.execute(status -> claim(batchId, reconciledAttempt));
+        if (result instanceof Rejected(Outcome outcome)) {
+            return SendResult.of(outcome);
+        }
+        Claim claim = (Claim) result;
+        recorded.accept(claim.upload().getFirst().attempt());
+        SendResult reply = exchange(upload);
+        return transactions.execute(status -> settle(claim, reply));
     }
 
-    /** Both {@code sendOnce} overloads, inside the transaction the caller's call opened. */
-    private SendResult send(int batchId, Long reconciledAttempt, BatchUpload upload, LongConsumer recorded) {
-        // NO_WAIT: a Send queued behind one whose upload ends with an unknown outcome would find the batch unsent and
-        // upload it again (for update nowait, accepted by MariaDB and MySQL 8).
+    private sealed interface ClaimResult { }
+
+    private record Rejected(Outcome outcome) implements ClaimResult { }
+
+    /** Only values cross the transaction boundary, never managed batch entities. */
+    private record Claim(String filename, List<TeleplanUnconfirmedSendDao.Row> upload) implements ClaimResult { }
+
+    private ClaimResult claim(int batchId, Long reconciledAttempt) {
         BillActivity batch = lock(batchId);
         // Every read of this transaction comes after the batch's lock is held, and sees every record that any Send of
         // this claim file committed (read committed): each such Send commits its records holding this lock too.
         if (batch == null || !isSentOrUnsent(batch)) {
             // Missing, or deleted (D), which the submission page no longer lists.
             records.delete(ids(records.findByBatch(batchId)));
-            return SendResult.of(Outcome.NOT_FOUND);
+            return new Rejected(Outcome.NOT_FOUND);
         }
         List<BillActivity> file = lockClaimFile(batch);
         List<TeleplanUnconfirmedSendDao.Row> earlier = records.findByBatches(batchIds(file));
@@ -283,46 +285,39 @@ public class TeleplanBatchSendService {
             // The claim file went to Teleplan with this batch or another that names it: the claims are at MSP.
             markSent(file, sent.getSentDate() != null ? sent.getSentDate() : new Date());
             records.delete(ids(earlier));
-            return SendResult.of(Outcome.ALREADY_SENT);
+            return new Rejected(Outcome.ALREADY_SENT);
         }
         Outcome refused = earlierUploadRefusal(earlier, reconciledAttempt, Instant.now());
         if (refused != null) {
-            return SendResult.of(refused);
+            return new Rejected(refused);
         }
 
-        // Committed before anything is uploaded: a restart of CARLOS during the upload, or a commit of this
-        // transaction that fails after Teleplan accepted the claims, leaves the batches unsent with these records in
-        // place, so the next Send of the file is refused until the user has seen the warning.
         long attempt = attempts.nextLong(1, ATTEMPT_BOUND);
-        List<TeleplanUnconfirmedSendDao.Row> thisUpload = records.addCommitted(batchIds(file), attempt, Instant.now());
-        recorded.accept(attempt);
+        return new Claim(batch.getOhipFilename(), records.add(batchIds(file), attempt, Instant.now()));
+    }
 
+    private static SendResult exchange(BatchUpload upload) {
         TeleplanResponse response;
         try {
             response = upload.upload();
         } catch (TeleplanNotSentException e) {
             log.warn("Nothing reached Teleplan and the batch stays unsent: {}", LogSafe.exceptionTrace(e));
-            // Settled: this upload sent nothing. An earlier unconfirmed upload stays on record.
-            records.delete(ids(thisUpload));
             return SendResult.of(Outcome.NOT_SENT);
         } catch (IOException | RuntimeException e) {
             // The request may have reached Teleplan before it failed (a timeout waiting for the reply), so this is
             // not a refusal: the batch stays unsent and the user is asked to check with MSP.
             log.warn("Teleplan upload failed; whether Teleplan received the batch is unknown: {}",
                     LogSafe.exceptionTrace(e));
-            return unknown(earlier, thisUpload);
+            return SendResult.of(Outcome.OUTCOME_UNKNOWN);
         }
 
         String result = response == null ? null : response.getResult();
         if (result == null) {
             // TeleplanAPI returns null when the HTTP exchange failed, and a reply without a Result line was not read.
             log.warn("Teleplan gave no readable reply to an upload; whether it received the batch is unknown");
-            return unknown(earlier, thisUpload);
+            return SendResult.of(Outcome.OUTCOME_UNKNOWN);
         }
         if (TELEPLAN_REFUSAL.equals(result)) {
-            // Teleplan refused it: this upload is settled. An earlier unconfirmed one stays on record until the batch
-            // is sent, and the user who reconciled it can send again with the same number.
-            records.delete(ids(thisUpload));
             return new SendResult(Outcome.REFUSED_BY_TELEPLAN, response.getMsgs());
         }
         if (!TELEPLAN_SUCCESS.equals(result)) {
@@ -330,15 +325,45 @@ public class TeleplanBatchSendService {
             // refusal, its record went, and a plain Send could upload claims Teleplan may have accepted.
             log.warn("Teleplan answered an upload with a result that neither accepts nor refuses it; whether it "
                     + "received the batch is unknown");
-            return unknown(earlier, thisUpload);
+            return SendResult.of(Outcome.OUTCOME_UNKNOWN);
         }
 
-        markSent(file, new Date());
-        // In this transaction, so the records go only if the batches are marked sent.
-        List<Integer> settled = ids(earlier);
-        settled.addAll(ids(thisUpload));
-        records.delete(settled);
         return SendResult.of(Outcome.SENT);
+    }
+
+    private SendResult settle(Claim claim, SendResult reply) {
+        // Lock precisely the original batches, in a consistent order. We can wait for a competing short claim
+        // check here. BatchBusyException is reserved for contention BEFORE anything was uploaded.
+        List<Integer> batchIds = claim.upload().stream().map(TeleplanUnconfirmedSendDao.Row::batchId).sorted().toList();
+        List<BillActivity> file = new ArrayList<>();
+        for (int id : batchIds) {
+            BillActivity batch = entityManager.find(BillActivity.class, id, LockModeType.PESSIMISTIC_WRITE);
+            if (batch == null || !Billactivity.NOTSENT.equals(batch.getStatus())
+                    || !Objects.equals(claim.filename(), batch.getOhipFilename())) {
+                return SendResult.of(Outcome.OUTCOME_UNKNOWN);
+            }
+            file.add(batch);
+        }
+
+        // The newest records must still be ours, one per claimed batch. Recovery of an older attempt
+        // may have marked it ended or removed it during this retry, without changing our claim.
+        var current = records.findByBatches(batchIds);
+        int first = current.size() - claim.upload().size();
+        if (first < 0 || !current.subList(first, current.size()).equals(claim.upload())) {
+            return SendResult.of(Outcome.OUTCOME_UNKNOWN);
+        }
+
+        if (reply.outcome() == Outcome.SENT) {
+            markSent(file, new Date());
+            records.delete(ids(current));
+        } else if (reply.outcome() == Outcome.OUTCOME_UNKNOWN) {
+            records.markEnded(ids(claim.upload()), Instant.now());
+            records.delete(ids(current.subList(0, first)));
+        } else {
+            // Refusal or nothing sent: keep any earlier warning the user reconciled.
+            records.delete(ids(claim.upload()));
+        }
+        return reply;
     }
 
     /**
@@ -469,18 +494,6 @@ public class TeleplanBatchSendService {
     /** Whether an unsettled upload is over: marked ended, or started at least {@link #ENDED_AFTER} before {@code now}. */
     static boolean ended(TeleplanUnconfirmedSendDao.Row row, Instant now) {
         return row.endedAt() != null || !row.at().plus(ENDED_AFTER).isAfter(now);
-    }
-
-    /**
-     * Keeps this upload's records as the file's warning, marked ended at once so the page offers Send again for it;
-     * the earlier ones it replaces are removed. The mark is committed on its own, while the locks are still held, so
-     * it stands even if this transaction's commit fails.
-     */
-    private SendResult unknown(List<TeleplanUnconfirmedSendDao.Row> earlier,
-            List<TeleplanUnconfirmedSendDao.Row> thisUpload) {
-        records.markEnded(ids(thisUpload), Instant.now());
-        records.delete(ids(earlier));
-        return SendResult.of(Outcome.OUTCOME_UNKNOWN);
     }
 
     private static List<Integer> batchIds(List<BillActivity> file) {

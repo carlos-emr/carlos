@@ -575,3 +575,18 @@ test('on paper each slot of a template interval has its code, and a last slot th
   assert.equal(paperRows([{}], {slotMinTime: '09:00:00', slotMaxTime: '10:00:00', slotMinutes: 0}).length, 4,
     'a slot length that is missing does not hang the page');
 });
+
+test('a blocked quick link shows its explanation without opening a destination or the appointment', () => {
+  const {opts, calls} = options();
+  const links = [{kind: 'blockedQuickLink', label: 'FAKE', title: 'Requires HTTPS'}];
+  const nodes = render.appointmentNodes(fakeDocument(), appointment({links}), opts);
+  const [blocked] = byClass(nodes, 'sw-blocked-quick-link');
+  assert.equal(blocked.textContent, 'FAKE');
+  assert.equal(blocked.title, 'Requires HTTPS');
+  assert.equal(blocked.getAttribute('aria-disabled'), 'true');
+  assert.equal(blocked.href, undefined);
+  let stopped = false;
+  blocked.fire('click', {stopPropagation() {stopped = true;}});
+  assert.equal(stopped, true);
+  assert.deepEqual(calls.open, []);
+});

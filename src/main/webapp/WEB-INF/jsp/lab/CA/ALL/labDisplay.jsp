@@ -1524,7 +1524,8 @@ input[id^='acklabel_']{
                 segmentID: segmentId,
                 labType: labType,
                 clearedCount: clearedCount,
-                retainedVersionIds: chain ? [] : undefined
+                retainedVersionIds: chain ? [] : undefined,
+                affectedVersionIds: chain?.affectedVersionIds
             });
             bc.close();
             return true;
@@ -1590,7 +1591,8 @@ input[id^='acklabel_']{
                 // listener cannot drift apart. An inbox from before that return value
                 // existed answers undefined, which falls through to the re-fetch below
                 // exactly as it always did.
-                handledInPlace = inbox.dropAcknowledgedInboxhubItem(segmentId, labType, clearedCount, chain ? [] : undefined) === true;
+                handledInPlace = inbox.dropAcknowledgedInboxhubItem(segmentId, labType, clearedCount,
+                        chain ? [] : undefined, chain?.affectedVersionIds) === true;
             }
             // Only when the inbox could not deal with the item itself. It drops the row or
             // the preview card and moves the counters in place; re-fetching on top of that

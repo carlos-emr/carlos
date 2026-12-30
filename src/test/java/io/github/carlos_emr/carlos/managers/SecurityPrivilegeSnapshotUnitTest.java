@@ -20,6 +20,7 @@ import static org.mockito.Mockito.when;
 import io.github.carlos_emr.carlos.commn.dao.ConsultRequestDao;
 import io.github.carlos_emr.carlos.commn.dao.ConsultResponseDao;
 import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
+import io.github.carlos_emr.carlos.commn.dao.SecRoleDao;
 import io.github.carlos_emr.carlos.consultations.ConsultationRequestSearchFilter;
 import io.github.carlos_emr.carlos.consultations.ConsultationResponseSearchFilter;
 import io.github.carlos_emr.carlos.commn.exception.PatientDirectiveException;
@@ -61,6 +62,7 @@ class SecurityPrivilegeSnapshotUnitTest extends CarlosUnitTestBase {
     void prepare() {
         registerMock(SecObjPrivilegeDao.class, privileges);
         injectDependency(security, "secUserRoleDao", roles);
+        injectDependency(security, "secRoleDao", mock(SecRoleDao.class));
         when(info.getLoggedInProviderNo()).thenReturn("900001");
         when(info.getSession()).thenReturn(session);
         when(roles.findActiveByProviderNo("900001")).thenReturn(List.of(role("doctor"), role("nurse")));

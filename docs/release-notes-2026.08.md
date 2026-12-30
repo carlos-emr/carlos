@@ -26,6 +26,19 @@ CARLOS no longer ships `release/ExcellerisDownload.sh`. If a scheduled job runs 
 file from a CARLOS checkout, [switch to direct Excelleris uploads](excelleris-pull.md#replacing-excellerisdownloadsh-with-excelleris_pullpy)
 before updating the checkout. The upgrade leaves separately installed copies in place.
 
+### Allergy reactions in REST responses
+
+`GET /allergies/active?demographicNo={id}` and `GET /demographics/{id}?includes[]=allergies` now return
+the recorded `reaction`, matching the existing `/allergies/active/precision` behaviour.
+JSON includes `"reaction": null` for a missing value and `"reaction": ""` for a stored
+empty string. Demographic XML omits the `reaction` element for a missing value and
+returns an empty element for an empty string.
+
+Clients that expected a nonempty string should handle both cases and apply any
+localized placeholder only for display. Earlier responses could substitute
+“No reaction noted” for missing data. The same words can be a clinician's actual
+entry, so clients should preserve them. [#7312](https://github.com/carlos-emr/carlos/issues/7312)
+
 ## XML processing
 
 The JDK now supplies the JAXP transformer. CARLOS no longer bundles Saxon-HE.

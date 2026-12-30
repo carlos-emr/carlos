@@ -107,6 +107,22 @@ public class DemographicDaoIntegrationTest extends CarlosTestBase {
 
     @Test
     @Tag("query")
+    void shouldKeepRosterInFirstPatientOrderAndPatientStatusesSorted_whenCustomStatusesRepeat() {
+        demo1.setRosterStatus("ZZ");
+        demo2.setRosterStatus("AA");
+        demo3.setRosterStatus("ZZ");
+        demo4.setRosterStatus("RO");
+        demo1.setPatientStatus("ZZ");
+        demo2.setPatientStatus("AA");
+        demo3.setPatientStatus("ZZ");
+        patientEntityManager.flush();
+
+        assertThat(demographicDao.getRosterStatuses()).containsExactly("ZZ", "AA");
+        assertThat(demographicDao.search_ptstatus()).containsExactly("AA", "ZZ");
+    }
+
+    @Test
+    @Tag("query")
     void shouldLoadFullDemographicsInOneStatement_whenChartsHaveMergesOrMissingProviders() {
         Provider provider = new Provider("754501", "Clinician", "doctor", "F", "00", "Synthetic");
         patientEntityManager.persist(provider);

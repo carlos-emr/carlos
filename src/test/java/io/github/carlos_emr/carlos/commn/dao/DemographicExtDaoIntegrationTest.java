@@ -88,6 +88,28 @@ public class DemographicExtDaoIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    void shouldOrderPatientExtensionsByDateThenId_whenAnOlderRowWasBackfilled() {
+        // The chart and Edit Tickler rely on this order. Use distinct keys because current
+        // MariaDB schemas only allow one demo_cell per patient, unlike legacy data.
+        var first = createExt(DEMO_1, "demo_cell", "416-555-0101");
+        var older = createExt(DEMO_1, "phoneComment", "Home");
+        var tied = createExt(DEMO_1, "phone_preference", "cell");
+        entityManager.flush();
+        // Entity callbacks set the timestamp to the current time on every write.
+        entityManager.createNativeQuery("UPDATE demographicExt SET date_time=?1 WHERE demographic_no=?2")
+                .setParameter(1, java.sql.Timestamp.valueOf("2026-02-01 09:00:00"))
+                .setParameter(2, DEMO_1).executeUpdate();
+        entityManager.createNativeQuery("UPDATE demographicExt SET date_time=?1 WHERE id=?2")
+                .setParameter(1, java.sql.Timestamp.valueOf("2026-01-01 09:00:00"))
+                .setParameter(2, older.getId()).executeUpdate();
+        entityManager.clear();
+
+        assertThat(demographicExtDao.getDemographicExtByDemographicNo(DEMO_1))
+                .extracting(DemographicExt::getId)
+                .containsExactly(older.getId(), first.getId(), tied.getId());
+    }
+
+    @Test
     void shouldFormatOnlyContactKeys_whenReadingReportValues() {
         String stored = "+14165550100;ext=02";
         createExt(DEMO_1, "demo_cell", stored);

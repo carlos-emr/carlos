@@ -12,9 +12,6 @@ const fetchStart = jsp.indexOf('    function fetchInboxhubListData()');
 const fetchEnd = jsp.indexOf('    function addDataInInboxhubListTable(data)', fetchStart);
 assert(fetchStart >= 0 && fetchEnd > fetchStart);
 const source = jsp.slice(fetchStart, fetchEnd).replace(/<carlos:encode[^>]*\/>/g, '/carlos');
-const loadStart = jsp.indexOf('    function loadMoreListData()');
-const loadEnd = jsp.indexOf('    function resetDataPageCount()', loadStart);
-
 function fixture(mode, appendPreview) {
   const requests = [];
   const added = [];
@@ -35,14 +32,15 @@ function fixture(mode, appendPreview) {
   const context = vm.createContext({
     jQuery, hasMoreData: true, isFetchingData: false, currentFetchRequest: null,
     inboxhubResultSetGeneration: 1, page: 2, pageSize: 20,
-    inboxSearchFormData: 'status=N', filter: '',
+    inboxSearchFormData: 'status=N', filter: '', listBoundary: null, inboxContextPath: '/carlos',
+    updateInboxhubListProgress() {},
     ShowSpin() {}, HideSpin() {}, toastErrorMessage() { errors++; },
     addDataInInboxhubViewTable(data) { added.push(data); },
     addDataInInboxhubListTable(data) { added.push(data); },
     document: { getElementById() { return { value: mode === 'preview' ? 'true' : 'false' }; } },
     bootstrap: { Toast: { getOrCreateInstance() { return { hide() {} }; } } },
   });
-  vm.runInContext(source + jsp.slice(loadStart, loadEnd), context);
+  vm.runInContext(source, context);
   const fetch = () => context[mode === 'preview' ? 'fetchInboxhubViewData' : 'fetchInboxhubListData']();
   const success = (index, data) => requests[index].options.success(data, 'success', requests[index].xhr);
   const fail = (index, status = 'error') => requests[index].options.error(requests[index].xhr, status);
@@ -68,6 +66,7 @@ for (const mode of ['list', 'preview']) {
     inbox.success(1, 'retried-page');
     assert.deepEqual(inbox.added, ['retried-page']);
     assert.equal(inbox.context.page, 3);
+    assert.equal(inbox.requests.length, 2, 'a successful request does not start another page');
   });
 
   test(mode + ' ignores callbacks from an abandoned result set', () => {

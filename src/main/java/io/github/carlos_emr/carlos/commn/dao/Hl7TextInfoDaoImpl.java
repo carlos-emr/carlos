@@ -419,6 +419,24 @@ public class Hl7TextInfoDaoImpl extends AbstractDaoImpl<Hl7TextInfo> implements 
     }
 
     @Override
+    public List<ChartVersion> findChartVersions(Collection<Integer> visibleIds) {
+        if (visibleIds.isEmpty()) return List.of();
+        // Blank accessions cannot form a chain. GDML and ExcellerisON also require a
+        // nonempty facility. Partitioning avoids a quadratic join on long histories.
+        return entityManager.createQuery("""
+                select a,
+                       case when a.accessionNumber <> '' and a.sendingFacility <> ''
+                            then cast(min(a.id) over (partition by a.accessionNumber, m.type, a.sendingFacility) as Long)
+                            else cast(a.id as Long) end,
+                       case when a.accessionNumber <> '' then count(*) over (partition by a.accessionNumber) else 1L end,
+                       case when a.fillerOrderNum <> '' then count(*) over (partition by a.fillerOrderNum) else 1L end
+                  from Hl7TextInfo a left join Hl7TextMessage m on m.id = a.labNumber
+                 where a.labNumber in :visibleIds
+                 order by a.finalResultCount, a.obrDate, a.labNumber
+                """, ChartVersion.class).setParameter("visibleIds", visibleIds).getResultList();
+    }
+
+    @Override
     public List<Integer> findLabIdsWithMultipleVersionRows(Collection<Integer> labNos) {
         if (labNos.isEmpty()) return List.of();
         return entityManager.createQuery("""

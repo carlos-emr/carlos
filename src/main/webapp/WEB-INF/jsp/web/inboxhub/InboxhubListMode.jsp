@@ -78,20 +78,29 @@
                 <fmt:message key="inboxhub.list.hrms"/> <span id="totalHRMsCountStat" class="badge" style="background-color: var(--carlos-primary, #337ab7); color: white;">0</span>
             </span>
         </c:if>
-        <div id="loadingLabel" class="loading-label ms-2 me-2 text-dark" style="display:none;"><fmt:message key="inboxhub.list.loadingSearchResults"/></div>
-        <div class="progress me-2 position-relative" id="loadInboxListProgress" style="width: 15vw; height: 25px; display: none; flex-grow: 1; background-color: #c7c7c7;">
-            <div id="loadInboxListProgressBar" class="progress-bar" role="progressbar" style="width: 0%;" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100">
-                <span id="inboxListProgressCount" class="count text-white" style="position: absolute; width: 100%; text-align: center; font-weight: 600;">0<fmt:message key="inboxhub.form.percentComplete"/></span>
-            </div>
+        <span class="ms-2 me-2" role="status">
+            <span id="inboxListProgressCount">0</span> <fmt:message key="inboxhub.list.loaded"/>
+            <span id="inboxListPartial"><fmt:message key="inboxhub.list.partial"/></span>
+            <span id="inboxReviewWaiting" hidden><fmt:message key="inboxhub.list.reviewWaiting"/></span>
+        </span>
+        <button type="button" id="loadMoreInboxList" onclick="fetchInboxhubListData()" class="btn btn-sm btn-primary" hidden>
+            <fmt:message key="oscarMDS.patientSearch.btnLoadMore"/>
+        </button>
+        <div id="loadInboxListProgress" class="progress me-2" style="width: 6em" hidden>
+            <div class="progress-bar progress-bar-striped progress-bar-animated w-100" role="progressbar"
+                 aria-label="<fmt:message key='inboxhub.list.loadingSearchResults'/>"></div>
         </div>
-        <button id="stopLoadingInboxList" onclick="stopInboxhubListProgress(0)" class="btn btn-sm btn-danger" style="display: none;"><fmt:message key="inboxhub.list.stop"/></button>
+        <button type="button" id="stopLoadingInboxList" onclick="stopInboxhubListProgress()" class="btn btn-sm btn-danger" hidden>
+            <fmt:message key="inboxhub.list.stop"/>
+        </button>
 </div>
         <div class="inbox-table-responsive">
         <table id="inbox_table" class="table table-striped inbox-table">
             <thead class="inbox-table-sticky-header">
             <tr>
                 <th>
-                    <input type="checkbox" onclick="checkAllLabs(0);" name="checkA"/>
+                    <input type="checkbox" onclick="checkAllLabs(0);" name="checkA"
+                           aria-label="<fmt:message key='inboxhub.list.selectLoaded'/>"/>
                 </th>
                 <th><fmt:message key="oscarMDS.index.msgPatientName"/></th>
                 <th><fmt:message key="oscarMDS.index.msgSex"/></th>
@@ -145,27 +154,11 @@
         </table>
         </div>
 
+<fmt:message key="inboxhub.list.noRows" var="noRows"/>
+<fmt:message key="inboxhub.list.ascending" var="ascending"/>
+<fmt:message key="inboxhub.list.descending" var="descending"/>
 <script>
     ctx = "<carlos:encode value='${pageContext.request.contextPath}' context="javaScript"/>";
-
-    jQuery('#inbox_table').DataTable({
-        autoWidth: false,
-        searching: false,
-        scrollCollapse: true,
-        paging: false,
-        columnDefs: [
-            {type: 'non-empty-string', targets: [1, 2, 3, 4, 6, 7, 8, 9]},
-            {type: 'custom-date', targets: 5},
-            {className: 'text-nowrap', targets: [1, 5, 6, 7, 8]},
-            {width: '100px', targets: [3, 4]},
-            {width: '10px', targets: [2, 9]},
-            {orderable: false, targets: 0}
-        ],
-        order: [[5, 'desc']],
-        language: {
-            url: '${carlos:forJavaScript(pageContext.request.contextPath)}/library/DataTables/i18n/<fmt:message key="global.i18n.datatablescode"/>.json'
-        }
-    });
 
     //Opens a popup window to a given inbox item.
     function reportWindow(page, height, width) {
@@ -184,22 +177,22 @@
         }
     }
 
-    // Function to remove only <a> tags while keeping their inner text
-    function removeATags(str) {
-        let parser = new DOMParser();
-        let doc = parser.parseFromString(str, 'text/html');
+    // DataTables requests keys in row-index order on every sort, including a redraw
+    // after adding or acknowledging rows. Read the already decoded cell text once per
+    // row. Only raw blanks sort last: punctuation and empty links still have a key.
+    jQuery.fn.dataTable.ext.order['inboxhub-text'] = function (settings, column) {
+        return this.api().column(column, {order: 'index'}).nodes().map(function (cell) {
+            const text = cell.textContent;
+            if (!text.trim() && !cell.innerHTML.trim()) return null;
+            return text.replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
+        });
+    };
 
-        // Extract the inner text of the <a> element
-        return doc.body.textContent.trim();
-    }
-
-    // Function to normalize strings: remove <a> tags, special characters, trim spaces, and convert to lowercase
-    function normalizeString(str) {
-        // Remove <a> tags and keep inner text if present
-        str = removeATags(str);
-
-        // Normalize the string: remove special characters, convert to lowercase, and trim
-        return str.replace(/[^a-zA-Z0-9]/g, '').toLowerCase().trim();
+    function compareInboxhubText(a, b, direction) {
+        if (a === b) return 0;
+        if (a === null) return 1;
+        if (b === null) return -1;
+        return a < b ? -direction : direction;
     }
 
     //this code assumes the following:
@@ -211,37 +204,11 @@
 
     // Data table custom sorting to move empty or null slots on any selected sort to the bottom.
     jQuery.extend(jQuery.fn.dataTableExt.oSort, {
-        "non-empty-string-asc": function (str1, str2) {
-            // Handle empty values: empty values go to the end
-            if (!str1.trim()) return 1; // 'str1' is empty, move it to the end
-            if (!str2.trim()) return -1; // 'str2' is empty, move it to the end
-
-            // Normalize names: trim spaces, remove special characters, convert to lowercase
-            let nameA = normalizeString(str1);
-            let nameB = normalizeString(str2);
-
-            // Compare normalized values
-            if (nameA < nameB) return -1;
-            if (nameA > nameB) return 1;
-
-            // If normalized values are equal, retain original order
-            return 0;
+        "non-empty-string-asc": function (a, b) {
+            return compareInboxhubText(a, b, 1);
         },
-        "non-empty-string-desc": function (str1, str2) {
-            // Handle empty values: empty values go to the end
-            if (!str1.trim()) return 1; // 'str1' is empty, move it to the end
-            if (!str2.trim()) return -1; // 'str2' is empty, move it to the end
-
-            // Normalize names: trim spaces, remove special characters, convert to lowercase
-            let nameA = normalizeString(str1);
-            let nameB = normalizeString(str2);
-
-            // Compare normalized values
-            if (nameA < nameB) return 1;
-            if (nameA > nameB) return -1;
-
-            // If normalized values are equal, retain original order
-            return 0;
+        "non-empty-string-desc": function (a, b) {
+            return compareInboxhubText(a, b, -1);
         },
         "custom-date-asc": function (str1, str2) {
             // Handle empty strings for dates: empty strings go to the end
@@ -271,6 +238,50 @@
         }
     });
 
+    // Loading another window must never select its reports implicitly. Reflect the
+    // actual selection after additions and removals, including a boundary repair.
+    function updateInboxhubSelection() {
+        const all = document.querySelector('#inbox_table input[name="checkA"]');
+        if (!all) { return; }
+        const boxes = document.querySelectorAll('#inbox_table input[name="flaggedLabs"]:enabled');
+        let selected = 0;
+        for (const box of boxes) { if (box.checked) { selected++; } }
+        all.disabled = boxes.length === 0;
+        all.checked = selected > 0 && selected === boxes.length;
+        all.indeterminate = selected > 0 && selected < boxes.length;
+    }
+
+    jQuery('#inbox_table').on('change', 'input[name="flaggedLabs"]', updateInboxhubSelection);
+
+    // Initialise synchronously. A language.url callback could re-bind a table after
+    // switching to preview, or arrive after Rapid Review has resolved the next row.
+    jQuery('#inbox_table').DataTable({
+        autoWidth: false,
+        searching: false,
+        scrollCollapse: true,
+        paging: false,
+        info: false,
+        drawCallback: updateInboxhubSelection,
+        columnDefs: [
+            {type: 'non-empty-string', orderDataType: 'inboxhub-text', targets: [1, 2, 3, 4, 6, 7, 8, 9]},
+            // Don't rely on first-row attribute detection. The initial window may
+            // contain only reports hidden by permissions.
+            {type: 'custom-date', targets: 5, data: {_: '5.display', sort: '5.@data-order', type: '5.@data-order'}},
+            {className: 'text-nowrap', targets: [1, 5, 6, 7, 8]},
+            {width: '100px', targets: [3, 4]},
+            {width: '10px', targets: [2, 9]},
+            {orderable: false, targets: 0}
+        ],
+        order: window.inboxhubListOrder || [[5, 'desc']],
+        language: {
+            emptyTable: '${carlos:forJavaScript(noRows)}',
+            aria: {
+                sortAscending: ' ${carlos:forJavaScript(ascending)}',
+                sortDescending: ' ${carlos:forJavaScript(descending)}'
+            }
+        }
+    });
+
     /**
      * Drops one acknowledged/signed-off item from the inbox table and from its counters.
      *
@@ -292,11 +303,9 @@
      * listener and the no-BroadcastChannel fallback use, so a popup that can reach the inbox
      * only this way still gets the preview boundary re-sync and the Rapid Review advance. The
      * cleared count is left unsaid: one call is one routing row, which is what the helper
-     * assumes when the sender does not say. When the helper answers that a full re-sync is
-     * still required -- list mode still paging its results in -- the re-fetch is made here,
-     * as the listener would make it, but ONLY for the id whose row was on screen: an older
-     * version in the chain has no row of its own, and re-fetching once per version would
-     * throw the list away as many times as the chain is long.
+     * assumes when the sender does not say. In New, refresh only for a row
+     * that was on screen so older hidden versions do not each start a request.
+     * Other statuses require the server to recompute membership and totals.
      *
      * @param {string} reportId segment id of the item to drop
      * @param {string} labType its report type; segment ids are not unique across types, so
@@ -305,7 +314,7 @@
     function removeReport(reportId, labType) {
         const resolvedType = labType || inboxhubItemElement(reportId, labType).data('labType');
         const settled = dropAcknowledgedInboxhubItem(reportId, resolvedType);
-        if (!settled && isInboxhubItemHandled(reportId, resolvedType)) {
+        if (!settled && (isInboxhubItemHandled(reportId, resolvedType) || globalThis.inboxhubTotalsDirty)) {
             fetchInboxhubData();
             if (rapidReviewState) {
                 armPendingRapidReview(inboxhubResultSetGeneration);
@@ -314,8 +323,6 @@
     }
 </script>
 </c:if>
-<c:if test="${!hasMoreData}">
-<script>
-    hasMoreData = false;
-</script>
-</c:if>
+<%-- Positive completion marker even for a fully filtered window. --%>
+<template data-inbox-page="${carlos:forHtmlAttribute(page)}" data-has-more="${hasMoreData ? 'true' : 'false'}"
+          data-totals="${carlos:forHtmlAttribute(requestScope.inboxListTotals)}"></template>

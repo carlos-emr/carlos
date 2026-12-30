@@ -95,6 +95,7 @@ class CVCMappingDaoUnitTest {
         assertThat(dao.findByPreventionType("Inf")).isSameAs(current);
         assertThat(dao.findByPreventionType("Flu")).isSameAs(flu);
         assertThat(dao.findMultipleByOscarName("Inf")).containsExactly(current);
+        assertThat(dao.findAmbiguousPreventionTypes()).isEmpty();
         assertThat(dao.findMultipleByOscarName("Flu")).containsExactly(flu);
         assertThat(dao.findByOscarName("Inf")).isSameAs(current);
     }
@@ -116,6 +117,7 @@ class CVCMappingDaoUnitTest {
         for (CVCMapping other : List.of(mapping("Inf", "456", true), mapping("Inf", "123", false))) {
             CVCMappingDao dao = dao(List.of("Inf", "Flu"), flu, other);
             assertThat(dao.findByPreventionType("Inf")).isNull();
+            assertThat(dao.findAmbiguousPreventionTypes()).containsExactlyInAnyOrder("Inf", "Flu");
             assertThat(dao.findMultipleByOscarName("Inf")).containsExactly(flu, other);
         }
     }
@@ -125,6 +127,7 @@ class CVCMappingDaoUnitTest {
     void shouldKeepPediatricCodeSeparate_whenCollationIgnoresCase() {
         CVCMapping pediatric = mapping("DTaP", "123", true);
         CVCMapping adult = mapping("dTap", "456", true);
+        assertThat(dao(List.of("Tdap", "dTap"), pediatric, adult).findAmbiguousPreventionTypes()).isEmpty();
         assertThat(dao(List.of("Tdap", "dTap"), pediatric, adult).findByPreventionType("Tdap")).isSameAs(adult);
         assertThat(dao(List.of("DTaP"), pediatric, adult).findByPreventionType("DTaP")).isSameAs(pediatric);
     }

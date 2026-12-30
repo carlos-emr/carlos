@@ -75,6 +75,7 @@
 <%@page import="io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao" %>
 <%@page import="io.github.carlos_emr.carlos.commn.model.Provider" %>
 <%@page import="io.github.carlos_emr.carlos.commn.model.Demographic" %>
+<%@page import="io.github.carlos_emr.carlos.encounter.display.EchartHeaderViewModelAssembler" %>
 <%@page import="io.github.carlos_emr.carlos.commn.model.TicklerTextSuggest" %>
 <%@page import="io.github.carlos_emr.carlos.commn.model.Tickler" %>
 <%@page import="io.github.carlos_emr.carlos.commn.model.TicklerComment" %>
@@ -533,7 +534,7 @@
                         <div class="demo-label"><fmt:message key="tickler.ticklerEdit.phoneNumbers"/></div>
                         <div class="demo-value">(H) <carlos:encode value='<%= d.getPhone() %>' context="html"/></div>
                         <div class="demo-value">(W) <carlos:encode value='<%= d.getPhone2() %>' context="html"/></div>
-                        <div class="demo-value">(C) <carlos:encode value='<%= d.getCellPhone() %>' context="html"/></div>
+                        <div class="demo-value">(C) <carlos:encode value='<%= EchartHeaderViewModelAssembler.patientPhones(d).cell() %>' context="html"/></div>
                     </div>
                     <div class="col-sm-4">
                         <div class="demo-label"><fmt:message key="tickler.ticklerEdit.chartNo"/></div>

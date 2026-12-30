@@ -19,12 +19,14 @@
 package io.github.carlos_emr.carlos.inboxhub.display;
 
 import java.util.ArrayList;
+import java.util.List;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.struts2.ActionSupport;
 
+import org.apache.commons.lang3.math.NumberUtils;
 import org.apache.logging.log4j.Logger;
 import org.apache.struts2.ServletActionContext;
 import org.apache.struts2.interceptor.parameter.StrutsParameter;
@@ -38,6 +40,7 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
 import io.github.carlos_emr.carlos.mds.data.CategoryData;
+import io.github.carlos_emr.carlos.mds.data.PatientInfo;
 
 /**
  * Struts2 action for managing the Inbox Hub interface in the OpenO EMR system.
@@ -75,6 +78,8 @@ import io.github.carlos_emr.carlos.mds.data.CategoryData;
  * CARLOS has no affiliation with OSCAR or McMaster University.
  */
 public class ManageInboxhub2Action extends ActionSupport {
+    private static final int PATIENT_PAGE_SIZE = 25;
+
     HttpServletRequest request = ServletActionContext.getRequest();
     HttpServletResponse response = ServletActionContext.getResponse();
     
@@ -91,6 +96,7 @@ public class ManageInboxhub2Action extends ActionSupport {
      * </p>
      * <ul>
      *   <li><code>displayInboxForm</code> - Shows summary view with result counts</li>
+     *   <li><code>displayInboxPatients</code> - Shows one sidebar page of visible patients</li>
      *   <li><code>displayInboxList</code> - Shows paginated list of results</li>
      *   <li><code>displayInboxView</code> - Shows detailed view of results</li>
      * </ul>
@@ -99,13 +105,15 @@ public class ManageInboxhub2Action extends ActionSupport {
      * {@link #displayInboxForm()}.
      * </p>
      *
-     * @return String Struts2 result name ("success", "displayList", "displayView", or "unauthorized")
+     * @return String Struts2 result name ("success", "displayPatients", "displayList", "displayView", or "unauthorized")
      * @throws Exception if an error occurs during method execution
      */
     public String execute() throws Exception {
         String method = request.getParameter("method");
         if ("displayInboxForm".equals(method)) {
             return displayInboxForm();
+        } else if ("displayInboxPatients".equals(method)) {
+            return displayCategories(true);
         } else if ("displayInboxList".equals(method)) {
             return displayInboxList();
         } else if ("displayInboxView".equals(method)) {
@@ -139,6 +147,10 @@ public class ManageInboxhub2Action extends ActionSupport {
      * @return String "success" if authorized and data retrieved successfully, "unauthorized" if access denied
      */
     public String displayInboxForm() {
+        return displayCategories(false);
+    }
+
+    private String displayCategories(boolean patientPage) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_appointment.doctorLink", SecurityInfoManager.READ, null)) {
             return "unauthorized";
@@ -150,18 +162,44 @@ public class ManageInboxhub2Action extends ActionSupport {
         labDataController.setInboxFormQueryUnclaimed(query, unclaimed);
 
         labDataController.sanitizeInboxFormQuery(loggedInInfo, query, null, null);
-        CategoryData categoryData = labDataController.getCategoryData(loggedInInfo, query);
+        CategoryData categoryData = patientPage && !query.getUnmatched()
+                ? labDataController.getCategoryData(loggedInInfo, query)
+                : labDataController.getCategoryTotals(loggedInInfo, query);
+        request.setAttribute("categoryData", categoryData);
+        if (patientPage) {
+            setPatientPage(categoryData);
+            return "displayPatients";
+        }
+
         int[] totalCounts = labDataController.getTotalResultsCountBasedOnQuery(query, categoryData);
 
         request.setAttribute("totalDocsCount", totalCounts[0]);
         request.setAttribute("totalLabsCount", totalCounts[1]);
         request.setAttribute("totalHRMCount", totalCounts[2]);
         request.setAttribute("totalResultsCount", totalCounts[3]);
-        request.setAttribute("categoryData", categoryData);
         HrmPageNoticeLoader hrm = new HrmPageNoticeLoader(securityInfoManager);
         hrm.loadOpenAlerts(request, loggedInInfo);
         hrm.loadFetchLink(request, loggedInInfo);
         return "success";
+    }
+
+    /**
+     * Page after report visibility and HRM version filtering and after merging the sources.
+     * Limiting any single source first could omit patients or split their counts across pages.
+     */
+    private void setPatientPage(CategoryData categories) {
+        int page = Math.max(1, NumberUtils.toInt(request.getParameter("patientPage"), 1));
+        boolean all = !query.getDoc() && !query.getLab() && !query.getHrm();
+        List<PatientInfo> results = query.getUnmatched() ? List.of() : categories.getPatientList().stream()
+                .filter(patient -> all || (query.getDoc() && patient.getDocCount() > patient.getHrmCount())
+                        || (query.getLab() && patient.getLabCount() > 0)
+                        || (query.getHrm() && patient.getHrmCount() > 0))
+                .skip((long) (page - 1) * PATIENT_PAGE_SIZE)
+                .limit(PATIENT_PAGE_SIZE + 1)
+                .toList();
+        request.setAttribute("patientPage", page);
+        request.setAttribute("morePatients", results.size() > PATIENT_PAGE_SIZE);
+        request.setAttribute("patientRows", results.subList(0, Math.min(results.size(), PATIENT_PAGE_SIZE)));
     }
 
     /**
@@ -184,6 +222,14 @@ public class ManageInboxhub2Action extends ActionSupport {
             return "unauthorized";
         }
 
+        // A toolbar status change keeps the existing form. Supply its counts
+        // on that first page only, before applying a patient drill-down.
+        if ("1".equals(request.getParameter("page")) && "true".equals(request.getParameter("refreshTotals"))) {
+            LabDataController controller = new LabDataController();
+            controller.sanitizeInboxFormQuery(loggedInInfo, query, null, null);
+            int[] counts = controller.getTotalResultsCountBasedOnQuery(query, controller.getCategoryTotals(loggedInInfo, query));
+            request.setAttribute("inboxListTotals", counts[0] + "," + counts[1] + "," + counts[2] + "," + counts[3]);
+        }
         var items = fetchLabData(request);
         InboxViewModelAssembler.preloadListFlags(items);
         String providerNo = java.util.Objects.toString(request.getSession().getAttribute("user"), null);

@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/lab/service/LabPatientAccess.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 8,
+    "executableLines": 98,
     "lines": 100.0,
     "instructions": 94.5945945945946,
     "branches": 87.5,
-    "sourceBlob": "71feb38d5da5840adf9c24d6211042c1d1f68384"
+    "sourceBlob": "66e1238aa6b17afa55e7fe7e74fa8d1f61096746"
   },
-  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
+  "evidenceSha256": "a034b26831e2679c04b7834cc0dc57706edea0e6fff53cdb3d5f9abfee38f5c8"
 }

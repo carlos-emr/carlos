@@ -70,8 +70,9 @@ public class EctImmDeleteImmSchedule2Action extends ActionSupport {
     public String execute()
             throws ServletException, IOException {
 
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_demographic", "w", null)) {
-            throw new SecurityException("missing required sec object (_demographic)");
+        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_prevention", "w", null)) {
+            throw new SecurityException("missing required sec object (_prevention)");
         }
 
         String method = request.getParameter("method");
@@ -84,7 +85,6 @@ public class EctImmDeleteImmSchedule2Action extends ActionSupport {
         // Schedule.jsp posts the patient it shows as demographic_no. It used to post demoNo, a name
         // the redisplayed schedule never read, so after a delete or restore the page fell back to
         // the login-wide EctSessionBean and showed whichever chart was entered last (issue #4673).
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         String demographicNo;
         try {
             demographicNo = EncounterPatientContext.requireDemographicNo(request);
@@ -92,9 +92,9 @@ public class EctImmDeleteImmSchedule2Action extends ActionSupport {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST, invalidPatient.getMessage());
             return NONE;
         }
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "w", demographicNo)
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_prevention", "w", demographicNo)
                 || !securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, Integer.valueOf(demographicNo))) {
-            throw new SecurityException("missing required sec object (_demographic)");
+            throw new SecurityException("missing required sec object (_prevention)");
         }
         String providerNo = loggedInInfo.getLoggedInProviderNo();
         if (!"delete".equals(method) && !"restore".equals(method)) {

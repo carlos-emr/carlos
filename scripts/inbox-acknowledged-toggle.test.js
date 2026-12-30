@@ -2,13 +2,7 @@
 /*
  * The toolbar's Acknowledged toggle must not ask for a provider's whole acknowledged history.
  *
- * List mode chains loadMoreListData() until the server returns an empty page, so whatever the
- * toggle asks for is loaded in full, a page at a time, with the DataTable redrawn after every
- * page. When the toggle only flipped query.status to A, that was every result the provider had
- * ever acknowledged: an alpha tester's inbox sat "loading" with a progress bar frozen against
- * the New totals until they pressed Stop. The toggle asks for what was acknowledged TODAY
- * instead (the server bounds it by acknowledgement time, so a lab acknowledged today keeps
- * showing however old its own date is), and every page of that list has to keep asking for it.
+ * Every page requested from the toolbar must retain the acknowledgement-time bound.
  */
 'use strict';
 const assert = require('node:assert/strict');
@@ -35,7 +29,7 @@ function extractFunction(name) {
 // The request path exactly as the page ships it. The list URL carries a JSP encoder tag,
 // which is not JavaScript; the fixture checks only the request's data, not its address.
 const source = ['toggleAcknowledged', 'fetchInboxhubData', 'syncAcknowledgedTodayField', 'fetchInboxhubListData',
-  'loadMoreListData', 'ownsInboxhubPageFetch', 'settleInboxhubPageFetch']
+  'ownsInboxhubPageFetch', 'settleInboxhubPageFetch']
   .map(extractFunction).join('\n').replace(/<carlos:encode[^>]*\/>/g, '/carlos');
 
 /** The onclick handler the search panel's review-status radio carries, exactly as rendered. */
@@ -80,7 +74,8 @@ function inbox() {
     jQuery, requests,
     page: 1, pageSize: 20, hasMoreData: true, isFetchingData: false, currentFetchRequest: null,
     inboxhubResultSetGeneration: 0, inboxSearchFormData: '', filter: '',
-    ackToggleState: false,
+    ackToggleState: false, listBoundary: null, inboxContextPath: '/carlos',
+    updateInboxhubListProgress() {},
     changeValueElementByName(name, value) { assert.equal(name, 'query.status'); form.status = value; },
     document: { getElementById: id => (id === 'btnViewMode' ? viewMode : radios[id] || null) },
     ShowSpin() {}, HideSpin() {}, toastErrorMessage() { throw new Error('no page should fail here'); },
@@ -103,7 +98,7 @@ function inbox() {
   }
   /** Clicks a search-panel status radio by running the handler the page renders for it. */
   const clickStatusRadio = id => vm.runInContext(statusRadioOnclick(id), context);
-  /** Answers the latest request with a page of rows; the page then asks for the next one. */
+  /** Answers the latest request with a page of rows; a later click can ask for another. */
   const answerLatestPage = () => {
     const { options, xhr } = requests[requests.length - 1];
     options.success('<tr></tr>', 'success', xhr);
@@ -130,9 +125,12 @@ test('every later page of the toggled list keeps the same bound', () => {
   page.context.toggleAcknowledged(true);
 
   page.answerLatestPage();
+  assert.equal(page.requests.length, 1);
+  page.context.fetchInboxhubListData();
   page.answerLatestPage();
+  page.context.fetchInboxhubListData();
 
-  assert.equal(page.requests.length, 3, 'list mode chains the next page after each one lands');
+  assert.equal(page.requests.length, 3, 'one request per click');
   for (const index of [1, 2]) {
     assert.equal(page.params(index).get('page'), String(index + 1));
     assert.equal(page.params(index).get('query.status'), 'A');
