@@ -52,6 +52,8 @@ These examples are useful for designing synthetic pairs. They do not estimate ho
 
 ## Design scope
 
+The [interpretation proposal](sig-interpretation.md) works through these decisions and links a separate [review sheet](sig-review-sheet.md) without parser answers.
+
 Preserve the affected dose, polarity, weekday set, recurrence interval and phase before reducing a schedule to a display code. Keep both ends of a range until warnings have been checked. Today a range plus a frequency prohibition can require clarification even when the two are consistent. Distinguish an unconditional stop from a conditional hold, monitoring advice and pharmacy instructions. If two plausible readings lead to different totals, withhold the suggestion and identify the disputed words.
 
 Prioritize paired English and French tests for negation, named weekdays and phase boundaries, including mixed-language notes. For a further language, first collect licensed examples and obtain native-speaking clinician or pharmacist review of ambiguous abbreviations, numbers and temporal expressions. Preserve source wording and track synthetic variants separately. Evaluate on withheld wording families, reporting incorrect numeric suggestions, correct suggestions, abstentions and missed save blockers separately by language and clinical risk. Keep individual patient records out of fixtures.
