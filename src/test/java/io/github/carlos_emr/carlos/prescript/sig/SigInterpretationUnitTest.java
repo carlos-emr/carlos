@@ -39,6 +39,8 @@ class SigInterpretationUnitTest {
 
         for (String sig : new String[]{"1 tab daily x 7 days. Hold day 0 dose if dizzy",
                 "1 tab daily x 7 days. Hold day 8 dose if dizzy",
+                "1 tab daily x 7 days. Hold day 2 dose unless dizzy",
+                "1 tab daily x 7 days. Hold day 2 dose if tired",
                 "1 tab bid x 7 days. Hold day 1 dose if dizzy",
                 "1 tab every other day x 7 days. Hold day 1 dose if dizzy"}) {
             ParsedSig answer = SigParser.parse(sig, ProductContext.EMPTY);
@@ -102,6 +104,34 @@ class SigInterpretationUnitTest {
                 ProductContext.EMPTY);
         assertThat(course.suggestedQuantityText()).isEqualTo("7");
         assertThat(course.duration()).isEqualTo("5");
+    }
+
+    @Test
+    void shouldWithholdDuration_whenAnEarlierStepHasNoEndOrRunsConcurrently() {
+        for (String sig : new String[]{"1 tab daily then 2 tabs daily",
+                "1 tab daily x 3 days. Also 1 tab at night x 3 days then 1 tab daily"}) {
+            assertThat(SigParser.lengthCoveredBy(sig, ProductContext.EMPTY, java.math.BigDecimal.TEN))
+                    .as(sig).isNull();
+        }
+    }
+
+    @Test
+    void shouldNotShortenTheCourse_whenTheAdditionalDoseEndsFirst() {
+        String sig = "1 tab each morning days 1-5. Also 1 at night on days 2-4 then 1 tab daily for a total of 8 days";
+        ParsedSig answer = SigParser.parse(sig, ProductContext.EMPTY);
+        assertThat(answer.suggestedQuantityText()).isEqualTo("11");
+        assertThat(answer.duration()).isEqualTo("8");
+    }
+
+    @Test
+    void shouldWithholdQuantity_whenBottleAndDoseUnitsDisagreeOrCapacityIsUnclear() {
+        for (String sig : new String[]{"bottle of 60 tablets 1 ml daily x 7 days",
+                "bottle of 60 ml 1 tab daily x 7 days", "bottle of 60 1 ml daily x 7 days",
+                "bottle of 0 ml 1 ml daily x 7 days", "2 bottle of 60 ml 1 ml daily x 7 days"}) {
+            ParsedSig answer = SigParser.parse(sig, ProductContext.EMPTY);
+            assertThat(answer.suggestedQuantityText()).as(sig).isEmpty();
+            assertThat(answer.action()).as(sig).isEqualTo(ParsedSig.Action.REVIEW);
+        }
     }
 
     @Test
