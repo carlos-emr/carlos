@@ -6,6 +6,7 @@ import io.github.carlos_emr.carlos.lab.ca.all.parsers.Factory;
 import io.github.carlos_emr.carlos.lab.ca.all.upload.MessageUploader;
 import io.github.carlos_emr.carlos.lab.ca.all.upload.RouteReportResults;
 import io.github.carlos_emr.carlos.lab.ca.all.upload.handlers.ExcellerisOntarioHandler;
+import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.utility.XmlUtils;
 import java.nio.charset.StandardCharsets;
@@ -60,6 +61,21 @@ class ExcellerisOntarioUploadUnitTest {
         }
         assertThat(orders).isEqualTo(orderCount);
         assertThat(observations).isEqualTo(obxCount);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"F,Completed,true", "I,Pending,false", "P,Preliminary,false", "A,Partial,false",
+            "C,Completed/Corrected,true"})
+    void shouldRespectOtherOrders_whenAnOntarioReportIncludesFinalResults(
+            String firstStatus, String expectedStatus, boolean expectedFinal) throws Exception {
+        // Change only the first OBR-25. The other two orders remain final.
+        String body = fixtureBody().replaceFirst("PROTEIN ELECTROPHORESIS[|]F", "PROTEIN ELECTROPHORESIS|" + firstStatus);
+        var report = Factory.getHandler(FEED, body);
+        var listing = new LabResultData(LabResultData.HL7TEXT);
+        listing.applyListingReportStatus(report.getOrderStatus());
+
+        assertThat(listing.reportStatus).isEqualTo(expectedStatus);
+        assertThat(listing.isFinal()).isEqualTo(expectedFinal);
     }
 
     @Test
