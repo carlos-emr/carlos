@@ -47,7 +47,7 @@
  *   .undelegate()    (removed 3.0 — delegates to .off)
  *   .bind()          (deprecated 3.0 — delegates to .on)
  *   .unbind()        (deprecated 3.0 — delegates to .off)
- *   jqXHR .success()/.error()/.complete() (removed 3.0 — .done/.fail, and .always with the
+ *   jqXHR .success()/.error()/.complete() (removed 3.0 — .done/.fail, and completion with the
  *                    1.x handler arguments (jqXHR, textStatus))
  */
 (function ($) {
@@ -194,22 +194,33 @@
     // plain alias of .always(): jQuery 1.x called its handlers as fn(jqXHR, textStatus) whatever the
     // outcome, while .always() passes (data, textStatus, jqXHR) on success, so a handler that reads
     // xhr.status or xhr.responseText would be handed the response body instead.
+    var completionLists = new WeakMap();
     function legacyComplete(jqXHR) {
-        var complete = $.Callbacks('once memory');
-        // jQuery visits callbacks appended while its Deferred is firing. Append the drain at
-        // settlement, after the registered done/fail handlers, even for aborts. Memory also
-        // handles synchronous requests and handlers added after the request has finished.
-        jqXHR.always(function () {
+        var complete = completionLists.get(jqXHR);
+        if (!complete || jqXHR.state() !== 'pending') {
+            // Synchronous requests and beforeSend cancellations may finish before $.ajax
+            // returns. A cancellation can even precede registration of the complete option.
+            complete = $.Callbacks('once memory');
             jqXHR.always(function (_dataOrJqXHR, textStatus) {
                 complete.fireWith(this, [jqXHR, textStatus]);
             });
-        });
+        }
         return function () {
             complete.add.apply(complete, arguments);
             return jqXHR;
         };
     }
     if (typeof $.ajax === 'function' && !$.ajax.carlosLegacyJqXhrCallbacks) {
+        if (typeof $.ajaxPrefilter === 'function') {
+            $.ajaxPrefilter(function (settings, _originalSettings, jqXHR) {
+                if (jqXHR.complete) return;
+                // Use jQuery's own completion phase. Even a done/fail handler added by
+                // another handler during settlement must finish before this list fires.
+                var complete = $.Callbacks('once memory');
+                completionLists.set(jqXHR, complete);
+                settings.complete = [settings.complete, complete.fire];
+            });
+        }
         var originalAjax = $.ajax;
         $.ajax = function () {
             var jqXHR = originalAjax.apply(this, arguments);

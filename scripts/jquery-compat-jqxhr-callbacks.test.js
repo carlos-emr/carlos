@@ -23,16 +23,24 @@ function fakeJqXHR(context) {
   const fail = [];
   const jqXHR = {
     status: 0,
+    state() { return jqXHR.status === 0 ? 'pending' : 'settled'; },
     done(...handlers) { done.push(...handlers.flat()); return jqXHR; },
     fail(...handlers) { fail.push(...handlers.flat()); return jqXHR; },
     always(...handlers) { return jqXHR.done(...handlers).fail(...handlers); },
     succeed(data) {
       jqXHR.status = 200;
       for (const handler of done) handler.call(context, data, 'success', jqXHR);
+      jqXHR.finish('success');
     },
     failWith(status, errorThrown) {
       jqXHR.status = status;
       for (const handler of fail) handler.call(context, jqXHR, 'error', errorThrown);
+      jqXHR.finish('error');
+    },
+    finish(status) {
+      for (const handler of [jqXHR.settings.complete].flat(Infinity)) {
+        if (typeof handler === 'function') handler.call(context, jqXHR, status);
+      }
     },
   };
   return jqXHR;
@@ -45,7 +53,8 @@ function fakeJquery(ajax) {
     assert.equal(flags, 'once memory');
     const pending = [];
     let settled;
-    return {
+    const callbacks = {
+      fire(...args) { callbacks.fireWith(this, args); },
       add(...handlers) {
         for (const handler of handlers.flat(Infinity)) {
           if (typeof handler !== 'function') continue;
@@ -59,12 +68,22 @@ function fakeJquery(ajax) {
         for (const handler of pending) handler.apply(context, args);
       },
     };
+    return callbacks;
   };
   $.each = (collection, callback) => {
     Array.prototype.forEach.call(collection, (value, index) => callback.call(value, index, value));
     return collection;
   };
-  if (ajax) $.ajax = ajax;
+  const prefilters = [];
+  $.ajaxPrefilter = filter => prefilters.push(filter);
+  if (ajax) $.ajax = function (settings) {
+    const xhr = ajax.apply(this, arguments);
+    if (xhr) {
+      xhr.settings = { ...settings };
+      for (const filter of prefilters) filter(xhr.settings, settings, xhr);
+    }
+    return xhr;
+  };
   return $;
 }
 
@@ -144,14 +163,29 @@ for (const outcome of ['success', 'error']) {
       .success(() => calls.push('success'))
       .complete(() => calls.push('second'))
       .error(() => calls.push('error'))
-      .always(() => calls.push('always'));
+      .always(() => {
+        calls.push('always');
+        jqXHR.always(() => calls.push('nested'));
+      });
     if (outcome === 'success') jqXHR.succeed('saved');
     else jqXHR.failWith(500, 'error');
     jqXHR.complete(() => calls.push('late'));
 
-    assert.deepEqual(calls, [outcome, 'always', 'first', 'second', 'late']);
+    assert.deepEqual(calls, [outcome, 'always', 'nested', 'first', 'second', 'late']);
   });
 }
+
+test('the original complete option runs before chained completion handlers', () => {
+  const calls = [];
+  const jqXHR = fakeJqXHR({});
+  const $ = fakeJquery(() => jqXHR);
+  loadCompat($);
+  $.ajax({ complete: () => calls.push('option') }).complete(() => calls.push('chain'));
+
+  jqXHR.succeed('saved');
+
+  assert.deepEqual(calls, ['option', 'chain']);
+});
 
 test('a jqXHR that already has the methods keeps its own', () => {
   const own = { success() {}, error() {}, complete() {} };
