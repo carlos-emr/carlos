@@ -1487,6 +1487,24 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @ValueSource(strings = { "viewIncomingDocPageAsPdf", "viewIncomingDocPageAsImage" })
+    void shouldReturnNotFound_whenIncomingPdfHasAlreadyBeenFiled(String method) throws Exception {
+        Path incoming = Files.createDirectories(tempDir.resolve("incoming"));
+        Files.createDirectories(incoming.resolve("1/Fax"));
+        CarlosProperties.getInstance().setProperty("INCOMINGDOCUMENT_DIR", incoming.toString());
+        authorizeIncomingPreview("FAKE-filed.pdf");
+        request.setMethod("GET");
+        request.setParameter("method", method);
+
+        action.execute(request, response, messages);
+
+        assertThat(response.getStatus()).isEqualTo(404);
+        assertThat(response.getHeader("Content-Disposition")).isNull();
+        assertThat(response.getHeader("Retry-After")).isNull();
+        assertThat(response.getContentAsByteArray()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "viewIncomingDocPageAsPdf", "viewIncomingDocPageAsImage" })
     void shouldReportCorruptIncomingPdfAsFailureWithoutCapacityRetry(String method) throws Exception {
         Path file = createIncomingPdf(new org.apache.pdfbox.pdmodel.common.PDRectangle(120, 160));
         Files.writeString(file, "not a PDF");

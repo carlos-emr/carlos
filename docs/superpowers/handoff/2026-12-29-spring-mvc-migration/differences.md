@@ -9,7 +9,7 @@ Every change that a clinic, an administrator or a developer can notice is writte
 
 **How a number becomes a row there.** While a module is worked on, its differences have numbers of their own, such as `rx-1`, in `differences/<module>.md` and in `tables/later/<module>.tsv` (the
 comparison of both versions reads them there). When the module is merged, each entry that somebody can notice becomes a row of the page with the next free number; an entry that
-nobody can notice gets none. The rows are renumbered once, at the end. The older numbers with D come from one common list; the next free one is D152.
+nobody can notice gets none. The rows are renumbered once, at the end. The older numbers with D come from one common list; the next free one is D153.
 
 ## Numbers that are rows already (D-number → row)
 
@@ -159,6 +159,10 @@ D150. An incomplete appointment could reach the database and produce a server er
 ## Withdrawing SMART grants
 
 D151. Withdrawing grants established through ONE ID could leave the grants revoked even though the audit failed and the administrator saw an error. CARLOS now commits the revocation and the SMART success audit together. A failed audit leaves the grants unchanged. `SmartAdminRevocationDaoIntegrationTest` covers success, a retry after a write conflict and rollback.
+
+## Incoming PDF previews
+
+D152. Previewing an incoming PDF after it had been filed or removed could show a server error. When the source is already missing, both the image preview and the extracted PDF page now return 404. A corrupt PDF still reports an error and a busy worker still advises retrying. `ManageDocumentControllerTest` covers both preview formats.
 
 ## Test fixtures
 

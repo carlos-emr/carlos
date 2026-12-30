@@ -1973,6 +1973,10 @@ public class ManageDocumentController extends PageSupport {
         int pageNumber = Integer.parseInt(pageNum);
 
         response.setHeader("Cache-Control", "no-store");
+        if (Files.notExists(file.toPath())) {
+            response.sendError(HttpServletResponse.SC_NOT_FOUND, "This document page is not available.");
+            return;
+        }
         try (IncomingPdfPage extracted = new IncomingPdfPage()) {
             boolean found = BoundedPdfTask.runWithin(30, "incoming-document-page-extract", () -> {
                 Path staged = PathValidationUtils.createSecureTempFile("incoming-page-", ".pdf").toPath();
@@ -2418,6 +2422,9 @@ public class ManageDocumentController extends PageSupport {
 
         // Re-validate file path at point of use for static analysis visibility
         File validatedFile = PathValidationUtils.validateExistingPath(file, baseDir);
+        if (Files.notExists(validatedFile.toPath())) {
+            return null;
+        }
 
         return BoundedPdfTask.runWithin(30, "incoming-document-page-render",
                 () -> renderIncomingPage(validatedFile, documentCacheDir, sanitizedPdfName, pageNum));
