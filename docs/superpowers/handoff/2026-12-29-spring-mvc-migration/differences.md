@@ -9,7 +9,7 @@ Every change that a clinic, an administrator or a developer can notice is writte
 
 **How a number becomes a row there.** While a module is worked on, its differences have numbers of their own, such as `rx-1`, in `differences/<module>.md` and in `tables/later/<module>.tsv` (the
 comparison of both versions reads them there). When the module is merged, each entry that somebody can notice becomes a row of the page with the next free number; an entry that
-nobody can notice gets none. The rows are renumbered once, at the end. The older numbers with D come from one common list; the next free one is D154.
+nobody can notice gets none. The rows are renumbered once, at the end. The older numbers with D come from one common list; the next free one is D155.
 
 ## Numbers that are rows already (D-number → row)
 
@@ -170,6 +170,10 @@ D153. Opening the editor without a valid list name or adding codes with a missin
 ## Patient letter template uploads
 
 D8. If a letter template upload stopped early, the template manager could return without a message. The page now explains why it saved nothing. Each message appears once. Template validation and deletion messages remain in place. `ErrorListPagesJspIntegrationTest` checks the populated and empty views.
+
+## Printing chart notes
+
+D154. A missing section flag or note selection could cause a server error. A section stays unchecked if its flag is absent. A missing selection gives 400 before PDF assembly. An explicitly empty selection still allows a printout of the selected sections. `ChartPrintReadAccessUnitTest` checks the section flags, note identifiers and missing selection.
 
 ## Test fixtures
 

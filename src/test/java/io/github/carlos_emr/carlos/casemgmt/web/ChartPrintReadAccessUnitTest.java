@@ -418,6 +418,39 @@ class ChartPrintReadAccessUnitTest extends CarlosUnitTestBase {
         verify(manager, never()).filterNotes(any(), anyString(), anyCollection(), eq("8"));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"printCPP", "printRx", "both"})
+    void shouldPrintOnlyTheSelectedNotes_whenSectionFlagsAreMissing(String missing) throws Exception {
+        if (!"printRx".equals(missing)) request.removeParameter("printCPP");
+        if (!"printCPP".equals(missing)) request.removeParameter("printRx");
+        request.setParameter("pType", "");
+        request.setParameter("notes2print", "99001");
+
+        try (var renderer = mockConstruction(CaseManagementPrint.class)) {
+            entry.print(request, response);
+
+            assertThat(renderer.constructed()).hasSize(1);
+            verify(renderer.constructed().getFirst()).doPrint(eq(login), eq(101), eq(false), aryEq(new String[]{"99001"}),
+                    eq(false), eq(false), eq(false), eq(false), eq(false), eq(false), isNull(), isNull(), eq(request), any());
+        }
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getContentType()).isEqualTo("application/pdf");
+    }
+
+    @Test
+    void shouldRefuseBeforeAssemblingAPdf_whenTheNoteSelectionIsMissing() throws Exception {
+        request.removeParameter("notes2print");
+
+        try (var renderer = mockConstruction(CaseManagementPrint.class)) {
+            entry.print(request, response);
+
+            assertThat(renderer.constructed()).isEmpty();
+        }
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(response.getHeader("Content-Disposition")).isNull();
+        assertThat(response.getContentAsByteArray()).isEmpty();
+    }
+
     @Test
     void shouldPassOnlyTheCanonicalAuthorizedPatientToPdfAssembly_whenSelectedChartReadIsGranted() throws Exception {
         useCanonicalAliases();

@@ -4246,6 +4246,10 @@ public class CaseManagementEntryController extends PageSupport {
             return null;
         }
 
+        if (ids == null) {
+            sendPrintError(response, HttpServletResponse.SC_BAD_REQUEST, "Missing note selection");
+            return null;
+        }
         boolean printAllNotes = "ALL_NOTES".equals(ids);
         String[] noteIds;
         if (ids.length() > 0) {
@@ -4253,8 +4257,8 @@ public class CaseManagementEntryController extends PageSupport {
         } else {
             noteIds = new String[]{};
         }
-        boolean printCPP = request.getParameter("printCPP").equalsIgnoreCase("true");
-        boolean printRx = request.getParameter("printRx").equalsIgnoreCase("true");
+        boolean printCPP = Boolean.parseBoolean(request.getParameter("printCPP"));
+        boolean printRx = Boolean.parseBoolean(request.getParameter("printRx"));
         boolean printLabs = request.getParameter("printLabs") != null && request.getParameter("printLabs").equalsIgnoreCase("true");
         boolean printPreventions = request.getParameter("printPreventions") != null && request.getParameter("printPreventions").equalsIgnoreCase("true");
         boolean printAllergies = request.getParameter("printAllergies") != null && request.getParameter("printAllergies").equalsIgnoreCase("true");
