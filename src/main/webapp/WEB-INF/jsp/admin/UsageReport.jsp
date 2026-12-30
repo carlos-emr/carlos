@@ -238,7 +238,7 @@
         customFilter.setEndDate(endDate);
         useOfRemindersAlerts += ticklerManager.getTicklers(loggedInInfo, customFilter).size();
 
-        int labs = providerInboxRoutingDao.howManyDocumentsLinkedWithAProvider(providerNo);
+        long labs = providerInboxRoutingDao.countLabsReceivedByProvider(providerNo, startDate, exclusiveEndDate);
 %>
 
 <fieldset>
