@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "151780bfe5d3df1f747ffdf41b4718fd3bb0d998",
+  "comparisonSha256": "4b793f746a03e3131f2dc7271074f88be53dac306052622abf9276c91a9b19a2",
+  "baselineCommit": "7601295732d36c9b09ad20cd972a7ea8eb641f79",
+  "baselineSourceTree": "151780bfe5d3df1f747ffdf41b4718fd3bb0d998",
+  "baselineReportSha256": "f0bb69699c51a0ea09b3507d57c925ae9ad13381031fe7829c71cec64a5b0d32",
+  "baselineLane": "Merged chart and issue usage regression tests for #7554 on JDK 25 with H2 and JaCoCo 0.8.16 (733 passed, 1 skipped)",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/CaseManagementNoteDAO.java": {
+      "executableLines": 8,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "5a2cbf88b27f45d59b2346e9dc9aabe71b71a9bc"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/CaseManagementNoteDAOImpl.java": {
+      "executableLines": 417,
+      "lines": 69.7841726618705,
+      "instructions": 67.84608580274215,
+      "branches": 63.44086021505376,
+      "sourceBlob": "de4c96b020ca8444599267ce11e9acad1675544e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementView2Action.java": {
+      "executableLines": 1269,
+      "lines": 42.23798266351458,
+      "instructions": 38.52610374349505,
+      "branches": 22.371967654986523,
+      "sourceBlob": "e7e94739bcd2829a01a8d3f45d7259af90cc4451"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DemographicDaoImpl.java": {
+      "executableLines": 1401,
+      "lines": 52.60528194147038,
+      "instructions": 50.656092285508294,
+      "branches": 48.75846501128668,
+      "sourceBlob": "d054399312c85bc8792b49f08a467367f9276ea9"
+    }
+  }
+}

@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "c5ca994d9eebf8a77c665bfc7c6475d352dad74e",
+  "comparisonSha256": "d3a3fb2680f1387e6bf78453830a15a9c9f7a9c8ced7bd0fc48aa018ff095be0",
+  "baselineCommit": "9958b9cdb34e270b9488cd5655061fab9461b4c5",
+  "baselineSourceTree": "c5ca994d9eebf8a77c665bfc7c6475d352dad74e",
+  "baselineReportSha256": "229f9dce9e2489a1b1fc4ff13e0bf6a9fcf399cf0088aa2d01e2eec110c52745",
+  "baselineLane": "Chart history and consultation review checks for #7554 on JDK 25 with H2 and JaCoCo 0.8.16 (201 passed, 0 skipped)",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/ConsultationSearchPatients.java": {
+      "executableLines": 6,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "7ee0c0ee397e54583e77150408ddbc53e9c66dae"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/ConsultationServiceDao.java": {
+      "executableLines": 0,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "697ff69ee64db62fc8d6ef94956e76e73645f886"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/engine/history/ChartOpening.java": {
+      "executableLines": 32,
+      "lines": 78.125,
+      "instructions": 86.56716417910448,
+      "branches": 62.5,
+      "sourceBlob": "4160e0efc2bb8911e3ed5bfad9589e64ddce45e0"
+    }
+  }
+}

@@ -33,6 +33,8 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
 import io.github.carlos_emr.carlos.commn.model.Document;
+import io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse;
+import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.DocumentManager;
 import io.github.carlos_emr.carlos.managers.ProgramManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -89,12 +91,15 @@ public class DocumentService extends AbstractServiceImpl {
         // A first ctl_document row cannot authorize bytes shared by other charts.
         // Reuse the stored-owner policy, including DOC routes, programs, queues
         // and supported unassigned sentinels, before resolving any file path.
-        io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse
-                .requireStoredDocumentReadAccess(securityInfoManager, actor, id);
+        var patients = IncomingDocumentCapacityResponse.authorizedDownloadPatients(securityInfoManager, actor, id);
         java.nio.file.Path path = io.github.carlos_emr.carlos.utility.PathValidationUtils
                 .validateExistingDocumentPath(document.getDocumentFileFullPath()).toPath();
         if (!java.nio.file.Files.isRegularFile(path) || !java.nio.file.Files.isReadable(path)) {
             throw new IOException("Document content is unavailable");
+        }
+        // getDocument audits the metadata lookup, which precedes patient authorization.
+        for (Integer patient : patients) {
+            LogAction.addLog(actor, "DocumentService.getContent", "id=" + id, "", patient.toString(), "");
         }
         RestStreamingOutput content = output -> {
             try (var input = java.nio.file.Files.newInputStream(path, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {

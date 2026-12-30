@@ -343,6 +343,16 @@ class TemplateFlowSheetPrintJspIntegrationTest {
         return lines;
     }
 
+    @Test
+    void shouldKeepVisitOnFilterAndBackLinks_whenPrintingFromTracker() throws Exception {
+        var page = open(server.request(PRINT).parameter("demographic_no", String.valueOf(PATIENT))
+                .parameter("template", "fakeprint").parameter("htracker", "true").parameter("appointmentNo", "501"));
+
+        assertThat(page.expectFirst("a[href*=ViewHealthTracker]").attr("href")).contains("appointmentNo=501");
+        assertThat(page.expectFirst("#lastOnly-btn").attr("href")).contains("htracker", "appointmentNo=501");
+        assertThat(page.expectFirst("#flowsheetPrintForm input[name=appointmentNo]").val()).isEqualTo("501");
+    }
+
     /** The page on which the items are chosen, in one of its views. */
     private Document selection(String view) throws Exception {
         var request = server.request(PRINT).parameter("demographic_no", String.valueOf(PATIENT)).parameter("template", "fakeprint");

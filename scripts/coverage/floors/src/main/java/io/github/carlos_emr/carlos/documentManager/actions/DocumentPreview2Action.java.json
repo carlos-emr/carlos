@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/DocumentPreview2Action.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 460,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "d4d28d5466226b5a75f9f875dcbfd27f26a5d8f8"
+    "sourceBlob": "89c7e81b0ee53ffd57e4c9648084fa416337d5a1"
   },
-  "evidenceSha256": "0b682d0b7dbcb612fc8a7b6d9c7d529bd13e10581055b49827e1df00d305211b"
+  "evidenceSha256": "9be684212b6abf20b126b708057f13c8387c97ba362e24bf2da53b0f9915a330"
 }

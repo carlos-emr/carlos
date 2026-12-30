@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/history/ChartHistory.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 244,
+    "executableLines": 246,
     "lines": 100.0,
     "instructions": 99.82738780207134,
     "branches": 96.5065502183406,
-    "sourceBlob": "1327627e9e44c1fd9ed85881ccaff412a4e4959b"
+    "sourceBlob": "ef0fffcfd54a494ec206c9fe4bab4887a82ab18c"
   },
-  "evidenceSha256": "88359d986c5c02c9af97c86292b3245b9c9b30d023ef1f5f15e20524b02eefc2"
+  "evidenceSha256": "bc2802e9bafaed541d25572585303a152fd48b2f18acc2833da353af63f4b2c5"
 }

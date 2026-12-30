@@ -1,0 +1,180 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "bd8c525e9e31fb84166ca38007c32197c814ff33",
+  "comparisonSha256": "5b23bf638b10cf128667473ae10ad1c28403459c3dacd1c5c81c07930a0373ab",
+  "baselineCommit": "000f284270c63f8e1531216d69b05b0c5960c24c",
+  "baselineSourceTree": "bd8c525e9e31fb84166ca38007c32197c814ff33",
+  "baselineReportSha256": "5028c0d1d642ac437c30e2c13659de93a00eb79e972f6de48c4cae92799f7608",
+  "baselineLane": "Focused Java 25 and JaCoCo 0.8.16 on merged release changes from #7713 and #7768. Inbox, chart and eForm PDFs, delivery, demographic export, labs and audit tests. 1164 passed, no failures or skips.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/print/ChartPrintSections.java": {
+      "executableLines": 43,
+      "lines": 69.76744186046511,
+      "instructions": 68.52791878172589,
+      "branches": 58.62068965517241,
+      "sourceBlob": "d827a0eb976fd5131bc70197fd7788250138eff5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/print/OscarChartPrinter.java": {
+      "executableLines": 394,
+      "lines": 80.71065989847716,
+      "instructions": 84.11445485939812,
+      "branches": 60.33057851239669,
+      "sourceBlob": "f0a43beec3df10d308285a47fa67e5e73f762ee8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/service/CaseManagementPrintPdf.java": {
+      "executableLines": 230,
+      "lines": 66.95652173913044,
+      "instructions": 69.34959349593495,
+      "branches": 51.388888888888886,
+      "sourceBlob": "82d0ab0c527616e372b29d7691219c9d3d1aac56"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/InboxCategoryDao.java": {
+      "executableLines": 345,
+      "lines": 97.3913043478261,
+      "instructions": 96.03340292275574,
+      "branches": 86.53061224489795,
+      "sourceBlob": "228727e4000a09b5c2291e51898f35e49886d801"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/LegacyLabInboxDao.java": {
+      "executableLines": 135,
+      "lines": 73.33333333333333,
+      "instructions": 64.73551637279597,
+      "branches": 45.0,
+      "sourceBlob": "cbf4f136d68982315e971d8e7aa25f9f5d873439"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicExportAction42Action.java": {
+      "executableLines": 2700,
+      "lines": 52.51851851851852,
+      "instructions": 52.86695416067721,
+      "branches": 38.949798038084246,
+      "sourceBlob": "aa5310d8aa7688d2fa2b1e24fb598bb419e66cfc"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/DocumentPreview2Action.java": {
+      "executableLines": 460,
+      "lines": 93.26086956521739,
+      "instructions": 94.94123658661216,
+      "branches": 81.92771084337349,
+      "sourceBlob": "89c7e81b0ee53ffd57e4c9648084fa416337d5a1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/actions/AddEForm2Action.java": {
+      "executableLines": 456,
+      "lines": 83.7719298245614,
+      "instructions": 82.9192546583851,
+      "branches": 75.21367521367522,
+      "sourceBlob": "c8dcd8ebebf25adff04b5e9f009479c3beee458d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/actions/DownloadEFormPdf2Action.java": {
+      "executableLines": 88,
+      "lines": 73.86363636363636,
+      "instructions": 72.42339832869081,
+      "branches": 64.28571428571429,
+      "sourceBlob": "70289023bd90ffea07bfb863520e74e399f395ea"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/actions/SaveEFormAsEDoc2Action.java": {
+      "executableLines": 67,
+      "lines": 70.14925373134328,
+      "instructions": 67.9245283018868,
+      "branches": 65.0,
+      "sourceBlob": "aa39bdc6674b1d6b74a02a8b75c81c9cb7e85c8e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormBrowserPdfService.java": {
+      "executableLines": 966,
+      "lines": 65.63146997929607,
+      "instructions": 69.35305807021417,
+      "branches": 63.8719512195122,
+      "sourceBlob": "663d903d6903a7b92f707bb96e3a6d2a09ded05b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormRenderMessage.java": {
+      "executableLines": 30,
+      "lines": 93.33333333333333,
+      "instructions": 97.75280898876404,
+      "branches": 100.0,
+      "sourceBlob": "02e278872707dea5d73160bd7f50a5b82ff82d62"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/email/action/EmailCompose2Action.java": {
+      "executableLines": 126,
+      "lines": 96.03174603174604,
+      "instructions": 96.77914110429448,
+      "branches": 89.47368421052632,
+      "sourceBlob": "5c5b4bf465a9090c75458677b5e06ba924f2caba"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/email/admin/ManageEmails2Action.java": {
+      "executableLines": 167,
+      "lines": 77.8443113772455,
+      "instructions": 77.375,
+      "branches": 64.0625,
+      "sourceBlob": "37d8144797b96647d2439d577b1c461ae18b81ce"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/fax/action/Fax2Action.java": {
+      "executableLines": 750,
+      "lines": 80.53333333333333,
+      "instructions": 81.4039408866995,
+      "branches": 66.7464114832536,
+      "sourceBlob": "dc0181f29cd772fb7e5271cc438345d98b1a6f1f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/inboxhub/display/ManageInboxhub2Action.java": {
+      "executableLines": 108,
+      "lines": 92.5925925925926,
+      "instructions": 96.38989169675091,
+      "branches": 100.0,
+      "sourceBlob": "03dbbaa9a286852a7fdd058d7db88c6dc2af16eb"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/inboxhub/inboxdata/LabDataController.java": {
+      "executableLines": 218,
+      "lines": 63.30275229357798,
+      "instructions": 66.08391608391608,
+      "branches": 51.80722891566265,
+      "sourceBlob": "31b15cf82459e259d7ec396fb2e4acc75bd0e490"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/CMLHandler.java": {
+      "executableLines": 297,
+      "lines": 53.1986531986532,
+      "instructions": 62.913907284768214,
+      "branches": 53.59477124183007,
+      "sourceBlob": "c16d19c807aefa3800df6d97b3e23e462550aa09"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/util/GDMLLabHL7Generator.java": {
+      "executableLines": 99,
+      "lines": 95.95959595959596,
+      "instructions": 94.375,
+      "branches": 64.70588235294117,
+      "sourceBlob": "c64e2ad8d8303ab7c7a9ad011f6f91ca3c0c15ab"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/log/LogAction.java": {
+      "executableLines": 209,
+      "lines": 67.46411483253588,
+      "instructions": 64.90514905149051,
+      "branches": 62.857142857142854,
+      "sourceBlob": "1c8c82a593bb8c039feeeac6950b0fb6a91495be"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/EformDataManagerImpl.java": {
+      "executableLines": 122,
+      "lines": 70.49180327868852,
+      "instructions": 68.4297520661157,
+      "branches": 50.0,
+      "sourceBlob": "c2e1628f05ed61f0bc2074c429654aafbed035b4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/mds/data/CategoryData.java": {
+      "executableLines": 236,
+      "lines": 92.79661016949153,
+      "instructions": 90.0925925925926,
+      "branches": 80.61224489795919,
+      "sourceBlob": "51bc6aca343879628d12daecdeacdb454825d7f5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/tickler/pageUtil/TicklerList2Action.java": {
+      "executableLines": 233,
+      "lines": 82.40343347639485,
+      "instructions": 78.73462214411248,
+      "branches": 59.48275862068966,
+      "sourceBlob": "6bd6eeb6261b9ba5d2eeefd3dfdfd340053bc8e6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/EformTextOverflowException.java": {
+      "executableLines": 2,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "c7142cb0eebb33f7513e027ffec72943cf22dfb7"
+    }
+  }
+}

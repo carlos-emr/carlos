@@ -539,7 +539,12 @@
                             <dt class="col-5"><fmt:message key="hrm.displayHRMDocList.timeReceived"/></dt>
                             <dd class="col-7">${carlos:forHtml(vm.timeReceivedDisplay())}</dd>
                             <dt class="col-5"><fmt:message key="hrm.displayHRMDocList.reportStatus"/></dt>
-                            <dd class="col-7">${carlos:forHtml(vm.reportStatus())}</dd>
+                            <dd class="col-7">
+                                <fmt:message key="${vm.statusLabelKey()}" var="reportStatusLabel">
+                                    <fmt:param value="${vm.reportStatus()}"/>
+                                </fmt:message>
+                                ${carlos:forHtml(reportStatusLabel)}
+                            </dd>
                             <c:if test="${not empty vm.unmatchedProviders()}">
                                 <dt class="col-5">Unmatched Providers</dt>
                                 <dd class="col-7">${carlos:forHtml(vm.unmatchedProviders())}</dd>

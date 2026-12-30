@@ -43,7 +43,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
-import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
+import io.github.carlos_emr.carlos.lab.service.LabPatientAccess;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -134,7 +134,9 @@ public class ReportStatusUpdate2Action extends ActionSupport {
             ReportUpdate update = withDocumentWriteLock(labNo, lab_type, () -> {
                 // Resolve the audit patient after waiting and reauthorizing the actual document.
                 // A simultaneous reassignment must not leave this ACK referencing the old chart.
-                String demographic = status == 'A' ? getDemographicIdFromLab(lab_type, labNo) : null;
+                String demographic = status == 'A'
+                        ? LabPatientAccess.auditPatient(SpringUtils.getBean(PatientLabRoutingDao.class), labNo, lab_type)
+                        : null;
                 CommonLabResultData.ReportChainUpdate chain = CommonLabResultData.updateReviewedReportStatus(
                         labNo, actor, status, comment, lab_type, false, multiID);
                 return new ReportUpdate(chain, demographic);
@@ -295,14 +297,5 @@ public class ReportStatusUpdate2Action extends ActionSupport {
         } catch (IOException e) {
             logger.error("failed to return the cleared routing row count ({})", e.getClass().getSimpleName());
         }
-    }
-
-    private static String getDemographicIdFromLab(String labType, int labNo) {
-        String demographicID = "";
-        PatientLabRoutingDao dao = SpringUtils.getBean(PatientLabRoutingDao.class);
-        for (PatientLabRouting r : dao.findByLabNoAndLabType(labNo, labType)) {
-            demographicID = "" + r.getDemographicNo();
-        }
-        return demographicID;
     }
 }

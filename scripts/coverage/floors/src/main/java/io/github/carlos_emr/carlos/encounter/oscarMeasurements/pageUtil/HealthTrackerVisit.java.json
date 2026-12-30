@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/HealthTrackerVisit.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 6,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "b1da1cb0b8590678859448758889459258014e43"
+  },
+  "evidenceSha256": "c7f10f0536a53d9a5a6e1bc80e3294d44e6bbb5f9f03c473642aa1acb5f3056b"
+}

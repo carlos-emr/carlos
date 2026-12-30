@@ -572,8 +572,7 @@
                     <%
                         Set<TicklerComment> tComments = t.getComments();
                         for (TicklerComment tc : tComments) {
-                            // TicklerComment.provider is @NotFound(IGNORE); an orphaned legacy comment
-                            // has a null provider and must not abort the page.
+                            // Preserve historical comments even when the author no longer exists.
                             Provider commentProvider = tc.getProvider();
                     %>
                     <tr class="tickler-comment-row">

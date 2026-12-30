@@ -46,7 +46,7 @@ import java.util.Set;
  * MariaDB table {@code HRMDocument}.
  *
  * <p>Enforces MariaDB {@code utf8mb4 VARCHAR(255)} Unicode code-point capacity for
- * {@link #description} and exposes eager read-only child associations for accompanying
+ * {@link #description} and exposes lazy read-only child associations for accompanying
  * subclasses, demographic links, and provider routing records.</p>
  *
  * @since 2026-12-19
@@ -151,17 +151,17 @@ public class HRMDocument extends AbstractModel<Integer> {
     private String displayName;
 
     @org.hibernate.annotations.BatchSize(size = 50)
-    @OneToMany(fetch = FetchType.EAGER)
+    @OneToMany(fetch = FetchType.LAZY)
     @JoinColumn(name = "hrmDocumentId", insertable = false, updatable = false)
     private Set<HRMDocumentSubClass> accompanyingSubClasses = new LinkedHashSet<>();
 
     @org.hibernate.annotations.BatchSize(size = 50)
-    @OneToMany(fetch = FetchType.EAGER)
+    @OneToMany(fetch = FetchType.LAZY)
     @JoinColumn(name = "hrmDocumentId", insertable = false, updatable = false)
     private Set<HRMDocumentToDemographic> matchedDemographics = new LinkedHashSet<>();
 
     @org.hibernate.annotations.BatchSize(size = 50)
-    @OneToMany(fetch = FetchType.EAGER)
+    @OneToMany(fetch = FetchType.LAZY)
     @JoinColumn(name = "hrmDocumentId", insertable = false, updatable = false)
     private Set<HRMDocumentToProvider> matchedProviders = new LinkedHashSet<>();
 

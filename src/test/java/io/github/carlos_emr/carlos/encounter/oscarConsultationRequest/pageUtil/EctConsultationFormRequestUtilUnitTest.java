@@ -326,7 +326,7 @@ class EctConsultationFormRequestUtilUnitTest extends CarlosUnitTestBase {
         request.setReferralDate(new java.util.Date(0));
         request.setProfessionalSpecialist(specialist);
         request.setDemographicContact(link);
-        when(mockConsultationRequestDao.find(77)).thenReturn(request);
+        when(mockConsultationRequestDao.getConsultation(77)).thenReturn(request);
         return request;
     }
 

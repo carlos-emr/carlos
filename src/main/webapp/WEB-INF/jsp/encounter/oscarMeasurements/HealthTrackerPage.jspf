@@ -57,6 +57,7 @@
 
     Parameters:
       demographic_no - required, the patient
+      appointmentNo  - chart visit, validated by HealthTracker.jsp and checked again on save
       template       - flowsheet name; defaults to "tracker"
       numEle         - how many history values per measurement (max 6)
       sdate / edate  - inclusive observation-date window
@@ -413,12 +414,14 @@
 
     boolean undiagnosedFlowsheetInUse =
             !"tracker".equals(temp) && !diagnosed.contains(temp) && undiagnosedNames.contains(temp);
-    String trackerRoute = request.getContextPath() + "/encounter/oscarMeasurements/ViewHealthTracker";
+    String trackerRoute = request.getContextPath() + "/encounter/oscarMeasurements/ViewHealthTracker"
+            + "?demographic_no=" + safeDemoNoUri + "&appointmentNo="
+            + SafeEncode.forUriComponent((String) request.getAttribute("trackerAppointmentNo"));
 %>
 
 <div class="card card-body py-2 mb-2 DoNotPrint" id="tracker-bar">
     <div class="d-flex flex-wrap align-items-center gap-1">
-        <a href="<%= trackerRoute %>?demographic_no=<%= safeDemoNoUri %>&template=tracker"
+        <a href="<%= SafeEncode.forHtmlAttribute(trackerRoute) %>&amp;template=tracker"
            class="btn btn-sm <%= "tracker".equals(temp) ? "btn-primary active" : "btn-outline-secondary" %>"
            title="<fmt:setBundle basename="oscarResources"/><fmt:message key="encounter.LeftNavBar.Tracker"/>">
             <i class="fa-solid fa-house"></i>
@@ -426,7 +429,7 @@
 
         <% for (String name : diagnosed) {
             MeasurementFlowSheet fsMeta = switcherFlowsheets.get(name); %>
-        <a href="<%= trackerRoute %>?demographic_no=<%= safeDemoNoUri %>&template=<carlos:encode value='<%= name %>' context="uriComponent"/>"
+        <a href="<%= SafeEncode.forHtmlAttribute(trackerRoute) %>&amp;template=<carlos:encode value='<%= name %>' context="uriComponent"/>"
            class="btn btn-sm <%= name.equals(temp) ? "btn-primary active" : "btn-outline-secondary" %>"
            title="Diagnosed">
             <carlos:encode value='<%= fsMeta.getDisplayName() %>' context="html"/>
@@ -448,7 +451,7 @@
                     MeasurementFlowSheet fsMeta = switcherFlowsheets.get(name); %>
                 <li>
                     <a class="dropdown-item <%= name.equals(temp) ? "active" : "" %>"
-                       href="<%= trackerRoute %>?demographic_no=<%= safeDemoNoUri %>&template=<carlos:encode value='<%= name %>' context="uriComponent"/>">
+                       href="<%= SafeEncode.forHtmlAttribute(trackerRoute) %>&amp;template=<carlos:encode value='<%= name %>' context="uriComponent"/>">
                         <carlos:encode value='<%= fsMeta.getDisplayName() %>' context="html"/>
                     </a>
                 </li>
@@ -547,7 +550,7 @@
                 <security:oscarSec roleName="<%=roleName$%>" objectName="_flowsheet" rights="w">
                     <div>
                         <a class="btn btn-secondary btn-lg"
-                           href="<%= request.getContextPath() %>/encounter/oscarMeasurements/adminFlowsheet/ViewEditFlowsheet?flowsheet=<%= safeTempUri %>&demographic=<%= safeDemoNoUri %>&add&htracker">
+                           href="<%= request.getContextPath() %>/encounter/oscarMeasurements/adminFlowsheet/ViewEditFlowsheet?flowsheet=<%= safeTempUri %>&demographic=<%= safeDemoNoUri %>&add&htracker&amp;appointmentNo=${carlos:forUriComponent(requestScope.trackerAppointmentNo)}">
                             <i class="fa-solid fa-circle-plus"></i> Add Measurements
                         </a>
                     </div>
@@ -563,6 +566,7 @@
                 <input type="hidden" name="ycoord" id="ycoord" value="<%= safeYcoord %>">
                 <input type="hidden" name="date" id="date" value="<%= today %>">
                 <input type="hidden" name="demographic_no" value="<%= safeDemoNoHtml %>">
+                <input type="hidden" name="appointmentNo" value="${carlos:forHtmlAttribute(requestScope.trackerAppointmentNo)}">
                 <input type="hidden" name="template" value="<carlos:encode value='<%= temp %>' context="htmlAttribute"/>">
                 <fieldset>
 <%
@@ -1118,7 +1122,7 @@
 <% if (isMeasurements) { %>
 <div class="save-all DoNotPrint">
     <a class="btn btn-secondary"
-       href="<%= request.getContextPath() %>/encounter/oscarMeasurements/ViewTemplateFlowSheetPrint?demographic_no=<%= safeDemoNoUri %>&template=<%= safeTempUri %>&htracker"
+       href="<%= request.getContextPath() %>/encounter/oscarMeasurements/ViewTemplateFlowSheetPrint?demographic_no=<%= safeDemoNoUri %>&template=<%= safeTempUri %>&htracker&amp;appointmentNo=${carlos:forUriComponent(requestScope.trackerAppointmentNo)}"
        title="Print this flowsheet">
         <i class="fa-solid fa-print"></i>
         <fmt:setBundle basename="oscarResources"/><fmt:message key="encounter.templateflowsheet.print"/>
@@ -1126,7 +1130,7 @@
     <security:oscarSec roleName="<%=roleName$%>" objectName="_flowsheet" rights="w">
         <security:oscarSec roleName="<%=roleName$%>" objectName="_flowsheet" rights="x">
             <a class="btn btn-secondary" title="Edit Flowsheet"
-               href="<%= request.getContextPath() %>/encounter/oscarMeasurements/adminFlowsheet/ViewEditFlowsheet?flowsheet=<%= safeTempUri %>&demographic=<%= safeDemoNoUri %>&htracker">
+               href="<%= request.getContextPath() %>/encounter/oscarMeasurements/adminFlowsheet/ViewEditFlowsheet?flowsheet=<%= safeTempUri %>&demographic=<%= safeDemoNoUri %>&htracker&amp;appointmentNo=${carlos:forUriComponent(requestScope.trackerAppointmentNo)}">
                 <i class="fa-solid fa-pencil"></i> Edit
             </a>
         </security:oscarSec>
@@ -1193,14 +1197,13 @@
     var contextPath = '<%= SafeEncode.forJavaScript(request.getContextPath()) %>';
     var demographicNo = '<%= safeDemoNoJs %>';
     var template = '<%= safeTempJs %>';
-    var trackerRoute = contextPath + '/encounter/oscarMeasurements/ViewHealthTracker';
+    var trackerRoute = '<%= SafeEncode.forJavaScript(trackerRoute) %>';
     // Measurements the decision support flagged as due. "Add overdue" opens
     // exactly these entry rows instead of every row on the flowsheet.
     var overdueMeasures = <%= overdueJson.toString() %>;
 
     function trackerUrl(extra) {
-        return trackerRoute + '?demographic_no=' + encodeURIComponent(demographicNo)
-                + '&template=' + encodeURIComponent(template) + (extra || '');
+        return trackerRoute + '&template=' + encodeURIComponent(template) + (extra || '');
     }
 
     /**

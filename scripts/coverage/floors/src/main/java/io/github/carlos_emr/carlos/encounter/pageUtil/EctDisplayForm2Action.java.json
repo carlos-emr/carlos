@@ -3,19 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayForm2Action.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 74,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "missedLines": [
-      138
-    ],
-    "missedBranchLines": [
-      68,
-      87,
-      121
-    ],
-    "executableLines": 51,
-    "sourceBlob": "09e03c49113ac3d78c1ace49012aa458b093fc56"
+    "sourceBlob": "7942b020b8bb0620e31f0e446ff7fb5dea89693a"
   },
-  "evidenceSha256": "9cf9bf51de3898806e80fee102e7acdde4d30bbe1c9b3ec7f7b4a0915d495235"
+  "evidenceSha256": "bc2802e9bafaed541d25572585303a152fd48b2f18acc2833da353af63f4b2c5"
 }

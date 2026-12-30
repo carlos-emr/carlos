@@ -129,7 +129,7 @@ public interface PreventionManager {
     public String getCustomPreventionItems();
 
     /**
-     * Returns lightweight prevention DTOs for a demographic, bypassing the EAGER
+     * Returns lightweight prevention DTOs for a demographic, bypassing the
      * PreventionExt collection. Enforces read privilege check.
      *
      * @param loggedInInfo LoggedInInfo the logged-in user context

@@ -26,7 +26,6 @@ import io.github.carlos_emr.carlos.commn.dao.FlowSheetCustomizationDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.dao.SecRoleDao;
-import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.commn.model.FlowSheetCustomization;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.encounter.data.EctProgram;
@@ -72,12 +71,10 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  * {@code _measurement w}, resolve the flowsheet the request named, and translate
  * the result into a Struts result.
  *
- * <p><b>Appointment link.</b> The saved measurements and note are linked to the
- * appointment this patient was last opened for from the day sheet, and only if
- * it is this patient's ({@link EncounterPatientContext#currentAppointment}). It
- * used to be the login-wide last-clicked appointment, so with another patient's
- * appointment opened since, this patient's measurements and note were linked to
- * the other patient's visit (issue #4673).
+ * <p><b>Appointment link.</b> The tracker carries the chart's appointment through
+ * navigation and submission. Verify it still belongs to this patient before
+ * writing either measurements or a note. The latest schedule selection in the
+ * session can belong to a different visit of the same patient (#7486).
  *
  * <p><b>Privilege choice.</b> The gate is {@code _measurement w}, matching the
  * sibling {@link EctMeasurements2Action} and the endpoint this replaces. The
@@ -193,12 +190,25 @@ public class HealthTrackerUpdate2Action extends ActionSupport {
             defaultDate = UtilDateUtilities.getToday("yyyy-MM-dd");
         }
 
+        int appointmentNo;
+        try {
+            appointmentNo = HealthTrackerVisit.fromRequest(request);
+        } catch (IllegalArgumentException invalidVisit) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+            return NONE;
+        }
+        if (appointmentNo != 0 && !EncounterPatientContext.isAvailableVisit(
+                appointmentDao.find(appointmentNo), Integer.toString(demographicNo))) {
+            response.sendError(HttpServletResponse.SC_CONFLICT, "The appointment is no longer available for this patient.");
+            return NONE;
+        }
+
         HealthTrackerSubmissionResult result = submissionService.submit(
                 flowSheet,
                 request::getParameter,
                 demographicNo,
                 loggedInInfo,
-                appointmentNo(request, demographicNo),
+                appointmentNo,
                 new EctProgram(session).getProgram(providerNo),
                 defaultDate);
 
@@ -211,7 +221,7 @@ public class HealthTrackerUpdate2Action extends ActionSupport {
             return "failure";
         }
 
-        response.sendRedirect(trackerUrl(request, demographicNo, template));
+        response.sendRedirect(trackerUrl(request, demographicNo, appointmentNo, template));
         return NONE;
     }
 
@@ -250,10 +260,11 @@ public class HealthTrackerUpdate2Action extends ActionSupport {
      * Builds the same-origin redirect back to the tracker, carrying the scroll
      * position so the clinician lands where they left off.
      */
-    private static String trackerUrl(HttpServletRequest request, int demographicNo, String template) {
+    private static String trackerUrl(HttpServletRequest request, int demographicNo, int appointmentNo, String template) {
         StringBuilder url = new StringBuilder(request.getContextPath())
                 .append("/encounter/oscarMeasurements/ViewHealthTracker?demographic_no=")
                 .append(demographicNo)
+                .append("&appointmentNo=").append(appointmentNo)
                 .append("&template=")
                 .append(Encode.forUriComponent(template == null ? "" : template));
 
@@ -272,12 +283,5 @@ public class HealthTrackerUpdate2Action extends ActionSupport {
                 flowSheetCustomizationDao.getFlowSheetCustomizations(template, providerNo, demographicNo);
         return MeasurementTemplateFlowSheetConfig.getInstance()
                 .getFlowSheet(template, providerNo, demographicNo, customizations);
-    }
-
-    /** This patient's own current appointment, or {@code 0} when there is none. */
-    private int appointmentNo(HttpServletRequest request, int demographicNo) {
-        Appointment current = EncounterPatientContext.currentAppointment(
-                request, Integer.toString(demographicNo), appointmentDao);
-        return current == null ? 0 : current.getId();
     }
 }

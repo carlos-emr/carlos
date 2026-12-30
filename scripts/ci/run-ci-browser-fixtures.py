@@ -20,8 +20,9 @@ ASSERTIONS = ('complete-ci-browser-selection', 'real-locked-browser-and-assertio
 
 
 def workflow_commands(text):
+    # Include each standalone Node command in a multiline run block as well as single-line steps.
     return [match[1].split() for match in re.finditer(
-        r'^\s*run: (node(?: --test)? scripts/[^\s]+\.js)\s*$', text, re.M)
+        r'^[ \t]*(?:run: )?(node(?: --test)? scripts/[^\s]+\.js)[ \t]*$', text, re.M)
         if any(kind in match[1] for kind in ('browser', 'playwright', 'fixture'))]
 
 

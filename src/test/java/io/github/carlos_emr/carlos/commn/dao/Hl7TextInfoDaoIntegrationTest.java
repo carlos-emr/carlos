@@ -25,7 +25,11 @@ import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextInfo;
 import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
+import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.ProviderLabRoutingModel;
+import io.github.carlos_emr.carlos.managers.LabManagerImpl;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import org.hibernate.SessionFactory;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -137,6 +141,70 @@ public class Hl7TextInfoDaoIntegrationTest extends CarlosTestBase {
             assertThat(found).isNotNull();
             assertThat(found.getAccessionNumber()).isEqualTo("ACC002");
             assertThat(found.getFirstName()).isEqualTo("Jane");
+        }
+    }
+
+    @Nested
+    @DisplayName("findByLabIdList")
+    class LabIdLookup {
+
+        @BeforeEach
+        void setUp() {
+            for (int labNumber : List.of(101, 102, 103)) {
+                Hl7TextInfo info = new Hl7TextInfo();
+                info.setLabNumber(labNumber);
+                info.setReportStatus("F");
+                hl7TextInfoDao.persist(info);
+            }
+            entityManager.flush();
+            entityManager.clear();
+        }
+
+        @Test
+        void shouldReturnOnlyMatchingLabsInDescendingOrder_whenGivenLabNumbers() {
+            assertThat(hl7TextInfoDao.findByLabIdList(List.of(101)))
+                    .extracting(Hl7TextInfo::getLabNumber).containsExactly(101);
+            assertThat(hl7TextInfoDao.findByLabIdList(List.of(101, 102)))
+                    .extracting(Hl7TextInfo::getLabNumber).containsExactly(102, 101);
+        }
+
+        @Test
+        void shouldIgnoreDuplicateAndUnknownLabNumbers_whenLookingUpLabs() {
+            assertThat(hl7TextInfoDao.findByLabIdList(List.of(101, 999, 101, 102)))
+                    .extracting(Hl7TextInfo::getLabNumber).containsExactly(102, 101);
+            assertThat(hl7TextInfoDao.findByLabIdList(List.of(999))).isEmpty();
+        }
+
+        @Test
+        void shouldReturnEmptyListWithoutQuerying_whenNoLabNumbersProvided() {
+            var stats = entityManager.getEntityManagerFactory().unwrap(SessionFactory.class).getStatistics();
+            boolean enabled = stats.isStatisticsEnabled();
+            stats.setStatisticsEnabled(true);
+            try {
+                long before = stats.getPrepareStatementCount();
+                assertThat(hl7TextInfoDao.findByLabIdList(List.of())).isEmpty();
+                assertThat(hl7TextInfoDao.findByLabIdList(null)).isEmpty();
+                assertThat(stats.getPrepareStatementCount()).isEqualTo(before);
+            } finally {
+                stats.setStatisticsEnabled(enabled);
+            }
+        }
+
+        @Test
+        void shouldReturnOnlyPatientsHl7Labs_whenManagerLooksUpMultipleRoutes() {
+            int patient = 731001;
+            entityManager.persist(new PatientLabRouting(101, PatientLabRoutingDao.HL7, patient));
+            entityManager.persist(new PatientLabRouting(102, PatientLabRoutingDao.HL7, patient));
+            entityManager.persist(new PatientLabRouting(103, PatientLabRoutingDao.HL7, 731002));
+            entityManager.persist(new PatientLabRouting(103, "DOC", patient));
+            entityManager.flush();
+            entityManager.clear();
+
+            LoggedInInfo login = new LoggedInInfo();
+            login.setLoggedInProvider(new Provider("999998"));
+            LabManagerImpl manager = applicationContext.getAutowireCapableBeanFactory().createBean(LabManagerImpl.class);
+            assertThat(manager.getHl7TextInfo(login, patient))
+                    .extracting(Hl7TextInfo::getLabNumber).containsExactly(102, 101);
         }
     }
 

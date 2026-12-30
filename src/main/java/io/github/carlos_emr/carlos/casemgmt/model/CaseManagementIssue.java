@@ -190,7 +190,7 @@ public class CaseManagementIssue extends BaseObject {
     /**
      * deprecated too inefficient and too many dependencies use IssueDao
      */
-    @jakarta.persistence.ManyToOne(fetch = jakarta.persistence.FetchType.EAGER)
+    @jakarta.persistence.ManyToOne(fetch = jakarta.persistence.FetchType.LAZY)
     @jakarta.persistence.JoinColumn(name = "issue_id", insertable = false, updatable = false)
     public Issue getIssue() {
         return issue;

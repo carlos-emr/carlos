@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/ServiceSpecialistsDaoImpl.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 3,
+    "executableLines": 19,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "0d25ec86d62ba2f7ad86aae1d64790ac4622894f"
+    "sourceBlob": "0768b0923a02ce1b24e65d2c3407a76b86d5182e"
   },
-  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
+  "evidenceSha256": "bc2802e9bafaed541d25572585303a152fd48b2f18acc2833da353af63f4b2c5"
 }

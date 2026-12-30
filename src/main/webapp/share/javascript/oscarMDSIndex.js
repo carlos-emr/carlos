@@ -1647,7 +1647,7 @@ function popupConsultation(segmentId) {
 }
 
 function checkType(docNo) {
-    return docType[docNo];
+    return typeof docType !== 'undefined' && docType ? docType[docNo] : undefined;
 }
 
 function ForwardSelectedRows(files, searchProviderNo, status) {
@@ -1776,7 +1776,11 @@ function forwardLabs(files, providers, favorites) {
 }
 
 function updateDocLabData(doclabid) {//remove doclabid from global variables
-    const doclabidNum = doclabid
+    if (typeof docType === 'undefined' || !docType) {
+        refreshClassicInbox();
+        return;
+    }
+    const doclabidNum = doclabid;
     if (checkType(doclabid + "d") == "DOC") {
         doclabid += "d";
     }
@@ -1917,20 +1921,19 @@ function focusFirstDocLab() {
 
 function updateGlobalDataAndSideNav(doclabid, patientId) {
     const trimmedId = doclabid == null ? '' : String(doclabid).replace(/\s/g, '');
-    if (!trimmedId) {
+    // The paged reader refreshes the sidebar from the server and has no local patient map.
+    if (!trimmedId || typeof patientDocs === 'undefined' || !patientDocs) {
         return false;
     }
-    if (typeof patientDocs !== 'undefined' && patientDocs) {
-        const unmatched = patientDocs['-1'];
-        if (Array.isArray(unmatched)) {
-            const idx = unmatched.indexOf(trimmedId);
-            if (idx !== -1) {
-                unmatched.splice(idx, 1);
-            }
+    const unmatched = patientDocs['-1'];
+    if (Array.isArray(unmatched)) {
+        const idx = unmatched.indexOf(trimmedId);
+        if (idx !== -1) {
+            unmatched.splice(idx, 1);
         }
-        if (patientId !== null && patientId !== undefined && typeof addIdToPatient === 'function') {
-            addIdToPatient(trimmedId, patientId);
-        }
+    }
+    if (patientId !== null && patientId !== undefined && typeof addIdToPatient === 'function') {
+        addIdToPatient(trimmedId, patientId);
     }
     return true;
 }
@@ -2483,7 +2486,19 @@ function addDocToList(provNo, provName, docId) {
 }
 
 function removeLink(docType, docId, providerNo, e) {
-    return window.CarlosDocumentMetadata.unlink(docType, docId, providerNo, e, function () {
+    return window.CarlosDocumentMetadata.unlink(docType, docId, providerNo, e, function (result) {
+        // The classic reader replays pages without replacing previews that may have unsaved edits.
+        // Remove only the document that no longer has an active route matching the current filter.
+        const inbox = window.carlosInboxState;
+        if (inbox && docType === 'DOC' && typeof window.removeReport === 'function') {
+            const stillShown = inbox.searchProviderNo === '-1'
+                ? result.linkedProviders.some(link => !inbox.status || inbox.status === '-1' || inbox.status === link.status)
+                : inbox.searchProviderNo !== String(providerNo);
+            if (!stillShown) {
+                window.removeReport(docId, docType);
+                return;
+            }
+        }
         updateDocLabData(docId);
     });
 }

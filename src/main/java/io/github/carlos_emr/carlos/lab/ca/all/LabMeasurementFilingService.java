@@ -48,6 +48,7 @@ import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextInfo;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
+import io.github.carlos_emr.carlos.commn.model.MeasurementOffsets;
 import io.github.carlos_emr.carlos.commn.model.MeasurementsDeleted;
 import io.github.carlos_emr.carlos.commn.model.MeasurementsExt;
 import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
@@ -653,12 +654,17 @@ public class LabMeasurementFilingService {
 
     private void store(List<FiledMeasurementDto> results) {
         List<MeasurementsExt> extensions = new ArrayList<>();
+        var databaseZone = measurementDao.getDatabaseTimeZone();
+        var zone = databaseZone == null ? java.time.ZoneId.systemDefault() : databaseZone.toZoneId();
         for (FiledMeasurementDto result : results) {
             // Fresh transient entity per attempt: a rolled-back attempt's persist() may have already
             // assigned a database id in memory, which would fail a retry as a detached entity.
             Measurement measurement = result.newTransientMeasurement();
             measurementDao.persist(measurement);
             int measurementId = measurement.getId();
+            // DATETIME loses the offset. Use the same extension that chart reads already restore,
+            // in the filing transaction so a rollback cannot leave a reading without its offset.
+            MeasurementOffsets.observationOffset(measurement, zone).ifPresent(extensions::add);
             for (Map.Entry<String, String> extension : result.extensions().entrySet()) {
                 MeasurementsExt me = new MeasurementsExt();
                 me.setMeasurementId(measurementId);

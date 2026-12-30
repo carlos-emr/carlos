@@ -33,6 +33,7 @@ import ca.uhn.hl7v2.parser.PipeParser;
 import ca.uhn.hl7v2.util.Terser;
 import ca.uhn.hl7v2.validation.impl.NoValidation;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -447,7 +448,16 @@ public class AlphaHandler extends DefaultGenericHandler {
      */
     @Override
     public String getTimeStamp(int i, int j) {
-        return safeFormatDateTime(getRawField(getOBRSegment(i), 7, 0, 1, 1));
+        return collectionTime(i).display();
+    }
+
+    private LabTime collectionTime(int i) {
+        return parseLabTime(getRawField(getOBRSegment(i), 7, 0, 1, 1));
+    }
+
+    @Override
+    public Instant getObservationInstant(int i, int j) {
+        return collectionTime(i).measurementInstant(this::serviceTime);
     }
 
     /**
@@ -458,14 +468,18 @@ public class AlphaHandler extends DefaultGenericHandler {
      */
     @Override
     public String getServiceDate() {
+        return serviceTime().display();
+    }
+
+    private LabTime serviceTime() {
         int obrCount = getOBRCount();
         for (int i = 0; i < obrCount; i++) {
             String raw = getRawField(getOBRSegment(i), 7, 0, 1, 1);
             if (raw != null && !raw.isBlank()) {
-                return safeFormatDateTime(raw);
+                return parseLabTime(raw);
             }
         }
-        return safeFormatDateTime(safeTerser("/.MSH-7"));
+        return parseLabTime(safeTerser("/.MSH-7"));
     }
 
     /**

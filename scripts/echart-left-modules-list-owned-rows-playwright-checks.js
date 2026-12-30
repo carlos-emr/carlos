@@ -138,8 +138,7 @@ async function steps(s, { second, subject, docDescription, messageId, documentNo
     await row.waitFor({ state: 'attached' });
     const text = (await row.innerText()).trim();
     h.assert(text === `*${marker}*`, `An unread lab should be listed as *label*; got ${JSON.stringify(text)}`);
-    // EctDisplayLabAction22Action currently leaves formattedDate empty.
-    h.assert(await row.getAttribute('title') === `${marker} `, 'The lab row has the wrong full title');
+    h.assert(await row.getAttribute('title') === `${marker} 2026-10-19`, 'The lab row should show the collection date from OBR-7');
     const shown = await labs.shown();
     h.assert(shown === '1', `The Labs module counts ${shown} rows instead of the one owned lab`);
     const view = await s.popup(chart, row, 'chart-lab');
