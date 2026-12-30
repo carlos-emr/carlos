@@ -29,6 +29,7 @@ src/main/resources/uiResources_*.properties
 /catalina_base/*
 .settings/
 .vscode/
+/docs/*~
 tmp/
 .aider*
 /hs_err_pid*.log

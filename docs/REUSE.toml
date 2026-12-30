@@ -158,6 +158,8 @@ SPDX-License-Identifier = "CC-BY-4.0"
 path = [
   "copyright-header-carlos.md",
   "I18N-STANDARDS.md",
+  # CC BY covers the record's prose. The six files retain their own grants.
+  "legal/relicensing/phc-gpl2-plus-grant.md",
   "oscar-to-carlos-bootstrap-conversion.md",
   "oscar19-to-carlos-migration-plan.md",
   "superpowers/handoff/2026-12-10-phone-number-normalization/reports/task-B2-report.md",
@@ -195,6 +197,7 @@ path = [
   "cds-spec-crosswalk.json",
   "testing/release-2026.08-ci-browser-fixtures.json",
   "testing/release-2026.08-lifecycle-baselines.json",
+  "testing/release-2026.08-main-changes.json",
   "testing/release-2026.08-node-cases.json",
   "testing/release-2026.08-verification.json",
 ]
@@ -212,6 +215,7 @@ SPDX-License-Identifier = "AGPL-3.0-or-later AND CC-BY-4.0"
 # Review and release records in JSON, which cannot hold a comment.
 [[annotations]]
 path = [
+  "cds-export-progress.json",
   "cds-export-spec-review.json",
   "native-forms/browser-results.json",
   "native-forms/evidence/*.json",
