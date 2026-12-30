@@ -3985,7 +3985,11 @@ function updateCPPNote() {
                             setTimer();
                             return;
                         }
-                        if (!chartPanelComplete(request)) return;
+                        if (!chartPanelComplete(request)) {
+                            // Keep the existing editor protected as on a failed chart reload.
+                            setTimer();
+                            return;
+                        }
                         destroyNoteIssueAutocomplete();
                         $("notCPP").update(request.responseText);
                         if (typeof initializeChartNotes === "function") initializeChartNotes($("notCPP"));

@@ -128,6 +128,21 @@ for (const [name, landing] of [['the sign-in page', '/carlos/logoutPage'], ['fac
   });
 }
 
+test('an incomplete 200 after Save keeps the editor, reports a failed reload and resumes autosave', () => {
+  const h = harness();
+  const errors = [];
+  h.context.showChartLoadError = id => errors.push(id);
+  h.context.saveNoteAjax('save', 'list');
+  const response = { status: 200, responseText: '<div id="encMainDiv">partial chart</div>' };
+  h.requests[0].options.onSuccess(response);
+  h.requests[0].options.onComplete(response);
+  assert.deepEqual(errors, ['notCPP']);
+  assert.deepEqual(h.replaced, []);
+  assert.equal(h.editor.value, TYPED);
+  assert.equal(h.editor.disabled, false);
+  assert.ok(h.effects.includes('resume autosave'));
+});
+
 test('Save refused with 401 keeps the editor and says to sign in again', () => {
   const h = harness();
   h.context.saveNoteAjax('save', 'list');
