@@ -369,6 +369,24 @@ class MeasurementGraphErrorResponseUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldStillPlotDailyA1cAsPercent_whenMeasurementHistoryHasOnlyALowerBound() throws Exception {
+        // The daily measurement chart keeps its original update and conversion rules. Only
+        // the actualLab source plots each collection separately.
+        request.setParameter("method", "labRef");
+        request.setParameter("type", "A1C");
+        when(extensions.getMeasurementsExtByMeasurementId(42)).thenReturn(List.of(extension("minimum", "4")));
+        AtomicReference<MeasurementChart> rendered = new AtomicReference<>();
+        executeChartFrom(type -> List.of(measurement(type, "A1C", "%", "7.1"),
+                measurement(type, "A1C", "%", "0.095")), rendered);
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(datasets(rendered.get())).singleElement().satisfies(dataset -> {
+            assertThat(dataset).containsEntry("kind", "line");
+            assertThat(points(dataset)).singleElement().satisfies(point -> assertThat(point).containsEntry("y", 9.5));
+        });
+    }
+
+    @Test
     void shouldReadTheRequestedTypeForThePatient_whenNoMeasurementsAreGiven() throws Exception {
         request.setParameter("method", "lab");
         AtomicReference<List<Object>> lookedUp = new AtomicReference<>();
