@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/CVCMedicationLotNumber.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 41,
-    "lines": 4.88,
-    "instructions": 1.78,
-    "branches": 0.0,
-    "sourceBlob": "6ca5f26f53fced4a09b2c9ecc537767d49d25c9e"
+    "lines": 100.0,
+    "instructions": 84.61538461538461,
+    "branches": 50.0,
+    "executableLines": 2,
+    "sourceBlob": "099fc25d2261473e43e31ff129c238ef3f799e81"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "4351ce11e1c65e169db21be5b2c5df90b538c9fc36ab7f95d681fb885a8c1edb"
 }

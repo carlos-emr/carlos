@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/admin/service/RoleCatalogueService.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 88.63636363636364,
+    "executableLines": 37,
+    "sourceBlob": "ba898096395a18fd2e2a6f8d9b364cf03fd5a41a"
+  },
+  "evidenceSha256": "4351ce11e1c65e169db21be5b2c5df90b538c9fc36ab7f95d681fb885a8c1edb"
+}

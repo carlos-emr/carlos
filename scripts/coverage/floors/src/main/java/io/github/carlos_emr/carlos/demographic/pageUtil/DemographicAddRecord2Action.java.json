@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicAddRecord2Action.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 275,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "6adc6c8ca7a7b4397f95430e38cd78c89b6943d4"
+    "executableLines": 107,
+    "sourceBlob": "e10d9ed4b0dc5f3e7c22f73af5c708b2c677fe64"
   },
-  "evidenceSha256": "8f1b168bb6d49e167d9d165849135a677db3e052795f812d311ec404a5d878f1"
+  "evidenceSha256": "4351ce11e1c65e169db21be5b2c5df90b538c9fc36ab7f95d681fb885a8c1edb"
 }

@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/assembler/OnRaSummaryViewModelAssembler.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 37,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "634ecc322c589d1ceeba07b7b58745a6da25b782"
+    "executableLines": 13,
+    "sourceBlob": "9544677c18cd96bb4dc775f5e2903f198560d5e1"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "4351ce11e1c65e169db21be5b2c5df90b538c9fc36ab7f95d681fb885a8c1edb"
 }

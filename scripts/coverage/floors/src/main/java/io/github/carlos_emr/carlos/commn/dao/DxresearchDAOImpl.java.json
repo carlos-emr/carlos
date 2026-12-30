@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/DxresearchDAOImpl.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 276,
-    "lines": 58.62068965517241,
-    "instructions": 53.179190751445084,
-    "branches": 66.66666666666667,
-    "sourceBlob": "4136b68e99a125f159a34f5408f1a12c2df8977b"
+    "lines": 73.46938775510205,
+    "instructions": 66.8,
+    "branches": 78.57142857142857,
+    "executableLines": 49,
+    "sourceBlob": "b990d30a14a7d3afa17fe9ebcbda04af1a2cf2e9"
   },
-  "evidenceSha256": "7ab2295f0933eae426272258060315faba1cc92780398032b4d6a3ed5ecf415d"
+  "evidenceSha256": "4351ce11e1c65e169db21be5b2c5df90b538c9fc36ab7f95d681fb885a8c1edb"
 }

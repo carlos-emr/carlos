@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/FrenchWords.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 247,
     "lines": 100.0,
     "instructions": 99.43542695836274,
     "branches": 90.60402684563758,
-    "sourceBlob": "a1db61e6ff726b5bb6b47b3c36ee32182c4d290e"
+    "executableLines": 268,
+    "sourceBlob": "566a4cf3384493a94d93fb163812570a0628d4e6"
   },
-  "evidenceSha256": "8603ea67d43296f67050103ffe1cd420a2b3f6d2d338deb7692306308c442def"
+  "evidenceSha256": "4351ce11e1c65e169db21be5b2c5df90b538c9fc36ab7f95d681fb885a8c1edb"
 }

@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/StepDraft.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 58,
     "lines": 98.27586206896552,
     "instructions": 99.24385633270322,
     "branches": 94.0677966101695,
-    "sourceBlob": "9824247aae028ae3a45c9d262f73ba0b3553eec6"
+    "executableLines": 60,
+    "sourceBlob": "40dafce4bfe76aba513880645fcf5677b007f7e9"
   },
-  "evidenceSha256": "8603ea67d43296f67050103ffe1cd420a2b3f6d2d338deb7692306308c442def"
+  "evidenceSha256": "4351ce11e1c65e169db21be5b2c5df90b538c9fc36ab7f95d681fb885a8c1edb"
 }

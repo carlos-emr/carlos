@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/prevention/web/VaccineCatalogue2Action.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 65,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "9ee1bc2e96eed71d03dd466f7179ecce4304a391"
+    "executableLines": 9,
+    "sourceBlob": "2012c7e6aa4798a3a1439036f42a27ccfc1ba4d7"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "4351ce11e1c65e169db21be5b2c5df90b538c9fc36ab7f95d681fb885a8c1edb"
 }

@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/ViewOnGenRaSummary2Action.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 21,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "1ac04d72dcb4222eae7710b3a8deef8db2899c17"
+    "executableLines": 5,
+    "sourceBlob": "1f2db5cdf8a388280a8441bfe72e9ea082baec7c"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "4351ce11e1c65e169db21be5b2c5df90b538c9fc36ab7f95d681fb885a8c1edb"
 }
