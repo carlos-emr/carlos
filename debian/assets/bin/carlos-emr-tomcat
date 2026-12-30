@@ -27,17 +27,21 @@ readonly JSP_RUNNING="${JSP_WORK}/.jsp-cache-running"
 
 jsp_identity() {
     local apps=/usr/share/carlos-emr/webapp
-    # A change to a global Jasper setting such as trimSpaces also changes
-    # the generated servlet, even if the JSP and installed packages are unchanged.
+    local host_defaults="${CATALINA_BASE}/conf/Catalina/localhost/web.xml.default"
+    # Global and host-level Jasper settings such as trimSpaces can change
+    # the generated servlet even when the JSP and packages are unchanged.
     local files=(
         "${apps}/carlos/WEB-INF/classes/carlos-build.properties"
         "${CATALINA_HOME}/lib/jasper.jar"
         "${CATALINA_BASE}/conf/web.xml"
     )
+    if [ -e "${host_defaults}" ] || [ -L "${host_defaults}" ]; then
+        files+=("${host_defaults}")
+    fi
     if [ -d "${apps}/drugref2" ]; then
         files+=("${apps}/drugref2/WEB-INF/web.xml")
     fi
-    TZ=UTC LC_ALL=C stat -Lc '%d:%i:%z' -- "${files[@]}"
+    TZ=UTC LC_ALL=C stat -Lc '%n:%d:%i:%z' -- "${files[@]}"
 }
 
 write_marker() {
