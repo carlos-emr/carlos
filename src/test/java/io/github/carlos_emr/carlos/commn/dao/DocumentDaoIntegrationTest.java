@@ -164,9 +164,12 @@ public class DocumentDaoIntegrationTest extends CarlosTestBase {
         var ids = new java.util.ArrayList<Integer>();
         ids.add(active.getId());
         java.util.stream.IntStream.range(-499, 0).forEach(ids::add);
+        ids.add(null);
+        ids.add(active.getId());
         ids.add(retired.getId());
         assertThat(documentDao.findExistingDocumentNos(ids)).containsExactlyInAnyOrder(active.getId(), retired.getId());
         assertThat(documentDao.findExistingDocumentNos(List.of())).isEmpty();
+        assertThat(documentDao.findExistingDocumentNos(null)).isEmpty();
     }
 
     @Test

@@ -206,7 +206,6 @@
     <%
         java.util.Map<NoteDisplay, Integer> chartTargets = SpringUtils.getBean(ChartNoteLinkLoader.class)
                 .load(loggedInInfo, notesToDisplay);
-        int idx = 0;
 
         //Notes list will contain all notes including most recently saved
         //we need to skip this one when displaying
@@ -251,10 +250,7 @@
          *  Else show all notes withing the user preference
          */
         ArrayList<Boolean> fullTxtFormat = new ArrayList<Boolean>(noteSize);
-        int pos;
-        idx = 0;
-
-        for (pos = noteSize - 1; pos >= 0; --pos) {
+        for (int pos = noteSize - 1; pos >= 0; --pos) {
             NoteDisplay cmNote = notesToDisplay.get(pos);
 
             if (cmNote.isCpp()) {
@@ -300,9 +296,6 @@
             }
         } //end of for loop
 
-        boolean fulltxt;
-        pos = noteSize - 1;
-
         String issuesToHide = CarlosProperties.getInstance().getProperty("encounter.hide_notes_with_issue", "");
         String[] is = issuesToHide.split(",");
 
@@ -310,7 +303,7 @@
         int currentNcId = 0;
         String strCurrentNcId = null;
         // begin for loop for rendering notes
-        for (idx = 0; idx < noteSize; ++idx) {
+        for (int idx = 0; idx < noteSize; ++idx) {
 
             NoteDisplay note = notesToDisplay.get(idx);
             noteStr = note.getNote();
@@ -344,8 +337,8 @@
             boolean formattedNote = renderMarkdown && note.isTypedEncounterNote();
             String rawNote = noteStr == null ? "" : noteStr;
             noteStr = SafeEncode.forHtml(noteStr);
-            fulltxt = fullTxtFormat.get(pos);
-            --pos;
+            // The first pass visits every note in reverse order, including emails skipped above.
+            boolean fulltxt = fullTxtFormat.get(noteSize - 1 - idx);
             bgColour = CaseManagementViewAction.getNoteColour(note);
             if (fulltxt && formattedNote) {
                 // The formatted note, then its stored text in a template: the editor takes the text

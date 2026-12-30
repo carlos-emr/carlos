@@ -198,12 +198,34 @@ class GroupNoteVersionsJspIntegrationTest {
         assertThat(retry.html()).doesNotContain("mail text", "missing mail", "logId=42");
     }
 
+    @Test
+    void shouldKeepTheNextStaleNoteCollapsedWhenAnEmailIsHidden() throws Exception {
+        String preview = "0123456789".repeat(5);
+        List<NoteDisplay> page = List.of(local(711, "hidden mail"),
+                local(712, preview + " older details", new Date(0)), local(713, preview + " recent details"));
+        when(NOTE_LINKS.getLastLinksByNote(List.of(711L, 712L, 713L))).thenReturn(Map.of(
+                711L, new CaseManagementNoteLink(CaseManagementNoteLink.EMAIL, 45L, 711L)));
+        when(EMAILS.findReadableEmailLogIds(any(), eq(Set.of(45)))).thenReturn(Set.of());
+
+        Document html = render(NOTES, page);
+
+        assertThat(html.select(".note-contents").eachAttr("id")).containsExactly("n712", "n713");
+        assertThat(html.getElementById("full712").val()).isEqualTo("false");
+        assertThat(html.getElementById("txt712").text()).isEqualTo(preview);
+        assertThat(html.getElementById("full713").val()).isEqualTo("true");
+        assertThat(html.getElementById("txt713").text()).isEqualTo(preview + " recent details");
+    }
+
     private static NoteDisplayLocal local(long id, String text) {
+        return local(id, text, new Date());
+    }
+
+    private static NoteDisplayLocal local(long id, String text, Date observed) {
         CaseManagementNote note = new CaseManagementNote();
         note.setId(id);
         note.setNote(text);
         note.setProviderNo(PROVIDER);
-        note.setObservation_date(new Date());
+        note.setObservation_date(observed);
         note.setEncounter_type("");
         note.setSigned(true);
         note.setUuid("synthetic-" + id);
