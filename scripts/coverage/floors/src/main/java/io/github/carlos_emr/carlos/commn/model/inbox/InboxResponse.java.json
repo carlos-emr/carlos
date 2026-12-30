@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/inbox/InboxResponse.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 58,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "89f03750f122fd1222805632546daa0ca0176ad1"
+    "executableLines": 6,
+    "sourceBlob": "3ac55a86ec54ec4c0fcaa4f602842141ef77f2a4"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "89887638ff7dcb2ede7734a0403cd25fed88a7e3502167c2c69e546897dcd046"
 }

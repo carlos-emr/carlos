@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormLegacyLayout.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 93.75,
+    "instructions": 95.74036511156187,
+    "branches": 87.75510204081633,
+    "executableLines": 96,
+    "sourceBlob": "cba5ffbb8a8898b27f3ea25ad3dfc361909bbac4"
+  },
+  "evidenceSha256": "89887638ff7dcb2ede7734a0403cd25fed88a7e3502167c2c69e546897dcd046"
+}

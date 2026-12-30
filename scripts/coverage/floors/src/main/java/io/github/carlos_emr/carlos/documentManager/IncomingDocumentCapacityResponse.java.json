@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/documentManager/IncomingDocumentCapacityResponse.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 35,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "71444232575e76736d6e62b9722b4bf78cfa2516"
+    "executableLines": 37,
+    "sourceBlob": "81a1989ad64d13425f50364d71fa229ed24c3c4d"
   },
-  "evidenceSha256": "c3032e6d3eb13f20050b05d8a789cf8ee7cdee07f142b5eb026b77db3899616f"
+  "evidenceSha256": "89887638ff7dcb2ede7734a0403cd25fed88a7e3502167c2c69e546897dcd046"
 }
