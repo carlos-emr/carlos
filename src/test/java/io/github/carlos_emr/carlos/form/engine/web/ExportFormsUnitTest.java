@@ -65,6 +65,21 @@ import org.springframework.mock.web.MockHttpServletResponse;
 @Tag("unit")
 class ExportFormsUnitTest {
     @Test
+    void shouldRequireFormReadAccessAndPrintAnswers_whenThePlanHasNoRegistrationOrPaper() {
+        var sample = WebFixture.plan();
+        var plan = new FormPlan(sample.id(), sample.edition(), sample.release(), sample.specification(),
+                sample.title(), sample.language(), sample.region(), sample.manifest(), sample.questions(),
+                sample.groups(), sample.pages(), null, Map.of(), null, sample.behaviour(), sample.storage(),
+                null, sample.locales(), Map.of(), sample.operations(), Map.of());
+
+        assertThat(plan.right()).isEqualTo("_form");
+        assertThat(plan.chartExport().orElseThrow().report()).isNull();
+        assertThat(plan.printsPatientLine()).isTrue();
+        assertThat(FormPlan.readerFor(plan, null)).isSameAs(plan);
+        assertThat(FormPlan.readerFor(plan, "unrelated-source")).isSameAs(plan);
+    }
+
+    @Test
     void shouldResolveExactPatientSets_withoutMixingSelections() {
         var dao = mock(DemographicSetsDao.class);
         var sets = new ExportPatientSets(dao);
