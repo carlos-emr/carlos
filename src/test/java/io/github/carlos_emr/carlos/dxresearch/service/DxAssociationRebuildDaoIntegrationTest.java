@@ -189,10 +189,15 @@ class DxAssociationRebuildDaoIntegrationTest extends CarlosTestBase {
     void shouldKeepManualAdd_whenRebuildDropsGeneratedEntries() {
         resume.countDown();
         save(PATIENT, false);
+        charts.saveToDx(user, String.valueOf(PATIENT + 1), "E11");
         rebuild.rebuildAssociatedDiagnoses(user);
         assertThat(registry.getByDemographicNo(PATIENT)).singleElement()
                 .extracting(Dxresearch::getAssociation).isEqualTo((byte) 0);
-        assertThat(registry.getByDemographicNo(PATIENT + 1)).isEmpty();
+        assertThat(registry.getByDemographicNo(PATIENT + 1)).singleElement().satisfies(entry -> {
+            assertThat(entry.getAssociation()).isZero();
+            assertThat(entry.getCodingSystem()).isEqualTo("icd10");
+        });
+        assertThat(registry.getByDemographicNo(PATIENT + 2)).isEmpty();
     }
 
     private static IntStream patients() {

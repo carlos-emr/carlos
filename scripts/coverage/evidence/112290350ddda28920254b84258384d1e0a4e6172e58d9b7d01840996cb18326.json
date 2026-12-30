@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "5b40d36c94690749558d061798007f0e1e3a9fc0",
+  "comparisonSha256": "fa2fda151e72bbc2e9250ecd4ba544a3878fc5a6470f41aa3427d9d56bc67a05",
+  "baselineCommit": "40e48b6c82722c25f674b502b6d19a7dbdac8425",
+  "baselineSourceTree": "5b40d36c94690749558d061798007f0e1e3a9fc0",
+  "baselineReportSha256": "916302b8f5642bfd99faa6204a5a3c0c61916d08ef5c3b33cc576ba1ae85402d",
+  "baselineLane": "Focused JaCoCo on JDK 25, 51 passed: CaseManagementAppointmentArchiveUnitTest, DxAssociationRebuildDaoIntegrationTest, DxAssociationRebuildServiceUnitTest, DxresearchDaoIntegrationTest, CaseManagementOwnedNoteLockSaveIntegrationTest",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/service/CaseManagementManagerImpl.java": {
+      "executableLines": 1430,
+      "lines": 12.657342657342657,
+      "instructions": 11.555287373661185,
+      "branches": 6.934673366834171,
+      "sourceBlob": "b56a10a4d96bb9247a92c2a57372828315a67268"
+    }
+  }
+}
