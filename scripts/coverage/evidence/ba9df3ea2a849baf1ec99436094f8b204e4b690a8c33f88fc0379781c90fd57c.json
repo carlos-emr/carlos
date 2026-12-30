@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "e6d88df0debdc2af4017d11e1a4580b21b604004",
+  "comparisonSha256": "bc730a400e8f89bbc6a71feabd56685a0b64fd79afef6a34eef15cf03ee3c341",
+  "baselineCommit": "84f4e6cb10be6a3bf121cdc65b55181b3eb6f5f7",
+  "baselineSourceTree": "e6d88df0debdc2af4017d11e1a4580b21b604004",
+  "baselineReportSha256": "bd6dd74ba34ca6e9b56d2622badb8a719e32dd2cf51a0f1699a864315773dd32",
+  "baselineLane": "Merged release: focused ChartSpace, chart history, privilege and eConsult tests on JDK 25 (909 passed, 0 failed, 0 skipped)",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/form/engine/history/ChartHistory.java": {
+      "executableLines": 247,
+      "lines": 98.78542510121457,
+      "instructions": 97.45254745254745,
+      "branches": 92.66409266409266,
+      "sourceBlob": "8a6235f9310e7e93db190e2bce3f69f9c31b03f8"
+    }
+  }
+}
