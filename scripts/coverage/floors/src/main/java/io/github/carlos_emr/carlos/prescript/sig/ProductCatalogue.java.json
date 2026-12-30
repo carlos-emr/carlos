@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/ProductCatalogue.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 68,
+    "lines": 89.70588235294117,
+    "instructions": 92.08144796380091,
+    "branches": 82.3529411764706,
+    "sourceBlob": "0f2b0490e128ac7f3104e659ba83df722e8209c6"
+  },
+  "evidenceSha256": "a8650ea86e4506cb9f2fcf0a766bb97c6180ab8c397657ed8474b234abc666c0"
+}
