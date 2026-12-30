@@ -434,6 +434,7 @@ class ScopeInventoryTest(unittest.TestCase):
     def test_changed_release_build_inputs_need_ownership_but_test_scripts_do_not(self):
         scope = module_from("release_scope_build_inputs", "release-scope-audit.py")
         paths = ("scripts/build/GenerateJdbcRows.java",
+                 "scripts/build/GenerateSigCatalogue.java",
                  "scripts/build-demo-additive.sh", "scripts/check-demo-additive.sh",
                  "scripts/schema-contract.py", "scripts/check-war-container-apis.py",
                  "scripts/ci/check_service_war.py", "scripts/ci/wsdl/providers.py",

@@ -15005,6 +15005,21 @@
         "T05"
       ]
     },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/sig/ProductCatalogue.java": {
+      "reason": "The parser reads the bundled name index before interpreting a product heading. Verify conflicting names withhold a suggested quantity and a CDS dose while preserving the original directions.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/prescript/sig/ProductUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/Cds4SigInterpretationUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-cds-transfer-shared"
+      ],
+      "workstreams": [
+        "T05",
+        "T20"
+      ]
+    },
     "src/main/java/io/github/carlos_emr/carlos/prescript/util/RxUtil.java": {
       "reason": "Quantity and order-flow tests cover written and structured dispensing fields, one-sided bounds and preservation of historical text.",
       "tests": [
@@ -17381,6 +17396,22 @@
       ],
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/utility/MariaDbJdbcCompatibilityUnitTest.java"
+      ]
+    },
+    "scripts/build/GenerateSigCatalogue.java": {
+      "reason": "Maven generates the DrugRef name index shipped with the application. Check ingredient conflicts and aliases in the parser and the CDS export of written directions.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/prescript/sig/ProductUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/Cds4SigInterpretationUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-cds-transfer-shared"
+      ],
+      "workstreams": [
+        "T05",
+        "T20",
+        "T21"
       ]
     },
     "scripts/build/GenerateJdbcRows.java": {

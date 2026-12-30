@@ -85,12 +85,15 @@ debian/assets/config/*
 debian/carlos-ctl.pin
 pom.xml
 scripts/build/GenerateJdbcRows.java
+scripts/build/GenerateSigCatalogue.java
+database/mysql/development-drugref.sql
 dependencies-lock*.json
 local_repo/*
 .devcontainer/development/*
 .github/actions/dev-container/*
 .github/workflows/cds-*.yml
 
+src/main/java/io/github/carlos_emr/carlos/prescript/sig/*.java
 src/main/java/io/github/carlos_emr/carlos/prescript/util/RxUtil.java
 src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionData.java
 src/main/java/io/github/carlos_emr/carlos/prescript/data/UniqueMedicationList.java

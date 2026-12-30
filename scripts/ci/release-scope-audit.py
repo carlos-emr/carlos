@@ -37,6 +37,7 @@ def comparison(root, base, head):
 # scripts named by debian/rules so a new build input cannot silently escape.
 RELEASE_BUILD_INPUTS = frozenset({
     "scripts/build/GenerateJdbcRows.java",
+    "scripts/build/GenerateSigCatalogue.java",
     "scripts/build-demo-additive.sh",
     "scripts/check-demo-additive.sh",
     "scripts/ontario-clinic/browser.js",
