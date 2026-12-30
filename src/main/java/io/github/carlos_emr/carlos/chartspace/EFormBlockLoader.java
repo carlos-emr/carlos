@@ -132,7 +132,8 @@ public class EFormBlockLoader implements ChartSpaceBlockLoader {
                 return forms.stream().filter(form -> form.getRoleType() == null || form.getRoleType().isEmpty())
                         .toList();
             }
-            return EctDisplayEForm2Action.filterRoles(forms, providerNo,
+            return EctDisplayEForm2Action.filterRoles(forms,
+                    OscarRoleObjectPrivilege.providerGroup(securityInfoManager, providerNo),
                     OscarRoleObjectPrivilege.resolveActiveRoleNames(securityInfoManager, login));
         }
 

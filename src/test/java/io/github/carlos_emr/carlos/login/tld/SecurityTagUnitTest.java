@@ -251,11 +251,15 @@ class SecurityTagUnitTest extends CarlosUnitTestBase {
                 .thenReturn(List.of(privilege("admin", "_admin", "x", 0)));
         when(mockSecurityInfoManager.getRoles(loggedInInfo)).thenReturn(List.of(activeRole("admin")));
 
+        when(mockSecurityInfoManager.isRoleGroup(PROVIDER_NO)).thenReturn(false, true);
+
         // Three tags within the same HTTP request should only issue ONE SecurityInfoManager.getRoles() call.
         assertThat(createTag("admin," + PROVIDER_NO, "_admin", "r", false).doStartTag()).isEqualTo(EVAL_BODY_INCLUDE);
         assertThat(createTag("admin," + PROVIDER_NO, "_admin", "w", false).doStartTag()).isEqualTo(EVAL_BODY_INCLUDE);
         assertThat(createTag("admin," + PROVIDER_NO, "_admin", "r", false).doStartTag()).isEqualTo(EVAL_BODY_INCLUDE);
         org.mockito.Mockito.verify(mockSecurityInfoManager, org.mockito.Mockito.times(1)).getRoles(loggedInInfo);
+
+        org.mockito.Mockito.verify(mockSecurityInfoManager).isRoleGroup(PROVIDER_NO);
 
         // Next HTTP request (sharing the same HttpSession) immediately picks up mid-session role revocation.
         when(mockSecurityInfoManager.getRoles(loggedInInfo)).thenReturn(List.of());
@@ -268,8 +272,11 @@ class SecurityTagUnitTest extends CarlosUnitTestBase {
         nextTag.setRoleName("admin," + PROVIDER_NO);
         nextTag.setObjectName("_admin");
         nextTag.setRights("r");
+        when(mockPrivilegeDao.findByObjectNames(any()))
+                .thenReturn(List.of(privilege("admin", "_admin", "x", 0), privilege(PROVIDER_NO, "_admin", "x", 0)));
         assertThat(nextTag.doStartTag()).isEqualTo(SKIP_BODY);
         org.mockito.Mockito.verify(mockSecurityInfoManager, org.mockito.Mockito.times(2)).getRoles(loggedInInfo);
+        org.mockito.Mockito.verify(mockSecurityInfoManager, org.mockito.Mockito.times(2)).isRoleGroup(PROVIDER_NO);
     }
 
     @Test

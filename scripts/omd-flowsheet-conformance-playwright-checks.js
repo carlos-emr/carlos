@@ -37,6 +37,9 @@
  *      says it is shown for reference only, opens read-only (Delete only), and the legacy value
  *      is not part of what the form submits, so it is never re-saved as a new reading.
  *
+ * Add All must expose a dated input for each measurement on these three sheets.
+ * The other two OntarioMD sheets use the same check in flowsheet-review-filters and -findings.
+ * The diabetes, hypertension and asthma entries must also reach the open encounter draft.
  * The check owns a synthetic patient (runWorkflow) and removes its diagnoses and readings.
  *
  * Environment (see docs/ui-tests/deb-install-validation.md section 6):
@@ -46,14 +49,10 @@
 const h = require('./lib/playwright-harness');
 const { runWorkflow, expectValue } = require('./lib/workflow-session');
 
+const { prepareSheets, openFlowsheet, checkAddAll, ownMeasurements } = require('./lib/flowsheet-review');
+
 const NRTF_LABEL = 'Neurological exam: 128Hz tuning fork D1';
 const FTLS_LABEL = 'Neurological exam: 10g monofilament';
-
-async function openFlowsheet(session, chart, template, label) {
-  const link = chart.locator(`a[onclick*="ViewTemplateFlowSheet"][onclick*="template=${template}'"]`).first();
-  await link.waitFor({ state: 'visible' });
-  return session.popup(chart, link, label);
-}
 
 /**
  * The row's own add link. Its URL starts with ?measurement=<type>; the "Add all overdue"
@@ -71,16 +70,9 @@ async function selectOptions(page, selector) {
 
 async function workflow(session) {
   const { sql, patient, provider } = session;
-  // The chart offers a flowsheet only for a patient with a triggering diagnosis. Seeding them
-  // is set-up, not the behaviour under test (diagnosis-flowsheet covers the registry itself).
-  sql.execute(`INSERT INTO dxresearch (demographic_no, start_date, update_date, status, dxresearch_code, coding_system, providerNo)
-    VALUES (${patient}, CURDATE(), NOW(), 'A', '250', 'icd9', ${h.sqlString(provider)}),
-           (${patient}, CURDATE(), NOW(), 'A', '493', 'icd9', ${h.sqlString(provider)}),
-           (${patient}, CURDATE(), NOW(), 'A', '401', 'icd9', ${h.sqlString(provider)})`);
-  session.cleanup(() => sql.execute(`DELETE FROM dxresearch WHERE demographic_no=${patient};
-    DELETE FROM measurements WHERE demographicNo=${patient}`));
-
-  let chart = await session.chart();
+  const templates = ['diab2', 'ASTH', 'hyptension'];
+  ownMeasurements(session);
+  let chart = await prepareSheets(session, templates);
 
   await session.step('Queens CDM flowsheet warns about missing and overdue tuning-fork exams', async () => {
     const page = await session.context.newPage();
@@ -104,6 +96,7 @@ async function workflow(session) {
 
   await session.step('diabetes flowsheet lists monofilament and tuning fork separately; NRTF saves', async () => {
     const flowsheet = await openFlowsheet(session, chart, 'diab2', 'diabetes-flowsheet');
+    await checkAddAll(session, flowsheet, 'diab2');
     const text = await flowsheet.locator('body').innerText();
     h.assert(text.includes(FTLS_LABEL), 'the diabetes flowsheet does not label FTLS as the 10g monofilament exam');
     h.assert(text.includes(NRTF_LABEL), 'the diabetes flowsheet has no 128Hz tuning fork (NRTF) row');
@@ -130,6 +123,7 @@ async function workflow(session) {
         CURDATE() - INTERVAL 1 YEAR, NOW())`, [patient, provider, value]);
     }
     const sheet = await openFlowsheet(session, await session.chart(), 'hyptension', 'hypertension-partial-readings');
+    await checkAddAll(session, sheet, 'hyptension');
     for (const [value, high] of incomplete) {
       const reading = sheet.locator('.preventionProcedure p').filter({hasText: 'BP: ' + value});
       await reading.waitFor({state: 'visible'});
@@ -161,6 +155,7 @@ async function workflow(session) {
   await session.step('asthma Action Plan offers Provided / Revised / Reviewed and saves one', async () => {
     chart = await session.chart();
     const flowsheet = await openFlowsheet(session, chart, 'ASTH', 'asthma-flowsheet');
+    await checkAddAll(session, flowsheet, 'ASTH');
     const add = rowAddLink(flowsheet, 'AACP');
     const entry = await session.popup(flowsheet, add, 'aacp-entry');
     const values = (await selectOptions(entry, '[name="inputValue-0"]')).map((option) => option.value).filter(Boolean);
@@ -171,6 +166,16 @@ async function workflow(session) {
     await expectValue(sql, `SELECT COUNT(*) FROM measurements WHERE demographicNo=${patient} AND type='AACP'
       AND dataField='Revised'`, '1', 'the Action Plan reading was not saved');
     await flowsheet.close();
+  });
+
+  await session.step('the encounter draft includes the findings entered on all three sheets', async () => {
+    const note = chart.locator('textarea[name="caseNote_note"]').first();
+    await note.waitFor();
+    await chart.waitForFunction(() => document.querySelector('textarea[name="caseNote_note"]').value.includes('Revised'));
+    const text = await note.inputValue();
+    for (const value of ['128Hz', '141/80', '120/91', '141/91', '140/90', 'Action Plan', 'Revised']) {
+      h.assert(text.includes(value), `Encounter draft is missing ${value}`);
+    }
   });
 
   await session.step('a pre-change Action Plan reading still displays, selected but not choosable', async () => {

@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "b6b86fbc7357855306cacd1c656fa2c7704b3e7c",
+  "comparisonSha256": "c905f65d49772e30524fa401e00f20dff6a4b02ca13b08883611a3fe864a8173",
+  "baselineCommit": "8a22a9549e10279ffd82e53d460641a9d6fd8093",
+  "baselineSourceTree": "b6b86fbc7357855306cacd1c656fa2c7704b3e7c",
+  "baselineReportSha256": "e63f99a945794a40e58e877d9b0f874471d4932aa55a46bf4d9b399b6540367f",
+  "baselineLane": "Focused Java 25 Surefire run with JaCoCo 0.8.16: EctMeasurements2ActionUnitTest,EctMeasurements2ActionTest,EctMeasurementsRequestIsolationUnitTest,MeasurementRequestIsolationIntegrationTest. 51 tests passed, 0 failures, 0 errors, 0 skips.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/EctMeasurements2Action.java": {
+      "executableLines": 229,
+      "lines": 96.06986899563319,
+      "instructions": 92.7843137254902,
+      "branches": 88.14814814814815,
+      "sourceBlob": "d0d3f5ea6bb3a1b5b0ba0222cd99beb0269e1cc8"
+    }
+  }
+}

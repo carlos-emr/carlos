@@ -33,13 +33,16 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.sql.Timestamp;
+import java.util.AbstractList;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Random;
 import java.util.Set;
 import java.util.stream.IntStream;
 
@@ -221,6 +224,84 @@ class DefaultNoteServiceTimelineUnitTest extends CarlosUnitTestBase {
         criteria.setMaxResults(1_000_000);
         assertThat(select().getNotes()).extracting(NoteDisplay::getNote)
                 .containsExactly("Synthetic note 9", "Synthetic note 8", "Synthetic note 7", "Synthetic note 5");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"same", "reverse", "shuffled"})
+    void shouldReadLocalBodiesOnlyLinearly_whenLoadingAllNotes(String order) {
+        var ids = IntStream.rangeClosed(1, 289).boxed().toList();
+        ids.forEach(id -> addLocal(id, null, TIE, PROVIDER, 1));
+        criteria.setMaxResults(1_000_000);
+        var rows = new ArrayList<>(bodies.values());
+        if ("reverse".equals(order)) Collections.reverse(rows);
+        if ("shuffled".equals(order)) Collections.shuffle(rows, new Random(7698));
+
+        // A read-only DAO result also catches any attempt to shift the remaining rows on each match.
+        var loaded = new AbstractList<CaseManagementNote>() {
+            int reads;
+
+            @Override
+            public CaseManagementNote get(int index) {
+                reads++;
+                return rows.get(index);
+            }
+
+            @Override
+            public int size() {
+                return rows.size();
+            }
+        };
+        when(notes.getNotes(anyList())).thenReturn(loaded);
+
+        assertThat(select().getNotes()).extracting(NoteDisplay::getNoteId).containsExactlyElementsOf(ids);
+        // One pass each for the editor stub, editor assignment and indexing.
+        assertThat(loaded.reads).isLessThanOrEqualTo(3 * ids.size());
+    }
+
+    @Test
+    void shouldConsumeLocalBodiesInDaoOrder_whenAnIdOccursMoreThanOnce() {
+        var first = addLocal(7, null, TIE, PROVIDER, 1);
+        var middle = addLocal(8, null, TIE, PROVIDER, 1);
+        var last = addLocal(7, null, TIE, "other-provider", 1);
+        last.setNote("Second occurrence");
+        last.setSigned(true);
+        when(notes.getNotes(List.of(7L, 8L, 7L))).thenReturn(List.of(middle, first, last));
+
+        var result = select().getNotes();
+
+        assertThat(result).extracting(NoteDisplay::getNoteId).containsExactly(7, 8, 7);
+        assertThat(result).extracting(NoteDisplay::getNote)
+                .containsExactly("Synthetic note 7", "Synthetic note 8", "Second occurrence");
+        assertThat(result).extracting(NoteDisplay::isEditable).containsExactly(true, true, false);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0, 1})
+    void shouldFailThePageWithoutReusingABody_whenLocalRowsAreMissing(int returned) {
+        var body = addLocal(7, null, TIE, PROVIDER, 1);
+        addLocal(7, null, TIE, PROVIDER, 1);
+        when(notes.getNotes(List.of(7L, 7L))).thenReturn(List.of(body).subList(0, returned));
+
+        assertThatThrownBy(this::select).isInstanceOf(IllegalStateException.class)
+                .hasMessage("Missing body for a selected local note");
+    }
+
+    @Test
+    void shouldKeepEachGroupLinkSeparate_whenALocalNoteHasTheSameId() {
+        var shared = addLocal(7, "group", TIE, PROVIDER, 1);
+        shared.setNote("Shared body");
+        shareIntoTheChart(7, 7);
+        var local = addLocal(7, "local", TIE, PROVIDER, 1);
+        when(notes.getNotes(List.of(7L))).thenReturn(List.of(shared)).thenReturn(List.of(local));
+        when(notes.getSupersededNoteIds(List.of(7L, 7L))).thenReturn(Set.of(7L));
+
+        var result = select().getNotes();
+
+        assertThat(result).extracting(NoteDisplay::getNote).containsExactly("Synthetic note 7", "Shared body", "Shared body");
+        assertThat(result).extracting(NoteDisplay::isGroupNote).containsExactly(false, true, true);
+        assertThat(result).extracting(NoteDisplay::isReadOnly).containsExactly(false, true, true);
+        assertThat(result).extracting(NoteDisplay::hasNewerRevision).containsExactly(false, true, true);
+        assertThat(result).extracting(NoteDisplay::getLocation).containsExactly("local", "707", "707");
     }
 
     @Test

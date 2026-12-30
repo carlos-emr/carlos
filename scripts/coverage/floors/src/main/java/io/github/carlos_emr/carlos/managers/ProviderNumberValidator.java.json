@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/managers/ProviderNumberValidator.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 13,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "06f2c3c284f0bd04d651d6bc94f1a6c1db6769c8"
+  },
+  "evidenceSha256": "5fc42b6bebf215739afe3bfe759501c97f01aa931b627d43cfd3f31c6a70bd59"
+}

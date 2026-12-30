@@ -1643,7 +1643,7 @@ test('declining lock transfer closes the chart and leaves the form inactive even
     setupNotes: () => assert.fail('do not start an editor after Cancel')
   });
   require('node:vm').runInContext(fs.readFileSync(path.join(JS_DIR, '../chartNotes.js'), 'utf8'), frame);
-  frame.initializeNoteBatch({ querySelector: () => batch });
+  frame.initializeNoteBatch(batch);
   assert.equal(form.inert, true);
   assert.equal(form.notice, status);
   assert.equal(frame.lostNoteLock, true);

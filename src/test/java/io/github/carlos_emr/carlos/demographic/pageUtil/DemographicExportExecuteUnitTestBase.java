@@ -131,6 +131,8 @@ abstract class DemographicExportExecuteUnitTestBase extends DemographicExportAct
     /** Chart numbers whose patient directive refuses the export. */
     protected final java.util.Set<String> refusedByDirective = new java.util.HashSet<>();
 
+    protected final Map<String, String> patientNotes = new HashMap<>();
+    protected final Map<String, List<Map<String, String>>> relationships = new HashMap<>();
     private final Map<String, DuringExport> duringExport = new HashMap<>();
     private final Map<String, List<HRMDocumentToDemographic>> chartHrmDocuments = new HashMap<>();
     private final Map<String, Demographic> charts = new LinkedHashMap<>();
@@ -177,14 +179,18 @@ abstract class DemographicExportExecuteUnitTestBase extends DemographicExportAct
         savedPreventionDao = swapPreventionDataField("preventionDao", preventionDao);
         savedPartialDateDao = swapPreventionDataField("partialDateDao", partialDateDao);
 
-        scopedMocks.add(mockConstruction(DemographicData.class, (data, context) ->
-                when(data.getDemographic(any(), anyString())).thenAnswer(read -> {
-                    if (refusedByDirective.contains(read.<String>getArgument(1))) {
-                        throw new PatientDirectiveException("synthetic patient directive");
-                    }
-                    return charts.get(read.getArgument(1));
-                })));
-        scopedMocks.add(mockConstruction(DemographicRelationship.class));
+        scopedMocks.add(mockConstruction(DemographicData.class, (data, context) -> {
+            when(data.getDemographicNotes(anyString())).thenAnswer(read -> patientNotes.get(read.getArgument(0)));
+            when(data.getDemographic(any(), anyString())).thenAnswer(read -> {
+                if (refusedByDirective.contains(read.<String>getArgument(1))) {
+                    throw new PatientDirectiveException("synthetic patient directive");
+                }
+                return charts.get(read.getArgument(1));
+            });
+        }));
+        scopedMocks.add(mockConstruction(DemographicRelationship.class, (data, context) ->
+                when(data.getDemographicRelationships(anyString())).thenAnswer(read ->
+                        new ArrayList<>(relationships.getOrDefault(read.getArgument(0), List.of())))));
         scopedMocks.add(mockConstruction(DemographicSets.class, (sets, context) ->
                 when(sets.getDemographicSet(PATIENT_SET)).thenAnswer(read -> new ArrayList<>(charts.keySet()))));
         scopedMocks.add(mockConstruction(ProviderData.class, (data, context) -> {

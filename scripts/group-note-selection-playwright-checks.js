@@ -5,6 +5,7 @@ const { randomUUID, createHash } = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const h = require('./lib/playwright-harness');
+const { clickAndAwaitClose } = require('./lib/playwright-ui');
 const { chartContextFields } = require('./lib/chart-context-token');
 const { enableGroupNotes, programFacilityId } = require('./lib/group-note-settings');
 const { runWorkflow } = require('./lib/workflow-session');
@@ -49,10 +50,11 @@ async function openSelectionPopup(context, chart, config) {
   const responses = [];
   const observe = answer => { if (answer.request().isNavigationRequest()) responses.push(answer); };
   context.on('response', observe);
-  const opened = context.waitForEvent('page');
   try {
-    await chart.locator('#groupNoteImg').click();
-    const page = await opened;
+    const [page] = await Promise.all([
+      chart.waitForEvent('popup'),
+      chart.locator('#groupNoteImg').click(),
+    ]);
     await page.waitForLoadState('networkidle');
     assertSelectionPopupResponse(responses.filter(answer => answer.frame() === page.mainFrame()).at(-1), { baseUrl: config.baseUrl });
     return page;
@@ -430,7 +432,8 @@ async function workflow(s) {
       const before=clinical(),links=linkRows();const selected=await popup(primary);
       h.assert((await selected.locator('body').innerText()).includes('you must first save this note')&&await selected.locator('form').count()===0,
         'The unsaved Group control lost its native save-first guidance');
-      await selected.locator('input[value="Close Window"]').click();
+      await clickAndAwaitClose(selected, selected.locator('input[value="Close Window"]'));
+      h.assert(!primary.isClosed(), 'Closing the unsaved Group popup closed the chart');
       h.assert(same(clinical(),before)&&same(linkRows(),links),'The unsaved group popup mutated clinical, draft, lock or sharing state');
       const reopen=primary.waitForResponse(answer=>answer.request().method()==='POST'&&new URL(answer.url()).pathname.endsWith('/CaseManagementEntry')
         &&new URLSearchParams(answer.request().postData()||'').get('method')==='edit');

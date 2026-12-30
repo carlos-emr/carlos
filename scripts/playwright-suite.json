@@ -473,6 +473,28 @@
       ]
     },
     {
+      "name": "billing-on-super-codes",
+      "script": "scripts/billing-on-super-codes-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "ON"
+      ],
+      "timeoutSec": 300,
+      "env": [],
+      "fixtures": "Owns a patient and five clinic-wide Super Codes favourites. No claim is submitted. This check must not run concurrently with other checks (live wrapper: EXCLUSIVE=1).",
+      "notes": "Save and apply three and nine through twelve Ontario service codes with three diagnoses. Verify every restored service, editability and diagnosis transfer (#7765).",
+      "mutates": [
+        "billing_on_favourite"
+      ],
+      "expectedFailure": {
+        "finding": 366,
+        "step": "Super Codes applies all diagnoses at ten through twelve services"
+      }
+    },
+    {
       "name": "billing-on-group-disk-zero-total",
       "script": "scripts/billing-on-group-disk-zero-total-playwright-checks.js",
       "tiers": [
@@ -1228,7 +1250,11 @@
         "ECHART_NAV_LIMIT",
         "ECHART_NAV_TIMEOUT_MS",
         "ECHART_NAV_SCREENSHOT_DIR"
-      ]
+      ],
+      "mutates": [
+        "quickListUser"
+      ],
+      "fixtures": "Opens an existing demo chart. Run with --residue-audit to restore the signed-in provider's quick-list preference after closing the chart. This check must not run concurrently with other checks (live wrapper: EXCLUSIVE=1)."
     },
     {
       "name": "echart-navbar-retry",
@@ -4579,7 +4605,7 @@
         "file:teleplan-home-dir",
         "file:document-dir"
       ],
-      "notes": "Issue #7011 and CodeRabbit on #7019: Send on the BC Teleplan submission page, against a fake Teleplan broker the check runs on 127.0.0.1 (nothing reaches MSP). The run's claim file is a group's: two batches name it, as a BC group export writes them, and sending either uploads the file. A refused login uploads nothing and says so. An upload whose reply never comes leaves both batches unsent, says to check with MSP, and the page shows that warning beside each batch with Send again; the upload is kept in the database, marked ended, as one property row per batch (teleplan.unconfirmedSend.<batch id>, number@started@ended, the number Send again posts), so the warning outlives a restart of CARLOS. A second window opened before that upload presses the other batch's plain Send: nothing logs in or uploads, and the page says an earlier upload is unconfirmed (that window never saw the warning, and the other batch's Send uploads the same file). Send again asks first; a dismissed question posts nothing. While one window's Send again is uploading, that upload is already recorded in the database for both batches, not ended; a page opened meanwhile shows the upload under way beside both batches with no warning, Send or Send again (its outcome is not unknown yet); the other window's Send again of the other batch is refused at once without logging in (the login runs under the locks of every batch naming the file), and the page it returns shows the upload under way beside both batches with no Send at all (Send again is offered only once an upload has ended); the first then marks both batches sent. The page then shows both Sent with no warning and no upload record left. The broker counts every login and upload, and the run must make exactly 3 and 2. With TELEPLAN_SLOW_SEND_CHECK=1 (opt-in, about four minutes more, hence timeoutSec 600) the unconfirmed upload is the slowest a Send can be instead of a dropped connection: the login is answered after 110 s and the upload never is, the broker keeping both alive with interim 102 replies so the server's 30-second wait between bytes does not end them, and the server cancels the upload at its two-minute deadline; the Send's page must still reach the browser as the unknown-outcome page, through the packaged nginx (proxy_read_timeout 300 s) on an install, not as a gateway timeout (CodeRabbit on #7019). Before the fix the stale window's Send uploaded the file a second time and the check failed at that step.",
+      "notes": "Issue #7011 and CodeRabbit on #7019: Send on the BC Teleplan submission page, against a fake Teleplan broker the check runs on 127.0.0.1 (nothing reaches MSP). The run's claim file is a group's: two batches name it, as a BC group export writes them, and sending either uploads the file. A refused login uploads nothing and shows the broker's reason. An upload whose reply never comes leaves both batches unsent, says to check with MSP, and the page shows that warning beside each batch with Send again; the upload is kept in the database, marked ended, as one property row per batch (teleplan.unconfirmedSend.<batch id>, number@started@ended, the number Send again posts), so the warning outlives a restart of CARLOS. A second window opened before that upload presses the other batch's plain Send: nothing logs in or uploads, and the page says an earlier upload is unconfirmed (that window never saw the warning, and the other batch's Send uploads the same file). Send again asks first; a dismissed question posts nothing. While one window's Send again is uploading, that upload is already recorded in the database for both batches, not ended; a page opened meanwhile shows the upload under way beside both batches with no warning, Send or Send again (its outcome is not unknown yet); the other window's Send again of the other batch is refused at once without logging in (the committed claim covers both batches even though another connection can lock their rows during upload, #7129), and the page it returns shows the upload under way beside both batches with no Send at all (Send again is offered only once an upload has ended); the first then marks both batches sent. The page then shows both Sent with no warning and no upload record left. The broker counts every login and upload, and the run must make exactly 3 and 2. With TELEPLAN_SLOW_SEND_CHECK=1 (opt-in, about four minutes more, hence timeoutSec 600) the unconfirmed upload is the slowest a Send can be instead of a dropped connection: the login is answered after 110 s and the upload never is, the broker keeping both alive with interim 102 replies so the server's 30-second wait between bytes does not end them, and the server cancels the upload at its two-minute deadline; the Send's page must still reach the browser as the unknown-outcome page, through the packaged nginx (proxy_read_timeout 300 s) on an install, not as a gateway timeout (CodeRabbit on #7019). Before the fix the stale window's Send uploaded the file a second time and the check failed at that step.",
       "fixtures": "Seeds and removes one billing physician (bc.createBillingPhysician) at the login's sites (a login restricted to its own sites, as the packaged admin is by _site_access_privacy, may send only the claims of physicians there), two unsent billactivity batches naming it and one synthetic claim file in HOME_DIR, and a fake Teleplan account (the teleplan_username and teleplan_password property rows). Cleanup deletes the physician's providersite rows, the batches and their file, the teleplan_response_log rows of the broker's replies (asserting there are no more than the broker's exchanges), the two account rows, the batches' upload records (property rows named teleplan.unconfirmedSend.<batch id>) and, when DOCUMENT_DIR is set, the response files the run's Sends left there, and asserts each is gone. The broker names every reply with a marker unique to the run (Filename=), so the server renames each response file to teleplan<marker><number> and logs both names: cleanup deletes only the log rows and files that carry the marker, plus the temporary teleplan.msp<number> name that a failed rename would leave, read from the run's own log rows. Needs TELEPLAN_FAKE_BROKER_PORT, with the server's TELEPLAN_URL at http://127.0.0.1:<port>/TeleplanBroker (SKIP without the variable, FAIL when the server never calls the broker), and HOME_DIR, the server's Teleplan output directory writable by this runner (SKIP without it). SKIPs when a Teleplan account is configured: it never sends with a real account, and its first Send uses the fake account with a login the broker refuses, so a server pointed at the real Teleplan uploads nothing. The Teleplan account and response log are clinic-wide, so the check must not run concurrently with other checks (live wrapper: EXCLUSIVE=1)."
     },
     {
@@ -4872,7 +4898,8 @@
         "all"
       ],
       "timeoutSec": 300,
-      "env": []
+      "env": [],
+      "notes": "Compare the diabetes, hypertension and asthma sheets with their Add All forms and check that entered neurological findings, blood pressures and the asthma plan reach the encounter draft."
     },
     {
       "name": "cdm-measurement-report",
@@ -4999,7 +5026,7 @@
         "DOCUMENT_DIR",
         "RX_FAX_DOCUMENT_DIR"
       ],
-      "fixtures": "Stores two owned PDFs under DOCUMENT_DIR (or RX_FAX_DOCUMENT_DIR when DOCUMENT_DIR is unset) plus one owned document type, and turns on the test provider's edoc_browser_in_document_report preference (restored exactly); do not run it concurrently with another check that reads that preference."
+      "fixtures": "Requires pdftotext to verify the selected note in the print download. Stores two owned PDFs under DOCUMENT_DIR (or RX_FAX_DOCUMENT_DIR when DOCUMENT_DIR is unset) plus one owned document type, and turns on the test provider's edoc_browser_in_document_report preference (restored exactly); do not run it concurrently with another check that reads that preference."
     },
     {
       "name": "note-browser-controls",
@@ -5059,7 +5086,12 @@
         "TEST_PIN",
         "MYSQL_PASSWORD"
       ],
-      "fixtures": "Owned synthetic patient (given a synthetic HIN); audit rows are left in place except those referencing the owned demographic_no, which cleanup deletes. Parallel-safe: parity and purge assertions are scoped to attributable rows. Never purges."
+      "fixtures": "Owned synthetic patient (given a synthetic HIN); audit rows are left in place except those referencing the owned demographic_no, which cleanup deletes. Parallel-safe: parity and purge assertions are scoped to attributable rows. Never purges.",
+      "notes": "Re-run the login report without changing the selections. Only the Content Type reset is expected (#7761).",
+      "expectedFailure": {
+        "finding": 365,
+        "step": "Log in stays selected after running the provider report"
+      }
     },
     {
       "name": "demographic-merge",
@@ -5661,6 +5693,59 @@
       "env": [],
       "notes": "Earlier steps pass on 2026.08.0~alpha19 (the old note that the Health Tracker custom print omits patient customisations is out of date). The last four steps are for finding 176: the CKD flowsheet (ckd.drl) warns that no urine ACR is recorded; a patient-scope Hide of one item (the row the flowsheet editor writes) takes effect; the customized flowsheet renders (not an error page) and its recommendations list is read; and, in the pinned step, that list must still show the warning. makeNewFlowsheet re-parses an export that omits the root ds_rules, so the customized copy has no rule base and getMessages throws (the page logs 'Error getting messages for flowsheet' at ERROR). The Health Tracker's own tracker.drl holds no rules, so the pin uses CKD. Finding 176 is fixed on release/2026.08 by #4459 and the step that was pinned to it passed live on 2026.09.0~snapshot26, so it is now this fix's regression test and the entry carries no expectedFailure.",
       "fixtures": "Owned patient with seeded WT/HT measurements; flowsheet_customization rows created through the Health Tracker editor (patient scope) and, for finding 176, one patient-scope Hide row on the CKD flowsheet; all owned rows removed."
+    },
+    {
+      "name": "flowsheet-review-dates",
+      "script": "scripts/flowsheet-review-dates-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 180,
+      "env": [],
+      "fixtures": "Owned patient with triggering diagnoses, four A1C readings, four Flu doses and one pneumococcal vaccination.",
+      "notes": "Check the latest one, two and three entries on screen and in print, then exercise inclusive end dates and a single-day range (#7296).",
+      "expectedFailure": {
+        "finding": 368,
+        "step": "include timed readings on the last selected day"
+      }
+    },
+    {
+      "name": "flowsheet-review-filters",
+      "script": "scripts/flowsheet-review-filters-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 180,
+      "env": [],
+      "fixtures": "Owned patient with triggering diagnoses, four A1C readings, four Flu doses and one pneumococcal vaccination.",
+      "notes": "Check vaccine dates on Diabetes and COPD and the COPD Add All form. Filter the Diabetes sheet by target, interval and selected items (#7767).",
+      "expectedFailure": {
+        "finding": 369,
+        "step": "hide unrelated vaccines in restricted views"
+      }
+    },
+    {
+      "name": "flowsheet-review-findings",
+      "script": "scripts/flowsheet-review-findings-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 300,
+      "env": [],
+      "fixtures": "Owned patient with triggering diagnoses and six measurements entered through the heart failure and diabetes sheets.",
+      "notes": "Check the heart failure Add All form, save six dated exam findings and verify each displayed result links to the correct comment."
     },
     {
       "name": "flowsheet-prevention-print",
@@ -6575,8 +6660,12 @@
       "env": [
         "TICKLER_DST_GAP_ZONE"
       ],
-      "notes": "Checks dashboard counts, filtering, CSV export, selected-patient ticklers and diagnoses, GET refusal, and drilldown without provider-switch privileges. Invalid keyboard input retains text and guidance without Save; supported 24-hour and mixed-case AM/PM values save their exact times. Optional TICKLER_DST_GAP_ZONE=America/Toronto or America/Vancouver requires that installed clinic timezone and verifies its real spring gap, explicit refusal, no writes, retained draft and successful correction. Vancouver uses the historical 2026-03-08 gap because it stays on daylight time afterwards. Also switches a second window of the same login to a second owned provider and verifies both patient lists, CSV exports and first-window navigation retain their individual scopes. Checks all and wildcard clinic-wide template defaults, their drilldowns and CSV exports across five owned patient IDs, then explicit provider overrides. Owned shared whole-metric and slice callback bookmarks display an explicit provider, then real Export and Dashboard controls retain that scope; CSV must equal the displayed owned rows.",
-      "fixtures": "SQL-seeded dashboard with logged-in-provider, all and wildcard templates, two owned provider/login fixtures, and five owned patients; clinic-wide templates are restricted to those IDs; per-provider dashboard privileges including the existing manager-write requirement for shared-library reads; all removed."
+      "notes": "Checks dashboard counts, filtering, CSV export, selected-patient ticklers and diagnoses, GET refusal, and drilldown without provider-switch privileges. Invalid keyboard input retains text and guidance without Save; supported 24-hour and mixed-case AM/PM values save their exact times. Optional TICKLER_DST_GAP_ZONE=America/Toronto or America/Vancouver requires that installed clinic timezone and verifies its real spring gap, explicit refusal, no writes, retained draft and successful correction. Vancouver uses the historical 2026-03-08 gap because it stays on daylight time afterwards. Also switches a second window of the same login to a second owned provider and verifies both patient lists, CSV exports and first-window navigation retain their individual scopes. Checks all and wildcard clinic-wide template defaults, their drilldowns and CSV exports across five owned patient IDs, then explicit provider overrides. Owned shared whole-metric and slice callback bookmarks display an explicit provider, then real Export and Dashboard controls retain that scope; CSV must equal the displayed owned rows. Checks refresh indicators, chart navigation, return to the list after task assignment and printed heading visibility (#6932).",
+      "fixtures": "SQL-seeded dashboard with logged-in-provider, all and wildcard templates, two owned provider/login fixtures, and five owned patients; clinic-wide templates are restricted to those IDs; per-provider dashboard privileges including the existing manager-write requirement for shared-library reads; all removed.",
+      "expectedFailure": {
+        "finding": 370,
+        "step": "print navigation does not overlap the drilldown report heading"
+      }
     },
     {
       "name": "shared-outcomes-launch",
@@ -6884,6 +6973,23 @@
       "env": [],
       "notes": "Passes on 2026.09.0~snapshot27 through the front door, all 11 steps: the patient-search page no longer closes itself on load (#4514, fixed by #4149) and the WAF no longer blocks the Doc2PDF preview and attach POSTs (#5349 validation).",
       "fixtures": "Owned patient, an owned messenger group as recipient and owned messages with stored PDF attachments; all removed."
+    },
+    {
+      "name": "lab-history-medication-print",
+      "script": "scripts/lab-history-medication-print-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "ON"
+      ],
+      "timeoutSec": 300,
+      "env": [
+        "LAB_UPLOAD_DOCUMENT_STORE"
+      ],
+      "fixtures": "Owns one patient, two manual CML results and one synthetic prescription. Requires LAB_UPLOAD_DOCUMENT_STORE to remove archived lab files.",
+      "notes": "Checks the printed hematocrit table, plotted readings and reference limits before and after selecting a medication overlay."
     },
     {
       "name": "lab-manual-entry-cumulative",
@@ -9569,7 +9675,7 @@
         "MYSQL_PASSWORD"
       ],
       "fixtures": "The owned FAKE- patient; ticklers and messages carry the run marker and are deleted by cleanup, which asserts they are gone. Messenger recipient is the test login itself.",
-      "notes": "Expected to FAIL at the last step 'a subject past the column and a tickler text past the TEXT column are refused or stored whole', for one remaining reason only: a body containing entity-like text (for example the five characters &amp;) is stored as typed but shown decoded by the markdown message view (finding 359). A subject longer than messagetbl.thesubject (128) is now refused, and the tickler text is MEDIUMTEXT since V1.0.59.27 and stored whole."
+      "notes": "Finding 359 (#6167, #7455): WYSIWYG text such as &amp; must remain literal through storage, view, print and reply. Markdown and eForm messages retain their own rendering rules. Oversize input must be refused or stored whole."
     },
     {
       "name": "boundary-chart-note-text",
@@ -9872,8 +9978,8 @@
       ],
       "timeoutSec": 300,
       "env": [],
-      "fixtures": "Owned FAKE-PW patient with 45 SQL-seeded signed notes dated 10 days apart; notes and eChart rows removed and asserted gone. Pagination failures are injected with Playwright routes (a 401, a 200 session-expired page, then 500s).",
-      "notes": "Issue #3609: a pagination fetch that rendered nothing is retried on the next scroll-to-top, capped at three in a row, shown with a Retry link, never left in the pane (a non-2xx body is not inserted, a 200 non-fragment page is taken back out); a failed Load All can be clicked again; a note save re-renders the fragment with paging started over so no batch is skipped."
+      "fixtures": "Owned FAKE-PW patient with 45 visible signed notes, tied dates at page boundaries and an older revision. The workflow deletes the notes and eChart rows and verifies cleanup.",
+      "notes": "Issues #3609 and #7697. Verify bounded retries on 401, 500 and incomplete 200 responses. Hold the middle page while clicking Load All twice and check request offsets, exact note IDs, order and scroll position. Reset the filter during pagination and verify paging after a save."
     },
     {
       "name": "gap-clinical-calculators-conversions",
@@ -10298,8 +10404,12 @@
       ],
       "timeoutSec": 300,
       "env": [],
-      "fixtures": "An idle demo provider (no patients or activity of any kind, else SKIP) given six active patients, one inactive patient, five appointments, three encounter notes and four prescriptions carrying the marker; all deleted in cleanup and checked gone. Counts are scoped to that provider.",
-      "notes": "Verifies inclusive calendar end dates, exclusion of next-day midnight, bounded percentage precision, roster size, age/sex shares, Rx counts, and form validation (issue #4176). The idle-provider fixture asks the Ontario bill header table (billing_on_cheader1) for invoices only where the schema has that table, so the check's own SQL runs on a BC schema; it used to fail there before the report was opened. The report's Billing figure counts invoices in that same table, so outside Ontario it shows n/a (UsageReportSupport.billedPatientCount; finding 358) and the check expects 0 where the table exists and n/a where it does not."
+      "fixtures": "An idle demo provider (no patients or activity of any kind, else SKIP) given six active patients, one inactive patient, five appointments, four encounter notes and four prescriptions carrying the marker; all deleted in cleanup and checked gone. Counts are scoped to that provider. Adds one owned electronic lab and one document with distinct receipt dates and removes their links and routes. This check must not run concurrently with other checks (live wrapper: EXCLUSIVE=1).",
+      "notes": "Verifies inclusive calendar end dates, exclusion of next-day midnight, bounded percentage precision, roster size, age/sex shares, Rx counts, and form validation (issue #4176). The idle-provider fixture asks the Ontario bill header table (billing_on_cheader1) for invoices only where the schema has that table, so the check's own SQL runs on a BC schema; it used to fail there before the report was opened. The report's Billing figure counts invoices in that same table, so outside Ontario it shows n/a (UsageReportSupport.billedPatientCount; finding 358) and the check expects 0 where the table exists and n/a where it does not. Checks Labs by date and inbox type (#7766).",
+      "expectedFailure": {
+        "finding": 367,
+        "step": "Labs counts only electronic labs received inside the selected dates"
+      }
     },
     {
       "name": "gap-records-document-annotate-save",
@@ -11211,7 +11321,7 @@
         "MYSQL_PASSWORD"
       ],
       "fixtures": "Two diagnosticcode rows inserted by SQL (descriptions start with a letters-only run word); cleanup deletes them and asserts none remain. The Default Dx box is typed into, never saved.",
-      "notes": "Expected to FAIL at the last step 'every Dx search result equalled the codes matching what was typed': a single match raises a TypeError in the Preferences modal iframe and is not selected, 13 shipped descriptions show a literal &#146; entity, and a description containing a digit also lists every code starting with that digit. The known CSRFGuard TypeError on the result page (L173) is consumed, not blamed."
+      "notes": "The Preferences modal must select a single result, show readable apostrophes and match the complete description even when it contains digits. The claim editor has a separate current-code search in billing-on-admin-config."
     },
     {
       "name": "export-content-dx-registry-xlsx",
@@ -11781,8 +11891,10 @@
         "ECHART_NAV_SEARCH",
         "ECHART_NAV_DEMOGRAPHIC_NO"
       ],
-      "fixtures": "Read-only on an existing demo patient (MASTER_RECORD_DEMOGRAPHIC_NO, default 2); no fixtures; chart locks released as master-record-tabs does.",
-      "notes": "Expected to FAIL today at echart-nav:Health Care Team / Inf / Grid Display / Row Display / HRM Documents: their About/License footer links throw ReferenceError popupStart is not defined and open nothing."
+      "mutates": [
+        "quickListUser"
+      ],
+      "fixtures": "Opens an existing demo chart. Run with --residue-audit to restore the signed-in provider's quick-list preference after closing the chart. This check must not run concurrently with other checks (live wrapper: EXCLUSIVE=1)."
     },
     {
       "name": "page-health-patient-hubs",
@@ -19768,7 +19880,11 @@
       ],
       "timeoutSec": 240,
       "env": [],
-      "fixtures": "Creates and removes an owned prescription; holds its preview response while checking early fax refusal and saving initial notes. No fax is transmitted."
+      "mutates": [
+        "fax_config",
+        "pharmacyInfo"
+      ],
+      "fixtures": "Creates and removes an owned prescription, pharmacy and synthetic sender. Holds the preview while checking early fax refusal and saving initial notes. No fax is transmitted. This check must not run concurrently with other checks (live wrapper: EXCLUSIVE=1)."
     },
     {
       "name": "rx-dose-text",

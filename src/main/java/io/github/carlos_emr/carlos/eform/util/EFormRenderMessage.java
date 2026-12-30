@@ -6,6 +6,7 @@ import java.util.ResourceBundle;
 
 import jakarta.servlet.ServletRequest;
 
+import io.github.carlos_emr.carlos.utility.EformTextOverflowException;
 import io.github.carlos_emr.carlos.utility.LocaleUtils;
 
 /**
@@ -57,6 +58,10 @@ public enum EFormRenderMessage {
     PREVIEW_MISSING_CONTENT("eform.preview.msgMissingContent",
             "This eForm could not be fully rendered because required content or behavior is missing. "
                     + "You can render it only after approving the listed issues, but the document may be incomplete."),
+    /** The browser cannot fit all the text in a printed field. */
+    TEXT_OVERFLOW("eform.render.textOverflow",
+            "A multiline field would be cut off in print. Check long entries or ask the form designer to enlarge"
+                    + " the field before trying again."),
     /** Document preview: the render failed. */
     PREVIEW_RENDER_FAILED("eform.preview.msgRenderFailed", "Failed to render eForm PDF."),
     /** Document preview: no render slot was free. */
@@ -80,6 +85,11 @@ public enum EFormRenderMessage {
     EFormRenderMessage(String key, String english) {
         this.key = key;
         this.english = english;
+    }
+
+    /** Keep the operation-specific message and any reference number. Never expose renderer diagnostics. */
+    public static String withOverflowAdvice(ServletRequest request, String message, Exception failure) {
+        return failure instanceof EformTextOverflowException ? message + " " + TEXT_OVERFLOW.text(request) : message;
     }
 
     /** The resource-bundle key. */

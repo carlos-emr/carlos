@@ -13,7 +13,8 @@
  * refused by the page without a request; the report for the test provider and
  * today lists exactly the provider's `login` rows that the `log` table holds
  * (time, action, content, keyword, IP, demo) in dateTime order, names the
- * provider, and renders neither the owned patient's HIN nor their name; the
+ * provider, retains the content filter on a repeat submission (#7761),
+ * and renders neither the owned patient's HIN nor their name; the
  * all-providers report labels each row with the provider name and matches the
  * log rows of the providers it offers (the user's site under _site_access_privacy,
  * where any unlabelled out-of-site row fails) or of every provider id otherwise;
@@ -68,13 +69,18 @@ function assertParity(tuples, before, after, message) {
 // plus the provider label when the all-providers layout adds that column.
 async function reportRows(frame, allProviders) {
   const rows = [];
-  for (const row of await frame.locator('table.table tr').all()) {
-    const cells = (await row.locator('td').allInnerTexts()).map(text => text.replace(/\s+/g, ' ').trim());
+  // The wildcard report can be much longer than the login report. Read the table
+  // in one browser round trip and leave the free-text Data column in the page.
+  const table = await frame.locator('table.table tr').evaluateAll(items => items.map(row => {
+    const cells = Array.from(row.querySelectorAll('td'));
+    return cells.slice(0, -1).map(cell => cell.innerText.replace(/\s+/g, ' ').trim());
+  }));
+  for (const cells of table) {
     if (!cells.length) continue;
-    h.assert(cells.length === (allProviders ? 8 : 7), 'A report row does not have the expected columns');
+    h.assert(cells.length === (allProviders ? 7 : 6), 'A report row does not have the expected columns');
     const time = cells[0].replace(/\.\d+$/, '');
-    const tail = allProviders ? [cells[6], cells[7]] : [cells[5], cells[6]];
-    rows.push({tuple: [time, cells[1], cells[2], cells[3], cells[4], tail[0]].join('|'), provider: allProviders ? cells[5] : null, data: tail[1]});
+    const demo = cells[allProviders ? 6 : 5];
+    rows.push({tuple: [time, cells[1], cells[2], cells[3], cells[4], demo].join('|'), provider: allProviders ? cells[5] : null});
   }
   return rows;
 }
@@ -152,6 +158,9 @@ async function workflow(s) {
     await frame.locator('select[name="content"]').selectOption(content);
     await frame.locator('#startDate1').fill(today);
     await frame.locator('#endDate1').fill(today);
+    await submitReport(frame);
+  }
+  async function submitReport(frame) {
     const navigated = admin.waitForEvent('framenavigated', {predicate: candidate => candidate === frame, timeout: TIMEOUT});
     navigated.catch(() => {});
     await frame.locator('input[name="submit"]').click();
@@ -193,6 +202,27 @@ async function workflow(s) {
     const text = await report.locator('body').innerText();
     h.assert(!text.includes(hin) && !text.includes(marker), 'The report rendered the owned patient HIN or name');
   });
+  let retainedContent;
+  await s.step('repeat the same provider report without reselecting its filters', async () => {
+    retainedContent = await report.locator('select[name="content"]').inputValue();
+    h.assert(['admin', 'login'].includes(retainedContent), 'Unexpected Content Type option');
+    h.assert(await report.locator('select[name="providerNo"]').inputValue() === provider,
+      'The report changed its provider selection');
+    for (const field of ['#startDate1', '#endDate1']) {
+      h.assert(await report.locator(field).inputValue() === today, 'The report changed a selected date');
+    }
+    // Admin is the report's wildcard. Verify the repeat submission against the actual
+    // filter so that a stale table or a change of provider cannot masquerade as #7761.
+    // The wildcard also includes rows with NULL content.
+    const filter = retainedContent === 'login' ? " AND content LIKE 'login'" : '';
+    const where = `provider_no=${providerLiteral} AND ${todayRows}${filter}`;
+    const before = logTuples(where);
+    await submitReport(report);
+    const after = logTuples(where);
+    const rows = await reportRows(report, false);
+    assertParity(rows.map(row => row.tuple), before, after, 'The repeated report does not match the submitted filters');
+    h.assert(rows.some(row => row.tuple.includes('|log in|login|')), 'Repeat report lost the login entries');
+  });
   await s.step('the all-providers report labels rows with provider names and matches the log table', async () => {
     // The action offers every provider in the select, or only the user's site under
     // _site_access_privacy, and "All" lists every log row or only the offered
@@ -231,6 +261,9 @@ async function workflow(s) {
     h.assert(await purge.count() === 0, 'The administration panel offers an audit log purge');
   });
   if (admin !== s.schedule && !admin.isClosed()) await admin.close();
+  await s.step('Log in stays selected after running the provider report', async () => {
+    h.assert(retainedContent === 'login', 'Content Type reset to Admin after a Log in report (#7761)');
+  });
 }
 
 if (require.main === module) runWorkflow('admin-audit-log', workflow, {openPatient: true, openMaster: false});

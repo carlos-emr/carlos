@@ -286,6 +286,23 @@ public class OscarRoleObjectPrivilege {
     }
 
     /**
+     * A configured role owns its group even if a legacy provider has the same identifier.
+     * Only an active assignment can then match the row, at role priority. Keep unambiguous
+     * legacy provider identifiers (including letters and leading zeros) for individual rules.
+     *
+     * @param security live role catalogue lookup
+     * @param providerNo authenticated provider number
+     * @return provider group, or the empty string when there is no separate provider group
+     */
+    public static String providerGroup(SecurityInfoManager security, String providerNo) {
+        if (StringUtils.isBlank(providerNo) || providerNo.indexOf(',') >= 0
+                || security == null || security.isRoleGroup(providerNo)) {
+            return "";
+        }
+        return providerNo;
+    }
+
+    /**
      * Returns the normalized identities a privilege row can name for this login: its provider
      * number and each live active role name, as {@link #normalizeRole(String)} produces them.
      *
@@ -299,7 +316,7 @@ public class OscarRoleObjectPrivilege {
         if (loggedInInfo == null) {
             return tokens;
         }
-        String providerNo = normalizeRole(loggedInInfo.getLoggedInProviderNo());
+        String providerNo = normalizeRole(providerGroup(securityInfoManager, loggedInInfo.getLoggedInProviderNo()));
         if (!providerNo.isEmpty()) {
             tokens.add(providerNo);
         }

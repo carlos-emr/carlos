@@ -38,6 +38,7 @@ import java.util.*;
 import java.util.function.Function;
 
 import org.apache.commons.lang3.StringUtils;
+import io.github.carlos_emr.carlos.commn.dao.SecRoleDao;
 import io.github.carlos_emr.carlos.commn.exception.PatientDirectiveException;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -63,13 +64,21 @@ public class SecurityInfoManagerImpl implements SecurityInfoManager {
     @Autowired
     private SecobjprivilegeDao secobjprivilegeDao;
 
+    @Autowired
+    private SecRoleDao secRoleDao;
+
+    @Override
+    public boolean isRoleGroup(String group) {
+        return ProviderNumberValidator.isRoleName(secRoleDao, OscarRoleObjectPrivilege.normalizeRole(group));
+    }
+
     /** The group a patient-specific privilege row applies to everyone through. */
     static final String EVERYONE = OscarRoleObjectPrivilege.EVERYONE;
 
     private record ResolvedIdentity(String providerNo, List<String> activeRoles) {
         boolean matchesRow(PrivilegeRow row) {
             String rowRole = row.normalizedRole();
-            if (EVERYONE.equals(rowRole)) {
+            if (rowRole.isEmpty() || EVERYONE.equals(rowRole)) {
                 return false;
             }
             return providerNo.equals(rowRole) || activeRoles.contains(rowRole);
@@ -94,7 +103,10 @@ public class SecurityInfoManagerImpl implements SecurityInfoManager {
         for (Secuserrole role : getRoles(loggedInInfo)) {
             roleNames.add(role.getRoleName());
         }
-        roleNames.add(loggedInInfo.getLoggedInProviderNo());
+        String providerGroup = OscarRoleObjectPrivilege.providerGroup(this, loggedInInfo.getLoggedInProviderNo());
+        if (!providerGroup.isEmpty()) {
+            roleNames.add(providerGroup);
+        }
 
         return secobjprivilegeDao.getByRoles(roleNames);
     }
@@ -161,7 +173,8 @@ public class SecurityInfoManagerImpl implements SecurityInfoManager {
 
     private ResolvedIdentity resolveIdentity(LoggedInInfo loggedInInfo) {
         Objects.requireNonNull(loggedInInfo, "loggedInInfo");
-        String providerNo = OscarRoleObjectPrivilege.normalizeRole(loggedInInfo.getLoggedInProviderNo());
+        String providerNo = OscarRoleObjectPrivilege.normalizeRole(
+                OscarRoleObjectPrivilege.providerGroup(this, loggedInInfo.getLoggedInProviderNo()));
         List<String> roles = new ArrayList<>();
         for (Secuserrole role : getRoles(loggedInInfo)) {
             String normalized = OscarRoleObjectPrivilege.normalizeRole(role.getRoleName());

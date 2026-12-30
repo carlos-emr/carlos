@@ -176,6 +176,11 @@ jobs:
         run: node --test scripts/admin-jobs-save-browser-checks.js
       - name: Check shared phone entry and submission in Chromium
         run: node scripts/phone-input-browser-check.js
+      - name: Check InboxHub pagination, sorting and patient filters in Chromium
+        run: |
+          node scripts/inboxhub-pages-browser-check.js
+          node scripts/inboxhub-sort-browser-check.js
+          node scripts/inboxhub-patients-browser-check.js
       - name: Check classic inbox loading and retry in Chromium
         run: node --test scripts/inbox-classic-list-browser-checks.js
       - name: Check keyboard use of the document split page in Chromium

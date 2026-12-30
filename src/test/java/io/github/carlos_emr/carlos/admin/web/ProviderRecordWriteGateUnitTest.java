@@ -1,7 +1,10 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.admin.web;
 
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
+import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.managers.ProviderNumberValidator;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.apache.struts2.ActionSupport;
@@ -54,8 +57,13 @@ class ProviderRecordWriteGateUnitTest extends CarlosUnitTestBase {
     @ValueSource(strings = {"_admin", "_admin.userAdmin"})
     void shouldAllowProviderWrites_whenEitherWritePrivilegeIsGranted(String privilege) throws Exception {
         authorizeEndpoint("w", privilege);
+        var numbers = createAndRegisterMock(ProviderNumberValidator.class);
+        when(numbers.isValid("200")).thenReturn(true);
+        when(numbers.isValidExisting("200")).thenReturn(true);
+        when(createAndRegisterMock(ProviderDao.class).getProvider("200")).thenReturn(new Provider("200"));
 
         MockHttpServletRequest request = request("POST");
+        request.setParameter("provider_no", "200");
         try (var context = mockStatic(ServletActionContext.class)) {
             context.when(ServletActionContext::getRequest).thenReturn(request);
             context.when(ServletActionContext::getResponse).thenReturn(new MockHttpServletResponse());
@@ -93,7 +101,7 @@ class ProviderRecordWriteGateUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldFileBillCentreUnderSavedProviderNumber_whenAddingProvider() throws Exception {
         String jsp = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/admin/provideraddarecord.jsp"));
-        // With AUTO_GENERATE_PROVIDER_NO the form posts the placeholder "-new-" and the page assigns
+        // With AUTO_GENERATE_PROVIDER_NO the form posts the placeholder "-new-" and the server assigns
         // the number, so the posted value is not the saved one: a row keyed to it was an orphan, and
         // the next auto-numbered add failed on its primary key after the provider had been saved.
         assertThat(jsp).contains("billCenter.updateBillCenter(p.getProviderNo(), request.getParameter(\"billcenter\"));");

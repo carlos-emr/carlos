@@ -2,7 +2,8 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * User path: Schedule > Dashboard (#dashboardList) > <owned dashboard> > indicator
- * "options" > Indicator Info / Drill Down > Export, Actions > Assign Tickler and
+ * refresh > "options" > Indicator Info / Drill Down > Master Record > E-Chart,
+ * Export, Actions > Assign Tickler and
  * Add To Disease Registry > Dashboard (back).
  *
  * Asserts the indicator panel's plotted counts (DisplayIndicator) equal the same
@@ -10,9 +11,9 @@
  * lists exactly the owned patients with their stored status, the Export
  * (ExportResults) downloads CSV bytes equal to the SQL rows, the drilldown bulk
  * actions (AssignTickler, BulkPatientAction) write tickler/dxresearch rows only for
- * the checked owned patients, and the mutators refuse GET. Application defects met on the way are
- * recorded (their exact HTTP failure/console error consumed) and asserted together in the last
- * step, so every provable step is proven first; the check fails while any of them stands.
+ * the checked owned patients, and the mutators refuse GET. Checks each loading
+ * spinner during refresh and the list after saving. The print overlap assertion
+ * (#6932) runs last, separately from all other dashboard checks.
  *
  * Fixtures: no dashboard ships with the demo data, so this display check seeds
  * its dashboard and indicator template by SQL. Dashboard administration is covered
@@ -31,6 +32,8 @@ const ui = require('./lib/playwright-ui');
 const { failureMark, consumeExpectedFailure } = require('./lib/concurrency-support');
 const { runWorkflow, expectValue } = require('./lib/workflow-session');
 const { throwawayLoginFixture } = require('./lib/throwaway-login-fixture');
+const { openChart, waitForNavbars } = require('./echart-navbar-modules-playwright-checks');
+const { releaseChartLocks } = require('./lib/chart-lock-cleanup');
 
 const TIMEOUT = 20000;
 const GRANTS = [['_dashboardDisplay', 'x'], ['_dashboardDrilldown', 'x'], ['_dashboardManager', 'w'], ['_dashboardChgUser', 'r']];
@@ -124,6 +127,8 @@ async function workflow(s) {
       `DELETE FROM tickler_comments WHERE tickler_no IN (SELECT tickler_no FROM tickler WHERE demographic_no IN (${owned}))`,
       `DELETE FROM tickler_link WHERE tickler_no IN (SELECT tickler_no FROM tickler WHERE demographic_no IN (${owned}))`,
       `DELETE FROM tickler WHERE demographic_no IN (${owned})`,
+      `DELETE FROM casemgmt_note_lock WHERE demographic_no IN (${owned})`,
+      `DELETE FROM casemgmt_tmpsave WHERE demographic_no IN (${owned})`,
       `DELETE FROM dxresearch WHERE demographic_no IN (${owned})`,
       `DELETE FROM msgDemoMap WHERE messageID IN (SELECT * FROM (${ownedMessages}) m)`,
       `DELETE FROM messagetbl WHERE messageid IN (SELECT * FROM (${ownedMessages}) m)`,
@@ -139,6 +144,8 @@ async function workflow(s) {
       + (SELECT COUNT(*) FROM tickler_comments WHERE tickler_no IN (${ticklerIds}))
       + (SELECT COUNT(*) FROM tickler_link WHERE tickler_no IN (${ticklerIds}))
       + (SELECT COUNT(*) FROM tickler WHERE demographic_no IN (${owned}) OR tickler_no IN (${ticklerIds}))
+      + (SELECT COUNT(*) FROM casemgmt_note_lock WHERE demographic_no IN (${owned}))
+      + (SELECT COUNT(*) FROM casemgmt_tmpsave WHERE demographic_no IN (${owned}))
       + (SELECT COUNT(*) FROM dxresearch WHERE demographic_no IN (${owned}))
       + (SELECT COUNT(*) FROM msgDemoMap WHERE messageID IN (${messageIds}))
       + (SELECT COUNT(*) FROM messagetbl WHERE messageid IN (${messageIds}))
@@ -216,7 +223,7 @@ async function workflow(s) {
   h.assert(sql.value(`SELECT COUNT(*) FROM demographic WHERE demographic_no=${missingPatient}`) === '0',
     'The nonexistent-patient test ID is already in use');
 
-  // Application defects are asserted in the LAST step so every provable step is proven first.
+  // Keep earlier dashboard failures separate from the final print regression.
   const defects = [];
   function deferFailure(label, urlPattern, status, description) {
     const index = recorder.badResponses.findIndex(entry => entry.label === label && entry.status === status && urlPattern.test(entry.url));
@@ -288,6 +295,18 @@ async function workflow(s) {
     return response;
   }
   const ownedRows = () => sql.rows(`SELECT demographic_no,last_name,patient_status FROM demographic WHERE provider_no=${P} ORDER BY demographic_no`);
+  async function assertDrilldownRows() {
+    const rows = dashboard.locator('#drilldownTable tbody tr');
+    await rows.first().waitFor();
+    const shown = await rows.evaluateAll(items => items.map(row => {
+      const link = row.querySelector('a[title="Open Patient File"]');
+      return [row.querySelector('input.patientChecked').id, row.cells[3].textContent.trim(),
+        row.cells[4].textContent.trim(), link && new URL(link.href).searchParams.get('demographic_no')];
+    }));
+    const expected = ownedRows().map(row => [...row, row[0]]);
+    h.assert(JSON.stringify(shown.sort()) === JSON.stringify(expected.sort()),
+      'The drilldown patients, statuses or Master Record links differ from the owned SQL rows');
+  }
 
   await s.step('the Dashboard menu lists the owned dashboard and opens it in a window', async () => {
     dashboard = await openDashboard('dashboard-display');
@@ -305,6 +324,34 @@ async function workflow(s) {
     h.assert(JSON.stringify(plots) === JSON.stringify([[['Active', Number(active)], ['Not active', Number(inactive)]]]),
       'Indicator counts differ from the owned-scope SQL counts');
     h.assert(await dashboard.locator(`#graphCanvas_${indicatorId}`).evaluate(c => c.width > 0 && c.height > 0), 'The indicator chart was not drawn');
+  });
+
+  await s.step('Refresh shows a loading spinner for each pending indicator and restores its chart', async () => {
+    const ids = [indicatorId, ...clinicIndicators.map(item => item.id)];
+    const wrappers = ids.map(id => dashboard.locator(`#indicatorId_${id}`));
+    const waitForPanels = () => Promise.all(wrappers.map(wrapper => wrapper.locator('.indicatorPanelContainer').waitFor()));
+    await waitForPanels();
+    // Refresh submits the page again. Read the server-rendered placeholders before the
+    // panel requests can complete, without delaying or intercepting the real responses.
+    await dashboard.addInitScript(() => {
+      document.addEventListener('DOMContentLoaded', () => {
+        window.loadingIndicators = Array.from(document.querySelectorAll('.indicatorWrapper'))
+          .filter(wrapper => wrapper.querySelector('.fa-spin')?.getClientRects().length
+            && wrapper.innerText.includes('Loading...'))
+          .map(wrapper => wrapper.id);
+      }, { once: true });
+    });
+    await ui.clickAndAwaitReload(dashboard, dashboard.locator('.reloadDashboardBtn'));
+    const loading = await dashboard.evaluate(() => window.loadingIndicators);
+    h.assert(ids.every(id => loading.includes('indicatorId_' + id)),
+      'An indicator did not show its spinner and loading text on refresh');
+    await waitForPanels();
+    for (const wrapper of wrappers) {
+      h.assert(await wrapper.locator('.fa-spin').count() === 0 && !(await wrapper.innerText()).includes('Loading...'),
+        'A loading placeholder remained after its indicator arrived');
+    }
+    h.assert(await dashboard.locator(`#graphPlots_${indicatorId}`).inputValue() === plotted,
+      'Refreshing changed the owned indicator counts');
   });
 
   await s.step('all and wildcard template defaults survive native drilldown and CSV until a provider is explicitly chosen', async () => {
@@ -439,10 +486,51 @@ async function workflow(s) {
   await s.step('Drill Down lists exactly the owned patients with their stored status', async () => {
     const response = await drillDown(dashboard);
     h.assert(response.status() === 200, `Drill Down answered HTTP ${response.status()}`);
-    await dashboard.locator('#drilldownTable tbody tr').first().waitFor();
-    const shown = await dashboard.locator('#drilldownTable tbody tr').evaluateAll(rows => rows.map(row =>
-      [row.querySelector('input.patientChecked').id, row.cells[3].textContent.trim(), row.cells[4].textContent.trim()]));
-    h.assert(JSON.stringify(shown.sort()) === JSON.stringify(ownedRows().sort()), 'The drilldown rows differ from the owned patients in SQL');
+    await assertDrilldownRows();
+  });
+
+  let printOverlap;
+  await s.step('the owned drilldown report heading is present in print media', async () => {
+    const heading = dashboard.locator('.content h3', { hasText: `${marker} Patient status` });
+    const nav = dashboard.locator('nav.navbar');
+    await nav.waitFor();
+    await dashboard.emulateMedia({ media: 'print' });
+    try {
+      await dashboard.evaluate(() => document.fonts.ready);
+      const title = await heading.boundingBox();
+      h.assert(title && title.width > 0 && title.height > 0, 'The print layout lost the drilldown report heading');
+      // A print stylesheet may hide the navigation entirely. Otherwise its visible area must clear the title.
+      const bar = await nav.boundingBox();
+      const across = bar && bar.x < title.x + title.width && title.x < bar.x + bar.width;
+      printOverlap = across ? Math.max(0, Math.min(bar.y + bar.height, title.y + title.height)
+        - Math.max(bar.y, title.y)) : 0;
+    } finally {
+      await dashboard.emulateMedia({ media: 'screen' });
+    }
+  });
+
+  await s.step('Open Patient File opens the selected Master Record and its E-Chart', async () => {
+    const row = dashboard.locator('#drilldownTable tbody tr').filter({
+      has: dashboard.locator(`input.patientChecked[id="${alpha}"]`),
+    });
+    const master = await ui.clickOpensPopup(dashboard, row.locator('a[title="Open Patient File"]'),
+      { context: ctx, recorder, label: 'dashboard-master', timeout: TIMEOUT });
+    let chart;
+    try {
+      h.assert(new URL(master.url()).searchParams.get('demographic_no') === alpha,
+        'Open Patient File opened the wrong Master Record');
+      chart = await openChart(ctx, master, recorder, TIMEOUT);
+      await waitForNavbars(chart, TIMEOUT);
+      const text = await chart.locator('body').innerText();
+      h.assert(new URL(chart.url()).searchParams.get('demographicNo') === alpha
+        && text.includes(marker) && /\bAlpha\b/i.test(text), 'The E-Chart does not identify the selected patient');
+    } finally {
+      if (chart && !chart.isClosed()) {
+        await releaseChartLocks(ctx, s.config.baseUrl, [chart]);
+        await chart.close();
+      }
+      if (!master.isClosed()) await master.close();
+    }
   });
 
   await s.step('Export downloads CSV bytes equal to the owned SQL rows', async () => {
@@ -591,6 +679,10 @@ async function workflow(s) {
       h.assert(sql.value(`SELECT COUNT(*) FROM tickler WHERE demographic_no=${charlie}`) === '0', 'The unchecked patient received a tickler');
       h.assert(sql.value(`SELECT DATE_FORMAT(service_date,'%Y-%m-%d %H:%i') FROM tickler WHERE demographic_no=${alpha}`) === '2030-12-31 10:30',
         'The tickler service date/time was not stored as entered');
+    });
+    await s.step('saving the selected ticklers closes the dialog and returns to the same drilldown list', async () => {
+      await dashboard.locator('#assignTickler').waitFor({ state: 'hidden' });
+      await assertDrilldownRows();
     });
   }
 
@@ -817,6 +909,12 @@ async function workflow(s) {
       await plain.locator('#drilldownTable tbody tr').first().waitFor();
     }
     h.assert(defects.length === 0, `Application defects: ${defects.join(' | ')}`);
+  });
+
+  // #6932: only the measured overlap belongs to the expected failure. The print setup and all
+  // other application assertions above must fail independently if their behaviour changes.
+  await s.step('print navigation does not overlap the drilldown report heading', async () => {
+    h.assert(printOverlap === 0, `The printed navigation covers ${printOverlap} CSS pixels of the report heading`);
   });
 }
 

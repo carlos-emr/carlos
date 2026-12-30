@@ -23,6 +23,7 @@ package io.github.carlos_emr.carlos.ui.servlet;
 
 import io.github.carlos_emr.carlos.casemgmt.dao.ClientImageDAO;
 import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
+import io.github.carlos_emr.carlos.commn.dao.SecRoleDao;
 import io.github.carlos_emr.carlos.commn.model.DigitalSignature;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.SecObjPrivilege;
@@ -87,6 +88,7 @@ class ImageRenderingStoredSignatureAccessUnitTest extends CarlosUnitTestBase {
         role.setProviderNo("999998"); role.setRoleName("signature-reader");
         when(roles.findActiveByProviderNo("999998")).thenReturn(List.of(role));
         ReflectionTestUtils.setField(policy, "secUserRoleDao", roles);
+        ReflectionTestUtils.setField(policy, "secRoleDao", mock(SecRoleDao.class));
         SecObjPrivilegeDao rows = createAndRegisterMock(SecObjPrivilegeDao.class);
         when(rows.findByObjectNames(any())).thenAnswer(invocation -> {
             Collection<String> names = invocation.getArgument(0);
