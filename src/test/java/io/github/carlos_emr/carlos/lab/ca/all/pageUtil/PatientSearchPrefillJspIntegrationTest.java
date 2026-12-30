@@ -4,6 +4,7 @@
  */
 package io.github.carlos_emr.carlos.lab.ca.all.pageUtil;
 
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextMessage;
@@ -57,6 +58,7 @@ class PatientSearchPrefillJspIntegrationTest {
         when(patients.findLabPatientChoices(anyString(), anyString(), anyString(), anyInt(), anyInt())).thenReturn(List.of());
 
         try (JspRenderServer server = JspRenderServer.builder(directory).jsp(SEARCH).grantRole("doctor", "r")
+                .bean(ProviderDao.class, mock(ProviderDao.class))
                 .bean(Hl7TextMessageDao.class, reports).bean(DemographicDao.class, patients).start()) {
             Document page = server.request(SEARCH).parameter("labNo", "42").parameter("labType", "HL7")
                     .parameter("search_mode", "search_name").parameter("keyword", "FAKE").render(request -> {

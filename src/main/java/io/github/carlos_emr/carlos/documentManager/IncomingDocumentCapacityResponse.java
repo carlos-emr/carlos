@@ -89,7 +89,13 @@ public final class IncomingDocumentCapacityResponse {
         requireStoredDocumentReadAccess(security, info, documentNo, true);
     }
 
-    private static void requireStoredDocumentReadAccess(io.github.carlos_emr.carlos.managers.SecurityInfoManager security,
+    /** Return the distinct chart owners from the same checks that authorize a download. */
+    public static Set<Integer> authorizedDownloadPatients(io.github.carlos_emr.carlos.managers.SecurityInfoManager security,
+                                                         io.github.carlos_emr.carlos.utility.LoggedInInfo info, int documentNo) {
+        return requireStoredDocumentReadAccess(security, info, documentNo, false);
+    }
+
+    private static Set<Integer> requireStoredDocumentReadAccess(io.github.carlos_emr.carlos.managers.SecurityInfoManager security,
                                                         io.github.carlos_emr.carlos.utility.LoggedInInfo info, int documentNo,
                                                         boolean discovery) {
         if (info == null || !security.hasPrivilege(info, "_edoc", "r", (String) null)) {
@@ -122,6 +128,7 @@ public final class IncomingDocumentCapacityResponse {
                 throw new SecurityException("Patient document read access denied");
             }
         }
+        return linkedPatients;
     }
 
     private static String positiveOrOne(String value) {

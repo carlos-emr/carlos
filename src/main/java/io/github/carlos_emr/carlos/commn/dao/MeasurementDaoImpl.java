@@ -32,20 +32,26 @@
 package io.github.carlos_emr.carlos.commn.dao;
 
 import java.math.BigDecimal;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.time.zone.ZoneOffsetTransition;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.Collection;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.Query;
 
 import io.github.carlos_emr.carlos.commn.NativeSql;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
+import io.github.carlos_emr.carlos.commn.model.MeasurementOffsets;
 import io.github.carlos_emr.carlos.commn.model.MeasurementsDeleted;
 import io.github.carlos_emr.carlos.commn.model.MeasurementType;
 import org.springframework.stereotype.Repository;
@@ -1114,10 +1120,13 @@ public class MeasurementDaoImpl extends AbstractDaoImpl<Measurement> implements 
 
     @Override
     public List<Measurement> findHistoryPage(Integer demographicId, String type, int offset, int limit) {
-        return entityManager.createQuery("select m from Measurement m where m.demographicId = :patient and m.type = :type "
+        List<Measurement> page = entityManager.createQuery("select m from Measurement m where m.demographicId = :patient and m.type = :type "
                         + "order by m.dateObserved desc, m.createDate desc, m.id desc", Measurement.class)
                 .setParameter(PARAM_PATIENT, demographicId).setParameter("type", type)
                 .setFirstResult(offset).setMaxResults(limit).getResultList();
+        var corrected = chartOrder(demographicId, page);
+        page.replaceAll(row -> corrected.getOrDefault(row.getId(), row));
+        return page;
     }
 
     @Override
@@ -1148,7 +1157,72 @@ public class MeasurementDaoImpl extends AbstractDaoImpl<Measurement> implements 
         for (Object[] row : rows) {
             latestByType.put((String) row[0], (Measurement) row[1]);
         }
+        var corrected = chartOrder(demographicId, latestByType.values());
+        latestByType.replaceAll((type, row) -> corrected.getOrDefault(row.getId(), row));
         return latestByType;
+    }
+
+    private static final Comparator<Measurement> CHART_ORDER = Comparator
+            .comparing(Measurement::getDateObserved, Comparator.reverseOrder())
+            .thenComparing(Measurement::getCreateDate, Comparator.nullsLast(Comparator.reverseOrder()))
+            .thenComparing(Measurement::getId, Comparator.reverseOrder());
+
+    /**
+     * Only readings in the same repeated interval can swap positions. The database page or
+     * per-type winner identifies the wall-clock ranks we need. For each affected interval,
+     * rank ALL its readings by instant before selecting those ranks, including peers outside
+     * the page. Ordinary pages need no extra queries and no patient history is scanned in Java.
+     */
+    private Map<Integer, Measurement> chartOrder(Integer patient, Collection<Measurement> page) {
+        ZoneId zone = getDatabaseTimeZone().toZoneId();
+        var typesByInterval = page.stream()
+                .filter(row -> MeasurementOffsets.isOverlap(row.getDateObserved(), zone))
+                .collect(Collectors.groupingBy(
+                        row -> zone.getRules().getTransition(row.getDateObserved().toInstant().atZone(zone).toLocalDateTime()),
+                        Collectors.mapping(Measurement::getType, Collectors.toSet())));
+        Map<Integer, Measurement> corrected = new HashMap<>();
+        typesByInterval.forEach((interval, types) -> {
+            for (var wallOrder : repeatedReadings(patient, types, interval, zone).values()) {
+                var byInstant = wallOrder.stream().sorted(CHART_ORDER).toList();
+                for (int i = 0; i < wallOrder.size(); ++i) {
+                    corrected.put(wallOrder.get(i).getId(), byInstant.get(i));
+                }
+            }
+        });
+        return corrected;
+    }
+
+    private Map<Integer, List<Measurement>> repeatedReadings(
+            Integer patient, Set<String> types, ZoneOffsetTransition interval, ZoneId zone) {
+        // Group by the same catalogue ID as the panel so the database decides type equality.
+        // History requests one type and also works with a missing catalogue ID. An old
+        // duplicate extension must not add a rank.
+        var rows = entityManager.createQuery("""
+                select (select max(t.id) from MeasurementType t where t.type = m.type), m,
+                       (select e.val from MeasurementsExt e
+                        where e.measurementId = m.id and e.keyVal = :key order by e.id limit 1)
+                  from Measurement m
+                 where m.demographicId = :patient and m.type in :types
+                   and m.dateObserved >= :start and m.dateObserved < :end
+                 order by m.dateObserved desc, m.createDate desc, m.id desc
+                """, Object[].class)
+                .setParameter(PARAM_PATIENT, patient)
+                .setParameter("types", types)
+                .setParameter("key", MeasurementOffsets.OBSERVED_OFFSET)
+                .setParameter("start", Date.from(interval.getDateTimeAfter().atZone(zone).toInstant()))
+                .setParameter("end", Date.from(interval.getDateTimeBefore().atZone(zone).toInstant()))
+                .getResultList();
+        Map<Integer, List<Measurement>> groups = new HashMap<>();
+        for (Object[] row : rows) {
+            Measurement reading = (Measurement) row[1];
+            if (row[2] != null) {
+                Date observed = MeasurementOffsets.restoreOffset(
+                        reading.getDateObserved(), ZoneOffset.of((String) row[2]), zone);
+                reading = Measurement.withRestoredTimestamps(reading, observed, reading.getCreateDate());
+            }
+            groups.computeIfAbsent((Integer) row[0], ignored -> new ArrayList<>()).add(reading);
+        }
+        return groups;
     }
 
     @Override

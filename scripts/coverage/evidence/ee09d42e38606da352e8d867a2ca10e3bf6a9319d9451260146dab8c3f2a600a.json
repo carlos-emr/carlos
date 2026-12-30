@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "5f853dee01139f825c43a1b44ec1ee6a8c0beb77",
+  "comparisonSha256": "174d7c1fb990dc0ed2932e192e21fc6da3cd96281fc8c8824e9ad9f592ec24d7",
+  "baselineCommit": "b8ddf576db07a0233db25c3593da3de69e3becf0",
+  "baselineSourceTree": "5f853dee01139f825c43a1b44ec1ee6a8c0beb77",
+  "baselineReportSha256": "aee53b1ebecafcaa608f8f469cf5c946831fd88ec377744f30b09e24297587ed",
+  "baselineLane": "PR #7712 after merging the release lab batch lookups. JDK 25, JaCoCo 0.8.16, 570 focused lab, inbox and HRM tests passed with no skips. Retain the existing higher floors.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/Hl7textResultsData.java": {
+      "executableLines": 842,
+      "lines": 56.53206650831354,
+      "instructions": 55.687047994740304,
+      "branches": 49.008498583569406,
+      "sourceBlob": "1a367956feef521ed51a645dd09f934b384adbc6"
+    }
+  }
+}

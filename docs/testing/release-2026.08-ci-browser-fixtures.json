@@ -304,9 +304,12 @@
         "scripts/inbox-classic-list-browser-checks.js"
       ],
       "source": "scripts/inbox-classic-list-browser-checks.js",
-      "sourceSha256": "1c85cf776df301c3e270beae898d96b73198b3f36d7fb940550507f3e96b1fa7",
+      "sourceSha256": "3996ae6d421073c75d8e60330360e6aa97f693d95119068f8b415072e475ff51",
       "minimumAssertions": 4687,
       "requiredCases": [
+        "shouldOpenTheToolbarActions_forTheCurrentProvider",
+        "shouldLoadTheRemainingPagesOnce_whenLoadAllIsClicked",
+        "shouldRestoreTheSearch_whenReturningFromAPatientToAll",
         "shouldShowEachItemOnce_whenTheListPageArrives",
         "shouldShowEachItemOnce_whenThePreviewPageArrives",
         "shouldRefreshTheSidebarOnce_afterAnItemIsRemoved",
@@ -330,6 +333,9 @@
         "shouldListEveryResult_afterReportsAreRemovedByTheirWindows",
         "shouldFillAShortListAgain_afterFilingInBulk",
         "shouldListEveryResult_afterADocumentIsFiledInItsPreview",
+        "shouldRemoveOnlyTheSelectedProvidersPreview_afterUnlinkingADocument",
+        "shouldKeepTheLatestSidebar_whenTwoRemovalRepliesArriveInOrder",
+        "shouldKeepTheLatestSidebar_whenTwoRemovalRepliesArriveInReverseOrder",
         "shouldLoadOn_afterEveryPreviewOnTheScreenIsFiled",
         "shouldListEveryResult_whenAnItemIsRemovedWhileAPageLoads",
         "shouldListEveryResult_whenAnItemIsRemovedWhileTheListLoads",
