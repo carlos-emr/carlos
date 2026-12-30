@@ -8,12 +8,13 @@ on `release/2026.08`, including #7700, #7710 and #7711.
 ## Decision
 
 Pursue a **local eChart Load All** projection in a separate implementation.
-With eight concurrent clients on the large chart, the narrower fetch saved 24.7 MiB
-per response. Combined Tomcat and MariaDB CPU fell from 1,473 to 1,220 ms
+With eight concurrent clients on the large chart, HTTP workers allocated
+24.7 MiB less per response. The captured HTML was byte-identical.
+Combined Tomcat and MariaDB CPU fell from 1,473 to 1,220 ms
 per completion (17%). Throughput rose from 2.35 to 2.81 histories/s. The
 projection reduced combined CPU in all four pairs at eight clients and
-three of four at one client. One serial pair used 4% more
-CPU with the projection. Keep the ordinary page path for now. First-page
+three of four at one client. The remaining serial pair used 4% more CPU
+with the projection. Keep the ordinary page path for now. First-page
 p95 rose in all four pooled cases despite lower CPU in the fetch.
 
 Use a typed, read-only result with a dedicated display adapter. Keep the
@@ -25,9 +26,9 @@ before rollout. This spike changes no runtime behavior.
 
 ## Whole requests
 
-Paired measurements show **control (A) / projection (B)**. The ordinary chart
-had 289 stored rows and the large chart had 2,890. Allocation is mean HTTP worker
-MiB per response. Process CPU is mean milliseconds per completion. The two
+Paired measurements show **control (A) / projection (B)**. The ordinary
+chart had 289 stored rows and the large chart had 2,890. MiB measures
+mean HTTP worker allocation per response. Process CPU is mean milliseconds per completion. The two
 latency columns are elapsed milliseconds. Each side has 96 responses per
 row, except 64 for each large Load All row.
 
