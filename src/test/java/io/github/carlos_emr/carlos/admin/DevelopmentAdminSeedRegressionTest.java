@@ -179,8 +179,7 @@ class DevelopmentAdminSeedRegressionTest {
     void shouldSeedPatientIndependentEforms_forBothAdministrationViews() throws IOException {
         String seed = readProjectFile(ADMIN_SEED);
 
-        // EFormUtil.getEFormGroups() reports members as count(*)-1, so the group needs
-        // the same fid=0 marker row AddGroupController writes or it renders a count of 0.
+        // The fid=0 marker keeps a group visible when none of its eForms is active.
         assertThat(seed)
                 .as("eForm groups need the fid=0 marker row the Administration UI creates")
                 .contains("SELECT 0, 'Local Admin Tests'");

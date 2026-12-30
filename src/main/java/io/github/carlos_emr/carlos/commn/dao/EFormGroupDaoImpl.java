@@ -51,7 +51,8 @@ public class EFormGroupDaoImpl extends AbstractDaoImpl<EFormGroup> implements EF
     @SuppressWarnings("java:S2077")
     public List<GroupCount> findActiveGroupCounts(Integer demographicNo) {
         String table = demographicNo == null ? "eform" : "eform_data";
-        String sql = "SELECT g.group_name, count(*)-1 FROM eform_groups g LEFT JOIN " + table
+        // A zero ID keeps an empty group visible. Older groups can have several such markers.
+        String sql = "SELECT g.group_name, count(nullif(g.fid, 0)) FROM eform_groups g LEFT JOIN " + table
                 + " f ON f.fid=g.fid WHERE (f.status=1"
                 + (demographicNo == null ? "" : " AND f.demographic_no=?1")
                 + ") OR g.fid=0 GROUP BY g.group_name";
@@ -69,9 +70,17 @@ public class EFormGroupDaoImpl extends AbstractDaoImpl<EFormGroup> implements EF
                 .setParameter("id", formId).setParameter("name", name).setMaxResults(1).getResultList().isEmpty();
     }
 
+    /** A group marker has no matching EForm. Use the same name comparison as the database listing. */
+    private boolean hasGroupMarker(String name) {
+        return !entityManager.createQuery("SELECT g.id FROM EFormGroup g WHERE g.formId=0 AND g.groupName=:name",
+                        Integer.class)
+                .setParameter("name", name).setMaxResults(1).getResultList().isEmpty();
+    }
+
     @Override
     public void addActiveFormIfMissing(String name, Integer formId) {
-        if (containsActiveForm(name, formId)) return;
+        boolean present = Integer.valueOf(0).equals(formId) ? hasGroupMarker(name) : containsActiveForm(name, formId);
+        if (present) return;
         EFormGroup group = new EFormGroup();
         group.setFormId(formId);
         group.setGroupName(name);

@@ -154,3 +154,66 @@ test('shouldCheckTheGroupNameAgain_whenAnAddGroupRequestFails', () => {
   // The name may have changed while the request was out: the groups page re-runs its own check.
   assert.match(GROUPS_PAGE, /\$\("#addGroupForm"\)\.on\("carlos:admin-request-failed", function \(\) \{\s*\$\(this\)\.find\("\.check"\)\.each\(validate\);/);
 });
+
+test('Add Group checks spaces, pasted names and the twenty-character limit before posting', () => {
+  const start = GROUPS_PAGE.indexOf('function validate()');
+  const end = GROUPS_PAGE.indexOf('</script>', start);
+  assert.ok(start >= 0 && end > start);
+  const field = {value: '', dataset: {maxCodepoints: '20'}};
+  const ui = {disabled: true};
+  const duplicate = {title: 'FAKE existing'};
+  function $(selector, row) {
+    if (selector === duplicate) return duplicate;
+    if (selector === field) return {val: () => field.value, attr: key => field[key]};
+    if (selector === '#groupListTbl tbody') return {find: () => ({each: fn => fn.call(duplicate)})};
+    if (selector === 'td:eq(1)') return {attr: key => row[key]};
+    if (selector === '.groupAdd') return {
+      attr: key => { if (key === 'disabled') ui.disabled = true; },
+      removeAttr: key => { if (key === 'disabled') ui.disabled = false; },
+      addClass() {}, removeClass() {},
+    };
+    return {
+      show: () => { ui[selector] = true; },
+      hide: () => { ui[selector] = false; },
+      toggle: shown => { ui[selector] = shown; },
+    };
+  }
+  const context = {$};
+  vm.runInNewContext(GROUPS_PAGE.slice(start, end), context);
+  function type(text) {
+    field.value = text;
+    context.validate.call(field);
+    assert.equal(field.value, text, 'a valid group name keeps its original spacing');
+  }
+  type('   ');
+  assert.equal(ui.disabled, true);
+  assert.equal(ui['#groupNameRequired'], true);
+  for (const name of ['\u00a0', '\u2007', '\u202f', '\ufeff', '\u001c', '\u0085', ' \t\u00a0\u202f\u2007 ']) {
+    type('FAKE');
+    assert.equal(ui.disabled, false);
+    type(name);
+    assert.equal(ui.disabled, true, 'no group named only by ' + JSON.stringify(name));
+    assert.equal(ui['#groupNameRequired'], true);
+  }
+  type('\u00a0FAKE\u00a0group\u202f');
+  assert.equal(ui.disabled, false);
+  assert.equal(ui['#groupNameRequired'], false);
+  type(' FAKE ');
+  assert.equal(ui.disabled, false);
+  assert.equal(ui['#groupNameRequired'], false);
+  type('FAKE existing');
+  assert.equal(ui.disabled, true);
+  assert.equal(ui['.textExists'], true);
+  type('😀'.repeat(21));
+  assert.equal(ui.disabled, true);
+  assert.equal(ui['.textExists'], false);
+  assert.equal(ui['#groupNameTooLong'], true);
+  type('😀'.repeat(20));
+  assert.equal(ui.disabled, false);
+  assert.equal(ui['#groupNameTooLong'], false);
+  type('');
+  assert.equal(ui.disabled, true);
+  assert.match(GROUPS_PAGE, /\.on\("input change keyup", validate\)/);
+  assert.match(GROUPS_PAGE, /<c:set var="groupNameLimit" value="20"/);
+  assert.match(GROUPS_PAGE, /data-max-codepoints="\$\{groupNameLimit\}"/);
+});

@@ -147,14 +147,24 @@
         <div class="card card-body bg-body-tertiary col-md-6">
 
             <!--ADD GROUP-->
+            <c:set var="groupNameLimit" value="20"/>
             <form action="<%= request.getContextPath() %>/eform/addGroup" method="post" id="addGroupForm"
                   class="d-flex flex-wrap align-items-center gap-2"><%= groupListContextFields %>
                 <div>
                     <div class="input-group">
                         <input type="text" name="groupName" class="check"
+                               aria-describedby="groupNameRequired groupNameTooLong" data-max-codepoints="${groupNameLimit}"
                                placeholder="<fmt:message key="eform.groups.addGroup"/>">
                         <input type="submit" name="subm" class="btn btn-primary groupAdd"
                                value="<fmt:message key="eform.groups.addGroup"/>" disabled>
+                    </div>
+                    <div id="groupNameRequired" role="alert" class="text-danger" style="display:none">
+                        <fmt:message key="eform.groups.errors.blankGroupName"/>
+                    </div>
+                    <div id="groupNameTooLong" role="alert" class="text-danger" style="display:none">
+                        <fmt:message key="admin.securityupdate.msgMaximumCharacters">
+                            <fmt:param value="${groupNameLimit}"/>
+                        </fmt:message>
                     </div>
                 </div>
             </form>
@@ -384,7 +394,7 @@
                     bootstrap.Modal.getOrCreateInstance(document.getElementById('myModal')).toggle();
                 });
 
-                $(".check").change(validate).keyup(validate);
+                $("#addGroupForm .check").on("input change keyup", validate);
 
                 // The Administration shell answers a failed "Add group" request and fires this; the name
                 // may have changed while the request was out, so the button follows it again (#5842).
@@ -397,11 +407,15 @@
 
             function validate() {
                 var v = $(this).val();
-                var id = $(this).attr("id");
+                // A supplementary character counts once, as on the server. Do not trim the posted name.
+                // Java also recognizes the four information separators. Both checks include next line.
+                var blank = /^[\s\u001c-\u001f\u0085]*$/u.test(v);
+                var tooLong = Array.from(v).length > Number(this.dataset.maxCodepoints);
+                $("#groupNameRequired").toggle(blank && v !== "");
+                $("#groupNameTooLong").toggle(!blank && tooLong);
+                var inputCheck = blank || tooLong ? "" : checkRow(v);
 
-                var inputCheck = checkRow(v);
-
-                if (v != "" && inputCheck == "") {
+                if (!blank && !tooLong && inputCheck == "") {
                     $('.groupAdd').removeAttr("disabled");
                     $('.groupAdd').addClass("btn-success");
                     $('.textExists').hide();

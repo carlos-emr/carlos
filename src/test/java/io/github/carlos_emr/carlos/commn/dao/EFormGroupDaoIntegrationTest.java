@@ -58,6 +58,41 @@ public class EFormGroupDaoIntegrationTest extends CarlosTestBase {
     @Autowired private EFormDataDao patientForms;
 
     @Test
+    void shouldKeepOneEmptyGroup_whenItsCreationIsSubmittedAgain() {
+        String name = "FAKE_" + java.util.UUID.randomUUID().toString().substring(0, 8);
+        eFormGroupDao.addActiveFormIfMissing(name, 0);
+        eFormGroupDao.addActiveFormIfMissing(name, 0);
+
+        assertThat(eFormGroupDao.getByGroupName(name)).extracting(EFormGroup::getFormId).containsExactly(0);
+        assertThat(eFormGroupDao.containsActiveForm(name, 0)).isFalse();
+        assertGroupSize(name, null, 0L);
+        assertGroupSize(name, 731042, 0L);
+    }
+
+    @Test
+    void shouldCountOnlyRealForms_whenOlderGroupHasDuplicateMarkers() throws Exception {
+        String name = "FAKE_" + java.util.UUID.randomUUID().toString().substring(0, 8);
+        createEFormGroup(name, 0);
+        createEFormGroup(name, 0);
+        var active = new io.github.carlos_emr.carlos.commn.model.EForm();
+        EntityDataGenerator.generateTestDataForModelClass(active);
+        active.setCurrent(true);
+        forms.persist(active);
+        eFormGroupDao.addActiveFormIfMissing(name, active.getId());
+        eFormGroupDao.addActiveFormIfMissing(name, active.getId());
+
+        assertGroupSize(name, null, 1L);
+        assertGroupSize(name, 731042, 0L);
+        assertThat(eFormGroupDao.getByGroupName(name)).extracting(EFormGroup::getFormId)
+                .containsExactlyInAnyOrder(0, 0, active.getId());
+    }
+
+    private void assertGroupSize(String name, Integer patient, long expected) {
+        assertThat(eFormGroupDao.findActiveGroupCounts(patient)).filteredOn(row -> name.equals(row.name()))
+                .extracting(EFormGroupDao.GroupCount::count).containsExactly(expected);
+    }
+
+    @Test
     void shouldPreserveGroupSentinelsAndPatientIsolation_whenTypedListingsFilterDeletedForms() throws Exception {
         String group = "issue5547_" + java.util.UUID.randomUUID().toString().substring(0, 8);
         var active = new io.github.carlos_emr.carlos.commn.model.EForm();

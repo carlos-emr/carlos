@@ -39,17 +39,30 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
 import io.github.carlos_emr.carlos.eform.EFormUtil;
 
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.server.ResponseStatusException;
 
 @PageController
 public class AddGroupController extends PageSupport {
+    private static final int GROUP_NAME_LIMIT = 20; // eform_groups.group_name
+
     @PostMapping("/eform/addGroup")
     @RequiresPrivilege(value = {"_admin.eform", "_admin"}, level = SecurityInfoManager.WRITE)
     public String execute(HttpServletRequest request,
             @RequestParam(required = false) String groupName) {
+        if (groupName == null || groupName.codePointCount(0, groupName.length()) > GROUP_NAME_LIMIT
+                || groupName.codePoints().allMatch(AddGroupController::isGroupSpace)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        }
         EFormUtil.addEFormToGroup(groupName, "0");  //marker for group
         return REDIRECT + redirectTarget(request, groupName);
+    }
+
+    // Include nonbreaking spaces, the next-line character and the byte order mark used in pasted text.
+    private static boolean isGroupSpace(int c) {
+        return Character.isWhitespace(c) || Character.isSpaceChar(c) || c == 0x0085 || c == 0xfeff;
     }
 
     /**

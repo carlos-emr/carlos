@@ -9,7 +9,7 @@ Every change that a clinic, an administrator or a developer can notice is writte
 
 **How a number becomes a row there.** While a module is worked on, its differences have numbers of their own, such as `rx-1`, in `differences/<module>.md` and in `tables/later/<module>.tsv` (the
 comparison of both versions reads them there). When the module is merged, each entry that somebody can notice becomes a row of the page with the next free number; an entry that
-nobody can notice gets none. The rows are renumbered once, at the end. The older numbers with D come from one common list; the next free one is D149.
+nobody can notice gets none. The rows are renumbered once, at the end. The older numbers with D come from one common list; the next free one is D150.
 
 ## Numbers that are rows already (D-number → row)
 
@@ -147,6 +147,10 @@ D147. An incomplete form could erase a patient's stored encounter information be
 ## Patient registration
 
 D148. Submitting a new patient without a first name, last name or sex could leave an incomplete record or cause registration to fail. The form now returns 400 before saving, identifies the missing fields and keeps the entries for correction. `DemographicAddRecordControllerSubmissionUnitTest` and `AddPatientRefusalJspIntegrationTest` cover the refusal and the form.
+
+## eForm group names and counts
+
+D149. A pasted blank name could create an unusable group and a long name could fail during storage. The page and the server now reject blank names and names longer than 20 Unicode code points. Names containing text keep their exact spelling and spacing. Submitting the same group again reuses its marker and extra markers no longer inflate membership counts. `AddGroupControllerUnitTest`, `EFormGroupDaoIntegrationTest`, `EFormGroupMembershipUnitTest` and `scripts/admin-panel-request-failure.test.js` cover these changes.
 
 ## Test fixtures
 

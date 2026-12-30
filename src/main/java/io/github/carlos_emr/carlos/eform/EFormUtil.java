@@ -828,7 +828,8 @@ public class EFormUtil {
         try {
             for (EFormGroupDao.GroupCount row : eFormGroupDao().findActiveGroupCounts(demographicNo)) {
                 var value = new HashMap<String, String>();
-                value.put("groupName", StringUtils.trimToEmpty(row.name()));
+                // The list supplies the key used to select, edit and delete the group.
+                value.put("groupName", row.name() == null ? "" : row.name());
                 value.put("count", Long.toString(row.count()));
                 result.add(value);
             }
