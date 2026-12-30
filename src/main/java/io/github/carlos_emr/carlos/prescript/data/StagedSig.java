@@ -272,7 +272,7 @@ public record StagedSig(
      * @param noQuantityReason          NoQuantityReason why directions yielded no suggested quantity, or {@code null}
      * @param unreadDirections          String unparsed direction words when {@code noQuantityReason} is unread text
      * @param calculatedQuantityUnit    String informational unit ({@code mL} or {@code g}) for a calculated measure
-     * @param quantityAtMost            boolean whether the calculated quantity is a PRN upper bound
+     * @param quantityAtMost            boolean whether the calculated quantity is an upper bound
      * @param skippedDirections         String dosing or numeric words skipped while reading directions
      * @param directionsCountedQuantity String count derived from directions when a prescriber-owned quantity was kept
      * @param previousCarriedQuantity   String carried renewal quantity replaced when directions changed

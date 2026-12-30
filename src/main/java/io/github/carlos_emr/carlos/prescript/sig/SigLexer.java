@@ -138,8 +138,11 @@ final class SigLexer {
      * @return SigTokens the tokens in written order
      */
     static SigTokens tokenize(String text) {
-        String written = text == null ? "" : text;
-        SigTokens tokens = new SigTokens(written, scan(written)).join(SigLexer::abbreviation);
+        return read(SigText.normalized(text == null ? "" : text));
+    }
+
+    static SigTokens read(SigText source) {
+        SigTokens tokens = new SigTokens(source, false, scan(source.text())).join(SigLexer::abbreviation);
         List<String> words = new ArrayList<>();
         tokens.asList().forEach(token -> words.add(token.word()));
         if (FrenchWords.appearIn(words)) {

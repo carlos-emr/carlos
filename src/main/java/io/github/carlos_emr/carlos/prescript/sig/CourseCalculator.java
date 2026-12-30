@@ -83,6 +83,9 @@ final class CourseCalculator {
      * @return Total what it comes to
      */
     Total total() {
+        if (reading.steps().stream().anyMatch(step -> step.relation() == SigReading.Relation.UNRESOLVED)) {
+            return new Total(ExactAmount.ZERO, ExactAmount.ZERO, false, List.of(), "");
+        }
         StepTimeline timeline = computeTimeline();
         List<MaximumDoseValidator.StepSpan> spans = new ArrayList<>();
         StepTotals totals = evaluateSteps(timeline, spans);

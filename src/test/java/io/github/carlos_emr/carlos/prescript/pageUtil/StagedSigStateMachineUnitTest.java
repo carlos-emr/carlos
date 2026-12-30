@@ -234,6 +234,33 @@ class StagedSigStateMachineUnitTest {
     }
 
     @Test
+    void shouldQualifyVariableSupply_withoutClaimingAsNeededUse() {
+        Prescription card = newTabletCard("TABLET", "100 mg", "30");
+        editDirections(card, "1 tablet daily x 4 weeks. If dizzy, skip weekends.");
+        assertThat(card.getPrn()).isFalse();
+        assertThat(card.getDispenseQuantityText()).isEqualTo("28");
+        assertThat(StagedSigNoticeFormatter.notice(card, Locale.ENGLISH))
+                .contains("At most 28").doesNotContain("as needed");
+        assertThat(StagedSigNoticeFormatter.notice(card, Locale.FRENCH))
+                .contains("Au plus 28").doesNotContain("au besoin");
+    }
+
+    @Test
+    void shouldKeepManualQuantityAndSourceText_whenAnUnresolvedChangeReplacesADividedDose() {
+        Prescription card = newTabletCard("TABLET", "100 mg", "30");
+        editDirections(card, "300 mg/day in 3 divided doses x 10 days");
+        assertThat(card.getTakeMax()).isZero();
+        assertThat(card.getFrequencyCode()).isEmpty();
+        assertThat(card.getDispenseQuantityText()).isEqualTo("30");
+        editQuantity(card, "24");
+        String written = "Prendre 1 comprimé par jour pendant 4 semaines. Arrêter aujourd’hui.";
+        editDirections(card, written);
+        assertThat(card.getSpecial()).isEqualTo(written);
+        assertThat(card.getDispenseQuantityText()).isEqualTo("24");
+        assertThat(StagedSigNoticeFormatter.notice(card, Locale.FRENCH)).contains("Arrêter aujourd’hui");
+    }
+
+    @Test
     void shouldShowAtMostNotice_forStrengthCappedPrnDirections() {
         Prescription card = newTabletCard("TYLENOL", "500 mg", "30");
         editDirections(card, "Take 500 mg-1 g PO q4-6h prn, max 3 g/day x 10 days");

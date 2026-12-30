@@ -126,6 +126,11 @@ final class ScheduleRules {
             int joint = scan.tokens.is(i - 2, ",") ? i - 2 : i - 1;
             // "BID and prn", "BID with food and as needed"
             boolean besides = joined && (scan.isScheduled() || scan.isRightAfterDosing(joint));
+            if (scan.last() instanceof SigPhrase.SingleDose && scan.has(Schedule.class)
+                    && !scan.last(Schedule.class).isOnce()) {
+                // “At bedtime in one single dose PRN” can mean once per night or once in all.
+                scan.doubt(SigDoubt.TIMES_UNCLEAR, i);
+            }
             scan.add(new SigPhrase.AsNeeded(besides));
             scan.enter(Mode.REMARK);
         }

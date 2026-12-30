@@ -200,7 +200,7 @@ final class CourseStepFinalizer {
         }
         implied.resolveSites(state.excludedSites());
         implied.checkTotals();
-        checkSteps(steps);
+        checkSupply(steps);
         if (hasSchedule(steps, Schedule::namesTooFewTimes) || hasSchedule(steps, Schedule::namesTimesTooClose)) {
             state.doubt(SigDoubt.TIMES_UNCLEAR);
         }
@@ -212,7 +212,7 @@ final class CourseStepFinalizer {
             state.doubt(SigDoubt.MAY_REPEAT);
         }
         List<SigReading.Step> read = IntStream.range(0, steps.size())
-                .mapToObj(i -> steps.get(i).toReading(i == 0 ? null : steps.get(i - 1))).toList();
+                .mapToObj(i -> readStep(steps, i)).toList();
         if (read.stream().anyMatch(SigReading.Step::alongside) && state.hasPeriodMaximum()) {
             state.doubt(SigDoubt.MAXIMUM_NOT_COMPARABLE);                          // it limits the sum of both
         }
@@ -256,16 +256,22 @@ final class CourseStepFinalizer {
      * 7 days} may be a second week or the first one said again, and of {@code x 90 days, dispense 30 days} it is not
      * clear which is the quantity.
      */
-    private void checkSteps(List<StepDraft> steps) {
-        for (int i = 1; i < steps.size(); i++) {
-            StepDraft current = steps.get(i);
-            boolean unlinked = current.opening != Link.THEN && current.opening != Link.AND
-                    && current.opening != Link.OR;
-            if (unlinked && current.maySayAgain(steps.get(i - 1))) {
-                state.doubt(SigDoubt.LENGTH_OPEN);
-                break;
+    private SigReading.Step readStep(List<StepDraft> steps, int i) {
+        StepDraft current = steps.get(i);
+        SigReading.Relation relation = i == 0 ? SigReading.Relation.FIRST : current.relationTo(steps.get(i - 1));
+        if (relation == SigReading.Relation.POSSIBLE_RESTATEMENT) {
+            state.doubt(SigDoubt.LENGTH_OPEN);
+        } else if (relation == SigReading.Relation.UNRESOLVED) {
+            if (current.boundary == null) {
+                state.doubt(SigDoubt.BOUNDARY_UNKNOWN);
+            } else {
+                state.addDoubt(new SigPhrase.Doubtful(SigDoubt.BOUNDARY_WORDS, current.boundary.words()));
             }
         }
+        return current.toReading(relation);
+    }
+
+    private void checkSupply(List<StepDraft> steps) {
         Course supply = state.supply();
         if (supply != null && steps.stream().allMatch(each -> each.course != null)) {
             ExactAmount days = steps.stream().map(each -> each.course.days())

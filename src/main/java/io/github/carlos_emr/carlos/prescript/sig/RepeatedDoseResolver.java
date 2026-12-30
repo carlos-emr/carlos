@@ -105,7 +105,8 @@ final class RepeatedDoseResolver {
                 continue;
             }
             // "500 mg BID in 2 divided doses": 500 mg each time or in a day.
-            if (dose.divided && !(schedule.isDailyRate() && schedule.times() == 1)) {
+            if (dose.division != null && dose.division.frequency().isEmpty()
+                    && !(schedule.isDailyRate() && schedule.times() == 1)) {
                 doubts.accept(SigDoubt.SCHEDULES_DIFFER);
             }
             if (schedule.isOnce() && step.course != null && step.course.days().isAbove(ExactAmount.ONE)) {

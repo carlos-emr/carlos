@@ -87,7 +87,9 @@ final class SigPhraseText {
             case SigPhrase.ExcludedSite excluded -> "not " + of(excluded.site());
             case SigPhrase.WholeDose whole -> whole.ofNext() ? "in total:" : "in total";
             case SigPhrase.WakingHours _ -> "while awake";
-            case SigPhrase.Divided _ -> "divided";
+            case SigPhrase.Divided split -> "divided " + split.division().dailyTotal() + " "
+                    + split.division().unit() + " into " + split.division().portions()
+                    + (split.division().frequency().isEmpty() ? "" : " " + split.division().frequency());
             case SigPhrase.SingleDose single -> single.loading() ? "loading dose" : "single dose";
             case SigPhrase.OnBody _ -> "on the body";
             case SigPhrase.Supply supply -> "supply for " + of(supply.course());

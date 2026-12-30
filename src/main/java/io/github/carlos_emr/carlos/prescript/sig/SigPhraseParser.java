@@ -355,6 +355,15 @@ final class SigPhraseParser {
         int started = tokens.size();
         while (!tokens.isEnd(i)) {
             scan.moveTo(i);
+            // “En cas de besoin” is already a single PRN token. Preserve a symptom condition
+            // even in the leading product text, where a trailing-only check would miss it.
+            if (tokens.is(i, "in") && tokens.is(i + 1, "cas", "case")) {
+                int symptom = tokens.skip(i + 2, "of");
+                int end = Math.min(tokens.sentenceEnd(i), symptom + 1);
+                if (end > symptom && tokens.isWord(symptom) && !tokens.is(symptom, "overdose", "emergency")) {
+                    scan.add(new SigPhrase.OnCondition(SigPhrase.OnCondition.Target.UNRESOLVED, tokens.span(i, end)));
+                }
+            }
             started = scan.hasStarted() ? Math.min(started, i) : started;
             int known = scan.phraseCount();
             boolean inNote = scan.mode() == Mode.NOTE;
@@ -377,6 +386,20 @@ final class SigPhraseParser {
     }
 
     private static int readAt(SigPhraseScan scan, int i, PassedText passed, boolean indexed) {
+        // A mandatory change can follow advice, a food remark or a reminder. Consume the
+        // complete phrase in every mode so the same words cannot also become an unread amount.
+        boolean stop = scan.tokens.is(i, "stop", "discontinue");
+        int end = stop ? scan.conditions.relativeStopEnd(i)
+                : scan.tokens.in(i, ConditionParser.HOLD_VERBS) ? scan.conditions.omissionEnd(i) : -1;
+        if (end > i) {
+            if (stop) {
+                scan.add(new SigPhrase.Stop());
+            }
+            scan.doubt(stop ? SigDoubt.RELATIVE_STOP : SigDoubt.UNRESOLVED_OMISSION, i, end);
+            scan.openNegatedNote();
+            passed.doubted(i);
+            return end;
+        }
         boolean note = scan.mode() == Mode.NOTE;
         boolean scheduled = scan.isScheduled();
         int read = scan.phraseCount();
@@ -438,8 +461,10 @@ final class SigPhraseParser {
             int start = scan.tokens.skip(mark.tokenIndex() + 1, ",", ":");
             boolean refers = scan.tokens.is(start, "as") && scan.tokens.is(start + 1, REFERS_TO_A_DOSE);
             // "then stop" is advice, but a later "Stop if rash" cannot complete "then as discussed".
+            // An unresolved change to an earlier course does not supply a missing step.
             boolean read = phrases.subList(mark.phraseCount(), end).stream()
                     .anyMatch(phrase -> SAID_OF_A_STEP.contains(phrase.getClass())
+                            && !(phrase instanceof SigPhrase.Doubtful doubt && doubt.why().isUnresolvedCourseChange())
                             && !(refers && phrase instanceof Course));
             if (!read && mentionsDosing(scan, mark.tokenIndex())) {
                 scan.doubt(SigDoubt.UNREAD_STEP, mark.tokenIndex());

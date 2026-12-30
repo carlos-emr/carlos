@@ -60,6 +60,7 @@ final class SigTokens {
 
     private static final int MOST_SKIPPED = 8;
 
+    private final SigText source;
     private final String text;
     private final boolean french;
     private final List<SigToken> tokens;
@@ -73,11 +74,20 @@ final class SigTokens {
      * @param tokens List of SigToken tokens in written order
      */
     SigTokens(String text, List<SigToken> tokens) {
-        this(text, false, tokens);
+        this(SigText.normalized(text), false, tokens);
     }
 
-    private SigTokens(String text, boolean french, List<SigToken> tokens) {
-        this.text = text;
+    String originalWord(int i) {
+        return at(i) == SigToken.ABSENT ? "" : span(i, i + 1).words();
+    }
+
+    SigText.Span span(int from, int next) {
+        return source.span(at(from).start(), at(next - 1).end());
+    }
+
+    SigTokens(SigText source, boolean french, List<SigToken> tokens) {
+        this.source = source;
+        this.text = source.text();
         this.french = french;
         this.tokens = List.copyOf(tokens);
         int size = this.tokens.size();
@@ -248,7 +258,7 @@ final class SigTokens {
      * @return SigTokens the direction
      */
     SigTokens with(List<SigToken> read) {
-        return new SigTokens(text, french, read);
+        return new SigTokens(source, french, read);
     }
 
     /**
@@ -257,7 +267,7 @@ final class SigTokens {
      * @return SigTokens the direction
      */
     SigTokens inFrench() {
-        return new SigTokens(text, true, tokens);
+        return new SigTokens(source, true, tokens);
     }
 
     /**

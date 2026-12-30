@@ -1,0 +1,188 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GNU Affero General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program; if not, see <https://www.gnu.org/licenses/>.
+ *
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.prescript.sig;
+
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+@Tag("unit")
+@Tag("prescription")
+class SigInterpretationUnitTest {
+
+    @Test
+    void shouldRetainTheCondition_whenItMovesAroundTheSameCourse() {
+        String course = "prendre 1 comprimé le matin 1 comprimé le soir pendant 3 mois";
+        String condition = "en cas d’angoisse";
+        for (String text : new String[]{condition + " " + course, course + " " + condition}) {
+            ParsedSig answer = SigParser.parse(text, ProductContext.EMPTY);
+            assertThat(answer.use()).isEqualTo(ParsedSig.Use.UNRESOLVED);
+            assertThat(answer.quantityKind()).isEqualTo(ParsedSig.QuantityKind.WITHHELD);
+            assertThat(answer.action()).isEqualTo(ParsedSig.Action.REVIEW);
+            assertThat(answer.unreadText()).isEqualTo(condition);
+        }
+        assertThat(SigParser.parse(course, ProductContext.EMPTY).suggestedQuantity()).isEqualTo(180);
+    }
+
+    @Test
+    void shouldLabelNonPrnBounds_withoutChangingSavePolicy() {
+        for (String text : new String[]{"1 tablet daily x 4 weeks. If dizzy, skip weekends.",
+                "1-2 tablets daily x 14 days"}) {
+            ParsedSig answer = SigParser.parse(text, ProductContext.EMPTY);
+            assertThat(answer.quantityKind()).isEqualTo(ParsedSig.QuantityKind.BOUND);
+            assertThat(answer.suggestedQuantity()).isEqualTo(28);
+            assertThat(answer.prn()).isFalse();
+            assertThat(answer.action()).isEqualTo(ParsedSig.Action.NONE);
+        }
+        assertThat(SigParser.parse("2-1 tablets daily x 7 days", ProductContext.EMPTY).action())
+                .isEqualTo(ParsedSig.Action.BLOCK);
+    }
+
+    @Test
+    void shouldCheckBothSidesOfMidnight_whenTheMaximumMoves() {
+        String course = "3 capsules day 1 at 22:00 then 2 capsules day 2 at ";
+        String rolling = "maximum 4 capsules in any 24 hours";
+        assertThat(SigParser.parse("3 capsules day 1 then 2 capsules day 2. " + rolling, ProductContext.EMPTY)
+                .suggestedQuantityText()).isEmpty();
+        for (String pattern : new String[]{"%s. %s", "%2$s. %1$s"}) {
+            assertThat(SigParser.parse(pattern.formatted(course + "06:00", rolling), ProductContext.EMPTY)
+                    .suggestedQuantityText()).isEmpty();
+            for (String cap : new String[]{"maximum 4 capsules per day", "maximum 4 capsules per calendar day"}) {
+                assertThat(SigParser.parse(pattern.formatted(course + "06:00", cap), ProductContext.EMPTY)
+                        .suggestedQuantity()).isEqualTo(5);
+            }
+            assertThat(SigParser.parse(pattern.formatted(course + "22:00", rolling), ProductContext.EMPTY)
+                    .suggestedQuantity()).isEqualTo(5);
+        }
+    }
+
+    @Test
+    void shouldReadTheCountAsPartOfTheMaximum_whenTheUnitPrecedesTheLimit() {
+        String course = "1 gélule 1 jour sur 2 pendant 1 semaine puis "
+                + "1 gélule le matin le midi et le soir pendant 3 jours ";
+        for (String cap : new String[]{"avec 4 gélules maximum par jour",
+                "maximum 4 gélules par jour pendant tout le traitement"}) {
+            assertThat(SigParser.parse(course + cap, ProductContext.EMPTY).suggestedQuantity()).isEqualTo(13);
+            assertThat(SigParser.parse(course + cap.replace("4", "2"), ProductContext.EMPTY)
+                    .suggestedQuantityText()).isEmpty();
+        }
+    }
+
+    @Test
+    void shouldKeepTheDailyTotalWithoutPrescribingAveragePortions() {
+        var tablets = new ProductContext("TABLET", "100 mg", "mg", "", false, "");
+        for (String division : new String[]{"in 3 divided doses", "divided TID"}) {
+            String course = "300 mg/day " + division + " x 10 days";
+            ParsedSig answer = SigParser.parse(course, tablets);
+            assertThat(answer.suggestedQuantity()).isEqualTo(30);
+            assertThat(answer.division()).isEqualTo(new ParsedSig.Division(ExactAmount.of(300), "mg", 3,
+                    division.endsWith("TID") ? "TID" : ""));
+            assertThat(answer.administrationMin().isZero()).isTrue();
+            assertThat(answer.administrationMax().isZero()).isTrue();
+            assertThat(answer.administrationFrequency()).isEqualTo(answer.division().frequency());
+            for (int cap : new int[]{90, 100, 150}) {
+                ParsedSig capped = SigParser.parse(course + ". Maximum " + cap + " mg per dose", tablets);
+                assertThat(capped.suggestedQuantityText()).isEmpty();
+                assertThat(capped.action()).isEqualTo(ParsedSig.Action.REVIEW);
+            }
+        }
+        ParsedSig explicit = SigParser.parse("100 mg TID x 10 days. Maximum 100 mg per dose", tablets);
+        assertThat(explicit.suggestedQuantity()).isEqualTo(30);
+        assertThat(explicit.administrationMax()).isEqualTo(ExactAmount.ONE);
+    }
+
+    @Test
+    void shouldRequireProductEvidence_whenAUnitlessCountFollowsStrength() {
+        String course = "lévofloxacine 500 milligrammes 1 par jour pendant 7 jours";
+        var tablets = new ProductContext("TABLET", "500 mg", "mg", "", false, "");
+        String named = "azithromycine comprimés 500 milligrammes 1 par jour pendant 3 jours";
+        assertThat(SigParser.parse(named, ProductContext.EMPTY).suggestedQuantity()).isEqualTo(3);
+        assertThat(SigParser.parse(course, tablets).suggestedQuantity()).isEqualTo(7);
+        for (var product : new ProductContext[]{ProductContext.EMPTY, ProductContext.ofForm("TABLET"),
+                new ProductContext("TABLET", "250 mg", "mg", "", false, ""),
+                new ProductContext("SOLUTION", "500 mg/5 mL", "mg", "", false, "")}) {
+            assertThat(SigParser.parse(course, product).suggestedQuantityText()).isEmpty();
+        }
+    }
+
+    @Test
+    void shouldWithholdSupply_whenAllocationIsMissing() {
+        for (String text : new String[]{"vitamine b12 3 ampoules par semaine pendant 2 mois",
+                "dacudoses en collyre en lavage des yeux 2 application matin et soir pendant 2 semaines puis arrêt"}) {
+            ParsedSig answer = SigParser.parse(text, ProductContext.EMPTY);
+            assertThat(answer.unreadText()).isNotEmpty();
+            assertThat(answer.suggestedQuantityText()).isEmpty();
+            assertThat(answer.action()).isEqualTo(ParsedSig.Action.REVIEW);
+        }
+    }
+
+    private static SigReading reading(String text) {
+        return SigStepComposer.compose(SigPhraseParser.parse(SigLexer.read(SigText.of(text)),
+                ProductForm.of(ProductContext.EMPTY)));
+    }
+
+    @Test
+    void shouldDistinguishEqualTotals_whenTreatmentWindowsDiffer() {
+        String course = "2 comprimés le matin et 1 le soir pendant 1 semaine ";
+        String second = "1 comprimé le matin pendant 3 semaines";
+        String ambiguous = course + "et " + second;
+        assertThat(reading(ambiguous).steps().getLast().relation()).isEqualTo(SigReading.Relation.UNRESOLVED);
+        ParsedSig result = SigParser.parse(ambiguous, ProductContext.EMPTY);
+        assertThat(result.suggestedQuantityText()).isEmpty();
+        assertThat(result.unreadText()).isEqualTo("et " + second);
+        assertThat(result.durationSpecifiedByUser()).isFalse();
+        assertThat(result.saveBlocker()).isNull();
+        assertThat(SigParser.parse(course + "puis " + second, ProductContext.EMPTY)
+                .suggestedQuantityText()).isEqualTo("42");
+    }
+
+    @Test
+    void shouldKeepDistinctWithinDaySlotsAndExplicitSuccessors() {
+        String slots = "2 comprimés le matin puis 1 comprimé à midi puis 2 comprimés le soir pendant 4 semaines";
+        assertThat(reading(slots).steps()).hasSize(1);
+        assertThat(SigParser.parse(slots, ProductContext.EMPTY).suggestedQuantity()).isEqualTo(140);
+        assertThat(reading("1 tablet daily x 7 days then 2 tablets daily x 14 days").steps().getLast().relation())
+                .isEqualTo(SigReading.Relation.SUCCESSIVE);
+    }
+
+
+    @Test
+    void shouldRetainExplicitFrequency_whenAConditionQualifiesACountableDose() {
+        ParsedSig answer = SigParser.parse("Take 1 tablet BID if BP 120-140 for 7 days", ProductContext.EMPTY);
+        assertThat(answer.use()).isEqualTo(ParsedSig.Use.CONDITIONAL);
+        assertThat(answer.administrationFrequency()).isEqualTo("BID");
+        assertThat(answer.quantityKind()).isEqualTo(ParsedSig.QuantityKind.BOUND);
+    }
+
+    @Test
+    void shouldMapOriginalOffsets_whenAccentsAndWhitespaceCollapse() {
+        String phrase = "Arre\u0302ter\t  aujourd’hui";
+        String written = "Prendre 1 comprime\u0301 par jour pendant 4 semaines.\r\n  " + phrase + ".";
+        SigTokens tokens = SigLexer.read(SigText.of(written));
+        SigText.Span span = tokens.span(tokens.size() - 3, tokens.size() - 1);
+        assertThat(span.start()).isEqualTo(written.indexOf(phrase));
+        assertThat(span.end()).isEqualTo(written.length() - 1);
+        assertThat(SigParser.parse(written, ProductContext.EMPTY).unreadText()).isEqualTo(phrase);
+    }
+}

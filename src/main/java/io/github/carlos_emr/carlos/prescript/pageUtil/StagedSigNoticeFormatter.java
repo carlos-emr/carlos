@@ -296,7 +296,8 @@ public final class StagedSigNoticeFormatter {
         if (card.isQuantityAtMost()) {
             String unit = card.getCalculatedQuantityUnit();
             String shown = unit.isEmpty() ? card.getQuantity() : card.getQuantity() + " " + unit;
-            out.append(LocaleUtils.getMessage(locale, "WriteScript.quantityNotice.atMost").replace("{0}", shown));
+            String key = card.getPrn() ? "WriteScript.quantityNotice.atMost" : "WriteScript.quantityNotice.upperBound";
+            out.append(LocaleUtils.getMessage(locale, key).replace("{0}", shown));
         }
         String skipped = card.getSkippedDirections();
         if (!skipped.isEmpty()) {
