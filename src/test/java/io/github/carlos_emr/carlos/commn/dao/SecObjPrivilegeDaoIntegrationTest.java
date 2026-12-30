@@ -8,6 +8,9 @@ package io.github.carlos_emr.carlos.commn.dao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.SecObjPrivilege;
 import io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey;
+import io.github.carlos_emr.carlos.commn.model.SecRole;
+import io.github.carlos_emr.carlos.managers.ProviderNumberValidator;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManagerImpl;
 import io.github.carlos_emr.carlos.model.security.Secuserrole;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -36,6 +39,12 @@ class SecObjPrivilegeDaoIntegrationTest extends CarlosTestBase {
 
     @Autowired
     private io.github.carlos_emr.carlos.daos.security.SecuserroleDao secuserroleDao;
+
+    @Autowired
+    private SecRoleDao secRoleDao;
+
+    @Autowired
+    private ProviderNumberValidator validator;
 
     @Autowired
     private io.github.carlos_emr.carlos.daos.security.SecobjprivilegeDao secobjprivilegeDao;
@@ -73,15 +82,42 @@ class SecObjPrivilegeDaoIntegrationTest extends CarlosTestBase {
         assertThat(result.get(0)[1]).isInstanceOf(Secuserrole.class);
     }
 
-    @Test
-    @DisplayName("should enforce NORIGHTS precedence, _all lockouts, equal-priority ties, and role normalization end to end")
-    void shouldEnforceNoRightsPrecedenceAndNormalization_whenEvaluatedAgainstDatabase() {
-        io.github.carlos_emr.carlos.managers.SecurityInfoManagerImpl realSecurityInfoManager =
-                new io.github.carlos_emr.carlos.managers.SecurityInfoManagerImpl();
+    private SecurityInfoManagerImpl securityManager() {
+        var realSecurityInfoManager = new SecurityInfoManagerImpl();
         org.springframework.test.util.ReflectionTestUtils.setField(
                 realSecurityInfoManager, "secUserRoleDao", secuserroleDao);
         org.springframework.test.util.ReflectionTestUtils.setField(
+                realSecurityInfoManager, "secRoleDao", secRoleDao);
+        org.springframework.test.util.ReflectionTestUtils.setField(
                 realSecurityInfoManager, "secobjprivilegeDao", secobjprivilegeDao);
+        return realSecurityInfoManager;
+    }
+
+    @Test
+    void shouldReserveNumericRoleNames_forActiveAssignmentsOnly() {
+        var role = new SecRole();
+        role.setName("981178");
+        role.setDescription("Synthetic role");
+        secRoleDao.persist(role);
+        createPrivilege("981178", "_itRoleOnly", "x", 0);
+        createRole("981178", "981179", 1);
+        entityManager.flush();
+        entityManager.clear();
+
+        var security = securityManager();
+        var login = new LoggedInInfo();
+        login.setLoggedInProvider(new Provider("981178"));
+        assertThat(validator.isValid("981178")).isFalse();
+        assertThat(security.hasPrivilegeOrThrow(login, "_itRoleOnly", "w", null)).isFalse();
+        assertThat(security.getSecurityObjects(login)).isEmpty();
+        login.setLoggedInProvider(new Provider("981179"));
+        assertThat(security.hasPrivilegeOrThrow(login, "_itRoleOnly", "w", null)).isTrue();
+    }
+
+    @Test
+    @DisplayName("should enforce NORIGHTS precedence, _all lockouts, equal-priority ties, and role normalization end to end")
+    void shouldEnforceNoRightsPrecedenceAndNormalization_whenEvaluatedAgainstDatabase() {
+        var realSecurityInfoManager = securityManager();
 
         createRole("itDoc", "998801", 1);
         createRole("itRestricted", "998801", 1);

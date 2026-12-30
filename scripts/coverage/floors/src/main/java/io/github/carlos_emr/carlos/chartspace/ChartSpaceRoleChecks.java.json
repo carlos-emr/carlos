@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/chartspace/ChartSpaceRoleChecks.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 11,
+    "executableLines": 12,
     "lines": 100.0,
-    "instructions": 96.15384615384616,
+    "instructions": 96.36363636363636,
     "branches": 66.67,
-    "sourceBlob": "944d77def2c23ade2497ce9fa23683ebead4058c"
+    "sourceBlob": "cb736be6180445ee1f24bc4b48e649c753b1ee23"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "5fc42b6bebf215739afe3bfe759501c97f01aa931b627d43cfd3f31c6a70bd59"
 }

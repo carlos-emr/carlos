@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "55f322b747f261efb329b4d54a388b5cb025d7ed443a79298ac50342df7848d2",
+ "migration_sha256": "c795f2ea1e7375348c1d9a75b7f723b49f3e93ed753887ecfccf842a12cd8337",
  "province": "bc",
  "schema": {
   "checks": [
@@ -194898,10 +194898,32 @@
    ],
    [
     "demographic",
+    "idx_demographic_patient_status",
+    1,
+    1,
+    "patient_status",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "demographic",
     "idx_demographic_provider_no",
     1,
     1,
     "provider_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "demographic",
+    "idx_demographic_roster_status",
+    1,
+    1,
+    "roster_status",
     "A",
     null,
     "BTREE",

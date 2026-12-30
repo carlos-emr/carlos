@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "eb53c74a76b26e4f11f3937c03a02dee19a0e3da",
+  "comparisonSha256": "c0087af2fefea6571621422ef33d595a37bfeebf6f02cde61cfb2cb580b47b31",
+  "baselineCommit": "6b796d9325ab8d08322984964c093d261a9862cd",
+  "baselineSourceTree": "eb53c74a76b26e4f11f3937c03a02dee19a0e3da",
+  "baselineReportSha256": "d873ce6ee57457d8da5cc4aa8ac839b146d397fcae4228397154c98d7b859caa",
+  "baselineLane": "JDK 25 focused correction, claim loader, status, GST and Questionnaire tests (233 passed)",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingCorrectionService.java": {
+      "executableLines": 517,
+      "lines": 83.17214700193423,
+      "instructions": 85.72026800670017,
+      "branches": 84.21052631578948,
+      "sourceBlob": "b8896944c66db35edbbe4feba91b58bf74e59951"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingOnClaimLoader.java": {
+      "executableLines": 382,
+      "lines": 64.3979057591623,
+      "instructions": 66.23809523809524,
+      "branches": 56.666666666666664,
+      "sourceBlob": "2aff22200d1a08b144232b7034eb839f73aa0254"
+    }
+  }
+}

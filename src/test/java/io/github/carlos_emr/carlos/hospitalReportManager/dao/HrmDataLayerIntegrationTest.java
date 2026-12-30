@@ -48,6 +48,9 @@ import org.hibernate.SessionFactory;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -421,7 +424,38 @@ class HrmDataLayerIntegrationTest extends CarlosTestBase {
                 .extracting(HrmFacilitySubClassRule::getSubClassDescription).isEqualTo("FAKE general rule of B");
         assertThat(facilitySubClassRuleRepository.findApplicable("Diagnostic Imaging", "CT", "FAKE-C", "HD"))
                 .extracting(HrmFacilitySubClassRule::getSubClassDescription).isEqualTo("FAKE rule for all with mnemonic");
+        assertThat(facilitySubClassRuleRepository.findApplicable("Diagnostic Imaging", "CT", " ", "HD"))
+                .extracting(HrmFacilitySubClassRule::getSubClassDescription).isEqualTo("FAKE rule for all with mnemonic");
         assertThat(facilitySubClassRuleRepository.findApplicable("Diagnostic Imaging", "CT", "FAKE-C", "ZZ"))
+                .extracting(HrmFacilitySubClassRule::getSubClassDescription).isEqualTo("FAKE general rule for all");
+    }
+
+    @Test
+    void shouldKeepTheLowestIdExactRule_whenItsDescriptionIsBlank() {
+        persistRule("*", "HD", "FAKE wildcard rule");
+        persistRule("FAKE-A", null, "FAKE general rule of A");
+        persistRule("FAKE-A", "HD", " ");
+        persistRule("FAKE-A", "HD", "FAKE later duplicate");
+        entityManager.flush();
+
+        assertThat(facilitySubClassRuleRepository.findApplicable("Diagnostic Imaging", "CT", "FAKE-A", "HD"))
+                .extracting(HrmFacilitySubClassRule::getSubClassDescription).isEqualTo(" ");
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = "   ")
+    void shouldMatchOnlyGeneralRules_whenMnemonicIsMissing(String mnemonic) {
+        persistRule("FAKE-A", "HD", "FAKE specific rule of A");
+        persistRule("*", "HD", "FAKE specific rule for all");
+        persistRule(" ", "", "FAKE general rule for all");
+        persistRule("*", null, "FAKE later general rule for all");
+        persistRule("FAKE-A", " ", "FAKE general rule of A");
+        entityManager.flush();
+
+        assertThat(facilitySubClassRuleRepository.findApplicable("Diagnostic Imaging", "CT", "FAKE-A", mnemonic))
+                .extracting(HrmFacilitySubClassRule::getSubClassDescription).isEqualTo("FAKE general rule of A");
+        assertThat(facilitySubClassRuleRepository.findApplicable("Diagnostic Imaging", "CT", null, mnemonic))
                 .extracting(HrmFacilitySubClassRule::getSubClassDescription).isEqualTo("FAKE general rule for all");
     }
 

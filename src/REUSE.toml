@@ -920,13 +920,11 @@ SPDX-License-Identifier = "MIT"
 # states "License: MIT datatables.net/license/mit").
 [[annotations]]
 path = [
-  "main/webapp/library/DataTables/DataTables-1.13.11/js/dataTables.bootstrap5.js",
   "main/webapp/library/DataTables/DataTables-1.13.11/js/dataTables.bootstrap5.min.js",
+  "main/webapp/library/DataTables/DataTables-1.13.11/js/jquery.dataTables.js",
   "main/webapp/library/DataTables/DataTables-1.13.11/js/jquery.dataTables.min.js",
   "main/webapp/library/DataTables/Responsive-2.4.1/css/responsive.dataTables.min.css",
-  "main/webapp/library/DataTables/Responsive-2.4.1/css/responsive.jqueryui.min.css",
   "main/webapp/library/DataTables/Responsive-2.4.1/js/dataTables.responsive.min.js",
-  "main/webapp/library/DataTables/Responsive-2.4.1/js/responsive.jqueryui.min.js",
 ]
 SPDX-FileCopyrightText = "2008-2024 SpryMedia Ltd"
 SPDX-License-Identifier = "MIT"
@@ -1048,22 +1046,11 @@ path = [
 SPDX-FileCopyrightText = "2024 Fonticons, Inc."
 SPDX-License-Identifier = "OFL-1.1-RFN"
 
-# DejaVu Fonts 2.37 (Bitstream Vera base + Public Domain DejaVu additions; fontconfig rules and
-# release tables from the same upstream distribution. See sibling dejavufonts/LICENSE).
+# DejaVu Fonts 2.37 (Bitstream Vera base + Public Domain DejaVu additions).
+# See sibling dejavufonts/LICENSE.
 [[annotations]]
 path = [
   "main/webapp/library/eforms/dejavufonts/AUTHORS",
-  "main/webapp/library/eforms/dejavufonts/BUGS",
-  "main/webapp/library/eforms/dejavufonts/NEWS",
-  "main/webapp/library/eforms/dejavufonts/README.md",
-  "main/webapp/library/eforms/dejavufonts/fontconfig/20-unhint-small-dejavu-sans-mono.conf",
-  "main/webapp/library/eforms/dejavufonts/fontconfig/20-unhint-small-dejavu-sans.conf",
-  "main/webapp/library/eforms/dejavufonts/fontconfig/20-unhint-small-dejavu-serif.conf",
-  "main/webapp/library/eforms/dejavufonts/fontconfig/57-dejavu-sans-mono.conf",
-  "main/webapp/library/eforms/dejavufonts/fontconfig/57-dejavu-sans.conf",
-  "main/webapp/library/eforms/dejavufonts/fontconfig/57-dejavu-serif.conf",
-  "main/webapp/library/eforms/dejavufonts/langcover.txt",
-  "main/webapp/library/eforms/dejavufonts/status.txt",
   "main/webapp/library/eforms/dejavufonts/ttf/DejaVuSans-ExtraLight.ttf",
   "main/webapp/library/eforms/dejavufonts/ttf/DejaVuSansMono-Bold.ttf",
   "main/webapp/library/eforms/dejavufonts/ttf/DejaVuSansMono-BoldOblique.ttf",
@@ -1077,7 +1064,6 @@ path = [
   "main/webapp/library/eforms/dejavufonts/ttf/DejaVuSerifCondensed-BoldItalic.ttf",
   "main/webapp/library/eforms/dejavufonts/ttf/DejaVuSerifCondensed-Italic.ttf",
   "main/webapp/library/eforms/dejavufonts/ttf/DejaVuSerifCondensed.ttf",
-  "main/webapp/library/eforms/dejavufonts/unicover.txt",
 ]
 SPDX-FileCopyrightText = "2003 Bitstream, Inc."
 SPDX-License-Identifier = "Bitstream-Vera"

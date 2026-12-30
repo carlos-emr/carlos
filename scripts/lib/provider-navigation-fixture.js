@@ -2,6 +2,7 @@
 'use strict';
 
 const {assert, sqlString: q} = require('./playwright-harness');
+const {providerQuickListFixture} = require('./provider-quick-list-fixture');
 
 // Native Inboxhub GETs initialize the queue; the schedule provider picker posts
 // the consolidated preference form, including these absent-checkbox defaults.
@@ -70,9 +71,13 @@ function validatePreference(snapshot) {
  * global DELETE. The final SQL locks and verifies all captured rows before restoring.
  */
 function providerNavigationFixture(sql, testUser, checkName) {
-  if (!AFFECTED.has(checkName)) return null;
+  // The registry records a last-used quick list even on a read. Snapshot in
+  // the parent so the audit can also restore it if a crawler exits early.
+  const navbar = checkName === 'echart-navbar-modules' || checkName === 'page-health-echart-navbar';
+  if (!navbar && !AFFECTED.has(checkName)) return null;
   const provider = sql.value(`SELECT provider_no FROM security WHERE user_name=${q(testUser)}`);
   assert(/^\d+$/.test(provider), 'Navigation cleanup needs one authenticated provider');
+  if (navbar) return providerQuickListFixture(sql, provider);
   const defaults = checkName === 'schedule-links' ? DEFAULTS : {incoming_document_default_queue: '1'};
   // IncomingDocUtil persists Normal even on a first read with no saved choice.
   // The quick-pick check owns its Fast preference; the MRP check only opens the page.

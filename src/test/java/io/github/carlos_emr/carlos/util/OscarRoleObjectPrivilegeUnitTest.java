@@ -38,6 +38,7 @@ import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
+import io.github.carlos_emr.carlos.commn.dao.SecRoleDao;
 import io.github.carlos_emr.carlos.commn.model.SecObjPrivilege;
 import io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -502,6 +503,7 @@ class OscarRoleObjectPrivilegeUnitTest extends CarlosUnitTestBase {
                     return List.of(doctor);
                 }
             };
+            injectDependency(security, "secRoleDao", mock(SecRoleDao.class));
             Predicate<String> canAccess = useSecurityInfoManager
                     ? right -> OscarRoleObjectPrivilege.hasPrivilegeWithOptionalOverride(
                             security, login, base, flowsheet, right, patient)
@@ -552,6 +554,7 @@ class OscarRoleObjectPrivilegeUnitTest extends CarlosUnitTestBase {
                     return List.of(doctor);
                 }
             };
+            injectDependency(security, "secRoleDao", mock(SecRoleDao.class));
             Predicate<String> doctorCanRead = right -> useSecurityInfoManager
                     ? OscarRoleObjectPrivilege.hasPrivilegeWithOptionalOverride(security, login, base, flowsheet, right, "42")
                     : OscarRoleObjectPrivilege.hasPrivilegeWithOptionalOverride(login, "doctor," + provider, base, flowsheet, right, "42");
