@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/MEDITECHHandler.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 436,
+    "executableLines": 440,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "ca9df4ce6e3758d80e9c846e083425cf545a6aad"
+    "sourceBlob": "c45404fe78258d15bdf3911b752cf40cc93eb17e"
   },
-  "evidenceSha256": "166ed592762c6b6035147e122e27d845322bc01068feabac8473f262e0410b60"
+  "evidenceSha256": "7e780ba30b1d5313dfba520bbc4475ef98720ad3981e121523285bb252c704d1"
 }

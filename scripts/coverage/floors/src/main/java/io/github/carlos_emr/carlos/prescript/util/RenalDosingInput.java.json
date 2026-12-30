@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/prescript/util/RenalDosingInput.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 37,
+    "executableLines": 58,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "e4562f145ee35cff0cf646dc4ea4ddeb55bb7372"
+    "sourceBlob": "f596a27167484cc9e03c2d65de9d6385183bb53f"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "7e780ba30b1d5313dfba520bbc4475ef98720ad3981e121523285bb252c704d1"
 }

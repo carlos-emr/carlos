@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/lab/ca/on/CommonLabTestValues.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 85,
+    "executableLines": 398,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "2beecb83fe425dc466cf4f0711cf0fd0195f3a74"
+    "sourceBlob": "bfb3c58005ac04388869f5359521dfab21b90917"
   },
-  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
+  "evidenceSha256": "7e780ba30b1d5313dfba520bbc4475ef98720ad3981e121523285bb252c704d1"
 }
