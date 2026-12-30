@@ -516,13 +516,11 @@ public class AddEForm2Action extends ActionSupport {
         //----names parsed
         //ActionMessages errors = curForm.setMeasurements(paramNames, paramValues);
         curForm.setFormSubject(subject);
-        // OSCAR 19 OPR-2017 v1.55 sets only the subject on Save Draft. Reopening a signed
-        // record therefore posts its hidden Yes again (#7405). Match the installed template
-        // (including renamed copies) and clear it before both HTML and value-row persistence.
-        if ("Draft copy".equals(subject)
-                && ("OPR-2017".equals(curForm.getFormName()) || "OPR v1.55".equals(curForm.getFormFileName()))) {
+        // OPR-2017 v1.55 changes only the subject on Save Draft. A signed record posts
+        // its hidden Yes again (#7405). Clear it before rendering and storing the new copy.
+        if ("Draft copy".equals(subject)) {
             int signed = paramNames.indexOf("frm_signSaved");
-            if (signed >= 0) {
+            if (signed >= 0 && curForm.isOntarioPerinatalRecord()) {
                 paramValues.set(signed, "");
                 submittedValues.remove("frm_signSaved");
             }
