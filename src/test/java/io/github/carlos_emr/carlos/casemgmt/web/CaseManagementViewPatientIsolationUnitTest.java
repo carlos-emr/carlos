@@ -26,6 +26,7 @@ import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
 import io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartSessionKeys;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDAO;
 import io.github.carlos_emr.carlos.casemgmt.dao.IssueDAO;
@@ -43,6 +44,8 @@ import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.eform.EFormUtil;
 import io.github.carlos_emr.carlos.encounter.data.EctFormData;
+import io.github.carlos_emr.carlos.managers.DemographicManager;
+import io.github.carlos_emr.carlos.managers.DemographicManagerImpl;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.TicklerManager;
 import io.github.carlos_emr.carlos.services.security.RolesManager;
@@ -80,6 +83,7 @@ import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -370,6 +374,11 @@ class CaseManagementViewPatientIsolationUnitTest extends CarlosUnitTestBase {
         request.setParameter("demographicNo", "101");
         request.setParameter("tab", "Current Issues");
         session.setAttribute("newCaseManagement", String.valueOf(newCaseManagement));
+        if (newCaseManagement) {
+            Demographic header = new Demographic();
+            header.setDemographicNo(101);
+            when(createAndRegisterMock(DemographicManager.class).getDemographicWithExt(user, 101)).thenReturn(header);
+        }
         when(manager.isClientInProgramDomain("4249", "101")).thenReturn(true);
         doNothing().when(action).viewCurrentIssuesTab_newCme(any(), any(), anyString(), nullable(String.class));
         doNothing().when(action).viewCurrentIssuesTab_oldCme(any(), any(), anyString(), nullable(String.class));
@@ -388,6 +397,104 @@ class CaseManagementViewPatientIsolationUnitTest extends CarlosUnitTestBase {
         } else {
             verify(action).viewCurrentIssuesTab_oldCme(any(), same(user), eq("101"), nullable(String.class));
             verify(action, never()).viewCurrentIssuesTab_newCme(any(), any(), anyString(), nullable(String.class));
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldRefuseBeforeDispatchingTheLayout_whenGeneralOrPatientHeaderReadIsDenied(boolean generalRead)
+            throws Exception {
+        DemographicManagerImpl demographics = new DemographicManagerImpl();
+        injectDependency(demographics, "securityInfoManager", security);
+        injectDependency(demographics, "demographicDao", patients);
+        registerMock(DemographicManager.class, demographics);
+        when(security.hasPrivilege(user, "_demographic", "r", null)).thenReturn(generalRead);
+        when(security.hasPrivilege(user, "_demographic", "r", 101)).thenReturn(!generalRead);
+
+        MockHttpServletResponse reply = openChart();
+
+        assertThat(reply.getStatus()).isEqualTo(403);
+        assertThat(reply.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/error/securityError.jsp");
+        verify(security).hasPrivilege(user, "_demographic", "r", null);
+        verify(security, generalRead ? times(1) : never()).hasPrivilege(user, "_demographic", "r", 101);
+        verify(patients, never()).getDemographicById(anyInt());
+        verify(patients, never()).getClientByDemographicNo(anyInt());
+        verifyNoInteractions(images);
+    }
+
+    @Test
+    void shouldRedirectBeforeRendering_whenTheRequestedPatientNoLongerExists() throws Exception {
+        DemographicManager demographics = createAndRegisterMock(DemographicManager.class);
+        when(demographics.getDemographicWithExt(user, 101)).thenReturn(null);
+
+        MockHttpServletResponse reply = openChart();
+
+        assertThat(reply.getStatus()).isEqualTo(302);
+        assertThat(reply.getRedirectedUrl()).isEqualTo(PageServletFixture.CONTEXT_PATH + "/casemgmt/ViewError");
+        assertThat(reply.getForwardedUrl()).isNull();
+        assertThat(request.getAttribute("chartHeaderPatient")).isNull();
+        verify(demographics).getDemographicWithExt(user, 101);
+        verify(patients, never()).getClientByDemographicNo(anyInt());
+        verifyNoInteractions(images);
+    }
+
+    @Test
+    void shouldPrepareTheRequestedPatientsHeader_beforeDispatchingTheNewLayout() throws Exception {
+        Demographic header = new Demographic();
+        header.setDemographicNo(101);
+        header.setFirstName("FAKE");
+        header.setLastName("Requested");
+        DemographicManager demographics = createAndRegisterMock(DemographicManager.class);
+        when(demographics.getDemographicWithExt(user, 101)).thenReturn(header);
+
+        MockHttpServletResponse reply = openChart();
+
+        assertThat(reply.getStatus()).isEqualTo(200);
+        assertThat(reply.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/casemgmt/newEncounterLayout.jsp");
+        assertThat(request.getAttribute("chartHeaderPatient")).isSameAs(header);
+        assertThat(request.getAttribute("casemgmt_demoName")).isEqualTo("FAKE Requested");
+        verify(patients, never()).getClientByDemographicNo(anyInt());
+        assertThat(session.getAttribute("casemgmt_DemoNo")).isEqualTo("202");
+        verify(demographics).getDemographicWithExt(user, 101);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "false, , , 200, encounterLayout.jsp",
+            "true, ajaxView, , 200, ChartNotes.jsp",
+            "true, , patientCppPrintPreview, 200, client_history_printPreview.jsp",
+            "true, unknown, , 400,"
+    })
+    void shouldLeaveOtherChartOutcomesAlone(String newLayout, String part, String method,
+                                           int status, String page) throws Exception {
+        DemographicManager demographics = createAndRegisterMock(DemographicManager.class);
+        session.setAttribute("newCaseManagement", newLayout);
+        if (part != null) request.setParameter("ajaxview", part);
+        if (method != null) request.setParameter("method", method);
+
+        MockHttpServletResponse reply = openChart();
+
+        assertThat(reply.getStatus()).isEqualTo(status);
+        assertThat(reply.getForwardedUrl()).isEqualTo(page == null ? null : "/WEB-INF/jsp/casemgmt/" + page);
+        verify(demographics, never()).getDemographicWithExt(any(), anyInt());
+        if (!"ajaxView".equals(part)) verifyNoInteractions(demographics);
+    }
+
+    private MockHttpServletResponse openChart() throws Exception {
+        request.setMethod("POST");
+        request.setContextPath(PageServletFixture.CONTEXT_PATH);
+        request.setServletPath("/CaseManagementView");
+        request.setRequestURI(PageServletFixture.CONTEXT_PATH + "/CaseManagementView");
+        request.setParameter("demographicNo", "101");
+        request.setParameter("newCaseManagement", "true");
+        request.setParameter("tab", "Allergies");
+        CarlosProperties properties = mock(CarlosProperties.class);
+        when(properties.getProperty(anyString(), anyString())).thenAnswer(call -> call.getArgument(1));
+        try (PageServletFixture pages = PageServletFixture.with(security, CaseManagementViewController.class,
+                () -> newController(CaseManagementViewController.class, manager, images, security, patients));
+             var config = mockStatic(CarlosProperties.class)) {
+            config.when(CarlosProperties::getInstance).thenReturn(properties);
+            return pages.send(request);
         }
     }
 

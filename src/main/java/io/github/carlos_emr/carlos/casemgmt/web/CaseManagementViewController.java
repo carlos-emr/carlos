@@ -55,6 +55,7 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
 import io.github.carlos_emr.carlos.PMmodule.model.SecUserRole;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
+import io.github.carlos_emr.carlos.app.ContainerRequestPath;
 import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
@@ -67,6 +68,7 @@ import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDAO;
 import io.github.carlos_emr.carlos.casemgmt.web.formbeans.CaseManagementViewFormBean;
 import io.github.carlos_emr.carlos.commn.dao.TicklerDao;
 import io.github.carlos_emr.carlos.form.engine.history.ChartOpening;
+import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.TicklerManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -100,6 +102,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 @PageController
 public class CaseManagementViewController extends PageSupport {
 
+    private static final String NEW_CHART = "page.newcasemgmt.view";
     private static final Integer MAX_INVOICES = 20;
     private static Logger logger = MiscUtils.getLogger();
 
@@ -113,6 +116,7 @@ public class CaseManagementViewController extends PageSupport {
     private final SecUserRoleDao secUserRoleDao;
     private final GroupNoteDao groupNoteDao;
     private final DemographicDao demographicDao;
+    private final DemographicManager demographicManager;
     private final BillingONCHeader1Dao billingONCHeader1Dao;
     private final NoteService noteService;
     private final TicklerManager ticklerManager;
@@ -131,6 +135,7 @@ public class CaseManagementViewController extends PageSupport {
             SecUserRoleDao secUserRoleDao,
             GroupNoteDao groupNoteDao,
             DemographicDao demographicDao,
+            DemographicManager demographicManager,
             BillingONCHeader1Dao billingONCHeader1Dao,
             NoteService noteService,
             TicklerManager ticklerManager,
@@ -147,6 +152,7 @@ public class CaseManagementViewController extends PageSupport {
         this.secUserRoleDao = secUserRoleDao;
         this.groupNoteDao = groupNoteDao;
         this.demographicDao = demographicDao;
+        this.demographicManager = demographicManager;
         this.billingONCHeader1Dao = billingONCHeader1Dao;
         this.noteService = noteService;
         this.ticklerManager = ticklerManager;
@@ -185,7 +191,7 @@ public class CaseManagementViewController extends PageSupport {
     @Outcome(name = "ajaxView", view = "/WEB-INF/jsp/casemgmt/ChartNotes.jsp")
     @Outcome(name = "ajaxDisplayNotes", view = "/WEB-INF/jsp/casemgmt/ChartNotesAjax.jsp")
     @Outcome(name = "page.casemgmt.view", view = "/WEB-INF/jsp/casemgmt/encounterLayout.jsp")
-    @Outcome(name = "page.newcasemgmt.view", view = "/WEB-INF/jsp/casemgmt/newEncounterLayout.jsp")
+    @Outcome(name = NEW_CHART, view = "/WEB-INF/jsp/casemgmt/newEncounterLayout.jsp")
     @Outcome(name = "domain-error", view = "/WEB-INF/jsp/casemgmt/domain-error.jsp")
     @Outcome(name = "expired", view = "/WEB-INF/jsp/casemgmt/expired.jsp")
     @Outcome(name = "listNotes", view = "/WEB-INF/jsp/casemgmt/viewNotes.jsp")
@@ -389,7 +395,21 @@ public class CaseManagementViewController extends PageSupport {
         logger.debug("client in program {}", current - start);
         start = current;
 
-        Demographic demo = demographicDao.getClientByDemographicNo(Integer.valueOf(demoNo));
+        String page = chartPart(request, response, useNewCaseMgmt);
+        if (NONE.equals(page)) return NONE;
+
+        Demographic demo;
+        if (NEW_CHART.equals(page)) {
+            // The layout flushes before including its header. Load the patient once, before preparing any panels.
+            demo = demographicManager.getDemographicWithExt(loggedInInfo, Integer.valueOf(demoNo));
+            if (demo == null) {
+                response.sendRedirect(ContainerRequestPath.localPath(request, "/casemgmt/ViewError"));
+                return NONE;
+            }
+            request.setAttribute("chartHeaderPatient", demo);
+        } else {
+            demo = demographicDao.getClientByDemographicNo(Integer.valueOf(demoNo));
+        }
         String demoName = demo == null ? ""
                 : (StringUtils.defaultString(demo.getFirstName()) + " " + StringUtils.defaultString(demo.getLastName())).trim();
         String demoAge = demo == null ? "" : demo.getAge();
@@ -539,19 +559,21 @@ public class CaseManagementViewController extends PageSupport {
         //3. Override based on appointment type?
         logger.debug("VIEW Exiting {}", current - beginning);
 
-        String printPreview = (String) request.getAttribute("patientCppPrintPreview");
-        if ("true".equals(printPreview)) {
-            request.setAttribute("patientCppPrintPreview", "false");
-            return "clientHistoryPrintPreview";
-        } else {
-            return useNewCaseMgmt ? chartPart(response, request.getParameter("ajaxview")) : "page.casemgmt.view";
-        }
+        return page;
     }
 
-    /** The whole chart, or only its notes when the open chart asks for them again. */
-    private String chartPart(HttpServletResponse response, String requested) throws IOException {
+    private static String chartPart(HttpServletRequest request, HttpServletResponse response,
+                                    boolean useNewCaseMgmt) throws IOException {
+        if ("true".equals(request.getAttribute("patientCppPrintPreview"))) {
+            request.setAttribute("patientCppPrintPreview", "false");
+            return "clientHistoryPrintPreview";
+        }
+        if (!useNewCaseMgmt) {
+            return "page.casemgmt.view";
+        }
+        String requested = request.getParameter("ajaxview");
         if (requested == null || requested.isEmpty() || "null".equals(requested)) {
-            return "page.newcasemgmt.view";
+            return NEW_CHART;
         }
         if ("ajaxView".equals(requested)) {
             return "ajaxView";

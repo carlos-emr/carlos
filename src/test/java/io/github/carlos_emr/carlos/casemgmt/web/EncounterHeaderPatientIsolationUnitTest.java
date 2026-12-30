@@ -74,6 +74,8 @@ class EncounterHeaderPatientIsolationUnitTest {
 
         assertThat(source)
                 .contains("demoNo = EncounterPatientContext.requireDemographicNo(request);")
+                .contains("request.getAttribute(\"chartHeaderPatient\")")
+                .contains("!Integer.valueOf(demoNo).equals(demographic.getDemographicNo())")
                 .contains("demographicManager.getDemographicWithExt(loggedInInfo, Integer.valueOf(demoNo))")
                 .contains("pageContext.setAttribute(\"popupDemographicNo\", demoNo);");
     }

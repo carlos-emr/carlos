@@ -95,9 +95,12 @@
         return;
     }
 
-    DemographicManager demographicManager = SpringUtils.getBean(DemographicManager.class);
-    // getDemographic enforces the caller's patient-level _demographic read privilege.
-    Demographic demographic = demographicManager.getDemographicWithExt(loggedInInfo, Integer.valueOf(demoNo));
+    Demographic demographic = (Demographic) request.getAttribute("chartHeaderPatient");
+    if (demographic == null || !Integer.valueOf(demoNo).equals(demographic.getDemographicNo())) {
+        // The standalone header and layout can still be opened without the chart controller.
+        DemographicManager demographicManager = SpringUtils.getBean(DemographicManager.class);
+        demographic = demographicManager.getDemographicWithExt(loggedInInfo, Integer.valueOf(demoNo));
+    }
     if (demographic == null) {
         response.sendRedirect(request.getContextPath() + "/casemgmt/ViewError");
         return;
