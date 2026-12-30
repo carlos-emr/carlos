@@ -9,7 +9,7 @@ Every change that a clinic, an administrator or a developer can notice is writte
 
 **How a number becomes a row there.** While a module is worked on, its differences have numbers of their own, such as `rx-1`, in `differences/<module>.md` and in `tables/later/<module>.tsv` (the
 comparison of both versions reads them there). When the module is merged, each entry that somebody can notice becomes a row of the page with the next free number; an entry that
-nobody can notice gets none. The rows are renumbered once, at the end. The older numbers with D come from one common list; the next free one is D151.
+nobody can notice gets none. The rows are renumbered once, at the end. The older numbers with D come from one common list; the next free one is D152.
 
 ## Numbers that are rows already (D-number → row)
 
@@ -155,6 +155,10 @@ D149. A pasted blank name could create an unusable group and a long name could f
 ## Booking an appointment
 
 D150. An incomplete appointment could reach the database and produce a server error. For a new booking a blank provider or a missing or unreadable date, start time or end time now gives 400 before saving. The same form can be corrected. Repeating a completed submission still shows the saved booking. `AppointmentAddRecordControllerSubmissionUnitTest` covers each case.
+
+## Withdrawing SMART grants
+
+D151. Withdrawing grants established through ONE ID could leave the grants revoked even though the audit failed and the administrator saw an error. CARLOS now commits the revocation and the SMART success audit together. A failed audit leaves the grants unchanged. `SmartAdminRevocationDaoIntegrationTest` covers success, a retry after a write conflict and rollback.
 
 ## Test fixtures
 

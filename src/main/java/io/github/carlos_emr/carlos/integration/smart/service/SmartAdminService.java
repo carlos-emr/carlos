@@ -57,6 +57,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.IntSupplier;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -596,7 +597,7 @@ public class SmartAdminService {
                 || (providerNo != null && (provider == null || provider.isEmpty() || providerNo.length() > 16))) {
             throw new SmartProtocolException(400, "invalid_request", "Select one revocation target");
         }
-        java.util.function.IntSupplier work = () -> {
+        return revokeAndAudit(TransactionDefinition.ISOLATION_DEFAULT, () -> {
             int count;
             String operation;
             if (client != null) {
@@ -614,11 +615,26 @@ public class SmartAdminService {
                         admin.getLoggedInProviderNo(), null, operation, "ADMIN", client, null, provider);
             }
             return count;
-        };
+        });
+    }
+
+    /** Ends only grants established through the Ontario identity service. */
+    public int revokeOneIdGrants(LoggedInInfo admin) {
+        requireAdmin(admin, "w");
+        return revokeAndAudit(TransactionDefinition.ISOLATION_READ_COMMITTED, () -> {
+            int revoked = revocationCollaborator.revokeAllOneIdBacked("ADMIN_SMART_REVOKE_ALL");
+            recordAdminSuccess(admin.getLoggedInProviderNo(), "SMART_ONEID_GRANTS_REVOKED", null);
+            return revoked;
+        });
+    }
+
+    /** Each attempt includes its audit. Join a caller's transaction or retry the complete operation in a fresh one. */
+    private int revokeAndAudit(int isolation, IntSupplier work) {
         if (transactionManager == null || TransactionSynchronizationManager.isActualTransactionActive()) {
             return work.getAsInt();
         }
         TransactionTemplate txTemplate = new TransactionTemplate(transactionManager);
+        txTemplate.setIsolationLevel(isolation);
         txTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRED);
         for (int attempt = 1; ; attempt++) {
             try {
@@ -634,14 +650,6 @@ public class SmartAdminService {
                 }
             }
         }
-    }
-
-    /** Ends only grants established through the Ontario identity service. */
-    public int revokeOneIdGrants(LoggedInInfo admin) {
-        requireAdmin(admin, "w");
-        int revoked = revocationCollaborator.revokeAllOneIdBacked("ADMIN_SMART_REVOKE_ALL");
-        recordAdminSuccess(admin.getLoggedInProviderNo(), "SMART_ONEID_GRANTS_REVOKED", null);
-        return revoked;
     }
 
     private void requireAdmin(LoggedInInfo admin, String privilege) {
