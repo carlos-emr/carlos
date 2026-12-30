@@ -320,7 +320,7 @@ class EFormPDFServletUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest
     @ValueSource(strings = {"GrowthChartRourke2009Boy", "GrowthChartRourke2009Girl"})
     @DisplayName("The one-page Rourke 2–19 PDF plots stored height and weight at age three")
-    void shouldRenderOlderMeasurementsOnOnlyPage(String chart) throws Exception {
+    void shouldRenderOlderMeasurements_whenPrintingOnePageChart(String chart) throws Exception {
         allowRead("123");
         createAndRegisterMock(FormGrowth0To36Dao.class);
         LoggedInInfo actor = new LoggedInInfo();
