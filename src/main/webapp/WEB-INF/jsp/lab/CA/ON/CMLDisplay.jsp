@@ -63,10 +63,9 @@
     CMLLabTest lab = new CMLLabTest();
     lab.populateLab(segmentID);
 
-    Long reqIDL = LabRequestReportLink.getIdByReport("labPatientPhysicianInfo", Long.valueOf(segmentID));
-    String reqID = reqIDL == null ? "" : reqIDL.toString();
-    reqIDL = LabRequestReportLink.getRequestTableIdByReport("labPatientPhysicianInfo", Long.valueOf(segmentID));
-    String reqTableID = reqIDL == null ? "" : reqIDL.toString();
+    Map<String, Object> reqMap = LabRequestReportLink.getLinkByReport("labPatientPhysicianInfo", Long.valueOf(segmentID));
+    String reqID = Objects.toString(reqMap.get("id"), "");
+    String reqTableID = Objects.toString(LabRequestReportLink.getRequestTableId(reqMap), "");
 
 %>
 <%

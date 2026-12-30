@@ -27,6 +27,8 @@
  * Fixtures: none beyond the login; cleanup removes every reportTemplates row whose title
  * carries the run marker.
  */
+const fs = require('node:fs');
+const path = require('node:path');
 const { authenticatedProbe } = require('./lib/authenticated-probe');
 const h = require('./lib/playwright-harness');
 const { runWorkflow, expectValue } = require('./lib/workflow-session');
@@ -69,6 +71,29 @@ async function workflow(s) {
     await page.waitForLoadState('domcontentloaded');
     h.assert(response.status() === 200, `${label} answered HTTP ${response.status()} (403 is the WAF refusing the template)`);
   };
+  // #7838: keep the wiki filenames (including the CRS-sensitive suffix), but
+  // mark each title so this run can never match or delete a pre-existing report.
+  for (const [name, title] of [['office0.xml', 'Office example'], ['desk-pair-local.xml', 'Desk pair - local numbers']]) {
+    await s.step(`Upload & Add saves ${name} once and reopens its XML`, async () => {
+      const ownedTitle = `${s.marker} ${title}`;
+      const xml = fs.readFileSync(path.join(__dirname, '../src/test/resources/report-by-template', name), 'utf8')
+        .trim().replace(/\r\n/g, '\n').replace(`title="${title}"`, `title="${ownedTitle}"`);
+      h.assert(xml.includes(`title="${ownedTitle}"`), 'Training fixture is missing its owned title');
+      await h.gotoApp(page, s.config.baseUrl, '/oscarReport/reportByTemplate/ViewAddEditTemplate');
+      await page.locator('#uploadReportXml').setInputFiles({ name, mimeType: 'text/xml', buffer: Buffer.from(xml) });
+      const [response] = await Promise.all([
+        page.waitForNavigation({ waitUntil: 'domcontentloaded', timeout: TIMEOUT }),
+        page.getByRole('button', { name: 'Upload & Add', exact: true }).click(),
+      ]);
+      h.assert(response?.status() === 200, `Uploading ${name} answered HTTP ${response?.status()}`);
+      await page.locator('.alert-success', { hasText: 'Saved Successfully' }).waitFor({ timeout: TIMEOUT });
+      const rows = s.sql.rows(`SELECT templateid FROM reportTemplates WHERE BINARY templatetitle=${h.sqlString(ownedTitle)}`);
+      h.assert(rows.length === 1, `Expected exactly one report for ${name}`);
+      await h.gotoApp(page, s.config.baseUrl, `/oscarReport/reportByTemplate/ViewViewTemplate?templateid=${rows[0][0]}`);
+      h.assert(await page.locator('.xmlBorderDiv pre').textContent() === xml, `Reopened XML changed for ${name}`);
+    });
+  }
+
   let templateId;
 
   await s.step('Add Template saves a parameterised template typed into the editor', async () => {

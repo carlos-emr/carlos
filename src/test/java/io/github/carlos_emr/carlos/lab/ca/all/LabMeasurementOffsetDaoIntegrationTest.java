@@ -183,7 +183,7 @@ class LabMeasurementOffsetDaoIntegrationTest extends LabMeasurementFilingTestBas
                 });
 
                 entityManager.clear();
-                try (var audit = mockStatic(LogAction.class)) {
+                try (var _ = mockStatic(LogAction.class)) {
                     var caller = new LoggedInInfo();
                     expected.forEach((id, instant) ->
                             assertThat(manager.getMeasurement(caller, id).getDateObserved().toInstant()).isEqualTo(instant));

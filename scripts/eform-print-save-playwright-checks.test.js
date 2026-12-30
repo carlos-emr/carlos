@@ -11,7 +11,7 @@ const test = require('node:test');
 const vm = require('node:vm');
 
 const checkPath = path.join(__dirname, 'eform-print-save-playwright-checks.js');
-const { readFlag, setFlag } = require(checkPath);
+const { readFlag, setFlag, checkPreviewPrint } = require(checkPath);
 
 /** A stand-in for a Playwright page whose evaluate() runs in a context seeded like an eForm. */
 function fakePage(declaration) {
@@ -56,4 +56,34 @@ test('the browser workflow drives the no-detection and edited save branches with
   assert.match(workflow, /must post exactly one save/);
   assert.match(workflow, /setFlag\(f\.page, 'clean'\)/);
   assert.doesNotMatch(source, /synthetic needToConfirm=false/);
+});
+
+function fakePreview(startup, onClick) {
+  const events = [...startup];
+  const page = {
+    locator(selector) {
+      assert.equal(selector, '#remotePrintButton');
+      return { click: async () => events.push(...onClick) };
+    },
+    waitForTimeout: async () => {},
+  };
+  return { page, events };
+}
+
+test('preview reports a startup alert separately and still rejects a new dialog on Print', async (t) => {
+  const log = t.mock.method(console, 'log', () => {});
+  const alert = { kind: 'dialog', type: 'alert', text: 'Signature control requires sigHTML and demographicNo.' };
+  const print = { kind: 'print' };
+  await checkPreviewPrint(fakePreview([alert], [print]), 'preview-clean');
+  assert.match(log.mock.calls[0].arguments[0], /preview-clean startup dialogs.*Signature control requires sigHTML/);
+
+  for (const dialog of [alert, { kind: 'dialog', type: 'confirm', text: 'Save?' }]) {
+    await assert.rejects(checkPreviewPrint(fakePreview([alert], [print, dialog]), 'preview-dirty'),
+      /preview Print must not prompt/);
+  }
+});
+
+test('a print during initialization cannot satisfy the preview Print check', async () => {
+  await assert.rejects(checkPreviewPrint(fakePreview([{ kind: 'print' }], []), 'preview-clean'),
+    /preview Print did not print/);
 });

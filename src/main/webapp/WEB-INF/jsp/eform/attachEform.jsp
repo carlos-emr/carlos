@@ -94,7 +94,7 @@
     }
     if (fdid == null || fdid <= 0) {
         response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-        out.print("Save the letter before attaching chart documents.");
+%>Save the letter before attaching chart documents.<%
         return;
     }
     EFormData owner = SpringUtils.getBean(EFormDataDao.class).find(fdid.intValue());

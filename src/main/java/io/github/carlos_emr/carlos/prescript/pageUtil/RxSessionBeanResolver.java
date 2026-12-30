@@ -305,7 +305,12 @@ public final class RxSessionBeanResolver {
         return find(request.getSession(false), demographicNo) == null ? null : loadPatient(request, demographicNo);
     }
 
-    private static RxPatientData.Patient loadPatient(HttpServletRequest request, int demographicNo) {
+    /**
+     * Loads an already authorised chart, caching it for this request only. The choose-patient
+     * action must check existence before activation. Other callers should use resolvePatient
+     * so they also require an open Rx session for this patient.
+     */
+    static RxPatientData.Patient loadPatient(HttpServletRequest request, int demographicNo) {
         Object cached = request.getAttribute(PATIENT_REQUEST_ATTRIBUTE);
         if (cached instanceof RxPatientData.Patient patient && patient.getDemographicNo() == demographicNo) {
             return patient;

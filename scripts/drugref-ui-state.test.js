@@ -220,3 +220,84 @@ test('prescription metadata keeps its flex layout without overriding the hidden 
   const source = fs.readFileSync(path.join(root, 'rx/SearchDrug3.jsp'), 'utf8');
   assert.match(source, /#statusDisplay, #drugrefHeaderMetadata:not\(\[hidden\]\)\s*\{[^}]*display:\s*flex/);
 });
+
+test('prescribing resolves one active Rx chart and requires results before and after a rebuild', async () => {
+  const source = fs.readFileSync(path.join(__dirname, 'drugref-update-playwright-checks.js'), 'utf8');
+  const options = source.slice(source.indexOf('const chart ='), source.indexOf('const requireStatus ='));
+  const helpers = source.slice(source.indexOf('async function checkMissingChart'), source.indexOf('async function callStatus'));
+  const before = source.slice(source.indexOf("    phase = 'pre-update prescribing'"), source.indexOf('    // Step 2:'));
+  const after = source.slice(source.indexOf("    phase = 'post-update prescribing'"), source.indexOf("    await screenshot(popup, config.screenshotDir, 'drugref-update-done'"));
+  const run = (id, trigger, counts = [1, 1], env = {}) => {
+    const visits = [];
+    const row = {
+      count: async () => id ? 1 : 0,
+      first: () => row,
+      isVisible: async () => true,
+      locator: () => row,
+      innerText: async () => id,
+    };
+    const picker = {
+      waitForLoadState: async () => {},
+      locator: selector => ({
+        isVisible: async () => selector !== '#rx-patient-unavailable',
+        count: async () => 0,
+        click: async () => visits.push('Patient Search'),
+        waitFor: async () => {},
+        pressSequentially: async term => assert.equal(term, 'amox'),
+      }),
+      waitForResponse: async () => ({
+        ok: () => true, status: () => 200, json: async () => ({ results: Array(counts.shift()).fill({}) }),
+      }),
+      close: async () => {},
+    };
+    const result = vm.runInNewContext(`
+      (async () => {
+        let phase;
+        ${options}
+        ${helpers}
+        ${before}
+        if (trigger) { ${after} }
+        return demographicNo;
+      })()`, {
+      process: { env }, admin: row, context: { newPage: async () => picker }, config: {}, recorder: {}, trigger,
+      cancellation: null, searchTerm: 'amox', assert, wirePage() {}, assertNotErrorPage() {},
+      gotoApp: async (page, base, url) => {
+        if (page === row) {
+          const search = new URL(url, 'https://localhost');
+          assert.equal(search.pathname, '/demographic/DemographicSearch');
+          assert.equal(search.searchParams.get('keyword'), ',');
+          assert.equal(search.searchParams.get('ptstatus'), 'active');
+        } else visits.push(url);
+        return { ok: () => true, status: () => 200 };
+      },
+    });
+    return { result, visits };
+  };
+  const empty = run(null, false);
+  assert.equal(await empty.result, null);
+  assert.deepEqual(empty.visits, []);
+  const noChart = { DRUGREF_DEMOGRAPHIC_NO: 'none' };
+  const recovery = run(null, false, [], noChart);
+  assert.equal(await recovery.result, null);
+  assert.deepEqual(recovery.visits, ['/rx/choosePatient?demographicNo=1', 'Patient Search']);
+  await assert.rejects(run(null, true, [], noChart).result, /read-only/);
+  const explicit = run('42', true, [1, 1], {
+    DRUGREF_DEMOGRAPHIC_NO: '7', DRUGREF_MISSING_DEMOGRAPHIC_NO: '9',
+  });
+  assert.equal(await explicit.result, '7');
+  assert.deepEqual(explicit.visits, [
+    '/rx/choosePatient?demographicNo=9', 'Patient Search',
+    '/rx/choosePatient?demographicNo=7', '/rx/choosePatient?demographicNo=7',
+  ]);
+  const blocked = run(null, true);
+  await assert.rejects(blocked.result, /refusing to rebuild/);
+  assert.deepEqual(blocked.visits, []);
+  for (const id of ['42', '1']) {
+    const seeded = run(id, true);
+    assert.equal(await seeded.result, id);
+    assert.deepEqual(seeded.visits, Array(2).fill('/rx/choosePatient?demographicNo=' + id));
+  }
+  await assert.rejects(run('42', true, [0]).result, /nothing BEFORE/);
+  await assert.rejects(run('42', true, [1, 0]).result, /NOTHING after/);
+  await assert.rejects(run('bad', false).result, /invalid demographic/);
+});

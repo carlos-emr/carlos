@@ -151,6 +151,68 @@ test('real CarlosAjax gives onComplete the response headers after onFailure abor
   assert.deepEqual(values, ['true', 409, 'true', null]);
 });
 
+function departureCheck(h) {
+  let beforeUnload;
+  Object.assign(h.context, {
+    noteSaveAwaitingConfirmation: false, heldNoteInsertions: [], noteIssuesChanged: false,
+    Event: {stop() {}}, confirm: () => true,
+  });
+  h.context.window.close = () => {};
+  h.context.window.addEventListener = (type, handler) => { beforeUnload = handler; };
+  vm.runInContext(modernSource.slice(modernSource.indexOf('    var closeWithoutSaveMsg;'),
+    modernSource.indexOf('    // Bind each newly rendered editor')), h.context);
+  vm.runInContext(modernSource.slice(modernSource.indexOf('    window.addEventListener("beforeunload"'),
+    modernSource.indexOf('    window.addEventListener("pagehide"')), h.context);
+  return () => {
+    const event = {preventDefault() { this.prevented = true; }};
+    beforeUnload(event);
+    return Boolean(event.prevented && event.returnValue);
+  };
+}
+
+test('browser departure protects edits until the matching draft is acknowledged', () => {
+  const h = modernNativeAjax();
+  const warns = departureCheck(h);
+  assert.equal(warns(), true);
+  h.context.backup();
+  h.editor.value += ' AFTER_ACK';
+  h.nativeRequests[0].finish();
+  assert.equal(warns(), true, 'a late response only covers the submitted prefix');
+  h.context.backup();
+  h.nativeRequests[1].finish();
+  assert.equal(warns(), false);
+  const saved = h.editor.value;
+  h.editor.value = h.context.origCaseNote;
+  assert.equal(warns(), true, 'reverting the text still changes the stored draft');
+  h.context.backup();
+  h.editor.value = saved;
+  assert.equal(warns(), true, 'an in-flight change could overwrite the current text');
+  h.nativeRequests[2].finish();
+  assert.equal(warns(), true);
+  h.context.backup();
+  h.nativeRequests[3].finish();
+  assert.equal(warns(), false);
+});
+
+test('only the explicit Exit decision covers the departing classic editor', () => {
+  const h = modern();
+  const warns = departureCheck(h);
+  h.context.confirm = () => false;
+  h.context.closeEnc({});
+  assert.equal(warns(), true);
+  h.context.confirm = () => true;
+  h.context.closeEnc({});
+  assert.equal(warns(), false);
+  assert.equal(warns(), true);
+  h.context.closeEnc({});
+  h.editor.value += ' later edit';
+  assert.equal(warns(), true);
+  h.context.window.chartSpaceNotesOnly = true;
+  assert.equal(warns(), false);
+  h.context.heldNoteInsertions.push('held');
+  assert.equal(warns(), true);
+});
+
 test('real CarlosAjax autosave XHR times out after 45 seconds, reports failure and releases the next backup retry', () => {
   const h = modernNativeAjax(); h.context.backup();
   const first = h.nativeRequests[0];
