@@ -144,7 +144,7 @@ class MohFileStoreUnitTest {
         Path inbox = Files.createDirectory(tempDir.resolve("inbox"));
         String name = MohFileStore.storeWithoutOverwriting(original, "copy", tempDir.toFile(), copies);
         MohFileStore.copyToInbox(original, name, inbox.toFile(), copies);
-        try (var ignored = mockStatic(Files.class, call -> {
+        try (var _ = mockStatic(Files.class, call -> {
             if (call.getMethod().getName().equals("delete") && tempDir.resolve(name).equals(call.getArgument(0))) {
                 throw new IOException("fixture cannot remove document");
             }
@@ -170,7 +170,7 @@ class MohFileStoreUnitTest {
                 when(unknown.creationTime()).thenReturn(FileTime.fromMillis(1));
             }
         }
-        try (var ignored = mockStatic(Files.class, call -> {
+        try (var _ = mockStatic(Files.class, call -> {
             if (call.getMethod().getName().equals("readAttributes") && copy.equals(call.getArgument(0))) {
                 if ("readFailed".equals(failure)) {
                     throw new IOException("fixture cannot identify upload");
@@ -378,7 +378,7 @@ class MohFileStoreUnitTest {
     @Test
     void shouldReleaseTheNewName_whenWritingADownloadFails() throws Exception {
         Path target = tempDir.resolve("X1");
-        try (var ignored = mockStatic(Files.class, call -> {
+        try (var _ = mockStatic(Files.class, call -> {
             if (call.getMethod().getName().equals("write") && target.equals(call.getArgument(0))) {
                 throw new IOException("fixture cannot finish download");
             }
@@ -399,9 +399,10 @@ class MohFileStoreUnitTest {
             Files.writeString(directory.resolve("X1-" + number), "other");
         }
         Path upload = Files.writeString(tempDir.resolve("upload.tmp"), "new");
+        byte[] content = Files.readAllBytes(upload);
         File dir = directory.toFile();
 
-        assertThatThrownBy(() -> MohFileStore.storeDownload(Files.readAllBytes(upload), "X1", dir))
+        assertThatThrownBy(() -> MohFileStore.storeDownload(content, "X1", dir))
                 .isInstanceOf(IOException.class)
                 .hasMessageContaining("No free name");
         assertThatThrownBy(() -> MohFileStore.storeWithoutOverwriting(upload, "X1", dir))

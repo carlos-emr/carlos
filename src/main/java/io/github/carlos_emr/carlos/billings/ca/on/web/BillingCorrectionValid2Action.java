@@ -54,7 +54,7 @@ public class BillingCorrectionValid2Action extends ActionSupport {
     private final SecurityInfoManager securityInfoManager;
     private final BillingCorrectionReviewPreparationService preparationService;
     private final BillingCorrectionReviewViewModelAssembler reviewViewModelAssembler;
-    private final BillingCorrectionSubmissionService submissionService;
+    private final transient BillingCorrectionSubmissionService submissionService;
 
     public BillingCorrectionValid2Action(SecurityInfoManager securityInfoManager,
                                          BillingCorrectionReviewPreparationService preparationService,
