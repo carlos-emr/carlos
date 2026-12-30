@@ -355,6 +355,15 @@ final class SigPhraseParser {
         int started = tokens.size();
         while (!tokens.isEnd(i)) {
             scan.moveTo(i);
+            // “En cas de besoin” is already a single PRN token. Preserve a symptom condition
+            // even in the leading product text, where a trailing-only check would miss it.
+            if (tokens.is(i, "in") && tokens.is(i + 1, "cas", "case")) {
+                int symptom = tokens.skip(i + 2, "of");
+                int end = Math.min(tokens.sentenceEnd(i), symptom + 1);
+                if (end > symptom && tokens.isWord(symptom) && !tokens.is(symptom, "overdose", "emergency")) {
+                    scan.add(new SigPhrase.OnCondition(SigPhrase.OnCondition.Target.UNRESOLVED, tokens.span(i, end)));
+                }
+            }
             started = scan.hasStarted() ? Math.min(started, i) : started;
             int known = scan.phraseCount();
             boolean inNote = scan.mode() == Mode.NOTE;

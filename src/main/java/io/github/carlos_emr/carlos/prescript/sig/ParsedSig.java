@@ -56,15 +56,51 @@ import java.util.Objects;
  * @param suggestedQuantityText String exact decimal quantity for measured volumes/weights or integer text for counted
  *                              units; empty when no quantity can be calculated
  * @param quantityUnit          String {@code mL} or {@code g} for measured quantities; empty for counted units or none
- * @param atMost                boolean whether the calculated quantity is an upper bound for an as-needed direction
+ * @param atMost                boolean whether the calculated quantity is an upper bound rather than fixed use
  * @param skippedWords          List of String passed text fragments containing dosing or numeric words set aside
+ * @param use                  Use status of the written condition, independent of the calculated amount
  * @since 2026-12-15
  */
 public record ParsedSig(ExactAmount minDose, ExactAmount maxDose, String method, String route, String frequencyCode,
         String duration, String durationUnit, boolean durationSpecifiedByUser, boolean prn, int suggestedQuantity,
         NoQuantityReason noQuantityReason, String unreadText, List<SigClarification> clarifications,
         SigClarification saveBlocker, int suggestionSites, String pairedPlace, boolean calendarDependent,
-        String suggestedQuantityText, String quantityUnit, boolean atMost, List<String> skippedWords) {
+        String suggestedQuantityText, String quantityUnit, boolean atMost, List<String> skippedWords, Use use) {
+
+    /** The boolean PRN field alone cannot represent a condition with unresolved scope. */
+    public enum Use { SCHEDULED, AS_NEEDED, CONDITIONAL, UNRESOLVED }
+
+    /** A bound always needs a qualifier, including a non-PRN range. */
+    public enum QuantityKind { FIXED, BOUND, WITHHELD }
+
+    /** A quantity warning and a reason to prevent issue are independent. */
+    public enum Action { NONE, REVIEW, BLOCK }
+
+    public QuantityKind quantityKind() {
+        if (suggestedQuantityText.isEmpty()) {
+            return QuantityKind.WITHHELD;
+        }
+        return atMost ? QuantityKind.BOUND : QuantityKind.FIXED;
+    }
+
+    public Action action() {
+        if (saveBlocker != null) {
+            return Action.BLOCK;
+        }
+        return noQuantityReason == null ? Action.NONE : Action.REVIEW;
+    }
+
+    /** Constructor for consumers with only the legacy PRN flag. */
+    public ParsedSig(ExactAmount minDose, ExactAmount maxDose, String method, String route, String frequencyCode,
+            String duration, String durationUnit, boolean durationSpecifiedByUser, boolean prn, int suggestedQuantity,
+            NoQuantityReason noQuantityReason, String unreadText, List<SigClarification> clarifications,
+            SigClarification saveBlocker, int suggestionSites, String pairedPlace, boolean calendarDependent,
+            String suggestedQuantityText, String quantityUnit, boolean atMost, List<String> skippedWords) {
+        this(minDose, maxDose, method, route, frequencyCode, duration, durationUnit, durationSpecifiedByUser, prn,
+                suggestedQuantity, noQuantityReason, unreadText, clarifications, saveBlocker, suggestionSites,
+                pairedPlace, calendarDependent, suggestedQuantityText, quantityUnit, atMost, skippedWords,
+                prn ? Use.AS_NEEDED : Use.SCHEDULED);
+    }
 
     /** Directions without any text. */
     static final ParsedSig EMPTY = new ParsedSig(ExactAmount.ZERO, ExactAmount.ZERO, "", "", "", "0", "", false,
@@ -80,6 +116,7 @@ public record ParsedSig(ExactAmount minDose, ExactAmount maxDose, String method,
 
     /** Enforces non-null component invariants and keeps the lists from changing. */
     public ParsedSig {
+        Objects.requireNonNull(use, "use must not be null");
         Objects.requireNonNull(minDose, "minDose must not be null");
         Objects.requireNonNull(maxDose, "maxDose must not be null");
         Objects.requireNonNull(method, "method must not be null");

@@ -110,7 +110,12 @@ sealed interface SigPhrase permits Dose, Schedule, Site, Course, SigPhrase.Metho
     }
 
     /** {@code if SBP > 140}, {@code if in pain}: the dose is not taken every time. It is not saved as "as needed". */
-    record OnCondition() implements SigPhrase {
+    record OnCondition(Target target, SigText.Span source) implements SigPhrase {
+        enum Target { ADMINISTRATION, OMISSION, UNRESOLVED }
+
+        OnCondition() {
+            this(Target.ADMINISTRATION, null);
+        }
     }
 
     /** {@code after each loose stool}, {@code when craving}: one dose each time, and nobody can tell how often. */

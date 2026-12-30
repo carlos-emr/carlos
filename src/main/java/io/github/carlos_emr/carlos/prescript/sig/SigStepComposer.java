@@ -139,7 +139,7 @@ final class SigStepComposer {
                     state.doubt(SigDoubt.MAY_REPEAT);
                 }
             }
-            case SigPhrase.OnCondition _ -> state.markOnCondition();
+            case SigPhrase.OnCondition condition -> state.markOnCondition(condition);
             case SigPhrase.OnOccasion _ -> state.markOnOccasion();
             case Maximum maximum -> state.addMaximum(maximum);
             case SigPhrase.Dispensed count -> state.recordDispensed(count);

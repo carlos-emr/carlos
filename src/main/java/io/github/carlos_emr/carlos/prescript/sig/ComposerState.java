@@ -72,6 +72,7 @@ final class ComposerState {
     private boolean asNeeded;
     /** A condition decides whether the dose is taken. */
     private boolean onCondition;
+    private final List<SigPhrase.OnCondition> conditions = new ArrayList<>();
     /** A dose without a schedule is taken each time something happens. */
     private boolean onOccasion;
     private boolean wakingHours;
@@ -312,9 +313,17 @@ final class ComposerState {
         asNeeded = true;
     }
 
-    void markOnCondition() {
-        onCondition = true;
-        onOccasion |= current.isUntimed();
+    void markOnCondition(SigPhrase.OnCondition condition) {
+        conditions.add(condition);
+        switch (condition.target()) {
+            case ADMINISTRATION -> {
+                onCondition = true;
+                onOccasion |= current.isUntimed();
+                current.condition = condition.source();
+            }
+            case OMISSION -> { /* The full course is possible, but only as a bound. */ }
+            case UNRESOLVED -> addDoubt(new Doubtful(SigDoubt.CONDITION_SCOPE, condition.source().words()));
+        }
     }
 
     void markOnOccasion() {
@@ -472,6 +481,6 @@ final class ComposerState {
         }
         return new SigReading(read, method, List.copyOf(routes), onBody, asNeeded,
                 onOccasion, cycles, daysOff, again, againAfter,
-                List.copyOf(maxima), dispensed, List.copyOf(doubts));
+                List.copyOf(maxima), dispensed, List.copyOf(doubts), List.copyOf(conditions));
     }
 }

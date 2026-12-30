@@ -161,7 +161,7 @@ final class ChangeRules {
     static int conditionOnDose(SigPhraseScan scan, int i) {
         int next = scan.isIn(Mode.DOSING, Mode.REMARK) ? scan.conditions.condition(i) : NOT_MINE;
         if (next > 0) {
-            scan.add(new SigPhrase.OnCondition());
+            scan.add(new SigPhrase.OnCondition(SigPhrase.OnCondition.Target.ADMINISTRATION, scan.tokens.span(i, next)));
         }
         return next;
     }
@@ -184,6 +184,8 @@ final class ChangeRules {
                 && (scan.isConditional() && (scan.conditions.opensWithCondition(i)
                         || scan.tokens.is(scan.noteStart() - 1, ","))
                 || scan.tokens.is(days.next(), "if", "when", "unless"))) {
+            scan.add(new SigPhrase.OnCondition(SigPhrase.OnCondition.Target.OMISSION,
+                    scan.tokens.span(i, days.next())));
             return days.next();
         }
         days = days == null && scan.isScheduled() && verb ? scan.conditions.dayOfWeeklyDrug(i) : days;

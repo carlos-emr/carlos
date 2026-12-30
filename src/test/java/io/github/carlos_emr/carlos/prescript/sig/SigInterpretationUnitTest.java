@@ -31,6 +31,34 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Tag("prescription")
 class SigInterpretationUnitTest {
 
+    @Test
+    void shouldRetainTheCondition_whenItMovesAroundTheSameCourse() {
+        String course = "prendre 1 comprimé le matin 1 comprimé le soir pendant 3 mois";
+        String condition = "en cas d’angoisse";
+        for (String text : new String[]{condition + " " + course, course + " " + condition}) {
+            ParsedSig answer = SigParser.parse(text, ProductContext.EMPTY);
+            assertThat(answer.use()).isEqualTo(ParsedSig.Use.UNRESOLVED);
+            assertThat(answer.quantityKind()).isEqualTo(ParsedSig.QuantityKind.WITHHELD);
+            assertThat(answer.action()).isEqualTo(ParsedSig.Action.REVIEW);
+            assertThat(answer.unreadText()).isEqualTo(condition);
+        }
+        assertThat(SigParser.parse(course, ProductContext.EMPTY).suggestedQuantity()).isEqualTo(180);
+    }
+
+    @Test
+    void shouldLabelNonPrnBounds_withoutChangingSavePolicy() {
+        for (String text : new String[]{"1 tablet daily x 4 weeks. If dizzy, skip weekends.",
+                "1-2 tablets daily x 14 days"}) {
+            ParsedSig answer = SigParser.parse(text, ProductContext.EMPTY);
+            assertThat(answer.quantityKind()).isEqualTo(ParsedSig.QuantityKind.BOUND);
+            assertThat(answer.suggestedQuantity()).isEqualTo(28);
+            assertThat(answer.prn()).isFalse();
+            assertThat(answer.action()).isEqualTo(ParsedSig.Action.NONE);
+        }
+        assertThat(SigParser.parse("2-1 tablets daily x 7 days", ProductContext.EMPTY).action())
+                .isEqualTo(ParsedSig.Action.BLOCK);
+    }
+
     private static SigReading reading(String text) {
         return SigStepComposer.compose(SigPhraseParser.parse(SigLexer.read(SigText.of(text)),
                 ProductForm.of(ProductContext.EMPTY)));

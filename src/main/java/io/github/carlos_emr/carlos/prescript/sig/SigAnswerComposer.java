@@ -183,7 +183,7 @@ final class SigAnswerComposer {
         String quantityText = quantityText(rawAmount);
         String quantityUnit = quantityText.isEmpty() ? "" : quantityUnit();
         int quantity = quantityText.isEmpty() ? 0 : rawAmount.ceilingUnits();
-        boolean atMost = quantity > 0 && reading.asNeeded() && reading.dispensed() == null;
+        boolean atMost = quantity > 0 && reading.variableUse() && reading.dispensed() == null;
         Doubtful why = primaryDoubt();
         NoQuantityReason reason = quantity > 0 || ownQuantity ? null
                 : rawAmount.isZero() ? reason(why) : NoQuantityReason.UNCLEAR;
@@ -201,7 +201,7 @@ final class SigAnswerComposer {
                 effectiveBlocker, places,
                 places > 1 && firstSite != null ? firstSite.organ().word() : "",
                 reading.steps().stream().anyMatch(SigReading.Step::calendarDependent),
-                quantityText, quantityUnit, atMost, skipped);
+                quantityText, quantityUnit, atMost, skipped, reading.use());
     }
 
     /** A calculated suggestion alone cannot overrule the prescriber's quantity. */
@@ -234,7 +234,8 @@ final class SigAnswerComposer {
     private static int severityTier(SigDoubt doubt) {
         return switch (doubt) {
             case UNKNOWN_WORD, UNREAD_NUMBER, NOT_A_NUMBER, UNREAD_AMOUNT, UNREAD_SCHEDULING_WORD,
-                    UNREAD_STEP, UNFINISHED, BOUNDARY_WORDS, UNRESOLVED_OMISSION, RELATIVE_STOP -> 1;
+                    UNREAD_STEP, UNFINISHED, BOUNDARY_WORDS, CONDITION_SCOPE, UNRESOLVED_OMISSION,
+                    RELATIVE_STOP -> 1;
             case REVERSED_RANGE, RIGHT_EYE_OR_DAILY, SITE_OF_AN_ORAL_PRODUCT, SITES_DIFFER, TOTAL_DIFFERS,
                     CONFLICTING_FREQUENCIES, SCHEDULES_DIFFER, TIMES_DIFFER, SAME_TIME_TWICE, SAME_DAY_TWICE,
                     IMPLAUSIBLE_RATE, IMPLAUSIBLE_COUNT, COURSE_TOO_LONG, COURSE_TOO_SHORT, LENGTHS_DIFFER, OVER_MAXIMUM,
