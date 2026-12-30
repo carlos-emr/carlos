@@ -32,8 +32,6 @@
 
 package io.github.carlos_emr.carlos.commn.dao;
 
-import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.annotation.Propagation;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Date;
@@ -56,6 +54,8 @@ import io.github.carlos_emr.carlos.commn.model.MdsOBX;
 import io.github.carlos_emr.carlos.commn.model.MdsZRG;
 import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 @Repository
 public class PatientLabRoutingDaoImpl extends AbstractDaoImpl<PatientLabRouting> implements PatientLabRoutingDao {

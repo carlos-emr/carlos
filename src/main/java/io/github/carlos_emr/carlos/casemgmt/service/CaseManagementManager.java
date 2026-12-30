@@ -31,7 +31,6 @@
 
 package io.github.carlos_emr.carlos.casemgmt.service;
 
-import java.util.function.Predicate;
 import io.github.carlos_emr.carlos.casemgmt.dao.*;
 import io.github.carlos_emr.carlos.casemgmt.dto.CaseManagementIssueListDTO;
 import io.github.carlos_emr.carlos.casemgmt.dto.CaseManagementNoteListDTO;
@@ -140,7 +139,7 @@ public interface CaseManagementManager {
     boolean canWriteIssue(LoggedInInfo actor, CaseManagementIssue issue, Integer programId);
 
     /** For rendering one issue list only. Mutations must call canWriteIssue with the current issue. */
-    Predicate<CaseManagementIssue> issueWriteAccessForDisplay(LoggedInInfo actor, Integer programId);
+    Set<Long> writableIssueIdsForDisplay(LoggedInInfo actor, Integer programId, List<CaseManagementIssue> issues);
 
     public List<CaseManagementIssue> getIssues(String demographic_no, List accessRight);
 

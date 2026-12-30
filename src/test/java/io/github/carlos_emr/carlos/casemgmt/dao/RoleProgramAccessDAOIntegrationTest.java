@@ -22,8 +22,8 @@ package io.github.carlos_emr.carlos.casemgmt.dao;
 
 import com.google.common.base.Ascii;
 import io.github.carlos_emr.carlos.model.security.Secrole;
-import io.github.carlos_emr.carlos.PMmodule.model.AccessType;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
+import io.github.carlos_emr.carlos.PMmodule.model.AccessType;
 import io.github.carlos_emr.carlos.PMmodule.model.DefaultRoleAccess;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;

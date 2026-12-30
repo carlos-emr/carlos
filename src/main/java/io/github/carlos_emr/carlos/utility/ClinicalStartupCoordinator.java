@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.utility;
 import java.util.Objects;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 import java.util.function.LongSupplier;
@@ -138,7 +139,7 @@ public final class ClinicalStartupCoordinator implements AutoCloseable {
                             failure.getClass().getName());
                 }
             });
-        } catch (java.util.concurrent.RejectedExecutionException stopped) {
+        } catch (RejectedExecutionException stopped) {
             MiscUtils.getLogger().debug("Skipping flowsheet preload during shutdown");
         }
     }

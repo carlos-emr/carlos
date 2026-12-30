@@ -31,11 +31,11 @@
 
 package io.github.carlos_emr.carlos.casemgmt.dao;
 
-import java.util.HashSet;
-import java.util.Set;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import io.github.carlos_emr.carlos.PMmodule.model.DefaultRoleAccess;
 import io.github.carlos_emr.carlos.dao.AbstractJpaDao;
@@ -71,11 +71,14 @@ public class RoleProgramAccessDAOImpl extends AbstractJpaDao implements RoleProg
     @Override
     public Set<Long> findIssueRolesGrantedTo(Collection<Long> roleIds, boolean includeRead) {
         if (roleIds.isEmpty()) return Set.of();
-        String granted = "da.access_type.name = concat('write ', lower(r.roleName), ' issues')"
-                + (includeRead ? " or da.access_type.name = concat('read ', lower(r.roleName), ' issues')" : "");
-        return new HashSet<>(entityManager().createQuery(
-                "select r.id from Secrole r where exists (select da.id from DefaultRoleAccess da"
-                        + " where da.caisi_role.id in (:roles) and (" + granted + "))", Long.class)
-                .setParameter("roles", roleIds).getResultList());
+        return new HashSet<>(entityManager().createQuery("""
+                select r.id from Secrole r
+                 where exists (select da.id from DefaultRoleAccess da
+                                where da.caisi_role.id in :roles
+                                  and (da.access_type.name = concat('write ', lower(r.roleName), ' issues')
+                                    or (:includeRead = true and
+                                        da.access_type.name = concat('read ', lower(r.roleName), ' issues'))))
+                """, Long.class).setParameter("roles", roleIds)
+                .setParameter("includeRead", includeRead).getResultList());
     }
 }

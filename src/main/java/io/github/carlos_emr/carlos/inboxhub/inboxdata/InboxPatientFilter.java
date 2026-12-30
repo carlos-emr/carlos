@@ -5,6 +5,7 @@ import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.model.Document;
 import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
 import io.github.carlos_emr.carlos.documentManager.DocumentListAccess;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Function;
@@ -13,7 +14,6 @@ import java.util.stream.Collectors;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.util.HashMap;
-import java.util.LinkedHashSet;
 import java.util.Map;
 
 /** Request-local visibility decisions shared by Inbox Hub rows and patient counts. */

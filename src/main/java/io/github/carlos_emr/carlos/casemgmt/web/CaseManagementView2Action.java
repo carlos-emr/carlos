@@ -30,7 +30,6 @@
 
 package io.github.carlos_emr.carlos.casemgmt.web;
 
-import java.util.function.Predicate;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsTemporalReadService;
 
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
@@ -1082,14 +1081,14 @@ public class CaseManagementView2Action extends ActionSupport {
                 localIssues.stream().map(CaseManagementIssue::getId).toList());
 
         var actor = request == null ? null : LoggedInInfo.getLoggedInInfoFromSession(request);
-        Predicate<CaseManagementIssue> writable = actor != null && providerNo.equals(actor.getLoggedInProviderNo())
-                ? caseManagementMgr.issueWriteAccessForDisplay(actor, programId) : issue -> false;
+        Set<Long> writable = actor != null && providerNo.equals(actor.getLoggedInProviderNo())
+                ? caseManagementMgr.writableIssueIdsForDisplay(actor, programId, localIssues) : Set.of();
         for (CaseManagementIssue cmi : localIssues) {
             CheckBoxBean checkBoxBean = new CheckBoxBean();
 
             checkBoxBean.setIssue(cmi);
 
-            IssueDisplay issueDisplay = getIssueDisplay(cmi, writable.test(cmi));
+            IssueDisplay issueDisplay = getIssueDisplay(cmi, writable.contains(cmi.getId()));
             checkBoxBean.setIssueDisplay(issueDisplay);
 
             checkBoxBean.setUsed(usedIssueIds.contains(cmi.getId()));

@@ -31,7 +31,6 @@
 
 package io.github.carlos_emr.carlos.casemgmt.service;
 
-import java.util.function.Predicate;
 import io.github.carlos_emr.carlos.casemgmt.dto.CaseManagementNoteSaveResult;
 
 import io.github.carlos_emr.carlos.PMmodule.model.*;
@@ -1908,25 +1907,36 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
 
     @Override
     public boolean canWriteIssue(LoggedInInfo actor, CaseManagementIssue issue, Integer programId) {
-        return issueWriteAccessForDisplay(actor, programId).test(issue);
+        if (actor == null || StringUtils.isBlank(actor.getLoggedInProviderNo())) return false;
+        if (CarlosProperties.getInstance().isProgramsEnabled()) {
+            return programId != null && issue.isWriteAccess(actor.getLoggedInProviderNo(), programId);
+        }
+        return hasClinicWriteRole(issue, clinicIssueRoles(actor.getLoggedInProviderNo(), false));
+    }
+
+    private static boolean hasClinicWriteRole(CaseManagementIssue issue, List<Secrole> writable) {
+        String name = issue.getIssue() == null ? null : issue.getIssue().getRole();
+        return !StringUtils.isBlank(name) && writable.stream()
+                .anyMatch(role -> com.google.common.base.Ascii.equalsIgnoreCase(role.getName(), name));
     }
 
     @Override
-    public Predicate<CaseManagementIssue> issueWriteAccessForDisplay(LoggedInInfo actor, Integer programId) {
-        if (actor == null || StringUtils.isBlank(actor.getLoggedInProviderNo())) return issue -> false;
+    public Set<Long> writableIssueIdsForDisplay(LoggedInInfo actor, Integer programId, List<CaseManagementIssue> issues) {
+        if (actor == null || StringUtils.isBlank(actor.getLoggedInProviderNo()) || issues.isEmpty()) return Set.of();
         String providerNo = actor.getLoggedInProviderNo();
-        if (CarlosProperties.getInstance().isProgramsEnabled()) {
-            // Program overrides depend on the program, provider and issue role. Keep their existing resolver.
-            Map<String, Boolean> byRole = new HashMap<>();
-            return issue -> programId != null && issue.getIssue() != null
-                    && byRole.computeIfAbsent(issue.getIssue().getRole(), role -> issue.isWriteAccess(providerNo, programId));
+        boolean programs = CarlosProperties.getInstance().isProgramsEnabled();
+        if (programs && programId == null) return Set.of();
+        List<Secrole> writable = programs ? List.of() : clinicIssueRoles(providerNo, false);
+        // Resolve each role inside this transaction. Only display hints leave the service.
+        Map<String, Boolean> byRole = new HashMap<>();
+        Set<Long> ids = new HashSet<>();
+        for (CaseManagementIssue issue : issues) {
+            if (issue.getId() == null || issue.getIssue() == null) continue;
+            boolean allowed = byRole.computeIfAbsent(issue.getIssue().getRole(), role -> programs
+                    ? issue.isWriteAccess(providerNo, programId) : hasClinicWriteRole(issue, writable));
+            if (allowed) ids.add(issue.getId());
         }
-        List<Secrole> writable = clinicIssueRoles(providerNo, false);
-        return issue -> {
-            String name = issue.getIssue() == null ? null : issue.getIssue().getRole();
-            return !StringUtils.isBlank(name) && writable.stream()
-                    .anyMatch(role -> com.google.common.base.Ascii.equalsIgnoreCase(role.getName(), name));
-        };
+        return ids;
     }
 
     private List<Secrole> clinicIssueRoles(String providerNo, boolean includeRead) {
