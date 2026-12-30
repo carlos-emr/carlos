@@ -53,14 +53,23 @@ import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.model.Allergy;
 
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.util.JsonUtil;
 import io.github.carlos_emr.carlos.prescript.util.RxDrugRef;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.ObjectReader;
+
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.ModelAttribute;
+import org.springframework.web.server.ResponseStatusException;
 
 @PageController
 @RequiresPrivilege("_allergy")
 public final class RxSearchAllergyController extends PageSupport {
+    private static final ObjectReader SEARCH = new ObjectMapper().readerFor(RxSearchAllergy2Form.class)
+            .with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
+
     @GetOrPostMapping({"/carlosrx/searchAllergy", "/carlosrx/searchAllergy2"})
     @Outcome(view = "/WEB-INF/jsp/carlosrx/ChooseAllergy2.jsp")
     public String searchAllergy(HttpServletRequest request, HttpServletResponse response, @ModelAttribute RxSearchAllergyForm form)
@@ -78,14 +87,18 @@ public final class RxSearchAllergyController extends PageSupport {
     public String execute(HttpServletRequest request, HttpServletResponse response, RxSearchAllergyForm form)
             throws IOException, ServletException {
 
-        // Setup variables
-
-        // execute search
-
-        // JSON overrides the form.
-        String jsondata = request.getParameter("jsonData");
-        if (jsondata != null) {
-            RxSearchAllergy2Form frm = (RxSearchAllergy2Form) JsonUtil.jsonToPojo(jsondata, RxSearchAllergy2Form.class);
+        // The AJAX search replaces all the ordinary fields. An unreadable search must not use their defaults.
+        String jsonData = request.getParameter("jsonData");
+        if (jsonData != null) {
+            RxSearchAllergy2Form frm;
+            try {
+                frm = SEARCH.readValue(jsonData);
+            } catch (JsonProcessingException _) {
+                frm = null;
+            }
+            if (frm == null) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+            }
 
             form.setType1(frm.getType1());
             form.setType2(frm.getType2());
