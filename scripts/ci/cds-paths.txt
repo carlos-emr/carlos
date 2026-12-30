@@ -7,7 +7,6 @@
 src/*/java/*/demographic/cds*/*
 src/*/java/*/Cds*.java
 src/*/java/*/LegacyCds*.java
-src/*/java/*/demographic/pageUtil/DemographicExport*.java
 src/*/java/*/demographic/pageUtil/SpokenLangProperties.java
 src/main/resources/*cds*
 src/main/resources/*Cds*
@@ -15,8 +14,8 @@ src/test/resources/*cds*
 src/main/webapp/*cds*
 src/main/webapp/*Cds*
 src/main/webapp/WEB-INF/jsp/demographic/demographicImport.jsp
-src/main/webapp/WEB-INF/jsp/demographic/demographicExport.jsp
-src/main/webapp/WEB-INF/jsp/demographic/rourkeExport.jsp
+src/main/webapp/WEB-INF/jsp/form/engine/export-forms.jsp
+src/main/webapp/js/export-forms.js
 docs/cds-spec*
 scripts/*cds*
 scripts/ci/*Cds*

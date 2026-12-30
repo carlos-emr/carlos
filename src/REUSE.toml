@@ -1300,3 +1300,25 @@ SPDX-License-Identifier = "Apache-2.0 AND MIT AND BSD-3-Clause"
 path = "main/webapp/library/eforms/pdf/vendor/eng.traineddata.gz"
 SPDX-FileCopyrightText = "Tesseract OCR contributors"
 SPDX-License-Identifier = "Apache-2.0"
+
+# The unchanged historical tests run against a separate pre-cutover build.
+[[annotations]]
+precedence = "override"
+path = "test/legacy-export/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicExportAction42ActionEpisodeCodeUnitTest.java"
+SPDX-FileCopyrightText = "2026 CARLOS Contributors"
+SPDX-License-Identifier = "AGPL-3.0-or-later"
+
+[[annotations]]
+precedence = "aggregate"
+path = [
+  "test/legacy-export/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicExportActionUnitTestBase.java",
+  "test/legacy-export/java/io/github/carlos_emr/carlos/demographic/pageUtil/RourkeExport2ActionUnitTest.java",
+]
+SPDX-FileCopyrightText = "2026 CARLOS Contributors"
+SPDX-License-Identifier = "GPL-3.0-or-later"
+
+[[annotations]]
+precedence = "aggregate"
+path = "main/java/io/github/carlos_emr/carlos/demographic/pageUtil/Util.java"
+SPDX-FileCopyrightText = "2001-2002 Department of Family Medicine, McMaster University"
+SPDX-License-Identifier = "GPL-3.0-or-later"

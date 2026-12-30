@@ -3025,9 +3025,16 @@ its PDF title and its Notes add the stored save time, "Revision n of m, saved <t
 (`formEdited`, `timeStamp` or `save_date` as stored, a local wall-clock value), so revisions of
 one form can be told apart. A revision whose save time is absent or zero is labelled without it.
 
-**Retirement checks.** The [Ontario and BC comparison](cds-chart-comparison.md) records
-field and attachment differences for the same synthetic clinical records. Keep the legacy
-chart and 2009 XML routes available. A package can declare every XML destination and still
+**Export entry points.** `/form/cdsExport` and the CLI use the CDS chart service.
+`/form/exportForms` uses the installed package for standalone exports, including
+Rourke 2009 XML. The former demographic and dedicated XML actions, their JSPs
+and the three bundled CDS XMLBeans libraries have been removed. No legacy URL is
+forwarded and no legacy grant expands to bulk export access. Check the
+[upgrade procedure](cds-export-operator-guide.md#check-export-access-before-upgrading)
+before deployment. The [Ontario and BC comparison](cds-chart-comparison.md)
+uses a separate historical application and records outstanding clinical differences.
+
+A package can declare every XML destination and still
 lack required clinical data for an individual record. If either compatible package
 release declares `allFieldsRequired`, the standalone export withholds XML with missing
 elements by default. **Include incomplete XML for review** puts those files under

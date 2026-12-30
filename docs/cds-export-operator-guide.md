@@ -96,7 +96,7 @@ confirm a grant from systemd. Retain the original store and keys for existing jo
 
 ### Export a form separately
 
-Use **Export forms** on the CDS page. Choose an installed form and format, then one
+Open **Export forms** under **Administration** → **Data Management** or on the CDS page. Choose an installed form and format, then one
 patient number or one patient set. PDF takes the current record, FHIR R4 includes all
 versions and XML follows the package. This download is separate from chart export jobs.
 
@@ -141,30 +141,34 @@ during the export stops further reads for that chart.
 
 The download does not validate the recipient's XML schema (XSD). Check conformance
 before delivery, even if every element is present. Use only packages released for your
-clinic and validated with your recipient. Keep the legacy 2009 export available while the
-[synthetic XML review](https://github.com/carlos-emr/carlos-forms-rourke/pull/3) is open.
-See the [Ontario and BC comparison](cds-chart-comparison.md) before changing chart workflows.
+clinic and validated with your recipient. If your clinic must deliver Rourke
+2009 XML, **defer the upgrade** until the clinic has an approved package release
+and your clinical lead and recipient accept the [documented differences](https://github.com/carlos-emr/carlos-forms-rourke/pull/3).
+The chart summary and optional FHIR file preserve information for review. Neither
+guarantees that the recipient can import a complete XML record.
 
-### Check chart access before retiring a legacy route
+### Check export access before upgrading
 
-Both Administration menus show **Data Management** with read access to `_admin` or
-`_admin.backup`. Its CDS link requires `_demographic` read and either `_admin` write
-or `_cds_export` write. It remains available while exports are disabled so an
-administrator can complete setup. The existing **Demographic Export** link remains separate.
+The old **Demographic Export** and dedicated Rourke XML pages have been removed.
+Replace bookmarks with `/form/cdsExport` for charts and `/form/exportForms` for
+standalone forms. Old requests do not redirect or submit jobs. Check the
+[Ontario and BC comparison](cds-chart-comparison.md) with the clinic before rollout.
 
-The chart button opens CDS only when exports are enabled, at least one export profile
-is qualified and the operator has the same CDS rights. Otherwise the legacy button
-requires `_demographicExport` read.
-The legacy action checks read access to both `_demographic` and `_demographicExport`.
-Rendering the legacy page also requires write access to at least one of those two objects.
-Neither the legacy right nor backup access grants CDS export authority.
-
-Before retiring the old menu, compare each site's legacy operator roles with those
-holding `_cds_export` write. Verify chart and patient-set selection for each role,
-including a denied patient and a form with a narrower read right. Review differences
-with the clinic administrator. A legacy single-patient permission cannot establish
-permission to disclose a roster. Keep the existing routes until the agreed rights,
-chart comparisons and XML release requirements are met.
+1. Review the operators who previously used `_demographicExport`. The new pages
+   require `_demographic` read and either `_admin` write or `_cds_export` write.
+   The two Administration menus also require `_admin` or `_admin.backup` read to show
+   **Data Management**. Backup or old export access alone grants no export rights.
+   Only assign `_cds_export` write to operators authorized to export multiple charts.
+   The upgrade makes no automatic grants.
+2. Complete [setup](#start-on-a-new-debian-installation) before staff need charts.
+   The CDS menu stays available for setup when admission is off. The patient chart
+   button appears only when export is enabled, a profile qualifies and the operator
+   has the required rights. The old PGP settings cannot enable CDS or configure
+   its recipient. Check delivery and decryption with a synthetic chart.
+3. Exercise each role with a single patient, a patient set, a denied patient and
+   a form with a narrower read right. Verify the review report, the expected chart
+   summaries and each required form package. Resolve any held charts or refused
+   prints before promising a complete delivery.
 
 **Check the patient list before switching provider exports.** To reproduce the
 legacy provider picker, choose **Primary provider (MRP) roster — active patients

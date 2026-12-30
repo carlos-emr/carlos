@@ -512,7 +512,12 @@ record alongside lossy formats.
 
 #### XML review reasons
 
-The standalone `POST /form/exportForms` withholds incomplete XML by default. The optional
+The standalone exporter uses the approved package for each eligible record.
+There is no form-specific XML action or built-in mapping to fall back to. Publish
+and approve the package, verify the receiving system and retain compatible releases
+for history. Chart printing and data summaries are independent of this XML choice.
+
+`POST /form/exportForms` withholds incomplete XML by default. The optional
 parameter `includeIncompleteXml=yes` (**Include incomplete XML for review**) includes
 those documents unchanged as `incomplete/record-N.xml`. Omit the parameter to withhold
 them. Repeated or unexpected values return HTTP 400. Documents with no missing required

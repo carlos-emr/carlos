@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later
-"""Compare both chart writers on disposable ON and BC native or imported charts."""
+"""Compare a trusted pre-cutover WAR and a current WAR on isolated synthetic ON and BC charts."""
 
 import argparse
 from collections import Counter
@@ -22,9 +22,6 @@ import time
 import urllib.request
 import zipfile
 from zoneinfo import ZoneInfo
-
-from lxml import etree
-from playwright.sync_api import sync_playwright
 
 REPO = Path(__file__).resolve().parents[2]
 WEBAPP = "/usr/share/carlos-emr/webapp/carlos"
@@ -85,6 +82,8 @@ COMMIT;
 
 def hospital_report():
     """Use the existing fictional HRM viewer fixture with our synthetic patient and provider."""
+    from lxml import etree
+
     path = REPO / ".devcontainer/db/db_data/hrm/demo-hrm-diagnostic-imaging.xml"
     report = etree.parse(path, etree.XMLParser(resolve_entities=False, no_network=True))
     patient = report.find("{cds}PatientRecord/{cds}Demographics")
@@ -102,6 +101,8 @@ def hospital_report():
 
 def legacy(directory, origin, fixture, tls, chromium, imported=False, active_roster=False):
     """Drive the legacy Struts endpoint with a real session and CSRF token."""
+    from playwright.sync_api import sync_playwright
+
     base = origin + "/carlos"
     url = base + "/demographic/DemographicExport"
     ca = str(directory / "tls.crt")
@@ -224,8 +225,10 @@ cds.import.operator.root.providers={fixture["provider"]}
     return int(target), selection
 
 
-def provision(stack, directory, webapp, province, image, imported=False, active_roster=False):
+def provision(stack, directory, webapp, province, image, *, historical, imported, active_roster):
     """No existing database, URL, credentials or writable application directory accepted."""
+    from lxml import etree
+
     name = "cds-compare-" + province + "-" + secrets.token_hex(8)
     db = name + "-db"
     runtime = name + "-runtime"
@@ -239,7 +242,7 @@ def provision(stack, directory, webapp, province, image, imported=False, active_
     docker("network", "create", name)
     stack.callback(clean, "network", "rm", name)
     docker(
-        "run", "-d", "--name", db, "--network", name, "--memory", "2g",
+        "run", "--pull=never", "-d", "--name", db, "--network", name, "--memory", "2g",
         "--tmpfs", "/var/lib/mysql:rw,nosuid,noexec,size=1536m",
         "--tmpfs", "/run/cds-secrets:rw,nosuid,nodev,noexec,size=1m,mode=0700",
         "-e", "MARIADB_ROOT_PASSWORD_FILE=/run/cds-secrets/password", "-e", "MARIADB_ROOT_HOST=%",
@@ -274,7 +277,7 @@ def provision(stack, directory, webapp, province, image, imported=False, active_
     else:
         raise RuntimeError("DATABASE_STARTUP")
     docker(
-        "run", "-d", "--name", runtime, "--network", name, "--memory=3g",
+        "run", "--pull=never", "-d", "--name", runtime, "--network", name, "--memory=3g",
         "-p", "127.0.0.1::8443", "--tmpfs", "/opt:rw,nosuid,size=1536m,mode=755",
         "-v", f"{webapp}:{WEBAPP}:ro",
         "-v", f"{REPO}/scripts/ci:/fixtures:ro",
@@ -311,7 +314,6 @@ def provision(stack, directory, webapp, province, image, imported=False, active_
                data=etree.tostring(hospital_report(), encoding="UTF-8", xml_declaration=True))
     docker("exec", "-u", "0", "-d", runtime, *java, FIXTURE, "drugref", jdbc)
     run("install", "-d", "-m700", "-o", "carlos", "-g", "carlos", ROOT + "/temp")
-    # The legacy download is a cleartext ZIP over TLS only in this disposable runtime.
     config = "/etc/carlos-emr/carlos.properties"
     # The installed fixture defaults both the region and Flyway locations to ON.
     # Keep them in sync with the chain that initialized this disposable database.
@@ -320,7 +322,10 @@ def provision(stack, directory, webapp, province, image, imported=False, active_
             "-e", "/^carlos\\.flyway\\.locations=/s|db/migration/on|db/migration/bc|", config)
     run("grep", "-q", "^billregion=" + province.upper() + "$", config)
     run("grep", "-q", "^carlos\\.flyway\\.locations=.*db/migration/" + province + "$", config)
-    run("sh", "-ec", "printf '\\nTMP_DIR=" + ROOT + "/temp\\ndemographic.export.encryptedOnly=false\\n' >> " + config)
+    run("sh", "-ec", "printf '\\nTMP_DIR=" + ROOT + "/temp\\n' >> " + config)
+    if historical:
+        # Only the disposable pre-cutover WAR can emit a cleartext ZIP over TLS.
+        run("sh", "-ec", "printf 'demographic.export.encryptedOnly=false\\n' >> " + config)
     fixture = json.loads(run("cat", "/run/cds-export-ci/fixture.json"))
     selection = ROOT + "/selection/patients.json"
     if imported:
@@ -339,11 +344,13 @@ def provision(stack, directory, webapp, province, image, imported=False, active_
         if count.strip() != b"1":
             raise RuntimeError("ROSTER_CONTROL")
         print("Comparing provider selection with one active and one inactive patient", flush=True)
-    print("Starting TLS application and requesting legacy chart", flush=True)
-    run("python3", "/fixtures/setup-cds-export-installed-tomcat.py")
-    (directory / "tls.crt").write_bytes(run("cat", "/opt/cds-tomcat-ci/tls.crt"))
-    tls = json.loads(run("cat", "/opt/cds-tomcat-ci/tls-info.json"))
-    original = legacy(directory, origin, fixture, tls, shutil.which("chromium"), imported, active_roster)
+    if historical:
+        print("Starting reference WAR and requesting legacy chart", flush=True)
+        run("python3", "/fixtures/setup-cds-export-installed-tomcat.py")
+        (directory / "tls.crt").write_bytes(run("cat", "/opt/cds-tomcat-ci/tls.crt"))
+        tls = json.loads(run("cat", "/opt/cds-tomcat-ci/tls-info.json"))
+        return fixture["patient"], legacy(directory, origin, fixture, tls, shutil.which("chromium"),
+                                           imported, active_roster)
     print("Requesting current chart", flush=True)
     cli = ["carlos-ctl", "cds-export", "--provider", fixture["provider"]]
     selector = ["--active-physicians", fixture["provider"]] if active_roster else ["--patients-file", selection]
@@ -390,11 +397,13 @@ for name in ("care_equal", "medication_equal"):
     if not checks[name](record, fixture["patient"]):
         raise RuntimeError("CLINICAL_FACTS")
 """)
-    return original, run("cat", out + ".zip")
+    return fixture["patient"], run("cat", out + ".zip")
 
 
 def chart(payload):
     """Decode a single synthetic ownership-bound record, keeping archive paths private."""
+    from lxml import etree
+
     with zipfile.ZipFile(BytesIO(payload)) as archive:
         entries = archive.infolist()
         if len(entries) > 50 or any(member.file_size > 2 << 20 for member in entries):
@@ -448,6 +457,8 @@ def differential(original, current):
 
 def compare_imported(current, target_patient):
     """Compare the recipient's decrypted XML to the imported document after a legacy refusal."""
+    from lxml import etree
+
     parser = etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False, remove_comments=True)
     schema = REPO / "src/main/resources/cds-import/schema/EMR_Data_Migration_Schema.xsd"
     validator = etree.XMLSchema(etree.parse(str(schema), parser))
@@ -577,9 +588,61 @@ def compare(original, current):
         raise RuntimeError("REVIEW_DIFFERENCES")
 
 
+def unpack(war, webapp, reference_sha256=None):
+    """Check the local reference against its expected digest before extracting either writer."""
+    if not war.is_file() or war.is_symlink():
+        raise RuntimeError("LOCAL_WAR_REQUIRED")
+    webapp.mkdir(mode=0o755)
+    with war.open("rb") as source:
+        artifact = hashlib.file_digest(source, "sha256").hexdigest()
+        if reference_sha256 is not None and artifact != reference_sha256:
+            raise RuntimeError("REFERENCE_WAR_MISMATCH")
+        source.seek(0)
+        with zipfile.ZipFile(source) as archive:
+            for member in archive.infolist():
+                target = webapp / member.filename
+                if not target.resolve().is_relative_to(webapp) or ".." in target.parts:
+                    raise RuntimeError("UNSAFE_WAR_PATH")
+                if member.is_dir():
+                    target.mkdir(parents=True, exist_ok=True)
+                else:
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    with archive.open(member) as entry, target.open("xb") as output:
+                        shutil.copyfileobj(entry, output)
+        source.seek(0)
+        if hashlib.file_digest(source, "sha256").hexdigest() != artifact:
+            raise RuntimeError("WAR_CHANGED")
+    classes = webapp / "WEB-INF/classes/io/github/carlos_emr/carlos/demographic"
+    if (classes / "pageUtil/DemographicExportAction42Action.class").is_file() != (reference_sha256 is not None):
+        raise RuntimeError("WRONG_WAR_ROLE")
+    for path in [webapp, *webapp.rglob("*")]:
+        path.chmod(0o755 if path.is_dir() else 0o644)
+    return artifact
+
+
+def compare_province(args, province, directory, reference, current):
+    # Tear down the reference stack before starting the candidate. They share the
+    # fixture definitions only, never a database, operator session or writable tree.
+    def export(webapp, historical):
+        with ExitStack() as stack:
+            return provision(stack, directory, webapp, province, args.runtime_image,
+                             historical=historical, imported=args.imported, active_roster=args.active_roster)
+
+    reference_patient, old = export(reference, True)
+    current_patient, new = export(current, False)
+    if reference_patient != current_patient:
+        raise RuntimeError("FIXTURE_TARGET_CHANGED")
+    if args.imported:
+        compare_imported(new, target_patient=current_patient)
+    else:
+        compare(old, new)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--war", type=Path, required=True)
+    parser.add_argument("--war", type=Path, required=True, help="Local current WAR")
+    parser.add_argument("--reference-war", type=Path, required=True, help="Trusted local WAR before legacy removal")
+    parser.add_argument("--reference-sha256", required=True, help="Expected SHA-256 of that reference build")
     parser.add_argument("--province", choices=("on", "bc"), help="By default run ON and BC in series")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--imported", action="store_true",
@@ -593,40 +656,17 @@ def main():
         parser.error("Expected a Docker image name")
     os.umask(0o077)
     with tempfile.TemporaryDirectory(prefix="cds-compare-") as staging:
-        root = Path(staging)
-        webapp = root / "webapp"
-        webapp.mkdir(mode=0o755)
-        with args.war.open("rb") as source:
-            artifact = hashlib.file_digest(source, "sha256").hexdigest()
-        with zipfile.ZipFile(args.war) as archive:
-            for member in archive.infolist():
-                target = webapp / member.filename
-                if not target.resolve().is_relative_to(webapp) or ".." in target.parts:
-                    raise RuntimeError("UNSAFE_WAR_PATH")
-                if member.is_dir():
-                    target.mkdir(parents=True, exist_ok=True)
-                else:
-                    target.parent.mkdir(parents=True, exist_ok=True)
-                    with archive.open(member) as source, target.open("xb") as output:
-                        shutil.copyfileobj(source, output)
-        for path in [webapp, *webapp.rglob("*")]:
-            path.chmod(0o755 if path.is_dir() else 0o644)
-        with args.war.open("rb") as source:
-            if hashlib.file_digest(source, "sha256").hexdigest() != artifact:
-                raise RuntimeError("WAR_CHANGED")
-        print("WAR SHA256", artifact, flush=True)
+        root = Path(staging).resolve()
+        reference = root / "reference"
+        current = root / "current"
+        print("Reference WAR SHA256", unpack(args.reference_war, reference, args.reference_sha256), flush=True)
+        print("Current WAR SHA256", unpack(args.war, current), flush=True)
         for province in ((args.province,) if args.province else ("on", "bc")):
             baseline = "source" if args.imported else "old"
             print(province.upper(), f"{baseline}_rows new_rows equal changed {baseline}_only new_only", flush=True)
             directory = root / province
             directory.mkdir()
-            with ExitStack() as stack:
-                reference, current = provision(stack, directory, webapp, province,
-                                               args.runtime_image, args.imported, args.active_roster)
-                if args.imported:
-                    compare_imported(current, target_patient=reference)
-                else:
-                    compare(reference, current)
+            compare_province(args, province, directory, reference, current)
 
 
 if __name__ == "__main__":

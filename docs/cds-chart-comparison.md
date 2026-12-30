@@ -7,8 +7,8 @@ For [issue #7672, step 9](https://github.com/carlos-emr/carlos/issues/7672), bot
 writers exported the same synthetic patient in each province. Each of the four
 archives contained all 15 common sections. **Clinical decisions remain** about the
 allergy classification, archived medication status and other mappings below.
-This comparison supplies evidence for retirement. It does not approve removal of
-the legacy action or its libraries.
+The current WAR contains only the new exporter. Reproduction uses a separate
+historical WAR. These results do not establish clinical equivalence.
 
 ## What ran
 
@@ -36,10 +36,10 @@ changes. BC needed a restart
 after the disposable runtime inherited Ontario's Flyway location. The runner now
 checks both the billing region and migration location before starting Tomcat.
 
-The [operator checklist](cds-export-operator-guide.md#check-chart-access-before-retiring-a-legacy-route)
-covers the current button and permission behaviour. Keep the old routes available
-while the independent [2009 XML comparison](https://github.com/carlos-emr/carlos-forms-rourke/pull/3)
-and clinic release are outstanding.
+The [operator checklist](cds-export-operator-guide.md#check-export-access-before-upgrading)
+covers the current button and permission behaviour. Clinics requiring 2009 XML
+must check the [separate comparison and package release](https://github.com/carlos-emr/carlos-forms-rourke/pull/3)
+before upgrading.
 
 ## Field counts
 
@@ -225,12 +225,13 @@ and other chart categories went from 17 holds to 23 of 23 valid downloads.
 
 ### Selection and permissions
 
-The two administration menus offer both actions. The current link checks the
-same rights as its destination inside the existing Data Management read gate.
+The two Administration menus now offer CDS chart and installed-form export.
+Both links check the same operator rights as their destinations inside the existing
+Data Management read gate. The following comparison predates removal.
 Rendering both menus in Ontario and BC with eight combinations of privileges each
 confirmed that existing access to backups or the legacy export does not grant
 bulk CDS export rights. Test any custom roles using the
-[operator checklist](cds-export-operator-guide.md#check-chart-access-before-retiring-a-legacy-route).
+[operator checklist](cds-export-operator-guide.md#check-export-access-before-upgrading).
 
 The old provider picker selects active patients. Use the active-only roster to
 apply that same filter at selection. The existing all-status roster can also
@@ -268,20 +269,37 @@ key confirmed that no job had been created.
 
 ## Reproduce
 
-Use a trusted packaged WAR and an installed test image built from
-`scripts/ci/cds-export-installed-runtime.Dockerfile` with the companion
-carlos-ctl checkout under `cli/` in the build context. The host needs Docker,
-Python 3.11 or later, lxml, Playwright and Chromium. The runner uses the
-locally available Chromium executable or Playwright's installed browser.
+Use an isolated checkout of the last dual-writer revision to reproduce the old
+tests. The normal Maven suite targets the current application. The separate runner
+compares all archived test sources with the checkout, compiles a clean reference
+and requires all 326 tests including the original XMLBeans checks to pass without
+skips. It needs the same JDK and Maven settings as the application build.
 
 ```sh
-python3 scripts/ci/compare-cds-chart-exports.py --war "$WAR" --runtime-image "$IMAGE"
-python3 scripts/ci/compare-cds-chart-exports.py --war "$WAR" --runtime-image "$IMAGE" --imported
-python3 scripts/ci/compare-cds-chart-exports.py --war "$WAR" --runtime-image "$IMAGE" --active-roster
+git worktree add --detach ../cds-reference fe36b4c7da064b42d8d87e743bed4e2a402cdd1a
+python3 scripts/ci/test-retired-cds-exports.py --reference ../cds-reference
+```
+
+For chart comparisons use a trusted pre-removal WAR with an independently recorded
+SHA-256, a current WAR and an installed test image built from
+`scripts/ci/cds-export-installed-runtime.Dockerfile` with the companion
+carlos-ctl checkout under `cli/` in the build context. Use synthetic data only.
+Never deploy the reference to a clinic. The host needs Docker, Python 3.11 or later,
+lxml, Playwright and Chromium. The runner uses the locally available Chromium
+executable or Playwright's installed browser.
+
+```sh
+compare_charts() {
+    python3 scripts/ci/compare-cds-chart-exports.py --war "$WAR" --runtime-image "$IMAGE" \
+        --reference-war "$REFERENCE_WAR" --reference-sha256 "$REFERENCE_SHA256" "$@"
+}
+compare_charts
+compare_charts --imported
+compare_charts --active-roster
 ```
 
 The runner works through Ontario then BC, creating a fresh private network,
-database and runtime per province. Use `--province on` or `--province bc` to
+database and runtime for each writer in each province. Use `--province on` or `--province bc` to
 run just one. The imported case checks the established refusal to generate a
 partial legacy file and compares the current export directly to the source.
 The roster case requires a CLI with `--active-physicians` support. It adds an
