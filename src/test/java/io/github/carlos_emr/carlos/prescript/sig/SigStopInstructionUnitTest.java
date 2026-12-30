@@ -143,6 +143,8 @@ class SigStopInstructionUnitTest {
             "Do not skip every other dose", "May omit every second dose", "If dizzy, hold the first week",
             "Hold the last week if dizzy", "Stop tomorrow if dizzy", "Do not discontinue today",
             "May stop tonight", "Hold the next dose before surgery",
+            "Skip every other dose as needed for diarrhea", "Skip every other dose PRN for diarrhea",
+            "Hold the first week as required", "Stop tomorrow as necessary",
             "If BP is low, hold the last week and call if dizzy"
     })
     void shouldKeepPlannedCourse_whenTheChangeIsNotRequiredForThisDrug(String advice) {

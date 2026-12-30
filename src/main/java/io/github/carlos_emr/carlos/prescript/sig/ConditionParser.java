@@ -501,7 +501,7 @@ final class ConditionParser {
             return true;
         }
         // PRN on the preceding dose does not give permission to ignore an instruction to stop.
-        return !isConditionalClause(i) && !tokens.is(next, "prn");
+        return !isConditionalClause(i) && doses.asNeeded(next) < 0;
     }
 
     /**

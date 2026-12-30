@@ -271,7 +271,7 @@ final class PassedText {
                 int from = partStart(i);
                 int to = partEnd(i);
                 if (from < to) {
-                    String text = tokens.text().substring(tokens.at(from).start(), tokens.at(to - 1).end()).strip();
+                    String text = tokens.span(from, to).words().strip();
                     if (!text.isEmpty()) {
                         kept.add(text);
                     }
@@ -318,7 +318,7 @@ final class PassedText {
             return;
         }
         scan.recordWithheld(SigDoubt.UNREAD_AMOUNT,
-                tokens.text().substring(tokens.at(from).start(), tokens.at(to - 1).end()));
+                tokens.span(from, to).words());
     }
 
     /** The kind of note a word stands in: {@code BP, twice weekly for 4 weeks} goes on after the comma. */

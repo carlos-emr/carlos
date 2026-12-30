@@ -77,7 +77,7 @@ public final class SigParser {
         }
         ProductForm form = ProductForm.of(product);
         ProductStrength strength = ProductStrength.of(product);
-        SigTokens tokens = tokenize(text.text(), product, strength);
+        SigTokens tokens = tokenize(text, product, strength);
         SigAnswerComposer.Length length = SigAnswerComposer.lengthCoveredBy(tokens,
                 SigStepComposer.compose(SigPhraseParser.parse(tokens, form)),
                 product, form, strength, boundedQuantity);
@@ -114,7 +114,7 @@ public final class SigParser {
         ProductContext context = Objects.requireNonNullElse(product, ProductContext.EMPTY);
         ProductForm form = ProductForm.of(context);
         ProductStrength strength = ProductStrength.of(context);
-        SigTokens tokens = tokenize(text.text(), context, strength);
+        SigTokens tokens = tokenize(text, context, strength);
         SigPhraseParser.Result parsed = SigPhraseParser.parseWithSkipped(tokens, form);
         SigReading reading = SigStepComposer.compose(parsed.phrases());
         return SigAnswerComposer.compose(tokens, reading, context, form, strength, parsed.skipped(), singleFillCount);
@@ -133,7 +133,7 @@ public final class SigParser {
             return false;
         }
         ProductStrength strength = ProductStrength.of(product);
-        SigTokens tokens = tokenize(text.text(), product, strength);
+        SigTokens tokens = tokenize(text, product, strength);
         if (!DispenseCountParser.matchesRefillOrder(tokens, fill, repeats)) {
             return false;
         }
@@ -200,7 +200,7 @@ public final class SigParser {
         if (text.tooLong()) return new ChartRegimen(written);
         if (text.text().isBlank()) return null;
         ProductContext product = ProductContext.EMPTY;
-        SigTokens tokens = tokenize(text.text(), product, ProductStrength.NONE);
+        SigTokens tokens = tokenize(text, product, ProductStrength.NONE);
         var parsed = SigPhraseParser.parseWithSkipped(tokens, ProductForm.of(product));
         SigReading reading = SigStepComposer.compose(parsed.phrases());
         if (reading.steps().size() != 1) return new ChartRegimen(written);
@@ -309,7 +309,11 @@ public final class SigParser {
 
     /** Shared tokenization pipeline used by {@link #parse}, {@link #lengthCoveredBy}, and {@link SigDispense}. */
     static SigTokens tokenize(String text, ProductContext product, ProductStrength strength) {
+        return tokenize(SigText.normalized(text), product, strength);
+    }
+
+    static SigTokens tokenize(SigText text, ProductContext product, ProductStrength strength) {
         return MisspeltWords.mended(CombinedStrengths.joined(
-                ProductNames.of(product, strength).removedFrom(SigLexer.tokenize(text)), strength));
+                ProductNames.of(product, strength).removedFrom(SigLexer.read(text)), strength));
     }
 }

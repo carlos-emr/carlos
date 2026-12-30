@@ -32,10 +32,57 @@ package io.github.carlos_emr.carlos.prescript.sig;
  * <p>Longer directions than {@link #MAX_LENGTH} are {@link #tooLong()}: they are saved as written and nothing in them
  * is read (owner decision D3).
  *
- * @param text String the normal form; never {@code null}
  * @since 2026-12-20
  */
-record SigText(String text) {
+final class SigText {
+
+    private final String written;
+    private final String text;
+    private final int[] offsets;
+
+    private SigText(String written, String text) {
+        this.written = written;
+        this.text = text;
+        offsets = text.length() == written.length() || tooLong() ? null : sourceOffsets(written, text.length());
+    }
+
+    /** A string already normalized by a caller. Its indices are its own source positions. */
+    static SigText normalized(String text) {
+        return new SigText(text, text);
+    }
+
+    String text() {
+        return text;
+    }
+
+    /** Half-open UTF-16 interval in the original directions, as used by text selection on the card. */
+    record Span(int start, int end, String words) {
+    }
+
+    Span span(int from, int to) {
+        int start = offsets == null ? from : offsets[from];
+        int end = offsets == null ? to : offsets[to];
+        return new Span(start, end, written.substring(start, end));
+    }
+
+    /** Only whitespace runs and supported base/mark pairs collapse more than one code unit. */
+    private static int[] sourceOffsets(String written, int length) {
+        int[] positions = new int[length + 1];
+        int i = 0;
+        for (int at = 0; at < length; at++) {
+            positions[at] = i;
+            char c = written.charAt(i++);
+            if (Character.isWhitespace(c)) {
+                while (i < written.length() && Character.isWhitespace(written.charAt(i))) {
+                    i++;
+                }
+            } else if (i < written.length() && LATIN_COMPOSED.containsKey((c << 16) | written.charAt(i))) {
+                i++;
+            }
+        }
+        positions[length] = i;
+        return positions;
+    }
 
     /** The longest normal form, in characters, that is read. */
     static final int MAX_LENGTH = 8_000;
@@ -47,7 +94,7 @@ record SigText(String text) {
      * @return SigText the normal form
      */
     static SigText of(String written) {
-        return new SigText(written == null ? "" : normalise(written));
+        return written == null ? normalized("") : new SigText(written, normalise(written));
     }
 
     /**
