@@ -155,7 +155,7 @@ relative report filename. The report bytes matched exactly.
 
 ### Installed forms and binary reports
 
-The [downloaded archive comparison](https://github.com/carlos-emr/carlos/blob/df30477cc18f2f327f1b053f1c79c22d8225125a/README.md#downloaded-archives-at-1c9f3a94524)
+The [downloaded archive comparison](https://github.com/carlos-emr/carlos/blob/efe91c623aed9fac27b4825d4e3545fec6852cba/README.md#downloaded-archives-at-1c9f3a94524)
 used all 61 approved test packages and the stock provincial schemas. The legacy
 archives contained two reports and no form PDFs. The CDS archives contained those
 two reports plus a summary and a printed PDF for each populated form. Ontario had
@@ -169,6 +169,12 @@ The binary HRM variant used the three-page synthetic Unicode PDF. The old writer
 embedded it as base64. The new package referenced a separate file. The decoded
 21,434 bytes matched in both provinces. Removing the form PDFs from the comparison
 left the same classification of field differences as in the table above.
+
+The [repeat with the 3.0.6 package](https://github.com/carlos-emr/carlos/blob/efe91c623aed9fac27b4825d4e3545fec6852cba/README.md#chart-archives-with-the-306-package)
+also checked a screening answer that needed a continuation page. On the mixed
+permission sets, the web and CLI exports agreed. Three Ontario and four BC
+form records retained their summaries alone because of form access restrictions.
+A separate denial of chart access held one patient in each province.
 
 ### Saved sets, problems and screening
 

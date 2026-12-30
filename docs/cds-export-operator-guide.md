@@ -142,6 +142,13 @@ only (AC)**. The existing all-status option also selects inactive patients.
 In both modes, a selected chart brings its entire Merge Records group, which
 can include inactive records. Confirm authority to disclose the full group.
 
+**Confirm the spelling of each saved patient set.** CDS matches the exact name,
+including case and accents, even if the database treats two names as equivalent.
+It excludes archived memberships and counts each selected patient number once.
+If no members remain, CDS refuses the selection. It never runs a saved query in
+place of an empty set. Check the membership first if the old export relied on
+either behaviour. The same name check applies when exporting a form separately.
+
 ## Prepare a deployment with file policies
 
 1. Install the matching application and CLI candidate, apply the normal forward
@@ -251,6 +258,12 @@ arrangement. Demographics are always selected. Choose either all patient statuse
 or active (`AC`) patients only for an MRP roster. Both use the assigned provider
 independently of enrolment. Patient status is checked when the roster is captured.
 Resuming from that selection preserves the original list.
+
+On a clinic-managed site, **Show ZIP password** appears only when the selected
+job has a downloadable password-protected package. Changing the delivery choice
+for a new submission leaves earlier jobs unchanged. For a certificate or an
+acknowledged unprotected ZIP, use **Download package**. If the page loses its
+connection, refresh the saved job before trying to download again.
 
 Keep the generated submission key. Submit once. HTTP 202 confirms an immutable
 durable request; processing continues online after the response. Reload or reopen

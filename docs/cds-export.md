@@ -3610,7 +3610,10 @@ Recheck before publication and download. Staging remains encrypted for every del
 Certificate delivery uses the existing CMS format. Password mode streams the validated ZIP as
 a single AES-256 entry in an outer ZIP. A separate root-owned 32-byte key supplies the
 per-run, per-attempt password through HMAC-SHA256. No password enters a job, URL, log or status
-response. An authorized password request uses the download lease, checks the cohort and
+response. The web status field `passwordAvailable` is true only for a verified, published
+password ZIP. The browser uses the current job’s saved delivery profile, clears the password
+control when the status goes stale and treats an absent flag as false. It checks the job
+again after waiting for the CSRF token. An authorized password request uses the download lease, checks the cohort and
 commits `DELIVERY_PASSWORD_ACCESSED` before returning the password with caching disabled.
 Unprotected delivery streams the validated ZIP without a wrapper and records
 `UNPROTECTED_DELIVERY_ACKNOWLEDGED` at acceptance.
