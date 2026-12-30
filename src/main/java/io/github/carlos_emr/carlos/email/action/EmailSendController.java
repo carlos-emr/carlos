@@ -64,29 +64,7 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
- * Struts2 action controller for handling email sending functionality within the OpenO EMR system.
- *
- * <p>This action supports multiple email sending workflows including:</p>
- * <ul>
- *   <li>Sending emails directly with healthcare data and attachments</li>
- *   <li>Sending electronic forms (EForms) via email with optional deletion after send</li>
- *   <li>Handling email encryption and password protection for PHI compliance</li>
- *   <li>Sending exactly the attachments its own compose window staged, and only when every one
- *       belongs to the email's patient (#4425)</li>
- *   <li>Canceling email operations and redirecting to source contexts</li>
- * </ul>
- *
- * <p>The action integrates with the EmailManager service for core email functionality and
- * EformDataManager for electronic form handling. All email operations are logged via
- * EmailLog entities for audit trail and compliance purposes.</p>
- *
- * <p>This action follows the 2Action pattern for Struts2 migration, using method-based
- * routing via the "method" request parameter to handle different email workflows within
- * a single action class.</p>
- *
- * <p><strong>Security Considerations:</strong> This action handles Protected Health Information (PHI)
- * and supports encryption for both email bodies and attachments. All operations are performed
- * within the context of a logged-in provider using LoggedInInfo.</p>
+ * Sends direct and eForm emails from the compose window. Each window stages its own attachments.
  *
  * @since 2026-01-24
  * @see io.github.carlos_emr.carlos.managers.EmailManager
@@ -121,27 +99,12 @@ public class EmailSendController extends PageSupport {
         this.attachmentOwnershipService = attachmentOwnershipService;
     }
 
-    /**
-     * Main execution method that routes to specific email handling methods based on the "method" request parameter.
-     *
-     * <p>This method implements method-based routing for the following email workflows:</p>
-     * <ul>
-     *   <li><strong>sendDirectEmail</strong> - Sends email directly without EForm context</li>
-     *   <li><strong>cancel</strong> - Cancels email operation and redirects to source</li>
-     *   <li><strong>default</strong> - Sends email with EForm context (if no method parameter specified)</li>
-     * </ul>
-     *
-     * @return String Struts2 result identifier - "success" for successful email operations,
-     *         or transaction type name for cancel operations
-     */
     @PostMapping("/email/emailSendAction")
     @RequiresPrivilege(value = "_email", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/email/emailCompose.jsp")
-    @Outcome(name = "EFORM", forward = "/eform/efmshowform_data")
-    public String execute (HttpServletRequest request, HttpServletResponse response) {
-        // Every route parses demographicId into an int (EmailData.setDemographicNo, and the retry
-        // form's consent lookup). A tampered or overlong value would surface as a
-        // NumberFormatException, i.e. a server error, instead of a refused request.
+    @Outcome(name = "cancelled", view = "/WEB-INF/jsp/email/emailCancelled.jsp")
+    public String execute(HttpServletRequest request, HttpServletResponse response) {
+        // Validate the patient number before sending or discarding the window's files.
         if (!isValidDemographicId(request.getParameter("demographicId"))) {
             try {
                 response.sendError(HttpServletResponse.SC_BAD_REQUEST, "demographicId must be a patient number");
@@ -173,7 +136,7 @@ public class EmailSendController extends PageSupport {
      * EForm should be removed after successful email delivery. This is useful for workflows
      * where the EForm is a temporary artifact used only for email generation.</p>
      *
-     * @return String Struts2 SUCCESS result for rendering the email result page
+     * @return the compose page with the result of the send
      */
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
@@ -232,7 +195,7 @@ public class EmailSendController extends PageSupport {
      * <p>Unlike sendEFormEmail(), this method does not handle EForm deletion or opening
      * preferences, making it suitable for general-purpose email sending within the EMR.</p>
      *
-     * @return String Struts2 SUCCESS result for rendering the email result page
+     * @return the compose page with the result of the send
      */
     public String sendDirectEmail(HttpServletRequest request) {
         Optional<EmailAttachmentStaging.Prepared> attachments = takeVerifiedAttachments(request);
@@ -280,7 +243,7 @@ public class EmailSendController extends PageSupport {
      * measured differently.
      *
      * @param e the validation failure raised before anything was persisted or sent
-     * @return Struts2 SUCCESS result, which renders the failure panel of the compose page
+     * @return the compose page with the validation errors
      */
     private String rejectOverLengthFields(HttpServletRequest request, EmailFieldLengthException e) {
         // Sizes and message keys only; the field content is PHI and is never logged.
@@ -408,43 +371,25 @@ public class EmailSendController extends PageSupport {
         return false;
     }
 
-    /**
-     * Cancels the email operation and redirects the user back to the appropriate source context.
-     *
-     * <p>This method handles the cancel workflow by:</p>
-     * <ul>
-     *   <li>Preparing email fields from the request (to determine transaction type)</li>
-     *   <li>Performing context-specific redirects based on the transaction type</li>
-     *   <li>For EFORM transactions: redirects to the EForm display page with original form data</li>
-     * </ul>
-     *
-     * <p>The method uses the transaction type from the email data to determine the
-     * appropriate return destination, ensuring users are returned to their original
-     * workflow context when canceling an email operation.</p>
-     *
-     * @return String Struts2 result identifier matching the transaction type name
-     * @throws RuntimeException if IOException occurs during redirect for EFORM transactions
-     */
+    /** Discards this window's attachments and returns to its eForm or closes the window. */
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
     public String cancel(HttpServletRequest request, HttpServletResponse response) {
-        // Discard this window's staged attachments and their files; nothing will send them now.
         EmailAttachmentStaging.Prepared staged = EmailAttachmentStaging.take(
                 request.getSession(), request.getParameter(EmailAttachmentStaging.KEY_PARAMETER));
         if (staged != null) {
             emailComposeManager.discardPreparedAttachments(staged.attachments());
         }
-        EmailData emailData = prepareEmailFields(request, List.of());
-        String emailRedirect = emailData.getTransactionType().name();
-        if (emailData.getTransactionType().equals(EmailLog.TransactionType.EFORM)) {
-            try {
-                response.sendRedirect(request.getContextPath() + "/eform/efmshowform_data?fdid="
-                        + SafeEncode.forUriComponent(request.getParameter("fdid")) + "&parentAjaxId=eforms");
-            } catch (IOException e) {
-                throw new RuntimeException(e);
-            }
+        if (!TransactionType.EFORM.name().equalsIgnoreCase(request.getParameter("transactionType"))) {
+            return "cancelled";
         }
-        return emailRedirect;
+        try {
+            response.sendRedirect(request.getContextPath() + "/eform/efmshowform_data?fdid="
+                    + SafeEncode.forUriComponent(request.getParameter("fdid")) + "&parentAjaxId=eforms");
+        } catch (IOException e) {
+            throw new RuntimeException(e);
+        }
+        return NONE;
     }
 
     /**

@@ -42,9 +42,6 @@ class ReturnedOutcomesUnitTest {
 
     /** Names that have no outcome where they are returned. The answer is the error page with status 500. */
     private static final String WITHOUT_OUTCOME = """
-            # A page of CARLOS can lead here: a cancelled e-mail whose window did not close.
-            email.action.EmailSendController#execute CONSULTATION, DIRECT, TICKLER
-
             # The page offers "Add to Study" when it is opened with a study, and no page of CARLOS does that.
             report.pageUtil.RptDemographicReportController#execute addToStudy
 

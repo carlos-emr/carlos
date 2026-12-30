@@ -115,7 +115,12 @@ class EmailSendControllerComposeWindowUnitTest extends CarlosUnitTestBase {
 
         String result = action.cancel(request, response);
 
-        assertThat(result).isEqualTo("EFORM");
+        assertThat(result).isEqualTo("none");
+        assertThat(response.getStatus()).isEqualTo(302);
+        assertThat(response.getForwardedUrl()).isNull();
+        assertThat(response.getIncludedUrls()).isEmpty();
+        assertThat(response.getContentAsByteArray()).isEmpty();
+        verifyNoInteractions(emailManager, eformDataManager);
         assertThat(response.getRedirectedUrl()).isEqualTo(
                 "/carlos/eform/efmshowform_data?fdid="
                         + "123%26parentAjaxId%3Devil%23fragment%2525%20%2B%2F&parentAjaxId=eforms");
@@ -423,7 +428,16 @@ class EmailSendControllerComposeWindowUnitTest extends CarlosUnitTestBase {
         String windowX = EmailAttachmentStaging.stage(session, 10001, List.of(attachment(DocumentType.EFORM, 501))).key();
         String windowY = EmailAttachmentStaging.stage(session, 10002, List.of(attachment(DocumentType.EFORM, 502))).key();
 
-        sendFrom(windowX, "10001").cancel(request, new MockHttpServletResponse());
+        EmailSendController action = sendFrom(windowX, "10001");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        String result = action.cancel(request, response);
+
+        assertThat(result).isEqualTo("none");
+        assertThat(response.getStatus()).isEqualTo(302);
+        assertThat(response.getRedirectedUrl()).isEqualTo("/eform/efmshowform_data?fdid=20001&parentAjaxId=eforms");
+        assertThat(response.getForwardedUrl()).isNull();
+        verifyNoInteractions(eformDataManager);
 
         assertThat(EmailAttachmentStaging.take(session, windowX)).isNull();
         assertThat(EmailAttachmentStaging.take(session, windowY).demographicNo()).isEqualTo(10002);

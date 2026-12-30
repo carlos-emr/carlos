@@ -1070,12 +1070,11 @@
     }
 
     function disableForm() {
-        const emailComposeFormFields = document.getElementById("emailComposeForm").getElementsByTagName('*');
-        for (let i = 0; i < emailComposeFormFields.length; i++) {
-            if (emailComposeFormFields[i].name === "close") {
-                continue;
+        // Cancel still posts this window's attachment key, eForm details and form token.
+        for (const control of document.getElementById("emailComposeForm").elements) {
+            if (control.type !== "hidden" && control.name !== "close") {
+                control.disabled = true;
             }
-            emailComposeFormFields[i].disabled = true;
         }
     }
 
@@ -1085,10 +1084,7 @@
     }
 
     function cancelEmail() {
-        const transactionType = document.getElementById("transactionType").value;
-        if (transactionType === 'DIRECT') {
-            window.close();
-        }
+        // Let the reply close the window after the server discards its staged attachments.
         const emailComposeForm = document.getElementById("emailComposeForm");
         emailComposeForm.action = "${ctx}/email/emailSendAction?method=cancel";
         emailComposeForm.submit();

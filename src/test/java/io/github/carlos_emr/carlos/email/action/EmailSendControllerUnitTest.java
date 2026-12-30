@@ -25,12 +25,14 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.commn.model.EmailAttachment;
 import io.github.carlos_emr.carlos.commn.model.EmailLog;
 import io.github.carlos_emr.carlos.email.core.EmailData;
@@ -59,6 +61,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.registered;
 
 /**
  * Unit tests for {@link EmailSendController} redirect safety and over-length field rejection.
@@ -98,6 +101,56 @@ class EmailSendControllerUnitTest extends CarlosUnitTestBase {
         when(emailComposeManager.getEmailConsentStatus(any(), any())).thenReturn(new String[]{"", "Unknown"});
     }
 
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"DIRECT", "CONSULTATION", "TICKLER", "FAKE"})
+    void shouldShowTheClosePage_whenCancelHasNoEForm(String type) throws Exception {
+        MockHttpServletResponse response = cancelThroughServlet(type, "FAKE".equals(type) ? "501" : "");
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/email/emailCancelled.jsp");
+        assertThat(response.getRedirectedUrl()).isNull();
+    }
+
+    @Test
+    void shouldOnlyRedirect_whenCancellingAnEFormEmail() throws Exception {
+        MockHttpServletResponse response = cancelThroughServlet("EFORM", "501");
+
+        assertThat(response.getStatus()).isEqualTo(302);
+        assertThat(response.getRedirectedUrl())
+                .isEqualTo("/carlos/eform/efmshowform_data?fdid=501&parentAjaxId=eforms");
+        assertThat(response.getForwardedUrl()).isNull();
+        assertThat(response.getIncludedUrls()).isEmpty();
+        assertThat(response.getContentAsByteArray()).isEmpty();
+    }
+
+    private MockHttpServletResponse cancelThroughServlet(String type, String fdid) throws Exception {
+        var policy = registered(SecurityInfoManager.class);
+        when(policy.hasPrivilege(any(), eq("_email"), eq(SecurityInfoManager.WRITE), ArgumentMatchers.<String>isNull()))
+                .thenReturn(true);
+        try (PageServletFixture pages = PageServletFixture.withRegisteredMocks(EmailSendController.class)) {
+            MockHttpServletRequest request = pages.signedIn("POST", "/email/emailSendAction");
+            var session = request.getSession();
+            var other = EmailAttachmentStaging.stage(session, 8, List.of());
+            var file = new EmailAttachment("FAKE.pdf", "/tmp/FAKE.pdf", DocumentType.EFORM, 501, 1L);
+            var staged = EmailAttachmentStaging.stage(session, 7, List.of(file),
+                    "EFORM".equals(type) ? 501 : null, false);
+            request.setParameter("method", "cancel");
+            request.setParameter("demographicId", "7");
+            if (type != null) request.setParameter("transactionType", type);
+            request.setParameter("fdid", fdid);
+            request.setParameter(EmailAttachmentStaging.KEY_PARAMETER, staged.key());
+
+            MockHttpServletResponse response = pages.send(request);
+
+            assertThat(EmailAttachmentStaging.take(session, staged.key())).isNull();
+            assertThat(EmailAttachmentStaging.take(session, other.key())).isSameAs(other.prepared());
+            verify(emailComposeManager).discardPreparedAttachments(staged.prepared().attachments());
+            verifyNoInteractions(emailManager, eformDataManager);
+            return response;
+        }
+    }
+
     @Test
     @DisplayName("should encode fdid when cancel redirects to eForm")
     void shouldEncodeFdid_whenCancelRedirectsToEForm() {
@@ -112,7 +165,12 @@ class EmailSendControllerUnitTest extends CarlosUnitTestBase {
 
         String result = action.cancel(request, response);
 
-        assertThat(result).isEqualTo("EFORM");
+        assertThat(result).isEqualTo("none");
+        assertThat(response.getStatus()).isEqualTo(302);
+        assertThat(response.getForwardedUrl()).isNull();
+        assertThat(response.getIncludedUrls()).isEmpty();
+        assertThat(response.getContentAsByteArray()).isEmpty();
+        verifyNoInteractions(emailManager, eformDataManager);
         assertThat(response.getRedirectedUrl()).isEqualTo(
                 "/carlos/eform/efmshowform_data?fdid="
                         + "123%26parentAjaxId%3Devil%23fragment%2525%20%2B%2F&parentAjaxId=eforms");

@@ -57,7 +57,6 @@ Each belongs to the module that owns the page. Look in the patch of the module f
 | D17 | rx | the stand-alone allergy search finds nothing: four boxes without a value, below `/rx/` and `/carlosrx/` |
 | D18 | on-billing | the review of a bill is blank for a user without the right `_dxresearch` |
 | D19 | chart | flowsheet and health tracker are a blank page if the patient is missing |
-| D20, D25 | documents | Cancel in the e-mail window leads to an address that does not exist |
 | D21 (rest) | admin | the size of the immunization grid has no upper limit |
 | D24 | integration | nine addresses of the sign-out have no answer of their own for one of their results |
 | D26 | all | a missing parameter gives a blank page with 200 |
@@ -121,6 +120,10 @@ D142. The MFA address has no standalone page. An absent or unrecognized operatio
 ## Prescription favourites and renewals
 
 D143. A favourite or renewal sent to a page that could not display the result could start work before the request failed. Both prescription interfaces reject those combinations before copying a favourite, staging a renewal or recording a print. `RxFavoriteWriteUnitTest` and `RxRePrescribeControllerUnitTest` also check the supported operations.
+
+## Cancelling email
+
+D20, D25. Cancel discards only the attachments prepared in the current window. Previously an ordinary email could show an error page and an eForm could be rendered inside the redirect response. When sending is disabled, Cancel still submits the attachment key and eForm details. The window submits the cancellation once and waits for the reply before closing. The reply offers a Close button if the window remains open. An eForm returns to the saved form in a single redirect. The two `EmailSendController` test classes verify that no message is sent.
 
 ## Test fixtures
 
