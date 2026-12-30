@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/web/XmlExportReview.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 47,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "d3c601f2f2c3e45da54be0a82a20f85e01b2c3f1"
+  },
+  "evidenceSha256": "97236726cd3d8098c885985bafde21ab3d506e566614b76d4c97a88e7288865c"
+}
