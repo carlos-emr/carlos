@@ -271,10 +271,13 @@ final class CourseCalculator {
         }
         int whole = (int) lcm;
         ExactAmount most = supply != null ? supply : total().amount();
-        ExactAmount finished = lengthOfFirst(reading.steps().size() - 1);
-        if (finished == null) {
-            return null;
+        for (SigReading.Step step : reading.steps().subList(0, reading.steps().size() - 1)) {
+            if (step.alongside() || lengthOf(step) == null) {
+                return null;
+            }
         }
+        // The last step starts after the union of all earlier treatment days.
+        ExactAmount finished = computeTimeline().starts().getLast();
         int low = 0;
         int high = maxDays / whole;
         while (low < high) {
@@ -329,18 +332,6 @@ final class CourseCalculator {
         }
         long div = a / Math.max(1L, x);
         return div > cap / b ? cap : div * b;
-    }
-
-    private ExactAmount lengthOfFirst(int steps) {
-        ExactAmount days = ExactAmount.ZERO;
-        for (SigReading.Step step : reading.steps().subList(0, steps)) {
-            ExactAmount length = step.alongside() ? null : lengthOf(step);
-            if (length == null) {
-                return null;
-            }
-            days = days.plus(length);
-        }
-        return days;
     }
 
     private ExactAmount amountWithLastStepOf(int days, List<SigDoubt> collected) {

@@ -381,6 +381,27 @@ async function workflow(s) {
       && special.includes('1000 mg (1 tablet) po tid x 7 days'), 'Saved dose, instructions, or quantity is incorrect');
   });
 
+  await s.step('a repeat stays within its cycle and a typed quantity counts overlapping days once', async () => {
+    const name = `${s.marker}-elapsed`;
+    const card = await stageCustomDrugSettled(rx, name);
+    const cycle = '1 tab daily days 1-2, rest day 3, repeat this cycle twice more. Then 1 tab daily x 5 days';
+    const mixed = await enterInstructions(rx, card, cycle);
+    await waitForCalculation(rx, card, mixed);
+    h.assert(!Number(mixed.duration) && await rx.locator(`#quantity_${card}`).inputValue() === ''
+      && mixed.quantityNotice.includes('rest day 3'), 'The repeat was applied to the following five days');
+    const text = '1 tab each morning days 1-3. Also 1 at night days 2-4 then 1 tab daily';
+    await waitForCalculation(rx, card, await enterInstructions(rx, card, text));
+    const covered = await typeQuantity(rx, card, '10');
+    h.assert(covered.duration === '8' && covered.durationUnit === 'D'
+      && await rx.locator(`#duration_${card}`).inputValue() === '8', 'Shared treatment days were counted twice');
+    await saveOnly(rx);
+    await rx.locator(`#set_${card}`).waitFor({ state: 'detached' });
+    const rows = s.sql.rows(`SELECT quantity,duration,durunit,special FROM drugs WHERE demographic_no=${s.patient}
+      AND customName=${h.sqlString(name)} AND archived=0`);
+    h.assert(rows.length === 1 && rows[0][0] === '10' && rows[0][1] === '8' && rows[0][2] === 'D'
+      && rows[0][3].includes(text), 'The saved elapsed days or directions changed');
+  });
+
   await s.step('a French taper keeps the overall end and clears a stale total when the last step is ambiguous', async () => {
     const card = await stageCustomDrugSettled(rx, `${s.marker}-ordinal`);
     const first = '1 comprimé matin midi et soir le premier jour puis 1 comprimé matin et soir le deuxième jour puis ';

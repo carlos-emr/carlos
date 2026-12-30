@@ -32,6 +32,41 @@ import static org.assertj.core.api.Assertions.assertThat;
 class SigInterpretationUnitTest {
 
     @Test
+    void shouldNotMultiplyALaterStep_whenOnlyTheRestCycleRepeats() {
+        String cycle = "1 tab daily days 1-2, rest day 3, repeat this cycle twice more";
+        for (String link : new String[]{". Then ", " then ", ", then "}) {
+            ParsedSig mixed = SigParser.parse(cycle + link + "1 tab daily x 5 days", ProductContext.EMPTY);
+            assertThat(mixed.suggestedQuantityText()).as(link).isEmpty();
+            assertThat(mixed.duration()).isEqualTo("0");
+        }
+        assertThat(SigParser.parse(cycle + ".", ProductContext.EMPTY).suggestedQuantityText()).isEqualTo("6");
+    }
+
+    @Test
+    void shouldCountOverlappingDaysOnlyOnce_whenInferringAnEndFromQuantity() {
+        String sig = "1 tab each morning days 1-3. Also 1 at night days 2-4 then 1 tab daily";
+        assertThat(SigParser.lengthCoveredBy(sig, ProductContext.EMPTY, java.math.BigDecimal.TEN))
+                .isEqualTo(new SigParser.Length("8", "D"));
+        assertThat(SigParser.lengthCoveredBy(sig, ProductContext.EMPTY, java.math.BigDecimal.valueOf(5))).isNull();
+    }
+
+
+    @Test
+    void shouldWithholdAnUnresolvedOrdinalEnd_evenWithoutAnExplicitThen() {
+        String first = "1 comprimé le premier jour ";
+        String second = "2 comprimés le deuxième jour";
+        for (String link : new String[]{"", "et "}) {
+            ParsedSig unresolved = SigParser.parse(first + link + second + " pendant 3 semaines", ProductContext.EMPTY);
+            assertThat(unresolved.suggestedQuantityText()).isEmpty();
+            assertThat(unresolved.duration()).isEqualTo("0");
+            assertThat(unresolved.unreadText()).contains("deuxième jour");
+        }
+        ParsedSig clear = SigParser.parse(first + "puis " + second, ProductContext.EMPTY);
+        assertThat(clear.suggestedQuantityText()).isEqualTo("3");
+        assertThat(clear.duration()).isEqualTo("2");
+    }
+
+    @Test
     void shouldKeepAnExplicitCourseTriggerDistinctFromASymptomAtEachDose() {
         String trigger = "en cas d’angoisse commencer le traitement puis ";
         String course = "prendre 1 comprimé le matin 1 comprimé le soir pendant 3 mois";
@@ -58,7 +93,6 @@ class SigInterpretationUnitTest {
         assertThat(rescue.suggestedQuantityText()).isEmpty();
     }
 
-
     @Test
     void shouldRequireCompatibleStrengthAndForm_forBareCountsAndMeasuredConcentrations() {
         for (String strength : new String[]{"500", "125"}) {
@@ -78,7 +112,6 @@ class SigInterpretationUnitTest {
         ParsedSig small = SigParser.parse("1 mg par prise 3 fois par jour pendant 1 mois", liquid);
         assertThat(small.suggestedQuantityText()).isEmpty();
     }
-
 
     @Test
     void shouldAlignOverlappingDays_onlyWhenTheAdditionalDoseIsExplicit() {
@@ -115,7 +148,6 @@ class SigInterpretationUnitTest {
         assertThat(SigParser.parse("1 tab morning and evening for 36 h", ProductContext.EMPTY)
                 .suggestedQuantityText()).isEmpty();
     }
-
 
     @Test
     void shouldPreserveCompetingNames_whenEitherProductIsSelected() {
@@ -172,7 +204,6 @@ class SigInterpretationUnitTest {
                 .suggestedQuantityText()).isEmpty();
     }
 
-
     @Test
     void shouldCountOnlyTheDaysLeft_whenTheOrdinalStartAndCourseEndAgree() {
         String first = "1 comprimé matin midi et soir le premier jour puis 1 comprimé matin et soir le deuxième jour puis ";
@@ -194,7 +225,6 @@ class SigInterpretationUnitTest {
             assertThat(answer.saveBlocker()).isNull();
         }
     }
-
 
     @Test
     void shouldUseTheExplicitDailyCount_whenTimesHasALeadingQ() {
@@ -386,7 +416,6 @@ class SigInterpretationUnitTest {
         assertThat(reading("1 tablet daily x 7 days then 2 tablets daily x 14 days").steps().getLast().relation())
                 .isEqualTo(SigReading.Relation.SUCCESSIVE);
     }
-
 
     @Test
     void shouldRetainExplicitFrequency_whenAConditionQualifiesACountableDose() {

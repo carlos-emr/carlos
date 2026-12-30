@@ -81,6 +81,15 @@ class StagedSigStateMachineUnitTest {
     }
 
     @Test
+    void shouldUseElapsedDays_whenAQuantityCompletesAnOverlappingSchedule() {
+        Prescription card = newTabletCard("TEST", "10 mg", null);
+        editDirections(card, "1 tab each morning days 1-3. Also 1 at night days 2-4 then 1 tab daily");
+        editQuantity(card, "10");
+        assertThat(card.getDuration()).isEqualTo("8");
+        assertThat(card.getDurationUnit()).isEqualTo("D");
+    }
+
+    @Test
     void shouldClearAStaleSupplyAndPreserveManualUnits_whenTheProductEvidenceChanges() {
         Prescription card = newTabletCard("Coversyl", "5 mg", null);
         String dose = " 5 milligrammes 1 comprimé le matin pendant 3 mois";

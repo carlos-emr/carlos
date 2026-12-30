@@ -1619,7 +1619,7 @@ ténofovir 245 milligrammes en comprimés à prendre après les repas 1 comprim�
 téral/	none	NO_DOSE				
 ulcar 1 gramme 1 sachet matin midi et soir pendant quatr/ 4 semaines à prendre avant les repas	none	UNREAD_TEXT: 4	1	TID		
 ultraproct en pommade 3 prises euh le premier jour puis 2 prises le pre/ le deuxième jour pendant 3 semaines	none	UNREAD_TEXT: 2				
-ultraproct pommade 3 applications par jour le premier jour et 2 applications le deuxième jour pendant 3 semaines	none	UNREAD_TEXT: deuxième	3	OD	22 D	
+ultraproct pommade 3 applications par jour le premier jour et 2 applications le deuxième jour pendant 3 semaines	none	UNREAD_TEXT: le deuxième jour	3			
 ulé	none	NO_DOSE				
 un alfa 1,5 microgramme le midi au cours du repas pendant 14 jours	none	UNREAD_TEXT: un alfa		OD	14 D	
 un/ 1 gélule le matin la première semaine 1 gélule le matin et soir la deuxième semaine 1 gélule le matin 1 gélule le midi et 1 gélule le soir pendant la troisième semaine quatrimème semaine et cinquième semaine ah putain mais il y a 2 mois encore	none	UNREAD_TEXT: semaine				
@@ -1665,7 +1665,7 @@ voltarène 1 pourcent en gel 1 application le soir pendant 4 semaines	28		1	QPM	
 voltarène 1 pourcent en pommade 1 application le soir	none	NO_LENGTH	1	QPM		
 vucagen kit 1 injection en i m en cas d'hypoglycémie sévère apr/ avec impossibilité de resucrage oral quantité suffisante pour 3 mois	none	UNREAD_TEXT: en cas d'hypoglycémie	1			
 warfarine 5 milligrammes le soir 1 fois puis 7 milligrammes le soir à partir du deuxième jour pendant 3 mois	none	UNREAD_TEXT: 1				
-warfarine 5 milligrammes le soir le premier jour 7 milligrammes le soir le deuxième jour pendant 3 mois	none	UNREAD_TEXT: deuxième		QPM	91 D	
+warfarine 5 milligrammes le soir le premier jour 7 milligrammes le soir le deuxième jour pendant 3 mois	none	UNREAD_TEXT: le deuxième jour				
 warfarine 5 milligrammes le soir le premier jour puis 7 milligrammes le soir le deuxième jour traitement pour 2 jours seulement	none	LENGTH_UNCLEAR		QPM		
 xanax 0,25 milligrammes 1 comprimé 2 fois par jour si besoin pendant 3 mois	180		1	BID	3 M	
 xanax 0,5 milligramme 2 comprimés renouvelables 3 fois en 12 heures traitement pendant 4 mois	none	NO_FREQUENCY	2			

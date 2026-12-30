@@ -174,7 +174,8 @@ final class CourseRules {
         int more = tokens.is(at + 3, "twice") ? 2 : tokens.is(at + 3, "once") ? 1 : 0;
         boolean repeat = tokens.is(at, "repeat") && tokens.is(at + 1, "this", "the") && tokens.is(at + 2, "cycle")
                 && more > 0 && tokens.is(at + 4, "more");
-        if (repeat && !scan.hasSteps() && !scan.has(SigPhrase.Cycles.class)
+        // Cycles applies to the whole reading. Never multiply a subsequent step by this count.
+        if (repeat && tokens.isEnd(tokens.skip(at + 5, ".")) && !scan.hasSteps() && !scan.has(SigPhrase.Cycles.class)
                 && tokens.at(i + 2).wholeValue() == course.days().wholeValue() + 1
                 && scan.cycles.lastDayBefore(i) == course.days().wholeValue()) {
             scan.add(new SigPhrase.DaysOff(1));
@@ -273,7 +274,7 @@ final class CourseRules {
     /** A numbered day must follow the days already assigned. Never silently close a gap or overlap. */
     static int ordinalDay(SigPhraseScan scan, int i) {
         SigTokens tokens = scan.tokens;
-        if (!tokens.isFrench() || !scan.hasSteps()) {
+        if (!tokens.isFrench() || !scan.hasSteps() && !scan.has(Course.class)) {
             return NOT_MINE;
         }
         boolean from = tokens.is(i, "at") && tokens.is(i + 1, "starting") && tokens.is(i + 2, "of");
@@ -289,7 +290,7 @@ final class CourseRules {
         int next = at + (range ? 6 : 2);
         int end = range ? tokens.at(at + 4).wholeValue() : day;
         boolean header = from || range;
-        if (day < 2 || end < day || !read.days().sameValue(ExactAmount.of(day - 1))
+        if (!scan.hasSteps() || day < 2 || end < day || !read.days().sameValue(ExactAmount.of(day - 1))
                 || (header ? !scan.isAfterThen() : !read.isOpen() || !read.isLater())) {
             scan.doubt(SigDoubt.BOUNDARY_WORDS, i, next);
         } else if (range) {
