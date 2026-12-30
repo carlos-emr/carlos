@@ -108,28 +108,23 @@ public class PapReport implements PreventionReport {
                 prd.color = "Magenta";
             } else {
                 DateFormat formatter = new SimpleDateFormat("yyyy-MM-dd");
-                Map<String, Object> h = noFutureItems.get(noFutureItems.size() - 1);
+                Map<String, Object> procedure = noFutureItems.getLast();
+                boolean refused = "1".equals(procedure.get("refused"));
+                boolean dateIsRefused = refused;
 
-                boolean refused = false;
-                boolean dateIsRefused = false;
-                if (h.get("refused") != null && ((String) h.get("refused")).equals("1")) {
-                    refused = true;
-                    dateIsRefused = true;
-                }
-
-                String prevDateStr = (String) h.get("prevention_date");
-
-
-                if (refused && noFutureItems.size() > 1) {
-                    for (int pr = (noFutureItems.size() - 2); pr > -1; pr--) {
-                        Map<String, Object> h2 = noFutureItems.get(pr);
-                        if (h2.get("refused") != null && ((String) h2.get("refused")).equals("0")) {
-                            prevDateStr = (String) h2.get("prevention_date");
+                // After a refusal, keep the result tied to the same prior procedure as the date.
+                if (refused) {
+                    for (int pr = noFutureItems.size() - 2; pr >= 0; pr--) {
+                        Map<String, Object> prior = noFutureItems.get(pr);
+                        if ("0".equals(prior.get("refused"))) {
+                            procedure = prior;
                             dateIsRefused = false;
-                            pr = 0;
+                            break;
                         }
                     }
                 }
+                prd.papResultPending = Boolean.TRUE.equals(procedure.get("papResultPending"));
+                String prevDateStr = (String) procedure.get("prevention_date");
                 Date prevDate = null;
                 try {
                     prevDate = formatter.parse(prevDateStr);

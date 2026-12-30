@@ -27,6 +27,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -65,7 +66,10 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.model.PartialDate;
 import io.github.carlos_emr.carlos.provider.dto.ProviderSummaryDTO;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementsDataBeanHandler;
 import io.github.carlos_emr.carlos.prevention.pageUtil.PreventionPrintLoader;
+import io.github.carlos_emr.carlos.prevention.pageUtil.PreventionReportDisplay;
+import io.github.carlos_emr.carlos.prevention.reports.PreventionReportFactory;
 import io.github.carlos_emr.carlos.commn.dao.CVCImmunizationDao;
 import io.github.carlos_emr.carlos.commn.dao.CVCMappingDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicCustDao;
@@ -438,6 +442,87 @@ class PreventionPageDataUnitTest extends CarlosUnitTestBase {
         assertThatThrownBy(() -> new PreventionPageData(user, PATIENT, demographicManager))
                 .hasMessage(DENIED);
         verifyNoInteractions(preventionDao);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "2025-09-01, pending,  false, Up to date, true,  Y, ----",
+        "2025-09-01, normal,   false, Up to date, false, Y, ----",
+        "2025-09-01, abnormal, false, Up to date, false, Y, ----",
+        "2025-09-01,         , false, Up to date, false, Y, ----",
+        "2025-09-01, pending,  true,  Refused,    false, N, ----",
+        "2026-09-20, pending,  false, No Info,    false, N, L1",
+        "2026-09-19, Pending,  false, Up to date, true,  Y, ----",
+        "2020-01-01, pending,  false, Overdue,    true,  N, L1"
+    })
+    void shouldSeparatePendingPapResultFromScreeningCredit_whenReadingHistory(String date, String result,
+            boolean refused, String state, boolean pending, String credit, String recall) {
+        Prevention record = pap(1, date, result);
+        record.setRefused(refused);
+        PreventionReportDisplay row = papReport(List.of(record), credit);
+        assertThat(row.state).isEqualTo(state);
+        assertThat(row.papResultPending).isEqualTo(pending);
+        assertThat(row.nextSuggestedProcedure).isEqualTo(recall);
+    }
+
+    @Test
+    void shouldClearPendingFlag_whenTheLatestPapCollectionIsFinalized() {
+        Prevention previous = pap(1, "2024-09-01", "normal");
+        Prevention current = pap(2, "2025-09-01", "pending");
+        Prevention future = pap(3, "2027-01-01", "normal");
+        var history = List.of(previous, current, future);
+        PreventionReportDisplay row = papReport(history, "Y");
+        assertThat(row.lastDate).startsWith("2025-09-01");
+        assertThat(row.papResultPending).isTrue();
+
+        current.getPreventionExts().getFirst().setVal("normal");
+        assertThat(papReport(history, "Y").papResultPending).isFalse();
+    }
+
+    @Test
+    void shouldIgnoreOlderAndFuturePendingResults_whenTheCurrentPapIsFinal() {
+        var history = List.of(pap(1, "2024-09-01", "pending"), pap(2, "2025-09-01", "normal"),
+                pap(3, "2027-01-01", "pending"));
+        assertThat(papReport(history, "Y").papResultPending).isFalse();
+    }
+
+    @Test
+    void shouldKeepThePriorCollectionResult_whenTheLatestEntryIsARefusal() {
+        Prevention refusal = pap(2, "2026-01-01", "normal");
+        refusal.setRefused(true);
+        var row = papReport(List.of(pap(1, "2025-09-01", "pending"), refusal), "Y");
+        assertThat(row.state).isEqualTo("Refused");
+        assertThat(row.lastDate).startsWith("2025-09-01");
+        assertThat(row.papResultPending).isTrue();
+    }
+
+    private static Prevention pap(int id, String date, String result) {
+        var record = new Prevention();
+        org.springframework.test.util.ReflectionTestUtils.setField(record, "id", id);
+        record.setDemographicId(7);
+        record.setPreventionType("PAP");
+        record.setPreventionDate(java.sql.Date.valueOf(date));
+        if (result != null) {
+            var extension = new PreventionExt();
+            extension.setKeyval("result");
+            extension.setVal(result);
+            record.addPreventionExt(extension);
+        }
+        return record;
+    }
+
+    private PreventionReportDisplay papReport(List<Prevention> history, String credit) {
+        when(preventionDao.findByTypeAndDemoNo("PAP", 7)).thenReturn(history);
+        try (var _ = mockConstruction(EctMeasurementsDataBeanHandler.class)) {
+            var report = PreventionReportFactory.getPreventionReport("PAP").runReport(user,
+                    new ArrayList<>(List.of(new ArrayList<>(List.of(PATIENT)))), java.sql.Date.valueOf("2026-09-19"));
+            var row = (PreventionReportDisplay) ((List<?>) report.get("returnReport")).getFirst();
+            assertThat(row.bonusStatus).isEqualTo(credit);
+            assertThat(row.billStatus).isEqualTo(credit);
+            assertThat(report.get("up2date")).isEqualTo("Y".equals(credit) ? "1" : "0");
+            verifyNoInteractions(extensionDao);
+            return row;
+        }
     }
 
     @Test
