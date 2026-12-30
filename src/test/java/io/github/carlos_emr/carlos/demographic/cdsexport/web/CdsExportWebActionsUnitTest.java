@@ -418,16 +418,32 @@ class CdsExportWebActionsUnitTest {
                         1,
                         3);
         assertThat(web.job(stopped))
+                .containsEntry("passwordAvailable", false)
                 .containsEntry("keptCharts", 4L)
                 .containsEntry("keptUntil", "2026-11-21T15:00:00Z")
                 .containsEntry("adoptedCharts", 1L)
                 .containsEntry("builtCharts", 3L);
         assertThat(web.job(job()))
+                .containsEntry("passwordAvailable", false)
                 .containsEntry("keptCharts", 0L)
                 .containsEntry("keptUntil", null)
                 .containsEntry("adoptedCharts", 0L)
                 .containsEntry("builtCharts", 0L)
                 .containsEntry("legacyLabReports", 0L);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "-1,false,0,0,0", "0,false,-1,0,0", "0,false,0,-1,0", "0,false,0,0,-1",
+        "1,false,0,0,0", "0,true,0,0,0"
+    })
+    void shouldRejectInvalidResumeEvidence_evenForAPublishedPasswordZip(
+            long kept, boolean hasDeadline, long adopted, long built, long reports) {
+        assertThatThrownBy(() -> new CdsExportJobDto(UUID.randomUUID().toString(), CdsExportState.READY,
+                5, 1L, 1, 0, false, false, 1, null, Instant.EPOCH, Instant.EPOCH,
+                true, kept, hasDeadline ? Instant.EPOCH : null, adopted, built, reports, true))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("CDS_EXPORT_STATUS_INVALID");
     }
 
     @Test
