@@ -1,5 +1,57 @@
 # Chart export with synthetic records
 
+## Installed comparison after release integration
+
+The [CARLOS draft](https://github.com/carlos-emr/carlos/pull/7676) at `910eb1d962c`
+ran on fresh Ontario and BC databases with the same 61 test-approved packages as
+the earlier installed run at `999f1bf1430`. Both tests used an active-only roster
+with one active and one inactive chart. Both writers exported only the active chart.
+The clean WAR SHA-256 was `d567187d266bba430c51b620e5a431c1e9572022e52d99600359cf6499efdc9d`.
+
+| Stock schema | Summaries | Latest prints | Print pages | Embedded FHIR responses | Form refusals |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Ontario | 51 | 51 | 190 | 51 | 0 |
+| BC | 58 | 58 | 222 | 58 | 0 |
+
+The [form matrix](#form-matrix) lists which tables exist on each schema.
+Every printed form retained its page count. In all 412 pages at 135 dpi,
+only the print date changed. The comparison checked that exactly one date
+changed per page and that every changed pixel was inside its bounds. All
+109 FHIR responses matched the previous build byte for byte within each province.
+Of 48 forms common to the two provinces, 47 FHIR responses matched across
+provinces. The 2009 fixture used a different edit time in each database. Only
+`authored` differed. BC's summary also included all 288 BC-specific field labels.
+
+The non-form chart comparison reproduced 121 equal fields, 52 changed fields,
+49 legacy-only fields and 142 current-only fields in each province. See
+[the explanations and remaining decisions](https://github.com/carlos-emr/carlos/blob/910eb1d962c6228dcf96226f429d7300745da50e/docs/cds-chart-comparison.md).
+The three commands there cover the native, imported and active-roster fixtures.
+The installed package, linked-record and saved-set comparisons used additional
+synthetic fixtures.
+
+Chromium also downloaded PDF, FHIR and draft XML for one synthetic patient and a
+two-member set in both provinces. The [screening results](#browser-downloads-of-individual-forms)
+were unchanged. The [eight-pair review](https://github.com/carlos-emr/carlos-forms-rourke/blob/1ac60b90ec89458403d346d07120004c770493d6/docs/2009-clinical-review.md#repeat-the-eight-pairs)
+still finds 227 differences. Clinical review and a clinic package release remain open.
+
+Two separate installations exercised initial setup with the installer helper
+and the companion CLI. In each province the CLI detected missing setup and
+preserved both generated keys and the configuration on repair. A test
+administrator enabled delivery in Chromium. The patient chart’s Export button
+opened the correct prefilled form. All six jobs across the two provinces completed
+with zero holds. The password ZIP opened with the separately retrieved password
+and every entry was readable. Certificate and acknowledged unprotected delivery
+both enabled download and withheld the password control. This exercise did
+not include a full interactive Debian installation.
+
+The [roster](on-active.png), [mobile controls](delivery-phone.png) and
+[desktop controls](delivery-desktop.png) matched across provinces. The form
+screen below shows the updated explanation of absent XML elements.
+
+![Standalone export for the synthetic patient set](on-outside.png)
+
+## Form matrix
+
 The CLI Spring configuration ran the capture readers, sealed row replay, summary and print generation and CDS 5.2 XML validation on disposable MariaDB databases. This exercise covers the Reports path. It does not test archive delivery or browser interaction.
 
 The packages came from carlos-forms at `c9ded8d` and carlos-forms-rourke at `bc01d53`. All 61 were available. Of these, 28 supply paper and 33 use ordered questions and answers. Only fictional records and test approvals were used.
