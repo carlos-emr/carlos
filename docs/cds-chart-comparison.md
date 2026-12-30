@@ -235,6 +235,36 @@ The old provider picker selects active patients. Use the active-only roster to
 apply that same filter at selection. The existing all-status roster can also
 select inactive patients. Both modes preserve the existing Merge Records rules.
 
+### Linked charts and saved-set names
+
+An additional comparison in Ontario and BC used five synthetic charts under one
+provider in each province. Both runs gave the same results with WAR SHA-256
+`e44763fd9ef434b0490de0f582e1e0798e58e8f19d04f94bf5f5a5b486246db0`.
+One active chart had an inactive linked member. The other three charts were
+inactive and unrelated. Each chart had a distinct allergy. We requested
+demographics and allergies from each writer and included `NewCategory` for
+CDS. We used a new submission key for each job and checked each allergy against
+the owning chart after decryption.
+
+| Selection | Legacy files and allergy entries | CDS files and allergy entries |
+| --- | --- | --- |
+| Active head or active-only roster | One file, both entries | One file, both entries |
+| Inactive linked member alone | One file, linked member's entry | One file under the head, both entries |
+| Set containing both linked charts | Two files, three entries in total | One file under the head, both entries once |
+
+The repeated entry in the two legacy files belongs to the linked member.
+CDS groups the selected charts before writing one file per head. It checks
+each member separately. If one fails the access check, it holds the group
+and can still deliver an unrelated authorized chart.
+
+For the three unrelated charts we created three separate sets whose names
+differed only in case or accents. Although the database treated the names as
+equal, CDS selected exactly the intended single chart for each name. Check
+the spelling of saved sets when comparing the writers. A set containing only
+archived membership produced no ZIP from either writer. The old route returned
+HTTP 500. CDS rejected the selection with HTTP 400, and looking up the submission
+key confirmed that no job had been created.
+
 ## Reproduce
 
 Use a trusted packaged WAR and an installed test image built from
