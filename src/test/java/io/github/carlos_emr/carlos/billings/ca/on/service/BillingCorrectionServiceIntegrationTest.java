@@ -480,7 +480,9 @@ public class BillingCorrectionServiceIntegrationTest extends CarlosTestBase {
         assertThat(saved.getTotal()).isEqualByComparingTo("30.00");
         assertThat(saved.getBillingItems()).hasSize(1);
         BillingONItem retained = itemWithId(saved, line.getId());
-        assertThat(retained.isActive()).isTrue();
+        assertThat(retained.getStatus()).isEqualTo(targetStatus);
+        assertThat(retained.correctionStatus()).isEqualTo(BillingONItem.OPEN);
+        assertThat(saved.correctionItems()).containsExactly(retained);
         assertThat(retained.getServiceCount()).isEqualTo("100");
         assertThat(retained.getFee()).isEqualTo("30.00");
     }
@@ -1043,7 +1045,8 @@ public class BillingCorrectionServiceIntegrationTest extends CarlosTestBase {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"current", "unversioned", "duplicateCode", "storedUnits", "storedAmount", "missingEdit", "invalidUnits"})
+    @ValueSource(strings = {"current", "unversioned", "duplicateCode", "storedUnits", "storedAmount",
+            "missingEdit", "missingAmount", "changedCode", "mismatchedCode", "invalidUnits"})
     void shouldAcceptThinOriginalsOnlyForAnIdentifiableNullLine_whenTheFormOmitsBothOriginalAmounts(String shape) {
         String oldUnit = shape.equals("storedUnits") ? "1" : null;
         String oldFee = shape.equals("storedAmount") ? "20.00" : null;
@@ -1063,6 +1066,12 @@ public class BillingCorrectionServiceIntegrationTest extends CarlosTestBase {
         }
         if (shape.equals("missingEdit")) {
             request.removeParameter("billingunit0");
+        } else if (shape.equals("missingAmount")) {
+            request.removeParameter("billingamount0");
+        } else if (shape.equals("changedCode")) {
+            request.setParameter("servicecode0", "K005A");
+        } else if (shape.equals("mismatchedCode")) {
+            request.setParameter("xml_service_code1", "K005A");
         } else if (shape.equals("invalidUnits")) {
             request.setParameter("billingunit0", "abc");
         }
@@ -1125,7 +1134,8 @@ public class BillingCorrectionServiceIntegrationTest extends CarlosTestBase {
 
     @ParameterizedTest
     @ValueSource(strings = {"xml_service_code2", "xml_billing_unit2", "xml_billing_amount2",
-            "servicecode1", "billingunit1", "billingamount1", "absent", "outOfRange", "malformedIndex", "leadingZero", "partialSpare", "duplicate"})
+            "servicecode1", "billingunit1", "billingamount1", "absent", "outOfRange", "malformedIndex", "leadingZero", "zeroOriginalIndex",
+            "partialSpare", "spareAmount", "missingSpareUnits", "missingSpareAmount", "duplicate"})
     void shouldRefuseBeforeChangingAnyRecord_whenThePostedServiceRowsAreIncompleteOrUnsupported(String shape) {
         persistedHeader.setTotal(new BigDecimal("60.00"));
         BillingONItem first = persistItem("A007A", "1", "30.00", "O");
@@ -1143,6 +1153,16 @@ public class BillingCorrectionServiceIntegrationTest extends CarlosTestBase {
                 request.setParameter("servicecode99999999999", "K005A");
             } else if (shape.equals("leadingZero")) {
                 request.setParameter("servicecode01", "K005A");
+            } else if (shape.equals("zeroOriginalIndex")) {
+                request.setParameter("xml_service_code0", "A007A");
+            } else if (shape.equals("spareAmount")) {
+                request.setParameter("xml_billing_amount3", "30.00");
+            } else if (shape.equals("missingSpareUnits")) {
+                request.setParameter("xml_service_code3", "");
+                request.setParameter("xml_billing_amount3", "");
+            } else if (shape.equals("missingSpareAmount")) {
+                request.setParameter("xml_service_code3", "");
+                request.setParameter("xml_billing_unit3", "");
             } else if (shape.equals("partialSpare")) {
                 request.setParameter("xml_billing_unit3", "");
             } else if (shape.equals("duplicate")) {
@@ -1190,27 +1210,26 @@ public class BillingCorrectionServiceIntegrationTest extends CarlosTestBase {
     }
 
     @Test
-    void shouldLeaveTheLinesActiveAndKeepTheTotal_whenTheBillIsDeletedAndSavedAgain() {
+    void shouldHideTheLinesAndKeepTheTotal_whenTheBillIsDeletedAndSavedAgain() {
         persistedHeader.setTotal(new BigDecimal("30.00"));
         BillingONItem line = persistItem("A007A", "1", "30.00", "O");
         prepareCorrection("HCP");
         request.setParameter("status", "D");
+        request.setParameter("itemStatus0", "S");
         request.setParameter("xml_diagnostic_detail", "250");
         renderRow(0, "A007A", "1", "30.00");
 
         service.updateInvoice(loggedInInfo, request);
         BillingONCHeader1 deleted = reloadWithItems();
 
-        // A6-2: the header total is kept, and the lines are left as they are, so the bill can be
-        // un-deleted with them.
         assertThat(deleted.getStatus()).isEqualTo("D");
         assertThat(deleted.getTotal()).isEqualByComparingTo("30.00");
         assertThat(itemWithId(deleted, line.getId())).satisfies(item -> {
-            assertThat(item.isActive()).isTrue();
+            assertThat(item.isDeleted()).isTrue();
             assertThat(item.getFee()).isEqualTo("30.00");
         });
 
-        // A second save of the deleted bill (the page shows its active lines) keeps its total.
+        // A second save of the deleted bill (the page shows its recoverable lines) keeps its total.
         request.setParameter("comment", "second save");
         request.setParameter("correctionVersion", currentVersion());
         service.updateInvoice(loggedInInfo, request);
@@ -1220,19 +1239,23 @@ public class BillingCorrectionServiceIntegrationTest extends CarlosTestBase {
         assertThat(savedAgain.getComment()).isEqualTo("second save");
         assertThat(savedAgain.getTotal()).isEqualByComparingTo("30.00");
         assertThat(savedAgain.getBillingItems()).singleElement()
-                .satisfies(item -> assertThat(item.isActive()).isTrue());
+                .satisfies(item -> assertThat(item.isDeleted()).isTrue());
     }
 
     @Test
     void shouldRestoreTheLinesAndTotal_whenADeletedBillIsUndeleted() {
         persistedHeader.setTotal(new BigDecimal("30.00"));
         BillingONItem line = persistItem("A007A", "1", "30.00", "O");
+        BillingONItem removed = persistItem("A007A", "1", "30.00", "D");
         prepareCorrection("HCP");
         request.setParameter("status", "D");
+        request.setParameter("itemStatus0", "S");
         request.setParameter("xml_diagnostic_detail", "250");
         renderRow(0, "A007A", "1", "30.00");
         service.updateInvoice(loggedInInfo, request);
-        reloadWithItems();
+        BillingONCHeader1 deleted = reloadWithItems();
+        assertThat(deleted.correctionItems()).singleElement()
+                .satisfies(item -> assertThat(item.correctionStatus()).isEqualTo("S"));
 
         // Un-delete (D back to O), posting the rows the page shows.
         request.setParameter("status", "O");
@@ -1242,9 +1265,10 @@ public class BillingCorrectionServiceIntegrationTest extends CarlosTestBase {
 
         assertThat(restored.getStatus()).isEqualTo("O");
         assertThat(restored.getTotal()).isEqualByComparingTo("30.00");
-        assertThat(restored.getBillingItems()).singleElement().satisfies(item -> {
+        assertThat(itemWithId(restored, removed.getId()).isDeleted()).isTrue();
+        assertThat(itemWithId(restored, line.getId())).satisfies(item -> {
             assertThat(item.getId()).isEqualTo(line.getId());
-            assertThat(item.getStatus()).isEqualTo("O");
+            assertThat(item.getStatus()).isEqualTo("S");
             assertThat(item.getServiceCount()).isEqualTo("1");
             assertThat(item.getFee()).isEqualTo("30.00");
         });

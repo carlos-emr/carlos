@@ -34,11 +34,16 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
  * DAO-backed balance service for the billing-history view.
  *
  * <p>Coordinates the claim header and payment DAOs, returning a balance
- * {@link BillingOnHistoryBalanceCalculator.Result} so callers can surface
+ * {@link Result} so callers can surface
  * partial-load warnings when one row cannot be calculated reliably.</p>
  */
 @org.springframework.stereotype.Service
 public final class BillingOnHistoryBalanceService {
+
+    /** A partial result warns the history page that the displayed balance could not be calculated. */
+    public record Result(BigDecimal balance, boolean partial) {
+        public static final Result ZERO = new Result(BigDecimal.ZERO.setScale(2), false);
+    }
 
     private final BillingONPaymentDao billingOnPaymentDao;
     private final BillingONCHeader1Dao bCh1Dao;
@@ -49,7 +54,7 @@ public final class BillingOnHistoryBalanceService {
         this.bCh1Dao = bCh1Dao;
     }
 
-    public BillingOnHistoryBalanceCalculator.Result calculate(String billingId) {
+    public Result calculate(String billingId) {
         try {
             int billingNo = Integer.parseInt(billingId);
             BillingONCHeader1 bCh1 = bCh1Dao.find(billingNo);
@@ -57,18 +62,18 @@ public final class BillingOnHistoryBalanceService {
                 MiscUtils.getLogger().warn(
                         "BillingOnHistory: bill id [{}] has no claim header total; rendering partial balance=0.00",
                         LogSafe.sanitize(billingId));
-                return new BillingOnHistoryBalanceCalculator.Result(BigDecimal.ZERO.setScale(2), true);
+                return new Result(BigDecimal.ZERO.setScale(2), true);
             }
             // The ledger counts payments OSCAR 19's correction page recorded with zero totals,
             // and its balance is net of refunds (#7154 C1).
             BillingPaymentLedger ledger = BillingPaymentLedger.of(bCh1,
                     billingOnPaymentDao.find3rdPartyPaymentsByBillingNoWithExtItems(billingNo));
-            return new BillingOnHistoryBalanceCalculator.Result(ledger.balance(bCh1.getTotal()), false);
+            return new Result(ledger.balance(bCh1.getTotal()), false);
         } catch (NumberFormatException e) {
             MiscUtils.getLogger().warn(
                     "BillingOnHistory: bill id [{}] is not numeric; rendering balance=0.00",
                     LogSafe.sanitize(billingId), e);
-            return new BillingOnHistoryBalanceCalculator.Result(BigDecimal.ZERO.setScale(2), true);
+            return new Result(BigDecimal.ZERO.setScale(2), true);
         }
     }
 }

@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/ManageBillingFormAdd2Action.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 83,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "ede1d5e265227c3b4ee94ba64cd34131dbec5bfa"
+    "executableLines": 24,
+    "sourceBlob": "0dbb2eef22f6e7558c06a7633d6d9ebced1b382b"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "e7d6f51bc779bb73f49eacdf6032228453b8d099129f4d5a3a6593e28a04f097"
 }

@@ -222,23 +222,23 @@
             <td align="center" <%=bDoc ? "bgcolor=\"silver\"" : ""%> title="<fmt:message key='report.reportonbilledvisitprovider.role.doctor'/>">
                 <input type="radio"
                        name="type<carlos:encode value='<%= ((Properties)vec.get(i)).getProperty("provider_no", "") %>' context="htmlAttribute"/>"
-                       value="<%=ROLE[0]%>" <% if (!canAdd || !assignable.contains(ROLE[0])) { %>disabled<% } %> <%=bDoc?"checked":""%>></td>
+                       value="<%= SafeEncode.forHtmlAttribute(ROLE[0]) %>" <% if (!canAdd || !assignable.contains(ROLE[0])) { %>disabled<% } %> <%=bDoc?"checked":""%>></td>
             <td align="center" <%=bRes ? "bgcolor=\"silver\"" : ""%> title="<fmt:message key='report.reportonbilledvisitprovider.role.resident'/>">
                 <input type="radio"
                        name="type<carlos:encode value='<%= ((Properties)vec.get(i)).getProperty("provider_no", "") %>' context="htmlAttribute"/>"
-                       value="<%=ROLE[1]%>" <% if (!canAdd || !assignable.contains(ROLE[1])) { %>disabled<% } %> <%=bRes?"checked":""%>></td>
+                       value="<%= SafeEncode.forHtmlAttribute(ROLE[1]) %>" <% if (!canAdd || !assignable.contains(ROLE[1])) { %>disabled<% } %> <%=bRes?"checked":""%>></td>
             <td align="center" <%=bNp ? "bgcolor=\"silver\"" : ""%> title="<fmt:message key='report.reportonbilledvisitprovider.role.nurse'/>">
                 <input type="radio"
                        name="type<carlos:encode value='<%= ((Properties)vec.get(i)).getProperty("provider_no", "") %>' context="htmlAttribute"/>"
-                       value="<%=ROLE[2]%>" <% if (!canAdd || !assignable.contains(ROLE[2])) { %>disabled<% } %> <%=bNp?"checked":""%>></td>
+                       value="<%= SafeEncode.forHtmlAttribute(ROLE[2]) %>" <% if (!canAdd || !assignable.contains(ROLE[2])) { %>disabled<% } %> <%=bNp?"checked":""%>></td>
             <td align="center" <%=bSw ? "bgcolor=\"silver\"" : ""%>
                 title="<fmt:message key='report.reportonbilledvisitprovider.role.socialWorker'/>"><input type="radio"
                                              name="type<carlos:encode value='<%= ((Properties)vec.get(i)).getProperty("provider_no", "") %>' context="htmlAttribute"/>"
-                                             value="<%=ROLE[3]%>" <% if (!canAdd || !assignable.contains(ROLE[3])) { %>disabled<% } %> <%=bSw?"checked":""%>></td>
+                                             value="<%= SafeEncode.forHtmlAttribute(ROLE[3]) %>" <% if (!canAdd || !assignable.contains(ROLE[3])) { %>disabled<% } %> <%=bSw?"checked":""%>></td>
             <td align="center" <%=bOt ? "bgcolor=\"silver\"" : ""%> title="<fmt:message key='report.reportonbilledvisitprovider.role.other'/>">
                 <input type="radio"
                        name="type<carlos:encode value='<%= ((Properties)vec.get(i)).getProperty("provider_no", "") %>' context="htmlAttribute"/>"
-                       value="<%=ROLE[4]%>" <% if (!canAdd || !assignable.contains(ROLE[4])) { %>disabled<% } %> <%=bOt?"checked":""%>></td>
+                       value="<%= SafeEncode.forHtmlAttribute(ROLE[4]) %>" <% if (!canAdd || !assignable.contains(ROLE[4])) { %>disabled<% } %> <%=bOt?"checked":""%>></td>
         </tr>
         <%
             }
@@ -300,9 +300,9 @@
                             roleOptionLabel = bundle.getString("report.reportonbilledvisitprovider.role.other");
                         }
                 %>
-                <option value="<%=ROLE[j]%>" <% if (!assignable.contains(ROLE[j])) { %>disabled<% } %>
+                <option value="<%= SafeEncode.forHtmlAttribute(ROLE[j]) %>" <% if (!assignable.contains(ROLE[j])) { %>disabled<% } %>
                         <%= ROLE[j].equals(oldRoleList.get(i + 2)) ? "selected" : "" %>>
-                    <%= roleOptionLabel %>
+                    <%= SafeEncode.forHtml(roleOptionLabel) %>
                 </option>
                 <%
                     }
@@ -310,7 +310,7 @@
             </select></td>
             <td align="center"><input type="hidden" name="providerId"
                                       value="<carlos:encode value='<%= oldRoleList.get(i + 3).toString() %>' context="htmlAttribute"/>"> <input type="submit"
-                                                                                    name="buttonUpdate" value="<%=submitUpdateRole%>" <% if (!canUpdate) { %>disabled<% } %>>
+                                                                                    name="buttonUpdate" value="<%= SafeEncode.forHtmlAttribute(submitUpdateRole) %>" <% if (!canUpdate) { %>disabled<% } %>>
             </td>
         </form>
     </tr>

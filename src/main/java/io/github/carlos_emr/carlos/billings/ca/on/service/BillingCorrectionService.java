@@ -324,10 +324,11 @@ public class BillingCorrectionService {
             }
         }
 
-        // Deleting a bill (status D) leaves its lines as they are, on purpose: the page lists only
-        // active lines, so lines marked D with the bill would make a later save of the deleted bill
-        // total 0.00, and un-deleting it (D back to O) would bring it back with no lines. Nothing
-        // records which lines a bill deletion took, so they cannot be restored (#7154 A6, deferred).
+        // Paired and new lines now carry the form's O/S status. Compute the total first, then
+        // hide them from ordinary readers. Individually removed lines are already D and stay so.
+        if (bCh1.isDeleted()) {
+            bCh1.getBillingItems().forEach(BillingONItem::deleteWithBill);
+        }
         bCh1Dao.merge(bCh1);
 
         // A bill settled by this save is settled for its corrected total, so both settlements run
@@ -684,7 +685,7 @@ public class BillingCorrectionService {
      * {@code billingamount}, numbered from 0). A row is paired with the first unpaired active line,
      * in id order (the order the page renders them), whose stored code, units and amount equal the
      * row's rendered values, so an edit lands on the line it was made to even when several lines
-     * share a code (#7154 A6). Deleted lines are never paired, so they stay deleted. A row with no
+     * share a code (#7154 A6). Individually removed lines are never paired. A row with no
      * rendered values was added on the page and becomes a new line. A row whose rendered values
      * match no remaining line comes from a page that is out of date, and the save is refused rather
      * than guess which line it meant. A row whose code was changed is a new line, and the line it
@@ -697,10 +698,7 @@ public class BillingCorrectionService {
      *         amount must be priced without a service date, or a row no longer matches the bill
      */
     private LineCorrection readLineCorrection(HttpServletRequest request, BillingONCHeader1 bCh1) {
-        List<BillingONItem> active = bCh1.getBillingItems().stream()
-                .filter(BillingONItem::isActive)
-                .sorted(Comparator.comparing(BillingONItem::getId, Comparator.nullsLast(Comparator.naturalOrder())))
-                .toList();
+        List<BillingONItem> active = bCh1.correctionItems();
         int slots = active.isEmpty() ? 0 : Math.max(MIN_CORRECTION_ROWS, active.size());
         validateServiceRowFields(request, slots);
         if (bCh1.getBillingItems().isEmpty()) {
@@ -961,11 +959,9 @@ public class BillingCorrectionService {
             BillingONItem bItemCurrent = row.item();
             BillingONItem bItemExisting = row.stored();
             if (bItemExisting != null) {
-                // Update an existing billing item that is now modified.
-                // Status crossed the SETTLED boundary in either direction.
-                boolean statusChanged =
-                        (!BillingONItem.SETTLED.equals(bItemExisting.getStatus()) && BillingONItem.SETTLED.equals(bItemCurrent.getStatus()))
-                        || (BillingONItem.SETTLED.equals(bItemExisting.getStatus()) && !BillingONItem.SETTLED.equals(bItemCurrent.getStatus()));
+                boolean wasSettled = BillingONItem.SETTLED.equals(bItemExisting.correctionStatus());
+                boolean statusChanged = bItemExisting.isDeleted() != bCh1.isDeleted()
+                        || wasSettled != BillingONItem.SETTLED.equals(bItemCurrent.getStatus());
 
                 String fee = bItemCurrent.getFee();
                 String unit = bItemCurrent.getServiceCount();

@@ -24,18 +24,25 @@ package io.github.carlos_emr.carlos.billings.ca.on;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.when;
 
 import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
+import java.nio.file.attribute.FileTime;
 
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 
@@ -52,6 +59,134 @@ class MohFileStoreUnitTest {
 
     @TempDir
     Path tempDir;
+
+    private final MohFileStore.RaUpload copies = new MohFileStore.RaUpload();
+
+    @AfterEach
+    void releaseCopies() {
+        copies.close();
+    }
+
+    @Test
+    void shouldRetainNewCopies_whenAnotherRequestReusedThemBeforeTheRefusal() throws Exception {
+        Path original = Files.writeString(tempDir.resolve("original"), "original");
+        Path inbox = Files.createDirectory(tempDir.resolve("inbox"));
+        String name = MohFileStore.storeWithoutOverwriting(original, "copy", tempDir.toFile(), copies);
+        MohFileStore.copyToInbox(original, name, inbox.toFile(), copies);
+        try (var other = new MohFileStore.RaUpload()) {
+            assertThat(MohFileStore.storeWithoutOverwriting(inbox.resolve(name), name, tempDir.toFile(), other))
+                    .isEqualTo(name);
+            copies.discardDuplicate(tempDir.toFile(), name, "original");
+        }
+
+        assertThat(tempDir.resolve(name)).hasContent("original");
+        assertThat(inbox.resolve(name)).hasContent("original");
+    }
+
+    @Test
+    void shouldRetainOnlyTheDownloadedCopy_whenAnOverlappingDownloadReusedTheInboxFile() throws Exception {
+        Path original = Files.writeString(tempDir.resolve("original"), "original");
+        Path inbox = Files.createDirectory(tempDir.resolve("inbox"));
+        String name = MohFileStore.storeWithoutOverwriting(original, "copy", tempDir.toFile(), copies);
+        MohFileStore.copyToInbox(original, name, inbox.toFile(), copies);
+        assertThat(MohFileStore.storeWithoutOverwriting(original, name, tempDir.toFile(), copies)).isEqualTo(name);
+        assertThat(MohFileStore.storeDownload(Files.readAllBytes(original), name, inbox.toFile())).isEqualTo(name);
+
+        copies.discardDuplicate(tempDir.toFile(), name, "original");
+
+        assertThat(tempDir.resolve(name)).doesNotExist();
+        assertThat(inbox.resolve(name)).hasContent("original");
+    }
+
+    @Test
+    void shouldKeepTheWholeUpload_whenOnlyOnePaymentDateMatches() throws Exception {
+        Path original = Files.writeString(tempDir.resolve("original"), "first");
+        Path upload = Files.writeString(tempDir.resolve("source"), "first\nsecond");
+        String name = MohFileStore.storeWithoutOverwriting(upload, "copy", tempDir.toFile(), copies);
+
+        copies.discardDuplicate(tempDir.toFile(), name, "original");
+
+        assertThat(tempDir.resolve(name)).hasSameBinaryContentAs(upload);
+        assertThat(original).hasContent("first");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"missing", "copy", "invalid.jsp"})
+    void shouldKeepTheNewFile_whenTheOriginalCannotBeVerified(String original) throws Exception {
+        Path upload = Files.writeString(tempDir.resolve("source"), "original");
+        String name = MohFileStore.storeWithoutOverwriting(upload, "copy", tempDir.toFile(), copies);
+
+        copies.discardDuplicate(tempDir.toFile(), name, original);
+
+        assertThat(tempDir.resolve(name)).hasContent("original");
+    }
+
+    @Test
+    void shouldKeepReplacements_whenNewCopiesHaveBeenMoved() throws Exception {
+        Path original = Files.writeString(tempDir.resolve("original"), "original");
+        Path inbox = Files.createDirectory(tempDir.resolve("inbox"));
+        String name = MohFileStore.storeWithoutOverwriting(original, "copy", tempDir.toFile(), copies);
+        MohFileStore.copyToInbox(original, name, inbox.toFile(), copies);
+        Files.move(tempDir.resolve(name), tempDir.resolve("moved"));
+        Files.writeString(tempDir.resolve(name), "original");
+        Files.move(inbox.resolve(name), inbox.resolve("moved"));
+        Files.createDirectory(inbox.resolve(name));
+
+        copies.discardDuplicate(tempDir.toFile(), name, "original");
+
+        assertThat(tempDir.resolve(name)).hasContent("original");
+        assertThat(inbox.resolve(name)).isDirectory();
+    }
+
+    @Test
+    void shouldStillCleanUpTheInbox_whenDocumentCleanupFails() throws Exception {
+        Path original = Files.writeString(tempDir.resolve("original"), "original");
+        Path inbox = Files.createDirectory(tempDir.resolve("inbox"));
+        String name = MohFileStore.storeWithoutOverwriting(original, "copy", tempDir.toFile(), copies);
+        MohFileStore.copyToInbox(original, name, inbox.toFile(), copies);
+        try (var ignored = mockStatic(Files.class, call -> {
+            if (call.getMethod().getName().equals("delete") && tempDir.resolve(name).equals(call.getArgument(0))) {
+                throw new IOException("fixture cannot remove document");
+            }
+            return call.callRealMethod();
+        })) {
+            copies.discardDuplicate(tempDir.toFile(), name, "original");
+        }
+
+        assertThat(tempDir.resolve(name)).hasContent("original");
+        assertThat(inbox.resolve(name)).doesNotExist();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"readFailed", "noFileKey", "reusedFileKey"})
+    void shouldKeepCopies_whenFileIdentityCannotBeVerified(String failure) throws Exception {
+        Path original = Files.writeString(tempDir.resolve("original"), "original");
+        Path copy = tempDir.resolve("copy");
+        BasicFileAttributes unknown = mock(BasicFileAttributes.class);
+        if (!"readFailed".equals(failure)) {
+            MohFileStore.storeWithoutOverwriting(original, "copy", tempDir.toFile(), copies);
+            if ("reusedFileKey".equals(failure)) {
+                when(unknown.fileKey()).thenReturn(Files.readAttributes(copy, BasicFileAttributes.class).fileKey());
+                when(unknown.creationTime()).thenReturn(FileTime.fromMillis(1));
+            }
+        }
+        try (var ignored = mockStatic(Files.class, call -> {
+            if (call.getMethod().getName().equals("readAttributes") && copy.equals(call.getArgument(0))) {
+                if ("readFailed".equals(failure)) {
+                    throw new IOException("fixture cannot identify upload");
+                }
+                return unknown;
+            }
+            return call.callRealMethod();
+        })) {
+            if ("readFailed".equals(failure)) {
+                MohFileStore.storeWithoutOverwriting(original, "copy", tempDir.toFile(), copies);
+            }
+            copies.discardDuplicate(tempDir.toFile(), "copy", "original");
+        }
+
+        assertThat(copy).hasContent("original");
+    }
 
     @Test
     void shouldStoreUnderNumberedName_whenTheDirectoryHoldsADifferentFile() throws Exception {
@@ -233,6 +368,30 @@ class MohFileStoreUnitTest {
     }
 
     @Test
+    void shouldLeaveAnInboxDirectoryAlone_whenDownloadNeedsANewName() throws Exception {
+        Path taken = Files.createDirectory(tempDir.resolve("X1"));
+        assertThat(download("new", "X1")).isEqualTo("X1-2");
+        assertThat(taken).isEmptyDirectory();
+        assertThat(tempDir.resolve("X1-2")).hasContent("new");
+    }
+
+    @Test
+    void shouldReleaseTheNewName_whenWritingADownloadFails() throws Exception {
+        Path target = tempDir.resolve("X1");
+        try (var ignored = mockStatic(Files.class, call -> {
+            if (call.getMethod().getName().equals("write") && target.equals(call.getArgument(0))) {
+                throw new IOException("fixture cannot finish download");
+            }
+            return call.callRealMethod();
+        })) {
+            assertThatThrownBy(() -> download("new", "X1"))
+                    .isInstanceOf(IOException.class).hasMessage("fixture cannot finish download");
+        }
+        assertThat(target).doesNotExist();
+        assertThat(download("new", "X1")).isEqualTo("X1");
+    }
+
+    @Test
     void shouldRefuse_whenEveryNumberedNameIsTaken() throws Exception {
         Path directory = Files.createDirectory(tempDir.resolve("documents"));
         Files.writeString(directory.resolve("X1"), "other");
@@ -242,6 +401,9 @@ class MohFileStoreUnitTest {
         Path upload = Files.writeString(tempDir.resolve("upload.tmp"), "new");
         File dir = directory.toFile();
 
+        assertThatThrownBy(() -> MohFileStore.storeDownload(Files.readAllBytes(upload), "X1", dir))
+                .isInstanceOf(IOException.class)
+                .hasMessageContaining("No free name");
         assertThatThrownBy(() -> MohFileStore.storeWithoutOverwriting(upload, "X1", dir))
                 .isInstanceOf(IOException.class)
                 .hasMessageContaining("No free name");

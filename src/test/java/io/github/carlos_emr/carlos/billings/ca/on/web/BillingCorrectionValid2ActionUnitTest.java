@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.billings.ca.on.web;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingCorrectionReviewViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.command.BillingCorrectionValidationCommand;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionReviewPreparationService;
+import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionSubmissionService;
 import io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationException;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingCorrectionReviewDraft;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingCorrectionReviewViewModel;
@@ -68,6 +69,7 @@ class BillingCorrectionValid2ActionUnitTest extends CarlosUnitTestBase {
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private AutoCloseable mockitoCloseable;
 
+    @Mock private BillingCorrectionSubmissionService submissionService;
     @Mock private SecurityInfoManager securityInfoManager;
     @Mock private BillingCorrectionReviewPreparationService preparationService;
     @Mock private BillingCorrectionReviewViewModelAssembler reviewViewModelAssembler;
@@ -118,12 +120,14 @@ class BillingCorrectionValid2ActionUnitTest extends CarlosUnitTestBase {
                 .build();
         BillingCorrectionReviewDraft draft = draft();
         when(preparationService.prepareReviewDraft(any())).thenReturn(draft);
+        when(submissionService.versionForReview("42")).thenReturn("version");
         when(reviewViewModelAssembler.assemble(draft)).thenReturn(model);
 
         String result = new BillingCorrectionValid2Action(
-                securityInfoManager, preparationService, reviewViewModelAssembler).execute();
+                securityInfoManager, preparationService, reviewViewModelAssembler, submissionService).execute();
 
         assertThat(result).isEqualTo("review");
+        assertThat(request.getAttribute("correctionVersion")).isEqualTo("version");
         assertThat(request.getAttribute("reviewModel")).isSameAs(model);
         assertThat(response.getRedirectedUrl()).isNull();
         assertThat(request.getSession().getAttribute("billing")).isNull();
@@ -134,12 +138,24 @@ class BillingCorrectionValid2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldKeepOriginalVersion_whenReviewingAgain() {
+        request.setParameter("correctionVersion", "original");
+        when(preparationService.prepareReviewDraft(any())).thenReturn(draft());
+
+        new BillingCorrectionValid2Action(
+                securityInfoManager, preparationService, reviewViewModelAssembler, submissionService).execute();
+
+        assertThat(request.getAttribute("correctionVersion")).isEqualTo("original");
+        verify(submissionService, never()).versionForReview(any());
+    }
+
+    @Test
     void shouldReturnError_whenReviewPreparationRejectsInput() throws Exception {
         when(preparationService.prepareReviewDraft(any()))
                 .thenThrow(new BillingValidationException("Invalid coded field."));
 
         String result = new BillingCorrectionValid2Action(
-                securityInfoManager, preparationService, reviewViewModelAssembler).execute();
+                securityInfoManager, preparationService, reviewViewModelAssembler, submissionService).execute();
 
         assertThat(result).isEqualTo("error");
         assertThat(request.getAttribute("correctionError")).isEqualTo(Boolean.TRUE);
@@ -177,7 +193,7 @@ class BillingCorrectionValid2ActionUnitTest extends CarlosUnitTestBase {
         when(preparationService.prepareReviewDraft(any())).thenReturn(draft());
 
         new BillingCorrectionValid2Action(
-                securityInfoManager, preparationService, reviewViewModelAssembler).execute();
+                securityInfoManager, preparationService, reviewViewModelAssembler, submissionService).execute();
 
         ArgumentCaptor<BillingCorrectionValidationCommand> captor =
                 forClass(BillingCorrectionValidationCommand.class);
@@ -200,7 +216,7 @@ class BillingCorrectionValid2ActionUnitTest extends CarlosUnitTestBase {
         when(preparationService.prepareReviewDraft(any())).thenReturn(draft());
 
         new BillingCorrectionValid2Action(
-                securityInfoManager, preparationService, reviewViewModelAssembler).execute();
+                securityInfoManager, preparationService, reviewViewModelAssembler, submissionService).execute();
 
         ArgumentCaptor<BillingCorrectionValidationCommand> captor =
                 forClass(BillingCorrectionValidationCommand.class);
@@ -228,7 +244,7 @@ class BillingCorrectionValid2ActionUnitTest extends CarlosUnitTestBase {
         when(preparationService.prepareReviewDraft(any())).thenReturn(draft());
 
         new BillingCorrectionValid2Action(
-                securityInfoManager, preparationService, reviewViewModelAssembler).execute();
+                securityInfoManager, preparationService, reviewViewModelAssembler, submissionService).execute();
 
         ArgumentCaptor<BillingCorrectionValidationCommand> captor =
                 forClass(BillingCorrectionValidationCommand.class);

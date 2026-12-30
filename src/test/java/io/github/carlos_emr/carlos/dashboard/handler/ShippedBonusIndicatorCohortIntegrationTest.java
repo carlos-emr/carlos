@@ -95,7 +95,8 @@ class ShippedBonusIndicatorCohortIntegrationTest {
             ddl.execute("CREATE TABLE preventions (id INT AUTO_INCREMENT PRIMARY KEY, demographic_no INT NOT NULL,"
                     + " prevention_date TIMESTAMP, prevention_type VARCHAR(255), deleted CHAR(1) DEFAULT '0',"
                     + " refused CHAR(1) DEFAULT '0')");
-            ddl.execute("CREATE TABLE preventionsExt (prevention_id INT NOT NULL, keyval VARCHAR(20), val VARCHAR(255))");
+            ddl.execute("CREATE TABLE preventionsExt (id INT AUTO_INCREMENT PRIMARY KEY,"
+                    + " prevention_id INT NOT NULL, keyval VARCHAR(20), val VARCHAR(255))");
             ddl.execute("CREATE TABLE dxresearch (demographic_no INT, dxresearch_code VARCHAR(10), status CHAR(1))");
             ddl.execute("CREATE TABLE billing_on_cheader1 (id INT PRIMARY KEY, demographic_no INT, status CHAR(1))");
             ddl.execute("CREATE TABLE billing_on_item (id INT AUTO_INCREMENT PRIMARY KEY, ch1_id INT NOT NULL,"
@@ -171,6 +172,54 @@ class ShippedBonusIndicatorCohortIntegrationTest {
         patient("FAKE-unscreened");
 
         assertThat(summary(template)).isEqualTo(new Summary(4, 3));
+    }
+
+    @Test
+    @DisplayName("ordinary colorectal screening excludes a patient with any matching non-deleted diagnosis")
+    void shouldExcludePatientFromSummaryAndList_whenAnyDiagnosisMatches() throws Exception {
+        int crohn = patient("FAKE-crohn");
+        diagnosis(crohn, "401");
+        diagnosis(crohn, "5551");
+        prevention(crohn, "FOBT", "2025-06-01", COMPLETED);
+        result("normal");
+        update("INSERT INTO dxresearch VALUES (?, '5564', NULL)", patient("FAKE-colitis"));
+        diagnosis(patient("FAKE-history"), "V1005");
+        int deleted = patient("FAKE-deleted");
+        update("INSERT INTO dxresearch VALUES (?, '5551', 'D')", deleted);
+        prevention(deleted, "FOBT", "2025-06-01", COMPLETED);
+        result("pending");
+        result("normal");
+        int other = patient("FAKE-other");
+        diagnosis(other, "V10050");
+        diagnosis(other, "1555");
+        patient("FAKE-none");
+
+        String template = "colorectal_cancer.xml";
+        assertThat(summary(template)).isEqualTo(new Summary(1, 2));
+        Map<String, String> list = column(template, "FOBT Prevention Status");
+        assertThat(list.keySet()).containsExactly("FAKE-deleted", "FAKE-other", "FAKE-none");
+        assertThat(list.get("FAKE-deleted")).isEqualTo("normal");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({
+            "breast_cancer_bonus.xml, V4571",
+            "cervical_cancer_bonus.xml, V4577",
+            "colorectal_cancer_bonus.xml, 5551"
+    })
+    @DisplayName("screening bonus lists one row per patient in patient ID order despite repeated diagnoses")
+    void shouldPreservePatientOrder_whenDiagnosisIsRepeated(String template, String code) throws Exception {
+        patient("FAKE-z");
+        int excluded = patient("FAKE-b");
+        diagnosis(excluded, code);
+        diagnosis(excluded, code);
+        diagnosis(excluded, "401");
+        patient("FAKE-a");
+
+        assertThat(summary(template)).isEqualTo(new Summary(0, 2));
+        Map<String, String> list = column(template, "Status");
+        assertThat(list.keySet()).containsExactly("FAKE-z", "FAKE-b", "FAKE-a");
+        assertThat(list.get("FAKE-b")).isEqualTo("Ineligible");
     }
 
     @ParameterizedTest(name = "{0} {1}")
@@ -644,16 +693,13 @@ class ShippedBonusIndicatorCohortIntegrationTest {
 
     private static String onH2(String mariaDbSql) {
         String sql = mariaDbSql.replaceAll("(?m)--[^\\r\\n]*", " ").replaceAll("\\s+", " ");
-        // H2 has no functional dependency on the grouped key. The lists are asserted to hold one row
-        // per patient, so leaving the grouping out hides nothing.
-        sql = ONE_ROW_PER_PATIENT.matcher(sql).replaceAll("");
+        // Only the ordinary breast and cervical reports still need this H2 workaround.
+        // Keep grouping intact for the bonus reports and both colorectal queries.
+        if (sql.contains("IFNULL(dxr.dxresearch_code,-1) NOT LIKE")) {
+            sql = ONE_ROW_PER_PATIENT.matcher(sql).replaceAll("");
+        }
         // H2 would group this one by its own alias, an aggregate; one row per name stays one row.
         sql = sql.replace("MAX(`name`) AS 'name'", "`name`");
-        // MariaDB takes a column that is neither grouped nor aggregated from any row of the group.
-        sql = sql.replace("SELECT p.demographic_no, p.id, pe.val FROM",
-                "SELECT p.demographic_no, ANY_VALUE(p.id) AS id, ANY_VALUE(pe.val) AS val FROM")
-                .replace("SELECT m.dataField, m.demographicNo FROM",
-                        "SELECT ANY_VALUE(m.dataField) AS dataField, m.demographicNo FROM");
         return sql.replaceAll("\"([^\"]*)\"", "'$1'")
                 .replaceAll("AS '([^']*)'", "AS \"$1\"")
                 .replace("NOW()", "DATE '" + TODAY + "'")
@@ -745,7 +791,7 @@ class ShippedBonusIndicatorCohortIntegrationTest {
 
     /** The result of the test entered last. */
     private void result(String value) throws SQLException {
-        update("INSERT INTO preventionsExt SELECT MAX(id), 'result', ? FROM preventions", value);
+        update("INSERT INTO preventionsExt (prevention_id, keyval, val) SELECT MAX(id), 'result', ? FROM preventions", value);
     }
 
     /** All doses the childhood report asks for; a null type is left out. */

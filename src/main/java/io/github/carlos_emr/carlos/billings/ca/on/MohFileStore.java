@@ -25,9 +25,13 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.Locale;
+import java.util.Map;
 import java.util.concurrent.locks.ReentrantLock;
 
 import org.apache.logging.log4j.Logger;
@@ -89,6 +93,89 @@ public final class MohFileStore {
         FAILED
     }
 
+    /**
+     * One RA upload request. Only an exclusive create gives this request a copy
+     * it can discard. Existing files with matching bytes are reused for import,
+     * but never become candidates for cleanup.
+     */
+    public static final class RaUpload implements AutoCloseable {
+        // All accesses are under STORE_LOCK. An overlapping request that reuses a copy
+        // may still need it after the first import completes.
+        private static final Map<Path, RaUpload> PENDING = new HashMap<>();
+        private final Map<Path, BasicFileAttributes> created = new HashMap<>();
+
+        private void remember(Path path) {
+            try {
+                Path key = path.toAbsolutePath().normalize();
+                created.put(key, Files.readAttributes(key, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS));
+                PENDING.put(key, this);
+            } catch (IOException | SecurityException e) {
+                // The file was stored successfully. Do not jeopardize import if cleanup is unavailable.
+                MiscUtils.getLogger().warn("Cannot track the new RA file for duplicate cleanup ({})", e.getClass().getSimpleName());
+            }
+        }
+
+        private static void reused(Path path, RaUpload consumer) {
+            Path key = path.toAbsolutePath().normalize();
+            RaUpload owner = PENDING.get(key);
+            if (owner != null && owner != consumer) {
+                owner.created.remove(key);
+                PENDING.remove(key);
+            }
+        }
+
+        @Override
+        public void close() {
+            STORE_LOCK.lock();
+            try {
+                created.keySet().forEach(path -> PENDING.remove(path, this));
+                created.clear();
+            } finally {
+                STORE_LOCK.unlock();
+            }
+        }
+
+        /**
+         * A confirmed match may cover just one payment date in a multi-date file.
+         * Require a complete copy of the original before removing any new files.
+         * The request can contain several parts but only the forwarded name was refused.
+         */
+        public void discardDuplicate(File documentDirectory, String refusedName, String originalName) {
+            STORE_LOCK.lock();
+            try {
+                Path original = PathValidationUtils.validatePath(originalName, documentDirectory).toPath();
+                if (Files.isRegularFile(original, LinkOption.NOFOLLOW_LINKS)) {
+                    created.forEach((path, snapshot) -> {
+                        if (path.getFileName().toString().equals(refusedName)) {
+                            discardIfUnchanged(path, snapshot, original);
+                        }
+                    });
+                }
+            } catch (SecurityException e) {
+                MiscUtils.getLogger().warn("Cannot verify the stored RA for duplicate cleanup ({})", e.getClass().getSimpleName());
+            } finally {
+                STORE_LOCK.unlock();
+            }
+        }
+
+        private static void discardIfUnchanged(Path path, BasicFileAttributes snapshot, Path original) {
+            try {
+                if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)
+                        || Files.isSameFile(path, original) || Files.mismatch(path, original) != -1L) {
+                    return;
+                }
+                // Check identity after the potentially lengthy comparison.
+                BasicFileAttributes current = Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+                if (current.fileKey() != null && current.fileKey().equals(snapshot.fileKey())
+                        && current.creationTime().equals(snapshot.creationTime())) {
+                    Files.delete(path);
+                }
+            } catch (IOException | SecurityException e) {
+                MiscUtils.getLogger().warn("Could not remove a duplicate RA file ({})", e.getClass().getSimpleName());
+            }
+        }
+    }
+
     private MohFileStore() {
     }
 
@@ -111,11 +198,17 @@ public final class MohFileStore {
      * @throws SecurityException if a numbered name would leave {@code directory}
      */
     public static String storeWithoutOverwriting(Path source, String requestedName, File directory) throws IOException {
+        return storeWithoutOverwriting(source, requestedName, directory, null);
+    }
+
+    /** As above, recording exclusive creates for this RA request. */
+    public static String storeWithoutOverwriting(Path source, String requestedName, File directory, RaUpload upload)
+            throws IOException {
         STORE_LOCK.lock();
         try {
             for (int number = 1; number <= MAX_NUMBERED_NAMES; number++) {
                 String name = numberedName(requestedName, number);
-                if (storeUnderName(source, name, directory)) {
+                if (storeUnderName(source, name, directory, upload)) {
                     // The name of the file actually written: validation may have normalised the one asked for.
                     return PathValidationUtils.validatePath(name, directory).getName();
                 }
@@ -146,11 +239,16 @@ public final class MohFileStore {
     // FindSecBugs PATH_TRAVERSAL_IN: the inbox directory is configuration; the stored name is validated for containment by storeUnderName
     @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "The inbox directory is configuration; the stored name is validated for containment by storeUnderName")
     public static InboxCopy copyToInbox(Path source, String storedName, File inboxDirectory) {
+        return copyToInbox(source, storedName, inboxDirectory, null);
+    }
+
+    /** As above, recording exclusive creates for this RA request. */
+    public static InboxCopy copyToInbox(Path source, String storedName, File inboxDirectory, RaUpload upload) {
         try {
             boolean copied;
             STORE_LOCK.lock();
             try {
-                copied = storeUnderName(source, storedName, inboxDirectory);
+                copied = storeUnderName(source, storedName, inboxDirectory, upload);
             } finally {
                 STORE_LOCK.unlock();
             }
@@ -242,16 +340,24 @@ public final class MohFileStore {
      * @throws IOException if the file cannot be written or compared
      * @throws SecurityException if the name would leave {@code directory}
      */
-    private static boolean storeUnderName(Path source, String name, File directory) throws IOException {
+    private static boolean storeUnderName(Path source, String name, File directory, RaUpload upload) throws IOException {
         Path target = PathValidationUtils.validatePath(name, directory).toPath();
+        RaUpload.reused(source, upload);
         if (source.toAbsolutePath().normalize().equals(target.toAbsolutePath().normalize())) {
             return true;
         }
         try {
             Files.copy(source, target);
+            if (upload != null) {
+                upload.remember(target);
+            }
             return true;
         } catch (FileAlreadyExistsException taken) {
-            return Files.isRegularFile(target) && Files.mismatch(source, target) == -1L;
+            if (Files.isRegularFile(target) && Files.mismatch(source, target) == -1L) {
+                RaUpload.reused(target, upload);
+                return true;
+            }
+            return false;
         }
     }
 
@@ -261,7 +367,11 @@ public final class MohFileStore {
         try {
             Files.createFile(target);
         } catch (FileAlreadyExistsException taken) {
-            return Files.isRegularFile(target) && Arrays.equals(content, Files.readAllBytes(target));
+            if (Files.isRegularFile(target) && Arrays.equals(content, Files.readAllBytes(target))) {
+                RaUpload.reused(target, null);
+                return true;
+            }
+            return false;
         }
         try {
             Files.write(target, content);
