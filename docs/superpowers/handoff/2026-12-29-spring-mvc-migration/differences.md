@@ -9,7 +9,7 @@ Every change that a clinic, an administrator or a developer can notice is writte
 
 **How a number becomes a row there.** While a module is worked on, its differences have numbers of their own, such as `rx-1`, in `differences/<module>.md` and in `tables/later/<module>.tsv` (the
 comparison of both versions reads them there). When the module is merged, each entry that somebody can notice becomes a row of the page with the next free number; an entry that
-nobody can notice gets none. The rows are renumbered once, at the end. The older numbers with D come from one common list; the next free one is D146.
+nobody can notice gets none. The rows are renumbered once, at the end. The older numbers with D come from one common list; the next free one is D147.
 
 ## Numbers that are rows already (D-number → row)
 
@@ -135,6 +135,10 @@ D145. Asking for file details without selecting a file now returns 400 before co
 ## Immunization registry review
 
 D87. Saving an immunization for registry review could store the dose and then show a server error. The review now accepts both new and older message dates. It still counts the fourteenth calendar day as current and reports a missing administration date before submission. `DhirReviewJspBrowserIntegrationTest` loads the review in a browser and `DhirReviewDatesUnitTest` checks the boundary.
+
+## Counselling form
+
+D146. When no clinician had validated the form, it posted a translation key as the clinician's name. It now posts the translated “Not validated” label in the chosen language. The name of a recorded clinician stays unchanged. `CounselingProviderJspIntegrationTest` covers the five languages and a named clinician.
 
 ## Test fixtures
 
