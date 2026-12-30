@@ -6,7 +6,6 @@ package io.github.carlos_emr.carlos.prescript.sig;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
-import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.List;
@@ -42,11 +41,22 @@ final class ProductCatalogue {
             }
             var reader = new BufferedReader(new InputStreamReader(input, StandardCharsets.UTF_8));
             for (String line; (line = reader.readLine()) != null;) {
-                String[] fields = line.split("\t", -1);
-                names.put(fields[0], new Ingredient(fields[1], fields[2]));
+                int first = line.indexOf('\t');
+                int last = line.lastIndexOf('\t');
+                if (first <= 0 || last <= first + 1 || last == line.length() - 1
+                        || line.indexOf('\t', first + 1) != last) {
+                    throw new IOException("Invalid DrugRef name index");
+                }
+                names.put(line.substring(0, first),
+                        new Ingredient(line.substring(first + 1, last), line.substring(last + 1)));
+            }
+            if (names.isEmpty()) {
+                throw new IOException("Empty DrugRef name index");
             }
         } catch (IOException e) {
-            throw new UncheckedIOException(e);
+            System.getLogger(ProductCatalogue.class.getName()).log(System.Logger.Level.ERROR,
+                    "Cannot check product names. Directions require manual review.", e);
+            return Map.of();
         }
         // Preserve the reviewed French spellings and the foreign brand absent from the Canadian snapshot.
         names.putIfAbsent("molsidomine", new Ingredient("molsidomine", "molsidomine"));
@@ -65,6 +75,9 @@ final class ProductCatalogue {
 
     /** Quote both competing names, or the original heading that conflicts with a known selection. */
     static String conflict(SigTokens tokens, List<SigTokens> selected) {
+        if (IDENTITIES.isEmpty() && tokens.size() > 0) {
+            return tokens.span(0, tokens.size()).words();
+        }
         Match first = heading(tokens, 0);
         if (first == null) {
             return "";
@@ -74,14 +87,15 @@ final class ProductCatalogue {
             return tokens.span(0, second.next()).words();
         }
         // Free text before a colon or an indication before a dash may not be the prescribed drug.
-        if (!tokens.isNumber(first.next()) && !tokens.in(first.next(), SigVocabulary.METHODS)) {
+        int end = second == null ? first.next() : second.next();
+        if (!tokens.isNumber(end) && !tokens.in(end, SigVocabulary.METHODS)) {
             return "";
         }
         for (SigTokens name : selected) {
             Match choice = heading(name, 0);
             if (choice != null && completeSelection(name, choice.next())
                     && first.ingredient().conflictsWith(choice.ingredient())) {
-                return tokens.span(0, first.next()).words();
+                return tokens.span(0, end).words();
             }
         }
         return "";

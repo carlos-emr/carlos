@@ -75,6 +75,9 @@ class ProductUnitTest {
         ParsedSig wrong = SigParser.parse("Norvasc" + dose, lasix);
         assertThat(wrong.suggestedQuantityText()).isEmpty();
         assertThat(wrong.unreadText()).isEqualTo("Norvasc");
+        ParsedSig pair = SigParser.parse("Norvasc amlodipine" + dose, lasix);
+        assertThat(pair.suggestedQuantityText()).isEmpty();
+        assertThat(pair.unreadText()).isEqualTo("Norvasc amlodipine");
         ProductContext label = new ProductContext("TABLET", "40 mg", "mg", "", false, "Lasix 40 mg");
         assertThat(SigParser.parse("Norvasc" + dose, label).suggestedQuantityText()).isEmpty();
         for (String qualified : new String[]{"rosuvastatin calcium", "timolol maleate", "glucophage air"}) {
