@@ -1522,6 +1522,14 @@
                 </exclusion>
             </exclusions>
         </dependency>
+        <!-- QuestionnaireProfileUnitTest mocks IWorkerContext. Its method signatures
+             reference UcumService even when no unit conversion is requested. -->
+        <dependency>
+            <groupId>org.fhir</groupId>
+            <artifactId>ucum</artifactId>
+            <version>1.0.9</version>
+            <scope>test</scope>
+        </dependency>
         <!-- R4 structural tests use SchemaBaseValidator from hapi-fhir-base and these schemas. -->
         <dependency>
             <groupId>ca.uhn.hapi.fhir</groupId>
