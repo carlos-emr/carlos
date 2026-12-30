@@ -14,8 +14,10 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 /** Read-side filtering uses the same stored-owner, program and queue gate as document bytes. */
@@ -77,14 +79,20 @@ public final class DocumentListAccess {
                     .stream().collect(Collectors.groupingBy(PatientLabRouting::getLabNo));
             var queues = SpringUtils.getBean(QueueDocumentLinkDao.class).findQueueLinksByDocumentIds(ids)
                     .stream().collect(Collectors.groupingBy(QueueDocumentLink::getDocId));
+            Set<String> objects = new LinkedHashSet<>();
+            objects.add("_edoc");
+            links.values().forEach(rows -> rows.forEach(link -> addPatientObjects(objects, link.getId().getModuleId())));
+            routes.values().forEach(rows -> rows.forEach(route -> addPatientObjects(objects, route.getDemographicNo())));
+            queues.values().forEach(rows -> rows.forEach(link -> objects.add("_queue." + link.getQueueId())));
+            var access = security.readOnlySnapshot(info, objects);
             for (Document document : batch) {
                 int id = document.getId();
                 try {
-                    var patients = DocumentPatientLink.requireAccess(info, document, security,
+                    var patients = DocumentPatientLink.requireAccess(info, document, access,
                             links.getOrDefault(id, List.of()), routes.getOrDefault(id, List.of()),
                             queues.getOrDefault(id, List.of()));
                     if (patients.stream().allMatch(patient -> canReadPatient.computeIfAbsent(patient,
-                            number -> security.hasPrivilegeReadOnlyOrThrow(info, "_edoc", "r", number.toString())))) {
+                            number -> access.hasPrivilegeOrThrow("_edoc", "r", number.toString())))) {
                         visible.add(document);
                     }
                 } catch (DocumentPatientLink.AccessDenied denied) {
@@ -93,5 +101,13 @@ public final class DocumentListAccess {
             }
         }
         return visible;
+    }
+
+    private static void addPatientObjects(Set<String> objects, Integer patient) {
+        if (patient != null && patient > 0) {
+            objects.add("_demographic$" + patient);
+            objects.add("_eChart$" + patient);
+            objects.add("_edoc$" + patient);
+        }
     }
 }

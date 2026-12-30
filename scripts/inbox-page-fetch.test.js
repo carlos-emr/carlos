@@ -31,7 +31,7 @@ function fixture(mode, appendPreview) {
   };
   const context = vm.createContext({
     jQuery, hasMoreData: true, isFetchingData: false, currentFetchRequest: null,
-    inboxhubResultSetGeneration: 1, page: 2, pageSize: 20,
+    inboxhubResultSetGeneration: 1, page: 2, pageSize: 20, listPageSize: 100,
     inboxSearchFormData: 'status=N', filter: '', listBoundary: null, inboxContextPath: '/carlos',
     updateInboxhubListProgress() {},
     ShowSpin() {}, HideSpin() {}, toastErrorMessage() { errors++; },

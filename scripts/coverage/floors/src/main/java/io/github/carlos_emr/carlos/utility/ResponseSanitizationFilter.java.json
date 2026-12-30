@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/utility/ResponseSanitizationFilter.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 20,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "executableLines": 10,
-    "sourceBlob": "43a85d8249586fc06668d65080f588e5549fcf65"
+    "sourceBlob": "9e434a89b456002eb1daccbac6d7539c85b5414a"
   },
-  "evidenceSha256": "83739a8d20f1997dd67ea761bd281352211f7bc3d2b26ab8d2c05a4a50ab042e"
+  "evidenceSha256": "9653d2aff6a2d0dc7e6c3be21a9daa0977e52655a8ae346d700b0e1c0e294552"
 }

@@ -504,6 +504,7 @@
     </head>
 
     <body class="BodyStyle" vlink="#0000FF" onload="disableifchecked(document.getElementById('neverWarn'),'nextDate');">
+    <%@ include file="flowsheetCompletion.jspf" %>
     <!--  -->
     <table class="MainTable" id="scrollNumber1" name="encounterTable">
         <tr class="MainTableTopRow">

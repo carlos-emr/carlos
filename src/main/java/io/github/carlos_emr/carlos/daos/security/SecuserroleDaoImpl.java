@@ -49,6 +49,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
 import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import io.github.carlos_emr.carlos.utility.JpqlQueryHelper;
 
@@ -304,6 +305,7 @@ public class SecuserroleDaoImpl extends AbstractJpaDao implements SecuserroleDao
 
     @Override
     @SuppressWarnings("unchecked")
+    @Transactional(propagation = Propagation.SUPPORTS)
     public List findActiveByProviderNo(Object providerNo) {
         logger.debug("finding active Secuserrole instances by providerNo");
         Cache cache = authCache();

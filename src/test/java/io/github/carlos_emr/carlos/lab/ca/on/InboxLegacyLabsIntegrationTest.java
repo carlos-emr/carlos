@@ -428,6 +428,7 @@ class InboxLegacyLabsIntegrationTest extends CarlosTestBase {
         link("HL7", locked, CHART);
         var user = mock(LoggedInInfo.class);
         var security = mock(SecurityInfoManager.class);
+        when(security.readOnlySnapshot(any(), any())).thenCallRealMethod();
         when(security.hasPrivilegeReadOnly(eq(user), eq("_lab"), eq("r"), any())).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(user, CHART)).thenReturn(true);
 

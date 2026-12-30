@@ -20,6 +20,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import static org.assertj.core.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
 @Tag("unit") @Tag("security")
@@ -106,6 +107,7 @@ class DocumentListAccessUnitTest extends CarlosUnitTestBase {
         routedOwner.setDemographicNo(11);
         when(links.findDemographicLinksByDocumentNos(List.of(42, 43))).thenReturn(List.of(link(10)));
         when(routes.findDocRoutesByDocumentNos(List.of(42, 43))).thenReturn(List.of(routedOwner));
+        when(security.readOnlySnapshot(any(), any())).thenCallRealMethod();
         when(security.hasPrivilegeReadOnlyOrThrow(user, "_edoc", "r", null)).thenReturn(true);
         when(security.hasPrivilegeReadOnlyOrThrow(user, "_edoc", "r", "10")).thenReturn(true);
 
@@ -125,6 +127,7 @@ class DocumentListAccessUnitTest extends CarlosUnitTestBase {
         activeQueue.setQueueId(27);
         activeQueue.setStatus("A");
         when(queues.findQueueLinksByDocumentIds(List.of(42, 43))).thenReturn(List.of(activeQueue));
+        when(security.readOnlySnapshot(any(), any())).thenCallRealMethod();
         when(security.hasPrivilegeReadOnlyOrThrow(user, "_edoc", "r", null)).thenReturn(true);
 
         assertThat(DocumentListAccess.readableStoredDocuments(user, security, List.of(unqueued, queued)))

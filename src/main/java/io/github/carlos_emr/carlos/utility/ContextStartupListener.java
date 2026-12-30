@@ -41,6 +41,7 @@ import io.github.carlos_emr.carlos.PMmodule.model.Program;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
 import io.github.carlos_emr.carlos.PMmodule.utility.RoleCache;
 import io.github.carlos_emr.carlos.commn.jobs.OscarJobUtils;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMFixMissingReportHelper;
 import io.github.carlos_emr.carlos.hospitalReportManager.HrmReportRepairDeferredException;
 
@@ -120,6 +121,7 @@ public class ContextStartupListener implements jakarta.servlet.ServletContextLis
         initializeDefaultData(SpringUtils.getBean(PlatformTransactionManager.class));
         requireClinicalAccessOpen();
         loadCaches();
+        clinicalStartup.preloadFlowsheets(MeasurementTemplateFlowSheetConfig::getInstance);
         requireClinicalAccessOpen();
         OscarJobUtils.initializeJobExecutionFramework();
         requireClinicalAccessOpen();
