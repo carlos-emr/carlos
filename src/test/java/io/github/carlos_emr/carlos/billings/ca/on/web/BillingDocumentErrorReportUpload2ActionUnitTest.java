@@ -376,6 +376,7 @@ class BillingDocumentErrorReportUpload2ActionUnitTest extends CarlosUnitTestBase
             doReturn("errors.incorrectFileFormat").when(action).getText("errors.incorrectFileFormat");
 
             assertThat(action.execute()).isEqualTo("error");
+            assertThat(action.getActionErrors()).containsExactly("Invalid record length at record 2. No records applied (2 read).");
             verify(mockApplyService, never()).applyOutputSpec(any(LoggedInInfo.class), anyList());
         }
     }

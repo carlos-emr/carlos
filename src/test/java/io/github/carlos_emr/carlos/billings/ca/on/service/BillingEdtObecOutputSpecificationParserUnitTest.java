@@ -178,13 +178,11 @@ class BillingEdtObecOutputSpecificationParserUnitTest {
         ProviderDao providerDao = mock(ProviderDao.class);
         when(demographicManager.searchByHealthCard(loggedInInfo, "1234567890"))
                 .thenReturn(List.of());
-        when(demographicManager.searchByHealthCard(loggedInInfo, "9999999999"))
-                .thenReturn(List.of());
 
         Path report = tempDir.resolve("R-partial.txt");
         Files.writeString(report,
                 fixedWidthLine("1234567890", "AB", "05", "20261231", "Second") + "\n"
-                        + "9999999999AB05too-short\n");
+                        + "9999999999AB05too-short\n1234567890AB05\n");
 
         BillingEdtObecOutputSpecificationParser parser;
         try (FileInputStream input = new FileInputStream(report.toFile())) {
@@ -194,7 +192,41 @@ class BillingEdtObecOutputSpecificationParserUnitTest {
 
         assertThat(parser.verdict).isFalse();
         assertThat(parser.getEdtObecOutputSpecificationRecords()).isEmpty();
-        assertThat(parser.getAttemptedRecordCount()).isEqualTo(2);
+        assertThat(parser.getAttemptedRecordCount()).isEqualTo(3);
+        assertThat(parser.getFailureReason()).isEqualTo("Invalid record length at record 2");
+    }
+
+    @Test
+    void shouldAcceptCompactAndExtendedResponses_whenOnlyPaddingOrTrailingFieldsVary() throws Exception {
+        Path report = tempDir.resolve("R-layout.txt");
+        String compact = "1234567890AB05";
+        String extended = fixedWidthLine("1234567890", "AB", "05", "20261231", "Second").substring(0, 105);
+        Files.writeString(report, compact + "\r\n\r\n" + compact + " ".repeat(90) + "\r"
+                + extended + "\r" + extended + "extra\r");
+        try (FileInputStream input = new FileInputStream(report.toFile())) {
+            var parser = new BillingEdtObecOutputSpecificationParser(mock(LoggedInInfo.class), input,
+                    mock(BatchEligibilityDao.class), mock(DemographicManager.class), mock(ProviderDao.class));
+            assertThat(parser.verdict).isTrue();
+            assertThat(parser.getAttemptedRecordCount()).isEqualTo(4);
+            assertThat(parser.getEdtObecOutputSpecificationRecords()).hasSize(4);
+            assertThat(parser.getEdtObecOutputSpecificationRecords().get(3).getExpiry()).isEqualTo("20261231");
+        }
+    }
+
+    @Test
+    void shouldRefuseTheFile_whenARecordIsTruncatedOrHasASignedResponse() throws Exception {
+        Path report = tempDir.resolve("R-invalid.txt");
+        for (String line : List.of("X", "1234567890AB0", "1234567890AB05X" + " ".repeat(89),
+                "1234567890AB+5", "1234567890AB9N")) {
+            Files.writeString(report, line);
+            try (FileInputStream input = new FileInputStream(report.toFile())) {
+                var parser = new BillingEdtObecOutputSpecificationParser(mock(LoggedInInfo.class), input,
+                        mock(BatchEligibilityDao.class), mock(DemographicManager.class), mock(ProviderDao.class));
+                assertThat(parser.verdict).isFalse();
+                assertThat(parser.getFailureReason()).endsWith("record 1");
+                assertThat(parser.getAttemptedRecordCount()).isEqualTo(1);
+            }
+        }
     }
 
     private static String fixedWidthLine(String hin, String version, String response,
