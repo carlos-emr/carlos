@@ -387,8 +387,8 @@ async function workflow(s) {
     const cycle = '1 tab daily days 1-2, rest day 3, repeat this cycle twice more. Then 1 tab daily x 5 days';
     const mixed = await enterInstructions(rx, card, cycle);
     await waitForCalculation(rx, card, mixed);
-    h.assert(!Number(mixed.duration) && await rx.locator(`#quantity_${card}`).inputValue() === ''
-      && mixed.quantityNotice.includes('rest day 3'), 'The repeat was applied to the following five days');
+    h.assert(mixed.duration === '14' && mixed.durationUnit === 'D' && !mixed.frequency
+      && await rx.locator(`#quantity_${card}`).inputValue() === '11', 'The repeat was applied to the following five days');
     const text = '1 tab each morning days 1-3. Also 1 at night days 2-4 then 1 tab daily';
     await waitForCalculation(rx, card, await enterInstructions(rx, card, text));
     const covered = await typeQuantity(rx, card, '10');

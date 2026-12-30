@@ -49,6 +49,8 @@ record Course(ExactAmount days, ExactAmount amount, int unitDays, Counted counte
     enum Counted {
         /** Days, weeks, months or years. */
         TIME,
+        /** Elapsed days in one repeated phase, including its days off. */
+        REPEATED_PHASE,
         /** Days that each have a dose, as in {@code on day 1}. */
         DAYS_WITH_A_DOSE,
         /** Nights, so that a dose without a schedule is taken at bedtime. */

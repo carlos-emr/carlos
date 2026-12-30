@@ -32,14 +32,52 @@ import static org.assertj.core.api.Assertions.assertThat;
 class SigInterpretationUnitTest {
 
     @Test
+    void shouldKeepIndependentCycleCounts_whenTwoPatternsAreSeparatedByThen() {
+        String first = "1 tab daily x 2 days, 1 day off x 3 cycles";
+        String second = "1 tab daily x 5 days, 2 days off x 2 cycles";
+        ParsedSig course = SigParser.parse(first + " then " + second, ProductContext.EMPTY);
+        assertThat(course.suggestedQuantityText()).isEqualTo("16");
+        assertThat(course.duration()).isEqualTo("23");
+        for (String unclear : new String[]{first + ". 1 tab daily x 5 days",
+                first + " and 1 tab daily x 5 days", "1 tab daily x 2 days x 3 cycles then 1 tab daily x 5 days",
+                "1 tab daily x 2 days, 1 day off x 999999 cycles then 1 tab daily x 5 days"}) {
+            assertThat(SigParser.parse(unclear, ProductContext.EMPTY).suggestedQuantityText()).as(unclear).isEmpty();
+        }
+    }
+
+
+    @Test
     void shouldNotMultiplyALaterStep_whenOnlyTheRestCycleRepeats() {
         String cycle = "1 tab daily days 1-2, rest day 3, repeat this cycle twice more";
-        for (String link : new String[]{". Then ", " then ", ", then "}) {
-            ParsedSig mixed = SigParser.parse(cycle + link + "1 tab daily x 5 days", ProductContext.EMPTY);
-            assertThat(mixed.suggestedQuantityText()).as(link).isEmpty();
-            assertThat(mixed.duration()).isEqualTo("0");
+        for (String start : new String[]{cycle, "1 tab daily x 2 days, 1 day off x 3 cycles",
+                "1 tab daily x 2 days then 1 day off x 3 cycles"}) {
+            for (String link : new String[]{". Then ", " then ", ", then "}) {
+                String next = start + link + "1 tab daily";
+                ParsedSig mixed = SigParser.parse(next + " x 5 days", ProductContext.EMPTY);
+                assertThat(mixed.suggestedQuantityText()).as(next).isEqualTo("11");
+                assertThat(mixed.duration()).isEqualTo("14");
+                assertThat(mixed.frequencyCode()).isEmpty();
+                assertThat(SigParser.parse(next + " for a total of 14 days", ProductContext.EMPTY)
+                        .suggestedQuantityText()).isEqualTo("11");
+                assertThat(SigParser.lengthCoveredBy(next, ProductContext.EMPTY, java.math.BigDecimal.valueOf(11)))
+                        .isEqualTo(new SigParser.Length("14", "D"));
+            }
         }
         assertThat(SigParser.parse(cycle + ".", ProductContext.EMPTY).suggestedQuantityText()).isEqualTo("6");
+        for (String link : new String[]{". ", " or ", " and "}) {
+            assertThat(SigParser.parse(cycle + link + "1 tab daily x 5 days", ProductContext.EMPTY)
+                    .suggestedQuantityText()).isEmpty();
+        }
+    }
+
+    @Test
+    void shouldApplyDailyLimitsAcrossTreatmentPhases_whenTheFrequencyChangesAfterRepeats() {
+        String text = "1 tab BID days 1-2, rest day 3, repeat this cycle once more then 2 tab daily x 4 days";
+        ParsedSig course = SigParser.parse(text + ". Max 2 tablets daily", ProductContext.EMPTY);
+        assertThat(course.suggestedQuantityText()).isEqualTo("16");
+        assertThat(course.duration()).isEqualTo("10");
+        assertThat(SigParser.parse(text + ". Max 1 tablet daily", ProductContext.EMPTY)
+                .suggestedQuantityText()).isEmpty();
     }
 
     @Test
