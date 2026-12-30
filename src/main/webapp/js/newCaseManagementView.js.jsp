@@ -628,7 +628,7 @@
     /**
      * Initializes the active note textarea after it is loaded via AJAX.
      * Resizes the textarea to fit content, scrolls it into view, binds
-     * wheel passthrough and input.autosize handlers, and sets focus.
+     * wheel passthrough and input.autosize handlers, and sets initial focus.
      * Called from ChartNotesAjax.jsp on initial note load.
      */
     function setupNotes() {
@@ -636,7 +636,17 @@
         var noteEl = document.getElementById(caseNote);
         if (!noteEl) return;
         var $caseNoteElement = jQuery(noteEl);
-        setCaretPosition(noteEl, noteEl.value.length);
+        // The note batch may arrive after the user has started navigating the ChartSpace
+        // headings or an add menu. Both setCaretPosition and jQuery.focus move keyboard focus.
+        var frame = typeof chartSpaceNotesOnly !== 'undefined' && chartSpaceNotesOnly && window.frameElement;
+        var chart = frame && frame.ownerDocument;
+        var focusNote = !chart || chart.activeElement === frame
+            || (chart.activeElement === chart.body && chart.hasFocus());
+        if (focusNote) {
+            setCaretPosition(noteEl, noteEl.value.length);
+        } else {
+            noteEl.setSelectionRange(noteEl.value.length, noteEl.value.length);
+        }
 
         // Scroll the wrapper so the note textarea is visible at the top
         scrollToNote();
@@ -648,7 +658,7 @@
             adjustCaseNote();
         });
 
-        $caseNoteElement.focus();
+        if (focusNote) $caseNoteElement.focus();
     }
 
     // Scrolls encMainDivWrapper so the active note textarea is at the top of the visible area
