@@ -1141,12 +1141,25 @@ if [ -z "$TEST_USER" ] || [ -z "$TEST_PASSWORD" ] \
   echo "FAIL initial administrator handoff credentials are incomplete or invalid"
   exit 1
 fi
-if ! RESET_PASSWORD='Carlos2026!Verify' DRUGREF_UPDATE_REQUIRE_STATUS=true \
-    node scripts/drugref-update-playwright-checks.js; then
-  echo "FAIL mandatory first-login password reset"
+if ! ADMIN_FILE=/etc/carlos-emr/initial-admin.txt NEW_PASSWORD='Carlos2026!Verify' \
+    node scripts/deb-login-playwright-checks.js; then
+  echo "FAIL packaged login checks (check reset outcome before retrying)"
   exit 1
 fi
 export TEST_PASSWORD='Carlos2026!Verify'
+# A separate session uses the new password. Patient Search supplies an active chart
+# with Rx access for both searches. On an intentionally empty install, expect
+# SKIP (exit 2) for a missing patient after the read-only status checks. A seeded
+# installation must pass. A rebuild requires a successful baseline search.
+if DRUGREF_UPDATE_TRIGGER=false DRUGREF_UPDATE_REQUIRE_STATUS=true \
+    node scripts/drugref-update-playwright-checks.js; then
+  echo "DrugRef smoke check passed"
+elif [ "$?" = 2 ] && [ "${INSTALL_DEMO_DATA:-true}" = false ]; then
+  echo "SKIP prescribing on the intentionally unseeded installation"
+else
+  echo "FAIL DrugRef smoke check after successful first login"
+  exit 1
+fi
 # DB-backed checks: root over the MariaDB unix socket (the password value is
 # ignored by unix_socket auth but the scripts require it to be set).
 export MYSQL_HOST=localhost MYSQL_USER=root MYSQL_PASSWORD=dummy MYSQL_DATABASE=carlos
@@ -1302,9 +1315,10 @@ export RX_FAX_SPOOL_DIR=/var/lib/carlos-emr/catalina/temp
 # Administration > Update Drugref (drugref-update-playwright-checks.js). Read-only by default:
 # it opens the page from the Administration panel and asserts the status panel and the status
 # relay answer. For an empty install, set DRUGREF_DEMOGRAPHIC_NO=none to check that ID 1
-# offers Patient Search without prescribing. This mode cannot trigger an update or test drug search.
-# On a populated fixture set DRUGREF_DEMOGRAPHIC_NO to a synthetic chart (default 1) and
-# DRUGREF_MISSING_DEMOGRAPHIC_NO to a known absent ID to check both paths in one run.
+# offers Patient Search without prescribing. Drug search reports SKIP (exit 2) after the
+# status checks and a rebuild is refused. On a populated installation, Patient Search
+# selects an active chart by default. Set DRUGREF_DEMOGRAPHIC_NO to select a specific
+# synthetic chart and DRUGREF_MISSING_DEMOGRAPHIC_NO to also check a known absent ID.
 # DRUGREF_UPDATE_TRIGGER=true also clicks the button and follows the rebuild to
 # its end (SUCCEEDED, date moved forward, drug search still answers). That rebuilds the DrugRef
 # database from DPD_BASE_URL in /etc/carlos-emr/drugref2.properties -- Health Canada's site

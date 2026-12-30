@@ -40,6 +40,10 @@
  *      rebuilds the DrugRef database from DPD_BASE_URL and takes 15-60 minutes
  *      against Health Canada; point DPD_BASE_URL at a local mirror in CI.
  *
+ * Patient Search selects one active chart with Rx access for both searches.
+ * Without one, a read-only run reports SKIP (exit 2) after checking status.
+ * A triggered run fails before rebuilding if it cannot establish a baseline.
+ *
  * Runs read-only by default (steps 1 and 2 only), so it is safe in the
  * deb-install suite loop (docs/ui-tests/deb-install-validation.md §6).
  *
@@ -49,7 +53,7 @@
  * that reset once and then logs in with it.
  * Optional: DRUGREF_UPDATE_TRIGGER (default false), DRUGREF_UPDATE_TIMEOUT_SEC
  *   (default 3600), DRUGREF_UPDATE_REQUIRE_STATUS (default false), CHROME_PATH,
- *   DRUGREF_DEMOGRAPHIC_NO (synthetic chart, default 1, or "none" for an empty install),
+ *   DRUGREF_DEMOGRAPHIC_NO (override automatic chart selection, or "none" for an empty install),
  *   DRUGREF_MISSING_DEMOGRAPHIC_NO (optional absent ID to test before the valid chart),
  *   DRUGREF_UPDATE_SCREENSHOT_DIR (default /tmp), DRUG_SEARCH_TERM (default "amox").
  */
@@ -57,7 +61,7 @@
 
 const legacyHarness=require('./lib/legacy-check');
 const { chromium } = require('playwright');
-const { shouldIgnoreHttpsErrors } = require('./lib/playwright-harness');
+const { shouldIgnoreHttpsErrors, SkipCheck } = require('./lib/playwright-harness');
 const {
   assert,
   assertNoPageErrors,
@@ -95,10 +99,10 @@ if (trigger) {
       + `non-loopback target ${host}. Run it against a disposable local install.`,
   );
 }
-const chart = process.env.DRUGREF_DEMOGRAPHIC_NO ?? '1';
+const chart = process.env.DRUGREF_DEMOGRAPHIC_NO;
 const missingChart = process.env.DRUGREF_MISSING_DEMOGRAPHIC_NO ?? (chart === 'none' ? '1' : '');
 const validId = (id) => /^[1-9]\d*$/.test(id) && Number(id) <= 2147483647;
-assert(validId(chart) || (chart === 'none' && !trigger),
+assert(chart === undefined || validId(chart) || (chart === 'none' && !trigger),
   'DRUGREF_DEMOGRAPHIC_NO must be a positive chart number (or "none" for read-only checks)');
 assert((!missingChart && chart !== 'none') || (validId(missingChart) && missingChart !== chart),
   'DRUGREF_MISSING_DEMOGRAPHIC_NO must name a different, absent chart');
@@ -135,17 +139,35 @@ async function checkMissingChart(context, recorder) {
   }
 }
 
+// A blank active search shows recent charts only. A comma supplies empty last
+// and first name prefixes and searches the active list, including on first login.
+// Let Patient Search exclude merged and inaccessible records for this session.
+async function prescribingPatient(page, baseUrl) {
+  const response = await gotoApp(page, baseUrl, '/demographic/DemographicSearch?search_mode=search_name'
+    + '&keyword=%2C&ptstatus=active&displaymode=Search&orderby=demographic_no&limit1=0&limit2=10&dboperation=search_titlename');
+  assert(response?.ok(), `Patient Search returned HTTP ${response?.status()}`);
+  await assertNotErrorPage(page, 'Patient Search');
+  const results = page.locator('#patientResults');
+  assert(await results.isVisible(), 'Patient Search results table is missing');
+  if (!await results.locator('td.demoIdSearch').count()) return null;
+  const row = results.locator('tr:has(button.rxBtn)').first();
+  assert(await row.count(), 'Patient Search returned charts without prescribing access');
+  const id = (await row.locator('td.demoIdSearch').innerText()).trim();
+  assert(/^[1-9]\d*$/.test(id), 'Patient Search returned an invalid demographic number');
+  return id;
+}
+
 /**
  * Searches for a drug through the prescribing UI, the way a clinician does, and returns the
  * number of matches. Deliberately not an XML-RPC call: what matters is that a prescriber can
  * find a drug, which exercises the search index, the Rx page and the relay together.
  */
-async function searchDrugs(context, config, recorder, term, label) {
+async function searchDrugs(context, config, recorder, demographicNo, term, label) {
   const rxPage = await context.newPage();
   wirePage(rxPage, label, recorder);
   try {
-    const response = await gotoApp(rxPage, config.baseUrl, `/rx/choosePatient?demographicNo=${chart}`);
-    assert(response?.ok(), `Rx picker returned HTTP ${response?.status()}`);
+    const picker = await gotoApp(rxPage, config.baseUrl, `/rx/choosePatient?demographicNo=${demographicNo}`);
+    assert(picker?.ok(), `${label}: Rx picker returned HTTP ${picker?.status()}`);
     assert(!await rxPage.locator('#rx-patient-unavailable').isVisible(),
       'Synthetic chart unavailable. Set DRUGREF_DEMOGRAPHIC_NO to an existing synthetic chart or "none" on an empty install.');
     await rxPage.waitForLoadState('networkidle', { timeout: 30000 }).catch(() => {});
@@ -155,6 +177,7 @@ async function searchDrugs(context, config, recorder, term, label) {
       rxPage.waitForResponse((r) => r.url().includes('/rx/searchDrug') && r.request().method() === 'POST', { timeout: 60000 }),
       searchBox.pressSequentially(term, { delay: 120 }),
     ]);
+    assert(searchResponse.ok(), `${label}: search returned HTTP ${searchResponse.status()}`);
     const payload = await searchResponse.json();
     return Array.isArray(payload.results) ? payload.results.length : 0;
   } finally {
@@ -286,6 +309,7 @@ async function checkUncertainUpdateResponse(context) {
 }
 
 legacyHarness.runLegacyCheck('drugref-update',async({cancellation})=>{
+  let phase = 'login';
   const recorder = createRecorder();
   const browser = await chromium.launch({...(getLaunchOptions(config.chromePath)),...legacyHarness.NO_PLAYWRIGHT_SIGNAL_HANDLING});
   try {
@@ -302,6 +326,7 @@ legacyHarness.runLegacyCheck('drugref-update',async({cancellation})=>{
     await landing.close();
     cancellation?.throwIfCancelled();
 
+    phase = 'administration and verification';
     // Reach the page the way an operator does: the Administration panel's link
     // opens it in a popup window.
     const admin = await context.newPage();
@@ -364,23 +389,33 @@ legacyHarness.runLegacyCheck('drugref-update',async({cancellation})=>{
     cancellation?.throwIfCancelled();
     console.log(`STEP 1 verify: PASS (${verify.drugDatabase} ${verify.version}, last update ${dateBefore})`);
 
+    phase = 'pre-update prescribing';
     // Step 1b: drug search works BEFORE the update. Without this the post-update search below
     // cannot distinguish "the rebuild broke prescribing" from "prescribing was already broken",
     // which is the whole question an operator is asking when they press the button.
     // The Rx picker has minLength: 3 (SearchDrug3.jsp), so a shorter term emits no POST at all
     // and searchDrugs would sit out its 60s timeout instead of saying why.
-    if (missingChart) await checkMissingChart(context, recorder);
+    if (missingChart) {
+      await checkMissingChart(context, recorder);
+      cancellation?.throwIfCancelled();
+      console.log('STEP 1b unavailable chart: PASS (returned to Patient Search)');
+    }
+    const demographicNo = chart === 'none' ? null : chart ?? await prescribingPatient(admin, config.baseUrl);
+    cancellation?.throwIfCancelled();
     let foundBefore;
-    if (chart === 'none') {
-      console.log('STEP 1b unavailable chart: PASS (empty install, drug search not exercised)');
+    const missingFixture = 'no active patient fixture for prescribing';
+    if (!demographicNo) {
+      assert(!trigger, `${missingFixture}; refusing to rebuild without a baseline search`);
+      console.log(`STEP 1b search (before): SKIP (${missingFixture})`);
     } else {
       assert(searchTerm.length >= 3, `DRUG_SEARCH_TERM must be at least 3 characters, got "${searchTerm}"`);
-      foundBefore = await searchDrugs(context, config, recorder, searchTerm, 'drug-search-before');
+      foundBefore = await searchDrugs(context, config, recorder, demographicNo, searchTerm, 'drug-search-before');
       cancellation?.throwIfCancelled();
       assert(foundBefore > 0, `drug search for "${searchTerm}" found nothing BEFORE any update: the installed dataset is already unusable`);
       console.log(`STEP 1b search (before): PASS ("${searchTerm}" -> ${foundBefore} result(s))`);
     }
 
+    phase = 'status and recovery display';
     // Step 2: the status relay answers JSON with a state the page can act on.
     const statusReply = await callStatus(popup);
     cancellation?.throwIfCancelled();
@@ -417,6 +452,7 @@ legacyHarness.runLegacyCheck('drugref-update',async({cancellation})=>{
     cancellation?.throwIfCancelled();
       console.log('STEP 3 trigger: SKIPPED (set DRUGREF_UPDATE_TRIGGER=true to rebuild the DrugRef database)');
     } else {
+      phase = 'update';
       // Step 3: click, and follow the run to its end.
       const [startResponse] = await Promise.all([
         popup.waitForResponse((r) => r.url().includes(ENDPOINT) && postedMethod(r) === 'updateDB', { timeout: 60000 }),
@@ -492,7 +528,8 @@ legacyHarness.runLegacyCheck('drugref-update',async({cancellation})=>{
       // And prescribing still finds drugs in the REBUILT dataset. This is the one that
       // matters: the original defect left the drug tables empty, so search answered nothing
       // and the page reported success anyway.
-      const foundAfter = await searchDrugs(context, config, recorder, searchTerm, 'drug-search-after');
+      phase = 'post-update prescribing';
+      const foundAfter = await searchDrugs(context, config, recorder, demographicNo, searchTerm, 'drug-search-after');
     cancellation?.throwIfCancelled();
       assert(foundAfter > 0, `drug search for "${searchTerm}" found ${foundBefore} result(s) before the update and NOTHING after it: the rebuild destroyed the dataset`);
       console.log(`STEP 3d search (after): PASS ("${searchTerm}" -> ${foundAfter} result(s), was ${foundBefore} before)`);
@@ -507,12 +544,14 @@ legacyHarness.runLegacyCheck('drugref-update',async({cancellation})=>{
     assertNoPageErrors(recorder);
     await context.close();
     cancellation?.throwIfCancelled();
+    if (!demographicNo) throw new SkipCheck(missingFixture);
     console.log('PASS drugref update page');
   } catch (error) {
-    console.error('FAIL drugref update Playwright check');
+    if (error instanceof SkipCheck) throw error;
+    console.error(`FAIL drugref update Playwright check: ${phase}`);
     console.error(error.stack || error.message);
     console.error(JSON.stringify(buildFailureDetails(recorder), null, 2));
-    process.exitCode = 1;
+    throw new Error(`${phase}: ${error.message}`, { cause: error });
   } finally {
     await browser.close();
   }
