@@ -61,7 +61,6 @@ Each belongs to the module that owns the page. Look in the patch of the module f
 | D24 | integration | nine addresses of the sign-out have no answer of their own for one of their results |
 | D26 | all | a missing parameter gives a blank page with 200 |
 | D30 | all | JSON answers name different character sets |
-| D87 | rx | `/prevention/AddPrevention` for a patient with a stored consent for the immunization registry saves, then answers 500: `prevention/review.jsp` calls `toInstant()` on a `java.sql.Date` |
 | R1 | maintainers | a fault that was there before (#7646): every change of a tickler overwrites its creation date, because the column says `ON UPDATE current_timestamp()`. Needs a migration |
 
 ## Entries of the modules without a row yet
@@ -132,6 +131,10 @@ D144. The older upload form now submits its selected file once using the mailbox
 ## MCEDT file details
 
 D145. Asking for file details without selecting a file now returns 400 before contacting the service. Returning to Update without a selection shows the saved list or an empty list. Both pages used to ask the service for details of an empty selection. `McedtResourceSelectionUnitTest` checks both pages with and without selected files.
+
+## Immunization registry review
+
+D87. Saving an immunization for registry review could store the dose and then show a server error. The review now accepts both new and older message dates. It still counts the fourteenth calendar day as current and reports a missing administration date before submission. `DhirReviewJspBrowserIntegrationTest` loads the review in a browser and `DhirReviewDatesUnitTest` checks the boundary.
 
 ## Test fixtures
 

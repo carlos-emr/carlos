@@ -30,9 +30,7 @@
 --%>
 
 <%@page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
-<%@page import="java.time.LocalDate" %>
-<%@page import="java.time.ZoneId" %>
-<%@page import="java.time.temporal.ChronoUnit" %>
+<%@page import="io.github.carlos_emr.carlos.prevention.DhirReviewDates" %>
 <%@page import="org.hl7.fhir.dstu3.model.Coding" %>
 <%@page import="org.hl7.fhir.dstu3.model.CodeableConcept" %>
 <%@page import="org.hl7.fhir.dstu3.model.Practitioner.PractitionerQualificationComponent" %>
@@ -281,7 +279,6 @@
             CVCImmunization cvcImm = cvcManager.getBrandNameImmunizationBySnomedCode(LoggedInInfo.getLoggedInInfoFromSession(request), getVaccineCode(immunization, 0));
             boolean ispa = false;
             boolean external = !immunization.getPrimarySource();
-            boolean historical = isHistorical(immunization.getDate(), timestamp);
 
             if (cvcImm != null) {
                 ispa = cvcImm.isIspa();
@@ -291,9 +288,11 @@
                 validationErrors.add("Missing required immunization SNOMED identifier");
             }
 
-            if (immunization.getDate() == null) {
+            Date administered = immunization.getDate();
+            if (administered == null) {
                 validationErrors.add("Missing required immunization date");
             }
+            boolean historical = DhirReviewDates.isHistorical(administered, timestamp);
 
             if (!immunization.getPrimarySource() && immunization.getReportOrigin() == null) {
                 validationErrors.add("Missing required report origin. This is requied when primary source is false");
@@ -1063,15 +1062,5 @@
             return i.getExplanation().getReason().get(0).getCoding().get(0).getDisplay();
         }
         return null;
-    }
-
-    boolean isHistorical(Date dateOfAdministration, Date timestamp) {
-        LocalDate adminDate = dateOfAdministration.toInstant().atZone(ZoneId.systemDefault()).toLocalDate();
-        LocalDate tsDate = timestamp.toInstant().atZone(ZoneId.systemDefault()).toLocalDate();
-        long days = ChronoUnit.DAYS.between(adminDate, tsDate);
-        if (days > 14) {
-            return true;
-        }
-        return false;
     }
 %>

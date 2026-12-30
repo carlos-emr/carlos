@@ -72,7 +72,8 @@ class DhirReviewJspBrowserIntegrationTest {
                         }
                         var session=request.getSession();session.setAttribute("userrole","doctor");session.setAttribute("user","FAKE");
                         LoggedInInfo.setLoggedInInfoIntoSession(session,mock(LoggedInInfo.class));
-                        request.setAttribute("bundle",bundle());request.setAttribute("demographicNo","42");request.setAttribute("preventionId",7);
+                        request.setAttribute("bundle", bundle(request.getParameter("dates")));
+                        request.setAttribute("demographicNo","42");request.setAttribute("preventionId",7);
                         if ("true".equals(request.getParameter("completed"))) {
                             request.setAttribute("completedPrevention", Map.of(
                                     "patient", "42", "provider", "99", "type", "Inf", "date", "2026-10-03"));
@@ -92,6 +93,7 @@ class DhirReviewJspBrowserIntegrationTest {
                     assertThat(browser.executeScript("return document.characterSet")).isEqualTo("UTF-8");
                     assertThat(browser.executeScript("return document.querySelector('script[data-patient]')")).isNull();
                     assertCompletionBeforeDhirDecision(browser);
+                    assertReviewDates(browser, origin);
                 }
             } finally {try {tomcat.stop();tomcat.destroy();} finally {ReflectionTestUtils.setField(SpringUtils.class,"beanFactory",previous);}}
         }
@@ -126,6 +128,39 @@ class DhirReviewJspBrowserIntegrationTest {
     }
 
     private static void copy(Path from,Path to) throws Exception {Files.createDirectories(to.getParent());Files.copy(from,to,StandardCopyOption.REPLACE_EXISTING);}
+    private static void assertReviewDates(RenderBrowser browser, String origin) {
+        for (String dates : List.of("legacyMessage", "storedDose", "jdbcTimestamp", "missingDose")) {
+            browser.get(origin + "/fixture/review?dates=" + dates);
+            assertThat(browser.executeScript("return document.title")).as(dates)
+                    .isEqualTo("CARLOS Prevention Review Screen");
+            assertThat(browser.executeScript("return document.querySelector('input[name=uuid]').value"))
+                    .as(dates).isEqualTo(BUNDLE_ID);
+            String review = (String) browser.executeScript("return document.body.innerText");
+            if ("missingDose".equals(dates)) {
+                assertThat(review).contains("Missing required immunization date");
+                assertThat(browser.executeScript("return document.querySelector('input[value=Submit]').disabled"))
+                        .isEqualTo(true);
+            } else {
+                assertThat(review).as(dates).doesNotContain("Missing required immunization date");
+            }
+        }
+    }
+
+    private static Bundle bundle(String dates) {
+        Bundle bundle = bundle();
+        if (dates == null) return bundle;
+        MessageHeader message = (MessageHeader) bundle.getEntryFirstRep().getResource();
+        Immunization dose = (Immunization) bundle.getEntry().getLast().getResource();
+        switch (dates) {
+            case "legacyMessage" -> message.setTimestamp(new java.sql.Date(message.getTimestamp().getTime()));
+            case "storedDose" -> dose.setDate(new java.sql.Date(dose.getDate().getTime()));
+            case "jdbcTimestamp" -> message.setTimestamp(new java.sql.Timestamp(message.getTimestamp().getTime()));
+            case "missingDose" -> dose.setDate(null);
+            default -> throw new IllegalArgumentException("Unknown date fixture");
+        }
+        return bundle;
+    }
+
     private static Bundle bundle() {
         var bundle=new Bundle();bundle.setId(BUNDLE_ID);
         var header=new MessageHeader();header.setAuthor(new Reference("Practitioner/1"));header.setSender(new Reference().setDisplay(PAYLOAD));
