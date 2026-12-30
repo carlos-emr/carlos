@@ -541,9 +541,9 @@ public class HrmInboxListAndCategoryController extends PageSupport {
     }
 
     private Collection<HRMDocumentToDemographic> resolveDemographicLinks(HRMDocument doc) {
-        Set<HRMDocumentToDemographic> eagerLinks = doc.getMatchedDemographics();
-        if (eagerLinks != null && !eagerLinks.isEmpty()) {
-            return eagerLinks;
+        Set<HRMDocumentToDemographic> pageLinks = doc.getMatchedDemographics();
+        if (pageLinks != null && !pageLinks.isEmpty()) {
+            return pageLinks;
         }
         if (doc.getId() == null) {
             return List.of();

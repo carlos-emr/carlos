@@ -49,22 +49,26 @@ import java.util.Map;
  * @param maxima     List of Maximum the most that may be taken
  * @param dispensed  Dispensed the count written for the pharmacy, or {@code null}
  * @param doubts     List of Doubtful what stands in the way of a quantity; empty when nothing does
+ * @param conditions List of conditions and the actions they govern
  * @since 2026-12-22
  */
 record SigReading(List<Step> steps, Method method, List<String> routes, boolean onBody, boolean asNeeded,
         boolean onOccasion, int cycles, int daysOff, boolean again, ExactAmount againAfter, List<Maximum> maxima,
-        Dispensed dispensed, List<Doubtful> doubts) {
+        Dispensed dispensed, List<Doubtful> doubts, List<SigPhrase.OnCondition> conditions) {
 
     SigReading(List<Step> steps, Method method, List<String> routes, boolean onBody, boolean asNeeded,
             boolean onOccasion, int cycles, int daysOff, boolean again, List<Maximum> maxima, Dispensed dispensed,
             List<Doubtful> doubts) {
         this(steps, method, routes, onBody, asNeeded, onOccasion, cycles, daysOff, again, null, maxima, dispensed,
-                doubts);
+                doubts, List.of());
     }
 
     /** The reading of a direction that says nothing. */
     static final SigReading EMPTY = new SigReading(List.of(new Step(List.of(), null, 0, null, false, null)),
-            Method.NONE, List.of(), false, false, false, 0, 0, false, null, List.of(), null, List.of());
+            Method.NONE, List.of(), false, false, false, 0, 0, false, null, List.of(), null, List.of(), List.of());
+
+    /** How the step starts relative to the preceding one. Within-day slots share one step. */
+    enum Relation { FIRST, SUCCESSIVE, CONCURRENT, ALTERNATIVE, POSSIBLE_RESTATEMENT, UNRESOLVED }
 
     /**
      * One step of a course.
@@ -73,11 +77,20 @@ record SigReading(List<Step> steps, Method method, List<String> routes, boolean 
      * @param course    Course how long it lasts, or {@code null}
      * @param doseCount int how many doses it has, when the direction counts doses instead of days; otherwise 0
      * @param counted   Dispensed the count written beside it, or {@code null}
-     * @param alongside boolean whether it starts on the same day as the step before, at another place or time of day
+     * @param relation  Relation evidence for the boundary with the preceding step
      * @param startDay  DayOfWeek first day named for this step, or {@code null} if none is written
      */
-    record Step(List<TimedDose> doses, Course course, int doseCount, Dispensed counted, boolean alongside,
+    record Step(List<TimedDose> doses, Course course, int doseCount, Dispensed counted, Relation relation,
             DayOfWeek startDay) {
+
+        Step(List<TimedDose> doses, Course course, int doseCount, Dispensed counted, boolean alongside,
+                DayOfWeek startDay) {
+            this(doses, course, doseCount, counted, alongside ? Relation.CONCURRENT : Relation.FIRST, startDay);
+        }
+
+        boolean alongside() {
+            return relation == Relation.CONCURRENT || relation == Relation.ALTERNATIVE;
+        }
 
         /** Whether any dose is restricted to particular days of the week. */
         boolean calendarDependent() {
@@ -176,8 +189,29 @@ record SigReading(List<Step> steps, Method method, List<String> routes, boolean 
      * @param schedule  Schedule how often, or {@code null}
      * @param site      Site where, or {@code null}
      * @param wholeDose boolean whether the amount is for all places together
+     * @param condition SigText.Span condition on this administration or null
      */
-    record TimedDose(Dose dose, Schedule schedule, Site site, boolean wholeDose) {
+    record TimedDose(Dose dose, Schedule schedule, Site site, boolean wholeDose, SigText.Span condition,
+                     ParsedSig.Division division) {
+        TimedDose(Dose dose, Schedule schedule, Site site, boolean wholeDose) {
+            this(dose, schedule, site, wholeDose, null, null);
+        }
+    }
+
+    /** Distinguish need, conditions and unresolved scope even though the legacy PRN flag is boolean. */
+    ParsedSig.Use use() {
+        if (conditions.stream().anyMatch(c -> c.target() == SigPhrase.OnCondition.Target.UNRESOLVED)) {
+            return ParsedSig.Use.UNRESOLVED;
+        }
+        if (asNeeded) {
+            return ParsedSig.Use.AS_NEEDED;
+        }
+        return conditions.isEmpty() ? ParsedSig.Use.SCHEDULED : ParsedSig.Use.CONDITIONAL;
+    }
+
+    boolean variableUse() {
+        return asNeeded || !conditions.isEmpty() || steps.stream().flatMap(step -> step.doses().stream())
+                .anyMatch(dose -> dose.dose() != null && !dose.dose().isFixed());
     }
 
     /**

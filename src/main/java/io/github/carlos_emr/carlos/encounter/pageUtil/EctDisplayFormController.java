@@ -41,6 +41,7 @@ import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.form.engine.availability.FormAccess;
 import io.github.carlos_emr.carlos.form.engine.status.HandlerProblem;
 import io.github.carlos_emr.carlos.form.engine.history.ChartForms;
+import io.github.carlos_emr.carlos.form.engine.history.ChartOpening;
 import io.github.carlos_emr.carlos.form.engine.history.FormHistory;
 import io.github.carlos_emr.carlos.form.engine.history.HistoryEntry;
 import io.github.carlos_emr.carlos.form.engine.operation.HistoryMarkResolver.Mark;
@@ -87,7 +88,8 @@ public class EctDisplayFormController extends EctDisplayController {
         } else {
             try {
                 // First, because somebody with the right of billing alone gets no box when no form asks for it.
-                ChartForms forms = formHistory.chart(loggedInInfo, Integer.parseInt(bean.demographicNo));
+                ChartForms forms = ChartOpening.SIDEBAR.read(request.getParameter("formOpening"),
+                        () -> formHistory.chart(loggedInInfo, Integer.parseInt(bean.demographicNo)));
                 String winName = "Forms" + bean.demographicNo;
 
                 // set text for lefthand module title

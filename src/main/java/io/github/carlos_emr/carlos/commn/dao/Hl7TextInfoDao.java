@@ -154,6 +154,10 @@ public interface Hl7TextInfoDao extends AbstractDao<Hl7TextInfo>, CdsExportPatie
 
     public List<Object[]> findByDemographicId(Integer demographicNo);
 
+    /**
+     * Returns matching rows in descending lab number order. Null or empty input
+     * returns an empty list without querying the database.
+     */
     public List<Hl7TextInfo> findByLabIdList(List<Integer> labIds);
 
     public List<Object[]> findLabsViaMagic(String status, String providerNo, String patientFirstName,

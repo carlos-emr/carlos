@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.ui.servlet;
 import io.github.carlos_emr.carlos.casemgmt.dao.ClientImageDAO;
 import io.github.carlos_emr.carlos.casemgmt.model.ClientImage;
 import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
+import io.github.carlos_emr.carlos.commn.dao.SecRoleDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.SecObjPrivilege;
 import io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey;
@@ -71,6 +72,7 @@ class ImageRenderingPatientAccessUnitTest extends CarlosUnitTestBase {
         role.setProviderNo("999998"); role.setRoleName("photo-reader");
         when(roles.findActiveByProviderNo("999998")).thenReturn(List.of(role));
         ReflectionTestUtils.setField(policy, "secUserRoleDao", roles);
+        ReflectionTestUtils.setField(policy, "secRoleDao", mock(SecRoleDao.class));
         SecObjPrivilegeDao privilegeRows = createAndRegisterMock(SecObjPrivilegeDao.class);
         when(privilegeRows.findByObjectNames(any())).thenAnswer(invocation -> {
             Collection<String> names = invocation.getArgument(0);

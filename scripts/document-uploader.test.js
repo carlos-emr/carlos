@@ -12,25 +12,30 @@ const { after, before, test } = require('node:test');
 const { launchTestChromium } = require('./lib/test-chromium');
 
 const ROOT = path.join(__dirname, '..');
-const LABELS = Object.fromEntries(fs.readFileSync(path.join(ROOT, 'src/main/resources/oscarResources_en.properties'), 'utf8')
-  .split(/\r?\n/).map((line) => /^([\w.-]+)\s*[=:]\s*(.*)$/.exec(line)).filter(Boolean).map(([, key, value]) => [key, value]));
+function labelsFor(locale) {
+  const bundle = fs.readFileSync(path.join(ROOT, `src/main/resources/oscarResources_${locale}.properties`), 'utf8');
+  return Object.fromEntries(bundle.split(/\r?\n/).map((line) => /^([\w.-]+)\s*[=:]\s*(.*)$/.exec(line))
+    .filter(Boolean).map(([, key, value]) => [key, value.replace(/\\u([a-fA-F0-9]{4})/g,
+      (_, code) => String.fromCharCode(parseInt(code, 16)))]));
+}
 const STORED = { status: 200, body: (name) => JSON.stringify([{ name, size: 9 }]) };
 
 /** The page with its JSP expressions filled in: one queue, no providers, Pending Docs. */
-function uploaderPage() {
+function uploaderPage(locale) {
+  const labels = labelsFor(locale);
   const jsp = fs.readFileSync(path.join(ROOT, 'src/main/webapp/WEB-INF/jsp/documentManager/documentUploader.jsp'), 'utf8')
     .replace(/<%--[\s\S]*?--%>/g, '').replace(/<%@[\s\S]*?%>/g, '');
   const values = {
-    'pageContext.request.locale.language': 'en', 'pageContext.request.contextPath': '',
+    'pageContext.request.locale.language': locale, 'pageContext.request.contextPath': '',
     'uploaderViewModel.uploadDestination()': 'pendingDocs', 'uploaderViewModel.incomingFolder()': 'Mail',
     'uploaderViewModel.selectedProviderNo()': '0', 'uploaderViewModel.selectedQueueId()': '1',
   };
-  for (const [, key, name] of jsp.matchAll(/<fmt:message key="([^"]+)" var="([^"]+)"\/>/g)) values[name] = LABELS[key];
+  for (const [, key, name] of jsp.matchAll(/<fmt:message key="([^"]+)" var="([^"]+)"\/>/g)) values[name] = labels[key];
   const html = jsp.replace(/<fmt:message key="[^"]+" var="[^"]+"\/>|<fmt:setBundle[^>]*\/>/g, '')
     .replace(/<c:forEach var="q"[\s\S]*?<\/c:forEach>/, '<option value="1" selected>default</option>')
     .replace(/<c:forEach[\s\S]*?<\/c:forEach>/g, '').replace(/<c:if [\s\S]*?<\/c:if>/g, '')
     .replace(/<csrf:tokenname\/>/g, 'CSRF-TOKEN').replace(/<csrf:tokenvalue\/>/g, 'FAKE-TOKEN')
-    .replace(/<fmt:message key="([^"]+)"\/>/g, (_, key) => LABELS[key])
+    .replace(/<fmt:message key="([^"]+)"\/>/g, (_, key) => labels[key])
     .replace(/\$\{carlos:\w+\(([\w.()]+)\)\}/g, (whole, name) => {
       assert.ok(Object.hasOwn(values, name), `No fixture value for ${whole}`);
       return values[name];
@@ -43,7 +48,7 @@ let browser;
 before(async () => { browser = await launchTestChromium(); });
 after(async () => { await browser?.close(); });
 
-async function withUploader(steps) {
+async function withUploader(steps, locale = 'en') {
   const context = await browser.newContext();
   const sent = [];
   const waiting = [];
@@ -52,7 +57,7 @@ async function withUploader(steps) {
     await context.route('**/*', (route) => {
       const request = route.request();
       if (request.method() !== 'POST') {
-        return route.fulfill(request.isNavigationRequest() ? { contentType: 'text/html', body: uploaderPage() } : { status: 404 });
+        return route.fulfill(request.isNavigationRequest() ? { contentType: 'text/html', body: uploaderPage(locale) } : { status: 404 });
       }
       sent.push(/filename="([^"]+)"/.exec(request.postDataBuffer().toString('latin1'))[1]);
       waiting.push(route);
@@ -90,6 +95,26 @@ async function withUploader(steps) {
 }
 
 const uploaded = (...names) => names.map((name) => `${name} — Uploaded (${name})`);
+
+test('Spanish uploader labels the file picker, accepts a removed file again and reports success', () => withUploader(async (uploader) => {
+  const { page } = uploader;
+  assert.equal(await page.title(), 'Cargar múltiples documentos');
+  assert.deepEqual(await page.locator('#destinationDrop option').allTextContents(), ['Documentos pendientes', 'Documentos Entrantes']);
+  assert.equal(await page.locator('#drop-area').getAttribute('role'), null);
+  assert.equal(await page.locator('#drop-area').getAttribute('tabindex'), null);
+  assert.equal(await page.getByLabel('Seleccionar archivos PDF para cargar').count(), 1);
+  assert.equal(await page.locator('#drop-hint').textContent(), 'Suelte los archivos PDF aquí o selecciónelos abajo.');
+  assert.equal(await page.getByRole('button', { name: 'Agregar múltiples documentos' }).count(), 1);
+  assert.equal(await page.getByRole('button', { name: 'Restablecer' }).count(), 1);
+  await uploader.choose('FAKE-1.pdf');
+  await uploader.remove(0);
+  assert.equal(await page.inputValue('#fileInput'), '');
+  await uploader.choose('FAKE-1.pdf');
+  await page.getByRole('button', { name: 'Cargar', exact: true }).click();
+  await uploader.answer('FAKE-1.pdf');
+  await uploader.finished();
+  assert.deepEqual(await uploader.rows(), ['FAKE-1.pdf — Cargado (FAKE-1.pdf)']);
+}, 'es'));
 
 test('sends every file when nothing is removed', () => withUploader(async (uploader) => {
   await uploader.choose('FAKE-1.pdf', 'FAKE-2.pdf');

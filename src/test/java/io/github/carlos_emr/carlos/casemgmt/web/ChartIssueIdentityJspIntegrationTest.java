@@ -208,7 +208,7 @@ class ChartIssueIdentityJspIntegrationTest {
         // ChartNotes.jsp catches rendering errors. A partial HTTP 200 must not pass this test.
         assertThat(html.select("script[src$=/js/chartNotes.js][integrity^=sha384-]")).hasSize(1);
         assertThat(html.select("button[data-note-action=collapse]")).hasSize(1);
-        // newCaseManagementView.js.jsp's changeDiagnosis(issueId) writes the clicked issue's id here.
+        // newCaseManagementView.js's changeDiagnosis(issueId) writes the clicked issue's id here.
         Element form = html.selectFirst("form[name=caseManagementEntryForm]");
         assertThat(form.id()).isEqualTo("caseManagementEntryForm");
         assertThat(form.attr("action")).isEqualTo(JspRenderServer.CONTEXT_PATH + "/CaseManagementEntry");

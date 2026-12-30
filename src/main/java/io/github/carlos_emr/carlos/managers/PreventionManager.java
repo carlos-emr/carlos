@@ -132,7 +132,7 @@ public interface PreventionManager {
     Set<String> getHiddenItems();
 
     /**
-     * Returns lightweight prevention DTOs for a demographic, bypassing the EAGER
+     * Returns lightweight prevention DTOs for a demographic, bypassing the
      * PreventionExt collection. Enforces read privilege check.
      *
      * @param loggedInInfo LoggedInInfo the logged-in user context

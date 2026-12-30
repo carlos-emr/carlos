@@ -58,6 +58,7 @@ import io.github.carlos_emr.carlos.managers.FormsManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.EformContentUnavailableException;
+import io.github.carlos_emr.carlos.utility.EformTextOverflowException;
 import io.github.carlos_emr.carlos.utility.PDFGenerationException;
 
 import io.github.carlos_emr.carlos.util.StringUtils;
@@ -107,6 +108,7 @@ public class DocumentPreviewController extends PageSupport {
         INVALID_REQUEST("invalid_request", "Invalid preview request."),
         EDOC_RENDER_FAILED("edoc_render_failed", "Failed to render document PDF."),
         // The eForm render messages come from the resource bundle, in the page's language (#6162).
+        EFORM_TEXT_OVERFLOW("eform_text_overflow", EFormRenderMessage.TEXT_OVERFLOW),
         EFORM_RENDER_FAILED("eform_render_failed", EFormRenderMessage.PREVIEW_RENDER_FAILED),
         EFORM_RENDER_BUSY("eform_render_busy", EFormRenderMessage.PREVIEW_RENDER_BUSY),
         EFORM_APPROVAL_INVALID("eform_approval_invalid", EFormRenderMessage.PREVIEW_APPROVAL_INVALID),
@@ -356,7 +358,8 @@ public class DocumentPreviewController extends PageSupport {
             // The renderer writes this message for the administrator, without patient data.
             logger.error("Error occurred while rendering eForm {}. {} {}", LogSafe.sanitizeObject(eFormId),
                     LogSafe.sanitize(e.getMessage(), 500), LogSafe.exceptionTrace(e));
-            generateResponse(request, response, PreviewError.EFORM_RENDER_FAILED);
+            generateResponse(request, response, e instanceof EformTextOverflowException
+                    ? PreviewError.EFORM_TEXT_OVERFLOW : PreviewError.EFORM_RENDER_FAILED);
         }
     }
 

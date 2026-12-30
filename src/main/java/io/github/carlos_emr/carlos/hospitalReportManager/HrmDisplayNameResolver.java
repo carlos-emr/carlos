@@ -221,11 +221,9 @@ final class HrmDisplayNameResolver {
             if (ruleRepo == null) {
                 return "";
             }
+            // findApplicable already checks blank mnemonics for both the sending facility and wildcard rules.
             HrmFacilitySubClassRule rule =
                     ruleRepo.findApplicable(reportClass, subClassName, sendingFacilityId, mnemonic);
-            if (rule == null && mnemonic != null) {
-                rule = ruleRepo.findApplicable(reportClass, subClassName, sendingFacilityId, null);
-            }
             if (rule != null && rule.getSubClassDescription() != null && !rule.getSubClassDescription().isBlank()) {
                 return rule.getSubClassDescription().trim();
             }

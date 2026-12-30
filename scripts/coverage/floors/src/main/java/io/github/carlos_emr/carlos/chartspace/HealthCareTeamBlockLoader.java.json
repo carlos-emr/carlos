@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/chartspace/HealthCareTeamBlockLoader.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 60,
-    "lines": 75.0,
-    "instructions": 76.45161290322581,
-    "branches": 51.851851851851855,
-    "sourceBlob": "7e9d0bc5be25073126aa9a6aefecd0bee11cf14f"
+    "executableLines": 61,
+    "lines": 75.40983606557377,
+    "instructions": 76.92307692307692,
+    "branches": 53.7037037037037,
+    "sourceBlob": "942c1a4fac6345eb308e8e45c38953b499f1ac27"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "88359d986c5c02c9af97c86292b3245b9c9b30d023ef1f5f15e20524b02eefc2"
 }

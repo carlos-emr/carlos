@@ -24,14 +24,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DisplayName("eChart folded note expands from any click inside it")
 class EChartFoldedNoteExpandScriptRegressionTest {
 
-    private static final Path CASE_MANAGEMENT_JS = Path.of("src/main/webapp/js/newCaseManagementView.js.jsp");
+    private static final Path CASE_MANAGEMENT_JS = Path.of("src/main/webapp/js/newCaseManagementView.js");
 
     @Test
     @DisplayName("should expand the note whose div holds the click, not the clicked element's id")
     void shouldExpandNoteHoldingClick_whenClickLandsOnChildWithoutId() throws IOException {
         String source = Files.readString(CASE_MANAGEMENT_JS, StandardCharsets.UTF_8);
         int start = source.indexOf("function xpandView(e) {");
-        assertThat(start).as("newCaseManagementView.js.jsp defines xpandView").isPositive();
+        assertThat(start).as("newCaseManagementView.js defines xpandView").isPositive();
         String xpandView = source.substring(start, source.indexOf("\n    function ", start + 1));
 
         assertThat(xpandView).doesNotContain("xpandViewById(Event.element(e).id)")

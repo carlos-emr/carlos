@@ -19,9 +19,11 @@
 package io.github.carlos_emr.carlos.inboxhub.display;
 
 import java.util.ArrayList;
+import java.util.List;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import org.apache.commons.lang3.math.NumberUtils;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
@@ -39,45 +41,19 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
 import io.github.carlos_emr.carlos.mds.data.CategoryData;
+import io.github.carlos_emr.carlos.mds.data.PatientInfo;
 
 /**
- * Struts2 action for managing the Inbox Hub interface in the OpenO EMR system.
- * <p>
- * The Inbox Hub provides healthcare providers with a centralized interface to view and manage
- * incoming medical results including laboratory reports, clinical documents, and Hospital Report
- * Manager (HRM) data. This action handles three primary display modes: form view (summary counts),
- * list view (paginated results), and detailed view (expanded results display).
- * </p>
- * <p>
- * This action follows the 2Action naming convention, indicating it is part of the Struts 1.x to
- * Struts 2.x migration pattern. It uses method-based routing where the "method" request parameter
- * determines which display mode to invoke.
- * </p>
- * <p>
- * <strong>Security:</strong> All methods enforce read-level access to the "_appointment.doctorLink" security object
- * using {@link SecurityInfoManager}. Unauthorized access returns the "unauthorized" result.
- * </p>
- * <p>
- * <strong>Healthcare Context:</strong> The inbox hub is critical for clinical workflow, allowing
- * providers to review lab results, diagnostic reports, and hospital communications. Results can
- * be filtered by provider, patient demographics, and result type (lab/doc/HRM). The action supports
- * both claimed results (assigned to specific providers) and unclaimed results (available to all).
- * </p>
+ * Shows inbox totals, a page of patients, or the results as a list or detailed reports.
+ * The same filter applies to all four views.
  *
- * @see io.github.carlos_emr.carlos.inboxhub.inboxdata.LabDataController
- * @see io.github.carlos_emr.carlos.inboxhub.query.InboxhubQuery
- * @see io.github.carlos_emr.carlos.lab.ca.on.LabResultData
- * @see io.github.carlos_emr.carlos.managers.SecurityInfoManager
  * @since 2026-01-24
- 
- * <p>
- * Now maintained by the CARLOS EMR Project (2026+).
- * https://github.com/carlos-emr/carlos
- * CARLOS has no affiliation with OSCAR or McMaster University.
  */
 @PageController
 public class ManageInboxhubController extends PageSupport {
+    private static final int PATIENT_PAGE_SIZE = 25;
     private final SecurityInfoManager securityInfoManager;
+
     @FormField
     private InboxhubQuery query = new InboxhubQuery();
 
@@ -87,34 +63,19 @@ public class ManageInboxhubController extends PageSupport {
         this.securityInfoManager = securityInfoManager;
     }
 
-    /**
-     * Main Struts2 action execution method with method-based routing.
-     * <p>
-     * Routes requests to the appropriate display method based on the "method" request parameter.
-     * Supported methods include:
-     * </p>
-     * <ul>
-     *   <li><code>displayInboxForm</code> - Shows summary view with result counts</li>
-     *   <li><code>displayInboxList</code> - Shows paginated list of results</li>
-     *   <li><code>displayInboxView</code> - Shows detailed view of results</li>
-     * </ul>
-     * <p>
-     * If no method parameter is provided or the method is unrecognized, defaults to
-     * {@link #displayInboxForm}.
-     * </p>
-     *
-     * @return String Struts2 result name ("success", "displayList", "displayView", or "unauthorized")
-     * @throws Exception if an error occurs during method execution
-     */
+    /** The form is also the default for callers that send no display mode. */
     @GetOrPostMapping("/web/inboxhub/Inboxhub")
     @RequiresPrivilege("_appointment.doctorLink")
     @Outcome(view = "/WEB-INF/jsp/web/inboxhub/Inboxhub.jsp")
+    @Outcome(name = "displayPatients", view = "/WEB-INF/jsp/web/inboxhub/InboxhubPatients.jsp")
     @Outcome(name = "displayList", view = "/WEB-INF/jsp/web/inboxhub/InboxhubListMode.jsp")
     @Outcome(name = "displayView", view = "/WEB-INF/jsp/web/inboxhub/InboxhubViewMode.jsp")
     public String execute(HttpServletRequest request) throws Exception {
         String method = request.getParameter("method");
         if ("displayInboxForm".equals(method)) {
             return displayInboxForm(request);
+        } else if ("displayInboxPatients".equals(method)) {
+            return displayInboxPatients(request);
         } else if ("displayInboxList".equals(method)) {
             return displayInboxList(request);
         } else if ("displayInboxView".equals(method)) {
@@ -123,47 +84,25 @@ public class ManageInboxhubController extends PageSupport {
         return displayInboxForm(request);
     }
 
-    /**
-     * Displays the inbox form summary view with aggregate result counts.
-     * <p>
-     * This is typically the initial view when opening the inbox hub interface. It retrieves
-     * and displays summary statistics for all result types (documents, labs, HRM) based on
-     * the current query filters. The method supports filtering by unclaimed results when the
-     * "unclaimed" request parameter is set.
-     * </p>
-     * <p>
-     * The method performs the following operations:
-     * </p>
-     * <ol>
-     *   <li>Validates user has read access to lab results via SecurityInfoManager</li>
-     *   <li>Initializes query with unclaimed filter if requested</li>
-     *   <li>Sanitizes query parameters based on user context and permissions</li>
-     *   <li>Retrieves category data and aggregate counts for each result type</li>
-     *   <li>Sets request attributes for JSP rendering</li>
-     * </ol>
-     * <p>
-     * <strong>Security:</strong> Requires "_appointment.doctorLink" read privilege. Returns "unauthorized" if access denied.
-     * </p>
-     *
-     * @return String "success" if authorized and data retrieved successfully, "unauthorized" if access denied
-     */
+    private LabDataController prepareCategories(HttpServletRequest request, LoggedInInfo loggedInInfo) {
+        LabDataController data = new LabDataController();
+        data.setInboxFormQueryUnclaimed(query, request.getParameter("unclaimed"));
+        data.sanitizeInboxFormQuery(loggedInInfo, query, null, null);
+        return data;
+    }
+
+    /** The initial page needs counts only. Patient names are loaded when the sidebar opens. */
     public String displayInboxForm(HttpServletRequest request) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        LabDataController labDataController = new LabDataController();
-        String unclaimed = (String) request.getParameter("unclaimed");
-
-        labDataController.setInboxFormQueryUnclaimed(query, unclaimed);
-
-        labDataController.sanitizeInboxFormQuery(loggedInInfo, query, null, null);
-        CategoryData categoryData = labDataController.getCategoryData(loggedInInfo, query);
+        LabDataController labDataController = prepareCategories(request, loggedInInfo);
+        CategoryData categoryData = labDataController.getCategoryTotals(loggedInInfo, query);
+        request.setAttribute("categoryData", categoryData);
         int[] totalCounts = labDataController.getTotalResultsCountBasedOnQuery(query, categoryData);
 
         request.setAttribute("totalDocsCount", totalCounts[0]);
         request.setAttribute("totalLabsCount", totalCounts[1]);
         request.setAttribute("totalHRMCount", totalCounts[2]);
         request.setAttribute("totalResultsCount", totalCounts[3]);
-        request.setAttribute("categoryData", categoryData);
         HrmPageNoticeLoader hrm = new HrmPageNoticeLoader(securityInfoManager);
         hrm.loadOpenAlerts(request, loggedInInfo);
         hrm.loadFetchLink(request, loggedInInfo);
@@ -171,20 +110,44 @@ public class ManageInboxhubController extends PageSupport {
     }
 
     /**
-     * Displays the inbox results in a paginated list format.
-     * <p>
-     * This method retrieves and displays laboratory results, documents, and HRM data in a
-     * list view with pagination support. It delegates to {@link #fetchLabData(HttpServletRequest)}
-     * to retrieve the actual result data based on current query parameters including page number,
-     * page size, demographic filters, and type filters.
-     * </p>
-     * <p>
-     * <strong>Security:</strong> Requires "_appointment.doctorLink" read privilege. Returns "unauthorized" if access denied.
-     * </p>
-     *
-     * @return String "displayList" if authorized and data retrieved successfully, "unauthorized" if access denied
+     * Page after report visibility and HRM version filtering and after merging the sources.
+     * Limiting any single source first could omit patients or split their counts across pages.
      */
+    private String displayInboxPatients(HttpServletRequest request) {
+        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LabDataController data = prepareCategories(request, loggedInInfo);
+        CategoryData categories = query.getUnmatched()
+                ? data.getCategoryTotals(loggedInInfo, query)
+                : data.getCategoryData(loggedInInfo, query);
+        request.setAttribute("categoryData", categories);
+
+        int page = Math.max(1, NumberUtils.toInt(request.getParameter("patientPage"), 1));
+        boolean all = !query.getDoc() && !query.getLab() && !query.getHrm();
+        List<PatientInfo> results = query.getUnmatched() ? List.of() : categories.getPatientList().stream()
+                .filter(patient -> all || (query.getDoc() && patient.getDocCount() > patient.getHrmCount())
+                        || (query.getLab() && patient.getLabCount() > 0)
+                        || (query.getHrm() && patient.getHrmCount() > 0))
+                .skip((long) (page - 1) * PATIENT_PAGE_SIZE)
+                .limit(PATIENT_PAGE_SIZE + 1)
+                .toList();
+        request.setAttribute("patientPage", page);
+        request.setAttribute("morePatients", results.size() > PATIENT_PAGE_SIZE);
+        request.setAttribute("patientRows", results.subList(0, Math.min(results.size(), PATIENT_PAGE_SIZE)));
+        return "displayPatients";
+    }
+
+    /** Loads one list page with unread markers for the signed-in provider. */
     public String displayInboxList(HttpServletRequest request) {
+        // A toolbar status change keeps the existing form. Supply its counts
+        // on that first page only, before applying a patient drill-down.
+        if ("1".equals(request.getParameter("page")) && "true".equals(request.getParameter("refreshTotals"))) {
+            LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+            LabDataController controller = new LabDataController();
+            controller.sanitizeInboxFormQuery(loggedInInfo, query, null, null);
+            CategoryData totals = controller.getCategoryTotals(loggedInInfo, query);
+            int[] counts = controller.getTotalResultsCountBasedOnQuery(query, totals);
+            request.setAttribute("inboxListTotals", counts[0] + "," + counts[1] + "," + counts[2] + "," + counts[3]);
+        }
         var items = fetchLabData(request);
         InboxViewModelAssembler.preloadListFlags(items);
         String providerNo = java.util.Objects.toString(request.getSession().getAttribute("user"), null);
@@ -192,20 +155,7 @@ public class ManageInboxhubController extends PageSupport {
         return "displayList";
     }
 
-    /**
-     * Displays the inbox results in a detailed view format.
-     * <p>
-     * This method retrieves and displays laboratory results, documents, and HRM data in a
-     * more detailed view with enhanced result information. Like {@link #displayInboxList},
-     * it delegates to {@link #fetchLabData(HttpServletRequest)} to retrieve result data based
-     * on current query parameters.
-     * </p>
-     * <p>
-     * <strong>Security:</strong> Requires "_appointment.doctorLink" read privilege. Returns "unauthorized" if access denied.
-     * </p>
-     *
-     * @return String "displayView" if authorized and data retrieved successfully, "unauthorized" if access denied
-     */
+    /** Loads one page of detailed reports. */
     public String displayInboxView(HttpServletRequest request) {
         fetchLabData(request);
         return "displayView";
@@ -293,29 +243,11 @@ public class ManageInboxhubController extends PageSupport {
         return labDocs;
     }
 
-    /**
-     * Retrieves the current inbox hub query object.
-     * <p>
-     * This getter is used by the Struts2 framework for accessing the query object,
-     * which contains all filter and pagination settings for the inbox hub.
-     * </p>
-     *
-     * @return InboxhubQuery the current query object containing filter and pagination settings
-     */
     @PageAttribute
     public InboxhubQuery getQuery() {
         return query;
     }
 
-    /**
-     * Sets the inbox hub query object.
-     * <p>
-     * This setter is used by the Struts2 framework for dependency injection and
-     * parameter binding. It allows external configuration of the query object.
-     * </p>
-     *
-     * @param query InboxhubQuery the query object to set with filter and pagination settings
-     */
     public void setQuery(InboxhubQuery query) {
         this.query = query;
     }

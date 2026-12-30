@@ -23,8 +23,10 @@
 package io.github.carlos_emr.carlos.encounter.pageUtil;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
 import java.io.IOException;
@@ -38,6 +40,7 @@ import java.util.List;
 import java.util.Map;
 
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
+import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMUtil;
 import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportDisplayRequest;
@@ -46,10 +49,10 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
-
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 
 /**
  * The chart's Hospital Reports section and the patient's report list open a report with the ids of
@@ -68,15 +71,15 @@ class EctDisplayHRMControllerUnitTest {
     private static final Path REPORT_LIST =
             Path.of("src/main/webapp/WEB-INF/jsp/hospitalReportManager/displayHRMDocList.jsp");
 
-    @Test
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
     @DisplayName("should open a report with the ids of its earlier versions, and only well-formed ones")
-    void shouldPassEarlierVersionIds_toReportViewer() {
+    void shouldPassEarlierVersionIds_toReportViewer(boolean sessionExpired) {
         SecurityInfoManager security = mock(SecurityInfoManager.class);
         OscarLogDao readLog = mock(OscarLogDao.class);
         LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
         when(security.hasPrivilege(loggedInInfo, "_hrm", "r", null)).thenReturn(true);
         MockHttpServletRequest request = new MockHttpServletRequest();
-        request.getSession().setAttribute(LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY", loggedInInfo);
         request.getSession().setAttribute("user", "999998");
         request.setContextPath("/carlos");
         EctSessionBean chart = new EctSessionBean();
@@ -89,15 +92,16 @@ class EctDisplayHRMControllerUnitTest {
         reports.add(report(33, "FAKE-REPORT-ODD", "2026-01-03", "12,x"));
         reports.add(report(34, "FAKE-REPORT-UNLISTED", "2026-01-04", null));
 
-        try (MockedStatic<io.github.carlos_emr.carlos.utility.SpringUtils> springUtils =
-                     mockStatic(io.github.carlos_emr.carlos.utility.SpringUtils.class);
-             MockedStatic<HRMUtil> hrm = mockStatic(HRMUtil.class)) {
-            springUtils.when(() -> io.github.carlos_emr.carlos.utility.SpringUtils.getBean(SecurityInfoManager.class))
-                    .thenReturn(security);
-            springUtils.when(() -> io.github.carlos_emr.carlos.utility.SpringUtils.getBean(OscarLogDao.class))
-                    .thenReturn(readLog);
+        try (MockedStatic<HRMUtil> hrm = mockStatic(HRMUtil.class)) {
             hrm.when(() -> HRMUtil.listHRMDocumentsWithUnreadable(loggedInInfo, "report_date", false, "1")).thenReturn(reports);
-            EctDisplayHRMController action = newController(EctDisplayHRMController.class);
+            var action = new EctDisplayHRMController(readLog, security, mock(OscarAppointmentDao.class));
+            if (sessionExpired) {
+                // The module was authorized before the session expired.
+                action = spy(action);
+                doReturn(loggedInInfo).when(action).getLoggedInInfo(request);
+            } else {
+                LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), loggedInInfo);
+            }
             NavBarDisplayDAO section = new NavBarDisplayDAO();
 
             assertThat(action.getInfo(chart, request, PageRequests.messages(), section)).isTrue();
@@ -210,16 +214,10 @@ class EctDisplayHRMControllerUnitTest {
         EctSessionBean chart = new EctSessionBean();
         chart.providerNo = "999998";
         chart.demographicNo = "1";
-        try (MockedStatic<io.github.carlos_emr.carlos.utility.SpringUtils> springUtils =
-                     mockStatic(io.github.carlos_emr.carlos.utility.SpringUtils.class);
-             MockedStatic<HRMUtil> hrm = mockStatic(HRMUtil.class)) {
-            springUtils.when(() -> io.github.carlos_emr.carlos.utility.SpringUtils.getBean(SecurityInfoManager.class))
-                    .thenReturn(security);
-            springUtils.when(() -> io.github.carlos_emr.carlos.utility.SpringUtils.getBean(OscarLogDao.class))
-                    .thenReturn(readLog);
+        try (MockedStatic<HRMUtil> hrm = mockStatic(HRMUtil.class)) {
             hrm.when(() -> HRMUtil.listHRMDocumentsWithUnreadable(loggedInInfo, "report_date", false, "1"))
                     .thenReturn(new ArrayList<>(reports));
-            EctDisplayHRMController action = newController(EctDisplayHRMController.class);
+            var action = new EctDisplayHRMController(readLog, security, mock(OscarAppointmentDao.class));
             NavBarDisplayDAO section = new NavBarDisplayDAO();
             assertThat(action.getInfo(chart, request, PageRequests.messages(), section)).isTrue();
             return section;

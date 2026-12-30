@@ -24,14 +24,18 @@
 package io.github.carlos_emr.carlos.mds.data;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.commn.dao.InboxCategoryDao;
 import io.github.carlos_emr.carlos.commn.dao.InboxCategoryDao.DateSearchType;
 import io.github.carlos_emr.carlos.commn.service.InboxDateSearchTypeResolver;
+import io.github.carlos_emr.carlos.inboxhub.inboxdata.InboxPatientFilter;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import jakarta.persistence.EntityManager;
+import java.sql.Timestamp;
+import java.time.Instant;
 import org.hibernate.SessionFactory;
 import org.hibernate.cfg.Configuration;
 import org.junit.jupiter.api.AfterEach;
@@ -84,6 +88,7 @@ class CategoryDataNullHinCountUnitTest extends CarlosUnitTestBase {
                     provider_no VARCHAR(20),
                     lab_no INT,
                     status VARCHAR(5),
+                    timestamp TIMESTAMP,
                     lab_type VARCHAR(10)
                 )
                 """).executeUpdate();
@@ -138,7 +143,8 @@ class CategoryDataNullHinCountUnitTest extends CarlosUnitTestBase {
                     id INT PRIMARY KEY,
                     hrmDocumentId INT,
                     providerNo VARCHAR(20),
-                    signedOff INT
+                    signedOff INT,
+                    signedOffTimestamp TIMESTAMP
                 )
                 """).executeUpdate();
 
@@ -234,6 +240,45 @@ class CategoryDataNullHinCountUnitTest extends CarlosUnitTestBase {
         assertThat(blankHin.getPatientList())
                 .extracting(PatientInfo::getId)
                 .containsExactly(100, 200);
+    }
+
+    @Test
+    void shouldExcludeYesterdaysPatientsOnlyForTodaysAcknowledgements_whenReadingTotalsAndSidebar() throws Exception {
+        var midnight = Instant.parse("2026-10-15T04:00:00Z");
+        entityManager.getTransaction().begin();
+        // The first patient's three reports were acknowledged just before the clinic day began.
+        entityManager.createNativeQuery("UPDATE providerLabRouting SET status = 'A', timestamp = "
+                        + "CASE WHEN lab_no IN (1001, 2001) THEN ?1 ELSE ?2 END")
+                .setParameter(1, Timestamp.from(midnight.minusSeconds(1)))
+                .setParameter(2, Timestamp.from(midnight)).executeUpdate();
+        entityManager.createNativeQuery("UPDATE HRMDocumentToProvider SET signedOff = 1, signedOffTimestamp = "
+                        + "CASE WHEN hrmDocumentId = 3001 THEN ?1 ELSE ?2 END")
+                .setParameter(1, Timestamp.from(midnight.minusSeconds(1)))
+                .setParameter(2, Timestamp.from(midnight)).executeUpdate();
+        entityManager.getTransaction().commit();
+
+        var visibility = mock(InboxPatientFilter.class);
+        when(visibility.prepareLabs(anyList())).thenReturn((patient, report) -> true);
+        when(visibility.prepareDocuments(anyList())).thenReturn((patient, report) -> true);
+        var data = new CategoryData(inboxCategoryDao, dateSearchTypeResolver,
+                "", "", "", false, true, "999998", "A", "all", "", "");
+        data.setPatientFilter(visibility);
+        data.setHrmPatientReadable(patient -> true);
+        data.setAcknowledgedSince(midnight);
+        data.populateCountsOnly(false);
+        assertThat(data.getTotalNumDocs()).isEqualTo(3);
+        data.populateCountsAndPatients();
+        assertThat(data.getPatientList()).extracting(PatientInfo::getId).containsExactly(200);
+        assertThat(data.getTotalNumDocs()).isEqualTo(3);
+        assertThat(data.getNormalCount()).isZero();
+
+        data.setAcknowledgedSince(null);
+        data.populateCountsOnly(false);
+        assertThat(data.getTotalNumDocs()).isEqualTo(6);
+        data.populateCountsAndPatients();
+        assertThat(data.getPatientList()).extracting(PatientInfo::getId).containsExactly(100, 200);
+        assertThat(data.getTotalNumDocs()).isEqualTo(6);
+        assertThat(data.getNormalCount()).isOne();
     }
 
     @Test

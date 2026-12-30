@@ -113,6 +113,9 @@ abstract class DemographicExportExecuteUnitTestBase extends DemographicExportAct
     /** DOCUMENT_DIR for the run. */
     protected Path documentDir;
     /** The prevention table behind the real prevention readers; empty for every chart by default. */
+    protected final ContactDao contactDao = mock(ContactDao.class);
+    protected final DemographicPharmacyDao demographicPharmacyDao = mock(DemographicPharmacyDao.class);
+    protected final PharmacyInfoDao pharmacyInfoDao = mock(PharmacyInfoDao.class);
     protected final PreventionDao preventionDao = mock(PreventionDao.class);
 
     /** Provider lookups; {@code 999}, every fixture chart's MRP, resolves to FAKE Doctor. */
@@ -132,6 +135,8 @@ abstract class DemographicExportExecuteUnitTestBase extends DemographicExportAct
     /** Chart numbers whose patient directive refuses the export. */
     protected final java.util.Set<String> refusedByDirective = new java.util.HashSet<>();
 
+    protected final Map<String, String> patientNotes = new HashMap<>();
+    protected final Map<String, List<Map<String, String>>> relationships = new HashMap<>();
     private final Map<String, DuringExport> duringExport = new HashMap<>();
     private final Map<String, List<HRMDocumentToDemographic>> chartHrmDocuments = new HashMap<>();
     private final Map<String, Demographic> charts = new LinkedHashMap<>();
@@ -153,10 +158,10 @@ abstract class DemographicExportExecuteUnitTestBase extends DemographicExportAct
         property("demographic.export.encryptedOnly", "false");
 
         registerMock(CdsLegacyProjectionService.class, mock(CdsLegacyProjectionService.class));
-        registerMock(DemographicPharmacyDao.class, mock(DemographicPharmacyDao.class));
-        registerMock(PharmacyInfoDao.class, mock(PharmacyInfoDao.class));
+        registerMock(DemographicPharmacyDao.class, demographicPharmacyDao);
+        registerMock(PharmacyInfoDao.class, pharmacyInfoDao);
         registerMock(ProfessionalSpecialistDao.class, mock(ProfessionalSpecialistDao.class));
-        registerMock(ContactDao.class, mock(ContactDao.class));
+        registerMock(ContactDao.class, contactDao);
         registerMock(DemographicManager.class, mock(DemographicManager.class));
         // In case this test is the first to load PreventionData or EDocUtil, which resolve
         // their DAOs when the class loads.
@@ -178,14 +183,18 @@ abstract class DemographicExportExecuteUnitTestBase extends DemographicExportAct
         savedPreventionDao = swapPreventionDataField("preventionDao", preventionDao);
         savedPartialDateDao = swapPreventionDataField("partialDateDao", partialDateDao);
 
-        scopedMocks.add(mockConstruction(DemographicData.class, (data, context) ->
-                when(data.getDemographic(any(), anyString())).thenAnswer(read -> {
-                    if (refusedByDirective.contains(read.<String>getArgument(1))) {
-                        throw new PatientDirectiveException("synthetic patient directive");
-                    }
-                    return charts.get(read.getArgument(1));
-                })));
-        scopedMocks.add(mockConstruction(DemographicRelationship.class));
+        scopedMocks.add(mockConstruction(DemographicData.class, (data, context) -> {
+            when(data.getDemographicNotes(anyString())).thenAnswer(read -> patientNotes.get(read.getArgument(0)));
+            when(data.getDemographic(any(), anyString())).thenAnswer(read -> {
+                if (refusedByDirective.contains(read.<String>getArgument(1))) {
+                    throw new PatientDirectiveException("synthetic patient directive");
+                }
+                return charts.get(read.getArgument(1));
+            });
+        }));
+        scopedMocks.add(mockConstruction(DemographicRelationship.class, (data, context) ->
+                when(data.getDemographicRelationships(anyString())).thenAnswer(read ->
+                        new ArrayList<>(relationships.getOrDefault(read.getArgument(0), List.of())))));
         scopedMocks.add(mockConstruction(DemographicSets.class, (sets, context) ->
                 when(sets.getDemographicSet(PATIENT_SET)).thenAnswer(read -> new ArrayList<>(charts.keySet()))));
         scopedMocks.add(mockConstruction(ProviderData.class, (data, context) -> {

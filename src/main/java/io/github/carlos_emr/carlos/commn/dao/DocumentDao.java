@@ -44,6 +44,9 @@ import io.github.carlos_emr.carlos.documentManager.dto.DocumentListItemDTO;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil.EDocSort;
 
 public interface DocumentDao extends AbstractDao<Document>, CdsExportPatientTableReadDao {
+    /** Resolve chart targets just as find(id) does, regardless of status, without fetching document XML. */
+    java.util.Set<Integer> findExistingDocumentNos(java.util.Collection<Integer> documentNos);
+
     /** Fetch the stored documents for a bounded group of inbox rows. */
     List<Document> findInboxDocuments(java.util.Collection<Integer> ids);
 

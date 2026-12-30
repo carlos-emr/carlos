@@ -30,6 +30,7 @@ import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.ProviderArchiveDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.managers.ProviderNumberValidator;
 import io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao;
 import io.github.carlos_emr.carlos.phone.archive.PhoneOriginalRow;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -68,10 +69,13 @@ abstract class ProviderRecordPhoneFormTestSupport extends CarlosUnitTestBase {
         history = createAndRegisterMock(ProviderArchiveDao.class);
         originals = createAndRegisterMock(PhoneOriginalDao.class);
         registerMock(PlatformTransactionManager.class, new RecordingTransactionManager());
-        existing.setProviderNo("007");
-        when(providers.getProvider("007")).thenReturn(existing);
+        var numbers = createAndRegisterMock(ProviderNumberValidator.class);
+        when(numbers.isValid("107")).thenReturn(true);
+        when(numbers.isValidExisting("107")).thenReturn(true);
+        existing.setProviderNo("107");
+        when(providers.getProvider("107")).thenReturn(existing);
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), new LoggedInInfo());
-        request.setParameter("provider_no", "007");
+        request.setParameter("provider_no", "107");
     }
 
     /** The controller's real entry point followed by the JSP's checked save. */
@@ -79,10 +83,38 @@ abstract class ProviderRecordPhoneFormTestSupport extends CarlosUnitTestBase {
         String route = PageRequests.call(action(), "execute", request, response);
         if (route.equals(PageSupport.SUCCESS)) {
             var form = ProviderRecordPhoneForm.check(request, creating());
-            if (creating()) form.provider().setProviderNo("007");
             form.save();
         }
         return route;
+    }
+
+    /** Even a caller that ignores the refusal must not be able to save the form. */
+    void assertSaveRefused() {
+        var form = ProviderRecordPhoneForm.check(request, creating());
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class, form::save);
+
+        verifyNoInteractions(history, originals);
+        verify(providers, never()).saveProvider(any());
+        verify(providers, never()).updateProvider(any());
+    }
+
+    @Test
+    void shouldRejectAChangeToTheCheckedNumber_beforeSaving() {
+        var form = ProviderRecordPhoneForm.check(request, creating());
+        form.provider().setProviderNo("108");
+
+        assertSaveRefused();
+    }
+
+    @Test
+    void shouldRefuseTheWrite_whenTheProviderNumberIsMissing() throws Exception {
+        request.removeParameter("provider_no");
+
+        assertThat(submit()).isEqualTo("phoneError");
+
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertSaveRefused();
+        verifyNoInteractions(providers);
     }
 
     @ParameterizedTest
@@ -106,9 +138,7 @@ abstract class ProviderRecordPhoneFormTestSupport extends CarlosUnitTestBase {
         assertThat(submit()).isEqualTo("phoneError");
         assertThat(request.getParameter("xml_p_fax")).isEqualTo("604-555-0123 (mom)");
         assertThat(request.getAttribute("phoneFormErrors")).isEqualTo(Map.of("xml_p_fax", "phone.error.noteNoNotesBox"));
-        verifyNoInteractions(history, originals);
-        verify(providers, never()).saveProvider(any());
-        verify(providers, never()).updateProvider(any());
+        assertSaveRefused();
     }
 
     @Test
@@ -166,7 +196,7 @@ abstract class ProviderRecordPhoneFormTestSupport extends CarlosUnitTestBase {
             List<PhoneOriginalRow> rows = inv.getArgument(0);
             assertThat(rows).singleElement().satisfies(row -> {
                 assertThat(row.field()).isEqualTo("comments");
-                assertThat(row.rowKey()).isEqualTo("007");
+                assertThat(row.rowKey()).isEqualTo("107");
                 assertThat(row.before()).contains("<xml_p_fax>604=555-0123</xml_p_fax>",
                         "<xml_p_cell>604=555-0124</xml_p_cell>");
                 assertThat(row.after()).contains("<xml_p_fax>+16045550123</xml_p_fax>",
@@ -178,8 +208,8 @@ abstract class ProviderRecordPhoneFormTestSupport extends CarlosUnitTestBase {
                 assertThat(row.detailJson()).contains("xml_p_fax", "xml_p_cell");
             });
             return null;
-        }).when(originals).save(any(), eq("007"));
+        }).when(originals).save(any(), eq("107"));
         submit();
-        verify(originals).save(any(), eq("007"));
+        verify(originals).save(any(), eq("107"));
     }
 }

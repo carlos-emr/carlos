@@ -474,7 +474,7 @@ final class ScheduleParser {
     }
 
     /** The number in {@code third} and {@code 3rd}, or 0. */
-    private int ordinal(int i) {
+    int ordinal(int i) {
         SigToken token = tokens.at(i);
         return token.isWord() && token.wholeValue() > 0
                 ? token.wholeValue() : SigVocabulary.ORDINALS.getOrDefault(token.word(), 0);

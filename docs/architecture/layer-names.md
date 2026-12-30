@@ -49,7 +49,7 @@ Do not revive legacy compressed names such as `3rd`, `Dig`, `Db`, `Obj`,
 | `*Parser` | plain class or `@Service` | Parses fixed-format/file input into DTO records. No request handling. | `BillingClaimsErrorReportParser` |
 | `*ImportService` | `@Service` | Validates, parses, and persists externally supplied files. | `OnRaImportService` |
 | `*Persister` | `@Service @Transactional` | **Side-effect-only writer** split out from a sibling reader. | `BillingOnReviewDiagPersister` |
-| `*Calculator` | static or dependency-free `@Service` | Pure math/derivation. Typed in, typed out. No DAO ownership. | `BillingOnHistoryBalanceCalculator` |
+| `*Calculator` | static or dependency-free `@Service` | Pure math/derivation. Typed in, typed out. No DAO ownership. | `BillingOnNewReportTotalsCalculator` |
 | `*Service` | `@Service` (often `@Transactional`) | **Default fallback.** Multi-step business operation no single verb captures, including cross-DAO read orchestration. | `BillingOnHeaderCreationService`, `GstSettingsService` |
 | `*Dao` | `@Repository` | Data access for one entity/table. **No cross-DAO calls.** | `BillingONCHeader1Dao` |
 

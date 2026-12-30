@@ -254,6 +254,26 @@ public class BillingONCHeader1DaoIntegrationTest extends CarlosTestBase {
 
     @Test
     @Tag("query")
+    void shouldListRecoverableLinesOnlyInDeletedBillReport_whenAnotherLineWasRemovedSeparately() {
+        BillingONCHeader1 bill = createAndPersist(DEMO_NO, PROVIDER_NO, "D", today);
+        BillingONItem kept = createAndPersistItem(bill.getId(), "A007A", "250", today);
+        kept.deleteWithBill();
+        createAndPersistItem(bill.getId(), "A007A", "250", today).markDeleted();
+        BillingONItem incomplete = createAndPersistItem(bill.getId(), "A007A", "250", today);
+        incomplete.setStatus(null);
+        incomplete.setServiceCount(null);
+        entityManager.flush();
+        entityManager.clear();
+
+        List<Object[]> deleted = billingONCHeader1Dao.findByMagic2(List.of("HCP"), "D", PROVIDER_NO,
+                today, today, DEMO_NO, List.of("A007A"), null, null, null, null, null);
+        assertThat(deleted).extracting(row -> ((BillingONItem) row[1]).getId()).containsExactly(kept.getId());
+        assertThat(billingONCHeader1Dao.findByMagic2(List.of("HCP"), null, PROVIDER_NO,
+                today, today, DEMO_NO, List.of("A007A"), null, null, null, null, null)).isEmpty();
+    }
+
+    @Test
+    @Tag("query")
     void shouldReturnEachItemOnce_whenSeveralPaymentsAndRaRowsMatch() {
         BillingONCHeader1 h = createAndPersist(DEMO_NO, PROVIDER_NO, "B", today);
         BillingONItem item = createAndPersistItem(h.getId(), "A007A", "250", today);

@@ -31,7 +31,7 @@
 <%--
     ChartNotesAjax.jsp — AJAX endpoint that returns rendered note HTML fragments.
 
-    Called by notesLoader() in newCaseManagementView.js.jsp via CarlosAjax.updater().
+    Called by notesLoader() in newCaseManagementView.js via CarlosAjax.updater().
     Returns a batch of notes (controlled by offset/numToReturn params) as HTML
     inserted into #encMainDiv.
 
@@ -62,13 +62,7 @@
 <%@page import="io.github.carlos_emr.carlos.PMmodule.model.*" %>
 <%@page import="io.github.carlos_emr.carlos.commn.model.*" %>
 <%@page import="io.github.carlos_emr.carlos.util.DateUtils" %>
-<%@page import="io.github.carlos_emr.carlos.documentManager.EDocUtil" %>
-
-
-
-<%@page import="io.github.carlos_emr.carlos.documentManager.EDoc" %>
-
-
+<%@page import="io.github.carlos_emr.carlos.casemgmt.web.ChartNoteLinkLoader" %>
 <%@page import="io.github.carlos_emr.carlos.utility.EncounterUtil" %>
 
 <%@page import="io.github.carlos_emr.carlos.casemgmt.web.NoteDisplay" %>
@@ -88,10 +82,6 @@
 
 
 <%@page import="io.github.carlos_emr.carlos.commn.model.CasemgmtNoteLock" %>
-<%@page import="io.github.carlos_emr.carlos.commn.model.EmailLog" %>
-<%@page import="io.github.carlos_emr.carlos.managers.EmailManager" %>
-<%@page import="io.github.carlos_emr.carlos.managers.EmailComposeManager"%>
-<%@page import="io.github.carlos_emr.carlos.managers.SecurityInfoManager"%>
 <%@ page import="io.github.carlos_emr.carlos.encounter.pageUtil.EctSessionBean" %>
 <%@ page import="io.github.carlos_emr.carlos.encounter.pageUtil.EncounterPatientContext" %>
 <%@ page import="io.github.carlos_emr.carlos.casemgmt.web.formbeans.CaseManagementEntryFormBean" %>
@@ -128,8 +118,6 @@
     } catch (RuntimeException ignored) {
         chartNotesEncounterTimeEnabled = false;
     }
-    EmailManager emailManager = SpringUtils.getBean(EmailManager.class);
-EmailComposeManager emailComposeManager = SpringUtils.getBean(EmailComposeManager.class);
 
     String pId = io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.resolve(request);
     Program program = null;
@@ -216,7 +204,8 @@ EmailComposeManager emailComposeManager = SpringUtils.getBean(EmailComposeManage
 
 <% if (noteSize > 0) { %>
     <%
-        int idx = 0;
+        java.util.Map<NoteDisplay, Integer> chartTargets = SpringUtils.getBean(ChartNoteLinkLoader.class)
+                .load(loggedInInfo, notesToDisplay);
 
         //Notes list will contain all notes including most recently saved
         //we need to skip this one when displaying
@@ -261,10 +250,7 @@ EmailComposeManager emailComposeManager = SpringUtils.getBean(EmailComposeManage
          *  Else show all notes withing the user preference
          */
         ArrayList<Boolean> fullTxtFormat = new ArrayList<Boolean>(noteSize);
-        int pos;
-        idx = 0;
-
-        for (pos = noteSize - 1; pos >= 0; --pos) {
+        for (int pos = noteSize - 1; pos >= 0; --pos) {
             NoteDisplay cmNote = notesToDisplay.get(pos);
 
             if (cmNote.isCpp()) {
@@ -310,9 +296,6 @@ EmailComposeManager emailComposeManager = SpringUtils.getBean(EmailComposeManage
             }
         } //end of for loop
 
-        boolean fulltxt;
-        pos = noteSize - 1;
-
         String issuesToHide = CarlosProperties.getInstance().getProperty("encounter.hide_notes_with_issue", "");
         String[] is = issuesToHide.split(",");
 
@@ -320,15 +303,12 @@ EmailComposeManager emailComposeManager = SpringUtils.getBean(EmailComposeManage
         int currentNcId = 0;
         String strCurrentNcId = null;
         // begin for loop for rendering notes
-        for (idx = 0; idx < noteSize; ++idx) {
+        for (int idx = 0; idx < noteSize; ++idx) {
 
             NoteDisplay note = notesToDisplay.get(idx);
             noteStr = note.getNote();
             Integer noteId = note.getNoteId();
-            EDoc doc = new EDoc();
             String dispDocNo = "";
-            String dispFilename = "";
-            String dispStatus = " ";
             String globalNoteId = "";
 
             if (noteId != null) {
@@ -337,29 +317,17 @@ EmailComposeManager emailComposeManager = SpringUtils.getBean(EmailComposeManage
                 if (note.isDocument()) {
 
                     globalNoteId = "DOC" + note.getNoteId();
-                    doc = EDocUtil.getDocFromNote((long) noteId.intValue());
-
-                    if (doc != null) {
-                        dispDocNo = doc.getDocId();
-                        dispFilename = doc.getFileName();
-                        Character status = doc.getStatus();
-
-                        if (status == 'A') {
-                            dispStatus = "active";
-                        }
-                        //find docname, docno and docstatus
-                    }
+                    dispDocNo = Objects.toString(chartTargets.get(note), "");
                 } else if (note.isEformData()) {
                     globalNoteId = "EFORM" + note.getNoteId();
                 } else if (note.isInvoice()) {
                     globalNoteId = "INV" + note.getNoteId();
                 } else if (note.isEmailNote()) {
-					if (!emailComposeManager.hasEmailPrivilege(loggedInInfo, SecurityInfoManager.READ)) { continue; }
-                    EmailLog emailLog = emailManager.getEmailLogByCaseManagementNoteId(loggedInInfo, Long.valueOf(noteId));
-                    if (emailLog == null) {
+                    Integer emailId = chartTargets.get(note);
+                    if (emailId == null) {
                         continue;
                     }
-                    dispDocNo = String.valueOf(emailLog.getId());
+                    dispDocNo = emailId.toString();
                 }
             }
 
@@ -369,8 +337,8 @@ EmailComposeManager emailComposeManager = SpringUtils.getBean(EmailComposeManage
             boolean formattedNote = renderMarkdown && note.isTypedEncounterNote();
             String rawNote = noteStr == null ? "" : noteStr;
             noteStr = SafeEncode.forHtml(noteStr);
-            fulltxt = fullTxtFormat.get(pos);
-            --pos;
+            // The first pass visits every note in reverse order, including emails skipped above.
+            boolean fulltxt = fullTxtFormat.get(noteSize - 1 - idx);
             bgColour = NoteColour.getNoteColour(note);
             if (fulltxt && formattedNote) {
                 // The formatted note, then its stored text in a template: the editor takes the text

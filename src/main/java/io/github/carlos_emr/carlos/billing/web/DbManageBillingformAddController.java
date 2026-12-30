@@ -40,15 +40,12 @@ import io.github.carlos_emr.carlos.commn.model.CtlDiagCode;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
-import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
-import java.util.Objects;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 import org.springframework.web.bind.annotation.PostMapping;
 
 /**
- * Struts2 action to add a new generic billing form service type.
+ * Adds a new generic billing form service type.
  *
  * <p>Replaces {@code billing/dbManageBillingform_add.jsp}. Validates that all required
  * fields are non-empty, then persists three {@link CtlBillingService} entries (one per
@@ -76,7 +73,7 @@ public class DbManageBillingformAddController extends PageSupport {
      * Creates a new generic billing service type with three groups and a diagnostic
      * code seed.
      *
-     * @return {@link #NONE} after redirecting, or if the request method is not POST
+     * @return {@link #NONE} after sending a redirect or an error
      * @throws SecurityException if the user lacks {@code _admin.billing} write privilege
      */
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
@@ -85,26 +82,20 @@ public class DbManageBillingformAddController extends PageSupport {
     @RequiresPrivilege(value = "_admin.billing", level = SecurityInfoManager.WRITE)
     @SuppressFBWarnings(value = {"IMPROPER_UNICODE", "UNVALIDATED_REDIRECT"}, justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String typeid = Objects.toString(request.getParameter("typeid"), "");
-        String type = Objects.toString(request.getParameter("type"), "");
-        String group1 = Objects.toString(request.getParameter("group1"), "");
-        String group2 = Objects.toString(request.getParameter("group2"), "");
-        String group3 = Objects.toString(request.getParameter("group3"), "");
-
-        // Validate required fields
-        if (type.isEmpty() || group1.isEmpty() || group2.isEmpty() || group3.isEmpty()) {
-            String errMessage = "Error: Type Description, Groups Description must be entered.";
-            redirectWithError(request, response, errMessage, typeid, type, group1, group2, group3);
+        BillingFormAddInput input = BillingFormAddInput.read(request);
+        String error = input.validationError();
+        if (error != null) {
+            response.sendRedirect(input.errorRedirect(request.getContextPath(), error));
             return NONE;
         }
 
         try {
             // Persist three CtlBillingService entries, one per group
-            String[] groupNames = { group1, group2, group3 };
+            String[] groupNames = { input.group1(), input.group2(), input.group3() };
             for (int i = 0; i < groupNames.length; i++) {
                 CtlBillingService cbs = new CtlBillingService();
-                cbs.setServiceTypeName(type);
-                cbs.setServiceType(typeid);
+                cbs.setServiceTypeName(input.type());
+                cbs.setServiceType(input.typeId());
                 cbs.setServiceCode("A007A");
                 cbs.setServiceGroupName(groupNames[i]);
                 cbs.setServiceGroup("Group" + (i + 1));
@@ -115,7 +106,7 @@ public class DbManageBillingformAddController extends PageSupport {
 
             // Persist seed diagnostic code entry
             CtlDiagCode cdc = new CtlDiagCode();
-            cdc.setServiceType(typeid);
+            cdc.setServiceType(input.typeId());
             cdc.setDiagnosticCode("000");
             cdc.setStatus("A");
             ctlDiagCodeDao.persist(cdc);
@@ -127,33 +118,5 @@ public class DbManageBillingformAddController extends PageSupport {
 
         response.sendRedirect(request.getContextPath() + "/billing/CA/ON/ManageBillingform");
         return NONE;
-    }
-
-    /**
-     * Redirects back to {@code ManageBillingform} with the error message and current
-     * field values encoded as query parameters so the UI can repopulate the form.
-     *
-     * @param errMessage human-readable validation error
-     * @param typeid     service type ID entered by the user
-     * @param type       service type description
-     * @param group1     group 1 description
-     * @param group2     group 2 description
-     * @param group3     group 3 description
-     * @throws Exception if the redirect fails
-     */
-    // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
-    @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
-    private void redirectWithError(HttpServletRequest request, HttpServletResponse response,
-            String errMessage, String typeid, String type,
-                                   String group1, String group2, String group3) throws Exception {
-        String url = request.getContextPath() + "/billing/CA/ON/ManageBillingform"
-                + "?errorMessage=" + URLEncoder.encode(errMessage, StandardCharsets.UTF_8)
-                + "&type=" + URLEncoder.encode(type, StandardCharsets.UTF_8)
-                + "&typeid=" + URLEncoder.encode(typeid, StandardCharsets.UTF_8)
-                + "&group1=" + URLEncoder.encode(group1, StandardCharsets.UTF_8)
-                + "&group2=" + URLEncoder.encode(group2, StandardCharsets.UTF_8)
-                + "&group3=" + URLEncoder.encode(group3, StandardCharsets.UTF_8)
-                + "&billingform=000";
-        response.sendRedirect(url);
     }
 }

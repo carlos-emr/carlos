@@ -31,8 +31,13 @@
 
 package io.github.carlos_emr.carlos.casemgmt.dao;
 
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 
+import com.google.common.collect.Lists;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNoteLink;
 import io.github.carlos_emr.carlos.dao.AbstractJpaDao;
@@ -41,6 +46,8 @@ import io.github.carlos_emr.carlos.utility.JpqlQueryHelper;
 
 @Transactional
 public class CaseManagementNoteLinkDAOImpl extends AbstractJpaDao implements CaseManagementNoteLinkDAO {
+
+    private static final int BATCH_SIZE = 500;
 
     // The export caller owns authorization and one bounded read-only source snapshot. No managed
     // link or note is loaded; the rows are the links of the patient's own notes.
@@ -138,6 +145,27 @@ public class CaseManagementNoteLinkDAOImpl extends AbstractJpaDao implements Cas
     @Override
     public CaseManagementNoteLink getLastLinkByNote(Long noteId) {
         return getLast(getLinkByNote(noteId));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<Long, CaseManagementNoteLink> getLastLinksByNote(Collection<Long> noteIds) {
+        List<Long> ids = noteIds.stream().filter(Objects::nonNull).distinct().toList();
+        Map<Long, CaseManagementNoteLink> links = new HashMap<>();
+        for (List<Long> batch : Lists.partition(ids, BATCH_SIZE)) {
+            List<CaseManagementNoteLink> latest = entityManager().createQuery("""
+                    select l from CaseManagementNoteLink l where l.id in (
+                        select max(h.id) from CaseManagementNoteLink h
+                        where h.noteId in :ids group by h.noteId
+                    )
+                    """, CaseManagementNoteLink.class)
+                    .setParameter("ids", batch)
+                    .getResultList();
+            for (CaseManagementNoteLink link : latest) {
+                links.put(link.getNoteId(), link);
+            }
+        }
+        return links;
     }
 
     private CaseManagementNoteLink getLast(List<CaseManagementNoteLink> listLink) {

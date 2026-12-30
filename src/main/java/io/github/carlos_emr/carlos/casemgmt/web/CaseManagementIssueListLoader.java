@@ -33,6 +33,7 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
@@ -62,6 +63,11 @@ public class CaseManagementIssueListLoader {
     void addLocalIssues(LoggedInInfo actor, String providerNo, List<CheckBoxBean> checkBoxBeanList, Integer demographicNo,
             boolean hideInactiveIssues, Integer programId) {
         List<CaseManagementIssue> localIssues = caseManagementMgr.getIssues(demographicNo, hideInactiveIssues ? false : null);
+        if (localIssues.isEmpty()) {
+            return;
+        }
+        Set<Long> usedIssueIds = caseManagementNoteDao.findUsedIssueIds(demographicNo,
+                localIssues.stream().map(CaseManagementIssue::getId).toList());
 
         for (CaseManagementIssue cmi : localIssues) {
             CheckBoxBean checkBoxBean = new CheckBoxBean();
@@ -71,7 +77,7 @@ public class CaseManagementIssueListLoader {
             IssueDisplay issueDisplay = getIssueDisplay(actor, providerNo, programId, cmi);
             checkBoxBean.setIssueDisplay(issueDisplay);
 
-            checkBoxBean.setUsed(caseManagementNoteDao.haveIssue(cmi.getIssue().getCode(), demographicNo));
+            checkBoxBean.setUsed(usedIssueIds.contains(cmi.getId()));
 
             checkBoxBeanList.add(checkBoxBean);
         }

@@ -70,6 +70,7 @@
 <%@ taglib uri="carlos" prefix="carlos" %>
 
 
+<%@ include file="../healthTrackerReturn.jspf" %>
 <%
     long startTimeToGetP = System.currentTimeMillis();
     if (session.getAttribute("user") == null) response.sendRedirect(request.getContextPath() + "/logoutPage");
@@ -84,18 +85,6 @@ String flowsheet   = request.getParameter("flowsheet");
 String measurement = request.getParameter("measurement");
 String demographic = request.getParameter("demographic");
 String scope = request.getParameter("scope");
-
-    String module = "";
-    String htQueryString = "";
-    if (request.getParameter("htracker") != null) {
-        module = "htracker";
-        htQueryString = "&" + module;
-    }
-
-    if (request.getParameter("htracker") != null && request.getParameter("htracker").equals("slim")) {
-        module = "slim";
-        htQueryString = htQueryString + "=slim";
-    }
 
     long start = System.currentTimeMillis();
 
@@ -180,6 +169,10 @@ display:inline-block;
         <div class="col-md-8">
 <form action="FlowSheetCustomAction" method="post" onsubmit="return validateRuleValue();">
                 <input type="hidden" name="method" value="update"/>
+                <% if (fromTracker) { %>
+                <input type="hidden" name="htracker" value="<%= SafeEncode.forHtmlAttribute(trackerMode) %>"/>
+                <input type="hidden" name="appointmentNo" value="<%= SafeEncode.forHtmlAttribute(trackerAppointmentNo) %>"/>
+                <% } %>
                 <input type="hidden" name="flowsheet" value="<carlos:encode value='<%= flowsheet %>' context="htmlAttribute"/>"/>
                 <input type="hidden" name="measurement" value="<carlos:encode value='<%= measurement %>' context="htmlAttribute"/>"/>
 
@@ -500,9 +493,9 @@ display:inline-block;
 
                     <div style="width:100%;text-align:right">
                         <%if (request.getParameter("demographic") == null) { %>
-                        <a href="<%= request.getContextPath() %>/encounter/oscarMeasurements/adminFlowsheet/ViewEditFlowsheet?flowsheet=<carlos:encode value='<%= flowsheet %>' context="uriComponent"/><%=htQueryString%><%=scope != null ? "&scope=" + SafeEncode.forUriComponent(scope) : ""%>" class="btn btn-secondary">Cancel</a>
+                        <a href="<%= request.getContextPath() %>/encounter/oscarMeasurements/adminFlowsheet/ViewEditFlowsheet?flowsheet=<carlos:encode value='<%= flowsheet %>' context="uriComponent"/><%= SafeEncode.forHtmlAttribute(htQueryString) %><%=scope != null ? "&scope=" + SafeEncode.forUriComponent(scope) : ""%>" class="btn btn-secondary">Cancel</a>
                         <%} else { %>
-                        <a href="<%= request.getContextPath() %>/encounter/oscarMeasurements/adminFlowsheet/ViewEditFlowsheet?flowsheet=<carlos:encode value='<%= flowsheet %>' context="uriComponent"/>&demographic=<carlos:encode value='<%= io.github.carlos_emr.carlos.util.StringUtils.noNull(demographic) %>' context="uriComponent"/><%=htQueryString%><%=scope != null ? "&scope=" + SafeEncode.forUriComponent(scope) : ""%>"
+                        <a href="<%= request.getContextPath() %>/encounter/oscarMeasurements/adminFlowsheet/ViewEditFlowsheet?flowsheet=<carlos:encode value='<%= flowsheet %>' context="uriComponent"/>&demographic=<carlos:encode value='<%= io.github.carlos_emr.carlos.util.StringUtils.noNull(demographic) %>' context="uriComponent"/><%= SafeEncode.forHtmlAttribute(htQueryString) %><%=scope != null ? "&scope=" + SafeEncode.forUriComponent(scope) : ""%>"
                            class="btn btn-secondary">Cancel</a>
                         <%} %>
                         <input type="submit" class="btn btn-primary" value="Update"/>

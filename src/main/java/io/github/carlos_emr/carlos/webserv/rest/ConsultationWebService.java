@@ -22,6 +22,7 @@
  * Ontario, Canada
  
  * <p>
+ * Modifications by CARLOS Contributors, 2026.
  * Now maintained by the CARLOS EMR Project (2026+).
  * https://github.com/carlos-emr/carlos
  * CARLOS has no affiliation with OSCAR or McMaster University.
@@ -594,7 +595,7 @@ public class ConsultationWebService extends AbstractServiceImpl {
         ReferralResponse response = new ReferralResponse();
 
         List<ProfessionalSpecialist> specs = consultationManager.findByService(getLoggedInInfo(), serviceName);
-        ConsultationServices cs = consultationServiceDao.findByDescription(serviceName);
+        ConsultationServices cs = consultationServiceDao.findByDescriptionWithSpecialists(serviceName);
         if (cs != null) {
             response.getServices().add(serviceConverter.getAsTransferObject(getLoggedInInfo(), cs));
         }

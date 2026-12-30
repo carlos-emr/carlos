@@ -1,0 +1,26 @@
+<%--
+    Copyright (c) 2026 CARLOS Contributors
+    SPDX-License-Identifier: GPL-3.0-or-later
+
+    The print and customization pages also open outside Health Tracker. Only a
+    tracker round trip carries htracker and the chart's appointmentNo.
+    @since 2026-12-29
+--%>
+<%@ page import="io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.HealthTrackerVisit" %>
+<%
+    boolean fromTracker = request.getParameter("htracker") != null;
+    String trackerMode = "slim".equals(request.getParameter("htracker")) ? "slim" : "htracker";
+    String trackerAppointmentNo = "";
+    String trackerVisitQuery = "";
+    String htQueryString = "";
+    if (fromTracker) {
+        try {
+            trackerAppointmentNo = Integer.toString(HealthTrackerVisit.fromRequest(request));
+        } catch (IllegalArgumentException invalidVisit) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+            return;
+        }
+        trackerVisitQuery = "&appointmentNo=" + trackerAppointmentNo;
+        htQueryString = ("slim".equals(trackerMode) ? "&htracker=slim" : "&htracker") + trackerVisitQuery;
+    }
+%>

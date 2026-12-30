@@ -54,13 +54,13 @@ public final class RxRxPageSizeInfoController extends PageSupport {
     }
 
     @GetOrPostMapping("/carlosrx/GetRxPageSizeInfo")
-    @Outcome(view = "/WEB-INF/jsp/carlosrx/ViewScript2.jsp")
+    @Outcome(status = 204)
     public String getRxPageSizeInfo(HttpServletRequest request) {
         return execute(request);
     }
 
     @GetOrPostMapping("/rx/GetRxPageSizeInfo")
-    @Outcome(view = "/WEB-INF/jsp/rx/ViewScript2.jsp")
+    @Outcome(status = 204)
     public String rxGetRxPageSizeInfo(HttpServletRequest request) {
         return execute(request);
     }

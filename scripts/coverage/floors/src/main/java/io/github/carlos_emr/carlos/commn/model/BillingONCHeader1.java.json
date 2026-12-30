@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/BillingONCHeader1.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 242,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "bcdbf9f167a310f32fa7b2846eb35a5fa46189cd"
+    "executableLines": 7,
+    "sourceBlob": "2f62bdcd40ace918360e04f7e302bbdb197810a5"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "e7d6f51bc779bb73f49eacdf6032228453b8d099129f4d5a3a6593e28a04f097"
 }

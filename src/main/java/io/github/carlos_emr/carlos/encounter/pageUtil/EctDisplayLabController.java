@@ -45,6 +45,7 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
 import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.util.DateUtils;
 import io.github.carlos_emr.carlos.util.StringUtils;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
 
@@ -151,7 +152,6 @@ public class EctDisplayLabController extends EctDisplayController {
             for (int j = 0; j < labs.size(); j++) {
                 result = labs.get(j);
                 Date date = serviceDates.apply(result);
-                String formattedDate = "";
                 func = new StringBuilder("popupPage(700,960,'");
                 label = result.isAttachmentUnavailable()
                         ? messages.text("oscarMDS.index.msgReportUnavailable") : result.getLabel();
@@ -186,11 +186,10 @@ public class EctDisplayLabController extends EctDisplayController {
 
                 NavBarDisplayDAO.Item item = NavBarDisplayDAO.Item();
 
-                item.setLinkTitle(labDisplayName + " " + formattedDate);
-                labDisplayName = StringUtils.maxLenString(labDisplayName, MAX_LEN_TITLE, CROP_LEN_TITLE, ELLIPSES); // +" "+formattedDate;
-                if (labDisplayName == null) {
-                    labDisplayName = "";
-                }
+                labDisplayName = Objects.toString(labDisplayName, "");
+                String formattedDate = DateUtils.formatDate(date, request.getLocale());
+                item.setLinkTitle((labDisplayName + " " + formattedDate).strip());
+                labDisplayName = StringUtils.maxLenString(labDisplayName, MAX_LEN_TITLE, CROP_LEN_TITLE, ELLIPSES);
                 hash = winName.hashCode();
                 hash = hash < 0 ? hash * -1 : hash;
                 func.append(hash + "','" + url + "'); return false;");

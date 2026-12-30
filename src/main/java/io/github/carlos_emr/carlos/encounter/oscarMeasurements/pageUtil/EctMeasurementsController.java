@@ -295,7 +295,8 @@ public class EctMeasurementsController extends PageSupport {
 
     private void validateReading(PageMessages messages, EctValidation checker, Reading row, String label) {
         if (row.comment().length() > Measurement.COMMENTS_MAX_LENGTH) {
-            messages.addError("errors.maxlength", label, String.valueOf(Measurement.COMMENTS_MAX_LENGTH));
+            messages.addError("oscarEncounter.measurements.commentTooLong", label,
+                    String.valueOf(Measurement.COMMENTS_MAX_LENGTH));
         }
         List<Validations> rules = checker.getValidationType(row.type(), row.instruction());
         Validations rule = rules.isEmpty() ? new Validations() : rules.getFirst();

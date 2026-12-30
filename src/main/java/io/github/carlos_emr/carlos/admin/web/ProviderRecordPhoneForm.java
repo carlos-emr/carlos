@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.admin.web;
 
+import java.security.SecureRandom;
 import java.text.ParseException;
 import java.util.ArrayList;
 import java.util.Date;
@@ -32,12 +33,14 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.MyDateFormat;
 import io.github.carlos_emr.SxmlMisc;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderArchiveDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.ProviderArchive;
+import io.github.carlos_emr.carlos.managers.ProviderNumberValidator;
 import io.github.carlos_emr.carlos.phone.PhoneColumn;
 import io.github.carlos_emr.carlos.phone.PhoneFields;
 import io.github.carlos_emr.carlos.phone.PhoneFormErrors;
@@ -60,10 +63,12 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * The authorized provider editor's posted contact fields and date of birth, checked before anything
- * is saved, and its pre-edit history snapshot.
+ * The authorized provider editor's provider number, contact fields and date of birth, checked
+ * before anything is saved, and its pre-edit history snapshot.
  */
 public final class ProviderRecordPhoneForm {
+    private static final SecureRandom RANDOM = new SecureRandom();
+    private static final int MAX_NUMBER_ATTEMPTS = 20;
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final String ATTRIBUTE = ProviderRecordPhoneForm.class.getName();
     private static final String SLP_PASSWORD = "xml_p_slppassword";
@@ -73,6 +78,8 @@ public final class ProviderRecordPhoneForm {
             "workphone", "admin.provider.formWorkPhone", "xml_p_pager", "admin.provider.formPager",
             "xml_p_cell", "admin.provider.formCell", "xml_p_phone2", "admin.provider.formOtherPhone",
             "xml_p_fax", "admin.provider.formFax");
+    private final boolean creating;
+    private final String providerNo;
     private final Provider provider;
     private final ProviderArchive history;
     private final PhoneFormResult result;
@@ -84,18 +91,45 @@ public final class ProviderRecordPhoneForm {
     /** Run after the access checks of the controller or the JSP, before even the billing centre or history is saved. */
     public static ProviderRecordPhoneForm check(HttpServletRequest request, boolean creating) {
         var checked = (ProviderRecordPhoneForm) request.getAttribute(ATTRIBUTE);
-        if (checked == null) {
-            String id = request.getParameter("provider_no");
-            Provider prior = !creating && id != null ? SpringUtils.getBean(ProviderDao.class).getProvider(id) : null;
-            checked = new ProviderRecordPhoneForm(request, prior, creating);
+        if (checked == null || checked.creating != creating) {
+            String id = checkedProviderNo(request, creating);
+            Provider prior = null;
+            if (!creating && id != null) {
+                prior = SpringUtils.getBean(ProviderDao.class).getProvider(id);
+                // A legacy identifier is accepted only for that exact, existing record.
+                if (prior == null || !id.equals(prior.getProviderNo())) {
+                    id = null;
+                }
+            }
+            checked = new ProviderRecordPhoneForm(request, id, prior, creating);
             request.setAttribute(ATTRIBUTE, checked);
         }
         return checked;
     }
 
-    private final boolean creating;
+    /**
+     * Check the number that will actually be saved. For an automatic add the submitted value
+     * is a placeholder, so choose the number here, before site-range checks and the first write.
+     */
+    private static String checkedProviderNo(HttpServletRequest request, boolean creating) {
+        ProviderNumberValidator validator = SpringUtils.getBean(ProviderNumberValidator.class);
+        if (creating && CarlosProperties.getInstance().isProviderNoAuto()) {
+            ProviderDao providers = SpringUtils.getBean(ProviderDao.class);
+            for (int attempt = 0; attempt < MAX_NUMBER_ATTEMPTS; attempt++) {
+                String candidate = Integer.toString(RANDOM.nextInt(100000, 1000000));
+                if (validator.isValid(candidate) && !providers.providerExists(candidate)) {
+                    return candidate;
+                }
+            }
+            return null;
+        }
+        String posted = request.getParameter("provider_no");
+        boolean valid = creating ? validator.isValid(posted) : validator.isValidExisting(posted);
+        return valid ? posted : null;
+    }
 
-    private ProviderRecordPhoneForm(HttpServletRequest request, Provider prior, boolean creating) {
+    private ProviderRecordPhoneForm(HttpServletRequest request, String providerNo, Provider prior, boolean creating) {
+        this.providerNo = providerNo;
         this.creating = creating;
         Date stored = prior == null ? null : prior.getDob();
         Date born = null;
@@ -116,7 +150,7 @@ public final class ProviderRecordPhoneForm {
         }
         dateOfBirth = born;
         dateOfBirthRefused = refused;
-        provider = creating ? new Provider() : prior;
+        provider = creating ? new Provider(providerNo) : prior;
         String xml = prior == null ? null : prior.getComments();
         List<PhoneFormValue> fields = new ArrayList<>();
         fields.add(value(request, "phone", "phone", prior == null ? null : prior.getPhone()));
@@ -179,13 +213,13 @@ public final class ProviderRecordPhoneForm {
 
     /**
      * Null on success; otherwise the localized error page: for a phone number with the allowlisted
-     * retry fields, for a date of birth with the way back to the form.
+     * retry fields, for a provider number or date of birth with the way back to the form.
      */
     public String refusal(HttpServletRequest request, HttpServletResponse response) {
-        // First, because the phone retry carries the date in a hidden field, where nobody could correct it.
-        if (dateOfBirthRefused) {
-            request.setAttribute("phoneFormMessages",
-                    List.of(LocaleUtils.getMessage(request, "admin.provider.msgDobInvalid")));
+        // The phone retry carries the number and date in hidden fields where nobody could correct them.
+        if (providerNo == null || dateOfBirthRefused) {
+            String message = providerNo == null ? "admin.provider.msgNumberInvalid" : "admin.provider.msgDobInvalid";
+            request.setAttribute("phoneFormMessages", List.of(LocaleUtils.getMessage(request, message)));
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
             return "phoneError";
         }
@@ -204,7 +238,7 @@ public final class ProviderRecordPhoneForm {
         return PhoneFormErrors.refuse(request, response, result, LABELS);
     }
 
-    /** The caller binds the ordinary fields and chooses a provider identifier before calling this method. */
+    /** The caller binds the ordinary fields without changing the checked provider number. */
     public void save() {
         save(null);
     }
@@ -216,7 +250,7 @@ public final class ProviderRecordPhoneForm {
      * @param postSave Runnable optional action to execute inside the same transaction, or {@code null}
      */
     public void save(Runnable postSave) {
-        if (result.refused() || provider == null) {
+        if (result.refused() || provider == null || providerNo == null || !providerNo.equals(provider.getProviderNo())) {
             throw new IllegalStateException("A checked provider is required");
         }
         var tx = new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class));

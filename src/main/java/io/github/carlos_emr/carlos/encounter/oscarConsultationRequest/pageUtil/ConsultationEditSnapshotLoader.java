@@ -95,7 +95,7 @@ public class ConsultationEditSnapshotLoader {
             throw new SecurityException("missing required sec object (_con)");
         }
         int consultationId = Integer.parseInt(requestId);
-        var stored = consultations.find(consultationId);
+        var stored = consultations.getConsultation(consultationId);
         var extras = extensions.getConsultationRequestExts(consultationId);
         var active = attachments.findByRequestId(consultationId);
         var details = new EctConsultationFormRequestUtil();

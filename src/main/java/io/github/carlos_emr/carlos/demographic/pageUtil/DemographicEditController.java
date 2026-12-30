@@ -41,6 +41,7 @@ import io.github.carlos_emr.carlos.commn.dao.DemographicCustDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtArchiveDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
+import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.dao.ScheduleTemplateCodeDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
@@ -55,6 +56,7 @@ import io.github.carlos_emr.carlos.commn.model.LookupListItem;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.ProviderPreference;
 import io.github.carlos_emr.carlos.demographic.data.ProvinceNames;
+import io.github.carlos_emr.carlos.encounter.pageUtil.EncounterPatientContext;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
@@ -83,13 +85,13 @@ import java.util.ResourceBundle;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
- * Struts2 action that loads all data needed by the demographic edit page
+ * Loads all data needed by the demographic edit page
  * and sets it as request attributes for the JSP fragments under
  * {@code /WEB-INF/jsp/demographic/}.
  *
  * <p>This replaces the data-loading scriptlet blocks that were previously
  * embedded in {@code demographiceditdemographic.jsp}. By moving data loading
- * to an action, the JSP can be split into {@code <jsp:include>} fragments
+ * to a controller, the JSP can be split into {@code <jsp:include>} fragments
  * (each compiling as a separate class) to stay under the JVM's 64KB
  * bytecode method limit.</p>
  *
@@ -114,6 +116,7 @@ public class DemographicEditController extends PageSupport {
     private final ProgramManager2 programManager2;
     private final PatientConsentManager patientConsentManager;
     private final LookupListManager lookupListManager;
+    private final OscarAppointmentDao appointments;
     private final ScheduleTemplateCodeDao scheduleTemplateCodeDao;
     private final WaitingListDao waitingListDao;
     private final WaitingListNameDao waitingListNameDao;
@@ -129,7 +132,7 @@ public class DemographicEditController extends PageSupport {
             AdmissionManager admissionManager, ProviderDao providerDao, MasterRecordCountries masterRecordCountries,
             CaseManagementManager caseManagementManager, ProgramManager2 programManager2,
             PatientConsentManager patientConsentManager, LookupListManager lookupListManager,
-            ScheduleTemplateCodeDao scheduleTemplateCodeDao, WaitingListDao waitingListDao,
+            OscarAppointmentDao appointments, ScheduleTemplateCodeDao scheduleTemplateCodeDao, WaitingListDao waitingListDao,
             WaitingListNameDao waitingListNameDao, UserPropertyDAO userPropertyDAO,
             DemographicManager demographicManager, ProgramManager programManager, ProgramDao programDao,
             WaitingListAvailabilityService waitingListAvailabilityService) {
@@ -147,6 +150,7 @@ public class DemographicEditController extends PageSupport {
         this.programManager2 = programManager2;
         this.patientConsentManager = patientConsentManager;
         this.lookupListManager = lookupListManager;
+        this.appointments = appointments;
         this.scheduleTemplateCodeDao = scheduleTemplateCodeDao;
         this.waitingListDao = waitingListDao;
         this.waitingListNameDao = waitingListNameDao;
@@ -194,6 +198,17 @@ public class DemographicEditController extends PageSupport {
             }
         }
         return NONE;
+    }
+
+    /** A stale schedule link should still open the chart, without a visit. */
+    private String appointmentForChart(HttpServletRequest request, String demographicNo) {
+        String[] values = request.getParameterValues("appointment");
+        // IncomingEncounter accepts at most nine digits.
+        if (values == null || values.length != 1 || !values[0].matches("[1-9][0-9]{0,8}")) {
+            return "";
+        }
+        return EncounterPatientContext.isAvailableVisit(appointments.find(Integer.valueOf(values[0])), demographicNo)
+                ? values[0] : "";
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
@@ -413,7 +428,7 @@ public class DemographicEditController extends PageSupport {
         request.setAttribute("userfirstname", session.getAttribute("userfirstname"));
         request.setAttribute("userlastname", session.getAttribute("userlastname"));
         request.setAttribute("apptProvider", request.getParameter("apptProvider"));
-        request.setAttribute("appointment", request.getParameter("appointment"));
+        request.setAttribute("appointment", appointmentForChart(request, canonicalDemographicNo));
         request.setAttribute("oscarProps", oscarProps);
         request.setAttribute("firstNationCommunities", firstNationCommunities);
         request.setAttribute("phuLookupList", phuLookupList);

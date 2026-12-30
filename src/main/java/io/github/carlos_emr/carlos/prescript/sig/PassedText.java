@@ -164,7 +164,8 @@ final class PassedText {
         int from = 0;
         for (int i = 0; i < started && !tokens.isEnd(started); i++) {
             if (tokens.endsSentence(i)) {
-                if (changesDoses(from, i)) {
+                int known = doubted.nextSetBit(from);
+                if ((known < 0 || known >= i) && changesDoses(from, i)) {
                     withhold(from, i);
                     return;
                 }
@@ -271,7 +272,7 @@ final class PassedText {
                 int from = partStart(i);
                 int to = partEnd(i);
                 if (from < to) {
-                    String text = tokens.text().substring(tokens.at(from).start(), tokens.at(to - 1).end()).strip();
+                    String text = tokens.span(from, to).words().strip();
                     if (!text.isEmpty()) {
                         kept.add(text);
                     }
@@ -318,7 +319,7 @@ final class PassedText {
             return;
         }
         scan.recordWithheld(SigDoubt.UNREAD_AMOUNT,
-                tokens.text().substring(tokens.at(from).start(), tokens.at(to - 1).end()));
+                tokens.span(from, to).words());
     }
 
     /** The kind of note a word stands in: {@code BP, twice weekly for 4 weeks} goes on after the comma. */
@@ -382,6 +383,10 @@ final class PassedText {
     }
 
     private Said said(int i) {
+        if (tokens.is(i, "also") && tokens.is(i - 1, "may", "can", "could")
+                && tokens.is(i + 1, "stop", "discontinue")) {
+            return null; // Links permission to the stop, without adding a dose.
+        }
         if (isPrimaryDeniableChange(i)) {
             return isDenied(i) ? null : Said.CHANGE;
         }

@@ -119,7 +119,7 @@ class TeleplanUnconfirmedSendDaoIntegrationTest extends CarlosTestBase {
                 applicationContext.getAutowireCapableBeanFactory().createBean(TeleplanUnconfirmedSendDao.class);
         var tx = new TransactionTemplate(transactions);
         Instant at = Instant.parse("2026-12-09T10:15:30.123456Z");
-        List<TeleplanUnconfirmedSendDao.Row> added = records.addCommitted(List.of(BATCH + 1, BATCH + 2), 77L, at);
+        List<TeleplanUnconfirmedSendDao.Row> added = records.add(List.of(BATCH + 1, BATCH + 2), 77L, at);
         try {
             Instant stored = Instant.parse("2026-12-09T10:15:30.123Z");
             assertThat(added).extracting(TeleplanUnconfirmedSendDao.Row::batchId).containsExactly(BATCH + 1, BATCH + 2);
@@ -178,21 +178,17 @@ class TeleplanUnconfirmedSendDaoIntegrationTest extends CarlosTestBase {
     }
 
     /**
-     * A Send reads the claim file's records, commits its own upload's record in a transaction of its own, uploads,
-     * then removes that record once the outcome is settled. On MariaDB 11.8 ({@code innodb_snapshot_isolation=ON},
-     * as in the CI MariaDB lane and on an installed server), a Send at repeatable read was refused that removal with
-     * error 1020, "Record has changed since last read": an accepted upload then read as one of unknown outcome and
-     * left the batch unsent, and a refused login read as a Send that could not start. The Send runs at read
-     * committed; on H2 this passes either way.
+     * The Send must commit the claim before uploading and remove it on settlement under MariaDB 11.8
+     * with innodb_snapshot_isolation enabled as well as H2.
      */
     @ParameterizedTest
     @EnumSource(value = Outcome.class, names = {"SENT", "REFUSED_BY_TELEPLAN", "NOT_SENT"})
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
-    @DisplayName("should remove a Send's own record, committed after its first read, once the upload is settled")
+    @DisplayName("should remove a Send's own record, committed before upload, once the upload is settled")
     void shouldRemoveTheSendsOwnRecord_whenTheUploadIsSettled(Outcome outcome) {
         var factory = applicationContext.getAutowireCapableBeanFactory();
         TeleplanUnconfirmedSendDao records = factory.createBean(TeleplanUnconfirmedSendDao.class);
-        var sender = new TeleplanBatchSendService(records, applicationContext.getBean(BillActivityDao.class));
+        var sender = new TeleplanBatchSendService(records, applicationContext.getBean(BillActivityDao.class), transactions);
         factory.autowireBean(sender);
         sender = (TeleplanBatchSendService) factory.initializeBean(sender,
                 "teleplanBatchSendServiceSettling" + outcome.name());
@@ -220,8 +216,6 @@ class TeleplanUnconfirmedSendDaoIntegrationTest extends CarlosTestBase {
         List<Integer> seenDuringUpload = new ArrayList<>();
         List<Long> recorded = new ArrayList<>();
         try {
-            // The overload ManageTeleplanController calls, with its own read committed transaction: through the other
-            // overload, a lost isolation setting here would be hidden by the one that overload starts.
             SendResult result = sender.sendOnce(batch, null, () -> {
                 // The upload's record is committed before the upload: another transaction reads it.
                 seenDuringUpload.addAll(separate.execute(status -> records.findByBatch(batch)).stream()

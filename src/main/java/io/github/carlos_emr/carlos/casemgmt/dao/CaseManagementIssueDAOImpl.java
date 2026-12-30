@@ -95,7 +95,7 @@ public class CaseManagementIssueDAOImpl extends AbstractJpaDao implements CaseMa
     @Override
     public List<CaseManagementIssue> getIssuesByDemographic(String demographic_no) {
         return (List<CaseManagementIssue>) JpqlQueryHelper.find(entityManager(),
-                "from CaseManagementIssue cmi where cmi.demographic_no = ?1",
+                "from CaseManagementIssue cmi left join fetch cmi.issue where cmi.demographic_no = ?1",
                 Integer.valueOf(demographic_no));
     }
 
@@ -104,11 +104,11 @@ public class CaseManagementIssueDAOImpl extends AbstractJpaDao implements CaseMa
     public List<CaseManagementIssue> getIssuesByDemographicOrderActive(Integer demographic_no, Boolean resolved) {
         if (resolved != null) {
             return (List<CaseManagementIssue>) JpqlQueryHelper.find(entityManager(),
-                    "from CaseManagementIssue cmi where cmi.demographic_no = ?1 and cmi.resolved = ?2 order by cmi.resolved",
+                    "from CaseManagementIssue cmi left join fetch cmi.issue where cmi.demographic_no = ?1 and cmi.resolved = ?2 order by cmi.resolved",
                     demographic_no, resolved);
         } else {
             return (List<CaseManagementIssue>) JpqlQueryHelper.find(entityManager(),
-                    "from CaseManagementIssue cmi where cmi.demographic_no = ?1 order by cmi.resolved",
+                    "from CaseManagementIssue cmi left join fetch cmi.issue where cmi.demographic_no = ?1 order by cmi.resolved",
                     demographic_no);
         }
     }
@@ -131,11 +131,11 @@ public class CaseManagementIssueDAOImpl extends AbstractJpaDao implements CaseMa
     public List<CaseManagementIssue> getIssuesByNote(Integer noteId, Boolean resolved) {
         if (resolved != null) {
             return (List<CaseManagementIssue>) JpqlQueryHelper.find(entityManager(),
-                    "select distinct cmi from CaseManagementIssue cmi join cmi.notes n where n.id = ?1 and cmi.resolved = ?2 order by cmi.resolved",
+                    "select distinct cmi from CaseManagementIssue cmi left join fetch cmi.issue join cmi.notes n where n.id = ?1 and cmi.resolved = ?2 order by cmi.resolved",
                     noteId, resolved);
         } else {
             return (List<CaseManagementIssue>) JpqlQueryHelper.find(entityManager(),
-                    "select distinct cmi from CaseManagementIssue cmi join cmi.notes n where n.id = ?1 order by cmi.resolved",
+                    "select distinct cmi from CaseManagementIssue cmi left join fetch cmi.issue join cmi.notes n where n.id = ?1 order by cmi.resolved",
                     noteId);
         }
     }
@@ -155,7 +155,7 @@ public class CaseManagementIssueDAOImpl extends AbstractJpaDao implements CaseMa
     public CaseManagementIssue getIssuebyId(String demo, String id) {
         @SuppressWarnings("unchecked")
         List<CaseManagementIssue> list = (List<CaseManagementIssue>) JpqlQueryHelper.find(entityManager(),
-                "from CaseManagementIssue cmi where cmi.issue_id = ?1 and cmi.demographic_no = ?2",
+                "from CaseManagementIssue cmi left join fetch cmi.issue where cmi.issue_id = ?1 and cmi.demographic_no = ?2",
                 Long.parseLong(id), Integer.valueOf(demo));
         if (list != null && list.size() == 1)
             return list.get(0);
@@ -165,14 +165,16 @@ public class CaseManagementIssueDAOImpl extends AbstractJpaDao implements CaseMa
 
     @Override
     public CaseManagementIssue findById(Long id) {
-        return id == null ? null : entityManager().find(CaseManagementIssue.class, id);
+        CaseManagementIssue result = id == null ? null : entityManager().find(CaseManagementIssue.class, id);
+        if (result != null) org.hibernate.Hibernate.initialize(result.getIssue());
+        return result;
     }
 
     @Override
     public CaseManagementIssue getIssuebyIssueCode(String demo, String issueCode) {
         @SuppressWarnings("unchecked")
         List<CaseManagementIssue> list = (List<CaseManagementIssue>) JpqlQueryHelper.find(entityManager(),
-                "select cmi from CaseManagementIssue cmi, Issue issue where cmi.issue_id=issue.id and issue.code = ?1 and cmi.demographic_no = ?2",
+                "select cmi from CaseManagementIssue cmi join fetch cmi.issue issue where issue.code = ?1 and cmi.demographic_no = ?2",
                 issueCode, Integer.valueOf(demo));
 
         if (list.size() > 1) {
@@ -247,7 +249,7 @@ public class CaseManagementIssueDAOImpl extends AbstractJpaDao implements CaseMa
     @Override
     public List<CaseManagementIssue> getAllCertainIssues() {
         return (List<CaseManagementIssue>) JpqlQueryHelper.find(entityManager(),
-                "from CaseManagementIssue cmi where cmi.certain = true");
+                "from CaseManagementIssue cmi left join fetch cmi.issue where cmi.certain = true");
     }
 
     @SuppressWarnings("unchecked")
@@ -275,7 +277,7 @@ public class CaseManagementIssueDAOImpl extends AbstractJpaDao implements CaseMa
     @Override
     public List<CaseManagementIssue> getIssuesByDemographicSince(String demographic_no, Date date) {
         return (List<CaseManagementIssue>) JpqlQueryHelper.find(entityManager(),
-                "from CaseManagementIssue cmi where cmi.demographic_no = ?1 and cmi.update_date > ?2",
+                "from CaseManagementIssue cmi left join fetch cmi.issue where cmi.demographic_no = ?1 and cmi.update_date > ?2",
                 Integer.valueOf(demographic_no), date);
     }
 

@@ -29,6 +29,7 @@ import java.text.ParseException;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.Date;
 import java.util.List;
 import java.util.Objects;
@@ -681,6 +682,17 @@ public class BillingONCHeader1 extends AbstractModel<Integer> implements Seriali
                     this.id);
         }
         return Collections.unmodifiableList(billingItems);
+    }
+
+    /**
+     * Rows shown and paired by the correction form in stable order. Older deleted bills may
+     * still have active lines. A line removed individually stays hidden even on a deleted bill.
+     */
+    public List<BillingONItem> correctionItems() {
+        return getBillingItems().stream()
+                .filter(item -> item.isActive() || (isDeleted() && !DELETED.equals(item.correctionStatus())))
+                .sorted(Comparator.comparing(BillingONItem::getId, Comparator.nullsLast(Comparator.naturalOrder())))
+                .toList();
     }
 
     /**

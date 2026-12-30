@@ -52,6 +52,7 @@ import io.github.carlos_emr.carlos.managers.OscarLogManager;
 import io.github.carlos_emr.carlos.managers.ProviderManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.model.ProviderSettings;
+import io.github.carlos_emr.carlos.utility.AppointmentQuickLinks;
 import io.github.carlos_emr.carlos.utility.JsDateSerializer;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -426,7 +427,7 @@ public class ProviderService extends AbstractServiceImpl {
                 .isValid(json.getConsultationTimePeriodWarning())) {
             throw new RestBadRequestException("Invalid consultation warning period in months");
         }
-        if (!io.github.carlos_emr.carlos.utility.AppointmentQuickLinks.valid(json.getAppointmentScreenQuickLinks())) {
+        if (!AppointmentQuickLinks.validFormat(json.getAppointmentScreenQuickLinks())) {
             throw new RestBadRequestException("Invalid appointment quick link: use a web or local address of at most "
                     + ProviderPreference.QuickLink.URL_MAX_LENGTH + " characters and a name of at most "
                     + ProviderPreference.QuickLink.NAME_MAX_LENGTH);
@@ -439,7 +440,11 @@ public class ProviderService extends AbstractServiceImpl {
             throw new RestBadRequestException("The default diagnostic code is longer than "
                     + ProviderPreference.DEFAULT_DX_CODE_MAX_LENGTH + " characters");
         }
-        providerManager.updateProviderSettings(getLoggedInInfo(), providerNo, json);
+        try {
+            providerManager.updateProviderSettings(getLoggedInInfo(), providerNo, json);
+        } catch (ProviderManager2.QuickLinkHttpsRequiredException refused) {
+            throw RestHttpException.json(400, RestResponse.errorResponse(refused.getMessage()));
+        }
         return RestResponse.successResponse(null);
     }
 

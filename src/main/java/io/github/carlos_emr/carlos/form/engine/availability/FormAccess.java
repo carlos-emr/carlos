@@ -81,6 +81,7 @@ public class FormAccess {
         private final PrivilegeSnapshot granted;
         private final Map<String, Boolean> excluded = new HashMap<>();
         private List<String> roles;
+        private String providerGroup;
         private Boolean known;
 
         private Chart(LoggedInInfo user, int demographicNo) {
@@ -142,14 +143,17 @@ public class FormAccess {
          * and for "excluded", and somebody without any row must not be refused here.
          */
         private boolean noneExcluded(Collection<String> objects) {
-            if (roles == null) roles = OscarRoleObjectPrivilege.resolveActiveRoleNames(security, user);
+            if (roles == null) {
+                providerGroup = OscarRoleObjectPrivilege.providerGroup(security, user.getLoggedInProviderNo());
+                roles = OscarRoleObjectPrivilege.resolveActiveRoleNames(security, user);
+            }
             return objects.stream().noneMatch(object -> excluded.computeIfAbsent(object, _ -> excluded(object) || excluded(object + "$" + patient)));
         }
 
         private boolean excluded(String object) {
             List<PrivilegeRow> found = rows.apply(object);
             return OscarRoleObjectPrivilege.hasEveryoneNoRights(found) || OscarRoleObjectPrivilege.evaluateRows(found, object,
-                    user.getLoggedInProviderNo(), roles, object.indexOf('$') >= 0, SecurityInfoManager.NORIGHTS);
+                    providerGroup, roles, object.indexOf('$') >= 0, SecurityInfoManager.NORIGHTS);
         }
 
         /** Older columns are numeric and lost leading zeros. A record without an author belongs to nobody. */

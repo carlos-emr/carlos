@@ -5,6 +5,7 @@
  */
 package io.github.carlos_emr.carlos.mds.pageUtil;
 
+import java.io.IOException;
 import java.util.List;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -22,6 +23,7 @@ import org.mockito.MockedStatic.Verification;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.IncidentLog;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
@@ -34,13 +36,16 @@ import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.utility.JsonResponseWriter;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @Tag("unit")
@@ -104,14 +109,68 @@ class ReportStatusUpdateControllerUnitTest extends CarlosUnitTestBase {
         return new ObjectMapper().readTree(answer.getContentAsString());
     }
 
-    @Test
-    void shouldTellAScriptWhatLeftTheInbox_afterAReview() throws Exception {
-        reports.when(storedReview('A')).thenReturn(new ReportChainUpdate(2, List.of(168, 169)));
+    /** A report may have no routing row or one belonging to the unmatched inbox (patient zero). */
+    private void unmatchedReport(boolean hasRouting) {
+        List<PatientLabRouting> rows = hasRouting ? List.of(new PatientLabRouting(169, "HL7", 0)) : List.of();
+        when(patientRoutings.findByLabNoAndLabType(169, "HL7")).thenReturn(rows);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldTellAScriptWhatLeftTheInbox_afterAReview(boolean hasRouting) throws Exception {
+        unmatchedReport(hasRouting);
+        reports.when(storedReview('A')).thenAnswer(call -> {
+            logActionMock.verifyNoInteractions();
+            return new ReportChainUpdate(2, List.of(168, 169));
+        });
         MockHttpServletRequest request = acknowledgement(REVIEW);
         request.setParameter("ajaxcall", "yes");
 
         assertThat(json(pages.send(request))).isEqualTo(new ObjectMapper().readTree(
                 "{\"clearedCount\": 2, \"affectedVersionIds\": [168, 169], \"retainedVersionIds\": []}"));
+        logActionMock.verify(auditEntry(null));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {REVIEW, COMMENT})
+    void shouldNotAuditOrLogClinicalText_whenStorageFails(String address) throws Exception {
+        Verification store = address.equals(REVIEW) ? storedReview('A') : storedComment();
+        reports.when(store).thenThrow(new IllegalStateException("FAKE routing", new IllegalArgumentException("FAKE cause")));
+
+        try (LogCapture log = LogCapture.forLogger(IncidentLog.class)) {
+            assertThat(pages.send(acknowledgement(address)).getStatus()).isEqualTo(500);
+            assertPrivateFailure(log, "IllegalStateException");
+        }
+        reports.verify(store);
+        logActionMock.verifyNoInteractions();
+        verifyNoInteractions(patientRoutings);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {REVIEW, COMMENT})
+    void shouldStoreOnceAndKeepDiagnosticsPrivate_whenTheReplyFails(String address) throws Exception {
+        MockHttpServletRequest request = acknowledgement(address);
+        request.setParameter("ajaxcall", "yes");
+        if (address.equals(REVIEW)) {
+            reports.when(storedReview('A')).thenReturn(new ReportChainUpdate(1, List.of(169)));
+        } else {
+            reports.when(storedComment()).thenReturn(true);
+        }
+        try (MockedStatic<JsonResponseWriter> writer = mockStatic(JsonResponseWriter.class);
+                LogCapture log = LogCapture.forLogger(IncidentLog.class)) {
+            writer.when(() -> JsonResponseWriter.write(any(), any()))
+                    .thenThrow(new IOException("FAKE response", new IllegalStateException("FAKE cause")));
+
+            assertThat(pages.send(request).getStatus()).isEqualTo(500);
+            assertPrivateFailure(log, "IOException");
+        }
+        reports.verify(address.equals(REVIEW) ? storedReview('A') : storedComment());
+    }
+
+    private static void assertPrivateFailure(LogCapture log, String type) {
+        assertThat(log.messages()).anyMatch(message -> message.contains(type));
+        assertThat(log.messages()).allSatisfy(message -> assertThat(message).doesNotContain("FAKE"));
+        assertThat(log.events()).allMatch(event -> event.getThrown() == null);
     }
 
     @Test
@@ -149,13 +208,18 @@ class ReportStatusUpdateControllerUnitTest extends CarlosUnitTestBase {
         logActionMock.verifyNoInteractions();
     }
 
-    @Test
-    void shouldConfirmTheReview_whenOnlyItsAuditEntryFails() throws Exception {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldConfirmTheReview_whenOnlyItsAuditEntryFails(boolean hasRouting) throws Exception {
+        unmatchedReport(hasRouting);
         reports.when(storedReview('A')).thenReturn(new ReportChainUpdate(1, List.of(169)));
         logActionMock.when(auditEntry(null)).thenThrow(new IllegalStateException("FAKE text of the failure"));
 
         try (LogCapture log = LogCapture.forLogger(ReportStatusUpdateController.class)) {
-            assertThat(pages.send(acknowledgement(REVIEW)).getStatus()).isEqualTo(200);
+            MockHttpServletResponse answer = pages.send(acknowledgement(REVIEW));
+            assertThat(answer.getStatus()).isEqualTo(200);
+            assertThat(answer.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/oscarMDS/Close.jsp");
+            logActionMock.verify(auditEntry(null));
             assertThat(log.messages()).singleElement().asString().contains("IllegalStateException").doesNotContain("FAKE");
         }
     }

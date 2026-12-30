@@ -362,7 +362,7 @@
 /billing/DbManageBillingformService	POST	io.github.carlos_emr.carlos.billing.web.DbManageBillingformServiceController#execute	right:_admin.billing:w	-
 /billing/ca/on/DisplayInvoiceLogo	GET,POST	io.github.carlos_emr.carlos.billing.CA.ON.util.DisplayInvoiceLogoController#execute	right:_billing:r	-
 /calendar/oscarCalendarPopup	GET	io.github.carlos_emr.carlos.calendar.gate.ViewOscarCalendarPopupController#execute	sign-in	success=view:/WEB-INF/jsp/calendar/oscarCalendarPopup.jsp
-/carlosrx/GetRxPageSizeInfo	GET,POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxRxPageSizeInfoController#getRxPageSizeInfo	right:_rx:r	success=view:/WEB-INF/jsp/carlosrx/ViewScript2.jsp
+/carlosrx/GetRxPageSizeInfo	GET,POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxRxPageSizeInfoController#getRxPageSizeInfo	right:_rx:r	success=status:204
 /carlosrx/RxReason	GET,POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxReasonController#rxReason	right:_rx:r	close=view:/carlosrx/close.html success=view:/WEB-INF/jsp/carlosrx/SelectReason.jsp
 /carlosrx/UpdateScript	GET,POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteScriptController#updateScript	sign-in	-
 /carlosrx/ViewAddRxComment	POST	io.github.carlos_emr.carlos.prescript.gate.ViewAddRxCommentController#execute	right:_rx:w	-
@@ -745,7 +745,7 @@
 /encounter/immunization/config/ViewCreateImmunizationSetInit	GET	io.github.carlos_emr.carlos.clinical.gate.ViewClinicalController#viewCreateImmunizationSetInit	right:_eChart:r	success=view:/WEB-INF/jsp/encounter/immunization/config/CreateImmunizationSetInit.jsp
 /encounter/immunization/config/deleteImmunizationSet	POST	io.github.carlos_emr.carlos.encounter.immunization.config.pageUtil.EctImmInitConfigDeleteImmuSetController#execute	right:_demographic:w	success=view:/WEB-INF/jsp/encounter/immunization/config/AdministrateImmunizationSets.jsp
 /encounter/immunization/config/initConfig	GET,POST	io.github.carlos_emr.carlos.encounter.immunization.config.pageUtil.EctImmInitConfigController#execute	right:_prevention:w	success=view:/WEB-INF/jsp/encounter/immunization/config/AdministrateImmunizationSets.jsp
-/encounter/immunization/deleteSchedule	POST	io.github.carlos_emr.carlos.encounter.immunization.pageUtil.EctImmDeleteImmScheduleController#execute	right:_demographic:w	success=view:/WEB-INF/jsp/encounter/immunization/Schedule.jsp
+/encounter/immunization/deleteSchedule	POST	io.github.carlos_emr.carlos.encounter.immunization.pageUtil.EctImmDeleteImmScheduleController#execute	right:_prevention:w	success=view:/WEB-INF/jsp/encounter/immunization/Schedule.jsp
 /encounter/immunization/initSchedule	GET,POST	io.github.carlos_emr.carlos.encounter.immunization.pageUtil.EctImmInitScheduleController#execute	right:_prevention:w	success=view:/WEB-INF/jsp/encounter/immunization/Schedule.jsp
 /encounter/immunization/loadConfig	GET,POST	io.github.carlos_emr.carlos.encounter.immunization.pageUtil.EctImmLoadConfigController#execute	right:_prevention:w	success=view:/WEB-INF/jsp/encounter/immunization/ScheduleConfig.jsp
 /encounter/immunization/loadSchedule	GET,POST	io.github.carlos_emr.carlos.encounter.immunization.pageUtil.EctImmLoadScheduleController#execute	right:_prevention:w	success=view:/WEB-INF/jsp/encounter/immunization/Schedule.jsp
@@ -1182,7 +1182,7 @@
 /report/ViewReportonbilledphcp	GET,POST	io.github.carlos_emr.carlos.report.gate.ViewReportController#viewReportonbilledphcp	right:_report:r	success=view:/WEB-INF/jsp/report/reportonbilledphcp.jsp
 /report/ViewReportonbilledvisitprovider	GET,POST	io.github.carlos_emr.carlos.report.gate.ReportProviderRolesController#execute	right:_report:r	success=view:/WEB-INF/jsp/report/reportonbilledvisitprovider.jsp
 /report/printLabDaySheetAction	GET,POST	io.github.carlos_emr.carlos.report.pageUtil.PrintLabDaySheetController#execute	right:_report:r	-
-/rx/GetRxPageSizeInfo	GET,POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxRxPageSizeInfoController#rxGetRxPageSizeInfo	right:_rx:r	success=view:/WEB-INF/jsp/rx/ViewScript2.jsp
+/rx/GetRxPageSizeInfo	GET,POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxRxPageSizeInfoController#rxGetRxPageSizeInfo	right:_rx:r	success=status:204
 /rx/RxReason	GET,POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxReasonController#rxRxReason	right:_rx:r	close=view:/rx/close.html success=view:/WEB-INF/jsp/rx/SelectReason.jsp
 /rx/UpdateScript	GET,POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteScriptController#updateScript	sign-in	-
 /rx/ViewAddRxComment	POST	io.github.carlos_emr.carlos.prescript.gate.ViewAddRxCommentController#execute	right:_rx:w	-
@@ -1319,4 +1319,4 @@
 /web/dashboard/display/DrilldownDisplay	GET,POST	io.github.carlos_emr.carlos.dashboard.display.DisplayDrilldownController#execute	right:_dashboardDrilldown:r	error=view:/WEB-INF/jsp/error/failure.jsp success=view:/WEB-INF/jsp/web/dashboard/display/DrilldownDisplay.jsp unauthorized=view:/WEB-INF/jsp/error/securityError.jsp
 /web/dashboard/display/ExportResults	GET,POST	io.github.carlos_emr.carlos.dashboard.admin.ExportResultsController#execute	right:_demographic:r	unauthorized=view:/WEB-INF/jsp/error/securityError.jsp
 /web/dashboard/display/sharedOutcomesDashboard	GET	io.github.carlos_emr.carlos.dashboard.display.gate.ViewSharedOutcomesDashboardController#execute	right:_dashboardDisplay:r	success=view:/WEB-INF/jsp/web/dashboard/display/sharedOutcomesDashboard.jsp
-/web/inboxhub/Inboxhub	GET,POST	io.github.carlos_emr.carlos.inboxhub.display.ManageInboxhubController#execute	right:_appointment.doctorLink:r	displayList=view:/WEB-INF/jsp/web/inboxhub/InboxhubListMode.jsp displayView=view:/WEB-INF/jsp/web/inboxhub/InboxhubViewMode.jsp success=view:/WEB-INF/jsp/web/inboxhub/Inboxhub.jsp
+/web/inboxhub/Inboxhub	GET,POST	io.github.carlos_emr.carlos.inboxhub.display.ManageInboxhubController#execute	right:_appointment.doctorLink:r	displayList=view:/WEB-INF/jsp/web/inboxhub/InboxhubListMode.jsp displayPatients=view:/WEB-INF/jsp/web/inboxhub/InboxhubPatients.jsp displayView=view:/WEB-INF/jsp/web/inboxhub/InboxhubViewMode.jsp success=view:/WEB-INF/jsp/web/inboxhub/Inboxhub.jsp

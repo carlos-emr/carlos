@@ -137,12 +137,8 @@
                         return false;
                     }
                 }
-                if (!(document.updatearecord.provider_no.value == "-new-" || document.updatearecord.provider_no.value.match(/^[1-9]\d*$/))) {
-                    alert("<fmt:message key="admin.providerupdateprovider.msgProviderNoNumber"/>");
-                    return false;
-                } else {
-                    return true;
-                }
+                // The server checks the hidden provider number against the existing record.
+                return true;
             }
 
         </script>

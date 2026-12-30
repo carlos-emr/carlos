@@ -234,7 +234,8 @@ class InboxAcknowledgeNotificationRegressionTest {
                 .as("the refresh listener must drop the item, and must READ the answer: it decides "
                         + "whether a re-fetch is still required, so calling and discarding it would "
                         + "re-run the whole search over an item already dealt with")
-                .contains("? dropAcknowledgedInboxhubItem(acknowledgedId, acknowledgedType, acknowledgedRows, event.data.retainedVersionIds)");
+                .containsSubsequence("? dropAcknowledgedInboxhubItem(acknowledgedId, acknowledgedType, acknowledgedRows,",
+                        "event.data.retainedVersionIds, event.data.affectedVersionIds)");
         assertThat(inboxhubForm)
                 .as("the stored totals, not just the rendered badges, must be decremented")
                 .contains("typeInput.val(typeCount - taken);")
@@ -372,7 +373,8 @@ class InboxAcknowledgeNotificationRegressionTest {
                 .contains("return dropFromInboxhubDirectly(segmentId, labType, clearedCount, chain);");
         assertThat(labDisplay)
                 .as("the direct route does the whole job: row and counters, by the server's count")
-                .contains("inbox.dropAcknowledgedInboxhubItem(segmentId, labType, clearedCount, chain ? [] : undefined) === true;")
+                .containsSubsequence("inbox.dropAcknowledgedInboxhubItem(segmentId, labType, clearedCount,",
+                        "chain ? [] : undefined, chain?.affectedVersionIds) === true;")
                 .as("reaching the inbox in preview mode as well as from a popup")
                 .contains("} else if (window.parent !== window")
                 .as("and re-fetching ONLY when the inbox could not deal with the item itself: it "

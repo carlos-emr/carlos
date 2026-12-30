@@ -2,13 +2,17 @@
 package io.github.carlos_emr.carlos.encounter.pageUtil;
 
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
+import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
 import io.github.carlos_emr.carlos.commn.model.EFormData;
+import io.github.carlos_emr.carlos.commn.model.SecObjPrivilege;
+import io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey;
 import io.github.carlos_emr.carlos.eform.EFormRoleAccess;
 import io.github.carlos_emr.carlos.eform.EFormUtil;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
@@ -18,6 +22,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 
@@ -99,17 +104,50 @@ class EctDisplayEFormControllerRoleFilterUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = "admin")
+    @DisplayName("should use only the session roles when the fallback provider is missing or names a role")
+    void shouldUseOnlySessionRoles_whenSessionProviderIsAbsentOrReserved(String provider) {
+        request.getSession().setAttribute("user", provider);
+        when(SpringUtils.getBean(SecurityInfoManager.class).isRoleGroup("admin")).thenReturn(true);
+        var privileges = createAndRegisterMock(SecObjPrivilegeDao.class);
+        var assigned = new SecObjPrivilege();
+        assigned.setId(new SecObjPrivilegePrimaryKey("doctor", "_eform.CLINICAL"));
+        assigned.setPrivilege("r");
+        var unassigned = new SecObjPrivilege();
+        unassigned.setId(new SecObjPrivilegePrimaryKey("admin", "_eform.RESTRICTED"));
+        unassigned.setPrivilege("r");
+        when(privileges.findByObjectNames(List.of("_eform.CLINICAL"))).thenReturn(List.of(assigned));
+        when(privileges.findByObjectNames(List.of("_eform.RESTRICTED"))).thenReturn(List.of(unassigned));
+
+        var action = newController(EctDisplayEFormController.class);
+        try (var forms = mockStatic(EFormUtil.class)) {
+            forms.when(() -> EFormUtil.listEForms(EFormUtil.DATE, EFormUtil.CURRENT, "doctor"))
+                    .thenReturn(new ArrayList<>());
+            forms.when(() -> EFormUtil.listPatientEformsCurrent(101, true, 0, 100))
+                    .thenReturn(List.of(storedForm(201, "FAKE clinical", "CLINICAL"),
+                            storedForm(202, "FAKE restricted", "RESTRICTED")));
+            var panel = new NavBarDisplayDAO();
+            assertThat(action.getInfo(bean, request, PageRequests.messages(), panel)).isTrue();
+
+            forms.verify(() -> EFormUtil.listEForms(EFormUtil.DATE, EFormUtil.CURRENT, "doctor"));
+            assertThat(panel.numItems()).isEqualTo(1);
+            assertThat(panel.getItem(0).getURL()).contains("fdid=201");
+        }
+    }
+
     @org.junit.jupiter.api.Test
     @DisplayName("should enforce per-provider NORIGHTS override for alphanumeric providerNo via explicit identity filtering")
     void shouldEnforceProviderNoRightsOverride_forAlphanumericProviderNo() {
-        var security = io.github.carlos_emr.carlos.utility.SpringUtils.getBean(SecurityInfoManager.class);
-        var privDao = createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao.class);
-        var doctorGrant = new io.github.carlos_emr.carlos.commn.model.SecObjPrivilege();
-        doctorGrant.setId(new io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey("doctor", "_eform.SECRET"));
+        var security = SpringUtils.getBean(SecurityInfoManager.class);
+        var privDao = createAndRegisterMock(SecObjPrivilegeDao.class);
+        var doctorGrant = new SecObjPrivilege();
+        doctorGrant.setId(new SecObjPrivilegePrimaryKey("doctor", "_eform.SECRET"));
         doctorGrant.setPrivilege("x");
         doctorGrant.setPriority(0);
-        var alphaDeny = new io.github.carlos_emr.carlos.commn.model.SecObjPrivilege();
-        alphaDeny.setId(new io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey("HAR100", "_eform.SECRET"));
+        var alphaDeny = new SecObjPrivilege();
+        alphaDeny.setId(new SecObjPrivilegePrimaryKey("HAR100", "_eform.SECRET"));
         alphaDeny.setPrivilege("o");
         alphaDeny.setPriority(0);
         when(privDao.findByObjectNames(List.of("_eform.SECRET"))).thenReturn(List.of(doctorGrant, alphaDeny));
@@ -126,7 +164,7 @@ class EctDisplayEFormControllerRoleFilterUnitTest extends CarlosUnitTestBase {
         var open = storedForm(201, "FAKE open form", null);
         var secret = storedForm(202, "FAKE secret form", "SECRET");
         try (var forms = mockStatic(EFormUtil.class)) {
-            forms.when(() -> EFormUtil.listEForms(eq(EFormUtil.DATE), eq(EFormUtil.CURRENT), anyString()))
+            forms.when(() -> EFormUtil.listEFormsForLogin(any(), eq(EFormUtil.DATE), eq(EFormUtil.CURRENT), isNull()))
                     .thenReturn(new ArrayList<>());
             forms.when(() -> EFormUtil.listPatientEformsCurrent(101, true, 0, 100)).thenReturn(List.of(open, secret));
             var panel = new NavBarDisplayDAO();
@@ -174,13 +212,13 @@ class EctDisplayEFormControllerRoleFilterUnitTest extends CarlosUnitTestBase {
     @org.junit.jupiter.api.Test
     @DisplayName("should keep the CSV path only when the session holds no provider number")
     void shouldFilterWithoutLogin_bySessionProviderIdentity() {
-        var privDao = createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao.class);
-        var doctorGrant = new io.github.carlos_emr.carlos.commn.model.SecObjPrivilege();
-        doctorGrant.setId(new io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey("doctor", "_eform.SECRET"));
+        var privDao = createAndRegisterMock(SecObjPrivilegeDao.class);
+        var doctorGrant = new SecObjPrivilege();
+        doctorGrant.setId(new SecObjPrivilegePrimaryKey("doctor", "_eform.SECRET"));
         doctorGrant.setPrivilege("x");
         doctorGrant.setPriority(0);
-        var alphaDeny = new io.github.carlos_emr.carlos.commn.model.SecObjPrivilege();
-        alphaDeny.setId(new io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey("dr001", "_eform.SECRET"));
+        var alphaDeny = new SecObjPrivilege();
+        alphaDeny.setId(new SecObjPrivilegePrimaryKey("dr001", "_eform.SECRET"));
         alphaDeny.setPrivilege("o");
         alphaDeny.setPriority(0);
         when(privDao.findByObjectNames(List.of("_eform.SECRET"))).thenReturn(List.of(doctorGrant, alphaDeny));

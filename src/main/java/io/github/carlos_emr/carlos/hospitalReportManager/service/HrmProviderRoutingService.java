@@ -305,7 +305,7 @@ public class HrmProviderRoutingService {
             return;
         }
         // Every unclaimed row, not the last one only: a survivor keeps the report on the "all"
-        // view. A bulk delete, because the caller's findForUpdate lock has loaded these rows into
+        // view. A bulk delete, because the caller may already have loaded these rows into
         // HRMDocument.matchedProviders; EntityManager.remove() on one of them made the next flush
         // throw TransientPropertyValueException and roll the whole assignment back.
         hrmDocumentToProviderDao.deleteByHrmDocumentIdAndProviderNo(hrmDocumentId, UNCLAIMED_PROVIDER_NO);

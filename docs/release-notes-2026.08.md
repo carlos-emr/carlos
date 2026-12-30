@@ -26,6 +26,19 @@ CARLOS no longer ships `release/ExcellerisDownload.sh`. If a scheduled job runs 
 file from a CARLOS checkout, [switch to direct Excelleris uploads](excelleris-pull.md#replacing-excellerisdownloadsh-with-excelleris_pullpy)
 before updating the checkout. The upgrade leaves separately installed copies in place.
 
+### Allergy reactions in REST responses
+
+`GET /allergies/active?demographicNo={id}` and `GET /demographics/{id}?includes[]=allergies` now return
+the recorded `reaction`, matching the existing `/allergies/active/precision` behaviour.
+JSON includes `"reaction": null` for a missing value and `"reaction": ""` for a stored
+empty string. Demographic XML omits the `reaction` element for a missing value and
+returns an empty element for an empty string.
+
+Clients that expected a nonempty string should handle both cases and apply any
+localized placeholder only for display. Earlier responses could substitute
+“No reaction noted” for missing data. The same words can be a clinician's actual
+entry, so clients should preserve them. [#7312](https://github.com/carlos-emr/carlos/issues/7312)
+
 ## XML processing
 
 The JDK now supplies the JAXP transformer. CARLOS no longer bundles Saxon-HE.
@@ -1515,6 +1528,13 @@ Before the upgrade:
 
 After the upgrade, every clinic:
 
+- **Excelleris BC (PATHL7).** Review older reports with the inbox filter set to show all results. If the only
+  result in an order had no test code and was abnormal, CARLOS may have stored the report without an abnormal
+  flag. Opening the report now shows that result, but the upgrade leaves the stored inbox flag unchanged.
+  Filtering for abnormal reports alone can still hide these reports.
+- **Alpha and CDL collection times.** New uploads convert times with an explicit UTC offset to the server's
+  time zone. Previously stored times and dates recovered by the CDL migration (`V1.0.59.120`) can still reflect
+  the laboratory's local clock. Check the original message when comparing results across the upgrade.
 - **Stored times.** Specialist appointments, and visits booked by other programs, may be stored one hour early. The
   upgrade does not correct them. Run the queries in [Stored times of day](stored-times-of-day.md) and compare the records
   with the specialist's confirmation.

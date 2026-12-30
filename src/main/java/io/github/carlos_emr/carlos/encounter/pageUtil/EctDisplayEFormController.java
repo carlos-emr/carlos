@@ -67,7 +67,8 @@ public class EctDisplayEFormController extends EctDisplayController {
             NavBarDisplayDAO Dao) {
         try {
             io.github.carlos_emr.carlos.utility.LoggedInInfo loggedInInfo = getLoggedInInfo(request);
-            String roleName = getRoleNames(request);
+            String providerNo = loggedInInfo != null ? loggedInInfo.getLoggedInProviderNo() : null;
+            boolean hasProvider = org.apache.commons.lang3.StringUtils.isNotBlank(providerNo);
 
             if (!securityInfoManager.hasPrivilege(loggedInInfo, "_eform", "r", null)) {
                 return true; //eforms link won't show up on new CME screen.
@@ -93,7 +94,16 @@ public class EctDisplayEFormController extends EctDisplayController {
                 String key;
                 long hash;
                 String BGCOLOUR = request.getParameter("hC");
-                ArrayList<HashMap<String, ? extends Object>> eForms = EFormUtil.listEForms(EFormUtil.DATE, EFormUtil.CURRENT, roleName); //EFormUtil.listEForms(EFormUtil.DATE, EFormUtil.NAME, EFormUtil.CURRENT, roleName);
+                String roleName = hasProvider ? null : getRoleNames(request);
+                Object sessionProvider = request.getSession().getAttribute("user");
+                if (!hasProvider && (!(sessionProvider instanceof String id) || securityInfoManager.isRoleGroup(id))) {
+                    // The fallback CSV includes the session provider. Keep only actual role names.
+                    roleName = (String) request.getSession().getAttribute("userrole");
+                    sessionProvider = null;
+                }
+                var eForms = hasProvider
+                        ? EFormUtil.listEFormsForLogin(loggedInInfo, EFormUtil.DATE, EFormUtil.CURRENT, null)
+                        : EFormUtil.listEForms(EFormUtil.DATE, EFormUtil.CURRENT, roleName);
                 for (int i = 0; i < eForms.size(); ++i) {
                     HashMap<String, ? extends Object> curform = eForms.get(i);
                     winName = (String) curform.get("formName") + bean.demographicNo;
@@ -111,13 +121,12 @@ public class EctDisplayEFormController extends EctDisplayController {
                 //history if they need to.
                 List<EFormData> eFormDatas = EFormUtil.listPatientEformsCurrent(Integer.valueOf(bean.demographicNo), true, 0, 100);
                 // filterRoles returns a new list; the panel lists only the copies the login's role may see.
-                String providerNo = loggedInInfo != null ? loggedInInfo.getLoggedInProviderNo() : null;
-                if (org.apache.commons.lang3.StringUtils.isNotBlank(providerNo)) {
-                    eFormDatas = EFormRoleAccess.filterRoles(eFormDatas, providerNo,
+                if (hasProvider) {
+                    eFormDatas = EFormRoleAccess.filterRoles(eFormDatas,
+                            OscarRoleObjectPrivilege.providerGroup(securityInfoManager, providerNo),
                             OscarRoleObjectPrivilege.resolveActiveRoleNames(securityInfoManager, loggedInInfo));
                 } else {
-                    eFormDatas = EFormRoleAccess.filterRolesWithoutLogin(eFormDatas, roleName,
-                            request.getSession().getAttribute("user"));
+                    eFormDatas = EFormRoleAccess.filterRolesWithoutLogin(eFormDatas, roleName, sessionProvider);
                 }
                 //Collections.sort(eFormDatas, EFormData.FORM_DATE_COMPARATOR);
                 //Collections.reverse(eFormDatas);

@@ -226,6 +226,32 @@ class LabDataControllerUnitTest extends CarlosUnitTestBase {
         assertThat(boundsPassedToEachSource(new LabDataController(clock), query)).containsExactly(null, null, null);
     }
 
+    @ParameterizedTest
+    @CsvSource({"A,true,true", "A,false,false", "N,true,false"})
+    void shouldUseSameClinicDayForTotalsAndPatients_whenListingTodaysAcknowledgements(
+            String status, boolean today, boolean bounded) {
+        createAndRegisterMock(io.github.carlos_emr.carlos.hospitalReportManager.HrmVersionService.class);
+        createAndRegisterMock(SecurityInfoManager.class);
+        var actor = mock(io.github.carlos_emr.carlos.utility.LoggedInInfo.class);
+        var clock = Clock.fixed(Instant.parse("2026-10-15T18:30:00Z"), ZoneId.of("America/Toronto"));
+        var controller = new LabDataController(clock);
+        var query = emptyPatientQuery();
+        query.setStatus(status);
+        query.setAcknowledgedToday(today);
+
+        try (var categories = mockConstruction(io.github.carlos_emr.carlos.mds.data.CategoryData.class)) {
+            controller.getCategoryTotals(actor, query);
+            controller.getCategoryData(actor, query);
+            assertThat(categories.constructed()).hasSize(2).allSatisfy(category -> {
+                if (bounded) {
+                    verify(category).setAcknowledgedSince(Instant.parse("2026-10-15T04:00:00Z"));
+                } else {
+                    verify(category, org.mockito.Mockito.never()).setAcknowledgedSince(any());
+                }
+            });
+        }
+    }
+
     @Test
     void shouldWrapSqlExceptionAsIllegalStateException_whenCategoryDataPopulationFails() {
         createAndRegisterMock(io.github.carlos_emr.carlos.hospitalReportManager.HrmVersionService.class);
@@ -271,6 +297,24 @@ class LabDataControllerUnitTest extends CarlosUnitTestBase {
             order.verify(result).setHrmPatientReadable(org.mockito.ArgumentMatchers.notNull());
             order.verify(result).setHrmVersions(org.mockito.ArgumentMatchers.notNull());
             order.verify(result).populateCountsAndPatients();
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldSetBothVisibilityFiltersBeforeReadingTotals_whenSidebarIsClosed(boolean unmatched) throws Exception {
+        createAndRegisterMock(io.github.carlos_emr.carlos.hospitalReportManager.HrmVersionService.class);
+        createAndRegisterMock(SecurityInfoManager.class);
+        InboxhubQuery query = emptyPatientQuery();
+        query.setUnmatched(unmatched);
+        try (var categoryData = mockConstruction(io.github.carlos_emr.carlos.mds.data.CategoryData.class)) {
+            var result = new LabDataController().getCategoryTotals(mock(io.github.carlos_emr.carlos.utility.LoggedInInfo.class), query);
+            var order = org.mockito.Mockito.inOrder(result);
+            order.verify(result).setPatientFilter(org.mockito.ArgumentMatchers.notNull());
+            order.verify(result).setHrmPatientReadable(org.mockito.ArgumentMatchers.notNull());
+            order.verify(result).setHrmVersions(org.mockito.ArgumentMatchers.notNull());
+            order.verify(result).populateCountsOnly(unmatched);
+            verify(result, org.mockito.Mockito.never()).populateCountsAndPatients();
         }
     }
 

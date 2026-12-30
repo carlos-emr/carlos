@@ -373,7 +373,7 @@ class ConsultationPDFCreatorUnitTest extends CarlosUnitTestBase {
         when(clinic.getClinicPhone()).thenReturn("555-0100");
         when(clinic.getClinicFax()).thenReturn("555-0101");
 
-        when(consultationRequestDao.find(205)).thenReturn(cr);
+        when(consultationRequestDao.getConsultation(205)).thenReturn(cr);
         when(consultationRequestDao.find(Integer.valueOf(205))).thenReturn(cr);
         when(consultationRequestExtDao.getConsultationRequestExts(205)).thenReturn(List.of());
         when(demographicManager.getDemographic(any(LoggedInInfo.class), eq(605))).thenReturn(demo);
@@ -442,7 +442,7 @@ class ConsultationPDFCreatorUnitTest extends CarlosUnitTestBase {
         when(clinic.getClinicPhone()).thenReturn("555-0100");
         when(clinic.getClinicFax()).thenReturn("555-0101");
 
-        when(consultationRequestDao.find(requestId)).thenReturn(cr);
+        when(consultationRequestDao.getConsultation(requestId)).thenReturn(cr);
         when(consultationRequestDao.find(Integer.valueOf(requestId))).thenReturn(cr);
         when(consultationRequestExtDao.getConsultationRequestExts(requestId)).thenReturn(List.of());
         when(demographicManager.getDemographic(any(LoggedInInfo.class), eq(demographicId))).thenReturn(demo);

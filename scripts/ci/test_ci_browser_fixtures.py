@@ -37,6 +37,7 @@ class CiBrowserFixturesTest(unittest.TestCase):
         contract['workflowSha256'] = hashlib.sha256(workflow.encode()).hexdigest()
         self.assertEqual(fixtures.validate_contract(contract, workflow), [row])
         for changed in ('', workflow + '    run: node scripts/NEW-browser-check.js\n',
+                        workflow + '    run: |\n      node scripts/NEW-browser-check.js\n',
                         workflow + '    run: node scripts/NEW-playwright-checks.js\n',
                         workflow + '    run: node scripts/NEW-fixture-check.js\n'):
             with self.assertRaises(EvidenceError): fixtures.validate_contract(contract, changed)
@@ -178,7 +179,7 @@ class CiBrowserFixturesTest(unittest.TestCase):
         root = Path(__file__).resolve().parents[2]
         contract = json.loads((root / 'docs/testing/release-2026.08-ci-browser-fixtures.json').read_text())
         selected = fixtures.validate_contract(contract, (root / '.github/workflows/script-regressions.yml').read_text())
-        self.assertEqual(len(selected), 26)
+        self.assertEqual(len(selected), 29)
         for row in selected:
             self.assertEqual(hashlib.sha256((root / row['source']).read_bytes()).hexdigest(), row['sourceSha256'])
         plan = fixtures.gate.load_plan()

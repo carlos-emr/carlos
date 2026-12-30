@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "527e43bb1a62c950a3cecfe51e52c90cf1526cd2",
+  "comparisonSha256": "69de02a6689cb0acf8c0d568b1f992a552b83499aed85e5580f07ed4db5c7f51",
+  "baselineCommit": "2f8c023e5185278d0b55b4c2cee8834730358bee",
+  "baselineSourceTree": "527e43bb1a62c950a3cecfe51e52c90cf1526cd2",
+  "baselineReportSha256": "d2875fad1cd42c26630ad434c1aeca3a75a7cb1fc6f8d18d6ec3be91f9afed99",
+  "baselineLane": "Focused #7478 JaCoCo run against the release comparison base. Schedule Workspace, appointment quick links, Preferences, day sheet JSP, REST and provider tests (981 passed, no skips). Retain higher existing provider floors. This is not a full release-lane union.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/managers/ProviderManager2.java": {
+      "lines": 53.06122448979592,
+      "instructions": 42.96028880866426,
+      "branches": 33.333333333333336,
+      "executableLines": 49,
+      "sourceBlob": "952c9b46c0b2e54c1b0de93f2e140209af0389ab"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleAppointmentComposer.java": {
+      "lines": 100.0,
+      "instructions": 99.34029686641011,
+      "branches": 94.14414414414415,
+      "executableLines": 279,
+      "sourceBlob": "af0ac21ae658544d074698d889f04d934b7be42f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleRangeDto.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 15,
+      "sourceBlob": "60ba546a32976b43d7254c9992efe3c54a21df90"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/AppointmentQuickLinks.java": {
+      "lines": 100.0,
+      "instructions": 99.67637540453075,
+      "branches": 97.72727272727273,
+      "executableLines": 44,
+      "sourceBlob": "ba24dfee1185ddd0bb68ff1a87591ea8a3b7020c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/ProviderService.java": {
+      "lines": 70.96774193548387,
+      "instructions": 72.0,
+      "branches": 100.0,
+      "executableLines": 31,
+      "sourceBlob": "f34e364e405c81b4cf3b535c62236503fc024b44"
+    }
+  }
+}

@@ -1,0 +1,54 @@
+<%--
+    SPDX-License-Identifier: AGPL-3.0-or-later
+    Copyright (C) 2026 CARLOS Contributors
+
+    Both the full chart and standalone notes load the same static script. Keep the
+    provider's display settings and the page's translations on this element only.
+--%>
+<%@ page import="io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferences" %>
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
+<fmt:setBundle basename="oscarResources"/>
+<%
+    EchartDisplayPreferences navEchartPrefs = SpringUtils.getBean(EchartDisplayPreferenceResolver.class)
+            .resolve(loggedInInfo.getLoggedInProviderNo());
+    pageContext.setAttribute("showFamilyDoctor", navEchartPrefs.showFamilyDoctor());
+    pageContext.setAttribute("showReferringDoctor", navEchartPrefs.showReferringDoctor());
+%>
+<fmt:message key="encounter.sessionEndedNotSaved.msg" var="sessionEndedNotSavedText"/>
+<fmt:message key="encounter.cppDateError.msg" var="cppDateErrorText"/>
+<fmt:message key="encounter.noteFieldsLoadError.msg" var="noteFieldsLoadErrorText"/>
+<fmt:message key="encounter.groupNote.replaceCopies.msg" var="groupNoteReplaceText"/>
+<fmt:message key="encounter.facilitySelectionPendingNotSaved.msg" var="facilitySelectionPendingNotSavedText"/>
+<fmt:message key="web.record.details.saving" var="noteSavingLabel"/>
+<fmt:message key="oscarEncounter.signSave.noteChangedDuringCheck" var="noteChangedDuringSignLabel"/>
+<fmt:message key="encounter.noteBrowser.encounterNote" var="noteEditorLabel"/>
+<fmt:message key="tickler.ticklerMain.errorNoteLoadFailed" var="noteLoadErrorLabel"/>
+<fmt:message key="encounter.observationDateInvalid.msg" var="invalidObservationDateLabel"/>
+<fmt:message key="encounter.draftSaving.msg" var="draftSavingLabel"/>
+<fmt:message key="encounter.draftUnsavedChanges.msg" var="draftUnsavedChangesLabel"/>
+<fmt:message key="encounter.draftSaveFailed.msg" var="draftSaveFailedLabel"/>
+<fmt:message key="encounter.draftSaveConflict.msg" var="draftSaveConflictLabel"/>
+<fmt:message key="encounter.hiddenDraftWarning.msg" var="hiddenDraftWarningLabel"/>
+<fmt:message key="oscarEncounter.measurements.confirmDraft" var="measurementUnconfirmedLabel"/>
+<fmt:message key="encounter.Index.btnRetryLoadNotes" var="measurementRetryLabel"/>
+<script src="${carlos:forHtmlAttribute(ctx)}/js/newCaseManagementView.js?v=${carlos:forUriComponent(carlos:assetVersion())}" integrity="sha384-xByclgXIfBcLrAlnKuIV+LKLidFwPEXDkOZfx7bqF/bh3HeO1TD/x49ymsdwyXuk"
+        data-show-family-doctor="${showFamilyDoctor}"
+        data-show-referring-doctor="${showReferringDoctor}"
+        data-session-ended-not-saved-text="${carlos:forHtmlAttribute(sessionEndedNotSavedText)}"
+        data-cpp-date-error-text="${carlos:forHtmlAttribute(cppDateErrorText)}"
+        data-note-fields-load-error-text="${carlos:forHtmlAttribute(noteFieldsLoadErrorText)}"
+        data-group-note-replace-text="${carlos:forHtmlAttribute(groupNoteReplaceText)}"
+        data-facility-selection-pending-not-saved-text="${carlos:forHtmlAttribute(facilitySelectionPendingNotSavedText)}"
+        data-note-saving-label="${carlos:forHtmlAttribute(noteSavingLabel)}"
+        data-note-changed-during-sign-label="${carlos:forHtmlAttribute(noteChangedDuringSignLabel)}"
+        data-note-editor-label="${carlos:forHtmlAttribute(noteEditorLabel)}"
+        data-note-load-error-label="${carlos:forHtmlAttribute(noteLoadErrorLabel)}"
+        data-invalid-observation-date-label="${carlos:forHtmlAttribute(invalidObservationDateLabel)}"
+        data-draft-saving-label="${carlos:forHtmlAttribute(draftSavingLabel)}"
+        data-draft-unsaved-changes-label="${carlos:forHtmlAttribute(draftUnsavedChangesLabel)}"
+        data-draft-save-failed-label="${carlos:forHtmlAttribute(draftSaveFailedLabel)}"
+        data-draft-save-conflict-label="${carlos:forHtmlAttribute(draftSaveConflictLabel)}"
+        data-hidden-draft-warning-label="${carlos:forHtmlAttribute(hiddenDraftWarningLabel)}"
+        data-measurement-unconfirmed-label="${carlos:forHtmlAttribute(measurementUnconfirmedLabel)}"
+        data-measurement-retry-label="${carlos:forHtmlAttribute(measurementRetryLabel)}"></script>

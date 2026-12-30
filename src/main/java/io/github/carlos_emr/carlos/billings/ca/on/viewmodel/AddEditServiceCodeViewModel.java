@@ -55,11 +55,20 @@ public final class AddEditServiceCodeViewModel {
     public record CssStyleEntry(String id, String name, String style) {}
 
     private AddEditServiceCodeViewModel(Builder b) {
-        this.alert = b.alert == null ? "info" : b.alert;
+        this.alert = switch (b.alert) {
+            case null -> "info";
+            case "error" -> "danger"; // Bootstrap 5 names its error alert "danger".
+            default -> b.alert;
+        };
         this.message = b.message == null ? "" : b.message;
         this.action = b.action == null ? "search" : b.action;
         this.action2 = b.action2 == null ? "" : b.action2;
         this.prop = b.prop == null ? new Properties() : (Properties) b.prop.clone();
+        // The persister stores a blank fee as .00 for percentage codes. In the editor,
+        // a filled fee and percentage would prevent Save, including a same-date retry.
+        if (".00".equals(prop.getProperty("value")) && !prop.getProperty("percentage", "").isBlank()) {
+            prop.setProperty("value", "");
+        }
         this.codes = b.codes == null ? Collections.emptyMap() : new LinkedHashMap<>(b.codes);
         this.cssStyles = b.cssStyles == null ? Collections.emptyList() : List.copyOf(b.cssStyles);
     }

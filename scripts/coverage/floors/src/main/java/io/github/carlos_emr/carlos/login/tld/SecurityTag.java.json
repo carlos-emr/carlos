@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/login/tld/SecurityTag.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 115,
+    "executableLines": 117,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "06076c0c352c033f7c95c1f086deb04d00f24914"
+    "sourceBlob": "9f5934669b6e774f265c897ab3be0c41690c8dee"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "5fc42b6bebf215739afe3bfe759501c97f01aa931b627d43cfd3f31c6a70bd59"
 }

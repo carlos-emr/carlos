@@ -7,9 +7,10 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { chartActionUrlSource } = require('./lib/chart-action-url-source');
 const { pageRoutes } = require('./lib/page-routes');
-const source = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/newCaseManagementView.js.jsp'), 'utf8');
+const source = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/newCaseManagementView.js'), 'utf8');
 const ajaxSource = fs.readFileSync(path.join(__dirname, '../src/main/webapp/share/javascript/carlos-ajax.js'), 'utf8');
 const chartHelper = chartActionUrlSource(source);
+const SIGNED_OUT = 'not saved; sign in again';
 
 // Run the production CPP save and its two-stage issue refresh, including the
 // barrier that keeps an encounter save from racing stale issue fields (#4699).
@@ -36,6 +37,7 @@ function harness(checked = [true], issueChange = '') {
   };
   fields.frmIssueNotes = cppForm;
   const context = {
+    chartSettings: { cppDateErrorText: 'enter the date as YYYY-MM-DD', sessionEndedNotSavedText: SIGNED_OUT },
     caseNote: 'caseNote_note01', demographicNo: '123', ctx: '/carlos', chartContext: '',
     origObservationDate: 'original date', noteIssuesChanged: false,
     savingNoteError: 'save failed', CONTROL_CHAR_PATTERN_2: /unused/,
@@ -126,7 +128,6 @@ test('a failed CPP save restores the editor without requesting issue refreshes',
 
 test('a CPP save refused for a date keeps the editor open at that date and says how to type it', () => {
   const h = harness();
-  h.context.cppDateError = 'enter the date as YYYY-MM-DD';
   const calls = [];
   h.fields.resolutiondate = { value: 'June 2019', focus: () => calls.push('focus'), select: () => calls.push('select') };
   h.context.updateCPPNote();
@@ -142,7 +143,6 @@ test('a CPP save refused for a date keeps the editor open at that date and says 
 
 test('a CPP save refused for another reason keeps its own message', () => {
   const h = harness();
-  h.context.cppDateError = 'enter the date as YYYY-MM-DD';
   h.context.updateCPPNote();
   h.requests[0].options.onFailure({ status: 400, getResponseHeader: () => null });
   assert.equal(h.fields.showEditNote.style.display, 'block');
@@ -152,11 +152,9 @@ test('a CPP save refused for another reason keeps its own message', () => {
 // After the inactivity limit (or with a facility still to be chosen) the login filter
 // redirects the CPP save, and the browser follows it to that page as HTTP 200 (#5868).
 // A saved item is answered by issueNoteSave's own redirect, to the refreshed CPP listing.
-const SIGNED_OUT = 'not saved; sign in again';
 for (const [name, landing] of [['the sign-in page', '/carlos/logoutPage'], ['facility selection', '/carlos/select_facility']]) {
   test(`a CPP save redirected to ${name} is not saved and reopens the editor with the typed text`, () => {
     const h = harness();
-    h.context.sessionEndedNotSavedError = SIGNED_OUT;
     h.context.updateCPPNote();
     assert.equal(h.fields.showEditNote.style.display, 'none');
     h.requests[0].options.onSuccess({ status: 200, responseText: '<form id="loginForm">sign in</form>',
@@ -174,7 +172,6 @@ for (const [name, landing] of [['the sign-in page', '/carlos/logoutPage'], ['fac
 
 test('a CPP save refused with 401 reopens the editor and says to sign in again', () => {
   const h = harness();
-  h.context.sessionEndedNotSavedError = SIGNED_OUT;
   h.context.updateCPPNote();
   h.requests[0].options.onFailure({ status: 401 });
   assert.equal(h.fields.showEditNote.style.display, 'block');
@@ -191,7 +188,6 @@ for (const [name, landing] of [
 ]) {
   test(`a CPP save answered by ${name} is saved and refreshed`, () => {
     const h = harness();
-    h.context.sessionEndedNotSavedError = SIGNED_OUT;
     h.context.updateCPPNote();
     h.requests[0].options.onSuccess({ status: 200, responseText: '<p>saved CPP item</p>',
       responseURL: `https://emr.example.invalid${landing}` });

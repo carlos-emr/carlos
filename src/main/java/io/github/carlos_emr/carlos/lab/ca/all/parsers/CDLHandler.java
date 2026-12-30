@@ -34,6 +34,7 @@ import ca.uhn.hl7v2.util.Terser;
 import ca.uhn.hl7v2.validation.impl.NoValidation;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.LinkedHashSet;
@@ -206,7 +207,16 @@ public class CDLHandler extends DefaultGenericHandler {
      */
     @Override
     public String getTimeStamp(int i, int j) {
-        return safeFormatDateTime(getRawField(getOBRSegment(i), 7, 0, 1, 1));
+        return collectionTime(i).display();
+    }
+
+    private LabTime collectionTime(int i) {
+        return parseLabTime(getRawField(getOBRSegment(i), 7, 0, 1, 1));
+    }
+
+    @Override
+    public Instant getObservationInstant(int i, int j) {
+        return collectionTime(i).measurementInstant(this::serviceTime);
     }
 
     /**
@@ -577,14 +587,18 @@ public class CDLHandler extends DefaultGenericHandler {
      */
     @Override
     public String getServiceDate() {
+        return serviceTime().display();
+    }
+
+    private LabTime serviceTime() {
         int obrCount = getOBRCount();
         for (int i = 0; i < obrCount; i++) {
-            String collected = getTimeStamp(i, 0);
-            if (!collected.isEmpty()) {
+            LabTime collected = collectionTime(i);
+            if (!collected.display().isEmpty()) {
                 return collected;
             }
         }
-        return safeFormatDateTime(getRawField(getPv1Segment(), 44, 0, 1, 1));
+        return parseLabTime(getRawField(getPv1Segment(), 44, 0, 1, 1));
     }
 
     @Override

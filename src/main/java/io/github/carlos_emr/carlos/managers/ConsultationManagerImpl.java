@@ -25,6 +25,7 @@
  * Modifications made by Magenta Health in 2024.
  
  * <p>
+ * Modifications by CARLOS Contributors, 2026.
  * Now maintained by the CARLOS EMR Project (2026+).
  * https://github.com/carlos-emr/carlos
  * CARLOS has no affiliation with OSCAR or McMaster University.
@@ -336,7 +337,7 @@ public class ConsultationManagerImpl implements ConsultationManager {
     public ConsultationRequest getRequest(LoggedInInfo loggedInInfo, Integer id) {
         checkPrivilege(loggedInInfo, SecurityInfoManager.READ);
 
-        ConsultationRequest request = consultationRequestDao.find(id);
+        ConsultationRequest request = consultationRequestDtoDao.getConsultation(id);
         // Log the requested id, not request.getId(): an unknown id returns null to the caller.
         LogAction.addLogSynchronous(loggedInInfo, "ConsultationManager.getRequest", "id=" + id);
 
@@ -356,7 +357,7 @@ public class ConsultationManagerImpl implements ConsultationManager {
 
     @Override
     public List<ConsultationServices> getConsultationServices() {
-        List<ConsultationServices> services = serviceDao.findActive();
+        List<ConsultationServices> services = serviceDao.findActiveWithSpecialists();
         for (ConsultationServices service : services) {
             if (service.getServiceDesc().equals(serviceDao.REFERRING_DOCTOR)) {
                 services.remove(service);
@@ -1012,8 +1013,9 @@ public class ConsultationManagerImpl implements ConsultationManager {
 
             consultationRequestArchiveDao.persist(a);
 
-            if (c.getProfessionalSpecialist() != null) {
-                ProfessionalSpecialist professionalSpecialist = professionalSpecialistDao.find(c.getProfessionalSpecialist().getId());
+            Integer specialistId = c.getSpecialistId();
+            if (specialistId != null) {
+                ProfessionalSpecialist professionalSpecialist = professionalSpecialistDao.find(specialistId);
                 if (professionalSpecialist != null) {
                     a.setProfessionalSpecialist(professionalSpecialist);
                     consultationRequestArchiveDao.merge(a);

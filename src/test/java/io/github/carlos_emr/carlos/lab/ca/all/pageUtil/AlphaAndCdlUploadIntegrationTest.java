@@ -4,6 +4,9 @@
  */
 package io.github.carlos_emr.carlos.lab.ca.all.pageUtil;
 
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.stream.Stream;
 
@@ -83,12 +86,29 @@ class AlphaAndCdlUploadIntegrationTest extends LabUploadPageTestBase {
     @ParameterizedTest(name = "{0}, collected {1}")
     @CsvSource({"ALPHA,2026,2026-01-01 00:00:00", "CDL,2026,2026-01-01 00:00:00",
             "ALPHA,202602,2026-02-01 00:00:00", "CDL,202602,2026-02-01 00:00:00",
-            "ALPHA,2026020914-0500,2026-02-09 14:00:00", "CDL,2026020914-0500,2026-02-09 14:00:00"})
+            "ALPHA,2026020914,2026-02-09 14:00:00", "CDL,2026020914,2026-02-09 14:00:00"})
     void shouldFileTheReportUnderItsOwnDate_whenThatIsShort(String type, String collected, String expected) throws Exception {
+        assertStoredCollection(type, collected, expected);
+    }
+
+    private void assertStoredCollection(String type, String collected, String expected) throws Exception {
         assertThat(upload(type, report("2.3", "OBR|1||FAKE1|CHEM^Synthetic panel^^CHEMISTRY|||" + collected,
                 "OBX|1|NM|K^Potassium||4.1|mmol/L|^3.5-5.0||||F"))).isEqualTo("COMPLETED");
 
         assertThat(stored().getObrDate()).isEqualTo(expected);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"ALPHA,2026020914-0500,2026-02-09T19:00:00Z", "CDL,2026020914-0500,2026-02-09T19:00:00Z",
+            "ALPHA,202602090105+0530,2026-02-08T19:35:00Z", "CDL,202602090105+0000,2026-02-09T01:05:00Z"})
+    void shouldFileTheCollectionInServerTime_whenAnOffsetIsSent(String type, String collected, Instant instant)
+            throws Exception {
+        var local = instant.atZone(ZoneId.systemDefault());
+        // An hour-only observation retains hour precision even in a half-hour zone.
+        if (collected.length() == 15) {
+            local = local.withMinute(0);
+        }
+        assertStoredCollection(type, collected, local.format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")));
     }
 
     @Test

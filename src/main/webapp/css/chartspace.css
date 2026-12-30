@@ -256,6 +256,17 @@ mark.cs-hit { background: #ffff66; color: inherit; padding: 0; }
   border-radius: var(--cs-head-radius);
 }
 .cs-block-title { flex: 1 1 auto; min-width: 0; margin: 0; font-size: 1em; font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cs-add {
+  flex: none; display: inline-grid; place-items: center; width: 1.5rem; height: 100%;
+  border: 0; padding: 0; color: inherit; background: transparent; text-decoration: none;
+  font: bold 1.1rem/1 sans-serif; cursor: pointer;
+}
+.cs-add:hover, .cs-block .cs-add:focus-visible { color: inherit; background: rgb(255 255 255 / 25%); outline: 3px solid currentColor; outline-offset: -3px; }
+.cs-add-menu { width: min(26rem, 94vw); max-height: 75vh; padding: 0; border: 1px solid var(--cs-border); color: var(--cs-fg); }
+.cs-add-menu::backdrop { background: rgb(0 0 0 / 30%); }
+.cs-add-menu header { position: sticky; top: 0; display: flex; align-items: center; justify-content: space-between; padding: .5rem; background: var(--cs-bg); }
+.cs-add-menu .cs-option { display: block; width: 100%; padding: .5rem; border: 0; background: var(--cs-bg); color: var(--cs-link); text-align: start; }
+.cs-add-menu .cs-option:is(:hover, :focus-visible) { background: var(--cs-row-alt); text-decoration: underline; }
 .cs-block-count { flex: none; font-variant-numeric: tabular-nums; font-size: .92em; white-space: nowrap; }
 .cs-block-count[hidden], .cs-more[hidden] { display: none; }
 .cs-when-open { display: none; }
@@ -277,7 +288,7 @@ mark.cs-hit { background: #ffff66; color: inherit; padding: 0; }
   .cs-block-body > ul > li:nth-child(even of :not([hidden])) { background: var(--cs-row-alt); }
 }
 /* As on the legacy page, a whole row (date included) is link blue, or red when abnormal or overdue. */
-.cs-row, .cs-allergy, .cs-med { color: var(--cs-link); }
+.cs-row { color: var(--cs-link); }
 /* History notes, issues and registry entries are read-only text, black as in the legacy boxes, not links. */
 .cs-block:is([data-block="socialHistory"], [data-block="medicalHistory"], [data-block="concerns"], [data-block="reminders"],
   [data-block="familyHistory"], [data-block="otherMeds"], [data-block="riskFactors"],

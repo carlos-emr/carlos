@@ -1193,14 +1193,14 @@ public class RxUtil {
                 policyViolations,
                 unreadable);
 
-        rx.setTakeMax(parsed.maxDose().numerator(), parsed.maxDose().denominator());
-        rx.setTakeMin(parsed.minDose().numerator(), parsed.minDose().denominator());
+        rx.setTakeMax(parsed.administrationMax().numerator(), parsed.administrationMax().denominator());
+        rx.setTakeMin(parsed.administrationMin().numerator(), parsed.administrationMin().denominator());
         rx.setMethod(parsed.method());
         String parsedRoute = parsed.route();
         if (!parsedRoute.isEmpty() && !parsedRoute.equalsIgnoreCase(rx.getRoute())) {
             rx.setRoute(parsedRoute);
         }
-        rx.setFrequencyCode(parsed.frequencyCode());
+        rx.setFrequencyCode(parsed.administrationFrequency());
         rx.setDuration(parsed.duration());
         rx.setDurationUnit(parsed.durationUnit());
         rx.setDurationSpecifiedByUser(parsed.durationSpecifiedByUser());

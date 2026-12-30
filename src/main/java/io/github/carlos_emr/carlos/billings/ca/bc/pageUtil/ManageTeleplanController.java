@@ -555,22 +555,10 @@ public class ManageTeleplanController extends PageSupport {
     /**
      * Sends one claim batch to Teleplan, at most once (issue #7011).
      *
-     * <p>{@link TeleplanBatchSendService#sendOnce} holds the batch locked from its status check until it is marked
-     * sent, and a second Send of the batch (a double click, another window) is refused at once rather than queued
-     * behind the first ({@link TeleplanBatchSendService.BatchBusyException}): it uploads nothing and the page asks the
-     * user to wait for the other Send's message. Logging
-     * in to Teleplan happens inside that lock, so a second Send cannot wait on the login while the first uploads and
-     * then upload again. A Send after the first has finished is told the batch was already sent. Every outcome
-     * returns to the submission page with a message, and a batch whose upload may have reached Teleplan without a
-     * confirmed reply stays unsent with a message asking the user to check with MSP before sending it again. The page
-     * then shows that warning beside the batch and offers Send again, which posts the upload's number as
-     * {@code reconciledAttempt}; every other Send of the batch is refused until it is sent, and every Send while an
-     * upload may still be on its way. A Send holds every batch that names the same claim file, since the whole file
-     * is uploaded. A batch whose claim file
-     * cannot be read, or whose upload never reached Teleplan (the login failed, or Teleplan could not be reached), is
-     * not sent, and the page says so rather than asking the user to check with MSP. So is a Send that could not start
-     * for any reason but another Send of the batch (the database unavailable, say): the page says nothing was sent,
-     * not that another Send is under way.</p>
+     * <p>{@link TeleplanBatchSendService#sendOnce} claims the file for every batch of its export before
+     * logging in to Teleplan. Another Send during the exchange gets the same message as one refused by
+     * a busy batch lock. An uncertain outcome leaves a warning beside each batch. Only Send again from
+     * that warning posts the matching {@code reconciledAttempt}.</p>
      */
     public String sendFile(HttpServletRequest request) {
         log.debug("sendFile Start");
@@ -662,10 +650,8 @@ public class ManageTeleplanController extends PageSupport {
     }
 
     /**
-     * The upload {@link TeleplanBatchSendService#sendOnce} runs under the batch's lock: it logs in to Teleplan there,
-     * so a second Send waiting on the login while this one uploaded could not, once this upload's outcome turned out
-     * unknown, take the lock and upload the claims again. A failed login sends no claims, so it is reported as
-     * nothing sent ({@code loginFailure}); {@code uploadStarted} is set just before the claim file goes out.
+     * Login and upload run after the claim commits and before settlement. A failed login sends no claims.
+     * Set {@code uploadStarted} just before the claim file goes out so recovery can distinguish these cases.
      */
     private TeleplanBatchSendService.BatchUpload loginAndUpload(File claimFile, AtomicReference<Exception> loginFailure,
             AtomicBoolean uploadStarted) {
@@ -717,7 +703,7 @@ public class ManageTeleplanController extends PageSupport {
             case EARLIER_SEND_UNCONFIRMED:
                 return sendFinished(request, loggedInInfo, "billing.bc.manageTeleplan.sendEarlierUnconfirmed");
             case UPLOAD_IN_PROGRESS:
-                return sendFinished(request, loggedInInfo, "billing.bc.manageTeleplan.sendInProgress");
+                return sendFinished(request, loggedInInfo, "billing.bc.manageTeleplan.sendNotStarted");
             case OUTCOME_UNKNOWN:
             default:
                 return sendFinished(request, loggedInInfo, "billing.bc.manageTeleplan.sendOutcomeUnknown");

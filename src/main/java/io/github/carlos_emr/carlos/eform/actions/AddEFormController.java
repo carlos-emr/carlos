@@ -1034,12 +1034,12 @@ public class AddEFormController extends PageSupport {
     private void setPdfError(HttpServletRequest request, String message, Exception e) {
         logger.error("eForm PDF preparation failed ({})", e.getClass().getSimpleName());
         request.setAttribute(ERROR_ATTRIBUTE, "true");
-        request.setAttribute(ERROR_MESSAGE_ATTRIBUTE, message);
+        request.setAttribute(ERROR_MESSAGE_ATTRIBUTE, EFormRenderMessage.withOverflowAdvice(request, message, e));
     }
 
     private void setPdfWarning(HttpServletRequest request, String message, Exception e) {
         logger.warn("eForm PDF preview unavailable ({})", e.getClass().getSimpleName());
-        addWarning(request, message);
+        addWarning(request, EFormRenderMessage.withOverflowAdvice(request, message, e));
     }
 
     /** The pages after a save have room for one warning, so a second one joins the first. */

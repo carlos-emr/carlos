@@ -60,7 +60,7 @@ test('the calculators drop-down sits beside Filter and exposes no patient attrib
 });
 
 test('the calculators drop-down opens and closes from the chart script', () => {
-  const script = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/newCaseManagementView.js.jsp'), 'utf8');
+  const script = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/newCaseManagementView.js'), 'utf8');
   const start = script.indexOf('function setChartCalculatorsOpen');
   const end = script.indexOf('function clearIssueFilter');
   assert.ok(start > 0 && end > start, 'The drop-down functions were not found');
@@ -105,7 +105,7 @@ test('the calculators drop-down opens and closes from the chart script', () => {
 test('an outside calculator is opened without a handle on the chart', () => {
   // With an opener, an outside page could navigate the chart window away. CARLOS's own
   // calculators keep theirs: "paste to note" reaches the chart through window.opener.
-  const script = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/newCaseManagementView.js.jsp'), 'utf8');
+  const script = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/newCaseManagementView.js'), 'utf8');
   const start = script.indexOf('function setChartCalculatorsOpen');
   const end = script.indexOf('function clearIssueFilter');
   assert.ok(start > 0 && end > start, 'The drop-down functions were not found');
@@ -136,7 +136,7 @@ test('an outside calculator is opened without a handle on the chart', () => {
 test('the chart script touches no document while it loads', () => {
   // EncounterLayoutSessionEndedMessageJspIntegrationTest and echart-issues-filter.test.js evaluate
   // this script where there is no document to register a listener on.
-  const script = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/newCaseManagementView.js.jsp'), 'utf8');
+  const script = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/newCaseManagementView.js'), 'utf8');
   const start = script.indexOf('function setChartCalculatorsOpen');
   const end = script.indexOf('function clearIssueFilter');
   assert.ok(start > 0 && end > start, 'The drop-down functions were not found');

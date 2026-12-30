@@ -47,7 +47,8 @@ final class StepDraft {
         /** The amount is for all places together. */
         boolean wholeDose;
         /** The amount is for the whole day: {@code in 2 divided doses}. */
-        boolean divided;
+        ParsedSig.Division division;
+        SigText.Span condition;
         /** The amount is taken at one time: {@code as a single dose}. */
         boolean single;
         /** The amount is a loading dose. */
@@ -81,7 +82,7 @@ final class StepDraft {
         }
 
         SigReading.TimedDose toReading() {
-            return new SigReading.TimedDose(dose, schedule, site, wholeDose);
+            return new SigReading.TimedDose(dose, schedule, site, wholeDose, condition, division);
         }
     }
 
@@ -99,6 +100,34 @@ final class StepDraft {
     boolean hasSameDose;
     /** What connects this step to the one before. After anything but {@code then} it may run beside that one. */
     Link opening = Link.THEN;
+    SigText.Span boundary;
+    boolean directlyAfterCourse;
+
+    /** A bare conjunction cannot decide whether overlapping doses replace or add to each other. */
+    SigReading.Relation relationTo(StepDraft before) {
+        if (opening == Link.THEN) {
+            return SigReading.Relation.SUCCESSIVE;
+        }
+        if (opening == Link.OR) {
+            return SigReading.Relation.ALTERNATIVE;
+        }
+        if (runsBeside(before)) {
+            return SigReading.Relation.CONCURRENT;
+        }
+        if (opening != Link.AND && maySayAgain(before)) {
+            return SigReading.Relation.POSSIBLE_RESTATEMENT;
+        }
+        if ((opening == Link.AND || opening == Link.NONE) && course != null && before.course != null
+                && course.counted() == Course.Counted.TIME && before.course.counted() == Course.Counted.TIME
+                && (directlyAfterCourse && !hasSameDose || hasNamedTimes() && before.hasNamedTimes())) {
+            return SigReading.Relation.UNRESOLVED;
+        }
+        return SigReading.Relation.SUCCESSIVE;
+    }
+
+    private boolean hasNamedTimes() {
+        return doses.stream().anyMatch(dose -> dose.schedule != null && dose.schedule.isMoments());
+    }
 
     /**
      * Whether the step says when it ends, so that a further dose belongs to the next one.
@@ -183,12 +212,11 @@ final class StepDraft {
     /**
      * The finished step.
      *
-     * @param before StepDraft the step before it, or {@code null}
+     * @param relation SigReading.Relation the resolved boundary
      * @return SigReading.Step what the step says
      */
-    SigReading.Step toReading(StepDraft before) {
-        boolean alongside = before != null && (opening == Link.OR || runsBeside(before));
+    SigReading.Step toReading(SigReading.Relation relation) {
         return new SigReading.Step(doses.stream().map(TimedDose::toReading).toList(), course,
-                doseCount, counted, alongside, startDay);
+                doseCount, counted, relation, startDay);
     }
 }

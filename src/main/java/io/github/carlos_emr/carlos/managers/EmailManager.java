@@ -33,10 +33,12 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.Date;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 
 import org.apache.commons.lang3.math.NumberUtils;
 import org.apache.logging.log4j.Logger;
@@ -390,6 +392,21 @@ public class EmailManager {
 
         List<EmailLog> resultList = emailLogDao.getEmailStatusByDateDemographicSenderStatus(dateBegin, dateEnd, demographic_no, senderEmailAddress, emailStatus);
         return retriveEmailStatusResultList(resultList);
+    }
+
+    /**
+     * Checks the current user's email access once per chart response, before looking up any targets.
+     *
+     * @param loggedInInfo the current user
+     * @param ids email targets of the latest links in the already authorized note selection
+     * @return existing log IDs, or an empty set when email notes must be hidden
+     */
+    public Set<Integer> findReadableEmailLogIds(LoggedInInfo loggedInInfo, Collection<Integer> ids) {
+        if (ids == null || ids.isEmpty()
+                || !securityInfoManager.hasPrivilege(loggedInInfo, "_email", SecurityInfoManager.READ, null)) {
+            return Set.of();
+        }
+        return emailLogDao.findExistingIds(ids);
     }
 
     /**

@@ -39,7 +39,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class CaseManagementCppSaveRegressionTest {
 
     private static final Path CASE_MGMT_VIEW_JS_JSP =
-            resolveProjectPath(Path.of("src/main/webapp/js/newCaseManagementView.js.jsp"));
+            resolveProjectPath(Path.of("src/main/webapp/js/newCaseManagementView.js"));
     private static final Path NOTE_ISSUE_LIST_JSP =
             resolveProjectPath(Path.of("src/main/webapp/WEB-INF/jsp/casemgmt/noteIssueList.jsp"));
     private static final Path CASE_MGMT_ENTRY_JSP =

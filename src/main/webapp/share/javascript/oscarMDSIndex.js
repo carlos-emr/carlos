@@ -896,8 +896,9 @@ function bulkInboxAction(url, filelabs) {
 
                 if (jQuery("input[name='isListView']").length) {
                     updateCategoryList();
-             } else if (jQuery("#btnViewMode").length) {
-				fetchInboxhubData();
+                } else if (jQuery("#btnViewMode").length) {
+                    globalThis.inboxhubPatients?.invalidate();
+                    fetchInboxhubData();
                 } else {
                     location.reload();
                 }
@@ -1646,7 +1647,7 @@ function popupConsultation(segmentId) {
 }
 
 function checkType(docNo) {
-    return docType[docNo];
+    return typeof docType !== 'undefined' && docType ? docType[docNo] : undefined;
 }
 
 function ForwardSelectedRows(files, searchProviderNo, status) {
@@ -1775,7 +1776,11 @@ function forwardLabs(files, providers, favorites) {
 }
 
 function updateDocLabData(doclabid) {//remove doclabid from global variables
-    const doclabidNum = doclabid
+    if (typeof docType === 'undefined' || !docType) {
+        refreshClassicInbox();
+        return;
+    }
+    const doclabidNum = doclabid;
     if (checkType(doclabid + "d") == "DOC") {
         doclabid += "d";
     }
@@ -1916,20 +1921,19 @@ function focusFirstDocLab() {
 
 function updateGlobalDataAndSideNav(doclabid, patientId) {
     const trimmedId = doclabid == null ? '' : String(doclabid).replace(/\s/g, '');
-    if (!trimmedId) {
+    // The paged reader refreshes the sidebar from the server and has no local patient map.
+    if (!trimmedId || typeof patientDocs === 'undefined' || !patientDocs) {
         return false;
     }
-    if (typeof patientDocs !== 'undefined' && patientDocs) {
-        const unmatched = patientDocs['-1'];
-        if (Array.isArray(unmatched)) {
-            const idx = unmatched.indexOf(trimmedId);
-            if (idx !== -1) {
-                unmatched.splice(idx, 1);
-            }
+    const unmatched = patientDocs['-1'];
+    if (Array.isArray(unmatched)) {
+        const idx = unmatched.indexOf(trimmedId);
+        if (idx !== -1) {
+            unmatched.splice(idx, 1);
         }
-        if (patientId !== null && patientId !== undefined && typeof addIdToPatient === 'function') {
-            addIdToPatient(trimmedId, patientId);
-        }
+    }
+    if (patientId !== null && patientId !== undefined && typeof addIdToPatient === 'function') {
+        addIdToPatient(trimmedId, patientId);
     }
     return true;
 }
@@ -2214,7 +2218,8 @@ function notifyInboxhubAcknowledged(doclabid, labType, clearedCount, chain) {
             segmentID: String(doclabid),
             labType: labType,
             clearedCount: clearedCount,
-            retainedVersionIds: chain ? [] : undefined
+            retainedVersionIds: chain ? [] : undefined,
+            affectedVersionIds: chain?.affectedVersionIds
         });
         bc.close();
     } catch (e) {
@@ -2222,7 +2227,7 @@ function notifyInboxhubAcknowledged(doclabid, labType, clearedCount, chain) {
         const inbox = self.opener || (window.parent !== window ? window.parent : null);
         if (inbox && typeof inbox.dropAcknowledgedInboxhubItem === 'function') {
             const handled = inbox.dropAcknowledgedInboxhubItem(String(doclabid), labType, clearedCount,
-                chain ? [] : undefined);
+                chain ? [] : undefined, chain?.affectedVersionIds);
             if (!handled && typeof inbox.fetchInboxhubData === 'function') inbox.fetchInboxhubData();
         } else if (inbox && typeof inbox.refreshView === 'function') inbox.refreshView();
         } catch (unreachableInbox) {
@@ -2373,9 +2378,14 @@ function updateStatus(formid, requireConfirmation) {//acknowledge
 					 * not there is a no-op, and this covers a view that did render one.
 					 * Removal only: the broadcast below carries the count.
 					 */
-					for (const id of (chain ? chain.affectedVersionIds : data.labType === 'HL7' ? [String(doclabid)] : acknowledgedVersionIds(data.multiID, doclabid))) {
-						removeOpenerInboxRow(id, data.labType);
-					}
+                    const affected = chain ? chain.affectedVersionIds : data.labType === 'HL7'
+                        ? [String(doclabid)] : acknowledgedVersionIds(data.multiID, doclabid);
+                    // Numeric ID order is not clinical order. Remove the reviewed row
+                    // last so the opener remembers its neighbour for Rapid Review.
+                    for (const id of affected) {
+                        if (id !== doclabid) removeOpenerInboxRow(id, data.labType);
+                    }
+                    if (affected.includes(doclabid)) removeOpenerInboxRow(doclabid, data.labType);
                     notifyInboxhubAcknowledged(doclabid, data.labType, clearedCount, chain);
                     window.close();
                 } else {
@@ -2476,7 +2486,19 @@ function addDocToList(provNo, provName, docId) {
 }
 
 function removeLink(docType, docId, providerNo, e) {
-    return window.CarlosDocumentMetadata.unlink(docType, docId, providerNo, e, function () {
+    return window.CarlosDocumentMetadata.unlink(docType, docId, providerNo, e, function (result) {
+        // The classic reader replays pages without replacing previews that may have unsaved edits.
+        // Remove only the document that no longer has an active route matching the current filter.
+        const inbox = window.carlosInboxState;
+        if (inbox && docType === 'DOC' && typeof window.removeReport === 'function') {
+            const stillShown = inbox.searchProviderNo === '-1'
+                ? result.linkedProviders.some(link => !inbox.status || inbox.status === '-1' || inbox.status === link.status)
+                : inbox.searchProviderNo !== String(providerNo);
+            if (!stillShown) {
+                window.removeReport(docId, docType);
+                return;
+            }
+        }
         updateDocLabData(docId);
     });
 }

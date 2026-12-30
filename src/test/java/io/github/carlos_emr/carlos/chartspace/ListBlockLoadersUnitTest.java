@@ -45,8 +45,11 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 
+import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.EFormData;
+import io.github.carlos_emr.carlos.commn.model.SecObjPrivilege;
+import io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey;
 import io.github.carlos_emr.carlos.commn.model.Tickler;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.eform.EFormRoleAccess;
@@ -59,6 +62,7 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.TicklerManager;
 import io.github.carlos_emr.carlos.model.security.Secuserrole;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 /**
  * Unit tests for the list block loaders added together (Ticklers, Measurements, Consultations, Forms,
@@ -481,6 +485,32 @@ class ListBlockLoadersUnitTest {
                 roles.when(() -> EFormRoleAccess.filterRoles(forms, "999998", List.of("doctor"))).thenReturn(allowed);
 
                 assertThat(new EFormBlockLoader.LegacyEFormReads(security).allowedFor(forms, info)).isSameAs(allowed);
+            }
+        }
+
+        @Test
+        @DisplayName("should require an active assignment when the provider number matches an eForm role")
+        void shouldRequireActiveAssignment_whenProviderNumberMatchesRole() {
+            when(info.getLoggedInProviderNo()).thenReturn("Doctor");
+            when(security.isRoleGroup("Doctor")).thenReturn(true);
+            var reads = new EFormBlockLoader.LegacyEFormReads(security);
+            var open = eform(1, "Intake", "FAKE visit", null, false);
+            var restricted = eform(2, "Restricted", "FAKE note", "clinical", false);
+            var forms = List.of(open, restricted);
+            var grant = new SecObjPrivilege();
+            grant.setId(new SecObjPrivilegePrimaryKey("doctor", "_eform.clinical"));
+            grant.setPrivilege("r");
+            var privileges = mock(SecObjPrivilegeDao.class);
+            when(privileges.findByObjectNames(List.of("_eform.clinical"))).thenReturn(List.of(grant));
+            try (var spring = mockStatic(SpringUtils.class)) {
+                spring.when(() -> SpringUtils.getBean(SecObjPrivilegeDao.class)).thenReturn(privileges);
+                when(security.getRoles(info)).thenReturn(List.of());
+                assertThat(reads.allowedFor(forms, info)).containsExactly(open);
+
+                var doctor = new Secuserrole();
+                doctor.setRoleName("doctor");
+                when(security.getRoles(info)).thenReturn(List.of(doctor));
+                assertThat(reads.allowedFor(forms, info)).containsExactly(open, restricted);
             }
         }
 

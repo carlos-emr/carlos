@@ -18,7 +18,7 @@ import org.springframework.stereotype.Service;
  * lists them ({@code EctDisplayEconsultController}), newest first. A row opens the report. The Documents
  * box leaves these reports to this one for every reader who gets it, so the two change together.
  *
- * <p>The legacy box's launch links are not reproduced: a ChartSpace box holds records.</p>
+ * <p>{@link ChartSpaceAddActions} offers the legacy launch when configured for this site.</p>
  *
  * @since 2026-12-24
  */

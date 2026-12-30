@@ -57,6 +57,7 @@ import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.commn.web.GroupPreferenceController;
 import io.github.carlos_emr.carlos.daos.security.SecuserroleDao;
 import io.github.carlos_emr.carlos.managers.ProviderManager2;
+import io.github.carlos_emr.carlos.managers.ProviderNumberValidator;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.SecurityManager;
 import io.github.carlos_emr.carlos.model.security.Secuserrole;
@@ -610,6 +611,10 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
 
             // Valid in-scope site -> SUCCESS on both
+            var numbers = createAndRegisterMock(ProviderNumberValidator.class);
+            when(numbers.isValid("200")).thenReturn(true);
+            when(numbers.isValidExisting("200")).thenReturn(true);
+            when(createAndRegisterMock(ProviderDao.class).getProvider("200")).thenReturn(new Provider("200"));
             response = new MockHttpServletResponse();
             request.setParameter("sites", new String[]{"1"});
             assertThat(new ProviderAddARecordController(targetValidator).execute(request, response))

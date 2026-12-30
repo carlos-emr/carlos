@@ -22,11 +22,14 @@ import io.github.carlos_emr.carlos.commn.dao.ProviderArchiveDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderBillCenterDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderSiteDao;
+import io.github.carlos_emr.carlos.commn.dao.SecObjectNameDao;
+import io.github.carlos_emr.carlos.commn.dao.SecRoleDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.ProviderBillCenter;
 import io.github.carlos_emr.carlos.commn.model.OscarLog;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.LookupListManager;
+import io.github.carlos_emr.carlos.managers.ProviderNumberValidator;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao;
 import io.github.carlos_emr.carlos.test.unit.RecordingTransactionManager;
@@ -88,6 +91,10 @@ class ProviderAddARecordJspIntegrationTest {
             return null;
         }).when(billCentres).persist(any(ProviderBillCenter.class));
 
+        SecRoleDao roles = mock(SecRoleDao.class);
+        when(roles.findAllNames()).thenReturn(List.of("doctor", "810101"));
+        SecObjectNameDao objects = mock(SecObjectNameDao.class);
+        when(objects.findDistinctObjectNames()).thenReturn(List.of("810102"));
         SecurityInfoManager security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(), any(), any(), any())).thenReturn(true);
 
@@ -110,6 +117,7 @@ class ProviderAddARecordJspIntegrationTest {
                 .controller(ProviderAddARecordController.class, () -> newController(ProviderAddARecordController.class))
                 .grantRole("admin", "x", security)
                 .bean(ProviderDao.class, providers)
+                .bean(ProviderNumberValidator.class, new ProviderNumberValidator(roles, objects))
                 .bean(ProviderSiteDao.class, mock(ProviderSiteDao.class))
                 .bean(ProviderArchiveDao.class, mock(ProviderArchiveDao.class))
                 .bean(ProviderDataDao.class, mock(ProviderDataDao.class))
@@ -176,17 +184,36 @@ class ProviderAddARecordJspIntegrationTest {
     }
 
     @Test
+    void shouldRefuseInvalidAndReservedNumbers_beforeAddingAProvider() throws Exception {
+        Map<String, String> form = openForm();
+        for (String number : List.of("", "-new-", "doctor", "007", "1234567", "810101", "810102")) {
+            form.put("provider_no", number);
+
+            JspRenderServer.RenderedPage answer = post(form);
+
+            assertThat(answer.status()).as(number).isEqualTo(400);
+            assertThat(answer.document().select("[role=alert]").text()).contains("provider number", "Nothing was saved");
+            assertThat(saved).isEmpty();
+            assertThat(audit).isEmpty();
+        }
+        form.put("provider_no", "990001");
+        assertThat(post(form).assertOk().document().select("h1").text()).isEqualTo(ADDED);
+    }
+
+    @Test
     void shouldAddOneProvider_whenTheSameFormArrivesTwice() throws Exception {
         CarlosProperties properties = CarlosProperties.getInstance();
         String before = properties.getProperty("AUTO_GENERATE_PROVIDER_NO", "");
         properties.setProperty("AUTO_GENERATE_PROVIDER_NO", "true");
         try {
             Map<String, String> form = openForm();
+            form.put("provider_no", "-new-");
 
             assertThat(post(form).assertOk().document().select("h1").text()).isEqualTo(ADDED);
             assertThat(post(form).assertOk().document().select("h1").text()).isEqualTo(ADDED);
 
-            assertThat(saved).hasSize(1);
+            assertThat(saved).singleElement().satisfies(provider ->
+                    assertThat(provider.getProviderNo()).matches("[1-9][0-9]{5}"));
         } finally {
             properties.setProperty("AUTO_GENERATE_PROVIDER_NO", before);
         }

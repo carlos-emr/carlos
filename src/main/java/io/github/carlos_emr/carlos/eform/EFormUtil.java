@@ -233,25 +233,22 @@ public class EFormUtil {
     }
 
     public static ArrayList<HashMap<String, ? extends Object>> listEForms(String sortBy, String deleted, String userRoles) {
-        ArrayList<HashMap<String, ? extends Object>> results = new ArrayList<HashMap<String, ? extends Object>>();
-        ArrayList<HashMap<String, ? extends Object>> eForms = listEForms(sortBy, deleted);
-        if (eForms.size() > 0) {
-            for (int i = 0; i < eForms.size(); i++) {
-                HashMap<String, ? extends Object> curForm = eForms.get(i);
-                // filter eform by role type
-                if (curForm.get("roleType") != null && !curForm.get("roleType").equals("")) {
-                    // ojectName: "_admin,_admin.eform"
-                    // roleName: "doctor,admin"
-                    String objectName = "_eform." + curForm.get("roleType");
-                    Vector<Object> v = OscarRoleObjectPrivilege.getPrivilegeProp(objectName);
-                    if (!OscarRoleObjectPrivilege.checkPrivilege(userRoles, v, SecurityInfoManager.READ)) {
-                        continue;
-                    }
-                }
-                results.add(curForm);
-            }
-        }
-        return (results);
+        return filterLibrary(sortBy, deleted, role -> canListRole(role, userRoles, false));
+    }
+
+    /** List templates with live roles and a separate provider group. A null group selects the whole library. */
+    public static ArrayList<HashMap<String, ? extends Object>> listEFormsForLogin(
+            LoggedInInfo login, String sortBy, String deleted, String group) {
+        if (login == null || StringUtils.isBlank(login.getLoggedInProviderNo())) return new ArrayList<>();
+        Predicate<String> access = currentRoleAccess(login);
+        return group == null ? filterLibrary(sortBy, deleted, access) : listLibraryGroup(sortBy, deleted, group, access);
+    }
+
+    private static ArrayList<HashMap<String, ? extends Object>> filterLibrary(
+            String sortBy, String deleted, Predicate<String> access) {
+        var forms = listEForms(sortBy, deleted);
+        forms.removeIf(form -> form.get("roleType") instanceof String role && !role.isEmpty() && !access.test(role));
+        return forms;
     }
 
     public static ArrayList<String> listSecRole() {
@@ -856,11 +853,16 @@ public class EFormUtil {
     }
 
     public static ArrayList<HashMap<String, ? extends Object>> listEForms(String sortBy, String deleted, String group, String userRoles) {
+        return listLibraryGroup(sortBy, deleted, group, role -> canListRole(role, userRoles, false));
+    }
+
+    private static ArrayList<HashMap<String, ? extends Object>> listLibraryGroup(
+            String sortBy, String deleted, String group, Predicate<String> access) {
         validateSortBy(sortBy);
         var results = new ArrayList<HashMap<String, ? extends Object>>();
         try {
             for (EFormListingRow row : eformDao().findLibraryInGroup(legacyStatus(deleted), group, sortBy)) {
-                if (canListRole(row.roleType(), userRoles, false)) results.add(row.toLegacyMap(false));
+                if (row.roleType().isEmpty() || access.test(row.roleType())) results.add(row.toLegacyMap(false));
             }
         } catch (RuntimeException e) {
             logger.error("eForm library lookup failed (causeType={})", e.getClass().getName());
@@ -940,8 +942,8 @@ public class EFormUtil {
     }
 
     private static Predicate<String> currentRoleAccess(LoggedInInfo login) {
-        String providerNo = login.getLoggedInProviderNo();
         SecurityInfoManager security = SpringUtils.getBean(SecurityInfoManager.class);
+        String providerNo = OscarRoleObjectPrivilege.providerGroup(security, login.getLoggedInProviderNo());
         List<String> roles = OscarRoleObjectPrivilege.resolveActiveRoleNames(security, login);
         return role -> OscarRoleObjectPrivilege.checkPrivilege(
                 providerNo, roles, OscarRoleObjectPrivilege.getPrivilegeProp("_eform." + role),

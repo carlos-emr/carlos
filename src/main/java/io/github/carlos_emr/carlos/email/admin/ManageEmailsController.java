@@ -37,6 +37,7 @@ import io.github.carlos_emr.carlos.commn.model.EmailLog.TransactionType;
 import io.github.carlos_emr.carlos.commn.model.enumerator.DocumentType;
 import io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManager;
 import io.github.carlos_emr.carlos.documentManager.PdfPreviewCapabilityService;
+import io.github.carlos_emr.carlos.eform.util.EFormRenderMessage;
 import io.github.carlos_emr.carlos.email.core.EmailAttachmentStaging;
 import io.github.carlos_emr.carlos.email.core.EmailFailureMessage;
 import io.github.carlos_emr.carlos.email.core.EmailStatusResult;
@@ -347,8 +348,9 @@ public class ManageEmailsController extends PageSupport {
             String reference = EmailFailureMessage.newReference();
             logger.error("Unable to prepare attachments to resend an email; causeType={}, reference={}{}",
                     e.getClass().getName(), reference, LogSafe.exceptionTrace(e));
-            request.setAttribute("emailErrorMessage", EmailFailureMessage.format(LocaleUtils.resolveBundleLocale(request),
-                    EmailFailureMessage.RESEND_ATTACHMENTS_KEY, reference));
+            request.setAttribute("emailErrorMessage", EFormRenderMessage.withOverflowAdvice(request,
+                    EmailFailureMessage.format(LocaleUtils.resolveBundleLocale(request),
+                            EmailFailureMessage.RESEND_ATTACHMENTS_KEY, reference), e));
             request.setAttribute("isEmailError", true);
         }
 

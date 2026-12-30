@@ -427,7 +427,7 @@ final class CourseRules {
     static int dividedDoses(SigPhraseScan scan, int i) {
         SigTokens tokens = scan.tokens;
         if (tokens.is(i, "in") && tokens.is(i + 2, "dose", "doses") && isAmountOfADay(scan, tokens.at(i + 1))) {
-            return scan.dosing(new SigPhrase.Divided(), i + 3);                    // "3 tabs per day in 3 doses"
+            return scan.dosing(division(scan.last(Dose.class), tokens.at(i + 1).wholeValue(), ""), i + 3);
         }
         int at = tokens.is(i, "in", "as", "into") ? i + 1 : i;
         at = tokens.isNumber(at) ? at + 1 : at;
@@ -435,7 +435,22 @@ final class CourseRules {
         int next = tokens.is(at, "divided", "split") ? tokens.skip(at + 1, "equal") : i;
         next = next > i && tokens.is(next, "in", "into") && tokens.isNumber(next + 1)
                 ? tokens.skip(next + 2, "equal") : next;
-        return scan.dosing(new SigPhrase.Divided(), next > i && tokens.is(next, "dose", "doses") ? next + 1 : NOT_MINE);
+        Dose daily = scan.last(Dose.class);
+        if (daily == null || next <= i || !tokens.is(next, "dose", "doses")) {
+            return NOT_MINE;
+        }
+        int portions = 0;
+        for (int k = i; k < next; k++) {
+            if (tokens.isNumber(k)) {
+                portions = Math.max(0, tokens.at(k).wholeValue());
+            }
+        }
+        return scan.dosing(division(daily, portions, ""), next + 1);
+    }
+
+    private static SigPhrase.Divided division(Dose dose, int portions, String frequency) {
+        String unit = dose.unit().isStrength() ? dose.unit().symbol() : dose.unit().name();
+        return new SigPhrase.Divided(new ParsedSig.Division(dose.max(), unit, portions, frequency));
     }
 
     /** {@code BID}, {@code am and hs}, {@code morning, noon and bedtime}: the times a day's amount is shared over. */
@@ -479,7 +494,7 @@ final class CourseRules {
         }
         int next = tokens.skip(at + 1, ".", "equally", "evenly", "doses");
         if (tokens.isEnd(next) || tokens.is(next, ",", ")", "x", "for")) {
-            return scan.dosing(new SigPhrase.Divided(), next);                     // "4 tabs daily, divided"
+            return scan.dosing(division(dose, 0, ""), next);                     // "4 tabs daily, divided"
         }
         PhraseMatch<Schedule> often = partsOfDay(scan, next);
         boolean parts = often != null && often.phrase().days() == 1 && often.phrase().times() > 1
@@ -488,11 +503,15 @@ final class CourseRules {
             return NOT_MINE;
         }
         ExactAmount each = dose.max().dividedBy(ExactAmount.of(often.phrase().times()));
+        SigPhrase.Divided divided = division(dose, often.phrase().times(), often.phrase().code());
         if (dose.unit().isCounted() && each.wholeValue() < 1) {
-            return scan.dosing(new SigPhrase.Divided(), often.next());             // "5 tabs daily divided BID"
+            return scan.dosing(divided, often.next());                              // "5 tabs daily divided BID"
         }
+        // Keep the existing conversion and divisibility checks for supply only. Carry the
+        // original daily amount separately so no consumer has to infer individual portions.
         scan.replace(dose, Dose.of(each, each, dose.unit(), false));
         scan.replace(day, often.phrase());
+        scan.add(divided);
         scan.enter(Mode.DOSING);
         return often.next();
     }

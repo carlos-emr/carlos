@@ -55,6 +55,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.stream.Stream;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -190,6 +191,7 @@ import io.github.carlos_emr.carlos.appt.ApptStatusData;
 import io.github.carlos_emr.carlos.documentManager.EDoc;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
 import io.github.carlos_emr.carlos.clinic.ClinicData;
+import io.github.carlos_emr.carlos.demographic.cdsexport.support.CdsExportEmailLexical;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsLegacyProjectionService;
 import io.github.carlos_emr.carlos.demographic.data.DemographicData;
 import io.github.carlos_emr.carlos.demographic.data.DemographicRelationship;
@@ -842,21 +844,10 @@ public class DemographicExportController extends PageSupport {
                         String chartNo = demographic.getChartNo();
                         if (StringUtils.filled(chartNo)) demo.setChartNumber(chartNo);
 
-                        String email = demographic.getEmail();
-                        String remainingEmails = "";
-                        if (StringUtils.filled(email)) {
-                            String[] emails = email.split("[,;\\s]+");
-                            if (emails.length > 0) {
-                                demo.setEmail(emails[0].trim());
-                                if (emails.length > 1) {
-                                    remainingEmails = String.join(", ", Arrays.copyOfRange(emails, 1, emails.length));
-                                }
-                            }
-                        }
-
-                        String existingNote = StringUtils.filled(demo.getNoteAboutPatient()) ? demo.getNoteAboutPatient() + "\n" : "";
-                        if (StringUtils.filled(remainingEmails)) {
-                            demo.setNoteAboutPatient(existingNote + "\nEmail: " + remainingEmails);
+                        List<String> emailReviews = new ArrayList<>();
+                        String patientEmail = writeEmail(demographic.getEmail(), demo::setEmail);
+                        if (patientEmail != null) {
+                            emailReviews.add("Patient email for review: " + patientEmail);
                         }
 
                         String providerNo = demographic.getProviderNo();
@@ -935,9 +926,9 @@ public class DemographicExportController extends PageSupport {
                         demoExt = null;
 
                         if (oscarProperties.isPropertyActive("NEW_CONTACTS_UI")) {
-                            addDemographicContacts(loggedInInfo, demoNo, demo);
+                            addDemographicContacts(loggedInInfo, demoNo, demo, emailReviews);
                         } else {
-                            addDemographicRelationships(loggedInInfo, demoNo, demo);
+                            addDemographicRelationships(loggedInInfo, demoNo, demo, emailReviews);
                         }
 
 
@@ -997,11 +988,23 @@ public class DemographicExportController extends PageSupport {
                                 }
 
 
-                                if (StringUtils.filled(pi.getEmail()) && pi.getEmail().contains("@"))
-                                    preferredPharmacy.setEmailAddress(pi.getEmail());
+                                String pharmacyEmail = writeEmail(pi.getEmail(), preferredPharmacy::setEmailAddress);
+                                if (pharmacyEmail != null) {
+                                    emailReviews.add("Preferred pharmacy email for review: " + pharmacyEmail);
+                                }
                                 preferredPharmacy.setName(pi.getName());
 
                             }
+                        }
+
+                        if (!appendEmailReviews(demo, emailReviews)) {
+                            // Nothing has been written for this chart yet. Keep it out of the archive
+                            // instead of silently changing an address or truncating clinical notes.
+                            exportError.add("Error! Patient " + demoNo
+                                    + " was NOT exported: email details cannot fit the CDS notes or contain invalid XML characters");
+                            markIncomplete(demoNo);
+                            entries.remove(PATIENTID + exportNo);
+                            continue;
                         }
 
                         addReferringAndFamilyDoctor(loggedInInfo, demographic.getDemographicNo(), demo);
@@ -3856,38 +3859,27 @@ public class DemographicExportController extends PageSupport {
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    private void addDemographicContacts(LoggedInInfo loggedInInfo, String demoNo, Demographics demo) {
+    private void addDemographicContacts(LoggedInInfo loggedInInfo, String demoNo, Demographics demo,
+            List<String> emailReviews) {
         List<DemographicContact> demoContacts = demographicContactDao.findByDemographicNoAndCategory(Integer.valueOf(demoNo), "personal");
-        DemographicContact demoContact;
-
-        //create a list of contactIds
-        String[] contactId = new String[demoContacts.size()];
-        for (int j = 0; j < demoContacts.size(); j++) {
-            demoContact = demoContacts.get(j);
-            if (demoContact != null) contactId[j] = demoContact.getContactId();
-        }
-
+        // A Contact and a linked Demographic can have the same numeric id.
         LoopContacts:
         for (int j = 0; j < demoContacts.size(); j++) {
-            if (StringUtils.filled(contactId[j])) {
-                //if this contact is a duplicate, skip
-                //multiple contact purposes are processed later
+            DemographicContact source = demoContacts.get(j);
+            if (source != null && StringUtils.filled(source.getContactId())) {
                 for (int k = 0; k < j; k++) {
-                    if (contactId[j].equals(contactId[k])) {
+                    if (sameContact(source, demoContacts.get(k))) {
                         continue LoopContacts;
                     }
                 }
-                demoContact = demoContacts.get(j);
-                if (demoContact == null) continue;
 
                 Demographics.Contact contact = demo.addNewContact();
 
                 String ec = null, sdm = null, rel = null, contactNote = null;
                 //process multiple contact purposes
                 for (int k = j; k < demoContacts.size(); k++) {
-                    demoContact = demoContacts.get(k);
-                    if (demoContact == null) continue;
-                    if (!contactId[j].equals(demoContact.getContactId())) continue;
+                    DemographicContact demoContact = demoContacts.get(k);
+                    if (!sameContact(source, demoContact)) continue;
 
                     rel = demoContact.getRole();
                     if (StringUtils.empty(ec)) ec = demoContact.getEc();
@@ -3905,17 +3897,15 @@ public class DemographicExportController extends PageSupport {
                 }
                 if (StringUtils.filled(contactNote)) contact.setNote(contactNote);
 
-                String remainingEmails = fillContactInfo(loggedInInfo, contact, contactId[j], demoNo, j, demoContact.getType());
-				if (StringUtils.filled(remainingEmails)) {
-					String existingNote = StringUtils.filled(contact.getNote()) ? contact.getNote() + "\n" : "";
-					contact.setNote(existingNote + "\nEmail: " + remainingEmails);
-				}
+                String review = fillContactInfo(loggedInInfo, contact, source.getContactId(), demoNo, j, source.getType());
+                addContactEmailReview(contact, review, demo.sizeOfContactArray(), emailReviews);
             }
         }
     }
 
 
-    private void addDemographicRelationships(LoggedInInfo loggedInInfo, String demoNo, Demographics demo) {
+    private void addDemographicRelationships(LoggedInInfo loggedInInfo, String demoNo, Demographics demo,
+            List<String> emailReviews) {
         DemographicRelationship demographicRelationship = new DemographicRelationship();
         List<Map<String, String>> demographicRelationships = demographicRelationship.getDemographicRelationships(demoNo);
         Map<String, String> demoRel;
@@ -3965,17 +3955,55 @@ public class DemographicExportController extends PageSupport {
                 }
                 if (StringUtils.filled(contactNote)) contact.setNote(contactNote);
 
-                String remainingEmails = fillContactInfo(loggedInInfo, contact, contactId[j], demoNo, j, DemographicContact.TYPE_DEMOGRAPHIC);
-				if (StringUtils.filled(remainingEmails)) {
-					String existingNote = StringUtils.filled(contact.getNote()) ? contact.getNote() + "\n" : "";
-					contact.setNote(existingNote + "\nEmails: " + remainingEmails);
-				}
+                String review = fillContactInfo(loggedInInfo, contact, contactId[j], demoNo, j, DemographicContact.TYPE_DEMOGRAPHIC);
+                addContactEmailReview(contact, review, demo.sizeOfContactArray(), emailReviews);
             }
         }
     }
 
+    private static boolean sameContact(DemographicContact source, DemographicContact other) {
+        return other != null && source.getType() == other.getType() && source.getContactId().equals(other.getContactId());
+    }
+
+    /**
+     * The legacy schema has one emailAddress (50 ASCII characters) per owner. Write only a
+     * complete matching value. Preserve annotations and lists as supplied, without choosing a
+     * recipient, even when the first word alone looks like a valid address.
+     *
+     * @return the original value if it needs review, otherwise null
+     */
+    private static String writeEmail(String value, Consumer<String> write) {
+        if (value == null || value.isBlank()) return null;
+        if (value.length() > 50 || !CdsExportEmailLexical.matches(value)) return value;
+        write.accept(value);
+        return null;
+    }
+
+    private static void addContactEmailReview(Demographics.Contact contact, String value, int ordinal,
+            List<String> emailReviews) {
+        if (value == null) return;
+        String note = Util.addLine(contact.getNote(), "Email for review: " + value);
+        if (note.codePointCount(0, note.length()) <= 200 && note.codePoints().allMatch(CdsXmlText::isXmlCharacter)) {
+            contact.setNote(note);
+        } else {
+            // Contact/Note is limited to 200 characters. Keep the existing note in place and
+            // identify this contact by its position in the exported document.
+            emailReviews.add("Contact " + ordinal + " email for review: " + value);
+        }
+    }
+
+    private static boolean appendEmailReviews(Demographics demo, List<String> emailReviews) {
+        if (emailReviews.isEmpty()) return true;
+        String note = Util.addLine(demo.getNoteAboutPatient(), String.join("\n", emailReviews));
+        if (note.codePointCount(0, note.length()) > 65536 || !note.codePoints().allMatch(CdsXmlText::isXmlCharacter)) {
+            return false;
+        }
+        demo.setNoteAboutPatient(note);
+        return true;
+    }
+
     private String fillContactInfo(LoggedInInfo loggedInInfo, Demographics.Contact contact, String contactId, String demoNo, int index, int type) {
-        String remainingEmails = "";
+        String review = null;
         if (type == DemographicContact.TYPE_DEMOGRAPHIC) {
             Demographic relDemo = new DemographicData().getDemographic(loggedInInfo, contactId);
             HashMap<String, String> relDemoExt = new HashMap<String, String>();
@@ -3989,16 +4017,7 @@ public class DemographicExportController extends PageSupport {
                 exportError.add("Error! No Last Name for contact (" + index + ") for Patient " + demoNo);
             }
 
-            String email = relDemo.getEmail();
-			if (StringUtils.filled(email)) {
-				String[] emails = email.split("[,;\\s]+");
-				if (emails.length > 0) {
-					contact.setEmailAddress(emails[0].trim());
-					if (emails.length > 1) {
-						remainingEmails = String.join(", ", Arrays.copyOfRange(emails, 1, emails.length));
-					}
-				}
-			}
+            review = writeEmail(relDemo.getEmail(), contact::setEmailAddress);
 
             boolean phoneExtTooLong = false;
             if (phoneNoValid(relDemo.getPhone())) {
@@ -4031,16 +4050,7 @@ public class DemographicExportController extends PageSupport {
                     exportError.add("Error! No Last Name for contact (" + index + ") for Patient " + demoNo);
                 }
 
-                String email = c.getEmail();
-				if (StringUtils.filled(email)) {
-					String[] emails = email.split("[,;\\s]+");
-					if (emails.length > 0) {
-						contact.setEmailAddress(emails[0].trim());
-						if (emails.length > 1) {
-							remainingEmails = String.join(", ", Arrays.copyOfRange(emails, 1, emails.length));
-						}
-					}
-				}
+                review = writeEmail(c.getEmail(), contact::setEmailAddress);
 
                 boolean phoneExtTooLong = false;
                 if (phoneNoValid(c.getPhone())) {
@@ -4065,7 +4075,7 @@ public class DemographicExportController extends PageSupport {
             }
 
         }
-        return remainingEmails;
+        return review;
     }
 
     private void fillContactPurpose(String rel, Demographics.Contact contact) {

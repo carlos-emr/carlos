@@ -107,7 +107,12 @@
                         </c:if>
                     </td>
                     <td>${carlos:forHtml(doc.description)}</td>
-                    <td>${carlos:forHtml(doc.reportStatus)}</td>
+                    <td>
+                        <fmt:message key="${doc.statusLabelKey()}" var="reportStatusLabel">
+                            <fmt:param value="${doc.reportStatus}"/>
+                        </fmt:message>
+                        ${carlos:forHtml(reportStatusLabel)}
+                    </td>
                     <td>${carlos:forHtml(doc.reportDate)}</td>
                     <td>${carlos:forHtml(doc.timeReceived)}</td>
                     <td>${carlos:forHtml(doc.category)}</td>

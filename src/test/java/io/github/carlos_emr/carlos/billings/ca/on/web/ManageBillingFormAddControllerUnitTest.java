@@ -57,6 +57,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -162,6 +163,25 @@ class ManageBillingFormAddControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("billtype", billtype);
 
         assertRefusedWith("Error%3A+Invalid+bill+type.");
+    }
+
+    @Test
+    void shouldEchoEncodedFields_whenTypeIdAlreadyExists() throws Exception {
+        request.setParameter("type", "A&B #1");
+        when(ctlBillingServiceDao.findByServiceTypeId("Z01")).thenReturn(List.of(new CtlBillingService()));
+
+        assertRefusedWith("Error%3A+Service+Type+ID+%27Z01%27+already+exists.");
+        assertThat(response.getRedirectedUrl()).contains("&type=A%26B+%231&typeid=Z01&");
+    }
+
+    @Test
+    void shouldReturnServerError_whenPersistenceFails() throws Exception {
+        doThrow(new IllegalStateException("write failed")).when(billingFormConfigurationService)
+                .addBillingForm(any(), any(), isNull());
+
+        assertThat(action().execute(request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(500);
+        assertThat(response.getRedirectedUrl()).isNull();
     }
 
     @Test

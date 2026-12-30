@@ -77,6 +77,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import io.github.carlos_emr.carlos.utility.EformContentUnavailableException;
+import io.github.carlos_emr.carlos.utility.EformTextOverflowException;
 import io.github.carlos_emr.carlos.utility.PDFGenerationException;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
@@ -554,6 +555,66 @@ public class EFormBrowserPdfService implements org.springframework.web.context.S
             + "  html.style.padding = '0';\n"
             + "}";
 
+    // Shared by the signature scan and the final print check for visible multiline fields.
+    private static final String CLIP_VISIBILITY_JS =
+            "const isZeroClipPath = (cs) => {\n"
+            + "  const cp = cs.clipPath || '';\n"
+            + "  if (/^inset\\(\\s*(?:50%|100%)/.test(cp) || /^(?:circle|ellipse)\\(\\s*0(?:px|%)?\\b/.test(cp)) {\n"
+            + "    return true;\n"
+            + "  }\n"
+            + "  const clip = cs.clip || '';\n"
+            + "  return /^rect\\(\\s*0(?:px)?[,\\s]+0(?:px)?[,\\s]+0(?:px)?[,\\s]+0(?:px)?\\s*\\)$/.test(clip);\n"
+            + "};\n"
+            + "const isClippedHidden = (el, box) => {\n"
+            + "  for (let cur = el; cur && cur.nodeType === 1; cur = cur.parentElement) {\n"
+            + "    const cs = getComputedStyle(cur);\n"
+            + "    if (isZeroClipPath(cs)) {\n"
+            + "      return true;\n"
+            + "    }\n"
+            + "    if (cur === el) {\n"
+            + "      continue;\n"
+            + "    }\n"
+            + "    const clipX = cs.overflowX === 'hidden' || cs.overflowX === 'clip';\n"
+            + "    const clipY = cs.overflowY === 'hidden' || cs.overflowY === 'clip';\n"
+            + "    if (clipX || clipY) {\n"
+            + "      const r = cur.getBoundingClientRect();\n"
+            + "      if ((clipX && (r.width <= 0 || box.right <= r.left || box.left >= r.right))\n"
+            + "          || (clipY && (r.height <= 0 || box.bottom <= r.top || box.top >= r.bottom))) {\n"
+            + "        return true;\n"
+            + "      }\n"
+            + "    }\n"
+            + "  }\n"
+            + "  return false;\n"
+            + "};\n";
+
+    /**
+     * Check the final print layout, including any styles applied by page sizing. Force layout before
+     * reading fonts.ready so fonts first needed by that layout are included. The text, field names
+     * and even the number of affected fields stay inside the render browser.
+     */
+    static final String TEXT_FITS_ASYNC_JS = CLIP_VISIBILITY_JS + """
+            const done = arguments[arguments.length - 1];
+            (async () => {
+              void document.documentElement.offsetHeight;
+              await document.fonts.ready;
+              for (const field of document.querySelectorAll('textarea')) {
+                if (!field.value.trim() || !field.checkVisibility({ opacityProperty: true, visibilityProperty: true })) {
+                  continue;
+                }
+                const box = field.getBoundingClientRect();
+                if (box.width <= 1 || box.height <= 1 || box.right + window.scrollX <= 0
+                    || box.bottom + window.scrollY <= 0 || isClippedHidden(field, box)) {
+                  continue;
+                }
+                // A scrollable textarea also prints only its visible part. Ignore a pixel of rounding
+                // between the integer DOM metrics, but never ignore an extra line of clinical text.
+                if (field.scrollHeight > field.clientHeight + 1 || field.scrollWidth > field.clientWidth + 1) {
+                  return false;
+                }
+              }
+              return true;
+            })().then(done, () => done(null));""";
+
     /**
      * Page-geometry measurement and page-content isolation. For each authored {@code pageN} div this
      * returns the LARGER of the div's own border box and its visible-descendant union, per dimension,
@@ -759,35 +820,7 @@ public class EFormBrowserPdfService implements org.springframework.web.context.S
             // The signature loaded, but the print layout does not show it (no width or height, off-canvas,
             // clipped to zero by an ancestor overflow/clip/clip-path, a hidden or transparent area): the PDF
             // would not hold it. A copy for the screen only is no loss when the same signature is printed elsewhere.
-            + "const isZeroClipPath = (cs) => {\n"
-            + "  const cp = cs.clipPath || '';\n"
-            + "  if (/^inset\\(\\s*(?:50%|100%)/.test(cp) || /^(?:circle|ellipse)\\(\\s*0(?:px|%)?\\b/.test(cp)) {\n"
-            + "    return true;\n"
-            + "  }\n"
-            + "  const clip = cs.clip || '';\n"
-            + "  return /^rect\\(\\s*0(?:px)?[,\\s]+0(?:px)?[,\\s]+0(?:px)?[,\\s]+0(?:px)?\\s*\\)$/.test(clip);\n"
-            + "};\n"
-            + "const isClippedHidden = (el, box) => {\n"
-            + "  for (let cur = el; cur && cur.nodeType === 1; cur = cur.parentElement) {\n"
-            + "    const cs = getComputedStyle(cur);\n"
-            + "    if (isZeroClipPath(cs)) {\n"
-            + "      return true;\n"
-            + "    }\n"
-            + "    if (cur === el) {\n"
-            + "      continue;\n"
-            + "    }\n"
-            + "    const clipX = cs.overflowX === 'hidden' || cs.overflowX === 'clip';\n"
-            + "    const clipY = cs.overflowY === 'hidden' || cs.overflowY === 'clip';\n"
-            + "    if (clipX || clipY) {\n"
-            + "      const r = cur.getBoundingClientRect();\n"
-            + "      if ((clipX && (r.width <= 0 || box.right <= r.left || box.left >= r.right))\n"
-            + "          || (clipY && (r.height <= 0 || box.bottom <= r.top || box.top >= r.bottom))) {\n"
-            + "        return true;\n"
-            + "      }\n"
-            + "    }\n"
-            + "  }\n"
-            + "  return false;\n"
-            + "};\n"
+            + CLIP_VISIBILITY_JS
             + "const svgSignatureImages = Array.from(new Set([\n"
             + "  ...document.querySelectorAll('svg image[href*=\"digitalSignatureId=\"]'),\n"
             + "  ...Array.from(document.querySelectorAll('svg image')).filter((node) => {\n"
@@ -1387,6 +1420,7 @@ public class EFormBrowserPdfService implements org.springframework.web.context.S
             logger.debug("Browser eForm renderer measured {} authored page size(s): fdid={}", pageSizes.size(), fdid);
             long gatesFinishedNanos = System.nanoTime();
 
+            requirePrintableText(driver);
             printToPdf(driver, outputPdfPath, deadlineNanos);
             long printedNanos = System.nanoTime();
 
@@ -2031,6 +2065,17 @@ public class EFormBrowserPdfService implements org.springframework.web.context.S
         }
         checkDeadline(deadlineNanos);
         return capped;
+    }
+
+    /** Text loss cannot be approved, including when rendering a staged fax preview. */
+    static void requirePrintableText(RenderBrowser driver) throws PDFGenerationException {
+        Object fits = driver.executeAsyncScript(TEXT_FITS_ASYNC_JS);
+        if (Boolean.FALSE.equals(fits)) {
+            throw new EformTextOverflowException();
+        }
+        if (!Boolean.TRUE.equals(fits)) {
+            throw new PDFGenerationException("The browser could not check the eForm text layout.");
+        }
     }
 
     /**

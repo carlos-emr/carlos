@@ -113,6 +113,15 @@ class LabDisplayJspRegressionTest {
     }
 
     @Test
+    @DisplayName("should open both shortcut forms under the CARLOS context path")
+    void shouldUseTheApplicationContext_forBothShortcutForms() throws IOException {
+        String display = Files.readString(LAB_DISPLAY_JSP, StandardCharsets.UTF_8);
+        assertThat(display.lines().filter(line -> line.contains("/form/forwardshortcutname?")).toList())
+                .hasSize(2)
+                .allSatisfy(line -> assertThat(line).contains("ctx + '/form/forwardshortcutname?formname=", "&demographic_no="));
+    }
+
+    @Test
     @DisplayName("should render acknowledgement handler with htmlAttribute encoding in lab display")
     void shouldRenderAcknowledgementHandler_withHtmlAttributeEncodingInLabDisplay() throws IOException {
         assertAcknowledgementHandlerUsesHtmlAttributeEncoding(

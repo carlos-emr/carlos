@@ -7,6 +7,9 @@ package io.github.carlos_emr.carlos.lab.ca.all.upload;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.Base64;
 import java.util.List;
 import java.util.stream.Stream;
@@ -31,7 +34,7 @@ import org.springframework.jdbc.datasource.init.ScriptUtils;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * CDL reports that were stored without a date get the one that the reader of CDL reports finds in the same message.
+ * CDL reports that were stored without a date get the laboratory time from the original message.
  * The migration reads the stored message with functions that only MariaDB has.
  *
  * @since 2026-12-25
@@ -106,7 +109,7 @@ class UndatedCdlReportDaoIntegrationTest extends CarlosTestBase {
             "2026030908,20260301073000,2026-03-09 08:00:00", "20260309081,20260301073000,2026-03-09 08:00:00",
             "20260309,20260301073000,2026-03-09 00:00:00", "202603,20260301073000,2026-03-01 00:00:00",
             "2026,20260301073000,2026-01-01 00:00:00", "202600,20260301073000,2026-01-01 00:00:00",
-            "20260309081500-0500,20260301073000,2026-03-09 08:15:00", "202603-0500,20260301073000,2026-03-01 00:00:00",
+            "202603-0500,20260301073000,2026-03-01 00:00:00",
             "20260309081500.25^X,20260301073000,2026-03-09 08:15:00", "20260309240000,20260301073000,2026-03-10 00:00:00",
             "20260309.5,20260301073000,2026-03-09 00:00:00", "2026030908150,20260301073000,2026-03-09 08:15:00",
             "20260309241,20260301073000,2026-03-10 00:00:00", "'2026030999,20260309081500',20260301073000,2026-03-09 08:15:00",
@@ -122,6 +125,18 @@ class UndatedCdlReportDaoIntegrationTest extends CarlosTestBase {
             "'unknown,20260309081500',20260301073000,2026-03-09 08:15:00", "-,20260301073000,2026-03-01 07:30:00",
             "2026-03-09,20260301073000,2026-03-01 07:30:00", "-,20260301,2026-03-01 00:00:00"})
     void shouldDateTheReport_likeTheReaderOfCdlReports(String collected, String admitted, String expected) throws Exception {
+        assertDates(collected, admitted, expected, expected);
+    }
+
+    @Test
+    void shouldKeepTheOriginalMigrationResult_whenNewUploadsConvertTheOffsetToServerTime() throws Exception {
+        // V1.0.59.120 predates the offset correction and records the lab's wall time.
+        String serverTime = Instant.parse("2026-03-09T13:15:00Z").atZone(ZoneId.systemDefault())
+                .format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
+        assertDates("20260309081500-0500", "20260301073000", "2026-03-09 08:15:00", serverTime);
+    }
+
+    private void assertDates(String collected, String admitted, String migrated, String uploaded) throws Exception {
         for (String lineEnd : List.of("\r", "\n", "\r\n")) {
             for (String missing : new String[]{null, ""}) {
                 String report = report(collected, admitted, lineEnd);
@@ -129,8 +144,8 @@ class UndatedCdlReportDaoIntegrationTest extends CarlosTestBase {
 
                 migrate();
 
-                assertThat(dateOf(lab)).isEqualTo(expected);
-                assertThat(MessageUploader.observationDateForStorage(Factory.getHandler("CDL", report))).isEqualTo(expected);
+                assertThat(dateOf(lab)).isEqualTo(migrated);
+                assertThat(MessageUploader.observationDateForStorage(Factory.getHandler("CDL", report))).isEqualTo(uploaded);
             }
         }
     }

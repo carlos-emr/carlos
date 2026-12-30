@@ -33,6 +33,8 @@ import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToDemo
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToProvider;
 import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportDisplayController;
 import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportDisplayRequest;
+import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmDocumentListViewModel;
+import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmDocumentListViewModel.HrmDocumentListRow;
 import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportDisplayViewModel;
 import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportDisplayViewModel.AccompanyingObservationRow;
 import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportDisplayViewModel.AssignedProviderRow;
@@ -542,6 +544,23 @@ class HrmBatch7DisplayAndNavbarCleanRoomUnitTest {
             }).assertOk().document();
 
             assertThat(html.select("#hrmdoc_88 [role=alert]").text()).startsWith(expected).contains("CARLOS administrator");
+        }
+    }
+
+    @Test
+    void shouldExplainReportStatusesInThePatientList_whenCodesAreSent(@TempDir Path tempDir) throws Exception {
+        String page = "/WEB-INF/jsp/hospitalReportManager/displayHRMDocList.jsp";
+        var rows = List.of("C", "S", "P", "A", "<FAKE>", "").stream()
+                .map(code -> new HrmDocumentListRow("88", "FAKE", "", code, "", "", "", "", ""))
+                .toList();
+        try (JspRenderServer server = JspRenderServer.builder(tempDir).jsp(page).grantRole("doctor", "x").start()) {
+            Document html = server.render(page, req -> {
+                req.getSession().setAttribute("userrole", "doctor");
+                req.getSession().setAttribute("user", "999998");
+                req.setAttribute("hrmDocListViewModel", new HrmDocumentListViewModel("42", null, false, rows));
+            }).assertOk().document();
+            assertThat(html.select("#tblHRM tbody td:nth-child(3)").eachText()).containsExactly(
+                    "Cancelled", "Signed / final", "Preliminary", "Amended", "Undefined (<FAKE>)", "Not provided");
         }
     }
 

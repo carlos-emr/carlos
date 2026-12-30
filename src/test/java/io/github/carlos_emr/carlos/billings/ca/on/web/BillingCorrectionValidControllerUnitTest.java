@@ -21,25 +21,25 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingCorrectionReviewViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.command.BillingCorrectionValidationCommand;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionReviewPreparationService;
+import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionSubmissionService;
 import io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationException;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingCorrectionReviewDraft;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingCorrectionReviewViewModel;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
-import org.mockito.MockedStatic;
 import org.mockito.MockitoAnnotations;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -50,9 +50,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentCaptor.forClass;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.isNull;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -63,14 +60,13 @@ import static org.mockito.Mockito.when;
 @Tag("billing")
 class BillingCorrectionValidControllerUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private AutoCloseable mockitoCloseable;
 
-    @Mock private SecurityInfoManager securityInfoManager;
+    @Mock private BillingCorrectionSubmissionService submissionService;
     @Mock private BillingCorrectionReviewPreparationService preparationService;
     @Mock private BillingCorrectionReviewViewModelAssembler reviewViewModelAssembler;
-    @Mock private LoggedInInfo loggedInInfo;
 
+    private BillingCorrectionValidController controller;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
 
@@ -81,18 +77,17 @@ class BillingCorrectionValidControllerUnitTest extends CarlosUnitTestBase {
         response = new MockHttpServletResponse();
         request.setMethod("POST");
 
-        loggedInInfoMock = mockStatic(LoggedInInfo.class);
-        loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
-                .thenReturn(loggedInInfo);
-
-        when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_billing"), eq("w"), isNull()))
-                .thenReturn(true);
+        controller = new BillingCorrectionValidController(preparationService, reviewViewModelAssembler, submissionService);
     }
 
     @AfterEach
     void tearDown() throws Exception {
-        if (loggedInInfoMock != null) loggedInInfoMock.close();
         if (mockitoCloseable != null) mockitoCloseable.close();
+    }
+
+    @Test
+    void shouldRequireBillingWrite_toReviewCorrections() {
+        DeclaredRights.assertNeeds(controller, "execute", SecurityInfoManager.WRITE, "_billing");
     }
 
     @Test
@@ -111,12 +106,13 @@ class BillingCorrectionValidControllerUnitTest extends CarlosUnitTestBase {
                 .build();
         BillingCorrectionReviewDraft draft = draft();
         when(preparationService.prepareReviewDraft(any())).thenReturn(draft);
+        when(submissionService.versionForReview("42")).thenReturn("version");
         when(reviewViewModelAssembler.assemble(draft)).thenReturn(model);
 
-        String result = new BillingCorrectionValidController(
-                preparationService, reviewViewModelAssembler).execute(request);
+        String result = controller.execute(request);
 
         assertThat(result).isEqualTo("review");
+        assertThat(request.getAttribute("correctionVersion")).isEqualTo("version");
         assertThat(request.getAttribute("reviewModel")).isSameAs(model);
         assertThat(response.getRedirectedUrl()).isNull();
         assertThat(request.getSession().getAttribute("billing")).isNull();
@@ -124,6 +120,19 @@ class BillingCorrectionValidControllerUnitTest extends CarlosUnitTestBase {
         assertThat(request.getSession().getAttribute("billingPatientDataBean")).isNull();
         verify(preparationService).prepareReviewDraft(any());
         verify(reviewViewModelAssembler).assemble(draft);
+        verify(submissionService).versionForReview("42");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"original", ""})
+    void shouldKeepOriginalVersion_whenReviewingAgain(String original) {
+        request.setParameter("correctionVersion", original);
+        when(preparationService.prepareReviewDraft(any())).thenReturn(draft());
+
+        assertThat(controller.execute(request)).isEqualTo("review");
+
+        assertThat(request.getAttribute("correctionVersion")).isEqualTo(original);
+        verify(submissionService, never()).versionForReview(any());
     }
 
     @Test
@@ -131,13 +140,25 @@ class BillingCorrectionValidControllerUnitTest extends CarlosUnitTestBase {
         when(preparationService.prepareReviewDraft(any()))
                 .thenThrow(new BillingValidationException("Invalid coded field."));
 
-        String result = new BillingCorrectionValidController(
-                preparationService, reviewViewModelAssembler).execute(request);
+        String result = controller.execute(request);
 
         assertThat(result).isEqualTo("error");
         assertThat(request.getAttribute("correctionError")).isEqualTo(Boolean.TRUE);
         assertThat(request.getAttribute("correctionErrorMessage")).isEqualTo("Invalid coded field.");
         verify(reviewViewModelAssembler, never()).assemble(any());
+        verify(submissionService, never()).versionForReview(any());
+    }
+
+    @Test
+    void shouldReturnErrorWithoutAReview_whenTheInvoiceNoLongerExists() {
+        when(preparationService.prepareReviewDraft(any())).thenReturn(draft());
+        when(submissionService.versionForReview("42")).thenThrow(new BillingValidationException("FAKE missing invoice"));
+
+        assertThat(controller.execute(request)).isEqualTo("error");
+        assertThat(request.getAttribute("correctionError")).isEqualTo(Boolean.TRUE);
+        assertThat(request.getAttribute("correctionErrorMessage")).isEqualTo("FAKE missing invoice");
+        assertThat(request.getAttribute("correctionVersion")).isNull();
+        assertThat(request.getAttribute("reviewModel")).isNull();
     }
 
     @Test
@@ -169,8 +190,7 @@ class BillingCorrectionValidControllerUnitTest extends CarlosUnitTestBase {
 
         when(preparationService.prepareReviewDraft(any())).thenReturn(draft());
 
-        new BillingCorrectionValidController(
-                preparationService, reviewViewModelAssembler).execute(request);
+        controller.execute(request);
 
         ArgumentCaptor<BillingCorrectionValidationCommand> captor =
                 forClass(BillingCorrectionValidationCommand.class);
@@ -192,8 +212,7 @@ class BillingCorrectionValidControllerUnitTest extends CarlosUnitTestBase {
 
         when(preparationService.prepareReviewDraft(any())).thenReturn(draft());
 
-        new BillingCorrectionValidController(
-                preparationService, reviewViewModelAssembler).execute(request);
+        controller.execute(request);
 
         ArgumentCaptor<BillingCorrectionValidationCommand> captor =
                 forClass(BillingCorrectionValidationCommand.class);
@@ -220,8 +239,7 @@ class BillingCorrectionValidControllerUnitTest extends CarlosUnitTestBase {
 
         when(preparationService.prepareReviewDraft(any())).thenReturn(draft());
 
-        new BillingCorrectionValidController(
-                preparationService, reviewViewModelAssembler).execute(request);
+        controller.execute(request);
 
         ArgumentCaptor<BillingCorrectionValidationCommand> captor =
                 forClass(BillingCorrectionValidationCommand.class);

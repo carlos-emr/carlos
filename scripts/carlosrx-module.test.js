@@ -5,7 +5,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { pageRoutes } = require('./lib/page-routes');
+const { pageRoute, pageRoutes } = require('./lib/page-routes');
 const web = path.join(__dirname, '../src/main/webapp');
 const views = path.join(web, 'WEB-INF/jsp/carlosrx');
 const read = file => fs.readFileSync(file, 'utf8');
@@ -46,6 +46,18 @@ test('prescribing actions resolve to their own pages, with a separate PDF endpoi
     for (const page of routes.flatMap(route => route.pages)) {
         assert.ok(fs.existsSync(path.join(web, page)), page);
         assert.ok(!page.includes('/jsp/rx/'), page);
+    }
+});
+
+test('both workspaces initialise the print page size without rendering the preview', () => {
+    const mappings = pageRoutes();
+    for (const workspace of ['rx', 'carlosrx']) {
+        const route = pageRoute('/' + workspace + '/GetRxPageSizeInfo', mappings);
+        assert.match(route.controller, /\.RxRxPageSizeInfoController$/, workspace);
+        assert.deepEqual(route.methods, ['GET', 'POST'], workspace);
+        assert.deepEqual(route.flags, ['right:_rx:r'], workspace);
+        assert.equal(route.outcomes.success, 'status:204', workspace);
+        assert.deepEqual(route.pages, [], workspace);
     }
 });
 

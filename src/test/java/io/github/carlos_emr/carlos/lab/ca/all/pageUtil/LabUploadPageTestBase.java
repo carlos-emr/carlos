@@ -90,6 +90,20 @@ abstract class LabUploadPageTestBase extends CarlosTestBase {
         try {
             tx.executeWithoutResult(status -> {
                 for (Hl7TextMessage message : storedMessages()) {
+                    // A matched upload commits measurements after the upload transaction.
+                    // Remove only readings filed by this fixture before deleting their report.
+                    var readings = em.createQuery("""
+                            select distinct e.measurementId from MeasurementsExt e
+                            where e.keyVal = 'lab_no' and e.val = :lab
+                            """, Integer.class).setParameter("lab", message.getId().toString()).getResultList();
+                    if (!readings.isEmpty()) {
+                        em.createQuery("delete from MeasurementsExt e where e.measurementId in :ids")
+                                .setParameter("ids", readings).executeUpdate();
+                        em.createQuery("delete from Measurement m where m.id in :ids")
+                                .setParameter("ids", readings).executeUpdate();
+                        em.createQuery("delete from MeasurementsDeleted d where d.originalId in :ids")
+                                .setParameter("ids", readings).executeUpdate();
+                    }
                     for (String owned : List.of("Hl7TextInfo x where x.labNumber", "PatientLabRouting x where x.labNo",
                             "ProviderLabRoutingModel x where x.labNo", "Hl7TextMessage x where x.id")) {
                         em.createQuery("delete from " + owned + " = :lab").setParameter("lab", message.getId()).executeUpdate();

@@ -176,7 +176,7 @@ public class PreventionManagerUnitTest extends PreventionUnitTestBase {
         void shouldReturnPrevention_whenValidIdProvided() {
             // Given
             Prevention expected = createTestPreventionWithId(TEST_PREVENTION_ID);
-            when(mockPreventionDao.find(TEST_PREVENTION_ID)).thenReturn(expected);
+            when(mockPreventionDao.findWithExtensions(TEST_PREVENTION_ID)).thenReturn(expected);
 
             // When
             Prevention result = preventionManager.getPrevention(mockLoggedInInfo, TEST_PREVENTION_ID);
@@ -185,14 +185,14 @@ public class PreventionManagerUnitTest extends PreventionUnitTestBase {
             assertThat(result).isNotNull();
             assertThat(result.getId()).isEqualTo(TEST_PREVENTION_ID);
             assertThat(result.getDemographicId()).isEqualTo(TEST_DEMO_NO);
-            verify(mockPreventionDao).find(TEST_PREVENTION_ID);
+            verify(mockPreventionDao).findWithExtensions(TEST_PREVENTION_ID);
         }
 
         @Test
         @DisplayName("should return null when prevention not found")
         void shouldReturnNull_whenPreventionNotFound() {
             // Given
-            when(mockPreventionDao.find(999)).thenReturn(null);
+            when(mockPreventionDao.findWithExtensions(999)).thenReturn(null);
 
             // When
             Prevention result = preventionManager.getPrevention(mockLoggedInInfo, 999);
@@ -206,13 +206,13 @@ public class PreventionManagerUnitTest extends PreventionUnitTestBase {
         void shouldDelegateToDao_whenCalled() {
             // Given
             Integer id = 42;
-            when(mockPreventionDao.find(id)).thenReturn(null);
+            when(mockPreventionDao.findWithExtensions(id)).thenReturn(null);
 
             // When
             preventionManager.getPrevention(mockLoggedInInfo, id);
 
             // Then
-            verify(mockPreventionDao).find(id);
+            verify(mockPreventionDao).findWithExtensions(id);
         }
     }
 

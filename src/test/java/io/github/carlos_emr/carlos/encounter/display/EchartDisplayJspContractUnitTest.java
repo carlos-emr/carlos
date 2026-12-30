@@ -59,7 +59,7 @@ class EchartDisplayJspContractUnitTest extends CarlosUnitTestBase {
     private static final Path LAYOUT_JSP = WEBAPP.resolve("WEB-INF/jsp/casemgmt/newEncounterLayout.jsp");
     private static final Path CHART_NOTES_JSP = WEBAPP.resolve("WEB-INF/jsp/casemgmt/ChartNotes.jsp");
     private static final Path CASE_VIEW_JSP = WEBAPP.resolve("WEB-INF/jsp/casemgmt/newCaseManagementView.jsp");
-    private static final Path CASE_VIEW_JS_JSP = WEBAPP.resolve("js/newCaseManagementView.js.jsp");
+    private static final Path CASE_VIEW_JS = WEBAPP.resolve("js/newCaseManagementView.js");
     private static final Path LEFT_NAV_JSP = WEBAPP.resolve("WEB-INF/jsp/encounter/LeftNavBarDisplay.jsp");
     private static final Path PROPERTY_CONTROLLER = Path.of("src", "main", "java", "io", "github", "carlos_emr",
             "carlos", "provider", "web", "ProviderPropertyAction.java");
@@ -147,7 +147,7 @@ class EchartDisplayJspContractUnitTest extends CarlosUnitTestBase {
     @DisplayName("should show the timer only when the provider's setting allows it")
     void shouldGateTimer_onProviderSetting() throws IOException {
         String notes = source(CHART_NOTES_JSP);
-        int gate = notes.indexOf(".resolve(loggedInInfo.getLoggedInProviderNo()).showTimer()) { %>");
+        int gate = notes.indexOf("navEchartPrefs.showTimer()) { %>");
         int timer = notes.indexOf("id=\"aTimer\"");
         int toggle = notes.indexOf("id=\"toggleTimer\"");
         int close = notes.indexOf("<% } %>", toggle);
@@ -173,16 +173,20 @@ class EchartDisplayJspContractUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should request the doctor panels first in the left column, each behind its own setting")
     void shouldRequestDoctorPanels_behindTheirSettings() throws IOException {
-        String script = source(CASE_VIEW_JS_JSP);
-        int panels = script.indexOf("var echartDoctorPanels = [<% if (navEchartPrefs.showFamilyDoctor()) { %>");
-        int family = script.indexOf("{path: \"/encounter/displayFamilyDoctor\", id: \"fDoc\"},<% } %>"
-                + "<% if (navEchartPrefs.showReferringDoctor()) { %>");
-        int referring = script.indexOf("{path: \"/encounter/displayReferringDoctor\", id: \"rDoc\"},<% } %>");
+        String script = source(CASE_VIEW_JS);
+        String settings = source(WEBAPP.resolve("WEB-INF/jsp/casemgmt/caseManagementScript.jspf"));
+        assertThat(settings).contains(".resolve(loggedInInfo.getLoggedInProviderNo())",
+                "navEchartPrefs.showFamilyDoctor()", "navEchartPrefs.showReferringDoctor()");
+        int panels = script.indexOf("var echartDoctorPanels = []");
+        int family = script.indexOf("if (chartSettings.showFamilyDoctor === \"true\")");
+        int referring = script.indexOf("if (chartSettings.showReferringDoctor === \"true\")");
         int loader = script.indexOf("leftNavBar.unshift(ctx + echartDoctorPanels[panelIdx].path + \"?hC=\" + Colour.contacts);");
 
         assertThat(panels).as("panels declared from the provider's settings").isPositive();
         assertThat(family).as("Family Doctor first, behind its setting").isGreaterThan(panels);
         assertThat(referring).as("Referring Doctor second, behind its setting").isGreaterThan(family);
+        assertThat(script.substring(family, referring)).contains("/encounter/displayFamilyDoctor", "fDoc");
+        assertThat(script.substring(referring, loader)).contains("/encounter/displayReferringDoctor", "rDoc");
         assertThat(loader).as("the loader puts the declared panels at the top").isGreaterThan(referring);
     }
 

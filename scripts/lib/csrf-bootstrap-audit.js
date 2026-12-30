@@ -136,7 +136,7 @@ const PAIRING_WINDOW = 600;
  * exclusion rests on.
  *
  * THE EXCLUSION IS FOR THE HELPER'S OWN SENDS, NOT FOR EVERY PAGE THAT LOADS
- * IT. js/newCaseManagementView.js.jsp releases the note lock on pagehide with
+ * IT. js/newCaseManagementView.js releases the note lock on pagehide with
  * navigator.sendBeacon(), carrying the value of CarlosAjax.getCsrfToken() in
  * the body. That send goes nowhere near XMLHttpRequest, so the header cannot
  * rescue it: it is a bootstrapping-rule page, and helperReadFeedsOwnSend()
@@ -365,8 +365,8 @@ function routesRenderingFile(routes, jspPath, webappRoot = WEBAPP) {
  *
  * The match is a plain substring of the file name or of a route that renders
  * it, looked for in the candidate's CODE AND MARKUP ONLY. A mention in a comment
- * renders nothing: ChartNotesAjax.jsp names js/newCaseManagementView.js.jsp
- * twice, both times in prose about the script that fetches it, and read
+ * renders nothing: ChartNotesAjax.jsp names js/newCaseManagementView.js
+ * in prose about the script that fetches it, and read
  * as a host it turned a page whose token input is populated live into a
  * reported violation. Missing a real host is still the costlier direction, so
  * the match stays a substring; only comments are excluded.
@@ -457,7 +457,9 @@ const isSelfContained = (source) => /<html\b/i.test(source);
 function auditWebapp(options = {}) {
   const root = options.root || WEBAPP;
   const routes = options.routes || pageRoutes();
-  const files = options.files || jspFiles(root);
+  // The chart's pagehide beacon moved from a generated JSP into a static file.
+  // Keep auditing it against the documents that supply its token.
+  const files = options.files || [...jspFiles(root), path.join(root, 'js/newCaseManagementView.js')];
   const repoRoot = path.join(root, '..', '..', '..');
   const results = [];
   const unattributed = [];
@@ -476,7 +478,14 @@ function auditWebapp(options = {}) {
 
     // A fragment that does not satisfy the rule itself is satisfied when every
     // page that renders it does -- the token input lives in the host document.
-    const hosts = hostsOf(file, files, routes, root);
+    const directHosts = hostsOf(file, files, routes, root);
+    // A shared script tag in a JSP fragment runs in each including document.
+    // An orphaned tag must still fail the audit.
+    const hosts = directHosts.flatMap(host => {
+      if (!file.endsWith('.js') || !host.endsWith('.jspf')) return [host];
+      const pages = hostsOf(host, files, routes, root);
+      return pages.length ? pages : [host];
+    });
     if (hosts.length === 0) {
       unattributed.push({
         ...verdict,

@@ -66,6 +66,7 @@ import io.github.carlos_emr.carlos.casemgmt.common.NoteMarkdown;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDAO;
 import io.github.carlos_emr.carlos.casemgmt.web.formbeans.CaseManagementViewFormBean;
 import io.github.carlos_emr.carlos.commn.dao.TicklerDao;
+import io.github.carlos_emr.carlos.form.engine.history.ChartOpening;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.TicklerManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -1758,7 +1759,8 @@ public class CaseManagementViewController extends PageSupport {
             logger.debug("SEARCHING FOR NOTES WITH CRITERIA: {}", LogSafe.sanitize(String.valueOf(criteria)));
         }
 
-        NoteSelectionResult result = noteService.findNotes(loggedInInfo, criteria);
+        NoteSelectionResult result = ChartOpening.TIMELINE.read(request.getParameter("formOpening"),
+                () -> noteService.findNotes(loggedInInfo, criteria));
 
         if (logger.isDebugEnabled()) {
             logger.debug("FOUND: {}", LogSafe.sanitize(String.valueOf(result)));

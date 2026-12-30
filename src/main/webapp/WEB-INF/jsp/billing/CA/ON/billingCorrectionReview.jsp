@@ -237,6 +237,7 @@
     <form action="${pageContext.request.contextPath}/billing/CA/ON/BillingCorrectionSubmit" method="post">
         <c:if test="${reviewModel.dataLoaded}">
             <input type="hidden" name="billingNo" value="${carlos:forHtmlAttribute(reviewModel.billingNo)}"/>
+            <input type="hidden" name="correctionVersion" value="${carlos:forHtmlAttribute(requestScope.correctionVersion)}"/>
             <input type="hidden" name="content" value="${carlos:forHtmlAttribute(reviewModel.content)}"/>
             <input type="hidden" name="total" value="${carlos:forHtmlAttribute(reviewModel.storedTotal)}"/>
             <input type="hidden" name="hin" value="${carlos:forHtmlAttribute(reviewModel.hin)}"/>

@@ -23,6 +23,7 @@
  */
 package io.github.carlos_emr.carlos.hospitalReportManager.view;
 
+import io.github.carlos_emr.carlos.integration.hrm.service.HrmReportStatusBanner;
 import java.util.List;
 
 /**
@@ -84,6 +85,10 @@ public record HrmReportDisplayViewModel(
         List<CommentRow> comments,
         List<CategoryChoiceRow> categories,
         List<VersionHistoryRow> versionHistory) {
+
+    public String statusLabelKey() {
+        return HrmReportStatusBanner.classify(reportStatus).labelKey();
+    }
 
     /**
      * Defensive copies for all list fields.

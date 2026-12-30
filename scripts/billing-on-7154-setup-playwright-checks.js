@@ -543,18 +543,28 @@ async function stepD5(s) {
   const testState = sql.rows(GST_ROWS);
   const admin = await openAdmin(s);
   const frame = await adminFrame(admin, '/admin/GstControl', '#gstPercent');
+  const rate = frame.getByLabel('GST:', { exact: true });
   const failures = [];
-  for (const [value, expected] of [['5.5', control], ['-1', control], ['101', control], ['13', '13']]) {
-    await frame.locator('#gstPercent').fill(value);
+  // A three-character input limit used to turn pasted invalid rates into valid ones.
+  const invalidRates = ['5.5', '-1', '101', '100.5', '1000', ' 13.5'];
+  for (const value of [...invalidRates, ' 100 ', '13']) {
+    const rejected = invalidRates.includes(value);
+    const expected = rejected ? control : value.trim();
+    await rate.fill(value);
+    if (await rate.inputValue() !== value) {
+      failures.push('The page changed ' + JSON.stringify(value) + ' before submission');
+    }
     await navigates(admin, frame, frame.locator('input[type="submit"][value="save"]'));
     const errors = frame.locator('#gstControlErrors');
-    const message = await errors.count() === 1 && tidy(await errors.innerText()).includes(GST_WARNING);
+    const correctFeedback = rejected
+      ? await errors.count() === 1 && tidy(await errors.innerText()).includes(GST_WARNING)
+      : await errors.count() === 0;
     const desired = testState.map(([id, flag]) => [id, flag, expected]);
     const seen = sql.rows(GST_ROWS);
-    if (!exactRows(seen, desired) || message === (value === '13') || await frame.locator('#gstPercent').inputValue() !== expected) {
+    if (!exactRows(seen, desired) || !correctFeedback || await rate.inputValue() !== expected) {
       failures.push(value + ' displayed/recorded an unexpected rate or refusal (stored ' + (seen[0]?.[2] || 'none') + ')');
     }
-    if (value !== '13' && !exactRows(seen, testState)) restoreGst(sql, testState);
+    if (rejected && !exactRows(seen, testState)) restoreGst(sql, testState);
   }
   check(failures.length === 0, failures.join(' / '));
 }
@@ -681,9 +691,12 @@ async function retryExistingFee(s) {
   await ui.pickDate(frame, date, oldDate);
   check(await date.inputValue() === oldDate, 'The service fee form did not keep the selected existing issue date');
   await saveFee(admin, frame, 'Add Service Code');
-  const warning = tidy(await frame.locator('body').innerText()).includes('The selected Service Code has an entry for this Issue Date.');
+  const error = frame.locator('.alert-danger');
+  const warning = await error.count() === 1 && await error.isVisible()
+    && tidy(await error.innerText()).includes('The selected Service Code has an entry for this Issue Date.');
   const selected = frame.locator('select[name="billingservice_no"]');
   const retryReady = await selected.count() === 1 && await selected.inputValue() === percOld
+    && await frame.locator('input[name="value"]').inputValue() === ''
     && await frame.locator('input[name="min"]').inputValue() === '5'
     && await frame.locator('input[name="max"]').inputValue() === '9'
     && await frame.locator('input[name="percentage"]').inputValue() === '1';
@@ -691,9 +704,7 @@ async function retryExistingFee(s) {
     failures.push('same-date refusal did not retain the chosen row and typed percentage limits without a write');
   }
   if (retryReady) {
-    // The separate `.00` legacy field-validation defect is tracked in #7168.
-    // Clear that displayed fee, keeping the selected row and the typed limits.
-    await frame.locator('input[name="value"]').fill('');
+    // A percentage row must be ready to save without manually clearing its stored .00.
     await saveFee(admin, frame, 'Save');
     const editedRows = sql.rows(feeRows, [percCode]);
     const expectedRows = percBefore.map(row => row[0] === percOld
@@ -708,17 +719,16 @@ async function retryExistingFee(s) {
     const reopened = await Promise.all([
       frame.locator('select[name="billingservice_no"]').inputValue(),
       frame.locator('#billingservice_date').inputValue(),
+      frame.locator('input[name="value"]').inputValue(),
       frame.locator('input[name="percentage"]').inputValue(),
       frame.locator('input[name="min"]').inputValue(),
       frame.locator('input[name="max"]').inputValue(),
     ]);
-    if (!exactRows(reopened, [percOld, oldDate, '1', '5', '9'])) {
+    if (!exactRows(reopened, [percOld, oldDate, '', '1', '5', '9'])) {
       failures.push('the older fee selection did not reload its single-character percentage and limits');
     }
-    await frame.locator('input[name="value"]').fill('');
     await frame.locator('input[name="max"]').fill('');
     await saveFee(admin, frame, 'Save');
-    const error = frame.locator('.alert-danger');
     const explanation = await error.count() === 1 && tidy(await error.innerText()).includes(
       'Enter a percentage and both the minimum and maximum, or leave both limits blank.');
     if (!explanation || !exactRows(sql.rows(feeRows, [percCode]), expectedRows)
@@ -733,7 +743,6 @@ async function retryExistingFee(s) {
         sql.execute('DELETE FROM billingperclimit WHERE id=? AND service_code=? AND effective_date=?', [newerLimit, percCode, newDate]);
         check(sql.value('SELECT COUNT(*) FROM billingperclimit WHERE id=?', [newerLimit]) === '0', 'The newer limit fixture remained');
       });
-      await frame.locator('input[name="value"]').fill('');
       await frame.locator('input[name="min"]').fill('6');
       await frame.locator('input[name="max"]').fill('8');
       await ui.pickDate(frame, date, newDate);

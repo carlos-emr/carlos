@@ -1076,9 +1076,7 @@
                             Set<TicklerComment> tcomments = t.getComments();
                             if (ticklerEditEnabled && !tcomments.isEmpty()) {
                                 for (TicklerComment tc : tcomments) {
-                                    // TicklerComment.provider is @NotFound(IGNORE): a legacy comment whose
-                                    // provider row is gone loads with a null provider. Render a blank name
-                                    // rather than letting one orphaned comment abort the whole page.
+                                    // Preserve historical comments even when the author no longer exists.
                                     Provider commentProvider = tc.getProvider();
                                     String commentProviderName = commentProvider == null ? ""
                                             : SafeEncode.forHtmlContent(commentProvider.getLastName()) + ","

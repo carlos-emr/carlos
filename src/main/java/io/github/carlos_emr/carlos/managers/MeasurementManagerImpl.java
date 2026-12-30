@@ -32,9 +32,12 @@
 
 package io.github.carlos_emr.carlos.managers;
 
+import static io.github.carlos_emr.carlos.commn.model.MeasurementOffsets.isOverlap;
+import static io.github.carlos_emr.carlos.commn.model.MeasurementOffsets.overlapOffset;
+import static io.github.carlos_emr.carlos.commn.model.MeasurementOffsets.restoreOffset;
+
 import java.time.ZoneId;
 import java.time.ZoneOffset;
-import java.time.ZonedDateTime;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.List;
@@ -52,6 +55,7 @@ import io.github.carlos_emr.carlos.commn.dao.PropertyDao;
 import io.github.carlos_emr.carlos.commn.model.MeasurementsDeleted;
 import io.github.carlos_emr.carlos.commn.model.MeasurementsExt;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
+import io.github.carlos_emr.carlos.commn.model.MeasurementOffsets;
 import io.github.carlos_emr.carlos.commn.model.MeasurementGroupStyle;
 import io.github.carlos_emr.carlos.commn.model.MeasurementMap;
 import io.github.carlos_emr.carlos.commn.model.Property;
@@ -102,7 +106,7 @@ public class MeasurementManagerImpl implements MeasurementManager {
         syncSnapshot = template;
     }
 
-    static final String OBSERVED_OFFSET = "carlos.obsOffset";
+    static final String OBSERVED_OFFSET = MeasurementOffsets.OBSERVED_OFFSET;
     static final String ENTERED_OFFSET = "carlos.entryOffset";
 
     private DemographicDao demographicDao;
@@ -460,18 +464,9 @@ public class MeasurementManagerImpl implements MeasurementManager {
         return measurement;
     }
 
-    // DATETIME stores a wall clock. Only a repeated local time needs an offset to round-trip
-    // the exact instant. Both values are written with the immutable reading in the same transaction.
-    private static boolean isOverlap(Date date, ZoneId zone) {
-        return date != null && zone.getRules().getValidOffsets(date.toInstant().atZone(zone).toLocalDateTime()).size() == 2;
-    }
-
     private void storeOverlapOffset(Measurement reading, Date date, String key, ZoneId zone) {
-        if (measurementsExtDao != null && reading.getId() != null && isOverlap(date, zone)) {
-            MeasurementsExt extension = new MeasurementsExt(reading.getId());
-            extension.setKeyVal(key);
-            extension.setVal(date.toInstant().atZone(zone).getOffset().getId());
-            measurementsExtDao.persist(extension);
+        if (measurementsExtDao != null) {
+            overlapOffset(reading, date, key, zone).ifPresent(measurementsExtDao::persist);
         }
     }
 
@@ -497,14 +492,6 @@ public class MeasurementManagerImpl implements MeasurementManager {
                         MeasurementsExt::getMeasurementId,
                         e -> ZoneOffset.of(e.getVal()),
                         (first, second) -> first));
-    }
-
-    private static Date restoreOffset(Date date, ZoneOffset offset, ZoneId zone) {
-        if (offset == null) {
-            return date;
-        }
-        // An invalid extension must never silently shift a reading to a different wall clock.
-        return Date.from(ZonedDateTime.ofStrict(date.toInstant().atZone(zone).toLocalDateTime(), offset, zone).toInstant());
     }
 
     private List<Measurement> restoreOverlapOffsets(List<Measurement> rows, ZoneId zone) {

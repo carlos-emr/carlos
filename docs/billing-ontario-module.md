@@ -119,7 +119,12 @@ claims for Ontario-resident patients. It implements:
   different adjustment. When the available evidence leaves the match uncertain,
   the page asks the operator to verify the files. Both refusals roll back every group
   of the file and the page shows a "Remittance advice not imported" banner naming the
-  previous file (`raAlreadyImported`, #7154 B4).
+  previous file (`raAlreadyImported`, #7154 B4). For a confirmed duplicate,
+  CARLOS removes only copies created by this request in the document directory
+  or MOH inbox that still match the complete original byte for byte (#7168).
+  A single matching payment date can occur alongside new data. A partial match,
+  an unverifiable original, a possible legacy duplicate, or a copy reused by
+  another request on this server leaves the affected file in place.
   The billing report upload stores the same way (`MohFileStore`, shared with
   `DocumentUploadServlet`): an unsupported prefix or a missing folder writes
   nothing, and an inbox name holding a different file is reported, never
@@ -240,7 +245,7 @@ only when nothing more specific applies.
 | Sub-assembler / partial composer | `*RenderComposer` | `BillingOnCorrectionRenderComposer` |
 | Pure-read query service | `*Loader` | `BillingOnClaimLoader`, `BillingOnDiskLoader`, `ServiceCodeLoader` |
 | Pure-write persistence service | `*Persister` | `BillingOnClaimPersister`, `BillingOnReviewDiagPersister`, `DiagCodeDescriptionPersister`, `RaHeaderTotalsPersister`, `ServiceCodePersister` |
-| Pure calculation | `*Calculator` | `BillingOnHistoryBalanceCalculator` (pure arithmetic only; DAO-backed balance loading belongs in a `*Service` / `*Loader`.) |
+| Pure calculation | `*Calculator` | `BillingOnNewReportTotalsCalculator` (pure arithmetic only; DAO-backed balance loading belongs in a `*Service` / `*Loader`.) |
 | Input validator | `*Validator` | `BillingOnReviewValidator` for composable result objects; command/value coercers may use `BillingValidationException` for fail-fast write paths |
 | Mixed read/write orchestration | `*Service` | `BillingCorrectionService`, `BillingOnHeaderCreationService`, `BillingOnLookupService` |
 | Data access | `*Dao` | `BillingONCHeader1Dao`, `BillingONPaymentDao`, `BillingServiceDao` |
@@ -430,6 +435,19 @@ when a real bug history justifies it.
 `entity.isActive()` / `entity.isDeleted()`. Callers that need filtered
 lists use `BillingONCHeader1Dao.findActiveItems(invoiceNo)` (which queries
 `BillingONItem` directly, not via the parent collection — see §6).
+
+When a correction deletes a bill, each retained line records its open or settled
+status in `status_before_bill_delete` before taking status D. The correction page
+shows those lines in their original order so saving again preserves the total.
+Reopening the bill restores the lines as edited and clears the marker. A line
+removed separately stays deleted. Older deleted bills can still have active
+lines, which remain editable. The migration leaves previously deleted lines
+alone because their deletion history cannot be inferred.
+
+The legacy Ontario correction review reads the separate `billing` and
+`billingdetail` tables. Submit checks the review snapshot under the invoice
+lock before changing either table or writing the recycle bin. Reopen a stale
+review to see intervening changes.
 
 `status` values you'll see in the data:
 - `null` or empty — open / unsubmitted
@@ -689,9 +707,12 @@ them when changing the code around them.
   32-42 of the Fee Schedule Master line and their C row from positions 65-75,
   never from the flat values. Such rows are proposed even when the flat-fee
   boxes are left unticked, and a code whose file amount for that suffix is zero
-  gets no row for it. The A row rule (first non-zero of the GP, specialist and
-  positions 32-42 fees) is unchanged. Basis: the published Fee Schedule Master
-  record layout could not be obtained, so the mapping is empirical. In the
+  gets no row for it. The A row takes the first non-zero GP or specialist fee.
+  When both are zero, a §4.11 exception for either suffix gets no A proposal,
+  even on a forced import. This leaves a local A price intact. Ordinary codes
+  retain the fallback to positions 32-42 (#7168).
+  The column mapping is empirical because the published Fee Schedule Master
+  record layout could not be obtained. In the
   2026-11-09 Fee Schedule Master text (lines effective 2026-04-01), positions
   32-42 equal the Schedule of Facility Costs technical fee and positions 65-75
   the Schedule of Benefits professional (P) fee for every exception code
@@ -823,7 +844,6 @@ known operation.
 | `BillingOnDiskTransactionService` | Service | Disk batch transaction-state updates |
 | `BillingOnErrorReportService` | Service | RA error-report generation |
 | `BillingOnHeaderCreationService` | Service | Header creation orchestration (`@Transactional`) |
-| `BillingOnHistoryBalanceCalculator` | Calculator | Patient-bill balance arithmetic |
 | `BillingOnHistoryBalanceService` | Service | DAO-backed patient-bill balance lookup and partial-state reporting |
 | `BillingOnInvoiceTotalsService` | Service | `calculateBalanceOwing` — reads `BillingONCHeader1Dao` + `BillingONPaymentDao` (cross-DAO ⇒ `*Service` per layer-names rule 4) |
 | `BillingOnLookupService` | Service | Provider/team/site lookups + a few status writes (mixed) |
@@ -871,7 +891,7 @@ known operation.
 - **Adding pure arithmetic?** First check if it fits on the entity (rich-
   domain). If it needs cross-aggregate state but no DAO writes and no
   cross-DAO reads, create or reuse a `*Calculator` such as
-  `BillingOnHistoryBalanceCalculator`. If it does cross DAOs, fall back to
+  `BillingOnNewReportTotalsCalculator`. If it does cross DAOs, fall back to
   `*Service`.
 - **Adding a multi-step lifecycle?** That's a `*Service` — put it on the
   most relevant existing one if it's small, else create a new service.

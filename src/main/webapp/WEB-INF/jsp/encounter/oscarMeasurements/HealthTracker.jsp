@@ -44,12 +44,22 @@
 
     Parameters:
       demographic_no - required, the patient whose tracker is being opened
+      appointmentNo  - chart visit, or 0 when the chart has no appointment
       template       - flowsheet name; defaults to "tracker"
       numEle/sdate/edate/show - history display filters
       ycoord         - scroll position restored after a save round-trip
 
     @since 2026-09-20
 --%>
+<%@ page import="io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.HealthTrackerVisit" %>
+<%
+    try {
+        request.setAttribute("trackerAppointmentNo", Integer.toString(HealthTrackerVisit.fromRequest(request)));
+    } catch (IllegalArgumentException invalidVisit) {
+        response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+        return;
+    }
+%>
 <jsp:include page="HealthTrackerPage.jspf"/>
 <%
     String errorMessage = (String) request.getAttribute("errorMessage");

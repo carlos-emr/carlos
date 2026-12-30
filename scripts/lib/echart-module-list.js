@@ -21,7 +21,7 @@
  * https://github.com/carlos-emr/carlos
  */
 /*
- * The eChart's navigation modules as lists: each module (newCaseManagementView.js.jsp's
+ * The eChart's navigation modules as lists: each module (newCaseManagementView.js's
  * leftNavBarTitles / rightNavBarTitles name its <div>) holds a <ul id="...list"> of rows,
  * each row an <a class="links"> whose text is the item's title and whose title attribute is
  * the item's full link title (LeftNavBarDisplay.jsp), and a hidden <input id="...num"> with

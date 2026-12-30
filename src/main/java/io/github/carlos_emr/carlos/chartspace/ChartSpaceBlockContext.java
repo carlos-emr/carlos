@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.chartspace;
 
+import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 /**
@@ -46,5 +47,16 @@ public record ChartSpaceBlockContext(LoggedInInfo loggedInInfo, int demographicN
     /** A context for a block that does not filter by program. */
     public ChartSpaceBlockContext(LoggedInInfo loggedInInfo, int demographicNo) {
         this(loggedInInfo, demographicNo, null);
+    }
+
+    /** Carry the visit into an editor only when it still belongs to this patient. */
+    String visitParameter(OscarAppointmentDao appointments, String key) {
+        if (appointmentNo != null && appointmentNo > 0) {
+            var appointment = appointments.find(appointmentNo.intValue());
+            if (appointment != null && appointment.getDemographicNo() == demographicNo && !"D".equals(appointment.getStatus())) {
+                return "&" + key + "=" + appointmentNo;
+            }
+        }
+        return "";
     }
 }

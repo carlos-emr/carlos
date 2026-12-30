@@ -25,7 +25,10 @@
     SPDX-License-Identifier: GPL-3.0-or-later
 
 --%>
+<%@ page import="io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.BilledProviderReportDao" %>
+<%@ page import="io.github.carlos_emr.carlos.report.service.ReportProviderRoleService" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%
     String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
@@ -43,14 +46,13 @@
 
 <%
 
-    String curUser_no = (String) session.getAttribute("user");
-    String[] ROLE = new String[]{"doctor", "resident", "nurse", "social worker", "other"};
+    boolean canManage = Boolean.TRUE.equals(request.getAttribute("canManageProviderRoles"));
+    String[] ROLE = ReportProviderRoleService.CLINICAL_ROLES.toArray(new String[0]);
 %>
 <%@ page errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
 <%@ page import="java.util.*" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 
-<%@ page import="io.github.carlos_emr.carlos.daos.security.SecuserroleDao" %>
 <%@ page import="java.util.ResourceBundle" %>
 
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
@@ -58,11 +60,9 @@
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
 <%
-    SecuserroleDao secuserroleDao = (SecuserroleDao) SpringUtils.getBean(SecuserroleDao.class);
     ResourceBundle bundle = ResourceBundle.getBundle("oscarResources", request.getLocale());
 %>
 <%
-    String submitAddRoles = bundle.getString("report.reportonbilledvisitprovider.btnAddRoles");
     String submitUpdateRole = bundle.getString("report.reportonbilledvisitprovider.btnUpdate");
 
 %>
@@ -74,6 +74,16 @@
     <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
     <title><fmt:message key="report.reportonbilledvisitprovider.title"/></title>
     <link rel="stylesheet" href="<%= request.getContextPath() %>/css/receptionistapptstyle.css">
+    <style>
+        .role-label {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            overflow: hidden;
+            clip-path: inset(50%);
+            white-space: nowrap;
+        }
+    </style>
     <script language="JavaScript">
 
         <!--
@@ -92,7 +102,7 @@
 </head>
 <body bgproperties="fixed" onLoad="setfocus()" topmargin="0"
       leftmargin="0" rightmargin="0">
-<fieldset style="border:0;padding:0" <%= Boolean.TRUE.equals(request.getAttribute("canManageProviderRoles")) ? "" : "disabled" %>>
+<fieldset style="border:0;padding:0" <%= canManage ? "" : "disabled" %>>
 <table border="0" cellspacing="0" cellpadding="0" width="100%">
     <tr bgcolor="#486ebd">
         <th align="CENTER" width="90%"><font face="Helvetica"
@@ -106,15 +116,35 @@
     Properties oldRoleProp = new Properties();
     Vector vec = new Vector();
     Vector oldRoleList = new Vector();
-    BilledProviderReportDao reportDao = io.github.carlos_emr.carlos.utility.SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.BilledProviderReportDao.class);
+    BilledProviderReportDao reportDao = SpringUtils.getBean(BilledProviderReportDao.class);
+    List<BilledProviderReportDao.ProviderDetails> providers = reportDao.providers();
+    Set<String> editable = new HashSet<>();
+    Set<String> assignable = new HashSet<>();
+    boolean superAdmin = false;
+    if (canManage) {
+        LoggedInInfo actor = LoggedInInfo.getLoggedInInfoFromSession(request);
+        UserAdminTargetValidator targets = SpringUtils.getBean(UserAdminTargetValidator.class);
+        List<String> candidates = new ArrayList<>();
+        for (BilledProviderReportDao.ProviderDetails provider : providers) {
+            if (provider.providerNo().matches("[0-9]+")) candidates.add(provider.providerNo());
+        }
+        editable.addAll(targets.filterAdministrableProviderNos(actor, candidates));
+        assignable.addAll(targets.assignableRoleNames(actor));
+        superAdmin = targets.isSuperAdmin(actor);
+    }
     for (BilledProviderReportDao.ProviderRole provider : reportDao.providerRoles()) {
+        // Update replaces all clinical rows, even when a different row's button is pressed.
+        if (!superAdmin && ReportProviderRoleService.CLINICAL_ROLES.contains(provider.role())
+                && !assignable.contains(provider.role())) {
+            editable.remove(provider.providerNo());
+        }
         oldRoleProp.setProperty(provider.providerNo(), provider.role());
         oldRoleList.add(provider.firstName());
         oldRoleList.add(provider.lastName());
         oldRoleList.add(provider.role());
         oldRoleList.add(provider.providerNo());
     }
-    for (BilledProviderReportDao.ProviderDetails provider : reportDao.providers()) {
+    for (BilledProviderReportDao.ProviderDetails provider : providers) {
         if (provider.lastName().isEmpty() || oldRoleProp.containsKey(provider.providerNo())) continue;
         prop = new Properties();
         prop.setProperty("provider_no", provider.providerNo());
@@ -164,6 +194,8 @@
         </tr>
         <%
             for (int i = 0; i < vec.size(); i++) {
+                // Disabled defaults are omitted from the batch posted by the browser.
+                boolean canAdd = editable.contains(((Properties) vec.get(i)).getProperty("provider_no", ""));
                 boolean bDoc = false;
                 boolean bRes = false;
                 boolean bNp = false;
@@ -200,23 +232,23 @@
             <td align="center" <%=bDoc ? "bgcolor=\"silver\"" : ""%> title="<fmt:message key='report.reportonbilledvisitprovider.role.doctor'/>">
                 <input type="radio"
                        name="type<carlos:encode value='<%= ((Properties)vec.get(i)).getProperty("provider_no", "") %>' context="htmlAttribute"/>"
-                       value="<%=ROLE[0]%>" <%=bDoc?"checked":""%>></td>
+                       value="<%= SafeEncode.forHtmlAttribute(ROLE[0]) %>" <% if (!canAdd || !assignable.contains(ROLE[0])) { %>disabled<% } %> <%=bDoc?"checked":""%>></td>
             <td align="center" <%=bRes ? "bgcolor=\"silver\"" : ""%> title="<fmt:message key='report.reportonbilledvisitprovider.role.resident'/>">
                 <input type="radio"
                        name="type<carlos:encode value='<%= ((Properties)vec.get(i)).getProperty("provider_no", "") %>' context="htmlAttribute"/>"
-                       value="<%=ROLE[1]%>" <%=bRes?"checked":""%>></td>
+                       value="<%= SafeEncode.forHtmlAttribute(ROLE[1]) %>" <% if (!canAdd || !assignable.contains(ROLE[1])) { %>disabled<% } %> <%=bRes?"checked":""%>></td>
             <td align="center" <%=bNp ? "bgcolor=\"silver\"" : ""%> title="<fmt:message key='report.reportonbilledvisitprovider.role.nurse'/>">
                 <input type="radio"
                        name="type<carlos:encode value='<%= ((Properties)vec.get(i)).getProperty("provider_no", "") %>' context="htmlAttribute"/>"
-                       value="<%=ROLE[2]%>" <%=bNp?"checked":""%>></td>
+                       value="<%= SafeEncode.forHtmlAttribute(ROLE[2]) %>" <% if (!canAdd || !assignable.contains(ROLE[2])) { %>disabled<% } %> <%=bNp?"checked":""%>></td>
             <td align="center" <%=bSw ? "bgcolor=\"silver\"" : ""%>
                 title="<fmt:message key='report.reportonbilledvisitprovider.role.socialWorker'/>"><input type="radio"
                                              name="type<carlos:encode value='<%= ((Properties)vec.get(i)).getProperty("provider_no", "") %>' context="htmlAttribute"/>"
-                                             value="<%=ROLE[3]%>" <%=bSw?"checked":""%>></td>
+                                             value="<%= SafeEncode.forHtmlAttribute(ROLE[3]) %>" <% if (!canAdd || !assignable.contains(ROLE[3])) { %>disabled<% } %> <%=bSw?"checked":""%>></td>
             <td align="center" <%=bOt ? "bgcolor=\"silver\"" : ""%> title="<fmt:message key='report.reportonbilledvisitprovider.role.other'/>">
                 <input type="radio"
                        name="type<carlos:encode value='<%= ((Properties)vec.get(i)).getProperty("provider_no", "") %>' context="htmlAttribute"/>"
-                       value="<%=ROLE[4]%>" <%=bOt?"checked":""%>></td>
+                       value="<%= SafeEncode.forHtmlAttribute(ROLE[4]) %>" <% if (!canAdd || !assignable.contains(ROLE[4])) { %>disabled<% } %> <%=bOt?"checked":""%>></td>
         </tr>
         <%
             }
@@ -248,6 +280,9 @@
 
           for (int i = 0; i < oldRoleList.size(); i += 4) {
             k++;
+            String selectorId = "clinical-role-" + i;
+            boolean canUpdate = editable.contains(oldRoleList.get(i + 3))
+                    && ReportProviderRoleService.CLINICAL_ROLES.contains(oldRoleList.get(i + 2));
 %>
 
     <tr bgcolor="<%=k%2==0?"white":color%>">
@@ -259,7 +294,12 @@
             </td>
             <td><carlos:encode value='<%= oldRoleList.get(i + 1).toString() %>' context="html"/>
             </td>
-            <td align="center"><select
+            <td style="text-align: center">
+                <label class="role-label" for="<%= SafeEncode.forHtmlAttribute(selectorId) %>">
+                    <fmt:message key="report.reportonbilledvisitprovider.header.role"/>
+                    <carlos:encode value='<%= oldRoleList.get(i + 3).toString() %>' context="html"/>
+                </label>
+                <select id="<%= SafeEncode.forHtmlAttribute(selectorId) %>" <% if (!canUpdate) { %>disabled<% } %>
                     name="<%="name" + SafeEncode.forHtmlAttribute(oldRoleList.get(i + 3).toString())%>">
                 <%
                     for (int j = 0; j < ROLE.length; j++) {
@@ -276,9 +316,9 @@
                             roleOptionLabel = bundle.getString("report.reportonbilledvisitprovider.role.other");
                         }
                 %>
-                <option value="<%=ROLE[j]%>"
+                <option value="<%= SafeEncode.forHtmlAttribute(ROLE[j]) %>" <% if (!assignable.contains(ROLE[j])) { %>disabled<% } %>
                         <%= ROLE[j].equals(oldRoleList.get(i + 2)) ? "selected" : "" %>>
-                    <%= roleOptionLabel %>
+                    <%= SafeEncode.forHtml(roleOptionLabel) %>
                 </option>
                 <%
                     }
@@ -286,7 +326,7 @@
             </select></td>
             <td align="center"><input type="hidden" name="providerId"
                                       value="<carlos:encode value='<%= oldRoleList.get(i + 3).toString() %>' context="htmlAttribute"/>"> <input type="submit"
-                                                                                    name="buttonUpdate" value="<%=submitUpdateRole%>">
+                                                                                    name="buttonUpdate" value="<%= SafeEncode.forHtmlAttribute(submitUpdateRole) %>" <% if (!canUpdate) { %>disabled<% } %>>
             </td>
         </form>
     </tr>

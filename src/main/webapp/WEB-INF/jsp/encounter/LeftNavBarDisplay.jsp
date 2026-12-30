@@ -117,17 +117,17 @@ autoCompleted['<carlos:encode value='<%= acItem.key() %>' context="javaScriptBlo
 <%
     //Do we have a '+' command to display on the right of the module header?
     String rh = dao.getRightHeadingID();
-    String rhid = dao.getRightHeadingID();
+    NavBarDisplayDAO.PopupConfig rightCfg = dao.getRightPopup();
     String navCmd = (String) request.getAttribute("cmd");
     String moduleOverride = navCmd != null ? "_" + navCmd.toLowerCase(java.util.Locale.ROOT) : "";
 
-    if (!rh.equals("") && OscarRoleObjectPrivilege.hasPrivilegeWithOptionalOverride(
+    if (!rh.isEmpty() && (rightCfg != null || !dao.getRightURL().isBlank())
+            && OscarRoleObjectPrivilege.hasPrivilegeWithOptionalOverride(
             LoggedInInfo.getLoggedInInfoFromSession(request), roleName$,
             "_eChart", moduleOverride, SecurityInfoManager.WRITE, null)) {
 %>
     <div class="nav-menu-add-button" id='menuTitle<%=rh%>'>
-<%      NavBarDisplayDAO.PopupConfig rightCfg = dao.getRightPopup();
-        String rightEvent = dao.numPopUpMenuItems() > 0 ? "onmouseover" : "onclick";
+<%      String rightEvent = dao.numPopUpMenuItems() > 0 ? "onmouseover" : "onclick";
         if (rightCfg != null) { %>
         <h3><a href="javascript:void(0);" <%=rightEvent%>="<%=trackHeadingPopup(dao, rightCfg)%>popupPage(<%=rightCfg.width()%>,<%=rightCfg.height()%>,'<carlos:encode value='<%= rightCfg.windowName() %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= rightCfg.url() %>' context="javaScriptAttribute"/>'); return false;">&#43;</a></h3>
 <%      } else { %>

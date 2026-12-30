@@ -10,9 +10,9 @@ const vm = require('node:vm');
 const jsp = fs.readFileSync(path.join(__dirname,
   '../src/main/webapp/WEB-INF/jsp/web/inboxhub/InboxhubListMode.jsp'), 'utf8');
 const start = jsp.indexOf('    function reportWindow(');
-const end = jsp.indexOf('    // Function to remove only <a> tags', start);
+const end = jsp.indexOf('\n    }', start);
 assert.ok(start >= 0 && end > start, 'reportWindow function must be present');
-const reportWindow = jsp.slice(start, end);
+const reportWindow = jsp.slice(start, end + '\n    }'.length);
 
 test('inbox popup preserves encoded duplicate IDs and patient search parameters', () => {
   let opened;

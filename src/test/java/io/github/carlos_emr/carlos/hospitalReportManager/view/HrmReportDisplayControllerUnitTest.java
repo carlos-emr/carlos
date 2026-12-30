@@ -106,7 +106,7 @@ class HrmReportDisplayControllerUnitTest {
     @CsvSource({"A, AMENDED", "C, CANCELLED"})
     void shouldShowLinkedAdmissionAndStatusBanner_whenTheProviderReadsTheReport(
             String status, StatusKind expectedKind) throws IOException {
-        when(documents.find(REPORT_ID)).thenReturn(document);
+        when(documents.findById(REPORT_ID)).thenReturn(List.of(document));
         HRMReport report = mock(HRMReport.class);
         when(report.getFirstReportClass()).thenReturn("Medical Records Report");
         when(report.getFirstReportSubClass()).thenReturn("ADT^A01 Inpatient Admission");
@@ -146,7 +146,7 @@ class HrmReportDisplayControllerUnitTest {
     }
 
     @Test
-    void shouldLeaveUnreadAndOmitPatientMetadata_whenTheFallbackReportCannotBeParsed() throws IOException {
+    void shouldLeaveUnreadAndOmitPatientMetadata_whenTheReportCannotBeParsed() throws IOException {
         when(documents.findById(REPORT_ID)).thenReturn(List.of(document));
         try (MockedStatic<HRMReportParser> parser = mockStatic(HRMReportParser.class);
                 MockedStatic<LogAction> audit = mockStatic(LogAction.class)) {

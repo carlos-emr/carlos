@@ -720,9 +720,7 @@ final class NoteRules {
             return false;
         }
         int number = tokens.skip(at + 1, "the");
-        SigToken token = tokens.at(number);
-        int ordinal = token.isWord() && token.wholeValue() > 0
-                ? token.wholeValue() : SigVocabulary.ORDINALS.getOrDefault(token.word(), 0);
+        int ordinal = scan.schedules.ordinal(number);
         Integer unitDays = SigVocabulary.DAYS_IN.get(tokens.at(number + 1).word());
         if (ordinal > 0 && unitDays != null) {
             return !matchesCourseDays(scan, ExactAmount.of(ordinal).times(unitDays));

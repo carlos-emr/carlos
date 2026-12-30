@@ -314,7 +314,7 @@ class ManageTeleplanControllerUnitTest extends CarlosUnitTestBase {
     }
 
     /**
-     * The login to Teleplan happens inside the send, under the batch's lock, and sends no claims: when it fails the
+     * The login to Teleplan happens after the claim commits, and sends no claims: when it fails the
      * page says nothing was sent. A clinic-wide billing administrator is not checked, and the page it returns to
      * offers All Providers.
      */
@@ -338,7 +338,7 @@ class ManageTeleplanControllerUnitTest extends CarlosUnitTestBase {
     }
 
     /**
-     * Teleplan is logged in to only once the batch's lock is held: a Send refused because another holds it never
+     * Teleplan is logged in to only once the file is claimed: a Send refused because another holds it never
      * waits on a login, so it cannot upload after the other's outcome turned out unknown.
      */
     @Test
@@ -386,7 +386,7 @@ class ManageTeleplanControllerUnitTest extends CarlosUnitTestBase {
             "NOT_SENT            | true  | CARLOS could not reach Teleplan, so nothing was sent. The batch is still shown as not sent and can be sent again.",
             "OUTCOME_UNKNOWN     | true  | CARLOS could not confirm that Teleplan received this batch, so it is still shown as not sent. Check with MSP whether these claims arrived before sending the batch again, so they are not submitted twice.",
             "REFUSED_BY_TELEPLAN | true  | Teleplan did not accept this batch and gave no reason. It is still shown as not sent.",
-            "UPLOAD_IN_PROGRESS  | false | An earlier upload of this batch's claim file may still be on its way to Teleplan, so this Send sent nothing. Open the Teleplan submission page again in a few minutes to see how it ended: the batch will show as sent; as not sent, with Send offered again, if that upload did not go through; or with a warning beside it, if CARLOS could not confirm that upload."
+            "UPLOAD_IN_PROGRESS  | false | Another Send of this batch, or of a batch sharing its claim file, is still under way, so this one sent nothing. Wait for it to finish, then open the Teleplan submission page again to see how it ended: the batch will show as sent; as not sent, with Send offered again, if that Send did not go through; or with a warning beside it, if CARLOS could not confirm that upload."
     })
     @DisplayName("should say what happened when a Send does not mark the batch sent")
     void shouldSayWhatHappened_whenSendDoesNotMarkTheBatchSent(TeleplanBatchSendService.Outcome outcome,

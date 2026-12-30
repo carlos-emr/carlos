@@ -6,6 +6,8 @@
 
 In **Preferences → eChart**, set **Open Charts in ChartSpace (Preview)** to **Yes** to use ChartSpace at the usual chart entry point. The default is **No**. Choose **Open legacy eChart** to return to the same encounter. A message launch, note attachment or split chart can still open the legacy page.
 
+Use **+** in a box heading to add an item for the current patient. The button appears when your account can use that editor. **Forms** and **Measurements** offer a choice of form or measurement group. History boxes open the chart’s note editor. Boxes such as Labs and HRM Documents have no add action. The sample layout editor never offers patient actions.
+
 Choose how far your changes should reach **before** opening the editor.
 
 | Goal | Where to start | When changes take effect |
@@ -37,7 +39,7 @@ To follow the clinic again, use **Reset my layout** in the Preferences editor if
 ## Arrange the page
 
 1. Drag a box by its heading, or move a chip out of **More boxes**. The gear menu also offers a column and **Up** and **Down** controls. Place up to 12 boxes above the notes.
-2. Choose **Shows**. **Shown** (`auto`) normally puts empty boxes in **More boxes**. **Always shown** (`always`) keeps the box visible when empty. **In More boxes** (`tuck`) stores it in the drawer. **Off** (`off`) hides it when empty and makes it available in the drawer when it has data. Visibility is a display choice. It does not change access permissions.
+2. Choose **Shows**. **Shown** (`auto`) normally puts empty boxes in **More boxes**. Boxes with an add action stay visible so you can enter the first item. **Always shown** (`always`) keeps the box visible when empty. **In More boxes** (`tuck`) stores it in the drawer. **Off** (`off`) hides it when empty and makes it available in the drawer when it has data. Visibility is a display choice. It does not change access permissions.
 3. Leave **Rows to show** blank to fit the window, enter 1–30 or select **No limit**. Set the heading colour, bold and text size. **Reset this box** restores that box's display settings.
 4. Under **Page sizes**, side widths range from 10–40% each. The notes retain at least 30% of the width. Set 0–60 rows above the notes and 1–4 boxes across. Zero rows closes that area. Turning off a side column retains its order and makes boxes available in **More boxes**. Resize handles also respond to arrow keys and Delete restores the preset dimension.
 5. Use **Add to header** for patient fields, controls or links. Drag or use arrow keys to arrange up to three rows. Items appear once, with one spacer allowed per row. Keep **name**, **date of birth** and **Edit layout**. Keep **Open legacy eChart** and **Search** handy if you use them.

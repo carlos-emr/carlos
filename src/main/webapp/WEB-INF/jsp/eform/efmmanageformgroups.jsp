@@ -51,6 +51,7 @@
     @since 2026-08-04
 --%>
 <%@page import="java.net.URLEncoder" %>
+<%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%@ page import="io.github.carlos_emr.carlos.eform.*, java.util.*" %>
 <%@ page import="io.github.carlos_emr.carlos.eform.EFormUtil" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
@@ -60,9 +61,8 @@
 <fmt:setBundle basename="oscarResources"/>
 
 <%
-    String user = (String) session.getAttribute("user");
     if (session.getAttribute("userrole") == null) response.sendRedirect(request.getContextPath() + "/logoutPage");
-    String roleName = (String) session.getAttribute("userrole") + "," + user;
+    LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
     ArrayList groups = EFormUtil.getEFormGroups();
     ArrayList<HashMap<String, ? extends Object>> forms = EFormUtil.listEForms(EFormUtil.NAME, EFormUtil.CURRENT);
@@ -249,7 +249,7 @@
                 <tbody>
                 <%
                     if (!groupView.equals("")) {
-                        ArrayList<HashMap<String, ? extends Object>> eForms = EFormUtil.listEForms(orderBy, EFormUtil.CURRENT, groupView, roleName);
+                        ArrayList<HashMap<String, ? extends Object>> eForms = EFormUtil.listEFormsForLogin(loggedInInfo, orderBy, EFormUtil.CURRENT, groupView);
                         if (eForms.size() > 0) {
                             for (int i = 0; i < eForms.size(); i++) {
                                 HashMap<String, ? extends Object> curForm = eForms.get(i);

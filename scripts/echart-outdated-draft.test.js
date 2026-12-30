@@ -9,7 +9,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { chartActionUrlSource } = require('./lib/chart-action-url-source');
 const { install } = require('./lib/chart-notes-test');
-const source = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/newCaseManagementView.js.jsp'), 'utf8');
+const source = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/newCaseManagementView.js'), 'utf8');
 
 function block(from, to) {
   const start = source.indexOf(from); const end = source.indexOf(to, start);

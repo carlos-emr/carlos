@@ -31,15 +31,16 @@ import io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationExc
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
-import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
-import org.mockito.MockedStatic;
 import org.mockito.MockitoAnnotations;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -50,7 +51,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -68,7 +68,6 @@ import static org.mockito.Mockito.when;
 @Tag("billing")
 class BillingCorrectionSubmitControllerUnitTest {
 
-    private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private AutoCloseable mockitoCloseable;
 
     @Mock private SecurityInfoManager mockSecurityInfoManager;
@@ -87,14 +86,11 @@ class BillingCorrectionSubmitControllerUnitTest {
         // itemCount=0 → empty items list, avoids the parser branch.
         mockRequest.setParameter("itemCount", "0");
 
-        loggedInInfoMock = mockStatic(LoggedInInfo.class);
-        loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
-                .thenReturn(mockLoggedInInfo);
+        LoggedInInfo.setLoggedInInfoIntoSession(mockRequest.getSession(), mockLoggedInInfo);
     }
 
     @AfterEach
     void tearDown() throws Exception {
-        if (loggedInInfoMock != null) loggedInInfoMock.close();
         if (mockitoCloseable != null) mockitoCloseable.close();
     }
 
@@ -103,12 +99,32 @@ class BillingCorrectionSubmitControllerUnitTest {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_billing"), eq("w"), isNull()))
                 .thenReturn(true);
         setValidCorrectionSubmitParameters();
+        mockRequest.setParameter("correctionVersion", "original");
 
         BillingCorrectionSubmitController action = new BillingCorrectionSubmitController(
                 mockSubmissionService);
 
+        DeclaredRights.check(action, "execute", mockSecurityInfoManager, mockRequest);
         assertThat(action.execute(mockRequest)).isEqualTo(PageSupport.SUCCESS);
-        verify(mockSubmissionService).submit(eq(mockLoggedInInfo), any(BillingCorrectionSubmitCommand.class));
+        verify(mockSubmissionService).submit(eq(mockLoggedInInfo), any(BillingCorrectionSubmitCommand.class), eq("original"));
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", "stale"})
+    void shouldShowTheRejectionWithoutRefreshingTheInvoice_whenReviewIsMissingOrStale(String version) {
+        setValidCorrectionSubmitParameters();
+        if (version != null) {
+            mockRequest.setParameter("correctionVersion", version);
+        }
+        doThrow(new BillingValidationException("FAKE review expired"))
+                .when(mockSubmissionService).submit(eq(mockLoggedInInfo), any(BillingCorrectionSubmitCommand.class), eq(version));
+
+        var controller = new BillingCorrectionSubmitController(mockSubmissionService);
+        assertThat(controller.execute(mockRequest)).isEqualTo(PageSupport.ERROR);
+        assertThat(mockRequest.getAttribute("correctionError")).isEqualTo(Boolean.TRUE);
+        assertThat(mockRequest.getAttribute("correctionErrorMessage")).isEqualTo("FAKE review expired");
+        verify(mockSubmissionService, never()).versionForReview(any());
     }
 
     @Test
@@ -122,7 +138,7 @@ class BillingCorrectionSubmitControllerUnitTest {
         assertThatThrownBy(() -> DeclaredRights.check(action, "execute", mockSecurityInfoManager, mockRequest))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_billing");
-        verify(mockSubmissionService, never()).submit(any(LoggedInInfo.class), any(BillingCorrectionSubmitCommand.class));
+        verify(mockSubmissionService, never()).submit(any(LoggedInInfo.class), any(BillingCorrectionSubmitCommand.class), any());
     }
 
     @Test
@@ -131,7 +147,7 @@ class BillingCorrectionSubmitControllerUnitTest {
                 .thenReturn(true);
         setValidCorrectionSubmitParameters();
         doThrow(new BillingValidationException("billing_date is missing or not yyyy-MM-dd"))
-                .when(mockSubmissionService).submit(any(LoggedInInfo.class), any(BillingCorrectionSubmitCommand.class));
+                .when(mockSubmissionService).submit(any(LoggedInInfo.class), any(BillingCorrectionSubmitCommand.class), any());
 
         BillingCorrectionSubmitController action = new BillingCorrectionSubmitController(
                 mockSubmissionService);
@@ -155,7 +171,7 @@ class BillingCorrectionSubmitControllerUnitTest {
 
         DeclaredMethods.refuse(action, "execute", mockRequest, mockResponse);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-        verify(mockSubmissionService, never()).submit(any(LoggedInInfo.class), any(BillingCorrectionSubmitCommand.class));
+        verify(mockSubmissionService, never()).submit(any(LoggedInInfo.class), any(BillingCorrectionSubmitCommand.class), any());
     }
 
     @Test
@@ -173,7 +189,7 @@ class BillingCorrectionSubmitControllerUnitTest {
                 .contains("invalid item count")
                 .doesNotContain("\n")
                 .doesNotContain("\r");
-        verify(mockSubmissionService, never()).submit(any(LoggedInInfo.class), any(BillingCorrectionSubmitCommand.class));
+        verify(mockSubmissionService, never()).submit(any(LoggedInInfo.class), any(BillingCorrectionSubmitCommand.class), any());
     }
 
     private void setValidCorrectionSubmitParameters() {

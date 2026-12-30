@@ -43,7 +43,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 
-/** What a provider sees after saving a text signature or a quick link that its column cannot hold. */
+/** What a provider sees after trying to save a text signature or an appointment quick link. */
 @Tag("integration")
 class ProviderTextLimitsJspIntegrationTest {
     private static final String LINK_ROUTE = "/WEB-INF/jsp/test-link.jsp";
@@ -156,6 +156,17 @@ class ProviderTextLimitsJspIntegrationTest {
             assertThat(refusalKey).isEqualTo("provider.providerpreference.js.quickLinkTooLong");
             assertThat(preference.getAppointmentScreenQuickLinks()).isEmpty();
         }
+        verify(preferences, never()).merge(any());
+    }
+
+    @Test
+    void shouldExplainWhyHttpsIsRequired_whenAQuickLinkSendsAHealthNumberOffSite() throws Exception {
+        String url = "http://example.invalid/?hin=${demographicHin}";
+
+        assertThat(addLink("FAKE link", url).status()).isEqualTo(400);
+
+        assertThat(refusalKey).isEqualTo("provider.providerpreference.js.quickLinkHttpsRequired");
+        assertThat(preference.getAppointmentScreenQuickLinks()).isEmpty();
         verify(preferences, never()).merge(any());
     }
 

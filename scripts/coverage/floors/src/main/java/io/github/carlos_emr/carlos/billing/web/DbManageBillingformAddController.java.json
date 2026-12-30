@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/billing/web/DbManageBillingformAddController.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 54,
-    "lines": 18.52,
-    "instructions": 17.21,
-    "branches": 7.14,
-    "sourceBlob": "602a0c38b8d7e748e005aab70c74421945e3f60a"
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "executableLines": 8,
+    "sourceBlob": "43cafc0b6f1505276ee55ea50781208f0ff129f5"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "e7d6f51bc779bb73f49eacdf6032228453b8d099129f4d5a3a6593e28a04f097"
 }

@@ -140,6 +140,7 @@ class ViewChartSpaceControllerIntegrationTest extends CarlosWebTestBase {
         beans.register(ChartSpaceViewModelAssembler.class, ViewChartSpaceController.class,
                 ViewChartSpaceTemplateController.class, ChartSpaceLayoutController.class);
         beans.registerBean(ChartSpaceBlockResolver.class, () -> mock(ChartSpaceBlockResolver.class));
+        beans.registerBean(ChartSpaceAddActions.class, () -> mock(ChartSpaceAddActions.class));
         beans.registerBean(ChartSpaceWidgetResolver.class, () -> mock(ChartSpaceWidgetResolver.class));
         beans.registerBean(ChartSpaceRoleChecks.class, () -> ChartSpaceRoleChecks.legacy(mockSecurityInfoManager));
         beans.registerBean(ChartSpacePhotoPersister.class, () -> mock(ChartSpacePhotoPersister.class));

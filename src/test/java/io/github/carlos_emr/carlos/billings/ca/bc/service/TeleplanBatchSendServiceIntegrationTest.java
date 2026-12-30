@@ -23,7 +23,6 @@ import java.util.Date;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Callable;
-import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -42,14 +41,17 @@ import io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanBatchSendServi
 import io.github.carlos_emr.carlos.commn.model.Property;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import jakarta.persistence.PersistenceContext;
 import javax.sql.DataSource;
 import io.github.carlos_emr.carlos.utility.CarlosDataSource;
+import org.hibernate.Timeouts;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
+import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -59,21 +61,24 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.AdditionalAnswers.delegatesTo;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 /**
  * Two Sends of one Teleplan batch upload it once (issue #7011), against a real database and real commits.
  *
- * <p>The first Send holds the batch's row while its upload is on its way. A second Send of the same batch meanwhile is
- * refused at once and uploads nothing, also when the first upload's outcome is unknown and the batch stays unsent.
- * Before the fix both read the batch as unsent and both uploaded it.</p>
+ * <p>While an upload is on its way, the batch rows are unlocked and the Send has no active transaction (#7129).
+ * The committed upload records refuse a second Send at once, even if the first upload's outcome turns out to be
+ * unknown and the batch stays unsent.</p>
  *
  * <p>An upload is recorded and committed before it starts, so its warning outlives a restart of CARLOS during the
  * upload and a failed commit after Teleplan accepted it. Until it is marked ended, or fifteen minutes have passed, no
  * Send of the batch is accepted, Send again included.</p>
  *
- * <p>A group export writes one claim file for several batches. A Send of any of them holds them all: it is refused
+ * <p>A group export writes one claim file for several batches. A Send of any of them claims them all: it is refused
  * while another Send of the file uploads, and an accepted upload marks them all sent.</p>
  *
  * @since 2026-12-08
@@ -91,9 +96,23 @@ class TeleplanBatchSendServiceIntegrationTest extends CarlosTestBase {
     private static final AtomicInteger senders = new AtomicInteger();
 
     @Test
+    @DisplayName("neither Send overload uploads inside a caller's transaction")
+    void shouldRejectSend_whenCallerHasATransaction() {
+        // CarlosTestBase supplies the caller's transaction.
+        var sender = newSender();
+        TeleplanBatchSendService.BatchUpload upload = () -> {
+            throw new AssertionError("unexpected upload");
+        };
+        assertThatThrownBy(() -> sender.sendOnce(1, null, upload))
+                .isInstanceOf(IllegalTransactionStateException.class);
+        assertThatThrownBy(() -> sender.sendOnce(1, null, upload, attempt -> { }))
+                .isInstanceOf(IllegalTransactionStateException.class);
+    }
+
+    @Test
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     @DisplayName("a second Send of a batch while the first is uploading is refused at once and uploads nothing")
-    void shouldUploadOnce_whenTwoSendsOfOneBatchOverlap() throws Exception {
+    void shouldUploadOnce_whenTwoSendsOfOneBatchOverlap() {
         var tx = new TransactionTemplate(transactions);
         int id = insertUnsentBatch(tx);
         var sender = newSender();
@@ -123,15 +142,14 @@ class TeleplanBatchSendServiceIntegrationTest extends CarlosTestBase {
     @Test
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     @DisplayName("a second Send made while an upload of unknown outcome is on its way does not upload the batch again")
-    void shouldNotUploadAgain_whenASecondSendOverlapsAnUploadOfUnknownOutcome() throws Exception {
+    void shouldNotUploadAgain_whenASecondSendOverlapsAnUploadOfUnknownOutcome() {
         var tx = new TransactionTemplate(transactions);
         int id = insertUnsentBatch(tx);
         var sender = newSender();
         var firstUploads = new AtomicInteger();
         var secondUploads = new AtomicInteger();
         try {
-            // Teleplan gives no readable reply to the first upload, so the batch stays unsent. A second Send queued
-            // behind it would then have read the batch as unsent and uploaded the claims again.
+            // Teleplan gives no readable reply to the first upload, so the batch stays unsent.
             SendResult first = secondSendWhileFirstUploads(sender, id, id, firstUploads, null, secondUploads);
 
             assertThat(first.outcome()).isEqualTo(Outcome.OUTCOME_UNKNOWN);
@@ -144,47 +162,31 @@ class TeleplanBatchSendServiceIntegrationTest extends CarlosTestBase {
     }
 
     /**
-     * Starts a first Send of batch {@code id} whose upload waits for Teleplan, so it holds the batch's row and those
-     * of the batches naming its claim file; makes a second Send, of batch {@code secondId}, meanwhile and asserts it
-     * is refused at once; then lets Teleplan answer {@code answer} and returns the first Send's result.
-     *
-     * <p>A lock wait is made to outlast the test first (H2 otherwise gives up after one second), so a second Send
-     * that queued behind the first cannot pass for one that was refused.</p>
-     *
-     * <p>Both Sends go through the overload the Send page calls (with a {@code LongConsumer} told the upload's
-     * attempt number), so its own transaction boundary is the one that holds the rows.</p>
+     * While the first upload waits for a reply, a separate transaction can lock every batch in the file. A second
+     * Send then sees the committed claim and reports the upload in progress. Both use the Send page's overload.
      */
     private SendResult secondSendWhileFirstUploads(TeleplanBatchSendService sender, int id, int secondId,
-            AtomicInteger firstUploads, TeleplanResponse answer, AtomicInteger secondUploads) throws Exception {
-        var uploading = new CountDownLatch(1);
-        var teleplanAnswers = new CountDownLatch(1);
-        try (var _ = lockWaitOutlastingTheTest(); var threads = Executors.newFixedThreadPool(2)) {
-            var first = threads.submit(() -> sender.sendOnce(id, null, () -> {
+            AtomicInteger firstUploads, TeleplanResponse answer, AtomicInteger secondUploads) {
+        try (var threads = Executors.newSingleThreadExecutor()) {
+            return sender.sendOnce(id, null, () -> {
                 firstUploads.incrementAndGet();
-                uploading.countDown();
-                await(teleplanAnswers);
+                assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
+                assertThat(TransactionSynchronizationManager.hasResource(dataSource)).isFalse();
+                var second = threads.submit(() -> {
+                    new TransactionTemplate(transactions).executeWithoutResult(status -> {
+                        for (int batchId : id == secondId ? List.of(id) : List.of(id, secondId)) {
+                            assertThat(entityManager.find(BillActivity.class, batchId,
+                                    LockModeType.PESSIMISTIC_WRITE, Timeouts.NO_WAIT)).isNotNull();
+                        }
+                    });
+                    return sender.sendOnce(secondId, null, () -> {
+                        secondUploads.incrementAndGet();
+                        return reply("SUCCESS");
+                    }, attempt -> { });
+                });
+                assertThat(outcomeOf(second)).isEqualTo(Outcome.UPLOAD_IN_PROGRESS);
                 return answer;
-            }, attempt -> { }));
-            try {
-                await(uploading);
-                var second = threads.submit(() -> sender.sendOnce(secondId, null, () -> {
-                    secondUploads.incrementAndGet();
-                    return reply("SUCCESS");
-                }, attempt -> { }));
-                try {
-                    second.get(5, TimeUnit.SECONDS);
-                    throw new AssertionError("a second Send of a batch another Send holds was not refused");
-                } catch (TimeoutException waited) {
-                    throw new AssertionError("the second Send waited for the first instead of being refused", waited);
-                } catch (ExecutionException refused) {
-                    // Refused as busy, so the page tells the user to wait for the other Send; any other failure
-                    // would tell them nothing was sent and the batch can be sent again.
-                    assertThat(refused.getCause()).isInstanceOf(TeleplanBatchSendService.BatchBusyException.class);
-                }
-            } finally {
-                teleplanAnswers.countDown();
-            }
-            return first.get(10, TimeUnit.SECONDS);
+            }, attempt -> { });
         }
     }
 
@@ -282,8 +284,7 @@ class TeleplanBatchSendServiceIntegrationTest extends CarlosTestBase {
         int id = insertUnsentBatch(tx);
         var uploads = new AtomicInteger();
         try {
-            // An Error is not an upload failure the send settles: the transaction rolls back with nothing settled,
-            // as when CARLOS stops while the upload is on its way.
+            // An Error skips settlement, as when CARLOS stops while the upload is on its way.
             var sender = newSender();
             assertThatThrownBy(() -> sender.sendOnce(id, null, () -> {
                 uploads.incrementAndGet();
@@ -323,23 +324,68 @@ class TeleplanBatchSendServiceIntegrationTest extends CarlosTestBase {
 
     @Test
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    @DisplayName("a late success cannot mark the batch sent or clear a newer upload's warning")
+    void shouldPreserveTheNewerWarning_whenAnExpiredUploadReturnsLate() {
+        var tx = new TransactionTemplate(transactions);
+        int id = insertUnsentBatch(tx);
+        var sender = newSender();
+        var newer = new AtomicReference<UnconfirmedSend>();
+        try {
+            SendResult late = sender.sendOnce(id, null, () -> {
+                startedAgo(tx, id, TeleplanBatchSendService.ENDED_AFTER);
+                long expired = sender.unconfirmedSends().get(id).attempt();
+                assertThat(sender.sendOnce(id, expired, () -> null).outcome()).isEqualTo(Outcome.OUTCOME_UNKNOWN);
+                newer.set(sender.unconfirmedSends().get(id));
+                assertThat(newer.get().attempt()).isNotEqualTo(expired);
+                return reply("SUCCESS");
+            });
+
+            assertThat(late.outcome()).isEqualTo(Outcome.OUTCOME_UNKNOWN);
+            assertThat(stored(tx, id).getStatus()).isEqualTo("A");
+            assertThat(sender.unconfirmedSends()).containsEntry(id, newer.get());
+        } finally {
+            delete(tx, id);
+        }
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    @DisplayName("a failed claim commit neither reports an upload number nor calls Teleplan")
+    void shouldNotUpload_whenTheClaimCommitFails() {
+        var tx = new TransactionTemplate(transactions);
+        int id = insertUnsentBatch(tx);
+        var nextCommit = new AtomicReference<TransactionSynchronization>();
+        var sender = newSenderObservingCommit(nextCommit);
+        try {
+            nextCommit.set(failingCommit());
+            assertThatThrownBy(() -> sender.sendOnce(id, null, () -> {
+                throw new AssertionError("unexpected upload");
+            }, attempt -> {
+                throw new AssertionError("uncommitted claim reported");
+            })).isInstanceOf(IllegalStateException.class).hasMessage("synthetic commit failure");
+
+            assertThat(sender.unconfirmedSends()).doesNotContainKey(id);
+            assertThat(stored(tx, id).getStatus()).isEqualTo("A");
+        } finally {
+            delete(tx, id);
+        }
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     @DisplayName("when the commit fails after Teleplan accepted the batch, the next Send is refused without a gap")
     void shouldRefuseTheNextSend_whenTheCommitFailsAfterTeleplanAcceptedTheBatch() throws Exception {
         var tx = new TransactionTemplate(transactions);
         int id = insertUnsentBatch(tx);
-        var sender = newSender();
+        var nextCommit = new AtomicReference<TransactionSynchronization>();
+        var sender = newSenderObservingCommit(nextCommit);
         var uploads = new AtomicInteger();
         try {
             assertThatThrownBy(() -> sender.sendOnce(id, null, () -> {
                 uploads.incrementAndGet();
-                TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                    @Override
-                    public void beforeCommit(boolean readOnly) {
-                        throw new IllegalStateException("synthetic commit failure");
-                    }
-                });
+                nextCommit.set(failingCommit());
                 return reply("SUCCESS");
-            })).isInstanceOf(IllegalStateException.class);
+            })).isInstanceOf(IllegalStateException.class).hasMessage("synthetic commit failure");
 
             // Straight after the failure, before anyone records anything, the batch's lock is free and it reads
             // unsent: a Send that took the lock in that moment used to upload the claims again.
@@ -376,7 +422,8 @@ class TeleplanBatchSendServiceIntegrationTest extends CarlosTestBase {
             throws Exception {
         var tx = new TransactionTemplate(transactions);
         int id = insertUnsentBatch(tx);
-        var sender = newSender();
+        var nextCommit = new AtomicReference<TransactionSynchronization>();
+        var sender = newSenderObservingCommit(nextCommit);
         var uploads = new AtomicInteger();
         var secondUploads = new AtomicInteger();
         var duringCommit = new AtomicReference<Object>();
@@ -388,7 +435,7 @@ class TeleplanBatchSendServiceIntegrationTest extends CarlosTestBase {
             });
             assertThatThrownBy(() -> sender.sendOnce(id, null, () -> {
                 uploads.incrementAndGet();
-                TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                nextCommit.set(new TransactionSynchronization() {
                     @Override
                     public void beforeCommit(boolean readOnly) {
                         // The failing commit still holds the batch: a Send now is refused at once.
@@ -405,11 +452,10 @@ class TeleplanBatchSendServiceIntegrationTest extends CarlosTestBase {
                     }
                 });
                 return reply("SUCCESS");
-            })).isInstanceOf(IllegalStateException.class);
+            })).isInstanceOf(IllegalStateException.class).hasMessage("synthetic commit failure");
         } finally {
             try {
-                // Refused as busy, as during the upload: any other failure would tell the user that the Send
-                // could not start, not to wait for the one under way.
+                // During settlement the row lock still refuses another Send as busy.
                 assertThat(duringCommit.get()).as("a Send while the commit fails")
                         .isInstanceOf(TeleplanBatchSendService.BatchBusyException.class);
                 assertThat(afterRollback.get()).as("a Send right after the rollback")
@@ -438,14 +484,38 @@ class TeleplanBatchSendServiceIntegrationTest extends CarlosTestBase {
         }
     }
 
-    /**
-     * The send service with its records, built for the test (the test context does not scan BC billing's data
-     * package) and proxied as in CARLOS, so each send runs in its own transaction and each record commits in its own.
-     */
+    private static TransactionSynchronization failingCommit() {
+        return new TransactionSynchronization() {
+            @Override
+            public void beforeCommit(boolean readOnly) {
+                throw new IllegalStateException("synthetic commit failure");
+            }
+        };
+    }
+
+    /** Upload runs outside a transaction, so register a failure only when the next real transaction commits. */
+    private TeleplanBatchSendService newSenderObservingCommit(AtomicReference<TransactionSynchronization> nextCommit) {
+        var observed = mock(PlatformTransactionManager.class, delegatesTo(transactions));
+        doAnswer(call -> {
+            TransactionSynchronization failure = nextCommit.getAndSet(null);
+            if (failure != null) {
+                TransactionSynchronizationManager.registerSynchronization(failure);
+            }
+            transactions.commit(call.getArgument(0));
+            return null;
+        }).when(observed).commit(any());
+        return newSender(observed);
+    }
+
     private TeleplanBatchSendService newSender() {
+        return newSender(transactions);
+    }
+
+    /** Build and proxy the service as in CARLOS. The test context does not scan BC billing's data package. */
+    private TeleplanBatchSendService newSender(PlatformTransactionManager manager) {
         var factory = applicationContext.getAutowireCapableBeanFactory();
         var sender = new TeleplanBatchSendService(factory.createBean(TeleplanUnconfirmedSendDao.class),
-                applicationContext.getBean(BillActivityDao.class));
+                applicationContext.getBean(BillActivityDao.class), manager);
         factory.autowireBean(sender);
         return (TeleplanBatchSendService) factory.initializeBean(sender,
                 "teleplanBatchSendServiceUnderTest" + senders.incrementAndGet());
@@ -551,7 +621,7 @@ class TeleplanBatchSendServiceIntegrationTest extends CarlosTestBase {
     @Test
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     @DisplayName("a Send of another batch naming the claim file while it uploads is refused at once")
-    void shouldRefuseASendOfAnotherBatch_whileTheSharedClaimFileUploads() throws Exception {
+    void shouldRefuseASendOfAnotherBatch_whileTheSharedClaimFileUploads() {
         var tx = new TransactionTemplate(transactions);
         String file = "H0000001_000000_703";
         Date now = new Date();
@@ -560,7 +630,7 @@ class TeleplanBatchSendServiceIntegrationTest extends CarlosTestBase {
         var firstUploads = new AtomicInteger();
         var secondUploads = new AtomicInteger();
         try {
-            // The second Send names the higher batch, whose row the first Send locked after its own.
+            // The second Send names a different batch of the same file.
             SendResult result = secondSendWhileFirstUploads(newSender(), first, second, firstUploads, null,
                     secondUploads);
 
@@ -647,14 +717,5 @@ class TeleplanBatchSendServiceIntegrationTest extends CarlosTestBase {
         TeleplanResponse response = mock(TeleplanResponse.class);
         when(response.getResult()).thenReturn(result);
         return response;
-    }
-
-    private static void await(CountDownLatch latch) {
-        try {
-            assertThat(latch.await(10, TimeUnit.SECONDS)).isTrue();
-        } catch (InterruptedException interrupted) {
-            Thread.currentThread().interrupt();
-            throw new AssertionError(interrupted);
-        }
     }
 }

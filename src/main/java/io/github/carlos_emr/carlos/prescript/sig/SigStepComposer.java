@@ -69,7 +69,7 @@ final class SigStepComposer {
     private void add(SigPhrase phrase) {
         switch (phrase) {
             case SigPhrase.Joint joint -> {
-                cursor.join(joint.link());
+                cursor.join(joint);
                 return;
             }
             // "and take 2 tabs": still "and"
@@ -89,8 +89,8 @@ final class SigStepComposer {
                 state.recordStartDay(start.day(), cursor.link() == Link.THEN);
                 return;
             }
-            case SigPhrase.Divided _ -> {
-                state.markDivided();
+            case SigPhrase.Divided divided -> {
+                state.markDivided(divided);
                 return;
             }
             case SigPhrase.SingleDose single -> {
@@ -139,7 +139,7 @@ final class SigStepComposer {
                     state.doubt(SigDoubt.MAY_REPEAT);
                 }
             }
-            case SigPhrase.OnCondition _ -> state.markOnCondition();
+            case SigPhrase.OnCondition condition -> state.markOnCondition(condition);
             case SigPhrase.OnOccasion _ -> state.markOnOccasion();
             case Maximum maximum -> state.addMaximum(maximum);
             case SigPhrase.Dispensed count -> state.recordDispensed(count);

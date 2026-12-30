@@ -322,6 +322,7 @@ class DmsInboxManageViewModelCleanRoomUnitTest extends CarlosUnitTestBase {
 
         io.github.carlos_emr.CarlosProperties props = io.github.carlos_emr.CarlosProperties.getInstance();
         String previous = props.getProperty("legacy_document_upload_enabled");
+        String previousRegion = props.getProperty("billregion");
         try (io.github.carlos_emr.carlos.test.web.JspRenderServer server =
                      io.github.carlos_emr.carlos.test.web.JspRenderServer.builder(tempDir)
                              .jsp(indexJsp)
@@ -329,6 +330,7 @@ class DmsInboxManageViewModelCleanRoomUnitTest extends CarlosUnitTestBase {
                              .jsp(mutationScripts)
                              .grantRole("doctor", "x")
                              .start()) {
+            props.setProperty("billregion", "BC");
             props.setProperty("legacy_document_upload_enabled", "true");
             InboxIndexViewModel legacyTrueVm = assembler.buildIndexViewModel(
                     request, null, "999998", "999998", "N", "all", "", "", "", "", "");
@@ -338,8 +340,9 @@ class DmsInboxManageViewModelCleanRoomUnitTest extends CarlosUnitTestBase {
                 req.setAttribute("inboxIndexViewModel", legacyTrueVm);
             }).assertOk().body();
             assertThat(htmlTrue).contains("/documentManager/ViewHtml5AddDocuments");
-            assertThat(htmlTrue).doesNotContain("/documentManager/ViewDocumentUploader");
+            assertThat(htmlTrue).doesNotContain("/documentManager/ViewDocumentUploader", "/oscarMDS/ViewCreateLab");
 
+            props.setProperty("billregion", "ON");
             props.setProperty("legacy_document_upload_enabled", "false");
             InboxIndexViewModel legacyFalseVm = assembler.buildIndexViewModel(
                     request, null, "999998", "999998", "N", "all", "", "", "", "", "");
@@ -348,7 +351,7 @@ class DmsInboxManageViewModelCleanRoomUnitTest extends CarlosUnitTestBase {
                 req.getSession().setAttribute("user", "999998");
                 req.setAttribute("inboxIndexViewModel", legacyFalseVm);
             }).assertOk().body();
-            assertThat(htmlFalse).contains("/documentManager/ViewDocumentUploader");
+            assertThat(htmlFalse).contains("/documentManager/ViewDocumentUploader", "/oscarMDS/ViewCreateLab");
             assertThat(htmlFalse).doesNotContain("/documentManager/ViewHtml5AddDocuments");
 
             LabResultData docRow = new LabResultData(LabResultData.DOCUMENT);
@@ -410,6 +413,11 @@ class DmsInboxManageViewModelCleanRoomUnitTest extends CarlosUnitTestBase {
                     .contains("duplicateLabIds=\"${row.duplicateLabIdsCsv()}\"")
                     .doesNotContain("/encounter/ViewRequest");
         } finally {
+            if (previousRegion == null) {
+                props.remove("billregion");
+            } else {
+                props.setProperty("billregion", previousRegion);
+            }
             if (previous == null) {
                 props.remove("legacy_document_upload_enabled");
             } else {

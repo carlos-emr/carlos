@@ -42,7 +42,7 @@ import java.util.List;
 import org.springframework.web.bind.annotation.PostMapping;
 
 /**
- * Struts boundary for committing a reviewed Ontario billing correction.
+ * Submits a reviewed Ontario billing correction with the original invoice version.
  */
 @PageController
 public class BillingCorrectionSubmitController extends PageSupport {
@@ -61,7 +61,7 @@ public class BillingCorrectionSubmitController extends PageSupport {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         try {
-            submissionService.submit(loggedInInfo, toCommand(request));
+            submissionService.submit(loggedInInfo, toCommand(request), request.getParameter("correctionVersion"));
             return SUCCESS;
         } catch (BillingValidationException e) {
             // Surface the validation message to the JSP, but do not log the

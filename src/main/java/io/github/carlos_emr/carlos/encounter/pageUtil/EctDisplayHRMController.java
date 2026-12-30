@@ -95,7 +95,7 @@ public class EctDisplayHRMController extends EctDisplayController {
         if (request == null) {
             return true;
         }
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = getLoggedInInfo(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_hrm", "r", null)) {
             return true;
         }

@@ -29,6 +29,7 @@ import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingCorrectionRev
 import io.github.carlos_emr.carlos.billings.ca.on.command.BillingCorrectionLineCommand;
 import io.github.carlos_emr.carlos.billings.ca.on.command.BillingCorrectionValidationCommand;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionReviewPreparationService;
+import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionSubmissionService;
 import io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationException;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingCorrectionReviewDraft;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingCorrectionReviewViewModel;
@@ -46,7 +47,7 @@ import java.util.TreeMap;
 import org.springframework.web.bind.annotation.PostMapping;
 
 /**
- * Struts boundary for preparing the ON billing correction review.
+ * Prepares the Ontario billing correction review and preserves the original invoice version.
  */
 @PageController
 public class BillingCorrectionValidController extends PageSupport {
@@ -55,11 +56,14 @@ public class BillingCorrectionValidController extends PageSupport {
 
     private final BillingCorrectionReviewPreparationService preparationService;
     private final BillingCorrectionReviewViewModelAssembler reviewViewModelAssembler;
+    private final BillingCorrectionSubmissionService submissionService;
 
     public BillingCorrectionValidController(BillingCorrectionReviewPreparationService preparationService,
-                                         BillingCorrectionReviewViewModelAssembler reviewViewModelAssembler) {
+            BillingCorrectionReviewViewModelAssembler reviewViewModelAssembler,
+            BillingCorrectionSubmissionService submissionService) {
         this.preparationService = preparationService;
         this.reviewViewModelAssembler = reviewViewModelAssembler;
+        this.submissionService = submissionService;
     }
 
     @PostMapping("/billing/CA/ON/BillingCorrectionValid")
@@ -70,6 +74,10 @@ public class BillingCorrectionValidController extends PageSupport {
         try {
             BillingCorrectionReviewDraft draft = preparationService.prepareReviewDraft(toCommand(request));
             BillingCorrectionReviewViewModel model = reviewViewModelAssembler.assemble(draft);
+            // The legacy flow starts at review. Never refresh a version carried by a re-review.
+            String version = request.getParameter("correctionVersion");
+            request.setAttribute("correctionVersion", version == null
+                    ? submissionService.versionForReview(draft.billingNo()) : version);
             request.setAttribute("reviewModel", model);
             return REVIEW;
         } catch (BillingValidationException e) {

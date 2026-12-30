@@ -79,17 +79,20 @@ public class ChartSpaceBlockController extends PageSupport {
     private final transient ChartSpaceBlockResolver blocks;
     private final transient ChartSpaceWidgetResolver widgets;
     private final transient ChartSpaceRoleChecks roles;
+    private final transient ChartSpaceAddActions additions;
     // The widgets this request's boxes were built from, looked up once for it (the action is prototype-scoped).
     private transient BiFunction<String, String, Optional<ChartSpaceWidgetResolver.Found>> widgetFinder;
     // The request's keys parameter: widget id -> the key of the definition its box was built from.
     private transient Map<String, String> widgetKeys;
 
     public ChartSpaceBlockController(ChartSpaceRequestValidator validator, ChartSpaceBlockResolver blocks,
-                                  ChartSpaceWidgetResolver widgets, ChartSpaceRoleChecks roles) {
+                                  ChartSpaceWidgetResolver widgets, ChartSpaceRoleChecks roles,
+                                  ChartSpaceAddActions additions) {
         this.validator = validator;
         this.blocks = blocks;
         this.widgets = widgets;
         this.roles = roles;
+        this.additions = additions;
     }
 
     @GetMapping("/encounter/chartspace/block")
@@ -201,8 +204,20 @@ public class ChartSpaceBlockController extends PageSupport {
         // never issues a chart context or widens what the program filter lets through.
         String programId = loader.get().needsProgram()
                 ? ChartProgramContext.resolveForPrint(request, validated.loggedInInfo()) : null;
-        return Optional.of(new BlockDto(null, loader.get().load(new ChartSpaceBlockContext(validated.loggedInInfo(),
-                validated.demographicNo(), programId))));
+        int visit = org.apache.commons.lang3.math.NumberUtils.toInt(request.getParameter("appointmentNo"));
+        ChartSpaceBlockContext context = new ChartSpaceBlockContext(validated.loggedInInfo(),
+                validated.demographicNo(), programId, visit > 0 ? visit : null);
+        ChartSpaceBlockData data = loader.get().load(context);
+        if (data.status() == BlockStatus.OK || data.status() == BlockStatus.EMPTY) {
+            try {
+                return Optional.of(new BlockDto(null, data, additions.forBlock(loader.get(), context, data)));
+            } catch (RuntimeException failure) {
+                // A menu or permission lookup failure must not hide a readable clinical summary.
+                LOGGER.warn("ChartSpace add action unavailable for {}: {}", LogSafe.sanitize(id),
+                        failure.getClass().getSimpleName());
+            }
+        }
+        return Optional.of(new BlockDto(null, data));
     }
 
     /**
@@ -234,9 +249,15 @@ public class ChartSpaceBlockController extends PageSupport {
      *
      * @param widget the definition the data was read for: its type and settings, which its key covers
      * @param data   the data, written at the top level as for any other box
+     * @param add    authorized actions for this patient, omitted for read-only boxes
      */
     private record BlockDto(@JsonInclude(JsonInclude.Include.NON_NULL) ReadWidgetDto widget,
-                            @JsonUnwrapped ChartSpaceBlockData data) { }
+                            @JsonUnwrapped ChartSpaceBlockData data,
+                            @JsonInclude(JsonInclude.Include.NON_EMPTY) List<ChartSpaceAddActions.Choice> add) {
+        BlockDto(ReadWidgetDto widget, ChartSpaceBlockData data) {
+            this(widget, data, List.of());
+        }
+    }
 
     private record FailureDto(BlockStatus status) implements ChartSpaceBlockData { }
 

@@ -1665,7 +1665,8 @@ public class Demographic extends AbstractModel<Integer> implements Serializable 
         if (headRecord != null) return headRecord;
         return demographicNo;
     }
-    @jakarta.persistence.ElementCollection(fetch = jakarta.persistence.FetchType.EAGER)
+    @org.hibernate.annotations.BatchSize(size = 100)
+    @jakarta.persistence.ElementCollection(fetch = jakarta.persistence.FetchType.LAZY)
 
     @jakarta.persistence.CollectionTable(name = "demographic_merged", joinColumns = @jakarta.persistence.JoinColumn(name = "merged_to"))
 
@@ -1776,12 +1777,8 @@ public class Demographic extends AbstractModel<Integer> implements Serializable 
         this.spokenLanguage = spokenLanguage;
     }
 
-    /**
-     * @return the providers
-     */
-    @jakarta.persistence.ManyToOne(fetch = jakarta.persistence.FetchType.EAGER)
-    @jakarta.persistence.JoinColumn(name = "provider_no", insertable = false, updatable = false)
-    @org.hibernate.annotations.NotFound(action = org.hibernate.annotations.NotFoundAction.IGNORE)
+    /** Optional provider from a full chart projection. The stored number can outlive the provider. */
+    @jakarta.persistence.Transient
     public Provider getProvider() {
         return provider;
     }

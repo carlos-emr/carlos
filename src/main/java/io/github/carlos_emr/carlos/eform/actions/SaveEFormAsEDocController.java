@@ -35,6 +35,7 @@ import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
 import io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManager;
 import io.github.carlos_emr.carlos.eform.util.EFormRenderApproval;
 import io.github.carlos_emr.carlos.eform.util.EFormRenderApprovalService;
+import io.github.carlos_emr.carlos.eform.util.EFormRenderMessage;
 import io.github.carlos_emr.carlos.eform.util.EFormSavedRenderResponse;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.EformContentUnavailableException;
@@ -167,8 +168,8 @@ public class SaveEFormAsEDocController extends PageSupport {
             }
             logger.error("eForm eDoc archive failed: fdid={} type={}", LogSafe.sanitizeObject(fdidValue), e.getClass().getName());
             request.setAttribute("error", "true");
-            request.setAttribute("errorMessage", message(
-                    request, EDOC_FAILURE_MESSAGE_KEY, EDOC_FAILURE_MESSAGE_FALLBACK));
+            request.setAttribute("errorMessage", EFormRenderMessage.withOverflowAdvice(request,
+                    message(request, EDOC_FAILURE_MESSAGE_KEY, EDOC_FAILURE_MESSAGE_FALLBACK), e));
             return "error";
         }
     }

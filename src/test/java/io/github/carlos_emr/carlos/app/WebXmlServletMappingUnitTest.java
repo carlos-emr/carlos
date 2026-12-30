@@ -103,6 +103,7 @@ class WebXmlServletMappingUnitTest {
 
     @ParameterizedTest
     @CsvSource(textBlock = """
+            /js/newCaseManagementView.js,                  default
             /login,                                        pages
             /tickler/unknown,                              pages
             /form/a/b,                                     pages
@@ -171,7 +172,9 @@ class WebXmlServletMappingUnitTest {
         List<String> listed = Files.readAllLines(FILES_NOT_SERVED).stream()
                 .filter(line -> !line.isBlank() && !line.startsWith("#")).toList();
         assertThat(notServed).containsExactlyElementsOf(listed);
+        assertThat(WEBAPP.resolve("js/newCaseManagementView.js")).isRegularFile();
+        assertThat(WEBAPP.resolve("js/newCaseManagementView.js.jsp")).doesNotExist();
         assertThat(pages).as("new pages belong below WEB-INF/jsp").containsExactly("/js/checkPassword.js.jsp jsp",
-                "/js/newCaseManagementView.js.jsp jsp", "/taglibs.jsp jsp");
+                "/taglibs.jsp jsp");
     }
 }

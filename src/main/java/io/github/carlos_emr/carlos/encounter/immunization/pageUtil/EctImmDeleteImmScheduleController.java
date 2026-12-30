@@ -68,7 +68,7 @@ public class EctImmDeleteImmScheduleController extends PageSupport {
     }
 
     @PostMapping("/encounter/immunization/deleteSchedule")
-    @RequiresPrivilege(value = "_demographic", level = SecurityInfoManager.WRITE)
+    @RequiresPrivilege(value = "_prevention", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/encounter/immunization/Schedule.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
@@ -86,9 +86,9 @@ public class EctImmDeleteImmScheduleController extends PageSupport {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST, invalidPatient.getMessage());
             return NONE;
         }
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "w", demographicNo)
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_prevention", SecurityInfoManager.WRITE, demographicNo)
                 || !securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, Integer.valueOf(demographicNo))) {
-            throw new SecurityException("missing required sec object (_demographic)");
+            throw new SecurityException("missing required sec object (_prevention)");
         }
         String providerNo = loggedInInfo.getLoggedInProviderNo();
         if (!"delete".equals(method) && !"restore".equals(method)) {

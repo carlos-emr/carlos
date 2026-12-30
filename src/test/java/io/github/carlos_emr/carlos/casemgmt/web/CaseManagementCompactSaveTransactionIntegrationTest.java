@@ -873,6 +873,8 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         assertThat(saved.getRevision()).isEqualTo("2");
         assertThat(input.getIssue().getId()).isNotNull();
         assertThat(input.getIssue().getId()).isPositive();
+        assertThat(input.getChecked()).isEqualTo("on");
+        assertThat(input.isUsed()).isEqualTo(!readOnly);
         assertThat(input.getIssue().getProgram_id()).isEqualTo(freshIssue ? 7 : 8);
         tx().executeWithoutResult(status -> {
             CaseManagementNote reloaded = caseManagementNoteDAO.getNote(saved.getId());
@@ -972,9 +974,12 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         assertThat(form.getCaseNote().getProgram_no()).isEqualTo("8");
     }
 
-    @Test
-    void shouldDeselectAWritableModernIssue_withoutRemovingItsHistoricalAssociation() throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {"local", "community"})
+    void shouldDeselectAWritableModernIssue_withoutRemovingItsHistoricalAssociation(String location) throws Exception {
         CheckBoxBean checkbox = prepareFullIssueSave(true, false);
+        checkbox.getIssueDisplay().setLocation(location);
+        checkbox.setUsed(!"local".equals(location));
         checkbox.getIssueDisplay().setAcute("chronic");
         checkbox.getIssueDisplay().setCertain("uncertain");
         checkbox.getIssueDisplay().setMajor("not major");
@@ -987,6 +992,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(checkbox.getChecked()).isEqualTo("off");
+        assertThat(checkbox.isUsed()).isEqualTo("local".equals(location));
         CaseManagementNote saved = form.getCaseNote();
         assertThat(saved.getProgram_no()).isEqualTo("8");
         assertThat(saved.getReporter_program_team()).isEqualTo("83");

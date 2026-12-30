@@ -35,7 +35,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Locks in the eChart autosave fixes from PRs #1887 and the follow-up for #1890 so that
- * future refactors of {@code newCaseManagementView.js.jsp} cannot silently reintroduce:
+ * future refactors of {@code newCaseManagementView.js} cannot silently reintroduce:
  *
  * <ul>
  *   <li>The draft-destroying {@code method=cancel} submit on Exit-without-save (#1873).</li>
@@ -57,7 +57,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class CaseManagementAutoSaveRegressionTest {
 
     private static final Path CASE_MGMT_VIEW_JS_JSP =
-            Path.of("src/main/webapp/js/newCaseManagementView.js.jsp");
+            Path.of("src/main/webapp/js/newCaseManagementView.js");
     private static final Path CARLOS_AJAX_JS =
             Path.of("src/main/webapp/share/javascript/carlos-ajax.js");
 

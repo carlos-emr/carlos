@@ -44,6 +44,55 @@ class ManualLabRoundTripUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
+    @ValueSource(strings = {"CML", "GDML", "MDS"})
+    void shouldKeepEachCollectionTime_whenRepeatedResultsCrossMidnight(String type) throws Exception {
+        LabTest first = labTest("FU PROTEIN", "4.25", "mg/L", "A", "Morning sample");
+        LabTest second = labTest("FU PROTEIN", "2.75", "mg/L", "N", "Overnight sample");
+        first.setDate(java.sql.Timestamp.valueOf("2026-09-18 08:05:00"));
+        second.setDate(java.sql.Timestamp.valueOf("2026-09-19 00:15:00"));
+
+        MessageHandler report = readBack(lab(type, first, second));
+        // MDS writes separate orders. CML and GDML share one OBR across both results.
+        int order = "MDS".equals(type) ? 1 : 0;
+        int result = "MDS".equals(type) ? 0 : 1;
+        assertThat(resultCount(report)).isEqualTo(2);
+        assertThat(report.getOBXResult(0, 0)).isEqualTo("4.25");
+        assertThat(report.getTimeStamp(0, 0)).startsWith("2026-09-18 08:05");
+        assertThat(report.getOBXResult(order, result)).isEqualTo("2.75");
+        assertThat(report.getTimeStamp(order, result)).startsWith("2026-09-19 00:15");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"CML", "GDML"})
+    void shouldInheritSharedTime_whenResultHasNoObservationTime(String type) throws Exception {
+        LabTest first = labTest("Protein", "4.25", "mg/L", "A", null);
+        LabTest second = labTest("Protein", "2.75", "mg/L", "N", null);
+        first.setDate(java.sql.Timestamp.valueOf("2026-09-18 08:05:00"));
+        second.setDate(null);
+
+        MessageHandler report = readBack(lab(type, first, second));
+        assertThat(report.getTimeStamp(0, 1)).startsWith("2026-09-18 08:05");
+    }
+
+    @Test
+    void shouldKeepCmlTimePrecisionAndRejectInvalidDates_withoutChangingRevisionTime() throws Exception {
+        var parser = new CMLHandler();
+        parser.init(String.join("\r", "MSH|^~\\&|Reports|CML|||202609191300||ORU^R01|FAKE|P|2.3",
+                "PID|1||||FAKE^Patient", "ORC|RE",
+                "OBR|1|||Panel|||20260918080500|||||||||||||||20260919123000",
+                "OBX|1|NM|7941||4.25|mg/L|||||F|||20260918080500",
+                "OBX|2|NM|7941||2.75|mg/L|||||F|||20260230001500",
+                "OBX|3|NM|7941||2.05|mg/L|||||F|||20260919",
+                "OBX|4|NM|7941||2.10|mg/L|||||F|||20260919101530.1234-0700"));
+
+        assertThat(parser.getTimeStamp(0, 0)).isEqualTo("2026-09-18 08:05:00");
+        assertThat(parser.getTimeStamp(0, 1)).isEmpty();
+        assertThat(parser.getTimeStamp(0, 2)).isEqualTo("2026-09-19");
+        assertThat(parser.getTimeStamp(0, 3)).isEqualTo(ObservationTime.display("20260919101530.1234-0700"));
+        assertThat(parser.getRevisionTimestamp(0, 1)).isEqualTo("20260919123000");
+    }
+
+    @ParameterizedTest
     @CsvSource(quoteCharacter = '"', textBlock = """
             CML,  "10^5 CFU",      "x10^9/L",  "BP 120/80 | repeat in 1 week"
             GDML, "10^5 CFU",      "x10^9/L",  "BP 120/80 | repeat in 1 week"

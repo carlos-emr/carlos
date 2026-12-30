@@ -210,12 +210,12 @@ public record ScheduleRangeDto(String mode, String start, String end, String tod
      *
      * @param kind    what it opens ({@code edit}, {@code encounter}, {@code billing}, {@code master},
      *                {@code rx}, {@code tickler}, {@code program}, {@code eform}, {@code form},
-     *                {@code quickLink}, {@code week}, {@code daySheet}, {@code search},
+     *                {@code quickLink}, {@code blockedQuickLink}, {@code week}, {@code daySheet}, {@code search},
      *                {@code flip})
      * @param label   the link text
      * @param title   the hover text
      * @param url     the application path (with context) or, for a clinic quick link, the
-     *                configured web address
+     *                configured web address. A blocked quick link has no URL.
      * @param window  the window name, or {@code null} for the popup default
      * @param width   the popup width
      * @param height  the popup height

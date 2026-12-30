@@ -32,9 +32,12 @@ import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramDao;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
+import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteLinkDAO;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
+import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNoteLink;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.casemgmt.web.formbeans.CaseManagementEntryFormBean;
+import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
 import io.github.carlos_emr.carlos.commn.dao.GroupNoteDao;
 import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
 import io.github.carlos_emr.carlos.commn.model.GroupNoteLink;
@@ -42,7 +45,6 @@ import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.SystemPreferences;
 import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceResolver;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
-import io.github.carlos_emr.carlos.managers.EmailComposeManager;
 import io.github.carlos_emr.carlos.managers.EmailManager;
 import io.github.carlos_emr.carlos.managers.ProgramManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -54,6 +56,8 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
 import org.junit.jupiter.api.AfterAll;
@@ -83,6 +87,9 @@ class GroupNoteVersionsJspIntegrationTest {
     private static final String PROVIDER = "999998";
     private static final int OPEN_NOTE = 502;
 
+    private static final CaseManagementNoteLinkDAO NOTE_LINKS = mock(CaseManagementNoteLinkDAO.class);
+    private static final EmailManager EMAILS = mock(EmailManager.class);
+    private static final DocumentDao DOCUMENTS = mock(DocumentDao.class);
     private static final SystemPreferencesDao PREFERENCES = mock(SystemPreferencesDao.class);
     private static final SecurityInfoManager SECURITY = mock(SecurityInfoManager.class);
 
@@ -109,8 +116,7 @@ class GroupNoteVersionsJspIntegrationTest {
                 .bean(DemographicManager.class, mock(DemographicManager.class))
                 .bean(ProgramManager2.class, mock(ProgramManager2.class))
                 .bean(ProgramDao.class, mock(ProgramDao.class))
-                .bean(EmailManager.class, mock(EmailManager.class))
-                .bean(EmailComposeManager.class, mock(EmailComposeManager.class))
+                .bean(ChartNoteLinkLoader.class, new ChartNoteLinkLoader(NOTE_LINKS, EMAILS, DOCUMENTS))
                 .bean(EchartDisplayPreferenceResolver.class, mock(EchartDisplayPreferenceResolver.class))
                 .start();
     }
@@ -158,6 +164,72 @@ class GroupNoteVersionsJspIntegrationTest {
         assertThat(html.select(".group-note-newer-version")).hasSize(1);
         assertThat(html.getElementById("n601").select(".group-note-newer-version").text())
                 .startsWith("A newer version of this note was saved in the chart it came from.");
+    }
+
+    @Test
+    void shouldKeepGroupHistoryAndOrderedLinksAndHideUnreadableMailOnRetry() throws Exception {
+        NoteDisplayLocal earlier = local(701, "earlier group text");
+        earlier.setGroupNote(true);
+        earlier.setLocation("2001");
+        earlier.setNewerRevision(true);
+        earlier.setReadOnly(true);
+        List<NoteDisplay> page = List.of(earlier, local(702, "mail text"), local(703, "document text"),
+                local(704, "missing mail"), local(705, "encounter text"), local(706, "form text"));
+        when(NOTE_LINKS.getLastLinksByNote(List.of(701L, 702L, 703L, 704L, 705L, 706L))).thenReturn(Map.of(
+                702L, new CaseManagementNoteLink(CaseManagementNoteLink.EMAIL, 42L, 702L),
+                703L, new CaseManagementNoteLink(CaseManagementNoteLink.DOCUMENT, 42L, 703L),
+                704L, new CaseManagementNoteLink(CaseManagementNoteLink.EMAIL, 43L, 704L),
+                706L, new CaseManagementNoteLink(CaseManagementNoteLink.EFORMDATA, 44L, 706L)));
+        when(EMAILS.findReadableEmailLogIds(any(), eq(Set.of(42, 43)))).thenReturn(Set.of(42)).thenReturn(Set.of());
+        when(DOCUMENTS.findExistingDocumentNos(Set.of(42))).thenReturn(Set.of(42));
+
+        Document html = render(NOTES, page);
+        assertThat(html.select(".note-contents").eachAttr("id"))
+                .containsExactly("n701", "n702", "nDOC703", "n705", "nEFORM706");
+        assertThat(html.text()).contains("earlier group text", "encounter text", "mail text").doesNotContain("missing mail");
+        assertThat(html.select("#n701 .group-note-newer-version")).hasSize(1);
+        assertThat(html.select("#edit701, #edit702, #editDOC703, #edit705").eachAttr("id")).containsExactly("edit705");
+        assertThat(html.select("#n702 [data-note-action=email]").attr("data-url")).endsWith("logId=42");
+        assertThat(html.select("#nDOC703 [data-note-action=document]").attr("data-url")).endsWith("segmentID=42");
+        assertThat(html.select("#nEFORM706 [data-note-action=eform]").attr("data-url")).endsWith("fdid=44");
+
+        Document retry = render(NOTES, page);
+        assertThat(retry.select(".note-contents").eachAttr("id")).containsExactly("n701", "nDOC703", "n705", "nEFORM706");
+        assertThat(retry.html()).doesNotContain("mail text", "missing mail", "logId=42");
+    }
+
+    @Test
+    void shouldKeepTheNextStaleNoteCollapsedWhenAnEmailIsHidden() throws Exception {
+        String preview = "0123456789".repeat(5);
+        List<NoteDisplay> page = List.of(local(711, "hidden mail"),
+                local(712, preview + " older details", new Date(0)), local(713, preview + " recent details"));
+        when(NOTE_LINKS.getLastLinksByNote(List.of(711L, 712L, 713L))).thenReturn(Map.of(
+                711L, new CaseManagementNoteLink(CaseManagementNoteLink.EMAIL, 45L, 711L)));
+        when(EMAILS.findReadableEmailLogIds(any(), eq(Set.of(45)))).thenReturn(Set.of());
+
+        Document html = render(NOTES, page);
+
+        assertThat(html.select(".note-contents").eachAttr("id")).containsExactly("n712", "n713");
+        assertThat(html.getElementById("full712").val()).isEqualTo("false");
+        assertThat(html.getElementById("txt712").text()).isEqualTo(preview);
+        assertThat(html.getElementById("full713").val()).isEqualTo("true");
+        assertThat(html.getElementById("txt713").text()).isEqualTo(preview + " recent details");
+    }
+
+    private static NoteDisplayLocal local(long id, String text) {
+        return local(id, text, new Date());
+    }
+
+    private static NoteDisplayLocal local(long id, String text, Date observed) {
+        CaseManagementNote note = new CaseManagementNote();
+        note.setId(id);
+        note.setNote(text);
+        note.setProviderNo(PROVIDER);
+        note.setObservation_date(observed);
+        note.setEncounter_type("");
+        note.setSigned(true);
+        note.setUuid("synthetic-" + id);
+        return new NoteDisplayLocal(null, note, List.of());
     }
 
     @Test

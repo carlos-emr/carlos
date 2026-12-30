@@ -283,6 +283,25 @@ class AppointmentDaySheetJspIntegrationTest {
         verify(PROVIDERS).getProvider(VIEWER);
     }
 
+    @ParameterizedTest
+    @CsvSource({"en,Quick links", "fr,Les liens rapides", "'de-DE,fr;q=0.9',Les liens rapides"})
+    @DisplayName("a stored HTTP health-number link stays visible with a localized explanation and no destination")
+    void shouldDisableExternalHttpQuickLink_whenItWouldExposeAHealthNumber(String languages, String explanation)
+            throws Exception {
+        PREFERENCE.getAppointmentScreenQuickLinks().add(new ProviderPreference.QuickLink(
+                "Old", "http://fake.example.invalid/?hin=${demographicHin}"));
+        Demographic chart = patient(501, "Firstchart");
+        chart.setHin("0000007478");
+        visit(11, 501, chart, "t", "09:00", "09:14");
+
+        var cell = cellOf(open("viewall", "0", languages), 11);
+
+        var disabled = cell.select("[role=link][aria-disabled=true]");
+        assertThat(disabled.text()).isEqualTo("Old");
+        assertThat(disabled.attr("title")).startsWith(explanation).contains("HTTPS");
+        assertThat(cell.html()).doesNotContain("fake.example.invalid", "0000007478");
+    }
+
     @Test
     @DisplayName("the page title shows the signed-in provider's name as text, whatever it contains")
     void shouldShowTheProvidersNameAsText_inThePageTitle() throws Exception {
@@ -556,7 +575,12 @@ class AppointmentDaySheetJspIntegrationTest {
     }
 
     private static Document open(String parameter, String value) throws Exception {
+        return open(parameter, value, "en");
+    }
+
+    private static Document open(String parameter, String value, String languages) throws Exception {
         return server.request(PAGE)
+                .header("Accept-Language", languages)
                 .parameter("year", String.valueOf(DAY.getYear()))
                 .parameter("month", String.valueOf(DAY.getMonthValue()))
                 .parameter("day", String.valueOf(DAY.getDayOfMonth()))

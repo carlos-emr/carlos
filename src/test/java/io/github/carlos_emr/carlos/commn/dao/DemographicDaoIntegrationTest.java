@@ -140,6 +140,15 @@ public class DemographicDaoIntegrationTest extends CarlosTestBase {
         patientEntityManager.flush();
         patientEntityManager.clear();
 
+        Demographic basic = patientEntityManager.find(Demographic.class, parent);
+        assertThat(org.hibernate.Hibernate.isInitialized(basic.getSubRecord())).isFalse();
+        assertThat(basic.getProvider()).isNull();
+        patientEntityManager.clear();
+        Demographic detail = demographicDao.getDemographicById(parent);
+        patientEntityManager.clear();
+        assertThat(detail.getProvider().getLastName()).isEqualTo("Clinician");
+        assertThat(detail.getSubRecord()).containsExactlyInAnyOrder(demo2.getDemographicNo(), demo3.getDemographicNo());
+
         var stats = patientEntityManager.getEntityManagerFactory().unwrap(SessionFactory.class).getStatistics();
         boolean enabled = stats.isStatisticsEnabled();
         stats.setStatisticsEnabled(true);

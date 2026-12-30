@@ -187,21 +187,9 @@
     }
 %>
 
+<%@ include file="../healthTrackerReturn.jspf" %>
 <%
     long startTimeToGetP = System.currentTimeMillis();
-
-    String module = "";
-    String htQueryString = "";
-    if (request.getParameter("htracker") != null) {
-        module = "htracker";
-        htQueryString = "&" + module;
-    }
-
-    if (request.getParameter("htracker") != null && request.getParameter("htracker").equals("slim")) {
-        module = "slim";
-        htQueryString = htQueryString + "=slim";
-    }
-
     String temp = "";
     if (request.getParameter("flowsheet") != null) {
         temp = request.getParameter("flowsheet");
@@ -379,6 +367,10 @@
             var form = document.createElement('form');
             form.method = 'post';
             form.action = 'FlowSheetCustomAction';
+            <% if (fromTracker) { %>
+            params.htracker = '<%= SafeEncode.forJavaScript(trackerMode) %>';
+            params.appointmentNo = '<%= SafeEncode.forJavaScript(trackerAppointmentNo) %>';
+            <% } %>
             for (var key in params) {
                 if (params[key] !== null && params[key] !== '') {
                     var input = document.createElement('input');
@@ -426,12 +418,12 @@
 
                     // When Edit Flowsheet was opened from the Health Tracker (&htracker)
                     // the back button has to return there, not to the plain flowsheet view.
-                    String flowsheetPath = request.getParameter("htracker") != null
+                    String flowsheetPath = fromTracker
                             ? "encounter/oscarMeasurements/ViewHealthTracker"
                             : "encounter/oscarMeasurements/ViewTemplateFlowSheet";
             %>
 
-            <a href="<%= request.getContextPath() %>/<%=flowsheetPath%>?demographic_no=<carlos:encode value='<%= demographic %>' context="uriComponent"/>&template=<carlos:encode value='<%= flowsheet %>' context="uriComponent"/><%=tracker%>"
+            <a href="<%= request.getContextPath() %>/<%=flowsheetPath%>?demographic_no=<carlos:encode value='<%= demographic %>' context="uriComponent"/>&template=<carlos:encode value='<%= flowsheet %>' context="uriComponent"/><%= SafeEncode.forHtmlAttribute(tracker + trackerVisitQuery) %>"
                class="btn btn-sm" title="go back to <carlos:encode value='<%= flowsheet %>' context="htmlAttribute"/> flowsheet"><i class="fa-solid fa-backward"></i></a>
 
             <%}%>
@@ -550,7 +542,7 @@ Flowsheet: <span style="font-weight:normal"><carlos:encode value='<%= displayNam
 		         		    if(mFlowsheet.getFlowSheetItem(mstring).getPreventionType()!=null){ %>
 		         		<i class="fa-solid fa-lock action-icon" style="opacity:0.6;" title="Prevention item - managed in Prevention module"></i>
 		                <%} else {%>
-		                <a href="<%= request.getContextPath() %>/encounter/oscarMeasurements/adminFlowsheet/ViewUpdateFlowsheet?flowsheet=<carlos:encode value='<%= temp %>' context="uriComponent"/>&measurement=<carlos:encode value='<%= mstring %>' context="uriComponent"/><%=demographicStr%><%=htQueryString%><%=scope==null?"":"&scope="+SafeEncode.forUriComponent(scope)%>" title="Edit" class="action-icon"><i class="fa-solid fa-pencil"></i></a>
+		                <a href="<%= request.getContextPath() %>/encounter/oscarMeasurements/adminFlowsheet/ViewUpdateFlowsheet?flowsheet=<carlos:encode value='<%= temp %>' context="uriComponent"/>&measurement=<carlos:encode value='<%= mstring %>' context="uriComponent"/><%=demographicStr%><%= SafeEncode.forHtmlAttribute(htQueryString) %><%=scope==null?"":"&scope="+SafeEncode.forUriComponent(scope)%>" title="Edit" class="action-icon"><i class="fa-solid fa-pencil"></i></a>
 		                <%}%>
 		               <%
 		                boolean isHidden = mFlowsheet.getFlowSheetItem(mstring).isHide();
@@ -578,7 +570,7 @@ Flowsheet: <span style="font-weight:normal"><carlos:encode value='<%= displayNam
 		               %>
 		                   <a href="javascript:void(0);"
 		                      title="Revert to settings from higher scope" class="action-icon"
-		                      onclick="if(confirm('Revert this measurement to settings from higher scope?')){submitFlowsheetCustom({method:'revertUpdate',flowsheet:'<carlos:encode value='<%= temp %>' context="javaScriptAttribute"/>',measurement:'<carlos:encode value='<%= mstring %>' context="javaScriptAttribute"/>'<%=demographic!=null?",demographic:'"+SafeEncode.forJavaScript(demographic)+"'":""%><%=!htQueryString.isEmpty()?",htracker:'"+SafeEncode.forJavaScript(htQueryString.contains("slim")?"slim":"true")+"'":""%><%=scope!=null?",scope:'"+SafeEncode.forJavaScript(scope)+"'":""%>});}"><i class="fa-solid fa-arrows-rotate"></i></a>
+		                      onclick="if(confirm('Revert this measurement to settings from higher scope?')){submitFlowsheetCustom({method:'revertUpdate',flowsheet:'<carlos:encode value='<%= temp %>' context="javaScriptAttribute"/>',measurement:'<carlos:encode value='<%= mstring %>' context="javaScriptAttribute"/>'<%=demographic!=null?",demographic:'"+SafeEncode.forJavaScript(demographic)+"'":""%><%=scope!=null?",scope:'"+SafeEncode.forJavaScript(scope)+"'":""%>});}"><i class="fa-solid fa-arrows-rotate"></i></a>
 		               <% } %>
 
 		                </td>
@@ -650,7 +642,7 @@ Flowsheet: <span style="font-weight:normal"><carlos:encode value='<%= displayNam
                                         <% if (isHigherScope) { %>
                                         <i class="fa-solid fa-lock action-icon" style="opacity:0.4;" title="Cannot remove - created at <carlos:encode value='<%= custLevel %>' context="htmlAttribute"/> level"></i>
                                         <% } else { %>
-                                        <a href="javascript:void(0);" onclick="submitFlowsheetCustom({method:'archiveMod',id:'<%=cust.getId()%>',flowsheet:'<carlos:encode value='<%= flowsheet %>' context="javaScriptAttribute"/>'<%=demographic!=null?",demographic:'"+SafeEncode.forJavaScriptAttribute(demographic)+"'":""%><%=!htQueryString.isEmpty()?",htracker:'"+SafeEncode.forJavaScriptAttribute(htQueryString.contains("slim")?"slim":"true")+"'":""%><%=scope!=null?",scope:'"+SafeEncode.forJavaScriptAttribute(scope)+"'":""%>});"
+                                        <a href="javascript:void(0);" onclick="submitFlowsheetCustom({method:'archiveMod',id:'<%=cust.getId()%>',flowsheet:'<carlos:encode value='<%= flowsheet %>' context="javaScriptAttribute"/>'<%=demographic!=null?",demographic:'"+SafeEncode.forJavaScriptAttribute(demographic)+"'":""%><%=scope!=null?",scope:'"+SafeEncode.forJavaScriptAttribute(scope)+"'":""%>});"
                                            class="action-icon"><i class="fa-solid fa-trash"></i></a>
                                         <% } %>
                                     </td>
@@ -713,9 +705,10 @@ Flowsheet: <span style="font-weight:normal"><carlos:encode value='<%= displayNam
                           action="FlowSheetCustomAction" method="post">
                         <%-- Round-trips the Health Tracker origin so FlowSheetCustomController's
                              result lands back on the tracker instead of the flowsheet view. --%>
-                        <%if (request.getParameter("htracker") != null) {%>
-                        <input type="hidden" name="htracker" value="<carlos:encode value='<%= module %>' context="htmlAttribute"/>"/>
-                        <%}%>
+                        <% if (fromTracker) { %>
+                        <input type="hidden" name="htracker" value="<%= SafeEncode.forHtmlAttribute(trackerMode) %>"/>
+                        <input type="hidden" name="appointmentNo" value="<%= SafeEncode.forHtmlAttribute(trackerAppointmentNo) %>"/>
+                        <% } %>
                         <input type="hidden" name="flowsheet" value="<carlos:encode value='<%= temp %>' context="htmlAttribute"/>"/>
                         <input type="hidden" name="method" value="save"/>
                         <%if (demographic != null) {%>

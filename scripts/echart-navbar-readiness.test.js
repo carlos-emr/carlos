@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const { chartActionUrlSource } = require('./lib/chart-action-url-source');
-const source = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/newCaseManagementView.js.jsp'), 'utf8');
+const source = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/newCaseManagementView.js'), 'utf8');
 const chartHelper = chartActionUrlSource(source);
 const ajaxSource = fs.readFileSync(path.join(__dirname, '../src/main/webapp/share/javascript/carlos-ajax.js'), 'utf8');
 const { watchNavbarRecovery } = require('./patient-photo-upload-playwright-checks');
@@ -14,7 +14,7 @@ const { consumeInjectedFault } = require('./echart-navbar-retry-playwright-check
 const start = source.indexOf('    function updateNavbarLoadState(');
 const end = source.indexOf('// display in place editor', start);
 assert.ok(start > 0 && end > start);
-const script = source.slice(start, end).replace(/<%--[\s\S]*?--%>/g, '');
+const script = source.slice(start, end);
 const loadDivStart = source.indexOf('    function loadDiv(');
 const loadDivEnd = source.indexOf('\n    /*', loadDivStart);
 assert.ok(loadDivStart > 0 && loadDivEnd > loadDivStart);
@@ -43,11 +43,11 @@ function makeDom() {
   return { elements, element };
 }
 
-function harness({ throwFirstSend = false, doctorPanels = [], patient = '2', appointment = 0 } = {}) {
+function harness({ throwFirstSend = false, doctorPanels = [], patient = '2', appointment = 0, dataset = {} } = {}) {
   const { elements, element } = makeDom();
   const requests = []; const errors = []; const timers = [];
   const context = {
-    window: {}, document: { getElementById: id => elements[id], createElement: () => element() },
+    window: {}, document: { body: { dataset }, getElementById: id => elements[id], createElement: () => element() },
     $: id => elements[id], Element: { remove: el => { delete elements[el.id]; } },
     Colour: new Proxy({}, { get: () => '#fff' }), ctx: '/carlos', echartDoctorPanels: doctorPanels, providerNo: '9', demographicNo: patient, appointmentNo: appointment,
     famHistoryLabel: 'Family', oMedsLabel: 'Other', riskFactorsLabel: 'Risk',
@@ -977,3 +977,13 @@ test('a single visible CPP panel keeps the visit on its listNotes reload URL', (
   assert.equal(loads[0].url.searchParams.get('chartContext'), 'tok1');
 });
 
+
+test('only the first Forms request carries the page opening', () => {
+  const h = harness({ dataset: {sidebarOpening: 'page', timelineOpening: 'page'} });
+  h.context.requestNavbarColumn('/reload', 'forms', 'cmd=forms', null);
+  const openings = h.requests.map(r => new URLSearchParams(r.options.postBody)).filter(p => p.has('formOpening'));
+  assert.equal(openings.length, 1);
+  assert.equal(openings[0].get('cmd'), 'forms');
+  assert.equal(openings[0].get('formOpening'), 'page');
+  assert.equal(h.context.document.body.dataset.timelineOpening, 'page');
+});

@@ -46,6 +46,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedConstruction;
 import org.mockito.MockedStatic;
@@ -284,7 +285,7 @@ class HealthTrackerUpdateControllerUnitTest {
         assertThat(result).isEqualTo("none");
         assertThat(response.getRedirectedUrl())
                 .isEqualTo("/carlos/encounter/oscarMeasurements/ViewHealthTracker"
-                        + "?demographic_no=111&template=tracker&ycoord=480");
+                        + "?demographic_no=111&appointmentNo=0&template=tracker&ycoord=480");
     }
 
     @Test
@@ -299,7 +300,7 @@ class HealthTrackerUpdateControllerUnitTest {
 
         assertThat(response.getRedirectedUrl())
                 .isEqualTo("/carlos/encounter/oscarMeasurements/ViewHealthTracker"
-                        + "?demographic_no=111&template=tracker");
+                        + "?demographic_no=111&appointmentNo=0&template=tracker");
     }
 
     @Test
@@ -322,12 +323,34 @@ class HealthTrackerUpdateControllerUnitTest {
     void shouldLinkSaveToOwnAppointment_whenPatientOpenedFromDaySheet() throws Exception {
         givenTrackerFlowsheet();
         request.addParameter("template", "tracker");
+        request.addParameter("appointmentNo", "501");
         givenCleanSubmission();
         request.getSession().setAttribute(ChartSessionKeys.currentAppointment("111"), "501");
         when(appointmentDao.find(501)).thenReturn(appointment(501, 111));
 
         action.execute(request, response, PageRequests.messages());
 
+        verify(submissionService).submit(any(), any(), eq(111), any(LoggedInInfo.class), eq(501),
+                nullable(String.class), anyString());
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"d", "D1", "t"})
+    @DisplayName("should save to the chart visit after another visit for this patient was selected")
+    void shouldUseChartVisit_whenAnotherVisitOfSamePatientWasOpened(String status) throws Exception {
+        givenTrackerFlowsheet();
+        request.addParameter("template", "tracker");
+        givenCleanSubmission();
+        request.addParameter("appointmentNo", "501");
+        request.getSession().setAttribute(ChartSessionKeys.currentAppointment("111"), "502");
+        Appointment original = appointment(501, 111);
+        original.setStatus(status);
+        when(appointmentDao.find(501)).thenReturn(original);
+
+        action.execute(request, response, PageRequests.messages());
+
+        assertThat(response.getRedirectedUrl()).endsWith("?demographic_no=111&appointmentNo=501&template=tracker");
         verify(submissionService).submit(any(), any(), eq(111), any(LoggedInInfo.class), eq(501),
                 nullable(String.class), anyString());
     }
@@ -363,6 +386,79 @@ class HealthTrackerUpdateControllerUnitTest {
 
         verify(submissionService).submit(any(), any(), eq(111), any(LoggedInInfo.class), eq(0),
                 nullable(String.class), anyString());
+        verifyNoInteractions(appointmentDao);
+    }
+
+    @Test
+    void shouldKeepChartWithoutVisit_whenSamePatientHasSessionAppointment() throws Exception {
+        givenTrackerFlowsheet();
+        request.addParameter("template", "tracker");
+        request.addParameter("appointmentNo", "0");
+        request.getSession().setAttribute(ChartSessionKeys.currentAppointment("111"), "503");
+        givenCleanSubmission();
+
+        action.execute(request, response, PageRequests.messages());
+
+        verify(submissionService).submit(any(), any(), eq(111), any(LoggedInInfo.class), eq(0),
+                nullable(String.class), anyString());
+        verifyNoInteractions(appointmentDao);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "-1", "+1", "5x", "2147483648"})
+    void shouldRejectSave_whenVisitMalformed(String value) throws Exception {
+        givenTrackerFlowsheet();
+        request.addParameter("template", "tracker");
+        request.addParameter("appointmentNo", value);
+
+        assertThat(action.execute(request, response, PageRequests.messages())).isEqualTo("none");
+
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+        verifyNoInteractions(appointmentDao, submissionService);
+    }
+
+    @Test
+    void shouldRejectSave_whenVisitAmbiguous() throws Exception {
+        givenTrackerFlowsheet();
+        request.addParameter("template", "tracker");
+        request.addParameter("appointmentNo", "501", "502");
+
+        assertThat(action.execute(request, response, PageRequests.messages())).isEqualTo("none");
+
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+        verifyNoInteractions(appointmentDao, submissionService);
+    }
+
+    @Test
+    void shouldRejectSave_whenVisitReassigned() throws Exception {
+        givenTrackerFlowsheet();
+        request.addParameter("template", "tracker");
+        request.addParameter("appointmentNo", "503");
+        when(appointmentDao.find(503)).thenReturn(appointment(503, 222));
+
+        assertThat(action.execute(request, response, PageRequests.messages())).isEqualTo("none");
+
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
+        verifyNoInteractions(submissionService);
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"D", "D "})
+    void shouldRejectSave_whenVisitDeleted(String status) throws Exception {
+        givenTrackerFlowsheet();
+        if (status != null) {
+            Appointment deleted = appointment(504, 111);
+            deleted.setStatus(status);
+            when(appointmentDao.find(504)).thenReturn(deleted);
+        }
+        request.addParameter("template", "tracker");
+        request.addParameter("appointmentNo", "504");
+
+        assertThat(action.execute(request, response, PageRequests.messages())).isEqualTo("none");
+
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
+        verifyNoInteractions(submissionService);
     }
 
     private static Appointment appointment(int id, int demographicNo) {

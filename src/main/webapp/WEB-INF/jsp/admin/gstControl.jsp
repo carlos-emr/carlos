@@ -51,9 +51,10 @@
     </c:if>
 
     <form action="${pageContext.request.contextPath}/admin/GstControl" method="post">
-        GST:<br>
+        <label for="gstPercent">GST:</label><br>
         <div class="input-group">
-            <input type="text" class="form-control" maxlength="3" inputmode="numeric" id="gstPercent" name="gstPercent"
+            <%-- Submit the full value for validation. Truncating 100.5 would save 100. --%>
+            <input type="text" class="form-control" inputmode="numeric" id="gstPercent" name="gstPercent"
                    value="<carlos:encode value='${gstControlModel.gstPercent}' context='htmlAttribute'/>"/>
             <span class="input-group-text">%</span>
         </div>

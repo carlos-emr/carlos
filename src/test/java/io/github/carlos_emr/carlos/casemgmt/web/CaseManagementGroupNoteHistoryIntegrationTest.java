@@ -10,6 +10,7 @@ import io.github.carlos_emr.carlos.commn.dao.GroupNoteDao;
 import io.github.carlos_emr.carlos.commn.dao.GroupNoteDaoImpl;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
+import io.github.carlos_emr.carlos.commn.dao.SecRoleDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
 import io.github.carlos_emr.carlos.commn.model.SystemPreferences;
@@ -49,6 +50,8 @@ class CaseManagementGroupNoteHistoryIntegrationTest extends CaseManagementNoteDa
     private DemographicDao demographics;
     @org.springframework.beans.factory.annotation.Autowired
     private SecuserroleDao activeRoleAssignments;
+    @org.springframework.beans.factory.annotation.Autowired
+    private SecRoleDao secRoleDao;
     @org.springframework.beans.factory.annotation.Autowired
     private SecObjPrivilegeDao privileges;
 
@@ -234,6 +237,7 @@ class CaseManagementGroupNoteHistoryIntegrationTest extends CaseManagementNoteDa
         entityManager.clear();
         SecurityInfoManagerImpl authority = new SecurityInfoManagerImpl();
         ReflectionTestUtils.setField(authority, "secUserRoleDao", activeRoleAssignments);
+        ReflectionTestUtils.setField(authority, "secRoleDao", secRoleDao);
         LoggedInInfo reader = mock(LoggedInInfo.class);
         when(reader.getLoggedInProviderNo()).thenReturn(providerNo);
         assertThat(authority.getRoles(reader)).extracting(Secuserrole::getRoleName).containsExactly("history_active");

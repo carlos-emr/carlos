@@ -27,16 +27,20 @@ import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementSearchBean;
 import io.github.carlos_emr.carlos.casemgmt.model.Issue;
 import io.github.carlos_emr.carlos.commn.model.Provider;
+import org.hibernate.SessionFactory;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledIfEnvironmentVariable;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.*;
@@ -1297,6 +1301,99 @@ public class CaseManagementNoteDaoIntegrationTest extends CaseManagementNoteDaoB
 
             // Then
             assertThat(result).isFalse();
+        }
+    }
+
+    /** Usage is determined by patient and code, but reported by displayed case issue ID. */
+    @Nested
+    @Tag("query")
+    @DisplayName("findUsedIssueIds")
+    class FindUsedIssueIds {
+
+        @Test
+        void shouldReturnOnlyRequestedPatientIssues_whenLinksAreRepeatedOrBelongToAnotherPatient() {
+            Issue shared = createIssue("USE01", "Linked only for the other patient");
+            CaseManagementIssue unused = createCaseManagementIssue("20210", shared);
+            CaseManagementIssue other = createCaseManagementIssue("20211", shared);
+            CaseManagementIssue used = createCaseManagementIssue("20210", createIssue("USE02", "Multiple notes"));
+            CaseManagementIssue blank = createCaseManagementIssue("20210", createIssue("", "Blank code"));
+            createNoteWithIssue("20211", "Other patient", new Date(), other);
+            createNoteWithIssue("20210", "First link", new Date(), used);
+            createNoteWithIssue("20210", "Second link", new Date(), used);
+            createNoteWithIssue("20210", "Blank code link", new Date(), blank);
+
+            List<Long> ids = List.of(unused.getId(), other.getId(), used.getId(), used.getId(), blank.getId());
+            assertThat(caseManagementNoteDAO.findUsedIssueIds(20210, ids))
+                    .containsExactlyInAnyOrder(used.getId(), blank.getId());
+            assertThat(caseManagementNoteDAO.findUsedIssueIds(20211, ids)).containsExactly(other.getId());
+            assertThat(caseManagementNoteDAO.haveIssue("", 20210)).isTrue();
+        }
+
+        @Test
+        void shouldMatchDatabaseCodeEquality_whenOnlyAHiddenResolvedIssueHasAnArchivedNote() {
+            CaseManagementIssue visible = createCaseManagementIssue("20212", createIssue("USE03", "Displayed"));
+            CaseManagementIssue variant = createCaseManagementIssue("20212", createIssue("use03", "Case variant"));
+            CaseManagementIssue hidden = createCaseManagementIssue("20212", createIssue("USE03", "Resolved"));
+            visible.setProgram_id(1);
+            hidden.setProgram_id(2);
+            hidden.setResolved(true);
+            hibernateTemplate.flush();
+            createNoteWithIssue("20212", "Archived link", new Date(), hidden).setArchived(true);
+            entityManager.flush();
+
+            Set<Long> used = caseManagementNoteDAO.findUsedIssueIds(20212, List.of(visible.getId(), variant.getId()));
+            assertThat(used).contains(visible.getId()).doesNotContain(hidden.getId());
+            // The generated H2 schema and production MariaDB collation differ on case.
+            assertThat(used.contains(variant.getId())).isEqualTo(caseManagementNoteDAO.haveIssue("use03", 20212));
+        }
+
+        @Test
+        @DisabledIfEnvironmentVariable(named = "CARLOS_TEST_MARIADB_SCHEMA", matches = "flyway",
+                disabledReason = "The published schema requires issue.code to be NOT NULL")
+        void shouldLeaveNullCodesUnused_evenWhenDirectlyLinked() {
+            CaseManagementIssue missing = createCaseManagementIssue("20213", createIssue(null, "Missing code"));
+            createNoteWithIssue("20213", "Null code link", new Date(), missing);
+
+            assertThat(caseManagementNoteDAO.haveIssue(null, 20213)).isFalse();
+            assertThat(caseManagementNoteDAO.findUsedIssueIds(20213, List.of(missing.getId()))).isEmpty();
+        }
+
+        @Test
+        void shouldUseOneStatementPerBatch_forEmptySmallAndLargeIssueLists() {
+            List<Long> ids = new ArrayList<>();
+            for (int i = 0; i < 40; i++) {
+                Issue issue = createIssue("BATCH" + i, "Synthetic issue " + i);
+                CaseManagementIssue patientIssue = createCaseManagementIssue("20214", issue);
+                ids.add(patientIssue.getId());
+                if (i == 8 || i == 39) {
+                    createNoteWithIssue("20214", "Linked issue " + i, new Date(), patientIssue);
+                }
+            }
+            var stats = entityManager.getEntityManagerFactory().unwrap(SessionFactory.class).getStatistics();
+            boolean enabled = stats.isStatisticsEnabled();
+            stats.setStatisticsEnabled(true);
+            try {
+                long before = stats.getPrepareStatementCount();
+                assertThat(caseManagementNoteDAO.findUsedIssueIds(20214, List.of())).isEmpty();
+                assertThat(stats.getPrepareStatementCount()).isEqualTo(before);
+                assertThat(caseManagementNoteDAO.findUsedIssueIds(20214, ids.subList(0, 9))).containsExactly(ids.get(8));
+                assertThat(stats.getPrepareStatementCount() - before).isEqualTo(1);
+                assertThat(caseManagementNoteDAO.findUsedIssueIds(20214, ids))
+                        .containsExactlyInAnyOrder(ids.get(8), ids.get(39));
+                assertThat(stats.getPrepareStatementCount() - before).isEqualTo(2);
+
+                // Put one real match on each side of the 500-ID batch boundary.
+                List<Long> many = new ArrayList<>(ids.subList(0, 39));
+                while (many.size() < 500) {
+                    many.add(-(long) many.size());
+                }
+                many.add(ids.get(39));
+                assertThat(caseManagementNoteDAO.findUsedIssueIds(20214, many))
+                        .containsExactlyInAnyOrder(ids.get(8), ids.get(39));
+                assertThat(stats.getPrepareStatementCount() - before).isEqualTo(4);
+            } finally {
+                stats.setStatisticsEnabled(enabled);
+            }
         }
     }
 

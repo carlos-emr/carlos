@@ -29,7 +29,7 @@
 // only after a run of consecutive failures so a persistent error cannot bring back the 1 req/s
 // loop #3589 fixed. A zero-note batch is still the end of the chart.
 //
-// This runs the real pagination state and functions from newCaseManagementView.js.jsp in a
+// This runs the real pagination state and functions from newCaseManagementView.js in a
 // sandbox whose CarlosAjax.updater hands every request back to the test.
 // scripts/echart-notes-pagination-retry-playwright-checks.js asserts the same in a browser.
 // Run with `npm run test:scripts`.
@@ -41,7 +41,7 @@ const vm = require('node:vm');
 const { chartActionUrlSource } = require('./lib/chart-action-url-source');
 
 const SOURCE = fs.readFileSync(
-  path.join(__dirname, '..', 'src', 'main', 'webapp', 'js', 'newCaseManagementView.js.jsp'),
+  path.join(__dirname, '..', 'src', 'main', 'webapp', 'js', 'newCaseManagementView.js'),
   'utf8',
 );
 
@@ -560,4 +560,14 @@ test('the scroll poll preserves a queued Load All on failure and still respects 
   assert.equal(s.requests.length, 1 + MAX_FAILED_LOADS);
   assert.equal(s.indicator.visible, true);
   assert.ok(!s.pollArmed());
+});
+
+test('only the initial notes request carries the page opening', () => {
+  const s = setup();
+  s.context.document.body = { dataset: { timelineOpening: 'page', sidebarOpening: 'page' } };
+  s.context.notesLoader(0, 20, 1);
+  s.context.notesLoader(0, 20, 1);
+  assert.equal(new URLSearchParams(s.requests[0].options.postBody).get('formOpening'), 'page');
+  assert.equal(new URLSearchParams(s.requests[1].options.postBody).has('formOpening'), false);
+  assert.equal(s.context.document.body.dataset.sidebarOpening, 'page');
 });

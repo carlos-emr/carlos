@@ -55,7 +55,7 @@ class EChartLayoutRegressionTest {
     private static final Path ENCOUNTER_STYLES =
             Path.of("src/main/webapp/css/encounterStyles.css");
     private static final Path NOTES_PAGINATION_JS =
-            Path.of("src/main/webapp/js/newCaseManagementView.js.jsp");
+            Path.of("src/main/webapp/js/newCaseManagementView.js");
 
     @Test
     @DisplayName("should render notes panel once via AJAX when rendering new encounter layout")
@@ -80,7 +80,7 @@ class EChartLayoutRegressionTest {
         String jsp = Files.readString(CHART_NOTES, StandardCharsets.UTF_8);
 
         assertThat(jsp).doesNotContain("layoutIncludesDependencies");
-        assertThat(jsp).contains("newCaseManagementView.js.jsp");
+        assertThat(jsp).contains("caseManagementScript.jspf");
         // Each render goes through notesLoadFirstPage() (#3609): the pagination state lives in
         // the page script, so a filter/save reload must start the offset over or the batches
         // between the first page and where paging had reached are never shown again; and the

@@ -348,13 +348,13 @@ test('the generic Save and Exit page supplies either legacy or BC-AR patient par
 });
 
 /**
- * The eChart's production hold and paste (newCaseManagementView.js.jsp) installed on the opener,
+ * The eChart's production hold and paste (newCaseManagementView.js) installed on the opener,
  * so completion is checked against what the chart itself does while Sign & Save checks the
  * sign-in: the note's controls are disabled and insertions are held for review.
  */
 function withChartPaste(f) {
   const vm = require('node:vm');
-  const source = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/newCaseManagementView.js.jsp'), 'utf8');
+  const source = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/newCaseManagementView.js'), 'utf8');
   const start = source.indexOf('    var noteSignPreflightPending');
   const end = source.indexOf('    function writeToEncounterNote(', start);
   assert.ok(start > 0 && end > start, 'the production hold and paste are present');

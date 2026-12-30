@@ -150,6 +150,13 @@ public class DocumentUploadServlet extends HttpServlet {
             return;
         }
 
+        try (var upload = new MohFileStore.RaUpload()) {
+            storeAndForward(request, response, upload);
+        }
+    }
+
+    private void storeAndForward(HttpServletRequest request, HttpServletResponse response,
+                                 MohFileStore.RaUpload upload) throws IOException, ServletException {
         String foldername = "", fileheader = "", forwardTo = "";
         forwardTo = CarlosProperties.getInstance().getProperty("RA_FORWORD");
         foldername = CarlosProperties.getInstance().getProperty("DOCUMENT_DIR");
@@ -163,7 +170,7 @@ public class DocumentUploadServlet extends HttpServlet {
         String providedFilename = request.getParameter("filename");
         if (providedFilename != null) {
             fileheader = storeNamedFile(URLDecoder.decode(providedFilename, "UTF-8"),
-                    foldername, inboxFolder, archiveFolder);
+                    upload, foldername, inboxFolder, archiveFolder);
             if (fileheader.isEmpty()) {
                 // The RA page then says the file was not imported, rather than a blank page.
                 request.setAttribute(IMPORT_FAILED_ATTRIBUTE, Boolean.TRUE);
@@ -187,12 +194,13 @@ public class DocumentUploadServlet extends HttpServlet {
                         try {
                             // The name is recorded only once the file is stored under it: naming a
                             // file that was not written would import whatever older file has it.
-                            String storedName = storeWithoutOverwriting(spool, requestedName, documentDir);
+                            String storedName = MohFileStore.storeWithoutOverwriting(
+                                    spool, requestedName, documentDir, upload);
                             fileheader = storedName;
 
                             if (CarlosProperties.getInstance().isPropertyActive("moh_file_management_enabled")) {
                                 // The file is stored and will import; only its inbox copy can be missing.
-                                MohFileStore.InboxCopy copy = copyToInbox(spool, storedName, inboxFolder);
+                                MohFileStore.InboxCopy copy = copyToInbox(upload, spool, storedName, inboxFolder);
                                 if (copy == MohFileStore.InboxCopy.NAME_TAKEN) {
                                     request.setAttribute(INBOX_NAME_TAKEN_ATTRIBUTE, Boolean.TRUE);
                                 } else if (copy == MohFileStore.InboxCopy.FAILED) {
@@ -225,6 +233,7 @@ public class DocumentUploadServlet extends HttpServlet {
 
         DocumentBean documentBean = new DocumentBean();
         request.setAttribute("documentBean", documentBean);
+        request.setAttribute(MohFileStore.RaUpload.class.getName(), upload);
         documentBean.setFilename(fileheader);
         RequestDispatcher dispatch = getServletContext().getRequestDispatcher(forwardTo);
         dispatch.forward(request, response);
@@ -240,8 +249,8 @@ public class DocumentUploadServlet extends HttpServlet {
     // FindSecBugs PATH_TRAVERSAL_IN: the directories are configuration; the file name is validated for containment via PathValidationUtils before use
     // FindSecBugs WEAK_FILENAMEUTILS: a name containing a null byte is refused before FilenameUtils.getName runs
     @SuppressFBWarnings(value = {"PATH_TRAVERSAL_IN", "WEAK_FILENAMEUTILS"}, justification = "PATH_TRAVERSAL_IN: the directories are configuration; the file name is validated for containment via PathValidationUtils before use. WEAK_FILENAMEUTILS: a name containing a null byte is refused before FilenameUtils.getName runs")
-    private static String storeNamedFile(String providedFilename, String foldername,
-            String inboxFolder, String archiveFolder) {
+    private static String storeNamedFile(String providedFilename, MohFileStore.RaUpload upload,
+            String foldername, String inboxFolder, String archiveFolder) {
         // FilenameUtils.getName keeps a null byte, which some file APIs read as the end of the
         // name; a Ministry file name never contains one.
         if (providedFilename.indexOf('\0') >= 0) {
@@ -250,7 +259,7 @@ public class DocumentUploadServlet extends HttpServlet {
         }
         // Validate and sanitize the filename to prevent path traversal
         String sanitizedFilename = FilenameUtils.getName(providedFilename);
-        if (sanitizedFilename == null || sanitizedFilename.isEmpty()) {
+        if (sanitizedFilename.isEmpty()) {
             MiscUtils.getLogger().error("Invalid filename provided: {}", LogSafe.sanitize(providedFilename)); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
             return "";
         }
@@ -281,7 +290,7 @@ public class DocumentUploadServlet extends HttpServlet {
                 return "";
             }
 
-            return storeWithoutOverwriting(providedFile.toPath(), sanitizedFilename, documentDirectory);
+            return MohFileStore.storeWithoutOverwriting(providedFile.toPath(), sanitizedFilename, documentDirectory, upload);
         } catch (IOException e) {
             MiscUtils.getLogger().error("Error processing file: {}", LogSafe.sanitize(sanitizedFilename), e);
             return "";
@@ -304,12 +313,13 @@ public class DocumentUploadServlet extends HttpServlet {
      */
     // FindSecBugs PATH_TRAVERSAL_IN: the inbox directory is configuration; the stored name was validated for containment and is validated again by MohFileStore
     @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "The inbox directory is configuration; the stored name was validated for containment and is validated again by MohFileStore")
-    private static MohFileStore.InboxCopy copyToInbox(Path spool, String storedName, String inboxFolder) {
+    private static MohFileStore.InboxCopy copyToInbox(MohFileStore.RaUpload upload, Path spool,
+                                                      String storedName, String inboxFolder) {
         if (inboxFolder == null || inboxFolder.isBlank()) {
             MiscUtils.getLogger().error("Ministry file management is on but ONEDT_INBOX is not set; the upload was not copied to the inbox");
             return MohFileStore.InboxCopy.FAILED;
         }
-        return MohFileStore.copyToInbox(spool, storedName, new File(inboxFolder));
+        return MohFileStore.copyToInbox(spool, storedName, new File(inboxFolder), upload);
     }
 
     /**

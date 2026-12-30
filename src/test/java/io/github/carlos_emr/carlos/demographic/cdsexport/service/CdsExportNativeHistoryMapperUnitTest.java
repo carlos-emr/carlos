@@ -1272,7 +1272,7 @@ class CdsExportNativeHistoryMapperUnitTest {
     @Test
     void shouldWriteMedicalHistoryTreatmentAndProcedure_inNotesBesideItsStandardElements()
             throws Exception {
-        // The Medical History editor (newCaseManagementView.js.jsp prepareExtraFields) shows
+        // The Medical History editor (newCaseManagementView.js prepareExtraFields) shows
         // Procedure Date, Treatment, Problem Status, Life Stage, Hide Cpp and Procedure beside
         // the two dates every section shows. PastHealth has no Treatment or procedure element,
         // nor an Age at Onset, which an item re-filed from Family History keeps.

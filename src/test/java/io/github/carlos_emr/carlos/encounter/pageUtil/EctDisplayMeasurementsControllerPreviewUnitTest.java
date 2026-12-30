@@ -187,10 +187,22 @@ class EctDisplayMeasurementsControllerPreviewUnitTest extends CarlosUnitTestBase
             settings.when(CarlosProperties::getInstance).thenReturn(properties);
             flowsheets.when(io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig::getInstance)
                     .thenReturn(flowsheetConfig);
-            var action = org.mockito.Mockito.spy(newController(EctDisplayMeasurementsController.class, security, flowsheetDao));
-            org.mockito.Mockito.doAnswer(call -> "encounter.LeftNavBar.Tracker".equals(call.getArgument(0))
-                    ? "Health Tracker" : "Measurements").when(action).getText(org.mockito.ArgumentMatchers.anyString());
+            var action = newController(EctDisplayMeasurementsController.class, security, flowsheetDao);
             assertThat(action.getInfo(bean, request, PageRequests.messages(), panel)).isTrue();
+            if (trackerEnabled) {
+                assertThat(panel.getItem(0).getURL())
+                        .contains("ViewHealthTracker?demographic_no=101&template=tracker&appointmentNo=0'");
+                // Use the checked chart visit, including 0 when the navbar dropped a foreign visit.
+                request.setParameter("appointmentNo", "999");
+                for (String visit : java.util.List.of("0", "501", "502")) {
+                    bean.appointmentNo = visit;
+                    var chart = new NavBarDisplayDAO();
+                    assertThat(action.getInfo(bean, request, PageRequests.messages(), chart)).isTrue();
+                    assertThat(chart.getItem(0).getURL())
+                            .contains("'viewTracker101_" + visit + "'",
+                                    "ViewHealthTracker?demographic_no=101&template=tracker&appointmentNo=" + visit + "'");
+                }
+            }
         }
 
         org.mockito.Mockito.verify(flowsheetDao, org.mockito.Mockito.never()).findAll();

@@ -204,8 +204,7 @@
                 data-episode="<%= SafeEncode.forHtmlAttribute(Colour.getInstance().episode) %>"
                 data-pregancies="<%= SafeEncode.forHtmlAttribute(Colour.getInstance().episode) %>"
                 data-contacts="<%= SafeEncode.forHtmlAttribute(Colour.getInstance().contacts) %>"></script>
-<!--js code for newCaseManagementView.jsp -->
-<script type="text/javascript" src="${carlos:forHtmlAttribute(ctx)}/js/newCaseManagementView.js.jsp"></script>
+<%@ include file="/WEB-INF/jsp/casemgmt/caseManagementScript.jspf" %>
 
             <%
                 int appointmentNoVal = 0;
@@ -372,10 +371,14 @@
             .chartspace-notes #cppBoxes { display: none !important; }
             .chartspace-notes #navigation-layout { display: block !important; }
             .chartspace-notes #content { margin: 0 !important; width: auto !important; left: 0 !important; right: 0 !important; }
+            .chartspace-notes #noteEditTxt { box-sizing: border-box; max-width: 100%; }
         </style>
         <% } %>
     </head>
-    <body id="body" class="encounter-layout<%= chartSpaceNotesOnly ? " chartspace-notes" : "" %>">
+    <%-- The two initial AJAX requests can arrive in either order. Each consumes its own copy once. --%>
+    <% String formOpening = java.util.UUID.randomUUID().toString(); %>
+    <body id="body" data-timeline-opening="<%= SafeEncode.forHtmlAttribute(formOpening) %>"
+          data-sidebar-opening="<%= SafeEncode.forHtmlAttribute(formOpening) %>" class="encounter-layout<%= chartSpaceNotesOnly ? " chartspace-notes" : "" %>">
     <jsp:include page="/WEB-INF/jsp/includes/spinner.jspf" flush="true"/>
     <div id="header">
         <jsp:include page="/WEB-INF/jsp/casemgmt/newEncounterHeader.jsp"/>

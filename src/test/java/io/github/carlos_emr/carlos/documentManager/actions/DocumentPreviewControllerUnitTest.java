@@ -46,6 +46,7 @@ import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.EformContentUnavailableException;
+import io.github.carlos_emr.carlos.utility.EformTextOverflowException;
 import io.github.carlos_emr.carlos.utility.PDFGenerationException;
 import jakarta.servlet.http.HttpServletRequest;
 import org.junit.jupiter.api.AfterEach;
@@ -741,6 +742,21 @@ class DocumentPreviewControllerUnitTest extends CarlosUnitTestBase {
                         + "\"errorMessage\":\"Failed to render eForm PDF.\"}");
         verify(mockSecurityInfoManager).hasPrivilege(mockLoggedInInfo, "_eform", SecurityInfoManager.READ, "123");
         verify(mockSecurityInfoManager, never()).hasPrivilege(mockLoggedInInfo, "_eform", SecurityInfoManager.READ, null);
+    }
+
+    @Test
+    void shouldExplainClippedTextWithoutOfferingApproval_whenPreviewCannotFit() throws Exception {
+        request.setParameter("method", "renderEFormPDF");
+        request.setParameter("eFormId", "42");
+        request.setParameter("demographicNo", "123");
+        when(mockEFormDataDao.find(42)).thenReturn(eFormData(123));
+        when(mockDocumentAttachmentManager.renderEform(mockLoggedInInfo, 42, (EFormRenderApproval) null))
+                .thenThrow(new EformTextOverflowException());
+
+        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(response.getContentAsString())
+                .contains("eform_text_overflow", "cut off in print")
+                .doesNotContain("renderApproval", "retryable");
     }
 
     @Test

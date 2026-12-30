@@ -389,6 +389,7 @@ class HrmUnreadableReportListUnitTest {
         document.setReportDate(new GregorianCalendar(2026, 2, 1).getTime());
         document.setTimeReceived(new GregorianCalendar(2026, 2, 2).getTime());
         when(documents.find(id)).thenReturn(document);
+        when(documents.findById(id)).thenReturn(List.of(document));
         if (fileExists) {
             Files.writeString(documentDir.resolve(document.getReportFile()), "<OmdCds xmlns=\"cds\"><Patient");
         }

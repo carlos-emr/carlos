@@ -28,7 +28,9 @@
 package io.github.carlos_emr.carlos.casemgmt.web;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Date;
+import java.util.LinkedHashSet;
 import java.util.List;
 
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteLinkDAO;
@@ -45,6 +47,9 @@ import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 
 public class NoteDisplayLocal implements NoteDisplay {
     private CaseManagementNote caseManagementNote;
+    // ChartNotesAjax owns these display objects. Never put this snapshot on a session or managed note.
+    private boolean linkLoaded;
+    private CaseManagementNoteLink latestLink;
     private boolean editable = false;
     private boolean readonly;
     private boolean groupNote;
@@ -164,29 +169,49 @@ public class NoteDisplayLocal implements NoteDisplay {
         return (caseManagementNote.getUuid());
     }
 
+    Long localNoteId() {
+        return caseManagementNote.getId();
+    }
+
+    /** A null result is a known absence, distinct from displays that still use lazy lookups. */
+    void setLatestLink(CaseManagementNoteLink link) {
+        latestLink = link;
+        linkLoaded = true;
+    }
+
+    private boolean linkedTo(Integer type) {
+        return latestLink != null && type.equals(latestLink.getTableName());
+    }
+
     public boolean isDocument() {
-        return (caseManagementNote.isDocumentNote());
+        return linkLoaded ? linkedTo(CaseManagementNoteLink.DOCUMENT) : caseManagementNote.isDocumentNote();
     }
 
     public boolean isEformData() {
-        return (caseManagementNote.isEformData());
+        return linkLoaded ? linkedTo(CaseManagementNoteLink.EFORMDATA) : caseManagementNote.isEformData();
     }
 
     public boolean isEmailNote() {
-        return (caseManagementNote.isEmailNote());
+        return linkLoaded ? linkedTo(CaseManagementNoteLink.EMAIL) : caseManagementNote.isEmailNote();
     }
 
     public CaseManagementNoteLink getNoteLink() {
+        if (linkLoaded) {
+            return latestLink;
+        }
         CaseManagementNoteLinkDAO cmDao = (CaseManagementNoteLinkDAO) SpringUtils.getBean(CaseManagementNoteLinkDAO.class);
         return cmDao.getLastLinkByNote(caseManagementNote.getId());
     }
 
     public boolean isRxAnnotation() {
-        return (caseManagementNote.isRxAnnotation());
+        return linkLoaded ? linkedTo(CaseManagementNoteLink.DRUGS) : caseManagementNote.isRxAnnotation();
     }
 
     public RxPrescriptionData.Prescription getRxFromAnnotation(CaseManagementNoteLink cmnl) {
-        return (caseManagementNote.getRxFromAnnotation(cmnl));
+        if (linkLoaded) {
+            return isRxAnnotation() ? caseManagementNote.loadLinkedPrescription(latestLink) : null;
+        }
+        return caseManagementNote.getRxFromAnnotation(cmnl);
     }
 
     public boolean isEditable() {
@@ -246,8 +271,17 @@ public class NoteDisplayLocal implements NoteDisplay {
     public ArrayList<String> getIssueDescriptions() {
         ArrayList<String> issueDescriptions = new ArrayList<String>();
 
-        for (CaseManagementIssue issue : caseManagementNote.getIssues())
-            issueDescriptions.add(issue.getIssue().getDescription());
+        // Unsaved drafts have only in-memory links. Persisted notes use the
+        // same snapshot as the CPP flags, including on a detached timeline.
+        Collection<CaseManagementIssue> issues = caseManagementNote.getId() == null
+                ? caseManagementNote.getIssues() : caseManagementIssues;
+        if (issues != null) {
+            // The legacy link table permits duplicate pairs. Preserve the
+            // original Set semantics of CaseManagementNote.issues.
+            for (CaseManagementIssue issue : new LinkedHashSet<>(issues)) {
+                issueDescriptions.add(issue.getIssue().getDescription());
+            }
+        }
 
         return (issueDescriptions);
     }
