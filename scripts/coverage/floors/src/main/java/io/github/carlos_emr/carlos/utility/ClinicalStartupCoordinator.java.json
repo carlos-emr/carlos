@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/utility/ClinicalStartupCoordinator.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 70,
+    "executableLines": 82,
     "lines": 91.43,
     "instructions": 89.57,
     "branches": 80.0,
-    "sourceBlob": "c14bb52eeffe0d4fc9491585744d93eb3ac30aca"
+    "sourceBlob": "ff84cdda5b2ba9dfbf2830afd5e8c07610241a05"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "8603ea67d43296f67050103ffe1cd420a2b3f6d2d338deb7692306308c442def"
 }

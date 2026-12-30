@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/SigAnswerComposer.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 274,
+    "executableLines": 305,
     "lines": 99.27007299270073,
     "instructions": 99.12578921806703,
     "branches": 94.15322580645162,
-    "sourceBlob": "4cd97590388ebb6e24cdde715d653099e2baf700"
+    "sourceBlob": "078990d391e478f53d789b06d76b583987b9c4a1"
   },
-  "evidenceSha256": "a67e96f22fa0a2c89cd16acbc44664b56dfea46faae00c8aae08c43cefe31076"
+  "evidenceSha256": "8603ea67d43296f67050103ffe1cd420a2b3f6d2d338deb7692306308c442def"
 }

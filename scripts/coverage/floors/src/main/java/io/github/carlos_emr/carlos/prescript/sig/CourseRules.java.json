@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/CourseRules.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 395,
-    "lines": 97.46835443037975,
-    "instructions": 96.52105676170547,
-    "branches": 89.25373134328358,
-    "sourceBlob": "67932cd4f2a7b9376b50db74fc3b3579de8937eb"
+    "executableLines": 406,
+    "lines": 97.53694581280789,
+    "instructions": 96.58711829612523,
+    "branches": 89.38053097345133,
+    "sourceBlob": "260bab50548b7e2ee11a3e9c574e99fc42bc183b"
   },
-  "evidenceSha256": "61fe2e9e7a72b3e70e787597cdfabfa16225d44a849ea599d328a5ed1747b8aa"
+  "evidenceSha256": "8603ea67d43296f67050103ffe1cd420a2b3f6d2d338deb7692306308c442def"
 }
