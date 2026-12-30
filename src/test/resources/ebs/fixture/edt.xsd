@@ -1,0 +1,209 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  SPDX-FileCopyrightText: 2026 CARLOS Contributors
+  SPDX-License-Identifier: AGPL-3.0-or-later
+
+  Local EDT tests check the CARLOS Java bindings against synthetic messages.
+  Ministry conformance requires independent validation with official schemas.
+-->
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+           xmlns:edt="http://edt.health.ontario.ca/"
+           targetNamespace="http://edt.health.ontario.ca/" elementFormDefault="unqualified">
+
+    <!-- Requests. The peer restores MTOM attachments before validating binary fields. -->
+    <xs:element name="info" type="edt:ByResourceId"/>
+    <xs:element name="submit" type="edt:ByResourceId"/>
+    <xs:element name="delete" type="edt:ByResourceId"/>
+    <xs:complexType name="ByResourceId">
+        <xs:sequence>
+            <xs:element name="resourceIDs" type="xs:integer" maxOccurs="100"/>
+        </xs:sequence>
+    </xs:complexType>
+
+    <xs:element name="download">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element name="resourceIDs" type="xs:integer" maxOccurs="5"/>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+    <xs:element name="getTypeList">
+        <xs:complexType/>
+    </xs:element>
+    <xs:element name="list">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element name="resourceType" type="xs:string" minOccurs="0"/>
+                <xs:element name="status" type="edt:Status" minOccurs="0"/>
+                <xs:element name="pageNo" type="xs:integer" minOccurs="0"/>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+    <xs:element name="upload">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element name="upload" type="edt:NewFile" maxOccurs="5"/>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+    <xs:complexType name="NewFile">
+        <xs:sequence>
+            <xs:element name="content" type="xs:base64Binary"/>
+            <xs:element name="description" type="xs:string" minOccurs="0"/>
+            <xs:element name="resourceType" type="xs:string"/>
+        </xs:sequence>
+    </xs:complexType>
+    <xs:element name="update">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element name="updates" type="edt:ReplacementFile" maxOccurs="5"/>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+    <xs:complexType name="ReplacementFile">
+        <xs:sequence>
+            <xs:element name="content" type="xs:base64Binary"/>
+            <xs:element name="resourceID" type="xs:integer"/>
+        </xs:sequence>
+    </xs:complexType>
+
+    <!-- Receipts and mailbox details end each row with the same resource fields. -->
+    <xs:element name="uploadResponse" type="edt:Receipt"/>
+    <xs:element name="updateResponse" type="edt:Receipt"/>
+    <xs:element name="submitResponse" type="edt:Receipt"/>
+    <xs:element name="deleteResponse" type="edt:Receipt"/>
+    <xs:complexType name="Receipt">
+        <xs:sequence>
+            <xs:element name="return">
+                <xs:complexType>
+                    <xs:sequence>
+                        <xs:element name="auditID" type="edt:AuditId"/>
+                        <xs:element name="response" type="edt:ReceiptRow" maxOccurs="unbounded"/>
+                    </xs:sequence>
+                </xs:complexType>
+            </xs:element>
+        </xs:sequence>
+    </xs:complexType>
+    <xs:complexType name="ReceiptRow">
+        <xs:sequence>
+            <xs:element name="description" type="xs:string" minOccurs="0"/>
+            <xs:group ref="edt:ResourceOutcome"/>
+        </xs:sequence>
+    </xs:complexType>
+
+    <xs:element name="listResponse" type="edt:Mailbox"/>
+    <xs:element name="infoResponse" type="edt:Mailbox"/>
+    <xs:complexType name="Mailbox">
+        <xs:sequence>
+            <xs:element name="return">
+                <xs:complexType>
+                    <xs:sequence>
+                        <xs:element name="auditID" type="edt:AuditId"/>
+                        <xs:element name="data" type="edt:MailboxRow" minOccurs="0" maxOccurs="50"/>
+                        <xs:element name="resultSize" type="xs:integer"/>
+                    </xs:sequence>
+                </xs:complexType>
+            </xs:element>
+        </xs:sequence>
+    </xs:complexType>
+    <xs:complexType name="MailboxRow">
+        <xs:sequence>
+            <xs:element name="createTimestamp" type="xs:dateTime"/>
+            <xs:element name="description" type="xs:string" minOccurs="0"/>
+            <xs:element name="resourceType" type="xs:string" minOccurs="0"/>
+            <xs:element name="modifyTimestamp" type="xs:dateTime" minOccurs="0"/>
+            <xs:group ref="edt:ResourceOutcome"/>
+        </xs:sequence>
+    </xs:complexType>
+    <xs:group name="ResourceOutcome">
+        <xs:sequence>
+            <xs:element name="resourceID" type="xs:integer"/>
+            <xs:element name="result" type="edt:Outcome"/>
+            <xs:element name="status" type="edt:Status"/>
+        </xs:sequence>
+    </xs:group>
+
+    <xs:element name="downloadResponse">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element name="return" type="edt:Downloads"/>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+    <xs:complexType name="Downloads">
+        <xs:sequence>
+            <xs:element name="auditID" type="edt:AuditId"/>
+            <xs:element name="data" type="edt:DownloadedFile" minOccurs="0" maxOccurs="5"/>
+        </xs:sequence>
+    </xs:complexType>
+    <xs:complexType name="DownloadedFile">
+        <xs:sequence>
+            <xs:element name="content" type="xs:base64Binary"/>
+            <xs:element name="resourceID" type="xs:integer"/>
+            <xs:element name="resourceType" type="xs:string"/>
+            <xs:element name="description" type="xs:string"/>
+            <xs:element name="result" type="edt:Outcome"/>
+        </xs:sequence>
+    </xs:complexType>
+
+    <xs:element name="getTypeListResponse">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element name="return" type="edt:FileTypes"/>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+    <xs:complexType name="FileTypes">
+        <xs:sequence>
+            <xs:element name="auditID" type="edt:AuditId"/>
+            <xs:element name="data" type="edt:FileType" maxOccurs="unbounded"/>
+        </xs:sequence>
+    </xs:complexType>
+    <xs:complexType name="FileType">
+        <xs:sequence>
+            <xs:element name="access" type="edt:Access"/>
+            <xs:element name="descriptionEn" type="xs:string"/>
+            <xs:element name="descriptionFr" type="xs:string"/>
+            <xs:element name="groupRequired" type="xs:boolean"/>
+            <xs:element name="resourceType" type="xs:string"/>
+            <xs:element name="result" type="edt:Outcome"/>
+            <xs:element name="csns" type="edt:CsnPair" minOccurs="0" maxOccurs="unbounded"/>
+        </xs:sequence>
+    </xs:complexType>
+    <xs:complexType name="CsnPair">
+        <xs:sequence>
+            <xs:element name="soloCsn" type="xs:string" minOccurs="0"/>
+            <xs:element name="groupCsn" type="xs:string" minOccurs="0"/>
+        </xs:sequence>
+    </xs:complexType>
+
+    <xs:complexType name="Outcome">
+        <xs:sequence>
+            <xs:element name="code" type="xs:string"/>
+            <xs:element name="msg" type="xs:string"/>
+        </xs:sequence>
+    </xs:complexType>
+    <xs:simpleType name="AuditId">
+        <xs:restriction base="xs:string">
+            <xs:pattern value="[0-9A-F]{8}-[0-9A-F]{4}-4[0-9A-F]{3}-[89AB][0-9A-F]{3}-[0-9A-F]{12}"/>
+        </xs:restriction>
+    </xs:simpleType>
+    <xs:simpleType name="Access">
+        <xs:restriction base="xs:string">
+            <xs:enumeration value="UPLOAD"/>
+            <xs:enumeration value="DOWNLOAD"/>
+            <xs:enumeration value="BOTH"/>
+        </xs:restriction>
+    </xs:simpleType>
+    <xs:simpleType name="Status">
+        <xs:restriction base="xs:string">
+            <xs:enumeration value="UPLOADED"/>
+            <xs:enumeration value="SUBMITTED"/>
+            <xs:enumeration value="WIP"/>
+            <xs:enumeration value="DOWNLOADABLE"/>
+            <xs:enumeration value="DELETED"/>
+            <xs:enumeration value="APPROVED"/>
+            <xs:enumeration value="DENIED"/>
+        </xs:restriction>
+    </xs:simpleType>
+</xs:schema>

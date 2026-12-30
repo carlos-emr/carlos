@@ -1,0 +1,133 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  SPDX-FileCopyrightText: 2026 CARLOS Contributors
+  SPDX-License-Identifier: AGPL-3.0-or-later
+
+  The local peer checks synthetic ten-digit numbers and JAXB message shapes.
+  Ministry conformance requires independent validation with official schemas.
+-->
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+           xmlns:hcv="http://hcv.health.ontario.ca/"
+           targetNamespace="http://hcv.health.ontario.ca/" elementFormDefault="unqualified">
+
+    <xs:element name="validate">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element name="requests" type="hcv:Batch"/>
+                <xs:element name="locale" type="hcv:Locale" minOccurs="0"/>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+    <xs:complexType name="Batch">
+        <xs:sequence>
+            <xs:element name="hcvRequest" type="hcv:Card" maxOccurs="100"/>
+        </xs:sequence>
+    </xs:complexType>
+    <xs:complexType name="Card">
+        <xs:sequence>
+            <xs:element name="healthNumber" type="hcv:HealthNumber"/>
+            <xs:element name="versionCode" type="hcv:VersionCode"/>
+            <xs:element name="feeServiceCodes" type="xs:string" minOccurs="0" maxOccurs="5" nillable="true"/>
+        </xs:sequence>
+    </xs:complexType>
+    <xs:simpleType name="Locale">
+        <xs:restriction base="xs:string">
+            <xs:enumeration value=""/>
+            <xs:enumeration value="  "/>
+            <xs:enumeration value="en"/>
+            <xs:enumeration value="fr"/>
+        </xs:restriction>
+    </xs:simpleType>
+    <xs:simpleType name="VersionCode">
+        <xs:restriction base="xs:string">
+            <xs:pattern value="[A-Z]{0,2}"/>
+        </xs:restriction>
+    </xs:simpleType>
+    <xs:simpleType name="HealthNumber">
+        <xs:restriction base="xs:string">
+            <xs:pattern value="[1-9][0-9]{9}"/>
+        </xs:restriction>
+    </xs:simpleType>
+
+    <xs:element name="validateResponse">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element name="results" type="hcv:BatchReply"/>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+    <xs:complexType name="BatchReply">
+        <xs:sequence>
+            <xs:element name="auditUID" type="xs:string"/>
+            <xs:element name="results" type="hcv:CardReply" maxOccurs="unbounded" nillable="true"/>
+        </xs:sequence>
+    </xs:complexType>
+    <xs:complexType name="CardReply">
+        <xs:sequence>
+            <xs:element name="dateOfBirth" type="xs:dateTime" minOccurs="0"/>
+            <xs:element name="expiryDate" type="xs:dateTime" minOccurs="0"/>
+            <xs:element name="firstName" type="xs:string" minOccurs="0"/>
+            <xs:element name="gender" type="hcv:Gender" minOccurs="0"/>
+            <xs:element name="healthNumber" type="hcv:HealthNumber"/>
+            <xs:element name="lastName" type="xs:string" minOccurs="0"/>
+            <xs:element name="responseAction" type="xs:string"/>
+            <xs:element name="responseCode" type="xs:string"/>
+            <xs:element name="responseDescription" type="xs:string"/>
+            <xs:element name="responseID" type="hcv:ResponseId"/>
+            <xs:element name="secondName" type="xs:string" minOccurs="0"/>
+            <xs:element name="versionCode" type="hcv:VersionCode"/>
+            <xs:element name="feeServiceDetails" type="hcv:FeeReply" minOccurs="0" maxOccurs="unbounded"/>
+        </xs:sequence>
+    </xs:complexType>
+    <xs:complexType name="FeeReply">
+        <xs:sequence>
+            <xs:element name="feeServiceCode" type="xs:string"/>
+            <xs:element name="feeServiceDate" type="xs:dateTime" minOccurs="0"/>
+            <xs:element name="feeServiceResponseCode" type="xs:string"/>
+            <xs:element name="feeServiceResponseDescription" type="xs:string"/>
+        </xs:sequence>
+    </xs:complexType>
+    <xs:simpleType name="Gender">
+        <xs:restriction base="xs:string">
+            <xs:enumeration value="M"/>
+            <xs:enumeration value="F"/>
+        </xs:restriction>
+    </xs:simpleType>
+    <xs:simpleType name="ResponseId">
+        <xs:restriction base="xs:string">
+            <xs:enumeration value="SUCCESS"/>
+            <xs:enumeration value="NOT_10_DIGITS"/>
+            <xs:enumeration value="FAILED_MOD10"/>
+            <xs:enumeration value="INFO_NOT_AVAIL"/>
+            <xs:enumeration value="IS_IN_DISTRIBUTED_STATUS"/>
+            <xs:enumeration value="LOST_STATE"/>
+            <xs:enumeration value="LOST_STATE_ND"/>
+            <xs:enumeration value="DAMAGED_STATE"/>
+            <xs:enumeration value="DAMAGED_STATE_ND"/>
+            <xs:enumeration value="IS_VOID_NEVER_ISS"/>
+            <xs:enumeration value="IS_VOID_NEVER_ISS_ND"/>
+            <xs:enumeration value="IS_CANCELLED_OR_VOIDED"/>
+            <xs:enumeration value="IS_CANCELLED_OR_VOIDED_ND"/>
+            <xs:enumeration value="IS_STOLEN"/>
+            <xs:enumeration value="IS_STOLEN_ND"/>
+            <xs:enumeration value="INVALID_VERSION_CODE"/>
+            <xs:enumeration value="INVALID_VERSION_CODE_ND"/>
+            <xs:enumeration value="RETURNED_MAIL"/>
+            <xs:enumeration value="RETURNED_MAIL_ND"/>
+            <xs:enumeration value="IS_THC"/>
+            <xs:enumeration value="IS_THC_ND"/>
+            <xs:enumeration value="IS_RQ_HAS_EXPIRED"/>
+            <xs:enumeration value="IS_RQ_HAS_EXPIRED_ND"/>
+            <xs:enumeration value="IS_RQ_FUTURE_ISSUE"/>
+            <xs:enumeration value="IS_RQ_FUTURE_ISSUE_ND"/>
+            <xs:enumeration value="HAS_NOTICE"/>
+            <xs:enumeration value="HAS_NOTICE_ND"/>
+            <xs:enumeration value="IS_ON_ACTIVE_ROSTER"/>
+            <xs:enumeration value="IS_ON_ACTIVE_ROSTER_ND"/>
+            <xs:enumeration value="NOT_ON_ACTIVE_ROSTER"/>
+            <xs:enumeration value="NOT_ON_ACTIVE_ROSTER_ND"/>
+            <xs:enumeration value="IS_NOT_ELIGIBLE"/>
+            <xs:enumeration value="IS_NOT_ELIGIBLE_ND"/>
+        </xs:restriction>
+    </xs:simpleType>
+</xs:schema>

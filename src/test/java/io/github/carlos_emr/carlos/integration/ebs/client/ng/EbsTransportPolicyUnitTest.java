@@ -17,7 +17,6 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.URI;
 import java.net.URL;
-import java.net.URLClassLoader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -64,24 +63,32 @@ class EbsTransportPolicyUnitTest {
 
     @ParameterizedTest
     @ValueSource(classes = {HCValidation.class, EDTDelegate.class})
-    void shouldReportMissingWsdl_whenTheInstallationIsIncomplete(Class<?> contract) throws Exception {
-        // Hide just the selected contract without modifying the shared test classpath.
-        var resource = contract == HCValidation.class ? "hcv/" : "edt/";
-        var classes = EdtClientBuilder.class.getProtectionDomain().getCodeSource().getLocation();
-        try (var loader = new URLClassLoader(new URL[]{classes}, EdtClientBuilder.class.getClassLoader()) {
-            Class<?> loadBuilder() throws ClassNotFoundException {
-                return findClass(EdtClientBuilder.class.getName());
-            }
-            @Override public URL getResource(String name) {
-                return name.startsWith("META-INF/ontario/" + resource) ? null : super.getResource(name);
-            }
-        }) {
-            var type = loader.loadBuilder();
-            var builder = type.getConstructor().newInstance();
-            var build = type.getMethod("build", Class.class);
-            assertThatThrownBy(() -> build.invoke(builder, contract))
-                    .cause().isInstanceOf(WebServiceException.class).hasMessageContaining("Missing packaged Ontario WSDL: " + resource);
+    void shouldBuildBothClientsWithoutPackagedContracts(Class<?> contract) throws Exception {
+        var config = new EdtClientBuilderConfig();
+        config.setServiceUrl("https://localhost/ebs");
+        try (var port = (java.io.Closeable) new EdtClientBuilder(config).build(contract)) {
+            assertThat(port).isInstanceOf(contract);
         }
+    }
+
+    @Test
+    void shouldFailOnIncompleteOrChangedReferenceFiles() throws Exception {
+        assertThatThrownBy(() -> OntarioTestContracts.load("  "))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("Empty");
+        assertThatThrownBy(() -> OntarioTestContracts.load(directory.toString()))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("Missing Ontario contract");
+        var pins = new java.util.Properties();
+        try (var stream = getClass().getResourceAsStream("/wsdl/models.properties")) {
+            pins.load(stream);
+        }
+        for (String key : pins.stringPropertyNames()) {
+            if (!key.startsWith(OntarioTestContracts.PREFIX)) continue;
+            var path = directory.resolve(key.substring(OntarioTestContracts.PREFIX.length()));
+            Files.createDirectories(path.getParent());
+            Files.writeString(path, "synthetic replacement");
+        }
+        assertThatThrownBy(() -> OntarioTestContracts.load(directory.toString()))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("SHA-256 mismatch");
     }
 
     @Test

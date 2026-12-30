@@ -116,7 +116,7 @@ class EdtClientBuilderTransportUnitTest {
     }
 
     @Test
-    void shouldRejectInvalidOntarioPayloads_againstArchivedSchemas() throws Exception {
+    void shouldRejectInvalidOntarioPayloads_againstSelectedSchemas() throws Exception {
         EbsOperationChecks.rejectMalformedXml();
     }
 

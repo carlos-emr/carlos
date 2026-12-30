@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  SPDX-FileCopyrightText: 2026 CARLOS Contributors
+  SPDX-License-Identifier: AGPL-3.0-or-later
+
+  Synthetic Metro port discovery test. Only one sample operation is needed here.
+-->
+<definitions xmlns="http://schemas.xmlsoap.org/wsdl/" xmlns:xs="http://www.w3.org/2001/XMLSchema"
+             xmlns:soap="http://schemas.xmlsoap.org/wsdl/soap/"
+             xmlns:tns="http://hcv.health.ontario.ca/" targetNamespace="http://hcv.health.ontario.ca/">
+  <types>
+    <xs:schema><xs:import namespace="http://hcv.health.ontario.ca/" schemaLocation="hcv.xsd"/></xs:schema>
+  </types>
+  <message name="Input"><part name="body" element="tns:validate"/></message>
+  <message name="Output"><part name="body" element="tns:validateResponse"/></message>
+  <portType name="Probe">
+    <operation name="validate">
+      <input message="tns:Input"/>
+      <output message="tns:Output"/>
+    </operation>
+  </portType>
+  <binding name="ProbeBinding" type="tns:Probe">
+    <soap:binding style="document" transport="http://schemas.xmlsoap.org/soap/http"/>
+    <operation name="validate">
+      <soap:operation soapAction=""/>
+      <input><soap:body use="literal"/></input>
+      <output><soap:body use="literal"/></output>
+    </operation>
+  </binding>
+  <service name="HCValidationService">
+    <port name="HCValidationPort.0" binding="tns:ProbeBinding"><soap:address location="https://localhost/fixture/0"/></port>
+    <port name="HCValidationPort.1" binding="tns:ProbeBinding"><soap:address location="https://localhost/fixture/1"/></port>
+  </service>
+</definitions>
