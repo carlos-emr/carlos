@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/web/LabDisplayHelper.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 90,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "d7ff4db959721a1b5787a762a5072a3b52830035"
+    "executableLines": 3,
+    "sourceBlob": "b04c62fedf2472fbe185f7f57c303d2e36784d40"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "1c4c414f445e7c63e2256f0798b106923b2b91812e3717e65e53ba993388d5a4"
 }
