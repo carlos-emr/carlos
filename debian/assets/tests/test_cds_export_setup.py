@@ -131,6 +131,88 @@ class TestCdsExportSetup(unittest.TestCase):
         self.run_setup(True)
         self.assertEqual(original, self.props.read_bytes())
 
+    def test_escaped_zone_and_continuation_supply_the_same_clinic_zone_without_rewriting(self):
+        original = (b"! keep operator settings\r\nother=unchanged\\:value\r\n"
+                    b"cds.import.clinicalZone=America/Vancouver\r\n"
+                    b"\tcds.import.clinicalZone : America\\u002fTor\\\r\n \fonto\r\n")
+        self.props.write_bytes(original)
+        self.assertIn("CDS_SETUP_MISSING cds.export.clinicalZone", self.run_setup(False, 2))
+        self.assertEqual(original, self.props.read_bytes())
+        self.run_setup(True)
+        configured = self.props.read_bytes()
+        self.assertTrue(configured.startswith(original))
+        self.assertIn(b"\ncds.export.clinicalZone=America/Toronto\n", configured)
+        for repair in (False, True):
+            self.assertEqual(self.run_setup(repair).strip(), "CDS_SETUP_READY")
+            self.assertEqual(configured, self.props.read_bytes())
+
+    def test_decoded_roots_and_identifiers_select_the_existing_paths(self):
+        self.run_setup(True)
+        # A literal backslash, a supplementary character and a trailing space are part of this name.
+        selection = self.state / "test\\folder \U0001f4c1 "
+        selection.mkdir(mode=0o700)
+        text = self.props.read_text().replace(str(self.state / "selection"),
+                                             str(self.state) + r"/test\\folder\ \uD83D\uDCC1\ ")
+        text = text.replace(str(self.root), str(self.root).replace("/", r"\u002F"))
+        text = text.replace("America/Vancouver", r"America\/Vancouver")
+        text = text.replace("=local\n", r"=loc\u0061l" + "\n")
+        self.props.write_text(text)
+        for repair in (False, True):
+            self.assertEqual(self.run_setup(repair).strip(), "CDS_SETUP_READY")
+            self.assertEqual(text, self.props.read_text())
+
+    def assert_refused_before_provisioning(self, text, diagnostic):
+        original = text.encode("latin1")
+        self.props.write_bytes(original)
+        for repair in (False, True):
+            report = self.run_setup(repair, 2)
+            self.assertIn(diagnostic, report.splitlines())
+            self.assertNotIn("SENTINEL", report)
+            self.assertEqual(original, self.props.read_bytes())
+            self.assertFalse(self.state.exists())
+            self.assertFalse(self.keys.exists())
+            self.assertFalse((self.config / "cds-export-policy").exists())
+
+    def test_malformed_escapes_and_ambiguous_keys_refuse_both_operations(self):
+        for setting in (r"cds.export.clinicalZone=America\u00ZZToronto",
+                        r"cds.export.clinicalZone=America\uu002fToronto",
+                        r"cds.export.policyRoot=/SENTINEL\u12",
+                        r"cds.export.selectionRoot=/SENTINEL\uD800",
+                        r"cds.export.settings\u0052oot=/SENTINEL",
+                        "cds.export.clinicalZone=America/SENTINEL\\"):
+            with self.subTest(setting=setting):
+                self.assert_refused_before_provisioning(setting + "\n", "CDS_SETUP_PROPERTIES")
+
+    def test_dot_components_in_any_root_are_rejected_before_path_normalization(self):
+        roots = {"cds.export.store.local.root": self.state / "store",
+                 "cds.export.selectionRoot": self.state / "selection",
+                 "cds.import.stagingRoot": self.state / "import",
+                 "cds.export.settingsRoot": self.state / "settings",
+                 "cds.export.policyRoot": self.config / "cds-export-policy",
+                 "cds.export.masterKeyRoot": self.keys}
+        for key, path in roots.items():
+            for component in (".", r"\u002e", ".."):
+                with self.subTest(key=key, component=component):
+                    self.assert_refused_before_provisioning(
+                        f"{key}={path.parent}/{component}/{path.name}\n", "CDS_SETUP_DIRECTORY " + key)
+
+    def test_active_custom_store_must_be_an_absolute_normalized_path_without_controls(self):
+        key = "cds.export.store.archive.root"
+        for path in ("", "SENTINEL", "/SENTINEL/.", r"/SENTINEL\u002f..", "/SENTINEL\f",
+                     r"/SENTINEL\t", r"/SENTINEL\n", r"/SENTINEL\u0000", r"/SENTINEL\u007f",
+                     r"/SENTINEL\u009F", "/" + "a" * 8192):
+            with self.subTest(path=path[:32]):
+                self.assert_refused_before_provisioning(
+                    f"cds.export.store.active=archive\n{key}={path}\n", "CDS_SETUP_DIRECTORY " + key)
+
+    def test_root_length_is_measured_in_java_utf16_units(self):
+        root = self.configure.__globals__["configured_root"]
+        longest = "/a" + "\U0001f4c1" * 4095
+        self.assertEqual(root(longest), Path(longest))
+        with self.assertRaises(ValueError):
+            root(longest + "b")
+        self.assertEqual(root("//var///lib/"), Path("/var/lib"))
+
     def test_service_ancestry_is_only_valid_for_existing_private_data(self):
         self.run_setup(True)
         custom = self.state / "custom"

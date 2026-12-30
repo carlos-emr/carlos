@@ -17,6 +17,7 @@
 # CARLOS EMR Project
 # https://github.com/carlos-emr/carlos
 """Provision the installed CDS paths while the caller holds the package provisioning lock."""
+import io
 import os
 import pwd
 import re
@@ -33,26 +34,56 @@ PREFIX = "cds.export."
 ISOLATED_ROOTS = ("/root", "/home", "/run/user", "/tmp", "/var/tmp")
 
 
+def property_value(text):
+    """Decode a Latin-1 Properties.load value once, after joining its physical lines."""
+    def decode(match):
+        escape = match[1]
+        if escape == "u":
+            raise ValueError("invalid Unicode escape")
+        if escape.startswith("u"):
+            return chr(int(escape[1:], 16))
+        return {"t": "\t", "r": "\r", "n": "\n", "f": "\f"}.get(escape, escape)
+
+    value = re.sub(r"\\(u[0-9a-fA-F]{4}|.)", decode, text)
+    # Java escapes represent UTF-16 code units. Join pairs and refuse lone surrogates.
+    return value.encode("utf-16-le", "surrogatepass").decode("utf-16-le")
+
+
 def settings(text):
     """Never append an overriding definition when the existing syntax is ambiguous."""
     values = {}
-    pending = ""
-    for line in text.splitlines():
-        line = pending + line.lstrip()
-        if not line or line.startswith(("#", "!")):
+    pending = None
+    # Properties.load uses only CR, LF and CRLF as physical line endings.
+    for line in io.StringIO(text, newline=None):
+        line = line.removesuffix("\n").lstrip(" \t\f")
+        if pending is not None:
+            line = pending + line
+        elif not line or line.startswith(("#", "!")):
             continue
         if (len(line) - len(line.rstrip("\\"))) % 2:
             pending = line[:-1]
             continue
-        pending = ""
-        key, _, value = re.match(r"([^=:\s]+)(\s*[:=]?\s*)(.*)$", line).groups()
+        pending = None
+        key, value = re.fullmatch(r"([^=: \t\f]*)[ \t\f]*[:=]?[ \t\f]*(.*)", line).groups()
         if "\\" in key:
             raise ValueError("escaped key")
-        if key.startswith((PREFIX, "cds.import.")) or key == "CARLOS_TZ":
+        if key.startswith((PREFIX, "cds.import.")):
+            values[key] = property_value(value)
+        elif key == "CARLOS_TZ":  # carlos-emr.env is a shell environment file.
             values[key] = value.strip()
-    if pending:
+    if pending is not None:
         raise ValueError("unfinished property")
     return values
+
+
+def configured_root(value):
+    """Apply CdsExportProtectedFiles.absolute before Path can discard a dot component."""
+    if (not value.startswith("/") or len(value.encode("utf-16-le")) > 2 * 8192
+            or re.search(r"[\x00-\x1f\x7f-\x9f]", value)
+            or any(part in (".", "..") for part in value.split("/"))):
+        raise ValueError("invalid root")
+    # Java's Unix paths collapse repeated slashes, including an initial pair.
+    return Path("/" + value.lstrip("/"))
 
 
 def safe_path(path, data_owner=0, *, managed_target=False):
@@ -173,12 +204,12 @@ def configure(repair):
             print("CDS_SETUP_ACCESS carlos.properties")
             return 2
         content = read_properties(props, properties_info)
+        values = settings(content.decode("latin1"))
     except (OSError, ValueError):
         print("CDS_SETUP_PROPERTIES")
         return 2
-    values = settings(content.decode("latin1"))
-    zone = values.get(PREFIX + "clinicalZone") or values.get("cds.import.clinicalZone")
-    if not zone:
+    zone = values.get(PREFIX + "clinicalZone", values.get("cds.import.clinicalZone"))
+    if zone is None:
         zone = settings((CONFIG / "carlos-emr.env").read_text(encoding="latin1")).get("CARLOS_TZ", "").strip("'\"")
     try:
         ZoneInfo(zone)
@@ -207,12 +238,6 @@ def configure(repair):
     if not repair:
         for key in missing:
             print("CDS_SETUP_MISSING", key)
-    problems = []
-    try:
-        if not directory(STATE, 0, gid, 0o750, repair):
-            problems.append("CDS_SETUP_STATE")
-    except (OSError, ValueError):
-        problems.append("CDS_SETUP_STATE")
     store = config[PREFIX + "store.active"]
     if not re.fullmatch("[A-Za-z0-9][A-Za-z0-9_-]{0,63}", store):
         print("CDS_SETUP_STORE_INVALID")
@@ -221,8 +246,23 @@ def configure(repair):
             (PREFIX + "selectionRoot", STATE / "selection"), ("cds.import.stagingRoot", STATE / "import")]
     if managed:
         data.append((PREFIX + "settingsRoot", STATE / "settings"))
+    protected = [(PREFIX + "policyRoot", policy), (PREFIX + "masterKeyRoot", keys)]
+    # Validate all configured roots before creating even the default directories.
+    roots = {}
+    for key, _ in data + protected:
+        try:
+            roots[key] = configured_root(config.get(key, ""))
+        except ValueError:
+            print("CDS_SETUP_DIRECTORY", key)
+            return 2
+    problems = []
+    try:
+        if not directory(STATE, 0, gid, 0o750, repair):
+            problems.append("CDS_SETUP_STATE")
+    except (OSError, ValueError):
+        problems.append("CDS_SETUP_STATE")
     for key, default in data:
-        path = Path(config.get(key, ""))
+        path = roots[key]
         writable = key != PREFIX + "selectionRoot"
         try:
             if not directory(path, uid, gid, 0o700, repair and path == default):
@@ -233,8 +273,8 @@ def configure(repair):
                 problems.append("CDS_SETUP_SANDBOX " + key)
         except (OSError, ValueError):
             problems.append("CDS_SETUP_DIRECTORY " + key)
-    for key, default in [(PREFIX + "policyRoot", policy), (PREFIX + "masterKeyRoot", keys)]:
-        path = Path(config[key])
+    for key, default in protected:
+        path = roots[key]
         try:
             if path == default:
                 valid = directory(path, 0, gid, 0o750, repair)
@@ -251,7 +291,7 @@ def configure(repair):
     active = config[PREFIX + "masterKey.active"]
     if not re.fullmatch("[A-Za-z0-9][A-Za-z0-9_-]{0,63}", active):
         raise ValueError("invalid key id")
-    root = Path(config[PREFIX + "masterKeyRoot"])
+    root = roots[PREFIX + "masterKeyRoot"]
     # Once a store or key is configured, a missing key always needs restoration.
     fresh = (repair and not problems and root == keys
              and PREFIX + "masterKey.active" in missing and PREFIX + "masterKeyRoot" in missing

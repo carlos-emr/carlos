@@ -128,8 +128,9 @@ Both Administration menus show **Data Management** with read access to `_admin` 
 or `_cds_export` write. It remains available while exports are disabled so an
 administrator can complete setup. The existing **Demographic Export** link remains separate.
 
-The chart button opens CDS only when exports are enabled and the operator has the
-same CDS rights. Otherwise the legacy button requires `_demographicExport` read.
+The chart button opens CDS only when exports are enabled, at least one export profile
+is qualified and the operator has the same CDS rights. Otherwise the legacy button
+requires `_demographicExport` read.
 The legacy action checks read access to both `_demographic` and `_demographicExport`.
 Rendering the legacy page also requires write access to at least one of those two objects.
 Neither the legacy right nor backup access grants CDS export authority.

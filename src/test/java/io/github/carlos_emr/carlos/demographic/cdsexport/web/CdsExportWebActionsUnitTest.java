@@ -33,6 +33,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.model.Security;
+import io.github.carlos_emr.carlos.demographic.cds.contract.CdsLogicalProfile;
 import io.github.carlos_emr.carlos.demographic.cdsexport.assembler.CdsExportViewModelAssembler;
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportJobDto;
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportState;
@@ -146,6 +147,9 @@ class CdsExportWebActionsUnitTest {
         when(security.hasPrivilege(actor, "_demographicExport", "w", (String) null)).thenReturn(true);
         assertThat(CdsExportWebService.mayOpen(actor, security)).isFalse();
         assertThat(CdsExportWebService.mayReplaceLegacy(actor, security, () -> true)).isFalse();
+        assertThat(CdsExportWebService.mayReplaceLegacy(actor, security, () -> {
+            throw new AssertionError("Only an authorized viewer may check export availability");
+        })).isFalse();
         when(security.hasPrivilege(actor, "_cds_export", "w", (String) null)).thenReturn(true);
         assertThat(CdsExportWebService.mayOpen(actor, security)).isTrue();
         assertThat(CdsExportWebService.mayReplaceLegacy(actor, security, () -> true)).isTrue();
@@ -212,18 +216,13 @@ class CdsExportWebActionsUnitTest {
 
     @Test
     void shouldExposeOnlyQualifiedProfilesAndCurrentDispatcherState_usingTheRealAssembler() {
-        var configuration =
-                mock(
-                        io.github.carlos_emr.carlos.demographic.cdsexport.service
-                                .CdsExportConfigurationService.class);
+        var configuration = mock(CdsExportConfigurationService.class);
         var assembler = new CdsExportViewModelAssembler(configuration, exports);
+        assertThat(CdsExportWebService.mayReplaceLegacy(viewer, security, assembler::submissionEnabled)).isFalse();
+        verifyNoInteractions(exports);
         when(configuration.enabled()).thenReturn(true);
         when(exports.dispatcherRunning()).thenReturn(true);
-        when(exports.qualifiedProfiles())
-                .thenReturn(
-                        java.util.Set.of(
-                                io.github.carlos_emr.carlos.demographic.cds.contract
-                                        .CdsLogicalProfile.ONTARIO_MD_5_2));
+        when(exports.qualifiedProfiles()).thenReturn(Set.of(CdsLogicalProfile.ONTARIO_MD_5_2));
         var model = assembler.assemble(viewer);
         assertThat(model.enabled()).isTrue();
         assertThat(model.dispatcherRunning()).isTrue();
@@ -237,10 +236,25 @@ class CdsExportWebActionsUnitTest {
                                 ::value)
                 .containsExactly("omd-5.2");
         assertThat(model.categories()).hasSize(16);
+        when(exports.dispatcherRunning()).thenReturn(false);
+        assertThat(CdsExportWebService.mayReplaceLegacy(viewer, security, assembler::submissionEnabled)).isTrue();
+        assertThat(assembler.assemble(viewer).enabled()).isTrue();
         when(exports.qualifiedProfiles()).thenReturn(java.util.Set.of());
         assertThat(assembler.assemble(viewer).enabled()).isFalse();
+        assertThat(CdsExportWebService.mayOpen(viewer, security)).isTrue();
+        assertThat(CdsExportWebService.mayReplaceLegacy(viewer, security, assembler::submissionEnabled)).isFalse();
         when(configuration.enabled()).thenReturn(false);
         assertThat(assembler.assemble(viewer).enabled()).isFalse();
+        when(exports.qualifiedProfiles()).thenReturn(Set.of(CdsLogicalProfile.ONTARIO_MD_5_2));
+        assertThat(CdsExportWebService.mayReplaceLegacy(viewer, security, assembler::submissionEnabled)).isFalse();
+        when(configuration.enabled()).thenReturn(true);
+        when(exports.qualifiedProfiles())
+                .thenThrow(new IllegalStateException())
+                .thenThrow(new java.io.UncheckedIOException(new java.io.IOException()));
+        assertThat(CdsExportWebService.mayReplaceLegacy(viewer, security, assembler::submissionEnabled))
+                .as("configuration unavailable").isFalse();
+        assertThat(CdsExportWebService.mayReplaceLegacy(viewer, security, assembler::submissionEnabled))
+                .as("engine compatibility information unreadable").isFalse();
     }
 
     @ParameterizedTest

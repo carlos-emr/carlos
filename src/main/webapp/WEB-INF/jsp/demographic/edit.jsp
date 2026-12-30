@@ -635,7 +635,7 @@
                                                         io.github.carlos_emr.carlos.utility.LoggedInInfo.getLoggedInInfoFromSession(request),
                                                         io.github.carlos_emr.carlos.utility.SpringUtils.getBean(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class),
                                                         () -> io.github.carlos_emr.carlos.utility.SpringUtils.getBean(
-                                                                io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportConfigurationService.class).enabled())) { %>
+                                                                io.github.carlos_emr.carlos.demographic.cdsexport.assembler.CdsExportViewModelAssembler.class).submissionEnabled())) { %>
                                                     <input type="button"
                                                            value="<fmt:message key="demographic.demographiceditdemographic.msgExport"/>"
                                                            data-record-click="open" data-url="<%= request.getContextPath() %>/form/cdsExport#patient=<%=SafeEncode.forUriComponent(demographic.getDemographicNo().toString())%>">

@@ -90,14 +90,14 @@ public class CdsExportWebService {
      *
      * @param actor LoggedInInfo session identity
      * @param security SecurityInfoManager for the same session
-     * @param enabled BooleanSupplier for the current clinic's admission policy
+     * @param enabled BooleanSupplier checking clinic admission and profile qualification
      * @return boolean true only if the user may open an enabled CDS export
      */
     public static boolean mayReplaceLegacy(LoggedInInfo actor, SecurityInfoManager security, java.util.function.BooleanSupplier enabled) {
         if (!mayOpen(actor, security)) return false;
         try {
             return enabled.getAsBoolean();
-        } catch (IllegalStateException | org.springframework.beans.BeansException unavailable) {
+        } catch (IllegalStateException | java.io.UncheckedIOException | org.springframework.beans.BeansException unavailable) {
             return false;
         }
     }
