@@ -102,7 +102,7 @@
     "scripts/cds-compatibility.test.js": "dad31b1bc834aeb267f6c328ffd8066aa8d50f2d6d68888d46c0d7d1542c988c",
     "scripts/cds-export-inactivity.test.js": "2f4c6fb4df324272338b6b818f6940452b603231eab26d278f0aeca915ffce68",
     "scripts/cds-export-lab-documents.test.js": "f4d604d69b0294942c2071df646fc932a962578bc8c48ccbcf42d45cd7129c7c",
-    "scripts/cds-export-page.test.js": "4bf64c9b7e0c540fda43f2d8ca7600c8bd4b3d72fb59f6f7894a9856cb1aae27",
+    "scripts/cds-export-page.test.js": "7447fc3daec823f8ec7cf070b41c2f5f0f50a69db099ba8bef8554ee505bd7f2",
     "scripts/cds-export-patient-sections.test.js": "232140d78f6a383f2937af9682e5a4f84af7546722df77fcecce5579f628dba1",
     "scripts/cds-import-api.test.js": "8b180335a04145dd3949483d1f3acea3e74ee653da94611288cf9f6dd9704e7a",
     "scripts/cds-import-contract.test.js": "9f1538c99ee9eb66ca59812175735ac1c2e896f5ac518a8dbe16b70487a87e7d",

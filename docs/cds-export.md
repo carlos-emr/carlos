@@ -3605,6 +3605,11 @@ the recipient IDs are `clinic-password`, `clinic-certificate` and
 `clinic-unprotected-acknowledged`. The last ID explicitly accepts external protection and
 requires the administrator’s opt-in. HTTP additionally requires a positive acknowledgement.
 
+Enabling delivery leaves clinical permissions unchanged. In particular, the browser selects
+**Laboratory results** by default and shows its required `_lab_sensitive` read permission.
+On a fresh installation, a provider without this permission receives `CDS_EXPORT_ACCESS_DENIED`
+before job creation. The browser keeps the selected categories for the operator to review.
+
 The accepted job binds the clinic policy, delivery choice and key or certificate fingerprint.
 Recheck before publication and download. Staging remains encrypted for every delivery.
 Certificate delivery uses the existing CMS format. Password mode streams the validated ZIP as

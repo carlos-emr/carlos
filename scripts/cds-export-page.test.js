@@ -580,6 +580,8 @@ test('every page text is published by the page and translated in both bundles', 
         assert.ok(tokens.includes(key), key);
     for (const bundle of ['cdsExportMessages.properties', 'cdsExportMessages_fr.properties']) {
         const text = fs.readFileSync(path.join(root, 'src/main/resources', bundle), 'utf8');
+        // Fresh roles lack this right. Identify the selected category before submission.
+        assert.match(text, /^category\.LaboratoryResults=.+\b_lab_sensitive\b/m, bundle);
         for (const key of tokens) {
             assert.match(text, new RegExp('^js\\.' + key + '=.+$', 'm'), bundle + ' ' + key);
             assert.match(script, new RegExp('\\b' + key + ': \''), key);

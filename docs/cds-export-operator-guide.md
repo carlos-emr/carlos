@@ -25,7 +25,12 @@ Back up the keys and configuration with the data. A lost key must be restored fr
    of jobs bound to the previous policy.
 3. In the chart, choose **Export** and check the prefilled number. Alternatively choose a named
    patient set, a roster or patient numbers. Set membership is resolved at submission. Each
-   patient still requires access. Keep Reports selected for encounter forms.
+   patient still requires access. Keep **Reports** selected for encounter forms.
+   **Laboratory results** is selected by default and requires `_lab_sensitive` read access,
+   even for a chart with no lab results. No role has that right on a fresh installation.
+   If the transfer requires lab results, arrange authorized access before submitting.
+   Clear **Laboratory results** only if the agreed transfer excludes them. A refusal
+   for a missing right creates no job.
 4. Keep password protection unless another approved delivery method applies. Submit the job and
    check its status. Download the package after processing. For a password ZIP, use **Show ZIP
    password** separately. This repeats the authorization check and records password access. Send
