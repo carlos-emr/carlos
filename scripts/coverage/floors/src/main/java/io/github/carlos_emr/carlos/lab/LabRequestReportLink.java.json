@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/lab/LabRequestReportLink.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 90,
-    "lines": 0.0,
-    "instructions": 0.0,
-    "branches": 0.0,
-    "sourceBlob": "81e71fa8896b5ca0fa8234ab87a363bf172a2c12"
+    "lines": 84.21052631578948,
+    "instructions": 84.070796460177,
+    "branches": 87.5,
+    "executableLines": 95,
+    "sourceBlob": "0fc6fc00f994739991feb075fd2a87add0676c14"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "4d0683cebd810acd6d57bb24ec5b8353bdaae11a758954077ecb8e3ff9b69fcf"
 }
