@@ -1047,6 +1047,33 @@ class BillingSaveBilling2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("Another Bill preserves a concurrent Continue and reports the committed save even on replay")
+    void shouldKeepNewerDraft_whenContinueRunsDuringAnotherBill() throws Exception {
+        stageSavableBill(1);
+        reviewToken();
+        MockHttpServletRequest edit = new MockHttpServletRequest();
+        edit.setSession(request.getSession());
+        edit.setParameter(BcBillStaging.KEY_PARAMETER, request.getParameter(BcBillStaging.KEY_PARAMETER));
+        doAnswer(invocation -> {
+            BillingSessionBean draft = BcBillStaging.resume(edit);
+            draft.setDx1("FAKE-401");
+            BcBillStaging.save(edit, draft);
+            ReflectionTestUtils.setField(invocation.getArgument(0, Billing.class), "id", 456);
+            return null;
+        }).when(billingmasterDAO).save(any(Billing.class));
+
+        assertThat(saveAs("Another Bill")).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(response.getContentAsString()).contains("Bill saved", "newer draft");
+        nextRequest();
+        assertThat(saveAs("Another Bill")).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(409);
+        verify(billingmasterDAO, times(1)).save(any(Billing.class));
+        assertThat(BcBillStaging.resume(edit).getDx1()).isEqualTo("FAKE-401");
+        assertThat(revisionOfNamedBill()).isEqualTo(BcBillStaging.revision(edit));
+    }
+
+    @Test
     @DisplayName("should show the next bill form again when an Another Bill save is submitted again")
     void shouldShowTheNextBillForm_whenAnAnotherBillSaveIsSubmittedAgain() throws Exception {
         stageSavableBill(1);

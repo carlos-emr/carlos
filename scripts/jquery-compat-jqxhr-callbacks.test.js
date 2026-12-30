@@ -28,11 +28,11 @@ function fakeJqXHR(context) {
     always(...handlers) { return jqXHR.done(...handlers).fail(...handlers); },
     succeed(data) {
       jqXHR.status = 200;
-      done.forEach(handler => handler.call(context, data, 'success', jqXHR));
+      for (const handler of done) handler.call(context, data, 'success', jqXHR);
     },
     failWith(status, errorThrown) {
       jqXHR.status = status;
-      fail.forEach(handler => handler.call(context, jqXHR, 'error', errorThrown));
+      for (const handler of fail) handler.call(context, jqXHR, 'error', errorThrown);
     },
   };
   return jqXHR;
@@ -41,6 +41,25 @@ function fakeJqXHR(context) {
 /** A jQuery stand-in with just what the compat file reads, plus a recording $.ajax. */
 function fakeJquery(ajax) {
   const $ = { fn: { addBack() {}, on() {}, off() {} } };
+  $.Callbacks = flags => {
+    assert.equal(flags, 'once memory');
+    const pending = [];
+    let settled;
+    return {
+      add(...handlers) {
+        for (const handler of handlers.flat(Infinity)) {
+          if (typeof handler !== 'function') continue;
+          if (settled) handler.apply(settled.context, settled.args);
+          else pending.push(handler);
+        }
+      },
+      fireWith(context, args) {
+        if (settled) return;
+        settled = { context, args };
+        for (const handler of pending) handler.apply(context, args);
+      },
+    };
+  };
   $.each = (collection, callback) => {
     Array.prototype.forEach.call(collection, (value, index) => callback.call(value, index, value));
     return collection;
@@ -116,6 +135,23 @@ test('.complete() runs every handler it is given once, singly or in an array', (
 
   assert.deepEqual(calls, [['a', true], ['b', true], ['c', true]]);
 });
+
+for (const outcome of ['success', 'error']) {
+  test(`.complete() runs after ${outcome} handlers even when registered first`, () => {
+    const { jqXHR } = request();
+    const calls = [];
+    jqXHR.complete(() => calls.push('first'))
+      .success(() => calls.push('success'))
+      .complete(() => calls.push('second'))
+      .error(() => calls.push('error'))
+      .always(() => calls.push('always'));
+    if (outcome === 'success') jqXHR.succeed('saved');
+    else jqXHR.failWith(500, 'error');
+    jqXHR.complete(() => calls.push('late'));
+
+    assert.deepEqual(calls, [outcome, 'always', 'first', 'second', 'late']);
+  });
+}
 
 test('a jqXHR that already has the methods keeps its own', () => {
   const own = { success() {}, error() {}, complete() {} };

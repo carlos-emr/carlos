@@ -195,19 +195,17 @@
     // outcome, while .always() passes (data, textStatus, jqXHR) on success, so a handler that reads
     // xhr.status or xhr.responseText would be handed the response body instead.
     function legacyComplete(jqXHR) {
-        function add(handlers) {
-            $.each(handlers, function (_, handler) {
-                if (typeof handler === 'function') {
-                    jqXHR.always(function (_dataOrJqXHR, textStatus) {
-                        handler.call(this, jqXHR, textStatus);
-                    });
-                } else if (handler && typeof handler !== 'string' && handler.length) {
-                    add(handler); // an array of handlers, as jQuery's own callback lists accept
-                }
+        var complete = $.Callbacks('once memory');
+        // jQuery visits callbacks appended while its Deferred is firing. Append the drain at
+        // settlement, after the registered done/fail handlers, even for aborts. Memory also
+        // handles synchronous requests and handlers added after the request has finished.
+        jqXHR.always(function () {
+            jqXHR.always(function (_dataOrJqXHR, textStatus) {
+                complete.fireWith(this, [jqXHR, textStatus]);
             });
-        }
+        });
         return function () {
-            add(arguments);
+            complete.add.apply(complete, arguments);
             return jqXHR;
         };
     }

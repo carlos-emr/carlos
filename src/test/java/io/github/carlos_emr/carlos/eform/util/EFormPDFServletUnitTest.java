@@ -26,6 +26,9 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Calendar;
+import java.util.GregorianCalendar;
+import java.util.List;
 import java.util.Optional;
 import java.util.Properties;
 
@@ -53,7 +56,12 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
+import io.github.carlos_emr.carlos.commn.dao.forms.FormGrowth0To36Dao;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.eform.EFormNotice;
 import io.github.carlos_emr.carlos.form.pdfservlet.FrmPDFPostValueProcessor;
 import io.github.carlos_emr.carlos.form.pdfservlet.PostProcessorRegistry;
@@ -307,6 +315,54 @@ class EFormPDFServletUnitTest extends CarlosUnitTestBase {
                     "__finalEDB : " + layout[6], "__xDateScale : " + layout[7], "__dateFormat : yyyy-MM-dd",
                     "__className : oscar.form.graphic.FrmPdfGraphicRourke", ""));
         }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"GrowthChartRourke2009Boy", "GrowthChartRourke2009Girl"})
+    @DisplayName("The one-page Rourke 2–19 PDF plots stored height and weight at age three")
+    void shouldRenderOlderMeasurementsOnOnlyPage(String chart) throws Exception {
+        allowRead("123");
+        createAndRegisterMock(FormGrowth0To36Dao.class);
+        LoggedInInfo actor = new LoggedInInfo();
+        Demographic patient = new Demographic();
+        patient.setBirthDay(new GregorianCalendar(2024, Calendar.JANUARY, 15));
+        when(createAndRegisterMock(DemographicManager.class).getDemographic(actor, Integer.valueOf(123)))
+                .thenReturn(patient);
+        MeasurementDao measurements = createAndRegisterMock(MeasurementDao.class);
+        Measurement height = new Measurement();
+        height.setDateObserved(new GregorianCalendar(2027, Calendar.JANUARY, 15).getTime());
+        height.setDataField("96");
+        Measurement weight = new Measurement();
+        weight.setDateObserved(height.getDateObserved());
+        weight.setDataField("14");
+        when(measurements.findByType(123, "Ht")).thenReturn(List.of(height));
+        when(measurements.findByType(123, "Wt")).thenReturn(List.of(weight));
+
+        Path images = imageDirectoryWithTemplate("consult");
+        writeTwoPageLayouts(images, chart);
+        Files.copy(images.resolve(chart + "Graphic5.txt"), images.resolve(chart + "Graphic7.txt"));
+        Files.copy(images.resolve(chart + "Graphic6.txt"), images.resolve(chart + "Graphic8.txt"));
+        Files.copy(images.resolve(chart + "s.txt"), images.resolve(chart + "s2x.txt"));
+        writePdf(images.resolve(chart + "s2_19.pdf"), 1);
+        MockHttpServletRequest request = templateRequest(chart + "s2_19");
+        request.setParameter("__numPages", "1");
+        request.setParameter("__graphType", "LENGTH");
+        request.setParameter("__cfgfile", chart + "s2x", chart + "s3", "", "");
+        request.setParameter("__cfgGraphicFile", chart + "Graphic7", chart + "Graphic8");
+        Properties fields = new Properties();
+        request.getParameterMap().forEach((name, values) -> fields.setProperty(name, values[0]));
+        Properties graph = EFormPrintPDFUtil.getFrmRourkeGraph(actor, fields);
+        graph.forEach((key, value) -> request.setAttribute((String) key, value));
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        postAsProvider(request, response);
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        byte[] pdf = response.getContentAsByteArray();
+        try (PDDocument rendered = Loader.loadPDF(pdf)) {
+            assertThat(rendered.getNumberOfPages()).isOne();
+        }
+        assertThat(curveSegments(pdf)).as("stored height and weight at age three").isEqualTo(2 * 4);
     }
 
     @Test
