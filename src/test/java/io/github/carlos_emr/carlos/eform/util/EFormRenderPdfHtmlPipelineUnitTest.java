@@ -884,6 +884,24 @@ class EFormRenderPdfHtmlPipelineUnitTest extends CarlosUnitTestBase {
         verifyNoInteractions(eFormDao);
     }
 
+    @Test
+    @DisplayName("should grant and load the first copy of a script saved twice on the viewer route")
+    void shouldLoadScriptOnce_whenSavedRoutesRepeat(@TempDir Path images) throws IOException {
+        Files.write(images.resolve("dates.js"), new byte[] {1});
+        String stored = """
+                <html><head>
+                <script id="first" src="/carlos/eform/displayImage?imagefile=dates.js"></script>
+                <script id="second" src="/carlos/eform/displayImage?imagefile=dates.js"></script>
+                </head><body></body></html>
+                """;
+
+        Composed form = compose(stored, images);
+
+        assertThat(form.requestedFiles()).containsExactly("dates.js");
+        assertThat(form.html()).contains("id=\"first\"").doesNotContain("id=\"second\"");
+        assertThat(form.grant().allowsAsset("dates.js")).isTrue();
+    }
+
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {
             "<script src=\"$%7Boscar_image_path%7Ddates.js\"></script><script src=\"dates.js\"></script>",
