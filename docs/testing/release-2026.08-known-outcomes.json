@@ -44,12 +44,6 @@
       "disposition": "required installed retake; blocks release readiness"
     },
     {
-      "check": "billing-on-super-codes",
-      "finding": 366,
-      "step": "Super Codes applies all diagnoses at ten through twelve services",
-      "disposition": "A repeat test on an installed system is required before release."
-    },
-    {
       "check": "flowsheet-review-dates",
       "finding": 368,
       "step": "include timed readings on the last selected day",

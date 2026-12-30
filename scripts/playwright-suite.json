@@ -488,11 +488,7 @@
       "notes": "Save and apply three and nine through twelve Ontario service codes with three diagnoses. Verify every restored service, editability and diagnosis transfer (#7765).",
       "mutates": [
         "billing_on_favourite"
-      ],
-      "expectedFailure": {
-        "finding": 366,
-        "step": "Super Codes applies all diagnoses at ten through twelve services"
-      }
+      ]
     },
     {
       "name": "billing-on-group-disk-zero-total",
