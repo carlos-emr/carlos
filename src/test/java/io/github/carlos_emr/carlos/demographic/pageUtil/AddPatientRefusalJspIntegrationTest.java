@@ -143,6 +143,17 @@ class AddPatientRefusalJspIntegrationTest {
     }
 
     @Test
+    void shouldShowTheRequiredFieldsAndKeepTheEntries_whenRegistrationIsIncomplete() throws Exception {
+        Document page = refused(request -> {
+            request.setAttribute("missingRegistrationName", Boolean.TRUE);
+            request.setAttribute("missingRegistrationSex", Boolean.TRUE);
+        });
+
+        assertThat(refusal(page).text()).contains("Last Name, First Name", "You must select a Sex.");
+        assertKeepsTheEntries(page);
+    }
+
+    @Test
     void shouldAskForAConsentChoiceAndKeepTheEntries_whenTheConsentIsInvalid() throws Exception {
         Document page = refused(request -> request.setAttribute("invalidConsent", Boolean.TRUE));
 

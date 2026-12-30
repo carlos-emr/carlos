@@ -345,6 +345,15 @@ public class DemographicAddRecordController extends PageSupport {
             return refuse(request, "validationError");
         }
 
+        boolean missingName = StringUtils.isBlank(demographic.getLastName()) || StringUtils.isBlank(demographic.getFirstName());
+        boolean missingSex = StringUtils.isBlank(demographic.getSex());
+        if (missingName || missingSex) {
+            request.setAttribute("missingRegistrationName", missingName);
+            request.setAttribute("missingRegistrationSex", missingSex);
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            return refuse(request, "validationError");
+        }
+
         // --- HIN duplicate check ---
         boolean hinDupCheckException = false;
         String hcType = request.getParameter("hc_type");

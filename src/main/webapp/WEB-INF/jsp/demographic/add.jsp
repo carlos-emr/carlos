@@ -193,9 +193,18 @@
                 </security:oscarSec>
 
                 <%-- Why the last submission was refused; the form below still holds its entries. --%>
-                <c:if test="${invalidConsent or not empty hinDuplicateDemo or not empty fieldLengthValidationErrors}">
+                <c:if test="${missingRegistrationName or missingRegistrationSex or invalidConsent
+                        or not empty hinDuplicateDemo or not empty fieldLengthValidationErrors}">
                 <div id="registrationRefusal" class="alert alert-danger m-2" role="alert">
                     <c:choose>
+                        <c:when test="${missingRegistrationName or missingRegistrationSex}">
+                            <c:if test="${missingRegistrationName}">
+                                <div><fmt:message key="demographic.demographiceditdemographic.msgNameRequired"/></div>
+                            </c:if>
+                            <c:if test="${missingRegistrationSex}">
+                                <div><fmt:message key="demographic.add.msgSexRequired"/></div>
+                            </c:if>
+                        </c:when>
                         <c:when test="${invalidConsent}">
                             <fmt:message key="demographic.consent.invalidChoice"/>
                         </c:when>

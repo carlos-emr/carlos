@@ -200,6 +200,10 @@ class DemographicAddRecordControllerSubmissionUnitTest extends CarlosUnitTestBas
             request.setParameter(FormSubmissionGuard.PARAMETER, token);
         }
         fields.forEach(request::setParameter);
+        return postRegistration();
+    }
+
+    private String postRegistration() {
         response = new MockHttpServletResponse();
         try {
             return newController(DemographicAddRecordController.class).execute(request, response);
@@ -234,6 +238,40 @@ class DemographicAddRecordControllerSubmissionUnitTest extends CarlosUnitTestBas
         Mockito.verifyNoInteractions(demographics, extras, consents);
         fields.put("demo_cell", "");
         assertThat(submit(token, "FAKE")).isEqualTo(PageSupport.SUCCESS);
+    }
+
+    @Test
+    void shouldRefuseAnEmptyRegistration_evenWithoutAFormClaim() {
+        request = new MockHttpServletRequest();
+        request.setSession(session);
+        request.setMethod("POST");
+
+        assertThat(postRegistration()).isEqualTo("validationError");
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(request.getAttribute("missingRegistrationName")).isEqualTo(true);
+        assertThat(request.getAttribute("missingRegistrationSex")).isEqualTo(true);
+        assertShowsTheFormAgain();
+        assertThat(transactions.commits).isZero();
+        assertThat(transactions.rollbacks).isZero();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"last_name", "first_name", "sex"})
+    void shouldPreserveTheFormAndAllowCorrection_whenARequiredFieldIsBlank(String field) {
+        String token = rendering();
+        fields.put(field, " ");
+
+        assertThat(submit(token, "FAKE")).isEqualTo("validationError");
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(request.getAttribute("missingRegistrationName")).isEqualTo(!field.equals("sex"));
+        assertThat(request.getAttribute("missingRegistrationSex")).isEqualTo(field.equals("sex"));
+        assertShowsTheFormAgain();
+        assertThat(transactions.commits).isZero();
+        assertThat(transactions.rollbacks).isZero();
+
+        fields.remove(field);
+        assertThat(submit(token, "FAKE")).isEqualTo(PageSupport.SUCCESS);
+        verify(demographics).save(any(Demographic.class));
     }
 
     @Test
