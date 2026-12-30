@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "876cadea6b98bc8a01ade00f3ac2bdbef3ce7dd3",
+  "comparisonSha256": "be7ff3093a92b2bf939996459b674e7c37d13507add6ff2acb507b74d8fa6ceb",
+  "baselineCommit": "42323594e2ba8c962e97c6e1116dc6d3a0d5c105",
+  "baselineSourceTree": "876cadea6b98bc8a01ade00f3ac2bdbef3ce7dd3",
+  "baselineReportSha256": "13929987f4d98fa9b5d9e6b090ea979a256495b888625a0893b9e7fcea65f859",
+  "baselineLane": "Focused Java 25 integrated run of #7780\u20137783 on release/2026.08 at 1b395050b1f962805bfd1bf378d4539c5a5fd455. AddPrevention2Action and its unit test were byte-identical to this branch. All 318 tests passed, including 79 AddPrevention2ActionUnitTest cases. No failures, errors or skips.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/prevention/pageUtil/AddPrevention2Action.java": {
+      "executableLines": 308,
+      "lines": 86.03896103896103,
+      "instructions": 83.46020761245674,
+      "branches": 69.54545454545455,
+      "sourceBlob": "7c3e04078ab7b66cba49cfdf368cc7a463e77f64"
+    }
+  }
+}
