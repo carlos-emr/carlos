@@ -12,6 +12,8 @@ path = [
   "export-forms-empty-mobile.png",
   "export-forms-package-xml-mobile.png",
   "export-forms-fhir-xml.png",
+  "installed-fhir-xml.png",
+  "installed-xml-options.png",
   "layout.png",
   "live-clinic.png",
   "on-outside.png",

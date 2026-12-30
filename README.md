@@ -521,3 +521,16 @@ the absence of an automatic submission.
 Chromium session against the packaged application with a synthetic Ontario
 database. Both administration menus offered one link each for CDS and forms.
 Both pages loaded successfully. The two removed action URLs returned HTTP 404.
+
+### Installed form downloads
+
+On an Ontario installation with 61 synthetic test approvals, Chromium downloaded
+14 ZIP files for a single synthetic patient and a two-patient set. These included
+FHIR R4 XML, FHIR R4 JSON, PDF and all four combinations of the two options
+for package-defined XML. Both XML copies with missing fields were available
+in the review directory only when requested. The browser checked the missing
+field lists and confirmed that a saved FHIR JSON response can be included even
+when the recipient XML is withheld. The form used the draft 2009 package.
+
+- [Standalone XML on desktop](installed-fhir-xml.png)
+- [Independent XML options on mobile](installed-xml-options.png)
