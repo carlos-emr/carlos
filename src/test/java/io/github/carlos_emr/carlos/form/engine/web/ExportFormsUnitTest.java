@@ -29,6 +29,7 @@ import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicSetsDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.DemographicSets;
+import io.github.carlos_emr.carlos.demographic.cdsexport.web.CdsExportWebService;
 import io.github.carlos_emr.carlos.demographic.cdsexport.web.ExportPatientSets;
 import io.github.carlos_emr.carlos.documentManager.htmlpdf.service.HtmlPdfTestServices;
 import io.github.carlos_emr.carlos.form.engine.catalog.FormCatalog;
@@ -60,6 +61,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 @Tag("unit")
@@ -181,13 +183,13 @@ class ExportFormsUnitTest {
         final FormLifecycle forms = mock(FormLifecycle.class);
         final FormAudit audit = mock(FormAudit.class);
         final Demographic person = new Demographic();
+        final DemographicDao patients = mock(DemographicDao.class);
         final FormPlan active;
         final ExportForms2Action action;
         final List<HistoryEntry> entries = new java.util.ArrayList<>();
 
         History(FormPlan active) {
             this.active = active;
-            var patients = mock(DemographicDao.class);
             when(patients.getDemographicById(7)).thenReturn(person);
             when(catalog.active()).thenReturn(Map.of(active.id(), active));
             action = new ExportForms2Action(null, null, null, catalog, history, forms, null, patients, audit);
@@ -267,6 +269,45 @@ class ExportFormsUnitTest {
         assertThat(files.get("result.txt")).isEqualTo(include
                 ? "records=3\nincompleteCharts=1\nincompleteXmlIncluded=2\nincompleteXmlWithheld=0\n"
                 : "records=1\nincompleteCharts=1\nincompleteXmlIncluded=0\nincompleteXmlWithheld=2\n");
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
+    void shouldRequireExplicitOptIn_andExplainMissingSourcesInFrenchOnPost(boolean include, @TempDir Path folder)
+            throws Exception {
+        var plan = trail(folder, true, "note");
+        var run = new History(plan);
+        run.add(plan, "Synthetic value");
+        when(run.history.form(WebFixture.USER, 7, plan.id()))
+                .thenReturn(new ChartForms(List.of(), run.entries, List.of()));
+        var web = mock(CdsExportWebService.class);
+        var sets = mock(ExportPatientSets.class);
+        var request = new MockHttpServletRequest("POST", "/form/exportForms");
+        var response = new MockHttpServletResponse();
+        request.setPreferredLocales(List.of(java.util.Locale.CANADA_FRENCH));
+        request.addParameter("apiVersion", "1");
+        request.addParameter("choice", plan.id() + "/xml-trip");
+        request.addParameter("acknowledged", "yes");
+        request.addParameter("patient", "7");
+        if (include) request.addParameter("includeIncompleteXml", "yes");
+        when(web.authorize(request, null)).thenReturn(WebFixture.USER);
+        when(sets.patients("7", null)).thenReturn(List.of(7));
+        var action = new ExportForms2Action(web, null, sets, run.catalog, run.history, run.forms, null, run.patients, run.audit);
+        org.apache.struts2.ActionContext.of().withServletRequest(request).withServletResponse(response).bind();
+        try {
+            assertThat(action.execute()).isEqualTo(ExportForms2Action.NONE);
+        } finally {
+            org.apache.struts2.ActionContext.clear();
+        }
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
+        var files = unpack(response);
+        assertThat(files).doesNotContainKey("record-1.xml");
+        assertThat(files.containsKey("incomplete/record-1.xml")).isEqualTo(include);
+        assertThat(files.get("record-1-review.txt"))
+                .contains(include ? "XML incomplet inclus" : "XML incomplet exclu", "PATIENT_FACT_UNAVAILABLE (3)",
+                        "données démographiques").doesNotContain("Synthetic value");
+        verify(run.forms).export(WebFixture.USER, plan.id(), 7, 1, plan.numbering());
     }
 
     @Test
