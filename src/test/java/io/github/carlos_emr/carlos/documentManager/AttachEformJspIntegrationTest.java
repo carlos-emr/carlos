@@ -142,6 +142,15 @@ class AttachEformJspIntegrationTest {
     }
 
     @ParameterizedTest
+    @ValueSource(strings = {"", "0", "-1", "undefined", "2147483648"})
+    void shouldRequestSaveBeforeOfferingAttachments_whenInstanceIdIsInvalid(String fdid) throws Exception {
+        var page = letter(READER, fdid, "en");
+        assertThat(page.status()).isEqualTo(400);
+        assertThat(page.document().text()).contains("Save the letter");
+        assertThat(page.document().select("form")).isEmpty();
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = {"67", "68"})
     void shouldDenyTheLetter_whenTheFormDoesNotBelongToThePatient(String fdid) throws Exception {
         assertThat(letter(READER, fdid, "en").status()).isEqualTo(403);
