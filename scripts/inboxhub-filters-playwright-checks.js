@@ -98,46 +98,22 @@ const STATUS_FILTERS = [
 /**
  * Wait for the list to finish loading.
  *
- * The Inbox loads in pages and reports progress; `#inboxhubFormSearchBtn` is
- * disabled for the duration and re-enabled by stopInboxhubListProgress(), which
- * makes it the earliest honest completion signal. Reading rows before that
- * returns whatever had arrived so far -- a partial set that would fail the union
- * assertion below for a reason that is not a defect.
+ * This audit compares entire result sets. Request each additional page explicitly,
+ * including after an empty permission-filtered window. The totals are not row counts.
  */
 async function settle(page, timeout) {
-  const button = '#inboxhubFormSearchBtn';
-  await page.locator(button).waitFor({ state: 'attached', timeout });
-  // The load may already have started, or may start a beat from now; missing
-  // the disabled edge is fine, waiting for it forever is not.
-  await page.waitForFunction(
-    (selector) => { // nosemgrep: javascript.playwright.security.audit.playwright-evaluate-arg-injection.playwright-evaluate-arg-injection -- a module constant, never request data
-      const element = document.querySelector(selector);
-      return element && element.disabled;
-    },
-    button,
-    { timeout: 5000 },
-  ).catch(() => {});
-  await page.waitForFunction(
-    (selector) => { // nosemgrep: javascript.playwright.security.audit.playwright-evaluate-arg-injection.playwright-evaluate-arg-injection -- a module constant, never request data
-      const element = document.querySelector(selector);
-      return element && !element.disabled;
-    },
-    button,
-    { timeout },
-  );
-
-  // One last append can land after the button is re-enabled, so require the row
-  // count to hold still before anything is read off it.
-  let previous = -1;
-  for (let attempt = 0; attempt < 10; attempt += 1) {
-    const count = await page.locator('#inboxhubListModeTableBody tr').count();
-    if (count === previous) {
-      return count;
+  const deadline = Date.now() + timeout;
+  const more = page.locator('#loadMoreInboxList');
+  await more.waitFor({ state: 'attached', timeout });
+  while (Date.now() < deadline) {
+    await page.waitForFunction(() => !window.isFetchingData, null, { timeout });
+    assert(!await page.locator('#ajaxErrorToast').isVisible(), 'Inbox page failed to load');
+    if (await page.evaluate(() => window.hasMoreData === false)) {
+      return page.locator('#inboxhubListModeTableBody tr[data-segment-id]').count();
     }
-    previous = count;
-    await page.waitForTimeout(300);
+    await more.click({ timeout });
   }
-  return previous;
+  throw new Error('Inbox pagination did not reach the end of the result set');
 }
 
 /**
