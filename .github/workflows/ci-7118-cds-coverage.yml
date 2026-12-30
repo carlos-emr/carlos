@@ -1,0 +1,78 @@
+# One-time verification of PR #7876 using the release's CDS transfer tests.
+name: CDS CLI coverage for 7118
+on:
+  push:
+    branches:
+      - ci/7118-cds-coverage
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  coverage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [import, export]
+    steps:
+      - name: Checkout candidate
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: 4d6ffdaa2d2007e7b1c6d85318ddd874aa0014ab
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Start Java 25 build container
+        uses: ./.github/actions/dev-container
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          maven-cache: restore
+      # Maven runs through the dev-container wrapper: it caps Maven Central's 429 backoff,
+      # and when a 429 fails the build before any test starts, it retries once through the
+      # Google Cloud mirror of Central.
+      - name: Verify source catalogue and compile application and tests once
+        run: |
+          python3 scripts/verify-cds-export-source-catalogue.py
+          docker exec carlos-tomcat-dev /workspace/.github/actions/dev-container/bin/mvn -B -DskipTests test-compile
+      - name: Verify canonical web DAO and Struts action wiring
+        if: matrix.shard == 'export'
+        run: docker exec carlos-tomcat-dev /workspace/.github/actions/dev-container/bin/mvn -B -Dtest=CdsExportLegacyDaoWiringUnitTest,CdsTransferConstructorInjectionUnitTest,CdsTransferInjectionRegressionTest surefire:test
+      - name: Prepare harness workspace ownership
+        run: sudo chown -R "$(id -u):$(id -g)" target
+      - name: Install hash-pinned harness dependencies
+        run: |
+          python3 -m venv "$RUNNER_TEMP/cds-transfer-venv"
+          "$RUNNER_TEMP/cds-transfer-venv/bin/python" -m pip install \
+            --disable-pip-version-check --require-hashes -r scripts/ci/requirements.txt
+          echo "$RUNNER_TEMP/cds-transfer-venv/bin" >> "$GITHUB_PATH"
+      - name: Verify inventory partition and non-skipping evidence checks
+        run: python3 -m unittest discover -s scripts/ci -p test_run_cds_native_tier.py -v
+      - name: Run the reviewed shard against newly migrated owned databases
+        run: python3 scripts/ci/run-cds-native-tier.py --coordinated-shard '${{ matrix.shard }}' --maven /workspace/.github/actions/dev-container/bin/mvn
+      - name: Measure the corresponding CLI configuration from the passing shard
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: |
+          set -euo pipefail
+          if [ "$SHARD" = import ]; then
+            source_path=src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/cli/CdsCliSpringConfiguration.java
+          else
+            source_path=src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/cli/CdsExportCliSpringConfiguration.java
+          fi
+          python3 scripts/coverage/manage-coverage-floors.py \
+            --measure-jacoco target/cds-native-*/coverage/jacoco.xml \
+            --lane "JDK 25, JaCoCo and the MariaDB CDS $SHARD shard on PR #7876, GitHub Actions run $GITHUB_RUN_ID, attempt $GITHUB_RUN_ATTEMPT" \
+            --source "$source_path"
+          python3 - "$source_path" <<'PY'
+          import json
+          from pathlib import Path
+          import sys
+          root = Path('scripts/coverage')
+          record = (root / 'floors' / (sys.argv[1] + '.json')).read_text()
+          digest = json.loads(record)['evidenceSha256']
+          evidence = (root / 'evidence' / (digest + '.json')).read_text()
+          print('COVERAGE_RECORD=' + json.dumps(record))
+          print('COVERAGE_EVIDENCE=' + json.dumps(evidence))
+          PY
