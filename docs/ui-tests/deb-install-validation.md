@@ -1314,7 +1314,12 @@ export RX_FAX_ROUND_TRIP_TIMEOUT_MS=180000
 export RX_FAX_SPOOL_DIR=/var/lib/carlos-emr/catalina/temp
 # Administration > Update Drugref (drugref-update-playwright-checks.js). Read-only by default:
 # it opens the page from the Administration panel and asserts the status panel and the status
-# relay answer. DRUGREF_UPDATE_TRIGGER=true also clicks the button and follows the rebuild to
+# relay answer. For an empty install, set DRUGREF_DEMOGRAPHIC_NO=none to check that ID 1
+# offers Patient Search without prescribing. Drug search reports SKIP (exit 2) after the
+# status checks and a rebuild is refused. On a populated installation, Patient Search
+# selects an active chart by default. Set DRUGREF_DEMOGRAPHIC_NO to select a specific
+# synthetic chart and DRUGREF_MISSING_DEMOGRAPHIC_NO to also check a known absent ID.
+# DRUGREF_UPDATE_TRIGGER=true also clicks the button and follows the rebuild to
 # its end (SUCCEEDED, date moved forward, drug search still answers). That rebuilds the DrugRef
 # database from DPD_BASE_URL in /etc/carlos-emr/drugref2.properties -- Health Canada's site
 # unless you point it at a mirror -- and takes 15-60 minutes, so run it last and only on a

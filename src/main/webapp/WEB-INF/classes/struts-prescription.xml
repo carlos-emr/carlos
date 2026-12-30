@@ -42,6 +42,7 @@
 
         <action name="rx/choosePatient" class="io.github.carlos_emr.carlos.prescript.pageUtil.RxChoosePatient2Action">
             <result name="success">/WEB-INF/jsp/rx/SearchDrug3.jsp</result>
+            <result name="patientUnavailable">/WEB-INF/jsp/rx/PatientUnavailable.jsp</result>
         </action>
         <action name="rx/searchPatient" class="io.github.carlos_emr.carlos.prescript.pageUtil.RxSearchPatient2Action">
             <result name="success">/WEB-INF/jsp/rx/Print.jsp</result>
