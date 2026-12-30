@@ -208,6 +208,20 @@ class ReportCompilerUnitTest {
     }
 
     @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
+    void shouldWriteAnEmptyString_whenNoTextLineIsRecorded(boolean required) throws Exception {
+        var sample = outside().set("exports", "/exports/trail/allFieldsRequired", Boolean.toString(required))
+                .set("exports", EXTRA_FIELD, "{'name':'notes','textLines':['remarks','painWhere']}")
+                .set("exports", EXTRA_FIELD, "{'name':'location','answer':'painWhere'}");
+        var file = writeTrip(sample, Map.of("remarks", Answer.BLANK));
+        assertThat(new String(file.content(), StandardCharsets.UTF_8))
+                .contains("<notes></notes>").doesNotContain("<location>");
+        assertThat(file.omitted()).isEmpty();
+        if (required) assertThat(file.missing()).containsExactly("who", "distance", "date", "location");
+        else assertThat(file.missing()).isEmpty();
+    }
+
+    @ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(strings = {
             "{'name':'new','answer':'remarks','integerList':{'following':['start'],'minimum':1,'maximum':5}}",
             "{'name':'new','answer':'remarks','integerList':{'following':['next'],'minimum':5,'maximum':1}}",
@@ -257,11 +271,34 @@ class ReportCompilerUnitTest {
 
     @ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(strings = {"3", "11"})
-    void shouldReconcileUnsetAndUnrepresentableChoiceCodes(String input) throws Exception {
+    void shouldReconcileChoiceCodes_whenUnsetOrUnrepresentable(String input) throws Exception {
         var value = input.equals("3") ? Answer.of(input) : new Answer(Answer.State.UNREPRESENTED, input);
         var file = writeTrip(shapes(), Map.of("shapeSize", value));
         assertThat(new String(file.content(), StandardCharsets.UTF_8)).doesNotContain("<size>");
         assertThat(file.omitted()).containsExactly("shapeSize");
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(ints = {1, 128, 129, 255})
+    void shouldReconcileAnOmittedChoice_forSupportedCodeLengths(int length) throws Exception {
+        String code = "x".repeat(length);
+        var sample = outside().set("questionnaire", "/item/0/item/3", """
+                {"linkId":"painWhere","type":"choice","answerOption":[
+                {"valueCoding":{"system":"urn:example:locations","code":"%s","display":"Unset"}}]}
+                """.formatted(code))
+                .set("exports", EXTRA_FIELD, "{'name':'location','answer':'painWhere','omitCode':'%s'}".formatted(code));
+        var file = writeTrip(sample, Map.of("painWhere", Answer.of(code)));
+        assertThat(new String(file.content(), StandardCharsets.UTF_8)).doesNotContain("<location>");
+        assertThat(file.omitted()).containsExactly("painWhere");
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(ints = {0, 256})
+    void shouldRejectOmitCode_whenOutsideTheChoiceCodeLengthLimits(int length) {
+        var sample = shapes().set("exports", "/exports/trail/fields/0/omitCode", "'" + "x".repeat(length) + "'");
+        var failure = refused(sample);
+        assertThat(failure.code()).isEqualTo(SpecException.Code.SCHEMA);
+        assertThat(failure.pointer()).isEqualTo("/exports/trail/fields/0/omitCode");
     }
 
     private static SamplePackage plot(String type, String min, String max, String corner) {

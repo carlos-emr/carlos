@@ -147,6 +147,26 @@ class NativeFormAssetUnitTest {
     }
 
     @Test
+    void shouldRefuseReportArtwork_whenItsApprovedDigestIsMissingOrMalformed() {
+        for (String value : new String[] {null, "abc", "z".repeat(64)}) {
+            var asset = new FormPlan.Asset("assets/body.svg", value, "image/svg+xml", file);
+            assertThatThrownBy(asset::readVerified)
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessage("A form asset has an invalid digest");
+        }
+    }
+
+    @Test
+    void shouldRefuseReportArtwork_whenTheApprovedFileDisappears() throws Exception {
+        var asset = new FormPlan.Asset("assets/body.svg", digest(PICTURE), "image/svg+xml", file);
+        assertThat(asset.readVerified()).containsExactly(PICTURE);
+        Files.delete(file);
+        assertThatThrownBy(asset::readVerified)
+                .isInstanceOf(java.io.UncheckedIOException.class)
+                .hasCauseInstanceOf(java.nio.file.NoSuchFileException.class);
+    }
+
+    @Test
     void shouldNotServeASymlink_evenWhenTargetMatchesApprovedDigest() throws Exception {
         Path target = Files.write(folder.resolve("target.svg"), PICTURE);
         Files.delete(file);

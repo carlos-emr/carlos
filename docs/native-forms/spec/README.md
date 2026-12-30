@@ -480,9 +480,11 @@ An outside format may also declare the following constrained rules at field leve
   below the limit, with up to twelve digits on each side of the point. Multiply before rounding.
   Other inputs, including unit suffixes and ambiguous magnitudes, stay in reconciliation.
 - `"omitCode":"unset"` with a scalar choice answer leaves that declared option out of the
-  XML. The compiler checks the code against the question. The answer remains in reconciliation.
+  XML. The code must match a declared choice of 1 to 255 characters. The answer remains in reconciliation.
 - `"textLines":["note","previousNote"]` writes the recorded text in order, separated by LF.
-  Use one entry for a required string. Without any recorded text this emits an empty element.
+  Use this for a required string that may be empty. Without any recorded text this emits
+  an empty element, which counts as present even with `allFieldsRequired`. Use a single
+  `answer` instead when an unanswered question should leave the element absent.
 - `"answer":"stops","integerList":{"following":["second","third"],"minimum":1,"maximum":20}`
   emits the first item under the field name, then fills the named slots in order. Supply
   distinct, in-range unsigned integers without leading zeros, separated by whitespace,

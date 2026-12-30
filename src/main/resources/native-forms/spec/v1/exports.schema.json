@@ -31,7 +31,7 @@
       "properties": {
         "name": {"$ref": "#/$defs/name"}, "answer": {"$ref": "#/$defs/question"},
         "number": {"enum": ["whole", "wholeText"]}, "date": {"enum": ["iso", "isoUtc"]},
-        "omitCode": {"type": "string", "minLength": 1, "maxLength": 128},
+        "omitCode": {"type": "string", "minLength": 1, "maxLength": 255},
         "scale": {
           "type": "object", "additionalProperties": false, "required": ["factor", "below"],
           "properties": {
