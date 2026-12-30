@@ -218,6 +218,9 @@ class CdsExportWebActionsUnitTest {
     void shouldExposeOnlyQualifiedProfilesAndCurrentDispatcherState_usingTheRealAssembler() {
         var configuration = mock(CdsExportConfigurationService.class);
         var assembler = new CdsExportViewModelAssembler(configuration, exports);
+        var settings = mock(CdsExportClinicSettings.class);
+        when(configuration.clinic()).thenReturn(settings);
+        assertThat(assembler.clinic()).isSameAs(settings);
         assertThat(CdsExportWebService.mayReplaceLegacy(viewer, security, assembler::submissionEnabled)).isFalse();
         verifyNoInteractions(exports);
         when(configuration.enabled()).thenReturn(true);
@@ -239,7 +242,13 @@ class CdsExportWebActionsUnitTest {
         when(exports.dispatcherRunning()).thenReturn(false);
         assertThat(CdsExportWebService.mayReplaceLegacy(viewer, security, assembler::submissionEnabled)).isTrue();
         assertThat(assembler.assemble(viewer).enabled()).isTrue();
-        when(exports.qualifiedProfiles()).thenReturn(java.util.Set.of());
+        when(exports.qualifiedProfiles()).thenReturn(Set.of(CdsLogicalProfile.PCON_2024_02));
+        assertThat(CdsExportWebService.mayReplaceLegacy(viewer, security, assembler::submissionEnabled)).isTrue();
+        assertThat(assembler.assemble(viewer).profiles()).singleElement().satisfies(option -> {
+            assertThat(option.value()).isEqualTo("pcon-2024-02");
+            assertThat(option.label()).isEqualTo("PCON 2024-02");
+        });
+        when(exports.qualifiedProfiles()).thenReturn(Set.of());
         assertThat(assembler.assemble(viewer).enabled()).isFalse();
         assertThat(CdsExportWebService.mayOpen(viewer, security)).isTrue();
         assertThat(CdsExportWebService.mayReplaceLegacy(viewer, security, assembler::submissionEnabled)).isFalse();
