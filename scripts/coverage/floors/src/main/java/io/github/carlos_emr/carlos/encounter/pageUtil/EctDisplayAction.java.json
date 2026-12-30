@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayAction.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 56,
-    "lines": 98.21428571428571,
-    "instructions": 98.28178694158076,
-    "branches": 91.66666666666667,
-    "sourceBlob": "d8a1f7ea8a525ee21df9ec322a5da53237e42ba8"
+    "executableLines": 57,
+    "lines": 100.0,
+    "instructions": 99.66555183946488,
+    "branches": 93.18181818181819,
+    "sourceBlob": "7d4d9465bbd0650a601171773034fd57a069bf8f"
   },
-  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
+  "evidenceSha256": "59faccb13c023d56e173589715debd90e6d18073fc5e24bb49cd608ef883037d"
 }
