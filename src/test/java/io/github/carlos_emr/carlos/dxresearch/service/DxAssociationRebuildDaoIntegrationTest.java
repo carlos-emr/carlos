@@ -8,9 +8,10 @@ import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementIssueDAO;
 import io.github.carlos_emr.carlos.casemgmt.dao.IssueDAO;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementIssue;
 import io.github.carlos_emr.carlos.casemgmt.model.Issue;
-import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManagerImpl;
+import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.DxDao;
 import io.github.carlos_emr.carlos.commn.dao.DxresearchDAO;
+import io.github.carlos_emr.carlos.commn.model.CasemgmtNoteLock;
 import io.github.carlos_emr.carlos.commn.model.DxAssociation;
 import io.github.carlos_emr.carlos.commn.model.Dxresearch;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
@@ -59,7 +60,8 @@ class DxAssociationRebuildDaoIntegrationTest extends CarlosTestBase {
     @PersistenceContext(unitName = "entityManagerFactory") private EntityManager em;
 
     private final LoggedInInfo user = mock(LoggedInInfo.class);
-    private final CaseManagementManagerImpl charts = new CaseManagementManagerImpl();
+    @Autowired @Qualifier("caseManagementManager") private CaseManagementManager charts;
+    private final CasemgmtNoteLock[] locks = new CasemgmtNoteLock[COUNT];
     private final CountDownLatch deleting = new CountDownLatch(1);
     private final CountDownLatch read = new CountDownLatch(1);
     private final CountDownLatch resume = new CountDownLatch(1);
@@ -72,7 +74,6 @@ class DxAssociationRebuildDaoIntegrationTest extends CarlosTestBase {
     void prepare() {
         chart = new TransactionTemplate(transactions);
         chart.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
-        charts.setDxresearchDAO(registry);
         when(user.getLoggedInProviderNo()).thenReturn("FAKE");
         chart.executeWithoutResult(status -> {
             Issue issue = new Issue();
@@ -92,7 +93,17 @@ class DxAssociationRebuildDaoIntegrationTest extends CarlosTestBase {
             mapping.setUpdateDate(new Date());
             em.persist(mapping);
             associationId = mapping.getId();
-            patients().forEach(patient -> save(patient, true));
+            patients().forEach(patient -> {
+                save(patient, true);
+                CasemgmtNoteLock lock = new CasemgmtNoteLock();
+                lock.setDemographicNo(patient);
+                lock.setProviderNo("FAKE");
+                lock.setNoteId((long) patient);
+                lock.setSessionId("FAKE-7137-" + patient);
+                lock.setLockAcquired(new Date());
+                em.persist(lock);
+                locks[patient - PATIENT] = lock;
+            });
         });
 
         DxresearchDAO scoped = mock(DxresearchDAO.class);
@@ -121,6 +132,11 @@ class DxAssociationRebuildDaoIntegrationTest extends CarlosTestBase {
     @AfterEach
     void discardFixture() {
         chart.executeWithoutResult(status -> {
+            for (CasemgmtNoteLock lock : locks) {
+                if (lock != null) {
+                    em.createQuery("delete from CasemgmtNoteLock l where l.id = ?1").setParameter(1, lock.getId()).executeUpdate();
+                }
+            }
             em.createQuery("delete from Dxresearch d where d.demographicNo >= ?1 and d.demographicNo < ?2")
                     .setParameter(1, PATIENT).setParameter(2, PATIENT + COUNT).executeUpdate();
             em.createQuery("delete from CaseManagementIssue i where i.issue_id = ?1").setParameter(1, issueId).executeUpdate();
@@ -136,7 +152,10 @@ class DxAssociationRebuildDaoIntegrationTest extends CarlosTestBase {
             try {
                 await(read);
                 var saves = patients().mapToObj(patient -> pool.submit(() ->
-                        chart.executeWithoutResult(status -> sign(patient)))).toList();
+                        charts.saveWithOwnedNoteLock(locks[patient - PATIENT], () -> {
+                            sign(patient);
+                            return (long) patient + COUNT;
+                        }, id -> id))).toList();
                 for (var save : saves) {
                     save.get(10, TimeUnit.SECONDS);
                 }
@@ -152,13 +171,13 @@ class DxAssociationRebuildDaoIntegrationTest extends CarlosTestBase {
     void shouldRestoreDiagnosis_whenChartReusesEntryBeforeDelete() throws Exception {
         resume.countDown();
         try (var pool = Executors.newSingleThreadExecutor()) {
-            var rebuilding = chart.execute(status -> {
+            var rebuilding = charts.saveWithOwnedNoteLock(locks[0], () -> {
                 sign(PATIENT);
                 var result = pool.submit(() -> rebuild.rebuildAssociatedDiagnoses(user));
                 await(deleting);
                 assertThatThrownBy(() -> result.get(250, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
                 return result;
-            });
+            }, ignored -> (long) PATIENT + COUNT);
             rebuilding.get(10, TimeUnit.SECONDS);
         }
         assertGenerated(PATIENT);
@@ -167,7 +186,7 @@ class DxAssociationRebuildDaoIntegrationTest extends CarlosTestBase {
     @Test
     void shouldKeepManualAdd_whenRebuildDropsGeneratedEntries() {
         resume.countDown();
-        chart.executeWithoutResult(status -> save(PATIENT, false));
+        save(PATIENT, false);
         rebuild.rebuildAssociatedDiagnoses(user);
         assertThat(registry.getByDemographicNo(PATIENT)).singleElement()
                 .extracting(Dxresearch::getAssociation).isEqualTo((byte) 0);

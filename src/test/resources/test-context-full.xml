@@ -700,6 +700,7 @@
     </bean>
 
     <bean id="caseManagementManager" class="io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManagerImpl" autowire="byName">
+        <property name="dxresearchDAO" ref="dxresearchDAOImpl" />
         <property name="caseManagementNoteDAO" ref="CaseManagementNoteDAO" />
         <property name="caseManagementNoteExtDAO" ref="CaseManagementNoteExtDAO" />
         <property name="caseManagementNoteLinkDAO" ref="CaseManagementNoteLinkDAO" />
