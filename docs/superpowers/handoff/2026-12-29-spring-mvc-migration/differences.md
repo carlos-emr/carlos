@@ -9,7 +9,7 @@ Every change that a clinic, an administrator or a developer can notice is writte
 
 **How a number becomes a row there.** While a module is worked on, its differences have numbers of their own, such as `rx-1`, in `differences/<module>.md` and in `tables/later/<module>.tsv` (the
 comparison of both versions reads them there). When the module is merged, each entry that somebody can notice becomes a row of the page with the next free number; an entry that
-nobody can notice gets none. The rows are renumbered once, at the end. The older numbers with D come from one common list; the next free one is D156.
+nobody can notice gets none. The rows are renumbered once, at the end. The older numbers with D come from one common list; the next free one is D157.
 
 ## Numbers that are rows already (D-number → row)
 
@@ -178,6 +178,10 @@ D154. A missing section flag or note selection could cause a server error. A sec
 ## Searching for an allergen
 
 D155. An unreadable allergy search could cause a server error. CARLOS returns 400 before a lookup if it cannot read the submitted JSON object. A valid object still supplies the search text and categories on both prescription screens. `RxAllergySearchJsonUnitTest` checks all four addresses with GET and POST.
+
+## Editing an Ontario bill from an appointment
+
+D156. The appointment form could fail to render the manual review flag and post to the wrong application. It now carries the flag and appointment number to Ontario billing in the current application. A blocked bill stays closed. `BillingEditWithApptNoJspIntegrationTest` renders all three cases.
 
 ## Test fixtures
 

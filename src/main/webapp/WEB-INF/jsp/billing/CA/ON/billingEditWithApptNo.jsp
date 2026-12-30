@@ -48,7 +48,8 @@
     </div>
 </c:if>
 
-<form method="post" name="editBillingForm" action="/billing">
+<form method="post" name="editBillingForm" action="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/billing">
+    <input type="hidden" name="billRegion" value="ON"/>
     <input type="hidden" name="billNo_old" id="billNo_old" value="${carlos:forHtmlAttribute(editApptModel.billNo)}"/>
     <input type="hidden" name="billStatus_old" id="billStatus_old" value="${carlos:forHtmlAttribute(editApptModel.status)}"/>
     <input type="hidden" name="apptProvider_no" id="apptProvider_no" value="${carlos:forHtmlAttribute(editApptModel.apptProviderNo)}"/>
@@ -62,7 +63,7 @@
     <input type="hidden" name="asstProvider_no" id="asstProvider_no" value="${carlos:forHtmlAttribute(editApptModel.asstProviderNo)}"/>
     <input type="hidden" name="assgProvider_no" id="assgProvider_no" value="${carlos:forHtmlAttribute(editApptModel.assgProviderNo)}"/>
     <input type="hidden" name="sex" id="sex"/>
-    <input type="hidden" name="m_review" id="m_review" value="${carlos:forHtmlAttribute(editApptModel.mReview)}"/>
+    <input type="hidden" name="m_review" id="m_review" value="${carlos:forHtmlAttribute(editApptModel.MReview)}"/>
     <input type="hidden" name="xml_provider" id="xml_provider" value="${carlos:forHtmlAttribute(editApptModel.xmlProvider)}"/>
     <input type="hidden" name="dxCode" id="dxCode" value="${carlos:forHtmlAttribute(editApptModel.dxCode)}"/>
     <input type="hidden" name="dxCode1" id="dxCode1" value="${carlos:forHtmlAttribute(editApptModel.dxCode1)}"/>
