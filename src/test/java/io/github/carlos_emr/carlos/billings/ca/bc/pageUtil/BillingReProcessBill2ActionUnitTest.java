@@ -857,6 +857,15 @@ class BillingReProcessBill2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldRefuseDuplicateClaims_beforeWritingHistory() throws Exception {
+        request.setMethod("POST");
+        request.addParameter("billCheck", "7_41", "7_041");
+        assertThat(new BillingReProcessBill2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+        verifyNoInteractions(mockBillingmasterDao, mockBillingDao, mockBillingHistoryDao);
+    }
+
+    @Test
     void shouldRollBackEarlierLine_whenNextClaimDisappears() throws Exception {
         var action = spy(edit("O"));
         request.removeParameter("billingmasterNo");

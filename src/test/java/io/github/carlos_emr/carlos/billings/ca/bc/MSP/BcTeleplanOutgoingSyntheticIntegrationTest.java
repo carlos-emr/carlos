@@ -582,7 +582,12 @@ class BcTeleplanOutgoingSyntheticIntegrationTest extends CarlosTestBase {
                 assertThat(action.execute()).as(response::getErrorMessage).isEqualTo("save");
                 return request;
             }
-            request.setParameter("billingmasterNo", String.valueOf(claim.getBillingmasterNo()));
+            String number = String.valueOf(claim.getBillingmasterNo());
+            request.setParameter("billingmasterNo", number);
+            request.setParameter("correctionVersion", io.github.carlos_emr.carlos.billings.ca.service.LegacyBillingCorrectionVersion
+                    .bcAdjustment(masters.getBilling(claim.getBillingNo()), masters.getBillingmaster(number),
+                            new MSPBillingNote().getNote(number),
+                            new io.github.carlos_emr.carlos.billings.ca.bc.data.BillingNote().getNote(number)));
             request.setParameter("WCBid", chosenForm);
             action.setBillingmasterNo(String.valueOf(claim.getBillingmasterNo()));
             action.setSubmit("Resubmit Bill");
