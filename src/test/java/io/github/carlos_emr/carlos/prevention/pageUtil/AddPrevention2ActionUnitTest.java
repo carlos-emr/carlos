@@ -72,7 +72,18 @@ class AddPrevention2ActionUnitTest extends CarlosWebTestBase {
         assertThat(executeAction(new AddPrevention2Action())).isEqualTo("form");
         assertThat(mockResponse.getStatus()).isEqualTo(500);
         assertThat((List<?>) mockRequest.getAttribute("errors")).hasSize(1);
+        assertThat(mockRequest.getAttribute("completedPrevention")).isNull();
         verifyNoInteractions(manager);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"refused", "given_ext", "ineligible", "never", "previous", ""})
+    void shouldNotReportCompletion_whenSavingOtherPreventionStatuses(String given) throws Exception {
+        mockRequest.setParameter("given", given);
+        data.when(() -> PreventionData.insertPreventionData(any(), any(), any(), any(), any(), any(),
+                any(), any(), any(), any(), any(), any())).thenReturn(100);
+        assertThat(executeAction(new AddPrevention2Action())).isEqualTo("success");
+        assertThat(mockRequest.getAttribute("completedPrevention")).isNull();
     }
 
     @Test void shouldPreservePartialDateInput_whenSavingNewRecord() throws Exception {
@@ -474,8 +485,12 @@ class AddPrevention2ActionUnitTest extends CarlosWebTestBase {
                 any(), any(), any(), any(), any(), any())).thenReturn(100);
 
         assertThat(executeAction(new AddPrevention2Action())).isEqualTo("success");
+        assertThat(mockRequest.getAttribute("completedPrevention")).isEqualTo(Map.of(
+                "patient", "42", "provider", "999998", "type", "Inf", "date", "2026-09"));
         // The repeat closes the popup as the first save did, and writes nothing.
+        mockRequest.removeAttribute("completedPrevention");
         assertThat(executeAction(new AddPrevention2Action())).isEqualTo("success");
+        assertThat(mockRequest.getAttribute("completedPrevention")).isNull();
 
         data.verify(() -> PreventionData.insertPreventionData(any(), any(), any(), any(), any(), any(),
                 any(), any(), any(), any(), any(), any()), times(1));
@@ -522,6 +537,7 @@ class AddPrevention2ActionUnitTest extends CarlosWebTestBase {
                 any(), any(), any(), any(), any())).thenReturn(101);
 
         assertThat(executeAction(new AddPrevention2Action())).isEqualTo("success");
+        assertThat(mockRequest.getAttribute("completedPrevention")).isNull();
         // The first save replaced record 100, so it no longer validates; the repeat must not ask.
         data.when(() -> PreventionData.requirePreventionInChart(100, 42))
                 .thenThrow(new IllegalArgumentException("record already replaced"));

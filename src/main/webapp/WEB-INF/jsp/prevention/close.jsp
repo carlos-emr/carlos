@@ -29,6 +29,10 @@
 
 --%>
 
+<%@ taglib uri="carlos" prefix="carlos" %>
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<fmt:setBundle basename="oscarResources"/>
+<fmt:message key="oscarprevention.addpreventiondata.completed" var="completed"/>
 <html>
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
@@ -39,6 +43,18 @@
             // A prevention can also be edited in a standalone tab, or its
             // parent window may have been closed before the save completed.
             if (!self.opener || self.opener.closed) return;
+            // Only a flowsheet that opened this form has registered its window with
+            // the chart. Deliver the committed result before refreshing that sheet.
+            if (self.document.body.dataset.patient) {
+                try {
+                    var chart = self.opener.opener;
+                    if (chart && !chart.closed && typeof chart.completeFlowsheetPrevention === 'function') {
+                        chart.completeFlowsheetPrevention(self, self.document.body.dataset);
+                    }
+                } catch (ignored) {
+                    // The chart may have navigated away while this prevention was being saved.
+                }
+            }
             if (typeof self.opener.refreshInfo === 'function') {
                 self.opener.refreshInfo();
                 self.setTimeout(closeThisWindow, 5000);
@@ -59,7 +75,12 @@
     </script>
 
 </head>
-<body onload="closeWin();">
+<body onload="closeWin();"
+      data-patient="${carlos:forHtmlAttribute(requestScope.completedPrevention.patient)}"
+      data-provider="${carlos:forHtmlAttribute(requestScope.completedPrevention.provider)}"
+      data-type="${carlos:forHtmlAttribute(requestScope.completedPrevention.type)}"
+      data-date="${carlos:forHtmlAttribute(requestScope.completedPrevention.date)}"
+      data-completed="${carlos:forHtmlAttribute(completed)}">
 Click to
 <a href="javascript: function myFunction() {return false; }"
    onclick="window.close();">Close</a>
