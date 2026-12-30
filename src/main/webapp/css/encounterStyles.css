@@ -1139,6 +1139,28 @@ div#issueNoteAssign {
 }
 
 /* template styles*/
+#templatePlacement {
+    border: 1px solid #7682b1;
+    border-radius: 6px;
+    padding: 16px;
+    max-width: min(32rem, 85vw);
+    overflow-wrap: anywhere;
+}
+
+#templatePlacement::backdrop {
+    background: rgba(0, 0, 0, 0.3);
+}
+
+#templatePlacementTitle {
+    margin: 0 0 12px;
+    font-size: 14px;
+}
+
+#templatePlacement button {
+    padding: 5px 10px;
+    margin: 2px;
+}
+
 #issueListCPP {
     background-color: #FFFFFF;
     height: 200px;

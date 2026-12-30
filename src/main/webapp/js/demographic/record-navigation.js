@@ -123,22 +123,27 @@ function checkRosterStatus() {
         }
     }
 
-    if (rosterStatusDateAllowed()) {
-        if (document.updatedelete.roster_status.value == 'RO') {
-            //Patient rostered
-            if (!rosterStatusDateValid(false)) return false;
-            if (!rosterEnrolledToValid(false)) return false;
-        } else {
-            if (!rosterStatusTerminationDateValid(true)) return false;
-        }
-    } else {
-        return false;
-    }
+    if (!rosterStatusDateAllowed()) return false;
+    // Existing rosters may lack a date or physician. Require both only when editing the enrolment.
+    var requireEnrolment = document.updatedelete.roster_status.value === 'RO' && rosterDetailsChanged();
+    if (!rosterStatusDateValid(!requireEnrolment)) return false;
+    if (requireEnrolment && !rosterEnrolledToValid(false)) return false;
+    return rosterStatusTerminationDateValid(true);
+}
 
-    if (!rosterStatusDateValid(true)) return false;
-    if (!rosterStatusTerminationDateValid(true)) return false;
-    if (!rosterEnrolledToValid(true)) return false;
-    return true;
+function rosterDetailsChanged() {
+    var form = document.updatedelete;
+    var enrolled = form.roster_enrolled_to;
+    // With no explicit selection the browser defaults to the first (blank) option.
+    var original = Array.from(enrolled.options).find(function (option) {
+        return option.defaultSelected;
+    });
+    return (
+        enrolled.value !== (original ? original.value : '') ||
+        form.roster_date_year.value !== form.roster_date_year.defaultValue ||
+        form.roster_date_month.value !== form.roster_date_month.defaultValue ||
+        form.roster_date_day.value !== form.roster_date_day.defaultValue
+    );
 }
 
 function rosterStatusChanged() {

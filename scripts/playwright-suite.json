@@ -1620,6 +1620,21 @@
       ]
     },
     {
+      "name": "eform-opr-draft",
+      "script": "scripts/eform-opr-draft-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 300,
+      "env": [
+        "EFORM_OPR_DEMOGRAPHIC_NO"
+      ]
+    },
+    {
       "name": "eform-rtl-attachment-pdf",
       "script": "scripts/eform-rtl-attachment-pdf-playwright-checks.js",
       "tiers": [
@@ -5726,11 +5741,7 @@
       "timeoutSec": 180,
       "env": [],
       "fixtures": "Owned patient with triggering diagnoses, four A1C readings, four Flu doses and one pneumococcal vaccination.",
-      "notes": "Check vaccine dates on Diabetes and COPD and the COPD Add All form. Filter the Diabetes sheet by target, interval and selected items (#7767).",
-      "expectedFailure": {
-        "finding": 369,
-        "step": "hide unrelated vaccines in restricted views"
-      }
+      "notes": "Check Diabetes and COPD vaccine histories and the COPD Add All form. Verify Diabetes filters, comments and overdue Flu on screen and in browser print (#7767)."
     },
     {
       "name": "flowsheet-review-findings",
@@ -10405,11 +10416,7 @@
       "timeoutSec": 300,
       "env": [],
       "fixtures": "An idle demo provider (no patients or activity of any kind, else SKIP) given six active patients, one inactive patient, five appointments, four encounter notes and four prescriptions carrying the marker; all deleted in cleanup and checked gone. Counts are scoped to that provider. Adds one owned electronic lab and one document with distinct receipt dates and removes their links and routes. This check must not run concurrently with other checks (live wrapper: EXCLUSIVE=1).",
-      "notes": "Verifies inclusive calendar end dates, exclusion of next-day midnight, bounded percentage precision, roster size, age/sex shares, Rx counts, and form validation (issue #4176). The idle-provider fixture asks the Ontario bill header table (billing_on_cheader1) for invoices only where the schema has that table, so the check's own SQL runs on a BC schema; it used to fail there before the report was opened. The report's Billing figure counts invoices in that same table, so outside Ontario it shows n/a (UsageReportSupport.billedPatientCount; finding 358) and the check expects 0 where the table exists and n/a where it does not. Checks Labs by date and inbox type (#7766).",
-      "expectedFailure": {
-        "finding": 367,
-        "step": "Labs counts only electronic labs received inside the selected dates"
-      }
+      "notes": "Verifies inclusive calendar end dates, exclusion of next-day midnight, bounded percentage precision, roster size, age/sex shares, Rx counts, and form validation (issue #4176). The idle-provider fixture asks the Ontario bill header table (billing_on_cheader1) for invoices only where the schema has that table, so the check's own SQL runs on a BC schema; it used to fail there before the report was opened. The report's Billing figure counts invoices in that same table, so outside Ontario it shows n/a (UsageReportSupport.billedPatientCount; finding 358) and the check expects 0 where the table exists and n/a where it does not. Checks Labs by date and inbox type (#7766)."
     },
     {
       "name": "gap-records-document-annotate-save",

@@ -27,10 +27,8 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -39,7 +37,7 @@ import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Add A Role (issue #5140): the page decides what to do by comparing the posted {@code submit} value
+ * Add A Role (issue #5140): the action decides what to do by comparing the posted {@code submit} value
  * with "Search" and "Save", so its buttons must post those values in every language and translate only
  * their labels. With translated values, French, Spanish, Polish and Portuguese users could neither search
  * nor save a role. The browser check {@code translated-button-values} drives the page in French.
@@ -52,7 +50,6 @@ class ProviderAddRoleJspButtonValuesUnitTest {
     private static final Path JSP = Path.of("src/main/webapp/WEB-INF/jsp/admin/providerAddRole.jsp");
     private static final Pattern SUBMIT_CONTROL = Pattern.compile("<(?:input|button)\\b[^>]*\\bname=\"submit\"[^>]*>");
     private static final Pattern VALUE = Pattern.compile("\\bvalue=\"([^\"]*)\"");
-    private static final Pattern COMPARED = Pattern.compile("getParameter\\(\"submit\"\\)\\.equals\\(\"([^\"]+)\"\\)");
 
     private static String page() throws IOException {
         return Files.readString(JSP, StandardCharsets.UTF_8);
@@ -68,14 +65,13 @@ class ProviderAddRoleJspButtonValuesUnitTest {
     }
 
     @Test
-    @DisplayName("should post only the values the page compares, the same in every language")
+    @DisplayName("should post only the values the action handles, the same in every language")
     void shouldPostComparedValues_inEveryLanguage() throws IOException {
         String page = page();
         List<String> posted = postedValues(page);
-        Set<String> compared = COMPARED.matcher(page).results().map(match -> match.group(1)).collect(Collectors.toSet());
 
         assertThat(posted).containsExactlyInAnyOrder("Search", "Save");
-        assertThat(compared).containsAll(posted);
+        assertThat(page).doesNotContain("getParameter(", "secRoleDao", "LogAction", "RoleCache");
     }
 
     @Test

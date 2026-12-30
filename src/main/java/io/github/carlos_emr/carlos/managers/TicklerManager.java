@@ -93,6 +93,12 @@ public interface TicklerManager {
                                      boolean includeComments, boolean includeUpdates, boolean includeProvider,
                                      boolean includeAssignee);
 
+    /**
+     * Returns the visible ticklers for a local HL7 report across assignees and versions.
+     * Pass the server-resolved display chain, never a comparison list from the request.
+     */
+    List<Tickler> getTicklersForLabDisplay(LoggedInInfo loggedInInfo, int labId, String resolvedLabIds, Integer demoNo);
+
     public List<Tickler> getTicklerByLabId(LoggedInInfo loggedInInfo, int labId, Integer demoNo);
 
     /**

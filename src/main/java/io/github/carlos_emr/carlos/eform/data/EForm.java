@@ -314,6 +314,18 @@ public class EForm extends EFormBase {
         this.roleType = (String) loaded.get("roleType");
     }
 
+    /**
+     * Identifies the OSCAR 19 OPR-2017 template even if the clinic renamed its catalog entry.
+     * The file name is shared with the postpartum and resource forms.
+     *
+     * @return whether the template carries the OPR signing field and record identity
+     */
+    public boolean isOntarioPerinatalRecord() {
+        Document template = getDocument();
+        return ("OPR-2017".equals(formName) || "OPR-2017".equals(template.title()))
+                && template.selectFirst("form#OPR input[type=hidden][name=frm_signSaved]") != null;
+    }
+
     public String getAppointmentNo() {
         return this.appointment_no;
     }
@@ -376,6 +388,24 @@ public class EForm extends EFormBase {
         String method = "method=\"POST\"";
         html.insert(index, " " + action.toString() + " " + name + method);
         this.formHtml = html.toString();
+    }
+
+    /** Initial values of export controls belonging to the save form, including saved-form revisions. */
+    public Map<String, String> measurementFields() {
+        Map<String, String> fields = new LinkedHashMap<>();
+        for (Element control : EFormSelectMarkup.submittedControls(getDocument())) {
+            String name = control.attr("name");
+            if (!name.startsWith("m$") || !(name.endsWith("#value") || name.endsWith("#dateObserved")
+                    || name.endsWith("#comments"))) continue;
+            String value = switch (submittedFieldType(control)) {
+                case "select" -> EFormSelectMarkup.effectiveValue(control);
+                case "textarea" -> control.wholeText();
+                case "checkbox", "radio" -> control.hasAttr("checked") ? control.val() : "";
+                default -> control.val();
+            };
+            fields.merge(name, Objects.toString(value, "").trim(), (first, next) -> first.isEmpty() ? next : first);
+        }
+        return fields;
     }
 
     /** Replaces any old submission identity on the actual save form, including saved-form revisions. */

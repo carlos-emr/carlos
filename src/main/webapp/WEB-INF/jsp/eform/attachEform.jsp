@@ -92,12 +92,15 @@
         response.sendError(HttpServletResponse.SC_FORBIDDEN, "Access denied");
         return;
     }
-    if (fdid != null && fdid > 0) {
-        EFormData owner = SpringUtils.getBean(EFormDataDao.class).find(fdid.intValue());
-        if (owner == null || !demographicNo.equals(owner.getDemographicId())) {
-            response.sendError(HttpServletResponse.SC_FORBIDDEN, "Access denied");
-            return;
-        }
+    if (fdid == null || fdid <= 0) {
+        response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+        out.print("Save the letter before attaching chart documents.");
+        return;
+    }
+    EFormData owner = SpringUtils.getBean(EFormDataDao.class).find(fdid.intValue());
+    if (owner == null || !demographicNo.equals(owner.getDemographicId())) {
+        response.sendError(HttpServletResponse.SC_FORBIDDEN, "Access denied");
+        return;
     }
 
     DocumentAttachmentManager attachmentManager = SpringUtils.getBean(DocumentAttachmentManager.class);
@@ -202,6 +205,7 @@
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
     <meta charset="UTF-8">
     <title>Attach Files to Letter</title>
+    <script defer src="../eform/attachEform.js"></script>
     <style>
         body { font-family: Helvetica, Arial, sans-serif; font-size: 12px; margin: 10px; }
         h3 { margin: 0 0 8px; }
@@ -226,9 +230,7 @@
 
     <form method="post" action="../eform/attachDoc">
         <input type="hidden" name="demoNo" value="<carlos:encode value='<%= demoNo %>' context="htmlAttribute"/>">
-        <% if (fdid != null) { %>
         <input type="hidden" name="requestId" value="<%= fdid %>">
-        <% } %>
 
         <div class="section">
             <h4 class="doc">Documents</h4>
@@ -371,6 +373,7 @@
         </div>
 
         <div class="actions">
+            <p id="attachmentStatus" role="alert"></p>
             <input type="submit" class="btn" value="Attach Selected">
             <input type="button" class="btn" value="Close" onclick="window.close();">
         </div>

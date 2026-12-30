@@ -104,7 +104,7 @@ public class PreventionManager {
                 dataCache.put(demo, ret);
 
             } catch (Exception e) {
-                ret = "";
+                ret = "[Prevention=" + PreventionDS.unavailableMessage(loggedInInfo) + "]";
                 logger.error("Error", e);
             }
 

@@ -59,6 +59,12 @@ import org.springframework.stereotype.Component;
 @Component
 public interface PreventionDS {
 
+    /** A failed evaluation must remain distinguishable from a successful check with no warnings. */
+    static String unavailableMessage(io.github.carlos_emr.carlos.utility.LoggedInInfo user) {
+        java.util.Locale locale = user == null || user.getLocale() == null ? java.util.Locale.ENGLISH : user.getLocale();
+        return java.util.ResourceBundle.getBundle("oscarResources", locale).getString("prevention.warningsUnavailable");
+    }
+
 
     /**
      * Forces a reload of the prevention Drools rule base from its configured source.

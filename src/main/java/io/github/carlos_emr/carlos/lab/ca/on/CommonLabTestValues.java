@@ -33,6 +33,14 @@ import com.google.common.base.Ascii;
 import java.io.Serializable;
 import io.github.carlos_emr.carlos.mds.data.MDSSegmentData;
 import java.math.BigInteger;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeFormatterBuilder;
+import java.time.format.DateTimeParseException;
+import java.time.format.ResolverStyle;
+import java.time.temporal.ChronoField;
 import java.util.regex.Pattern;
 import java.util.*;
 
@@ -66,6 +74,42 @@ import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 public class CommonLabTestValues {
 
     private static Logger logger = MiscUtils.getLogger();
+
+    // Pin the legacy two-digit year window so a stored observation never changes century on reread.
+    private static final DateTimeFormatter CML_DASHED = cmlDateFormat("dd-MMM-");
+    private static final DateTimeFormatter CML_SPACED = cmlDateFormat("dd MMM ");
+    private static final DateTimeFormatter CML_TIMESTAMP = DateTimeFormatter
+            .ofPattern("uuuu-MM-dd HH:mm:ss", Locale.ROOT).withResolverStyle(ResolverStyle.STRICT);
+
+    private static DateTimeFormatter cmlDateFormat(String prefix) {
+        return new DateTimeFormatterBuilder().parseCaseInsensitive().appendPattern(prefix)
+                .appendValueReduced(ChronoField.YEAR, 2, 2, 1950)
+                .toFormatter(Locale.ENGLISH).withResolverStyle(ResolverStyle.STRICT);
+    }
+
+    /** The CML B record carries a local collection date or time. Never infer a missing date. */
+    private static Date parseCmlCollectionDate(String raw) {
+        if (raw == null) {
+            return null;
+        }
+        String value = raw.strip();
+        try {
+            LocalDateTime collected = switch (value.length()) {
+                case 9 -> LocalDate.parse(value, value.charAt(2) == '-' ? CML_DASHED : CML_SPACED).atStartOfDay();
+                case 10 -> LocalDate.parse(value, DateTimeFormatter.ISO_LOCAL_DATE).atStartOfDay();
+                case 19 -> LocalDateTime.parse(value, CML_TIMESTAMP);
+                default -> null;
+            };
+            if (collected == null || collected.getYear() < 1) {
+                return null;
+            }
+            var zoned = collected.atZone(ZoneId.systemDefault());
+            // A local time inside a daylight-saving gap would otherwise be shifted forward.
+            return zoned.toLocalDateTime().equals(collected) ? Date.from(zoned.toInstant()) : null;
+        } catch (DateTimeParseException _) {
+            return null;
+        }
+    }
 
     private CommonLabTestValues() {
         // prevent instantiation
@@ -319,7 +363,7 @@ public class CommonLabTestValues {
                 String accessionNum = lfp.getAccessionNum();
 
                 Date dateA = (Date) accessionMap.get(accessionNum);
-                Date dateB = collDate == null ? null : UtilDateUtilities.getDateFromString(collDate, "dd-MMM-yy");
+                Date dateB = parseCmlCollectionDate(collDate);
                 if (dateB == null || dateA == null || dateA.before(dateB)) {
                     int monthsBetween = 0;
                     if (dateA != null && dateB != null) {
@@ -592,7 +636,7 @@ public class CommonLabTestValues {
             String description = ensureNonNull(ltr.getDescription());
             String accession = ensureNonNull(lpp.getAccessionNum());
 
-            String collDate = parseDate(lpp.getCollectionDate());
+            String collDate = ConversionUtils.toDateString(parseCmlCollectionDate(lpp.getCollectionDate()));
 
             Hashtable<String, Serializable> h = new Hashtable<String, Serializable>();
             h.put("id", id);
@@ -647,15 +691,6 @@ public class CommonLabTestValues {
         }
 
         return labList;
-    }
-
-    private static String parseDate(String date) {
-        Date collDateAsDate = ConversionUtils.fromDateString(date, "dd-MMM-yy");
-        String collDate = "";
-        if (collDateAsDate != null) {
-            collDate = ConversionUtils.toDateString(collDateAsDate);
-        }
-        return collDate;
     }
 
     private static String ensureNonNull(String str) {

@@ -40,6 +40,7 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Predicate;
 
 import org.apache.commons.lang3.StringUtils;
@@ -51,6 +52,7 @@ import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.CustomFilterDao;
+import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.TicklerCategoryDao;
 import io.github.carlos_emr.carlos.commn.dao.TicklerCommentDao;
 import io.github.carlos_emr.carlos.commn.dao.TicklerDao;
@@ -62,6 +64,8 @@ import io.github.carlos_emr.carlos.commn.model.Tickler;
 import io.github.carlos_emr.carlos.commn.model.TicklerCategory;
 import io.github.carlos_emr.carlos.commn.model.TicklerComment;
 import io.github.carlos_emr.carlos.commn.model.TicklerDocs;
+import io.github.carlos_emr.carlos.demographic.PatientReadAccess;
+import io.github.carlos_emr.carlos.lab.ca.all.util.LabVersionChain;
 import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
 import io.github.carlos_emr.carlos.commn.model.TicklerTextSuggest;
 import io.github.carlos_emr.carlos.commn.model.TicklerUpdate;
@@ -98,6 +102,9 @@ public class TicklerManagerImpl implements TicklerManager {
 
     @Autowired
     private TicklerDocsDao ticklerDocsDao;
+
+    @Autowired
+    private PatientLabRoutingDao patientLabRoutingDao;
 
     @Autowired
     private TicklerCommentDao ticklerCommentDao;
@@ -202,8 +209,11 @@ public class TicklerManagerImpl implements TicklerManager {
                                      String programId) {
         checkPrivilege(loggedInInfo, PRIVILEGE_READ);
 
-        List<Tickler> results = ticklerDao.getTicklers(filter);
+        return filterForProvider(loggedInInfo, ticklerDao.getTicklers(filter), providerNo, programId);
+    }
 
+    private List<Tickler> filterForProvider(LoggedInInfo loggedInInfo, List<Tickler> results,
+                                            String providerNo, String programId) {
         if (CarlosProperties.getInstance().isFacilityFilteringEnabled()) {
             // filter based on facility
             results = ticklerFacilityFiltering(loggedInInfo, results);
@@ -236,6 +246,32 @@ public class TicklerManagerImpl implements TicklerManager {
 
         return ticklerDao.getTicklers(filter, offset, limit, includeComments, includeUpdates, includeProvider,
                 includeAssignee);
+    }
+
+    @Override
+    public List<Tickler> getTicklersForLabDisplay(LoggedInInfo loggedInInfo, int labId, String resolvedLabIds, Integer demoNo) {
+        // The lab itself remains readable when the viewer cannot read its ticklers.
+        if (!isAssignedPatient(demoNo) || labId <= 0
+                || !securityInfoManager.hasPrivilege(loggedInInfo, "_tickler", PRIVILEGE_READ, null)
+                || !PatientReadAccess.mayReadPatient(securityInfoManager, loggedInInfo, demoNo, "_tickler", PRIVILEGE_READ)) {
+            return List.of();
+        }
+
+        List<Integer> versions = LabVersionChain.parse(resolvedLabIds).stream().distinct().toList();
+        if (!versions.contains(labId)) versions = List.of(labId);
+        // A recycled accession can cross charts. Only follow unambiguous routes to this patient,
+        // including for the selected report in case its routing changed since the page opened.
+        Map<Integer, Set<Integer>> owners = patientLabRoutingDao.findDemographicNosByLabTypeAndLabNos(
+                LabResultData.HL7TEXT, versions);
+        Set<Integer> patient = Set.of(demoNo);
+        if (!patient.equals(owners.get(labId))) return List.of();
+        List<Integer> samePatient = versions.stream().filter(id -> patient.equals(owners.get(id))).toList();
+        List<Integer> ids = ticklerDocsDao.findTicklerIdsByLabs(samePatient, LabResultData.HL7TEXT);
+        if (ids.isEmpty()) return List.of();
+
+        List<Tickler> results = ticklerDao.findByTicklerNosDemo(ids, demoNo);
+        return filterForProvider(loggedInInfo, results, loggedInInfo.getLoggedInProviderNo(), null)
+                .stream().sorted(Tickler.StatusAscComparator).toList();
     }
 
     @Override

@@ -422,6 +422,45 @@ public class DxresearchDAOImpl extends AbstractDaoImpl<Dxresearch> implements Dx
         return !items.isEmpty();
     }
 
+    /**
+     * A manual entry survives a rebuild. For a generated entry, lock just its primary key through
+     * chart commit so the rebuild must see the certain issue on its closing read. If deletion is
+     * already in progress, never wait with the note lock held: insert under a fresh id instead.
+     * READ_COMMITTED at the outer save avoids stale snapshot conflicts on MariaDB 11.8.
+     */
+    @Override
+    @NativeSql("dxresearch")
+    public boolean reuseEntry(Dxresearch requested) {
+        List<Object[]> candidates = entityManager.createQuery(
+                "select d.dxresearchNo, d.association from Dxresearch d where d.demographicNo = :patient"
+                        + " and d.codingSystem = :system and d.dxresearchCode = :code order by d.association, d.dxresearchNo",
+                Object[].class)
+                .setParameter("patient", requested.getDemographicNo())
+                .setParameter("system", requested.getCodingSystem())
+                .setParameter("code", requested.getDxresearchCode())
+                .getResultList();
+        for (Object[] row : candidates) {
+            if ((Byte) row[1] == 0) {
+                return true;
+            }
+            List<Dxresearch> locked = entityManager.createNativeQuery(
+                    "select * from dxresearch where dxresearch_no = ?1 and demographic_no = ?2"
+                            + " and coding_system = ?3 and dxresearch_code = ?4 for update skip locked", Dxresearch.class)
+                    .setParameter(1, row[0])
+                    .setParameter(2, requested.getDemographicNo())
+                    .setParameter(3, requested.getCodingSystem())
+                    .setParameter(4, requested.getDxresearchCode())
+                    .getResultList();
+            if (!locked.isEmpty()) {
+                if (requested.getAssociation() == 0) {
+                    locked.getFirst().setAssociation((byte) 0);
+                }
+                return true;
+            }
+        }
+        return false;
+    }
+
     public boolean activeEntryExists(int demographicNo, String codeType, String code) {
         String hql = "select d from Dxresearch d where d.status='A' and d.demographicNo=?1 and d.codingSystem=?2 and d.dxresearchCode=?3";
         Query query = entityManager.createQuery(hql);

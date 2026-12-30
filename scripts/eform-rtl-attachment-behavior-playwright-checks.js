@@ -58,29 +58,54 @@ const config = {
   formName: process.env.RTL_FORM_NAME || 'Rich Text Letter',
 };
 
-legacyHarness.runLegacyCheck('eform-rtl-attachment-behavior',async context=>{
-  await (async({cancellation})=>{
-  assert(/^[1-9][0-9]*$/.test(config.demographicNo), 'RTL_DEMOGRAPHIC_NO must be a positive ID');
-  const recorder = createRecorder();
-  const browser = await chromium.launch({...(getLaunchOptions(config.chromePath)),...legacyHarness.NO_PLAYWRIGHT_SIGNAL_HANDLING});
-  try {
-    const context = await browser.newContext({ acceptDownloads: true, ignoreHTTPSErrors: shouldIgnoreHttpsErrors(), viewport: { width: 1440, height: 1100 } });
-    cancellation?.throwIfCancelled();
-    const landingPage = await login(context, config, recorder);
-    cancellation?.throwIfCancelled();
-    await landingPage.close();
-    cancellation?.throwIfCancelled();
+const importName = `RTL_7410_${Date.now()}_${process.pid}`;
+let imported = false;
 
-    const managerPage = await openManager(context, config, recorder, 'rtl-manager');
-    cancellation?.throwIfCancelled();
-    const { fid } = await findLibraryEform(managerPage, config.formName);
-    cancellation?.throwIfCancelled();
-    await managerPage.close();
-    cancellation?.throwIfCancelled();
+// Exercise a new, renamed upload with the original demo-only popup contract.
+// RTL_IMPORT_HTML can point at eFormbox rich-text-letter-2020/rtl2.0.txt or
+// RichTextLetter.html extracted from Rich86Text86Letter(1).zip.
+async function importLetter(manager, controlId) {
+  const source = process.env.RTL_IMPORT_HTML
+    ? fs.readFileSync(process.env.RTL_IMPORT_HTML)
+    : Buffer.from(db.value('SELECT HEX(form_html) FROM eform WHERE fid=?', [controlId]), 'hex');
+  let html = source.toString('utf8');
+  if (!process.env.RTL_IMPORT_HTML) {
+    // Keep the installed editor and replace the two hooks with their legacy equivalents.
+    html = html.replace(/<\/body>/i, `<script>
+      function popupEformUpload() { window.open('../eform/attachEform.jsp?demo=' + gup('demographic_no')); }
+      function fetchAttached() { return fetch('../eform/displayAttachedFiles.jsp?requestId=\${fdid}'); }
+    </script></body>`);
+  }
+  assert(html.includes('attachEform.jsp?demo=') && html.includes('displayAttachedFiles.jsp'), 'Expected legacy letter hooks');
+  assert(db.value('SELECT COUNT(*) FROM eform WHERE form_name=?', [importName]) === '0', 'Import name already exists');
+  const frame = manager.frameLocator('#uploadFrame');
+  await frame.locator('input[name="formName"]').fill(importName);
+  await frame.locator('input[name="formSubject"]').fill(importName);
+  await frame.locator('#formHtml').setInputFiles({ name: importName + '.html', mimeType: 'text/html', buffer: Buffer.from(html) });
+  imported = true;
+  await frame.locator('input.upload[type="submit"]').click();
+  await manager.waitForURL(/administration\?show=Forms/, {timeout: 10000}).catch(() => {});
+  const id = db.value('SELECT fid FROM eform WHERE form_name=?', [importName]);
+  assert(/^[1-9]\d*$/.test(id) && id !== controlId, 'Fresh letter import failed');
+  return id;
+}
 
+async function expectSaveFirst(page) {
+  const dialog = page.waitForEvent('dialog', {timeout: 5000}).then(async prompt => {
+    const message = prompt.message();
+    await prompt.dismiss();
+    assert(message.includes('Save this letter'), 'No save-first guidance');
+  });
+  await Promise.all([dialog, page.locator('.editControlButton[title="Attach"]').click()]);
+}
+
+async function checkLetter(context, recorder, cancellation, fid, isImport) {
     const addPage = await openAddEform(context, config, recorder, fid, config.demographicNo, 'rtl-behavior-add');
     cancellation?.throwIfCancelled();
-    const fdid = await saveCurrentEform(addPage, stamp);
+    await expectSaveFirst(addPage);
+    const subject = isImport ? importName : stamp;
+    const fdid = await saveCurrentEform(addPage, subject);
+    assert(fdid !== fid, 'Choose distinct template and instance IDs for this check');
     cancellation?.throwIfCancelled();
 
     const popup = await openAttachPopup(addPage, context);
@@ -88,6 +113,8 @@ legacyHarness.runLegacyCheck('eform-rtl-attachment-behavior',async context=>{
     await waitForPopupReady(popup, recorder, 'rtl-behavior-popup');
     cancellation?.throwIfCancelled();
     const popupUrl = new URL(popup.url());
+    assert(popupUrl.pathname.endsWith('/eform/attachEform') && popupUrl.searchParams.get('demo') === config.demographicNo,
+      'Picker used a legacy route or wrong chart');
     const requestId = popupUrl.searchParams.get('requestId');
     assert(requestId === fdid, `Attach popup requestId should match saved fdid ${fdid}, got ${requestId || '(empty)'}`);
 
@@ -99,7 +126,7 @@ legacyHarness.runLegacyCheck('eform-rtl-attachment-behavior',async context=>{
     cancellation?.throwIfCancelled();
     const selectedDocValue = await firstDoc.getAttribute('value');
     cancellation?.throwIfCancelled();
-    assert(selectedDocValue, 'RTL attachment popup did not expose a document checkbox value');
+    assert(/^[1-9]\d*$/.test(selectedDocValue), 'RTL attachment popup did not expose a document checkbox value');
     await firstDoc.check();
     cancellation?.throwIfCancelled();
     const lab = popup.locator('input[name="labNo"][value^="HL7:"]').first();
@@ -111,18 +138,30 @@ legacyHarness.runLegacyCheck('eform-rtl-attachment-behavior',async context=>{
     await lab.check();
     cancellation?.throwIfCancelled();
 
-    await Promise.all([
-      popup.waitForLoadState('domcontentloaded').catch(() => {}),
-      popup.locator('input[type="submit"][value="Attach Selected"]').click(),
+    const submit = popup.locator('input[type="submit"][value="Attach Selected"]');
+    const post = () => popup.waitForResponse(r => r.url().endsWith('/eform/attachDoc') && r.request().method() === 'POST');
+    const count = () => db.value("SELECT COUNT(*) FROM EFormDocs WHERE fdid=? AND doctype='D' AND document_no=? AND deleted IS NULL", [fdid, selectedDocValue]);
+    if (isImport) {
+      const hidden = popup.locator('input[name=requestId]');
+      await hidden.evaluate(input => { input.disabled = true; });
+      const [failed] = await Promise.all([post(), submit.click()]);
+      assert(failed.status() === 400, 'Missing requestId must fail');
+      await popup.locator('#attachmentStatus').filter({hasText: 'Could not confirm'}).waitFor();
+      assert(count() === '0' && !await addPage.locator('#tdAttachedDocs .doc').count(), 'Rejected save changed attachments');
+      await hidden.evaluate(input => { input.disabled = false; });
+    }
+    const [saved, refresh] = await Promise.all([
+      post(),
+      addPage.waitForResponse(r => new URL(r.url()).pathname.endsWith('/eform/displayAttachedFiles')),
+      submit.click(),
     ]);
+    assert(saved.ok() && new URLSearchParams(saved.request().postData()).get('requestId') === fdid, 'Wrong attachment POST');
+    assert(refresh.ok() && new URL(refresh.url()).searchParams.get('requestId') === fdid, 'Wrong sidebar refresh');
+    const visibleDoc = page => page.locator('#tdAttachedDocs .doc', {hasText: new RegExp('^Doc #' + selectedDocValue + '$')});
+    await visibleDoc(addPage).waitFor();
+    assert(count() === '1', 'Expected exactly one active document');
+    assert(await addPage.locator('#attachDocumentList [name=docNo]').inputValue() === selectedDocValue, 'Next save would lose the document');
     cancellation?.throwIfCancelled();
-    await popup.waitForLoadState('networkidle', { timeout: 30000 }).catch(() => {});
-    cancellation?.throwIfCancelled();
-    const popupBodyText = await popup.locator('body').innerText({ timeout: 10000 }).catch(() => '');
-    cancellation?.throwIfCancelled();
-    const normalizedPopupBodyText = popupBodyText.trim();
-    assert(!/HTTP Status 500|Exception Report|CARLOS has encountered an unexpected error/i.test(normalizedPopupBodyText), `Attachment submit crashed the popup: ${normalizedPopupBodyText}`);
-    assert(normalizedPopupBodyText === 'ok', `Attachment submit did not complete cleanly: ${normalizedPopupBodyText}`);
     await screenshot(popup, config.screenshotDir, 'rtl-attachment-behavior-popup-after-submit');
     cancellation?.throwIfCancelled();
     await popup.close();
@@ -154,13 +193,6 @@ legacyHarness.runLegacyCheck('eform-rtl-attachment-behavior',async context=>{
     await screenshot(addPage, config.screenshotDir, 'rtl-attachment-behavior-main');
     cancellation?.throwIfCancelled();
 
-    // Merged eForm+attachment PDF download: the letter with its attached document must come back
-    // as a well-formed PDF that still carries embedded font programs. This is the flow that
-    // regressed twice (previews CSP-blocked; the post-merge flatten pass corrupting the eForm
-    // page's embedded font by saving onto its own backing file). Downloads go through the SAVED
-    // view: its form embeds the attachment hidden inputs, so the toolbar's save-and-download
-    // re-save keeps the attachment bound (the add page's form does not refresh attachments after
-    // a popup submit, so a download from there produces an attachment-less new instance).
     const viewPage = await context.newPage();
     cancellation?.throwIfCancelled();
     wirePage(viewPage, 'rtl-behavior-saved-view', recorder);
@@ -168,6 +200,13 @@ legacyHarness.runLegacyCheck('eform-rtl-attachment-behavior',async context=>{
     cancellation?.throwIfCancelled();
     await viewPage.waitForLoadState('networkidle', { timeout: 30000 }).catch(() => {});
     cancellation?.throwIfCancelled();
+    await visibleDoc(viewPage).waitFor();
+    if (isImport) {
+      await viewPage.close();
+      await addPage.close();
+      console.log('PASS imported letter saved, refreshed and reopened with the selected document');
+      return;
+    }
     const reopenedSubject = await viewPage.locator('#remote_eform_subject').inputValue();
     cancellation?.throwIfCancelled();
     if (reopenedSubject !== stamp) {
@@ -226,10 +265,35 @@ legacyHarness.runLegacyCheck('eform-rtl-attachment-behavior',async context=>{
 
     await addPage.close();
     cancellation?.throwIfCancelled();
-    await context.close();
-    cancellation?.throwIfCancelled();
 
     console.log(`PASS rtl attachment submit stays stable and reopens with selected documents pre-checked (fdid ${fdid}, doc ${selectedDocValue}); merged PDF download verified (${mergedBytes.length} bytes)`);
+}
+
+legacyHarness.runLegacyCheck('eform-rtl-attachment-behavior',async context=>{
+  await (async({cancellation})=>{
+  assert(/^[1-9][0-9]*$/.test(config.demographicNo), 'RTL_DEMOGRAPHIC_NO must be a positive ID');
+  const recorder = createRecorder();
+  const browser = await chromium.launch({...(getLaunchOptions(config.chromePath)),...legacyHarness.NO_PLAYWRIGHT_SIGNAL_HANDLING});
+  try {
+    const context = await browser.newContext({ acceptDownloads: true, ignoreHTTPSErrors: shouldIgnoreHttpsErrors(), viewport: { width: 1440, height: 1100 } });
+    cancellation?.throwIfCancelled();
+    const landingPage = await login(context, config, recorder);
+    cancellation?.throwIfCancelled();
+    await landingPage.close();
+    cancellation?.throwIfCancelled();
+
+    const managerPage = await openManager(context, config, recorder, 'rtl-manager');
+    cancellation?.throwIfCancelled();
+    const { fid: control } = await findLibraryEform(managerPage, config.formName);
+    const fresh = await importLetter(managerPage, control);
+    cancellation?.throwIfCancelled();
+    await managerPage.close();
+    cancellation?.throwIfCancelled();
+
+    await checkLetter(context, recorder, cancellation, fresh, true);
+    await checkLetter(context, recorder, cancellation, control, false);
+    await context.close();
+
   } catch (error) {
     console.error('FAIL rtl attachment behavior Playwright check');
     console.error(error.stack || error.message);
@@ -240,10 +304,11 @@ legacyHarness.runLegacyCheck('eform-rtl-attachment-behavior',async context=>{
       await browser.close();
     } finally {
       try {
-        const ids = db.rows(`SELECT fdid FROM eform_data d WHERE demographic_no=${Number(config.demographicNo)} AND (subject=${sqlString(stamp)} OR EXISTS (SELECT 1 FROM eform_values v WHERE v.fdid=d.fdid AND v.var_name='prValidationOwner' AND v.var_value=${sqlString(stamp)}))`).map(([id]) => Number(id));
+        const ids = db.rows(`SELECT fdid FROM eform_data d WHERE demographic_no=${Number(config.demographicNo)} AND (subject IN (${sqlString(stamp)},${sqlString(importName)}) OR EXISTS (SELECT 1 FROM eform_values v WHERE v.fdid=d.fdid AND v.var_name='prValidationOwner' AND v.var_value=${sqlString(stamp)}))`).map(([id]) => Number(id));
         if (ids.length) {
           db.execute(`START TRANSACTION; DELETE FROM EFormDocs WHERE fdid IN (${ids.join(',')}); DELETE FROM eform_values WHERE fdid IN (${ids.join(',')}); DELETE FROM eform_data WHERE fdid IN (${ids.join(',')}) AND demographic_no=${Number(config.demographicNo)}; COMMIT`);
         }
+        if (imported) db.execute('DELETE FROM eform WHERE form_name=?', [importName]);
         assert(db.value(`SELECT COUNT(*) FROM eform_data WHERE subject=${sqlString(stamp)}`) === '0', 'owned eForm fixture remains');
       } finally {
         db.dispose();
