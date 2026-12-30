@@ -105,7 +105,8 @@ class ReportProviderRoleServiceUnitTest {
 
     private void assertDenied(String number, String role) {
         assertThatThrownBy(() -> service.update(user, number, role)).isInstanceOf(SecurityException.class);
-        assertThatThrownBy(() -> service.add(user, Map.of(number, role))).isInstanceOf(SecurityException.class);
+        var request = Map.of(number, role);
+        assertThatThrownBy(() -> service.add(user, request)).isInstanceOf(SecurityException.class);
         verifyNoInteractions(roles, assignments, revocation);
         audit.verifyNoInteractions();
     }
@@ -174,7 +175,7 @@ class ReportProviderRoleServiceUnitTest {
 
     @ParameterizedTest
     @NullSource
-    @ValueSource(strings = {"", "-1", "123abc"})
+    @ValueSource(strings = {"", "-1", "123abc", "１２３"})
     void shouldRefuseInvalidProvider_beforeReadingAssignments(String number) {
         allow();
         assertThatThrownBy(() -> service.update(user, number, "nurse")).isInstanceOf(IllegalArgumentException.class);
@@ -256,7 +257,8 @@ class ReportProviderRoleServiceUnitTest {
         var failure = new IllegalStateException("audit unavailable");
         audit.when(() -> LogAction.addLogStrict(user, LogConst.ADD, LogConst.CON_ROLE, "999998|nurse", null, null))
                 .thenThrow(failure);
-        assertThatThrownBy(() -> service.add(user, Map.of("999998", "nurse"))).isSameAs(failure);
+        var request = Map.of("999998", "nurse");
+        assertThatThrownBy(() -> service.add(user, request)).isSameAs(failure);
         verifyNoInteractions(revocation);
     }
 
@@ -272,7 +274,8 @@ class ReportProviderRoleServiceUnitTest {
     @Test
     void shouldRefuseUnknownProvider_whenAddingRoles() {
         when(security.hasPrivilege(user, "_admin", "w", null)).thenReturn(true);
-        assertThatThrownBy(() -> service.add(user, Map.of("0", "doctor"))).isInstanceOf(IllegalArgumentException.class);
+        var request = Map.of("0", "doctor");
+        assertThatThrownBy(() -> service.add(user, request)).isInstanceOf(IllegalArgumentException.class);
         verifyNoInteractions(roles);
     }
 

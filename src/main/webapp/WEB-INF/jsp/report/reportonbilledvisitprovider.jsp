@@ -74,6 +74,16 @@
     <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
     <title><fmt:message key="report.reportonbilledvisitprovider.title"/></title>
     <link rel="stylesheet" href="<%= request.getContextPath() %>/css/receptionistapptstyle.css">
+    <style>
+        .role-label {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            overflow: hidden;
+            clip-path: inset(50%);
+            white-space: nowrap;
+        }
+    </style>
     <script language="JavaScript">
 
         <!--
@@ -270,6 +280,7 @@
 
           for (int i = 0; i < oldRoleList.size(); i += 4) {
             k++;
+            String selectorId = "clinical-role-" + i;
             boolean canUpdate = editable.contains(oldRoleList.get(i + 3))
                     && ReportProviderRoleService.CLINICAL_ROLES.contains(oldRoleList.get(i + 2));
 %>
@@ -283,7 +294,12 @@
             </td>
             <td><carlos:encode value='<%= oldRoleList.get(i + 1).toString() %>' context="html"/>
             </td>
-            <td align="center"><select <% if (!canUpdate) { %>disabled<% } %>
+            <td style="text-align: center">
+                <label class="role-label" for="<%= SafeEncode.forHtmlAttribute(selectorId) %>">
+                    <fmt:message key="report.reportonbilledvisitprovider.header.role"/>
+                    <carlos:encode value='<%= oldRoleList.get(i + 3).toString() %>' context="html"/>
+                </label>
+                <select id="<%= SafeEncode.forHtmlAttribute(selectorId) %>" <% if (!canUpdate) { %>disabled<% } %>
                     name="<%="name" + SafeEncode.forHtmlAttribute(oldRoleList.get(i + 3).toString())%>">
                 <%
                     for (int j = 0; j < ROLE.length; j++) {

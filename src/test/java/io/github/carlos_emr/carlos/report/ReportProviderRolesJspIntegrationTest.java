@@ -65,6 +65,14 @@ class ReportProviderRolesJspIntegrationTest {
             assertThat(page.select("input[name=type990003][value=doctor][disabled]")).hasSize(1);
             assertThat(page.select("input[name=type990003][value=nurse]:not([disabled])")).hasSize(1);
 
+            var selectors = page.select("select[name^=name]");
+            assertThat(selectors.eachAttr("id")).hasSize(3).doesNotHaveDuplicates();
+            for (var selector : selectors) {
+                var label = page.select("label[for=" + selector.id() + "]");
+                assertThat(label).hasSize(1);
+                assertThat(label.text()).contains(selector.attr("name").substring("name".length()));
+            }
+
             // An update replaces all clinical roles, so one protected role disables both rows.
             assertThat(page.select("select[name=name990004][disabled]")).hasSize(2);
             assertThat(page.select("tr:has(select[name=name990004]) input[name=buttonUpdate][disabled]")).hasSize(2);
