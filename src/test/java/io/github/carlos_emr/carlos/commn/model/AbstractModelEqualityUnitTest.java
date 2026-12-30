@@ -25,6 +25,35 @@ import org.junit.jupiter.api.Test;
 @Tag("unit")
 class AbstractModelEqualityUnitTest {
 
+    @Test
+    void shouldRecognizeOnlyTheSameDemographicExtension_beforeAnIdIsAssigned() {
+        DemographicExt consent = new DemographicExt();
+        DemographicExt other = new DemographicExt();
+
+        assertThat(consent.equals(consent)).isTrue();
+        assertThat(consent).isNotEqualTo(other);
+    }
+
+    @Test
+    void shouldKeepADemographicExtensionInItsSet_whenSavedAndLoadedAgain() {
+        DemographicExt consent = new DemographicExt();
+        Set<DemographicExt> properties = new HashSet<>();
+        properties.add(consent);
+        int beforeSave = consent.hashCode();
+
+        consent.setId(41);
+        DemographicExt reloaded = new DemographicExt();
+        reloaded.setId(41);
+        DemographicExt other = new DemographicExt();
+        other.setId(42);
+
+        assertThat(consent.hashCode()).isEqualTo(beforeSave);
+        assertThat(consent).isEqualTo(reloaded).isNotEqualTo(other);
+        assertThat(properties.contains(consent)).isTrue();
+        assertThat(properties.contains(reloaded)).isTrue();
+        assertThat(properties.add(reloaded)).isFalse();
+    }
+
     /** Minimal entity with a fixed identifier. */
     private static final class Probe extends AbstractModel<Integer> {
         private final Integer id;

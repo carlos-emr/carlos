@@ -9,7 +9,7 @@ Every change that a clinic, an administrator or a developer can notice is writte
 
 **How a number becomes a row there.** While a module is worked on, its differences have numbers of their own, such as `rx-1`, in `differences/<module>.md` and in `tables/later/<module>.tsv` (the
 comparison of both versions reads them there). When the module is merged, each entry that somebody can notice becomes a row of the page with the next free number; an entry that
-nobody can notice gets none. The rows are renumbered once, at the end. The older numbers with D come from one common list; the next free one is D164.
+nobody can notice gets none. The rows are renumbered once, at the end. The older numbers with D come from one common list; the next free one is D165.
 
 ## Numbers that are rows already (D-number → row)
 
@@ -210,6 +210,10 @@ D162. When the chart service refused a patient read, asking for notes by issue c
 ## Opening the chart
 
 D163. The chart could start displaying its panels before the header’s patient lookup was refused. It now reads the requested patient once before preparing the panels, returns 403 for a refused read and redirects to the existing error page if the patient is missing. An unknown panel gives 400 before any panel work. `CaseManagementViewPatientIsolationUnitTest` checks those outcomes, a chart open in another window and the separate print and classic views. `EncounterHeaderPatientIsolationUnitTest` checks the patient shown in the banner.
+
+## Patient chart properties
+
+D164. A new chart property could compare unequal to itself and disappear from a set when the database assigned its number. Chart properties now use the same identity rules as other records. The previous Java serialization version is preserved. `AbstractModelEqualityUnitTest` and `DemographicExtDaoIntegrationTest` check identity before and after saving and reloading.
 
 ## Test fixtures
 

@@ -34,6 +34,7 @@ import org.springframework.transaction.annotation.Transactional;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.*;
@@ -134,6 +135,31 @@ public class DemographicExtDaoIntegrationTest extends CarlosTestBase {
         void shouldPersistDemographicExt_whenValidDataProvided() {
             DemographicExt ext = createExt(DEMO_1, "aboriginal", "yes");
             assertThat(ext.getId()).isPositive();
+        }
+
+        @Test
+        @Tag("create")
+        void shouldKeepTheSameSetEntry_whenAnExtensionIsPersistedAndReloaded() {
+            DemographicExt consent = new DemographicExt();
+            consent.setDemographicNo(DEMO_1);
+            consent.setProviderNo("999998");
+            consent.setKey("informedConsent");
+            consent.setValue("YES");
+            var properties = new HashSet<DemographicExt>();
+            properties.add(consent);
+
+            demographicExtDao.persist(consent);
+            entityManager.flush();
+            assertThat(consent.getId()).isPositive();
+            assertThat(properties.contains(consent)).isTrue();
+
+            entityManager.clear();
+            DemographicExt reloaded = demographicExtDao.getDemographicExt(consent.getId());
+            assertThat(reloaded).isNotSameAs(consent).isEqualTo(consent);
+            assertThat(consent).isEqualTo(reloaded);
+            assertThat(reloaded.getValue()).isEqualTo("YES");
+            assertThat(properties.contains(reloaded)).isTrue();
+            assertThat(properties.add(reloaded)).isFalse();
         }
 
         @Test
