@@ -73,7 +73,7 @@
 <%@ page import="io.github.carlos_emr.carlos.messenger.data.MsgDisplayMessage" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 
-<%@ page import="java.util.ResourceBundle" %>
+<%@ page import="java.util.ResourceBundle, io.github.carlos_emr.carlos.utility.LocaleUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.MiscUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
  
@@ -447,7 +447,7 @@
                         <span class="float-end">
 		                    <%
 		                    int recordsToDisplay = 25;
-		                    ResourceBundle msgBundle = ResourceBundle.getBundle("oscarResources", request.getLocale());
+		                    ResourceBundle msgBundle = LocaleUtils.getBundle(request.getLocale());
 
 		                    String previous = "";
 		                    String next = "";

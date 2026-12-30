@@ -50,7 +50,7 @@
 <%@ page import="java.util.Calendar" %>
 <%@ page import="java.util.List" %>
 <%@ page import="java.util.ArrayList" %>
-<%@ page import="java.util.ResourceBundle" %>
+<%@ page import="java.util.ResourceBundle, io.github.carlos_emr.carlos.utility.LocaleUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.ScheduleTemplateCodeDao" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.ScheduleTemplateCode" %>
 <%@ page import="io.github.carlos_emr.carlos.appointment.web.NextAppointmentSearchHelper" %>
@@ -68,7 +68,7 @@
 <%
     SimpleDateFormat dayFormatter = new SimpleDateFormat("yyyy-MM-dd");
     SimpleDateFormat timeFormatter = new SimpleDateFormat("HH:mm");
-    java.util.ResourceBundle oscarRec = java.util.ResourceBundle.getBundle("oscarResources", request.getLocale());
+    java.util.ResourceBundle oscarRec = LocaleUtils.getBundle(request.getLocale());
         //providers
     String providerNo = request.getParameter("provider_no") != null ? request.getParameter("provider_no") : "";
     ProviderDao providerDao = (ProviderDao) SpringUtils.getBean(ProviderDao.class);

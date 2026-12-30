@@ -41,17 +41,9 @@
     the patient this request carries; the login-wide EctSessionBean supplies entry
     metadata only when it belongs to this chart's patient (issue #4556).
 
-    The 1 MB buffer (page directive + response.setBufferSize) prevents Tomcat 11
-    from truncating large AJAX forward responses. Without it, the
-    CsrfGuardScriptInjectionFilter's CaptureResponseWrapper can overflow the
-    default 8 KB JSP buffer during forward dispatch, causing silent truncation
-    of the notes HTML.
-
     @since 2006-01-01
 --%>
 
-<%@page buffer="1024kb" %>
-<% response.setBufferSize(1024 * 1024); %>
 <%@page import="io.github.carlos_emr.carlos.utility.FormSubmissionGuard" %>
 <%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%@page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>

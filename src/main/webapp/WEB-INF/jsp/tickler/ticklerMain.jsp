@@ -153,7 +153,7 @@
     String parentAjaxId = request.getParameter("parentAjaxId");
     String demoviewParam = request.getParameter("demoview");
     List<Provider> providers = providerDao.getActiveProviders();
-    java.util.ResourceBundle oscarBundle = java.util.ResourceBundle.getBundle("oscarResources", request.getLocale());
+    java.util.ResourceBundle oscarBundle = io.github.carlos_emr.carlos.utility.LocaleUtils.getBundle(request.getLocale());
 %>
 <c:set var="flatpickrLanguage" value="${pageContext.request.locale.language == 'es' || pageContext.request.locale.language == 'fr' || pageContext.request.locale.language == 'pl' || pageContext.request.locale.language == 'pt' ? pageContext.request.locale.language : 'en'}"/>
 <!DOCTYPE html>

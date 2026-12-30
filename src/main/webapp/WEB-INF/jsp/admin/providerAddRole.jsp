@@ -70,7 +70,7 @@
 %>
 
 <%
-    java.util.ResourceBundle oscarRec = ResourceBundle.getBundle("oscarResources", request.getLocale());
+    java.util.ResourceBundle oscarRec = io.github.carlos_emr.carlos.utility.LocaleUtils.getBundle(request.getLocale());
     String searchFirst = oscarRec.getString("admin.provideraddrole.title2");
     int ROLENAME_LENGTH = 30;
     String ip = request.getRemoteAddr();

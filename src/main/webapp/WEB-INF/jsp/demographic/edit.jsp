@@ -45,7 +45,7 @@
 <%@ taglib prefix="source" tagdir="/WEB-INF/tags" %>
 <%@ page import="io.github.carlos_emr.carlos.carlosrx.RxPageResolver" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
-<%@ page import="java.util.ResourceBundle" %>
+<%@ page import="java.util.ResourceBundle, io.github.carlos_emr.carlos.utility.LocaleUtils" %>
 <%@ page import="io.github.carlos_emr.CarlosProperties" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.Demographic" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
@@ -103,7 +103,7 @@
     boolean waitingListLinkVisible = Boolean.TRUE.equals(request.getAttribute("waitingListLinkVisible"));
 
     String roleName$ = session.getAttribute("userrole") + "," + session.getAttribute("user");
-    java.util.ResourceBundle oscarResources = ResourceBundle.getBundle("oscarResources", request.getLocale());
+    java.util.ResourceBundle oscarResources = LocaleUtils.getBundle(request.getLocale());
 
 %>
 <jsp:useBean id="providerBean" class="java.util.Properties" scope="session"/>
