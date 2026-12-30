@@ -90,7 +90,7 @@ copy before scheduling the clinic's cutover.
 
 | checkpoint | proceed only when |
 |---|---|
-| Source assessment | No unresolved no-go finding; the clinic has reviewed every requested acknowledgement. |
+| Source assessment | Run the [document mode survey](eform-corpus-soak-method.md#document-mode-survey) on the clinic's exported blank eForms. The clinic has reviewed screen and PDF differences and every requested acknowledgement. No no-go finding remains unresolved. |
 | Final export | Source Tomcat and other database writers are stopped; dump, documents and fresh content digests describe that same frozen state. |
 | Target preparation | Correct province, unused stock schema, service stopped, backup configured and a tested restore procedure available. |
 | Import | Command exits 0 and `import-report.txt` records verification passed. On failure, keep the workspace and follow the named remedy; do not delete ledgers or add acceptance flags merely to get past an error. |
