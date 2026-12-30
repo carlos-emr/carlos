@@ -1713,6 +1713,12 @@ public class ManageDocument2Action extends ActionSupport {
             return NONE;
         }
 
+        // The category may have been retired since the filing form was opened.
+        if (docType == null || docType.isBlank() || !EDocUtil.getIncomingDocTypes().contains(docType)) {
+            IncomingDocumentCapacityResponse.filingDocumentTypeInvalid(request, response);
+            return NONE;
+        }
+
         String incomingDocDir = CarlosProperties.getInstance().getProperty("INCOMINGDOCUMENT_DIR");
         File incomingDir = validateConfiguredDocumentDirectory(incomingDocDir, "INCOMINGDOCUMENT_DIR");
 

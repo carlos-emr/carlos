@@ -35,6 +35,17 @@ class IncomingDocumentAssetRegressionTest {
     }
 
     @Test
+    @DisplayName("Normal and Fast share filing types and Fast shortcuts follow the dropdown order")
+    void shouldUseTheSameFilingTypes_whenRenderingOptionsAndFastShortcuts() throws IOException {
+        assertThat(read(INCOMING_DOCS_JSP))
+                .containsSubsequence("docTypes = EDocUtil.getIncomingDocTypes()",
+                        "if (entryMode.equals(\"Fast\"))", "docType = docTypes.get(j)",
+                        "selectDocType(<%=j%>+1)", "id=\"docType\"", "<option value=\"\"",
+                        "docType = docTypes.get(j)")
+                .doesNotContain("EDocUtil.getDoctypes(");
+    }
+
+    @Test
     @DisplayName("should disable refile for every queue that already contains the document")
     void shouldTrackEveryAlreadyRefiledQueue() throws IOException {
         String jsp = read(SHOW_DOCUMENT_JSP);

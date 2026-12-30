@@ -30,6 +30,7 @@ import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderInboxRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.QueueDao;
 import io.github.carlos_emr.carlos.commn.dao.TicklerLinkDao;
+import io.github.carlos_emr.carlos.commn.model.CtlDocType;
 import io.github.carlos_emr.carlos.commn.model.CtlDocument;
 import io.github.carlos_emr.carlos.commn.model.CtlDocumentPK;
 import io.github.carlos_emr.carlos.commn.model.Document;
@@ -1955,6 +1956,32 @@ class ManageDocument2ActionTest extends CarlosUnitTestBase {
         logActionMock.verifyNoMoreInteractions();
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"Normal", "Fast"})
+    void shouldKeepRetiredTypesOnlyInHistory_whenFilingIncomingDocuments(String mode) throws Exception {
+        Path source = createIncomingSource(configureIncomingDocumentDirectories(), "scan.pdf", "source-content");
+        setupSuccessfulAddIncomingRequest("scan.pdf");
+        request.setParameter("entryMode", mode);
+        request.addHeader("X-Carlos-Incoming-Filing", "bounded-v1");
+
+        assertThat(EDocUtil.getDoctypes("demographic")).contains("Retired");
+        assertThat(EDocUtil.getIncomingDocTypes()).containsExactly("DOC", "Other");
+        request.setParameter("docType", "Retired");
+        assertThat(action.addIncomingDocument()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(422);
+        var payload = new com.fasterxml.jackson.databind.ObjectMapper().readTree(response.getContentAsString());
+        assertThat(payload.path("documentTypeInvalid").asBoolean()).isTrue();
+        assertThat(payload.path("accepted").asBoolean(true)).isFalse();
+        assertThat(Files.readString(source)).isEqualTo("source-content");
+        assertThat(listStoredDocuments()).isEmpty();
+
+        response.reset();
+        request.setParameter("docType", "Other");
+        assertThat(runAddIncomingDocumentWithEdocMock()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(source).doesNotExist();
+    }
+
     /** The date box of Incoming Documents accepts both separators, so filing must read both. */
     @ParameterizedTest
     @ValueSource(strings = {"2026-02-03", "2026/02/03", "2026/2/3"})
@@ -2521,7 +2548,19 @@ class ManageDocument2ActionTest extends CarlosUnitTestBase {
         return Files.writeString(incomingDir.resolve(fileName), content);
     }
 
+    private static CtlDocType documentType(String name, String status) {
+        CtlDocType type = new CtlDocType();
+        type.setDocType(name);
+        type.setStatus(status);
+        return type;
+    }
+
     private void setupSuccessfulAddIncomingRequest(String pdfName) throws IOException {
+        List<CtlDocType> types = List.of(documentType("DOC", "A"), documentType("Retired", "I"), documentType("Other", "H"));
+        when(ctlDocTypeDao.findByStatusAndModule(any(String[].class), eq("demographic"))).thenAnswer(call -> {
+            List<String> statuses = java.util.Arrays.asList(call.getArgument(0, String[].class));
+            return types.stream().filter(type -> statuses.contains(type.getStatus())).toList();
+        });
         request.setMethod("POST");
         request.getSession().setAttribute("user", "999998");
         Provider provider = new Provider();
