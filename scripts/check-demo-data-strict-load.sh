@@ -18,7 +18,7 @@
 # column off. Only an empty sql_mode (then set in the devcontainer my.cnf) let that load: every
 # mismatch was silently coerced (a name in demographic.genderId became 0). This script builds and starts
 # the real devcontainer database image (.devcontainer/db/Dockerfile: the shipped my.cnf, the Flyway
-# baseline, populate_db.sh and the demo snapshot) and asserts that
+# baseline, populate_db.sh and the Ontario training data) and asserts that
 #
 #   1. populate_db.sh completes under the server's default strict mode;
 #   2. the demo patients, the carlosdoc login and consistent gender/preferred-name columns are intact;
@@ -35,21 +35,19 @@
 #   --self-test  also run the negative control (about a minute more)
 #   --keep       leave the containers running afterwards, for inspection
 #
-# Needs only a reachable Docker daemon and network access to pull mariadb:11.8.8 (the image the
-# devcontainer pins). Every container is throwaway: its root password is the same fixed development
-# default populate_db.sh uses, and nothing is published on a host port.
+# Requires Docker and network access for the MariaDB and report generator images.
+# The disposable containers use a random root password and publish no host ports.
 
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
-DEV_SQL="${REPO_ROOT}/.devcontainer/db/scripts/development.sql"
 IMAGE="${CARLOS_DEMO_CHECK_IMAGE:-carlos-demo-strict-check}"
 # A throwaway root password, random per run: nothing is published on a host port, and the value never leaves this
 # script (it reaches the containers through the environment only).
 DB_PASSWORD="$(LC_ALL=C tr -dc 'A-Za-z0-9' </dev/urandom | head -c 24 || true)"
 [ "${#DB_PASSWORD}" = 24 ] || { echo "ERROR: could not generate a random database password" >&2; exit 2; }
-INIT_TIMEOUT="${INIT_TIMEOUT:-300}"
+INIT_TIMEOUT="${INIT_TIMEOUT:-600}"
 MIN_PATIENTS="${MIN_PATIENTS:-2900}"
 
 SELF_TEST=0
@@ -66,7 +64,6 @@ done
 
 command -v docker >/dev/null 2>&1 || { echo "ERROR: docker is required" >&2; exit 2; }
 docker info >/dev/null 2>&1 || { echo "ERROR: the Docker daemon is not reachable" >&2; exit 2; }
-[ -f "$DEV_SQL" ] || { echo "ERROR: $DEV_SQL not found" >&2; exit 2; }
 
 WORK="$(mktemp -d)"
 CONTAINERS=()
@@ -97,7 +94,7 @@ expect() {
 section() { echo; echo "== $1"; }
 
 # start_container NAME [SNAPSHOT_OVERRIDE] [mariadbd args...]
-# SNAPSHOT_OVERRIDE bind-mounts a different development.sql over the image's copy. It must exist:
+# SNAPSHOT_OVERRIDE bind-mounts a different clinic.sql over the image's copy. It must exist:
 # Docker silently creates a DIRECTORY for a missing bind-mount source.
 start_container() {
   local name="$1" snapshot="$2"
@@ -106,7 +103,7 @@ start_container() {
   local args=(-d --name "$name" -e "MARIADB_ROOT_PASSWORD=${DB_PASSWORD}")
   if [ -n "$snapshot" ]; then
     [ -f "$snapshot" ] || { echo "ERROR: snapshot override $snapshot is not a file" >&2; exit 2; }
-    args+=(-v "${snapshot}:/scripts/development.sql:ro")
+    args+=(-v "${snapshot}:/training/clinic.sql:ro")
   fi
   docker run "${args[@]}" "$IMAGE" "$@" >/dev/null
 }
@@ -168,14 +165,14 @@ fi
 n="$(sql "$MAIN" "SELECT COUNT(*) FROM carlos.security WHERE user_name='carlosdoc'")"
 expect "carlosdoc login row present" "carlosdoc login rows: ${n} (expected 1)" test "$n" = 1
 
-# Forward CDS fields remain absent on legacy demo rows; positional replay must not synthesize
+# Forward CDS fields remain absent on training rows. Import must not synthesize
 # source provenance. The post-snapshot replay must also retain the dedicated nonnumeric care types.
 n="$(sql "$MAIN" 'SELECT COUNT(*) FROM carlos.drugs WHERE cds_currentness IS NOT NULL OR cds_dose_text IS NOT NULL OR cds_projection_incomplete IS NOT NULL')"
-expect "legacy medications retain absent CDS provenance" "${n} legacy demo medications have CDS provenance" test "$n" = 0
+expect "training medications retain absent CDS provenance" "${n} training medications have CDS provenance" test "$n" = 0
 n="$(sql "$MAIN" 'SELECT COUNT(*) FROM carlos.document WHERE cds_content_precision IS NOT NULL')"
-expect "legacy documents retain absent CDS precision" "${n} legacy demo documents have CDS precision" test "$n" = 0
+expect "training documents retain absent CDS precision" "${n} training documents have CDS precision" test "$n" = 0
 n="$(sql "$MAIN" "SELECT COUNT(*) FROM carlos.measurementType WHERE type IN ('CDS_GOALS','CDS_EXAM','CDS_CARE_VALUE')")"
-expect "all three CDS care reference types survive snapshot replay" "${n} CDS care reference types found (expected 3)" test "$n" = 3
+expect "all three CDS care reference types survive the import" "${n} CDS care reference types found (expected 3)" test "$n" = 3
 
 # A coerced name leaves a numeric-only preferred name behind, and a shifted gender column stops
 # matching sex. Neither can be produced by the intended data.
@@ -185,8 +182,16 @@ n="$(sql "$MAIN" "SELECT COUNT(*) FROM carlos.demographic WHERE gender <> '' AND
 expect "demographic.gender agrees with sex wherever it is set" "${n} demographic rows have gender <> sex" test "$n" = 0
 
 # ---------------------------------------------------------------------------------------------
+n="$(sql "$MAIN" 'SELECT COUNT(*) FROM carlos.consultationRequests')"
+expect "Ontario referrals loaded after RTL" "expected 1154 Ontario referrals, found ${n}" test "$n" = 1154
+n="$(docker exec "$MAIN" sh -c 'find /training -name "FAKE-*.pdf" | wc -l')"
+expect "Ontario reports available" "expected 3651 Ontario reports, found ${n}" test "$n" = 3651
+
 section "Debian additive demo artifact (INSERT IGNORE) into a Flyway-only schema"
-bash "${SCRIPT_DIR}/build-demo-additive.sh" "$DEV_SQL" on "${WORK}/demo-on.sql" >/dev/null
+# Use the two-stage generator's first file and the same transform as debian/rules.
+docker cp "${MAIN}:/training/clinic.sql" "${WORK}/clinic.sql"
+sed 's/^INSERT INTO /INSERT IGNORE INTO /' "${WORK}/clinic.sql" > "${WORK}/demo-on.sql"
+bash "${SCRIPT_DIR}/check-demo-additive.sh" "${WORK}/demo-on.sql" on
 docker cp "${WORK}/demo-on.sql" "${MAIN}:/tmp/demo-on.sql"
 # carlos_test is built from the Flyway baseline only (populate_db.sh never loads the snapshot there),
 # which is the state the deb's demo load starts from.
@@ -214,7 +219,8 @@ expect "additive load added ${added} demo patients" "additive load added only ${
 # ---------------------------------------------------------------------------------------------
 if [ "$SELF_TEST" = 1 ]; then
   section "Negative control: one coercion-only fault in an otherwise valid snapshot"
-  cp "$DEV_SQL" "${WORK}/fault.sql"
+  cp "${WORK}/clinic.sql" "${WORK}/fault.sql"
+  chmod 644 "${WORK}/fault.sql"
   # A text value for an INT column. It is the original bug in miniature, and independent of which
   # rows the snapshot currently holds.
   printf '%s\n' "INSERT INTO demographic (demographic_no,last_name,first_name,genderId,lastUpdateDate) VALUES (999991,'Fault','Injected','NotAnInteger',NOW());" >> "${WORK}/fault.sql"

@@ -23,6 +23,14 @@
 #
 # SPDX-License-Identifier: GPL-3.0-or-later
 
+# Build the Ontario clinic once, without adding Python to the database image.
+FROM debian:trixie-slim AS training
+RUN apt-get update && apt-get install -y --no-install-recommends python3-reportlab
+WORKDIR /build
+COPY LICENSES/AGPL-3.0-or-later.txt LICENSES/
+COPY scripts/ontario-clinic/ scripts/ontario-clinic/
+RUN python3 scripts/ontario-clinic/clinic.py --split /training
+
 FROM mariadb:11.8.8
 
 # Labels
@@ -37,17 +45,10 @@ LABEL description="OpenOSP-EMR Docker Image for Development Environment"
 # something for later.
 
 COPY ./.devcontainer/db/scripts/populate_db.sh /docker-entrypoint-initdb.d/populate_db.sh
-RUN mkdir /scripts
 COPY ./.devcontainer/db/scripts/development.sql /scripts/development.sql
 COPY ./.devcontainer/db/scripts/reapply_security_migrations.sh /scripts/reapply_security_migrations.sh
 COPY ./.devcontainer/db/scripts/development_privileges.sql /scripts/development_privileges.sql
-COPY ./.devcontainer/db/scripts/demo-name-sanitization.sql /scripts/demo-name-sanitization.sql
-COPY ./.devcontainer/db/scripts/demo-name-sanitization-on.sql /scripts/demo-name-sanitization-on.sql
-COPY ./.devcontainer/db/scripts/demo-specialists.sql /scripts/demo-specialists.sql
-COPY ./.devcontainer/db/scripts/demo-provider-links.sql /scripts/demo-provider-links.sql
-COPY ./.devcontainer/db/scripts/demo-program-links.sql /scripts/demo-program-links.sql
-COPY ./.devcontainer/db/scripts/demo-issue-codes.sql /scripts/demo-issue-codes.sql
-COPY ./.devcontainer/db/scripts/demo-hrm-report.sql /scripts/demo-hrm-report.sql
+COPY ./.devcontainer/db/scripts/demo-*.sql /scripts/
 COPY ./.devcontainer/db/scripts/admin_test_data.sql /scripts/admin_test_data.sql
 COPY ./.devcontainer/db/scripts/admin_test_account.sql /scripts/admin_test_account.sql
 # The Query by Example reporting-account grant list: the copy the WAR ships (issue #3372).
@@ -56,13 +57,13 @@ COPY ./database /database
 COPY ./.devcontainer/development/config/shared/my.cnf /etc/mysql/my.cnf
 
 # Change permissions
-RUN chmod 744 /etc/mysql/my.cnf
-RUN chmod 755 /scripts
-
-RUN mkdir -p /var/lib/CarlosDocument && chown -R mysql:mysql /var/lib/CarlosDocument
+RUN chmod 744 /etc/mysql/my.cnf && chmod 755 /scripts && \
+    mkdir -p /var/lib/CarlosDocument && chown mysql:mysql /var/lib/CarlosDocument
 
 # Normalize script line endings without requiring extra apt packages.
 RUN sed -i 's/\r$//' /docker-entrypoint-initdb.d/populate_db.sh /database/mysql/*.sh /scripts/reapply_security_migrations.sh
+
+COPY --from=training /training /training
 
 # Ports
 EXPOSE 3306

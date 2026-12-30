@@ -1,0 +1,8 @@
+-- SPDX-FileCopyrightText: 2026 CARLOS Contributors
+-- SPDX-License-Identifier: AGPL-3.0-or-later
+--
+-- Ontario synthetic clinic for CARLOS. All charts are fictional.
+-- Install the native Rich Text Letter eForm before loading referrals.
+-- This dataset is distributed without warranty under the GNU Affero
+-- General Public License version 3 or later. See LICENSES/AGPL-3.0-or-later.txt
+-- or https://www.gnu.org/licenses/agpl-3.0.html for the full terms.

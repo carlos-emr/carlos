@@ -193,7 +193,7 @@ jobs:
 
           # Check each container (name, output_name, context_path, extra_context)
           check_container "tomcat-dev" "tomcat" ".devcontainer/development" ""
-          check_container "mariadb-dev" "mariadb" ".devcontainer/db" "database .devcontainer/development/config/shared/my.cnf"
+          check_container "mariadb-dev" "mariadb" ".devcontainer/db" "database .devcontainer/development/config/shared/my.cnf scripts/ontario-clinic LICENSES/AGPL-3.0-or-later.txt src/main/resources/db/reporting/carlos_report_grants.sql"
           # DrugRef's hash also covers its deployment check and what that check reads: the Compose
           # service it reproduces (and the env file Compose renders into the database settings),
           # the database image and the drugref2 schema. A change to any of them rebuilds the image
@@ -380,7 +380,7 @@ jobs:
 
           echo "Waiting for database initialization to complete..."
           initialized=false
-          for i in {1..90}; do
+          for i in {1..240}; do
             # Check container logs for the exact completion message from populate_db.sh: "Database initialization complete!"
             if docker logs test-mariadb 2>&1 | grep -q "Database initialization complete!"; then
               # Verify database state to avoid false positives from reused logs
@@ -391,7 +391,7 @@ jobs:
                 break
               fi
             fi
-            echo "Waiting for database initialization... ($i/90)"
+            echo "Waiting for database initialization... ($i/240)"
             sleep 2
           done
 

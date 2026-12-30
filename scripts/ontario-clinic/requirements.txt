@@ -1,0 +1,4 @@
+# SPDX-FileCopyrightText: 2026 CARLOS Contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
+reportlab==4.4.9
+pypdf==6.10.0

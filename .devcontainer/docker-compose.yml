@@ -46,6 +46,7 @@ services:
       - gemini-config:/root/.gemini
       - ..:/workspace
       - ../.devcontainer/db/db_data/:/db-data/
+      - ontario-training:/training:ro
     env_file:
       - ./development/config/shared/local.env
     environment:
@@ -137,9 +138,11 @@ services:
       - "3306:3306"
     volumes:
       - mariadb-11-flyway-files:/var/lib/mysql
+      - ontario-training:/training:ro
     environment:
       TZ: America/Toronto
       container: docker
+      CARLOS_DEMO_PROFILE: ${CARLOS_DEMO_PROFILE:-ontario}
       # NOTE: do NOT re-declare MYSQL_ROOT_PASSWORD / MARIADB_ROOT_PASSWORD here. Both are
       # supplied by the env_file above (local.env), which is the single source of truth for dev
       # credentials. They were previously set with a nested default
@@ -166,9 +169,10 @@ services:
       timeout: 20s
       retries: 10
       interval: 10s
-      start_period: 60s
+      start_period: 8m
 
 volumes:
+  ontario-training:
   mariadb-11-flyway-files:
     driver: local
 
