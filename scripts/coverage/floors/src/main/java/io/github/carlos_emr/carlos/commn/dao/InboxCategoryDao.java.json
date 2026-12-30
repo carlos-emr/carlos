@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/InboxCategoryDao.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 324,
-    "lines": 97.31800766283524,
+    "executableLines": 345,
+    "lines": 97.3913043478261,
     "instructions": 97.35413839891451,
     "branches": 87.86127167630057,
-    "sourceBlob": "89323e575ba8ef2f0b8901f149aa13188a851ae8"
+    "sourceBlob": "228727e4000a09b5c2291e51898f35e49886d801"
   },
-  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
+  "evidenceSha256": "ec0fcb3b8d37339f15a19920c9182515fb6529737c21fde169654ef35c67091a"
 }

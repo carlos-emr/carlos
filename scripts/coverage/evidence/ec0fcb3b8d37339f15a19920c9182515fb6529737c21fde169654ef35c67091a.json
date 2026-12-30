@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "151780bfe5d3df1f747ffdf41b4718fd3bb0d998",
+  "comparisonSha256": "4b793f746a03e3131f2dc7271074f88be53dac306052622abf9276c91a9b19a2",
+  "baselineCommit": "82924828756c35723a90f30436419187cd1fbb31",
+  "baselineSourceTree": "151780bfe5d3df1f747ffdf41b4718fd3bb0d998",
+  "baselineReportSha256": "1da7e234c12a4bb84987e46b8163c4761b3c930a1db9cd1c2d82b9e230f758a3",
+  "baselineLane": "Focused release InboxHub tests with generated H2, JDK 25 and JaCoCo 0.8.16 (189 passed, 0 skipped)",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/InboxCategoryDao.java": {
+      "executableLines": 345,
+      "lines": 97.3913043478261,
+      "instructions": 96.34655532359082,
+      "branches": 87.75510204081633,
+      "sourceBlob": "228727e4000a09b5c2291e51898f35e49886d801"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/LegacyLabInboxDao.java": {
+      "executableLines": 135,
+      "lines": 73.33333333333333,
+      "instructions": 64.73551637279597,
+      "branches": 45.0,
+      "sourceBlob": "cbf4f136d68982315e971d8e7aa25f9f5d873439"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/inboxhub/display/ManageInboxhub2Action.java": {
+      "executableLines": 108,
+      "lines": 92.5925925925926,
+      "instructions": 96.38989169675091,
+      "branches": 100.0,
+      "sourceBlob": "03dbbaa9a286852a7fdd058d7db88c6dc2af16eb"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/inboxhub/inboxdata/LabDataController.java": {
+      "executableLines": 218,
+      "lines": 63.30275229357798,
+      "instructions": 66.08391608391608,
+      "branches": 51.80722891566265,
+      "sourceBlob": "31b15cf82459e259d7ec396fb2e4acc75bd0e490"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/mds/data/CategoryData.java": {
+      "executableLines": 236,
+      "lines": 92.79661016949153,
+      "instructions": 90.0925925925926,
+      "branches": 80.61224489795919,
+      "sourceBlob": "51bc6aca343879628d12daecdeacdb454825d7f5"
+    }
+  }
+}

@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/mds/data/CategoryData.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 208,
+    "executableLines": 236,
     "lines": 95.67307692307692,
     "instructions": 96.52631578947368,
     "branches": 90.2439024390244,
-    "sourceBlob": "d634711a10fc8afecc559904d1063a851a3dca18"
+    "sourceBlob": "51bc6aca343879628d12daecdeacdb454825d7f5"
   },
-  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
+  "evidenceSha256": "ec0fcb3b8d37339f15a19920c9182515fb6529737c21fde169654ef35c67091a"
 }
