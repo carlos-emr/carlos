@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "17004f0ab088ba20cb9b159893aabb1f94905008",
+  "comparisonSha256": "eeee9ea4587cc7567fd707e1835eb9467179c539ac8f6ee4eea550c18249fab9",
+  "baselineCommit": "521be90c29ee59c8981423aeb84daf657480b364",
+  "baselineSourceTree": "17004f0ab088ba20cb9b159893aabb1f94905008",
+  "baselineReportSha256": "4e8fa7801e642e9541339aaf6c3c0aad5fd7f61e7fb265da79f3c9f12672a031",
+  "baselineLane": "Merged release: focused ChartSpace, chart history, privilege and eConsult tests on JDK 25 (905 passed, 0 failed, 0 skipped)",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/EFormBlockLoader.java": {
+      "executableLines": 33,
+      "lines": 93.93939393939394,
+      "instructions": 90.11627906976744,
+      "branches": 77.27272727272727,
+      "sourceBlob": "15c59398487ef8fa4a7407b46acb0c37bac4209e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/util/OscarRoleObjectPrivilege.java": {
+      "executableLines": 574,
+      "lines": 99.12891986062718,
+      "instructions": 99.08020603384841,
+      "branches": 92.5925925925926,
+      "sourceBlob": "4d35bf4c22f97b307e218791d45e2bc1a65dc5d7"
+    }
+  }
+}
