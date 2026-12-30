@@ -83,9 +83,14 @@ async function saveCurrentEform(page, subjectValue) {
   return fdid;
 }
 
+function letterAttachButton(page) {
+  // Earlier eFormbox packages use a labelled button beside the letter.
+  return page.locator('.editControlButton[title="Attach"], #AttachFile').first();
+}
+
 async function openAttachPopup(page, context) {
   const popupPromise = context.waitForEvent('page', { timeout: 30000 });
-  await page.locator('.editControlButton[title="Attach"]').click();
+  await letterAttachButton(page).click();
   const popup = await popupPromise;
   return popup;
 }
@@ -182,6 +187,7 @@ async function invokeFetchAttached(page) {
 
 module.exports = {
   ...harness,
+  letterAttachButton,
   findLibraryEform,
   invokeFetchAttached,
   openAddEform,

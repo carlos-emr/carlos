@@ -118,6 +118,50 @@ class BcBillingDaoTransactionIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    void shouldRollBackClaimAndHistory_whenTheNextSelectedClaimIsMissing() throws Exception {
+        var jdbc = new JdbcTemplate(dataSource);
+        jdbc.update("update billing set billingtype='MSP' where billing_no=?", billId);
+        jdbc.update("update billingmaster set bill_amount='12.50', clarification_code='00', service_date='20261015' "
+                + "where billingmaster_no=?", masterId);
+        var request = new MockHttpServletRequest("POST", "/billing/CA/BC/reprocessBill");
+        var response = new MockHttpServletResponse();
+        request.addParameter("billCheck", billId + "_" + masterId, "999999999_999999999");
+        request.addParameter("submitOperation", "Settle Bill");
+        request.getSession().setAttribute("user", "BC54");
+        var user = Mockito.mock(LoggedInInfo.class);
+        var access = Mockito.mock(SecurityInfoManager.class);
+        Mockito.when(access.hasPrivilege(user, "_billing", "w", null)).thenReturn(true);
+        var demo = new Demographic();
+        demo.setFirstName("FAKE");
+        demo.setLastName("TEST");
+        demo.setHcType("BC");
+        demo.setYearOfBirth("2000");
+        demo.setMonthOfBirth("01");
+        demo.setDateOfBirth("01");
+        var properties = CarlosProperties.getInstance();
+        Object previous = properties.setProperty("billregion", "BC");
+        try (var context = Mockito.mockStatic(ServletActionContext.class);
+             var session = Mockito.mockStatic(LoggedInInfo.class);
+             var patients = Mockito.mockConstruction(DemographicData.class, (data, ignored) ->
+                     Mockito.when(data.getDemographic(Mockito.eq(user), Mockito.anyString())).thenReturn(demo))) {
+            context.when(ServletActionContext::getRequest).thenReturn(request);
+            context.when(ServletActionContext::getResponse).thenReturn(response);
+            session.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(user);
+            var action = new BillingReProcessBill2Action();
+            ReflectionTestUtils.setField(action, "securityInfoManager", access);
+            action.execute();
+            assertThat(patients.constructed()).hasSize(1);
+            assertThat(response.getStatus()).isEqualTo(404);
+        } finally {
+            if (previous == null) properties.remove("billregion");
+            else properties.put("billregion", previous);
+        }
+        assertThat(committedMasterStatus()).isEqualTo("O");
+        assertThat(jdbc.queryForList("select billingstatus from billing_history where billingmaster_no=?", String.class, masterId))
+                .isEmpty();
+    }
+
+    @Test
     void shouldRollBackReprocessingAndHistory_whenTheLastWriteFails() {
         var jdbc = new JdbcTemplate(dataSource);
         String line = Integer.toString(masterId);
@@ -130,6 +174,8 @@ class BcBillingDaoTransactionIntegrationTest extends CarlosTestBase {
                 + "'2000-01-01', '2026-11-01', '2026-11-01')", billId);
         var request = new MockHttpServletRequest("POST", "/billing/CA/BC/reprocessBill");
         request.addParameter("billingmasterNo", line);
+        request.addParameter("correctionVersion", io.github.carlos_emr.carlos.billings.ca.service.LegacyBillingCorrectionVersion
+                .bcAdjustment(masters.getBilling(billId), masters.getBillingmaster(masterId), "", ""));
         request.getSession().setAttribute("user", "BC54");
         var user = Mockito.mock(LoggedInInfo.class);
         var access = Mockito.mock(SecurityInfoManager.class);
