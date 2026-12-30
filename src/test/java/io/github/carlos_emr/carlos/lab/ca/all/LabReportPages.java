@@ -217,7 +217,8 @@ public final class LabReportPages implements AutoCloseable {
         report.setPatientHin("X");
         report.setLabStatus("U");
         report.setAccessionNum("FAKE-CML");
-        when(cmlReports.find(lab)).thenReturn(report);
+        // CMLLabTest passes an Integer, selecting find(Object) instead of find(int).
+        when(cmlReports.find(Integer.valueOf(lab))).thenReturn(report);
         return open(CML, lab, PROVIDER);
     }
 
