@@ -1,0 +1,19 @@
+{
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "36fb49127dcf17f1879bd2e82c6ecdf763052194",
+  "comparisonSha256": "23e3b20e0a123f74bb1aabc14b654b744375f7d296a0f2f7082b778721cf2e80",
+  "schemaVersion": 1,
+  "baselineCommit": "330126bcdf80eba82f80b85e4f3c2774eb832fdc",
+  "baselineSourceTree": "36fb49127dcf17f1879bd2e82c6ecdf763052194",
+  "baselineReportSha256": "68276dcb4c779cb6aa04c6aca5b7bf581c47a0618787d79fd1b86b3ca3897b5b",
+  "baselineLane": "Focused release/2026.08 JaCoCo 0.8.16 changed-line measurement, JDK 25, 381 tests passed, AddPrevention2ActionUnitTest,BcBillStagingUnitTest,BillingReProcessBill2ActionUnitTest,BillingSaveBilling2ActionUnitTest,RxDrugDataAllergyResultUnitTest",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BillingReProcessBill2Action.java": {
+      "lines": 99.67637540453075,
+      "instructions": 98.64603481624758,
+      "branches": 93.30708661417323,
+      "executableLines": 309,
+      "sourceBlob": "88064b1d615478bac47822d16334d341db1973c6"
+    }
+  }
+}
