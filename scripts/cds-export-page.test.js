@@ -326,7 +326,7 @@ test('a password request waiting for CSRF cannot transfer to another job', async
  * The page with a clock the test moves: timers fire when advance() passes them, and a request
  * the page abandons rejects as the browser rejects an aborted fetch.
  */
-function clockHarness() {
+function clockHarness(hash = '', removed = []) {
     const vm = require('node:vm'), fs = require('node:fs');
     const nodes = new Map(), timers = new Map(), pending = [];
     let initialize, serial = 0, now = 0;
@@ -341,7 +341,8 @@ function clockHarness() {
         querySelector: () => ({value: 'synthetic-csrf'}), addEventListener(event, handler) {
             if (event === 'DOMContentLoaded') initialize = handler;
         }};
-    const window = {document, location: {search: ''}, sessionStorage: {getItem() { return ''; }, setItem() {}},
+    const window = {document, location: {hash, pathname: '/form/cdsExport', search: ''},
+        history: {replaceState(_data, _title, url) { removed.push(url); }}, sessionStorage: {getItem() { return ''; }, setItem() {}},
         crypto: require('node:crypto'), confirm: () => true, addEventListener() {}};
     vm.runInNewContext(fs.readFileSync(require.resolve('../src/main/webapp/js/demographic/cds-export.js'), 'utf8'), {
         window, document, URLSearchParams, AbortController,
@@ -586,5 +587,124 @@ test('every page text is published by the page and translated in both bundles', 
             assert.match(text, new RegExp('^js\\.' + key + '=.+$', 'm'), bundle + ' ' + key);
             assert.match(script, new RegExp('\\b' + key + ': \''), key);
         }
+    }
+});
+
+function chartFromFragment(hash, sets = []) {
+    const removed = [];
+    const page = clockHarness(hash, removed);
+    assert.deepEqual(removed, ['/form/cdsExport'], 'Clear the fragment before DOMContentLoaded or any lookup');
+    const boxes = ['Demographics', 'LaboratoryResults', 'Reports', 'Appointments'].map(value => ({value, checked: true}));
+    page.node('cdsExport').querySelectorAll = selector => selector === '.export-category' ? boxes : [];
+    page.node('patientSet').options = sets.map(value => ({value}));
+    page.node('patientSet').value = sets[0] || '';
+    page.node('selection').value = 'PHYSICIAN_ROSTER';
+    page.initialize();
+    assert.equal(page.pending.length, 1);
+    assert.equal(page.pending[0].url, '/form/cdsExportStatus?after=&limit=25&apiVersion=1');
+    assert.equal(page.pending[0].options.method, 'GET');
+    return {node: page.node, checked: boxes.filter(box => box.checked).map(box => box.value)};
+}
+
+function exportFormsPage(withPackage = false) {
+    const vm = require('node:vm'), fs = require('node:fs');
+    const nodes = {}, destinations = [];
+    function node(id) {
+        return nodes[id] ||= {value: '', hidden: true, events: {}, focus() {},
+            addEventListener(event, callback) { this.events[event] = callback; }};
+    }
+    const form = node('form');
+    node('patient').form = form;
+    node('patientSet').options = [];
+    node('chartLink').href = 'https://localhost/carlos/form/cdsExport';
+    const options = [{checked: false}, {checked: false}];
+    node('xmlOptions').querySelectorAll = () => options;
+    if (withPackage) node('choice').form = form;
+    const document = {getElementById: id => !withPackage && id === 'choice' ? null : node(id)};
+    const window = {location: {origin: 'https://localhost', assign: url => destinations.push(new URL(url))}, addEventListener() {}};
+    vm.runInNewContext(fs.readFileSync(require.resolve('../src/main/webapp/js/export-forms.js'), 'utf8'),
+        {document, window, URL, URLSearchParams});
+    return {node, open: node('chartExport').events.click, destinations, options};
+}
+
+test('an empty catalog offers the selected patient’s Reports without submitting or changing ordinary chart links', () => {
+    const form = exportFormsPage();
+    form.node('patient').value = '126';
+    form.open();
+    const [target] = form.destinations;
+    assert.equal(target.href, 'https://localhost/carlos/form/cdsExport#reportsForPatient=126');
+    const page = chartFromFragment(target.hash);
+    assert.equal(page.node('selection').value, 'SELECTED_PATIENTS');
+    assert.equal(page.node('patientNos').value, '126');
+    assert.deepEqual(page.checked, ['Demographics', 'Reports']);
+    const ordinary = chartFromFragment('#patient=126');
+    assert.equal(ordinary.node('patientNos').value, '126');
+    assert.deepEqual(ordinary.checked, ['Demographics', 'LaboratoryResults', 'Reports', 'Appointments']);
+});
+
+test('an exact patient set can open Reports from the standalone page without leaking its name into the request', () => {
+    const form = exportFormsPage(true);
+    const value = 'FAKE café &+#="A"';
+    form.node('patientSet').options = [{value}];
+    form.node('patientSet').value = value;
+    form.open();
+    const [target] = form.destinations;
+    assert.equal(target.search, '');
+    const page = chartFromFragment(target.hash, ['another', value]);
+    assert.equal(page.node('selection').value, 'PATIENT_SET');
+    assert.equal(page.node('patientSet').value, value);
+    assert.equal(page.node('patientNos').disabled, true);
+    assert.deepEqual(page.checked, ['Demographics', 'Reports']);
+    assert.doesNotMatch(page.node('exportNotice').textContent, /FAKE/);
+});
+
+test('invalid or ambiguous handoffs never start a job or select a roster or a neighbouring set', () => {
+    for (const [patient, group] of [['', ''], ['1', 'A'], ['01', ''], ['2147483648', ''], ['1,2', ''], ['', 'stale']]) {
+        const form = exportFormsPage();
+        form.node('patient').value = patient;
+        form.node('patientSet').value = group;
+        form.node('patientSet').options = [{value: 'A'}];
+        form.open();
+        assert.equal(form.node('chartSelectionError').hidden, false);
+        assert.equal(form.destinations.length, 0);
+    }
+    for (const hash of ['#reportsForSet=FAKE', '#reportsForPatient=1&reportsForSet=A', '#patient=1&patient=2',
+        '#reportsForPatient=0', '#reportsForPatient=2147483648', '#reportsForSet=%', '#reportsForSet=A%0A',
+        '#reportsForSet=a', '#reportsForSet=A&categories=LaboratoryResults']) {
+        const {node} = chartFromFragment(hash, ['A', '%', 'A\n']);
+        assert.equal(node('selection').value, 'SELECTED_PATIENTS');
+        assert.equal(node('patientNos').value, '');
+        assert.equal(node('patientNos').required, true);
+        assert.equal(node('patientSet').disabled, true);
+        assert.equal(node('patientSet').value, '');
+        assert.match(node('exportNotice').textContent, /could not be selected/);
+        assert.doesNotMatch(node('exportNotice').textContent, /FAKE/);
+    }
+});
+
+test('FHIR R4 XML and JSON never inherit the separate package XML review selections', () => {
+    const form = exportFormsPage(true), choice = form.node('choice');
+    for (const format of ['fhir', 'fhir-xml', 'pdf']) {
+        choice.value = 'fixture/xml-specific';
+        choice.events.change();
+        for (const option of form.options) {
+            assert.equal(option.disabled, false);
+            option.checked = true;
+        }
+        choice.value = 'fixture/' + format;
+        choice.events.change();
+        assert.equal(form.node('xmlOptions').hidden, true);
+        assert.ok(form.options.every(option => !option.checked && option.disabled));
+    }
+});
+
+test('the form and chart pages pin the exact scripts that carry the patient selection', () => {
+    const fs = require('node:fs'), path = require('node:path'), crypto = require('node:crypto');
+    const root = path.join(__dirname, '../src/main/webapp');
+    for (const [file, page] of [['export-forms.js', 'form/engine/export-forms.jsp'],
+        ['demographic/cds-export.js', 'demographic/demographicCdsExport.jsp']]) {
+        const hash = crypto.createHash('sha384').update(fs.readFileSync(path.join(root, 'js', file))).digest('base64');
+        const jsp = fs.readFileSync(path.join(root, 'WEB-INF/jsp', page), 'utf8');
+        assert.ok(jsp.includes('/js/' + file + '" integrity="sha384-' + hash + '"'));
     }
 });

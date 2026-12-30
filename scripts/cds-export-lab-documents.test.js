@@ -138,3 +138,29 @@ test('the extended export contract requires both unavailable metadata and the la
   assert.throws(() => assertLabExport(exportXml({labs: GOOD_LABS, reports: [report()]}),
     {accession: ACCESSION, emptyDocument: true}), /unavailable report and later PDF/);
 });
+
+test('CDS preserves long results, unavailable metadata and the referenced PDF within its chart', () => {
+  const file = 'Reports/' + 'a'.repeat(64) + '.pdf';
+  const chart = { directory: 'chart', entries: new Map([['chart/' + file, PDF]]) };
+  const labs = [lab('GLU', '5.2'), lab('SPEC', 'Hemolysed\uFFFDsample'),
+    lab('NOTE', '').replace('<cds:Result><cds:Value></cds:Value></cds:Result>',
+      '<TestResultsInformationReportedByTheLab>' + LONG_TEXT_RESULT + '</TestResultsInformationReportedByTheLab>')];
+  const notes = '<Notes>Accession number: ' + ACCESSION + '\nDocument pending</Notes>';
+  const reports = ['<Reports><Format>Text</Format><FileExtensionAndVersion>txt</FileExtensionAndVersion>'
+    + '<Class>Lab Report</Class>' + notes + '</Reports>',
+  '<Reports><Format>Binary</Format><FileExtensionAndVersion>pdf</FileExtensionAndVersion>'
+    + '<FilePath>' + file + '</FilePath><Class>Lab Report</Class><ReportReviewed><Name/></ReportReviewed>'
+    + notes + '</Reports>'];
+  const check = xml => assertLabExport(xml, { accession: ACCESSION, emptyDocument: true, chart });
+  const xml = exportXml({ labs, reports });
+  assert.deepEqual(check(xml), { labs: 3, reports: 2 });
+  assert.throws(() => check(xml.replace(LONG_TEXT_RESULT, LONG_TEXT_RESULT.slice(0, 120))), /full long result/);
+  assert.throws(() => check(xml.replace('\uFFFD', '?')), /forbidden XML character/);
+  assert.throws(() => check(xml.replace('Document pending', '')), /notes were lost/);
+  assert.throws(() => check(xml.replace('<ReportReviewed><Name/></ReportReviewed>', '')), /acknowledgement/);
+  chart.directory = 'other';
+  assert.throws(() => check(xml), /does not carry the embedded PDF/);
+  chart.directory = 'chart';
+  chart.entries.set('chart/' + file, Buffer.from('wrong'));
+  assert.throws(() => check(xml), /does not carry the embedded PDF/);
+});

@@ -23,47 +23,13 @@
  */
 
 /*
- * Browser check for issue #3946: the OntarioMD CDS export of HL7 labs.
- *
- * An owned synthetic patient (lib/workflow-session.js) is given one Excelleris
- * (PATHL7) lab that mixes discrete results with an embedded PDF, acknowledged by
- * the test provider. The check then does what an operator does: from the master
- * record it clicks Export, ticks Laboratory Results and downloads the export. The
- * downloaded zip's patient XML must show that
- *
- *   1. the ED (embedded document) OBX is a Reports entry -- Class "Lab Report",
- *      Format Binary, the exact PDF bytes, ".pdf", the reviewer carried over --
- *      and not a LaboratoryResults value holding the base64 blob;
- *   2. a 150-character result made only of base64-alphabet characters is cut to
- *      the schema's 120 characters (the old isBase64 test let it through);
- *   3. a vertical tab in a result is removed rather than exported as '?', and the
- *      file is well-formed XML.
- *
- * It also proves the single-patient export page submits through its fetch()
- * path: its option check used to throw on the missing batch selectors, which
- * the strict page recorder reports as a page error.
- *
- * The lab rows are removed afterwards; the patient is removed by the workflow
- * session. All names and identifiers are fictitious (FAKE-/PW3946- prefixes).
- *
- * ENCRYPTION. The packaged default is demographic.export.encryptedOnly=true: the
- * export is refused unless PGP is configured (PGP_BIN/PGP_KEY/PGP_ENV), and a
- * fresh install has no PGP. Keep that default and give the check the recipient's
- * GnuPG home in CDS_EXPORT_GNUPGHOME: the .pgp download is decrypted with it
- * before the zip is read. docs/ui-tests/deb-install-validation.md ("CDS export
- * lab documents") shows a throwaway key and the PGP_BIN wrapper. An install that
- * refuses the export for want of PGP makes the check SKIP, naming that fixture,
- * rather than fail; an unencrypted zip (encryptedOnly=false) is read directly.
- *
- * Environment (see docs/ui-tests/deb-install-validation.md section 6):
- *   BASE_URL, CHROME_PATH, TEST_USER, TEST_PASSWORD, TEST_PIN, MYSQL_* (fixture rows)
- *   CDS_EXPORT_GNUPGHOME  GnuPG home holding the export recipient's secret key
- *                         (needed when the install encrypts exports; read as root)
- * Needs xmllint (libxml2-utils) to validate the complete export against the CDS schema, and gpg
- * when the export is encrypted.
+ * Exercise the CDS chart export from an owned synthetic patient with a mixed
+ * PATHL7 lab, a note and an appointment. A managed password delivery, JDK and
+ * installed zip4j are required. Set CDS_EXPORT_ZIP4J to override the jar path.
+ * The browser downloads the encrypted archive and retrieves its password
+ * separately. Only the encrypted Playwright download uses a temporary file.
  */
 
-const fs = require('node:fs');
 const path = require('node:path');
 const zlib = require('node:zlib');
 const { randomBytes, randomUUID } = require('node:crypto');
@@ -153,26 +119,35 @@ function invalidXmlCharacters(text) {
  * The #3946 contract for one exported patient file. Pure, so the node unit test
  * can pin it against hand-built XML without a deployment.
  */
-function assertLabExport(xml, { accession, pdf = PDF, emptyDocument = false }) {
+function assertLabExport(xml, { accession, pdf = PDF, emptyDocument = false, chart }) {
   h.assert(invalidXmlCharacters(xml).length === 0, 'the exported XML contains characters XML 1.0 forbids');
 
   const labs = elements(xml, 'LaboratoryResults').filter(block => block.includes(accession));
   h.assert(labs.length === 3, `expected the lab's 3 discrete results as LaboratoryResults, found ${labs.length}`);
   const pdfBase64 = pdf.toString('base64');
   h.assert(labs.every(block => !block.includes(pdfBase64)), 'the embedded PDF was exported as a lab result value');
-  const valueOf = (code) => {
+  const result = (code) => {
     const block = labs.find(candidate => firstText(candidate, 'LabTestCode') === code);
-    h.assert(block, `lab result ${code} is missing from the export`);
-    return firstText(block, 'Value');
+    h.assert(block, 'A required discrete result is missing from the export');
+    return block;
   };
-  const note = valueOf('NOTE');
-  h.assert(note === LONG_TEXT_RESULT.slice(0, 120),
-    `a long base64-alphabet result was exported with ${note ? note.length : 0} characters, expected 120`);
-  const specimen = valueOf('SPEC');
-  h.assert(specimen === 'Hemolysedsample',
-    'a result containing a vertical tab was not exported with the character removed');
-
-  const reports = elements(xml, 'Reports').filter(block => firstText(block, 'MessageUniqueID') === accession);
+  const note = firstText(result('NOTE'), 'Value');
+  const specimen = firstText(result('SPEC'), 'Value');
+  if (chart) {
+    h.assert(firstText(result('GLU'), 'Value') === '5.2', 'The numeric result changed');
+    h.assert(!note && firstText(result('NOTE'), 'TestResultsInformationReportedByTheLab')?.includes(LONG_TEXT_RESULT),
+      'The full long result must travel with the laboratory information');
+    h.assert(specimen === 'Hemolysed\uFFFDsample', 'A forbidden XML character was not marked as replaced');
+  } else {
+    // Keep checking the inline report examples used by the historical #3946 regression tests.
+    h.assert(note === LONG_TEXT_RESULT.slice(0, 120),
+      'a long base64-alphabet result was exported with ' + (note?.length || 0) + ' characters, expected 120');
+    h.assert(specimen === 'Hemolysedsample',
+      'a result containing a vertical tab was not exported with the character removed');
+  }
+  const reports = elements(xml, 'Reports').filter(block => chart
+    ? firstText(block, 'Notes')?.includes('Accession number: ' + accession)
+    : firstText(block, 'MessageUniqueID') === accession);
   h.assert(reports.length === (emptyDocument ? 2 : 1),
     emptyDocument ? `expected the unavailable report and later PDF, found ${reports.length}`
       : `expected the embedded PDF as exactly one Reports entry, found ${reports.length}`);
@@ -181,64 +156,167 @@ function assertLabExport(xml, { accession, pdf = PDF, emptyDocument = false }) {
   if (emptyDocument) {
     const unavailable = reports.find(block => firstText(block, 'Format') === 'Text');
     h.assert(unavailable && firstText(unavailable, 'Class') === 'Lab Report', 'unavailable report metadata is missing');
-    h.assert(firstText(unavailable, 'FileExtensionAndVersion') === '.txt', 'unavailable report is not a text fallback');
+    h.assert(firstText(unavailable, 'FileExtensionAndVersion') === (chart ? 'txt' : '.txt'), 'unavailable report is not a text fallback');
     h.assert((firstText(unavailable, 'Notes') || '').includes('Document pending'), 'unavailable report notes were lost');
     h.assert(!firstText(unavailable, 'TextContent'), 'an unavailable report acquired an invented value');
   }
   h.assert(firstText(report, 'Class') === 'Lab Report', 'the embedded document is not classed as a Lab Report');
   h.assert(firstText(report, 'Format') === 'Binary', 'the embedded document is not exported as Binary');
-  h.assert(firstText(report, 'FileExtensionAndVersion') === '.pdf', 'the embedded PDF has no .pdf extension');
-  const media = firstText(report, 'Media');
-  h.assert(media && Buffer.from(media.replace(/\s+/g, ''), 'base64').equals(pdf),
-    'the exported report does not carry the embedded PDF bytes');
+  h.assert(firstText(report, 'FileExtensionAndVersion') === (chart ? 'pdf' : '.pdf'), 'The PDF extension is missing');
+  if (chart) {
+    const file = firstText(report, 'FilePath');
+    h.assert(file && /^Reports\/[a-f0-9]{64}\.pdf$/.test(file)
+      && chart.entries.get(path.posix.join(chart.directory, file))?.equals(pdf),
+    'The referenced report does not carry the embedded PDF bytes');
+  } else {
+    const media = firstText(report, 'Media');
+    h.assert(media && Buffer.from(media.replace(/\s+/g, ''), 'base64').equals(pdf),
+      'the exported report does not carry the embedded PDF bytes');
+  }
   h.assert(elements(report, 'ReportReviewed').length === 1, "the lab's acknowledgement was not carried to the report");
   return { labs: labs.length, reports: reports.length };
 }
 
-function assertWellFormed(xml) {
+// The encrypted attachment can be delivered to the opener or its named window.
+async function downloadDelivery(page) {
+  const context = page.context();
+  let timer, onDownload;
+  const pending = new Promise((resolve, reject) => {
+    onDownload = resolve;
+    timer = setTimeout(() => reject(new Error('The CDS package was not downloaded')), 60000);
+  });
+  const observe = popup => popup.once('download', onDownload);
+  context.on('page', observe);
+  observe(page);
   try {
-    execFileSync('xmllint', ['--nonet', '--noout', '--schema',
-      path.join(__dirname, '../src/main/resources/omdDataMigration/EMR_Data_Migration_Schema.xsd'), '-'],
-    { input: Buffer.from(xml, 'utf8'), stdio: ['pipe', 'pipe', 'pipe'], timeout: 30000 });
-  } catch (error) {
-    if (error.code === 'ENOENT') throw new h.SkipCheck('xmllint (libxml2-utils) is needed to validate the complete CDS export');
-    throw new Error('the exported patient XML does not validate against the CDS schema');
+    const [download] = await Promise.all([pending, page.locator('#downloadExport').click()]);
+    return download;
+  } finally {
+    clearTimeout(timer);
+    context.off('page', observe);
+    for (const tab of context.pages()) tab.off('download', onDownload);
   }
 }
 
-/**
- * Submits the export and waits for its outcome: the download, or the page's
- * error banner. The banner is only a SKIP when the page also says PGP is not
- * available (the encrypted-only default on an install without PGP); any other
- * refusal is a failure.
- */
-async function exportDownload(page) {
-  const downloaded = page.waitForEvent('download', { timeout: 180000 }).then(download => ({ download }));
-  const refused = page.locator('#exportErrorMessage').waitFor({ state: 'visible', timeout: 180000 })
-    .then(() => ({ refused: true }));
-  await page.locator('#DemographicExportForm input[type="submit"]').click();
-  const outcome = await Promise.race([downloaded, refused]);
-  downloaded.catch(() => {});
-  refused.catch(() => {});
-  if (outcome.download) return outcome.download;
-  const pgpMissing = await page.locator('#pgpReady').inputValue() !== 'Yes';
-  if (pgpMissing) {
-    throw new h.SkipCheck('the export was refused: this install exports encrypted files only and has no PGP '
-      + 'configured (configure PGP_BIN/PGP_KEY/PGP_ENV and set CDS_EXPORT_GNUPGHOME)');
+function readDelivery(file, password) {
+  const library = process.env.CDS_EXPORT_ZIP4J || '/usr/share/carlos-emr/webapp/carlos/WEB-INF/lib/zip4j-2.12.0.jar';
+  const reader = path.join(__dirname, 'lib/ReadCdsExport.java');
+  const schema = path.join(__dirname, '../src/main/resources/cds-import/schema/EMR_Data_Migration_Schema.xsd');
+  try {
+    const bytes = execFileSync('java', ['-cp', library, reader, file, schema],
+      { input: password, stdio: ['pipe', 'pipe', 'pipe'], timeout: 60000, maxBuffer: 256 * 1024 * 1024 });
+    return readZip(bytes);
+  } catch {
+    // Validation messages may quote patient data. Do not forward the subprocess output.
+    throw new Error('The JDK and zip4j reader could not authenticate the package or validate its XML');
+  } finally {
+    password.fill(0);
   }
-  throw new Error('the export page reported that the export failed');
 }
 
-function decryptExport(encrypted) {
-  const home = process.env.CDS_EXPORT_GNUPGHOME;
-  if (!home) throw new h.SkipCheck('the export is PGP-encrypted; set CDS_EXPORT_GNUPGHOME to decrypt it');
+/** Enable password delivery in an empty disposable clinic through the same settings page as an administrator. */
+async function initializeChartFixture(s) {
+  h.assert(process.env.CARLOS_DISPOSABLE_VM === 'true' && process.env.EXCLUSIVE === '1'
+    && s.config.baseUrl.href === 'https://127.0.0.1/carlos',
+  'Automatic CDS setup requires the exclusive disposable package validation container');
+  const settings = await s.context.newPage();
   try {
-    return execFileSync('gpg', ['--homedir', home, '--batch', '--quiet', '--decrypt'],
-      { input: encrypted, stdio: ['pipe', 'pipe', 'pipe'], timeout: 60000, maxBuffer: 256 * 1024 * 1024 });
-  } catch (error) {
-    if (error.code === 'ENOENT') throw new h.SkipCheck('gpg is needed to decrypt the PGP-encrypted export');
-    throw new Error('the PGP-encrypted export could not be decrypted with CDS_EXPORT_GNUPGHOME');
+    const result = await h.gotoApp(settings, s.config.baseUrl, '/form/cdsExportSettings');
+    h.assert(result.status() === 200, 'The administrator could not open managed chart settings');
+    const form = settings.locator('form[action$="/form/cdsExportSettings"]');
+    const enabled = form.locator('input[name=enabled]');
+    if (await enabled.isChecked()) return;
+    const fields = {
+      namespace: 'urn:synthetic:clinic', clinic: 'Synthetic clinic', contact: 'Test operator',
+      audit: 'Contact the test operator separately.', recipient: 'Test recipient',
+    };
+    for (const key of [...Object.keys(fields), 'certificate']) {
+      h.assert(await form.locator('#' + key).inputValue() === '', 'Refusing to replace existing chart settings');
+    }
+    h.assert(!await form.locator('input[name=allowUnprotected]').isChecked(),
+      'Refusing to enable unprotected chart delivery');
+    await enabled.check();
+    for (const [key, text] of Object.entries(fields)) await form.locator('#' + key).fill(text);
+    await settings.waitForFunction(() => document.querySelector('input[name="CSRF-TOKEN"]')?.value);
+    const [save] = await Promise.all([
+      settings.waitForResponse(r => r.url().endsWith('/form/cdsExportSettings') && r.request().method() === 'POST'),
+      form.locator('button[type=submit]').click(),
+    ]);
+    h.assert(save.status() === 302, 'The managed chart fixture could not be saved');
+    await settings.waitForURL(h.appUrl(s.config.baseUrl, '/form/cdsExport'));
+    await s.master.reload({ waitUntil: 'domcontentloaded' });
+  } finally {
+    await settings.close();
   }
+}
+
+async function downloadChart(s, sections) {
+  if (process.env.CDS_EXPORT_INITIALIZE_FIXTURE === 'true') {
+    await s.step('Enable password delivery for the disposable test clinic', () => initializeChartFixture(s));
+  }
+  let page;
+  await s.step('The chart opens CDS export for the owned patient', async () => {
+    page = await s.popup(s.master,
+      s.master.locator('input[type="button"][data-url*="/form/cdsExport#patient="]').first(), 'cds-export');
+    await page.waitForFunction(() => document.querySelector('input[name="CSRF-TOKEN"]')?.value);
+    h.assert(await page.locator('#selection').inputValue() === 'SELECTED_PATIENTS'
+      && await page.locator('#patientNos').inputValue() === s.patient,
+    'The CDS page did not preselect the owned chart');
+    h.assert(await page.locator('#providerNo').inputValue() === String(s.provider)
+      && await page.locator('#recipientId').inputValue() === 'clinic-password',
+    'This check requires the signed-in provider and the managed password delivery profile');
+  });
+
+  await s.step('The operator submits the selected sections and the worker completes one chart', async () => {
+    const wanted = new Set(['Demographics', ...sections]);
+    for (const box of await page.locator('.export-category').all()) {
+      const selected = wanted.delete(await box.inputValue());
+      if (selected !== await box.isChecked()) await box.setChecked(selected);
+    }
+    h.assert(wanted.size === 0, 'The CDS page is missing a required category');
+    const [submission] = await Promise.all([
+      page.waitForResponse(response => response.url().endsWith('/form/cdsExportSubmit')
+        && response.request().method() === 'POST'),
+      page.locator('#submitExport').click(),
+    ]);
+    h.assert(submission.status() === 202, 'The chart export was not accepted');
+    await page.locator('#downloadExport:enabled').waitFor({ timeout: 180000 });
+    const id = await page.locator('#runId').inputValue();
+    const statusUrl = new URL('cdsExportStatus?apiVersion=1&runId=' + encodeURIComponent(id), page.url());
+    const response = await page.context().request.get(statusUrl.href);
+    h.assert(response.ok(), 'The chart export status is unavailable');
+    const { job } = await response.json();
+    h.assert(job.id === id && job.complete && job.artifactAvailable && job.passwordAvailable
+      && job.totalPatients === 1 && job.processedPatients === 1 && job.blockedPatients === 0,
+    'The CDS job did not deliver exactly one chart');
+  });
+
+  let chart;
+  await s.step('The password-protected download holds one schema-valid patient file', async () => {
+    const download = await downloadDelivery(page);
+    try {
+      const [response] = await Promise.all([
+        page.context().waitForEvent('response', {
+          predicate: r => r.url().endsWith('/form/cdsExportDownload') && r.request().method() === 'POST',
+          timeout: 60000,
+        }),
+        page.locator('#revealPassword').click({ timeout: 60000 }),
+      ]);
+      h.assert(response.status() === 200 && response.headers()['cache-control'] === 'no-store',
+        'The separately requested password was unavailable or cacheable');
+      const entries = readDelivery(await download.path(), await response.body());
+      const names = [...entries.keys()].filter(name => name.endsWith('.xml'));
+      h.assert(names.length === 1, 'Expected exactly one chart XML file');
+      const xml = entries.get(names[0]).toString('utf8');
+      h.assert(elements(xml, 'PatientRecord').length === 1 && elements(xml, 'Demographics')[0]?.includes(s.marker),
+        'The chart does not identify the owned patient');
+      chart = { entries, xml, directory: path.posix.dirname(names[0]) };
+    } finally {
+      await download.delete();
+    }
+  });
+  await page.close();
+  return chart;
 }
 
 function seedLab(s) {
@@ -290,46 +368,17 @@ function seedSurroundingSections(s) {
 async function workflow(s) {
   const { accession } = seedLab(s);
   seedSurroundingSections(s);
-  let exportPage;
-  await s.step('the master record opens the export page for this patient', async () => {
-    exportPage = await s.popup(s.master,
-      s.master.locator('input[type="button"][data-url*="/demographic/DemographicExport?demographicNo="]').first(),
-      'cds-export');
-    await exportPage.locator('#DemographicExportForm').waitFor();
-    h.assert(await exportPage.locator('#demographicNo').inputValue() === s.patient,
-      'the export page is not scoped to the owned patient');
-  });
-
-  let xml;
-  await s.step('exporting Laboratory Results downloads a zip holding the patient file', async () => {
-    for (const option of ['exLaboratoryResults', 'exAppointments', 'exClinicalNotes']) {
-      await exportPage.locator(`input[name="${option}"]`).check();
-    }
-    const download = await exportDownload(exportPage);
-    let zip = fs.readFileSync(await download.path());
-    if (download.suggestedFilename().toLowerCase().endsWith('.pgp')) zip = decryptExport(zip);
-    const entries = readZip(zip);
-    h.assert([...entries.entries()].some(([name, content]) => name.endsWith('ExportEvent.log')
-      && content.toString('utf8').includes('embedded lab document has no payload')),
-    'the unavailable embedded document was not disclosed in the export event log');
-    const xmlNames = [...entries.keys()].filter(name => name.toLowerCase().endsWith('.xml'));
-    h.assert(xmlNames.length === 1, `expected one patient XML in the export zip, found ${xmlNames.length}`);
-    xml = entries.get(xmlNames[0]).toString('utf8');
-    // The fetch() path shows this banner; a plain form POST (the old script error) never does.
-    await exportPage.locator('#exportSuccessMessage').waitFor({ state: 'visible', timeout: 30000 });
-  });
-
-  await s.step('the embedded PDF is a Lab Report and the results are clean, well-formed XML', async () => {
-    assertWellFormed(xml);
-    assertLabExport(xml, { accession, emptyDocument: true });
+  const chart = await downloadChart(s, ['LaboratoryResults', 'Reports', 'Appointments', 'ClinicalNotes', 'NewCategory']);
+  const { xml } = chart;
+  await s.step('Lab results preserve long text, pending document metadata and the exact PDF', async () => {
+    assertLabExport(xml, { accession, emptyDocument: true, chart });
     h.assert(elements(xml, 'Appointments').length === 1, 'Owned appointment is missing from the complete export');
     h.assert(elements(xml, 'ClinicalNotes').length === 1, 'Owned clinical note is missing from the complete export');
     h.assert(firstText(xml, 'MyClinicalNotesContent') === s.marker, 'Exported clinical note changed');
   });
-  await exportPage.close();
 }
 
 if (require.main === module) runWorkflow('cds-export-lab-documents', workflow);
 module.exports = {
-  workflow, buildMessage, readZip, elements, assertLabExport, invalidXmlCharacters, PDF, LONG_TEXT_RESULT,
+  workflow, downloadChart, buildMessage, readZip, elements, assertLabExport, invalidXmlCharacters, PDF, LONG_TEXT_RESULT,
 };
