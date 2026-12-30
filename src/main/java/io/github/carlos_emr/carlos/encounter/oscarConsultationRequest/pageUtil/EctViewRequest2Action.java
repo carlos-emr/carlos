@@ -31,6 +31,7 @@
 package io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil;
 
 import java.io.IOException;
+import java.time.ZoneId;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.List;
@@ -40,7 +41,6 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import org.apache.commons.lang3.time.DateFormatUtils;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.ISO36612;
@@ -86,12 +86,19 @@ public class EctViewRequest2Action extends ActionSupport {
         return SUCCESS;
     }
 
+    /** These are calendar dates. A shared formatter can retain an earlier JVM time zone. */
+    private static String formDate(Date date) {
+        if (date == null) return "";
+        if (date instanceof java.sql.Date sqlDate) return sqlDate.toLocalDate().toString();
+        return date.toInstant().atZone(ZoneId.systemDefault()).toLocalDate().toString();
+    }
+
     private static void setAppointmentDateTime(EctConsultationFormRequest2Form thisForm, ConsultationRequest consult) {
         Calendar cal = Calendar.getInstance();
         Date date1 = consult.getAppointmentDate();
         Date date2 = consult.getAppointmentTime();
 
-        thisForm.setAppointmentDate(date1 == null ? "" : DateFormatUtils.ISO_DATE_FORMAT.format(date1));
+        thisForm.setAppointmentDate(formDate(date1));
         if (date1 != null && date2 != null) {
             cal.setTime(date2);
 
@@ -133,8 +140,7 @@ public class EctViewRequest2Action extends ActionSupport {
         thisForm.setReasonForConsultation(consult.getReasonForReferral());
         thisForm.setClinicalInformation(consult.getClinicalInfo());
         thisForm.setCurrentMedications(consult.getCurrentMeds());
-        Date date = consult.getReferralDate();
-        thisForm.setReferalDate(date == null ? "" : DateFormatUtils.ISO_DATE_FORMAT.format(date));
+        thisForm.setReferalDate(formDate(consult.getReferralDate()));
         thisForm.setSendTo(consult.getSendTo());
         thisForm.setService(consult.getServiceId() == null ? "" : consult.getServiceId().toString());
         thisForm.setStatus(consult.getStatus());
@@ -148,12 +154,7 @@ public class EctViewRequest2Action extends ActionSupport {
 
         thisForm.setPatientWillBook(String.valueOf(consult.isPatientWillBook()));
 
-        date = consult.getFollowUpDate();
-        if (date != null) {
-            thisForm.setFollowUpDate(DateFormatUtils.ISO_DATE_FORMAT.format(date));
-        } else {
-            thisForm.setFollowUpDate("");
-        }
+        thisForm.setFollowUpDate(formDate(consult.getFollowUpDate()));
 
         DemographicManager demographicManager = SpringUtils.getBean(DemographicManager.class);
         Demographic demo = demographicManager.getDemographic(loggedInInfo, consult.getDemographicId());
