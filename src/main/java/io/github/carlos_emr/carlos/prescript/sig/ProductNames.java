@@ -39,27 +39,6 @@ import java.util.Set;
  */
 final class ProductNames {
 
-    /**
-     * Known single-word names with distinct active ingredients. Recognize only positive evidence.
-     * An unfamiliar or multiword name does not establish a conflict. Compare before stripping
-     * the selected brand so selection alone cannot hide a competing name in the directions.
-     */
-    static boolean competingNames(SigTokens tokens) {
-        String first = ingredient(tokens.at(0).word());
-        String second = ingredient(tokens.at(1).word());
-        return first != null && second != null && !first.equals(second);
-    }
-
-    private static String ingredient(String name) {
-        return switch (name) {
-            case "corvasal", "molsidomine" -> "molsidomine";
-            case "coversyl", "perindopril", "périndopril" -> "perindopril";
-            case "glucophage", "metformin", "metformine" -> "metformin";
-            case "lipitor", "atorvastatin", "atorvastatine" -> "atorvastatin";
-            default -> null;
-        };
-    }
-
     /** A higher number after {@code #} is a count for the pharmacy, unless the product's name has it. */
     private static final int HIGHEST_IN_A_NAME = 10;
     /** Tablets with codeine are known by a number from 1 to 4: {@code Tylenol 3}, {@code Lenoltec No. 2}. */
@@ -145,12 +124,12 @@ final class ProductNames {
      * @return SigTokens the direction without them
      */
     SigTokens removedFrom(SigTokens tokens) {
-        List<SigToken> kept = new ArrayList<>(tokens.size());
-        int i = competingNames(tokens) ? 2 : 0;
-        if (i > 0) {
-            kept.add(tokens.at(0));
-            kept.add(tokens.at(1));
+        String conflict = ProductCatalogue.conflict(tokens, wholeNames);
+        if (!conflict.isEmpty()) {
+            return tokens.withProductConflict(conflict);
         }
+        List<SigToken> kept = new ArrayList<>(tokens.size());
+        int i = 0;
         while (i < tokens.size()) {
             int next = endOfName(tokens, i);
             if (next == i) {

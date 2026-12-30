@@ -90,6 +90,24 @@ class StagedSigStateMachineUnitTest {
     }
 
     @Test
+    void shouldClearAConflictingCatalogueSuggestion_andKeepAManualQuantityOnReselection() {
+        Prescription card = newTabletCard("Lasix", "40 mg", null);
+        card.setGenericName("Furosemide");
+        String dose = " 1 tablet daily x 7 days";
+        editDirections(card, "Furosemide" + dose);
+        assertThat(card.getDispenseQuantityText()).isEqualTo("7");
+        editDirections(card, "Norvasc" + dose);
+        assertThat(card.getDispenseQuantityText()).isEmpty();
+        assertThat(card.getTakeMax()).isZero();
+        assertThat(StagedSigNoticeFormatter.notice(card, request)).contains("Norvasc");
+        editQuantity(card, "9");
+        Prescription changed = StagedSigCalculator.applyProductChange(card, "Norvasc");
+        assertThat(changed.getDispenseQuantityText()).isEqualTo("9");
+        assertThat(changed.getSpecial()).contains("Norvasc");
+        assertThat(changed.getTakeMax()).isEqualTo(1);
+    }
+
+    @Test
     void shouldClearAStaleSupplyAndPreserveManualUnits_whenTheProductEvidenceChanges() {
         Prescription card = newTabletCard("Coversyl", "5 mg", null);
         String dose = " 5 milligrammes 1 comprimé le matin pendant 3 mois";

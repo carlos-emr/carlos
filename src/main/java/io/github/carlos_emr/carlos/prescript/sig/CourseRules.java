@@ -116,6 +116,15 @@ final class CourseRules {
         }
         PhraseMatch<SigPhrase.Cycles> cycles = scan.cycles.cycles(i);
         if (cycles == null || scan.isPrescribed()) {
+            if (cycles != null && (startsNextPhase(scan.tokens, cycles.next()) || hasEarlierCycle(scan))) {
+                if (scan.lastBeforeJoint() instanceof SigPhrase.DaysOff off) {
+                    scan.dropLast();
+                    return repeatPhase(scan, off.days(), cycles.phrase().count(), i, cycles.next());
+                }
+                // Only the preceding pattern can repeat here. A count without a period has no safe scope.
+                scan.doubt(SigDoubt.BOUNDARY_WORDS, i, cycles.next());
+                return cycles.next();
+            }
             return scan.dosing(cycles);
         }
         if (!scan.hasStarted() || scan.isConditional() || !scan.tokens.is(i, "x", "for")) {
@@ -160,6 +169,10 @@ final class CourseRules {
     /** A numbered rest day completes each cycle, including the final one. "Twice more" excludes the first. */
     static int restDay(SigPhraseScan scan, int i) {
         SigTokens tokens = scan.tokens;
+        if (scan.lastBeforeJoint() instanceof SigPhrase.DaysOff off && extraCycles(tokens, i) > 0) {
+            scan.dropLast();
+            return repeatPhase(scan, off.days(), 1 + extraCycles(tokens, i), i, i + 5);
+        }
         if (!(scan.lastBeforeJoint() instanceof Course course) || !course.eachDay()) {
             return NOT_MINE;
         }
@@ -171,18 +184,86 @@ final class CourseRules {
             return NOT_MINE;
         }
         int at = tokens.skip(i + 3, ",");
-        int more = tokens.is(at + 3, "twice") ? 2 : tokens.is(at + 3, "once") ? 1 : 0;
-        boolean repeat = tokens.is(at, "repeat") && tokens.is(at + 1, "this", "the") && tokens.is(at + 2, "cycle")
-                && more > 0 && tokens.is(at + 4, "more");
-        // Cycles applies to the whole reading. Never multiply a subsequent step by this count.
-        if (repeat && tokens.isEnd(tokens.skip(at + 5, ".")) && !scan.hasSteps() && !scan.has(SigPhrase.Cycles.class)
+        int more = extraCycles(tokens, at);
+        boolean terminal = tokens.isEnd(tokens.skip(at + 5, "."));
+        if (more > 0 && !scan.hasSteps()
+                && !scan.has(SigPhrase.Cycles.class)
                 && tokens.at(i + 2).wholeValue() == course.days().wholeValue() + 1
                 && scan.cycles.lastDayBefore(i) == course.days().wholeValue()) {
+            if (!terminal) {
+                return repeatPhase(scan, 1, 1 + more, i, at + 5);
+            }
             scan.add(new SigPhrase.DaysOff(1));
             return scan.dosing(new SigPhrase.Cycles(1 + more), at + 5);
         }
         scan.doubt(SigDoubt.BOUNDARY_WORDS, i, i + 3);
         return i + 3;
+    }
+
+    private static int extraCycles(SigTokens tokens, int at) {
+        if (tokens.is(at, "repeat") && tokens.is(at + 1, "this", "the") && tokens.is(at + 2, "cycle")
+                && tokens.is(at + 4, "more")) {
+            return tokens.is(at + 3, "twice") ? 2 : tokens.is(at + 3, "once") ? 1 : 0;
+        }
+        return 0;
+    }
+
+    private static boolean hasEarlierCycle(SigPhraseScan scan) {
+        return scan.hasSteps() && scan.phrases().stream().anyMatch(phrase ->
+                phrase instanceof Course course && course.counted() == Course.Counted.REPEATED_PHASE);
+    }
+
+    private static boolean startsNextPhase(SigTokens tokens, int next) {
+        return tokens.is(tokens.skip(next, ".", ",", ";"), "then");
+    }
+
+    /**
+     * Bind a complete on/off pattern before reading the next dose. A global cycle count would
+     * multiply later phases and leave an explicit course total unaware of the intervening rest days.
+     */
+    private static int repeatPhase(SigPhraseScan scan, int off, int count, int start, int next) {
+        Course course = scan.last(Course.class);
+        Schedule rate = scan.last(Schedule.class);
+        int on = course == null ? 0 : course.days().wholeValue();
+        long period = (long) on + off;
+        boolean boundary = scan.tokens.isEnd(scan.tokens.skip(next, ".")) || startsNextPhase(scan.tokens, next);
+        if (boundary && on > 0 && period * count <= Timetable.LONGEST.wholeValue()
+                && (course.counted() == Course.Counted.TIME || course.eachDay())
+                && rate != null && (rate.isDailyRate() || rate.isMoments())
+                && singleRepeatedDose(scan) && !scan.has(SigPhrase.Cycles.class)
+                && !scan.isConditional() && !scan.has(SigPhrase.AsNeeded.class)) {
+            Schedule pattern = ScheduleCombiner.with(rate, Schedule.cycle(on, (int) period));
+            if (pattern != null) {
+                scan.replace(rate, pattern);
+                ExactAmount elapsed = ExactAmount.of(period * count);
+                scan.replace(course, new Course(elapsed, elapsed, 1, Course.Counted.REPEATED_PHASE));
+                scan.enter(Mode.DOSING);
+                return next;
+            }
+        }
+        scan.doubt(SigDoubt.BOUNDARY_WORDS, start, next);
+        return next;
+    }
+
+    /** The off interval can itself follow "then". Do not cross an earlier treatment step. */
+    private static boolean singleRepeatedDose(SigPhraseScan scan) {
+        int doses = 0;
+        int schedules = 0;
+        int lengths = 0;
+        for (SigPhrase phrase : scan.phrases()) {
+            if (phrase instanceof Course course && course.counted() == Course.Counted.REPEATED_PHASE) {
+                doses = 0;
+                schedules = 0;
+                lengths = 0;
+            } else if (phrase instanceof Dose) {
+                doses++;
+            } else if (phrase instanceof Schedule) {
+                schedules++;
+            } else if (phrase instanceof Course && doses > 0) {
+                lengths++;
+            }
+        }
+        return doses == 1 && schedules == 1 && lengths == 1;
     }
 
     /** {@code then 7 days off}. */
