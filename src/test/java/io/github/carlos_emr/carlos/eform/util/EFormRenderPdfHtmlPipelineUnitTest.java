@@ -885,6 +885,23 @@ class EFormRenderPdfHtmlPipelineUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldLoadBothScripts_whenSpaceAndLiteralPlusFilesExist(@TempDir Path images) throws IOException {
+        Files.write(images.resolve("a b.js"), new byte[] {1});
+        Files.write(images.resolve("a+b.js"), new byte[] {1});
+        String stored = """
+                <html><head>
+                <script src="/carlos/eform/displayImage?imagefile=a+b.js"></script>
+                <script src="/carlos/eform/displayImage?imagefile=a%2Bb.js"></script>
+                <script src="/carlos/eform/displayImage?imagefile=a%20b.js"></script>
+                </head><body></body></html>
+                """;
+
+        Composed form = compose(stored, images);
+
+        assertThat(form.requestedFiles()).containsExactly("a b.js", "a+b.js");
+    }
+
+    @Test
     @DisplayName("should grant and load the first copy of a script saved twice on the viewer route")
     void shouldLoadScriptOnce_whenSavedRoutesRepeat(@TempDir Path images) throws IOException {
         Files.write(images.resolve("dates.js"), new byte[] {1});

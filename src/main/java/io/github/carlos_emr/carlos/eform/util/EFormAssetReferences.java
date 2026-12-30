@@ -294,9 +294,13 @@ public final class EFormAssetReferences {
             return html;
         }
         Document document = Jsoup.parse(html, "", Parser.htmlParser().setTrackPosition(true));
+        List<Element> duplicates = duplicateRouteScripts(document, routePrefix);
+        if (duplicates.isEmpty()) {
+            return html;
+        }
         StringBuilder result = new StringBuilder(html.length());
         int previous = 0;
-        for (Element script : duplicateRouteScripts(document, routePrefix)) {
+        for (Element script : duplicates) {
             Range start = script.sourceRange();
             Range end = script.endSourceRange();
             if (start.isTracked() && end.isTracked() && !end.isImplicit() && start.startPos() >= previous) {
@@ -317,13 +321,29 @@ public final class EFormAssetReferences {
                     || script.closest("template, noscript") != null) {
                 continue;
             }
-            String reference = src.substring(routePrefix.length());
-            String name = assetName(reference);
-            if (!name.isEmpty() && !reference.contains("&") && !loaded.add(name)) {
+            String name = routedScriptName(src.substring(routePrefix.length()));
+            if (!name.isEmpty() && !loaded.add(name)) {
                 duplicates.add(script);
             }
         }
         return duplicates;
+    }
+
+    /**
+     * Match the servlet's imagefile parameter. Unlike a marker, a resolved query spells a
+     * space as + or %20 and a literal plus as %2B. Leave ambiguous addresses alone.
+     */
+    private static String routedScriptName(String reference) {
+        int fragment = reference.indexOf('#');
+        String value = fragment < 0 ? reference : reference.substring(0, fragment);
+        if (value.contains("&")) {
+            return "";
+        }
+        try {
+            return URLDecoder.decode(value, StandardCharsets.UTF_8);
+        } catch (IllegalArgumentException _) {
+            return "";
+        }
     }
 
     /**

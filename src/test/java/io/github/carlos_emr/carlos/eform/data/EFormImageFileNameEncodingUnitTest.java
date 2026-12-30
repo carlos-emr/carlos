@@ -83,13 +83,26 @@ class EFormImageFileNameEncodingUnitTest {
                 + script.replace("<script", "<script nomodule")
                 + script.replace("/eform", "https://example.org/eform")
                 + script.replace("/eform", "/other/eform")
-                + script.replace("+", "%20") + script;
+                + script.replace("+", "%2B") + script;
         EForm reopened = new EForm();
         reopened.fdid = "42";
         reopened.setFormHtml(stored);
         reopened.setImagePath("");
 
         assertThat(reopened.getFormHtml()).isEqualTo(stored);
+    }
+
+    @Test
+    @DisplayName("should compare saved imagefile query values as the servlet receives them")
+    void shouldKeepLiteralPlus_whenSpaceHasTwoSpellings() {
+        String first = "<script src='/eform/displayImage?imagefile=a+b.js'></script>";
+        String literalPlus = first.replace("+", "%2B");
+        EForm reopened = new EForm();
+        reopened.fdid = "42";
+        reopened.setFormHtml(first + literalPlus + first.replace("+", "%20"));
+        reopened.setImagePath("");
+
+        assertThat(reopened.getFormHtml()).isEqualTo(first + literalPlus);
     }
 
     @Test
