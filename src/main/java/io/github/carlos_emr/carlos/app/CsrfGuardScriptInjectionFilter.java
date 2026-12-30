@@ -278,13 +278,13 @@ public class CsrfGuardScriptInjectionFilter implements Filter {
      */
     static String injectScript(String html, String scriptTag) {
         // Try </head> (case-insensitive)
-        int headIdx = indexOfIgnoreCase(html, "</head>");
+        int headIdx = indexOfClosingTag(html, "</head>");
         if (headIdx >= 0) {
             return html.substring(0, headIdx) + scriptTag + "\n" + html.substring(headIdx);
         }
 
         // Fallback: try </body>
-        int bodyIdx = indexOfIgnoreCase(html, "</body>");
+        int bodyIdx = indexOfClosingTag(html, "</body>");
         if (bodyIdx >= 0) {
             return html.substring(0, bodyIdx) + scriptTag + "\n" + html.substring(bodyIdx);
         }
@@ -298,10 +298,10 @@ public class CsrfGuardScriptInjectionFilter implements Filter {
      * Case-insensitive indexOf using {@link String#regionMatches(boolean, int, String, int, int)}
      * to avoid allocating a lowercase copy of the entire HTML body.
      */
-    private static int indexOfIgnoreCase(String source, String target) {
+    private static int indexOfClosingTag(String source, String target) {
         int targetLength = target.length();
         int searchLength = source.length() - targetLength;
-        for (int i = 0; i <= searchLength; i++) {
+        for (int i = source.indexOf("</"); i >= 0 && i <= searchLength; i = source.indexOf("</", i + 2)) {
             if (source.regionMatches(true, i, target, 0, targetLength)) {
                 return i;
             }
@@ -957,7 +957,8 @@ public class CsrfGuardScriptInjectionFilter implements Filter {
                         && !CSRFGUARD_SCRIPT_PATTERN.matcher(prefix).find();
                 String content = needsScript ? injectScript(prefix, scriptTag) : prefix;
                 injectionPending = needsScript && content.length() == prefix.length();
-                stream(content, 0, content.length());
+                // injectScript already checked the entire prefix. Only its tail can start a split tag.
+                writeSpan(content, 0, content.length(), content.length() - HELD_CHARACTERS);
             }
 
             /** The response's writer, or its already-selected output stream encoded in its charset. */
@@ -974,91 +975,85 @@ public class CsrfGuardScriptInjectionFilter implements Filter {
                 }
             }
 
-            /**
-             * Writes positions {@code start..end} of a streamed write, injecting the script before the
-             * first closing tag while one is awaited.
-             *
-             * <p>While the script waits, the search runs over the held partial tag followed by this
-             * write, read in place: the two are never joined into a new string.</p>
-             */
+            /** Resolve only the possible tag across the boundary, then scan the caller's storage directly. */
             private void stream(CharSequence source, int start, int end) throws IOException {
-                if (!injectionPending) {
-                    copy(overflow, source, start, end);
-                    return;
+                if (!held.isEmpty()) {
+                    int split = held.length();
+                    int take = Math.min(end - start, HELD_CHARACTERS + 1 - split);
+                    held.append(source, start, start + take);
+                    if (startsClosingTag(held, 0, held.length())) {
+                        if (held.length() <= HELD_CHARACTERS) {
+                            return;
+                        }
+                        inject();
+                        start += take;
+                    } else {
+                        // A mismatch may itself start another tag. Scan this write from its beginning.
+                        held.setLength(split);
+                    }
+                    releaseHeld();
                 }
-                int total = held.length() + end - start;
-                int tag = closingTag(source, start, total);
-                if (tag >= 0) {
-                    writeJoined(source, start, 0, tag);
-                    overflow.write(scriptTag + "\n");
-                    writeJoined(source, start, tag, total);
-                    held.setLength(0);
-                    injectionPending = false;
-                    return;
-                }
-                int keep = partialTagLength(source, start, total);
-                writeJoined(source, start, 0, total - keep);
-                // Copy the partial tag now: a writer may reuse its array once write returns.
-                StringBuilder partial = new StringBuilder(keep);
-                for (int position = total - keep; position < total; position++) {
-                    partial.append(joinedCharAt(source, start, position));
-                }
-                held.setLength(0);
-                held.append(partial);
+                writeSpan(source, start, end, start);
             }
 
-            /** Character {@code position} of the held partial tag followed by the write from {@code start}. */
-            private char joinedCharAt(CharSequence source, int start, int position) {
-                int split = held.length();
-                return position < split ? held.charAt(position) : source.charAt(start + position - split);
-            }
-
-            /** Whether the joined text at {@code position} begins with {@code length} characters of {@code tag}. */
-            private boolean joinedMatches(CharSequence source, int start, int position, String tag, int length) {
-                for (int k = 0; k < length; k++) {
-                    if (Character.toLowerCase(joinedCharAt(source, start, position + k)) != tag.charAt(k)) {
-                        return false;
+            /** Write a contiguous span, retaining only a possible closing tag at the end. */
+            private void writeSpan(CharSequence source, int start, int end, int scanFrom) throws IOException {
+                if (injectionPending) {
+                    int tag = closingTag(source, scanFrom, end);
+                    if (tag >= 0) {
+                        copy(overflow, source, start, tag);
+                        if (end - tag <= HELD_CHARACTERS) {
+                            // The caller can reuse its array as soon as write returns.
+                            held.append(source, tag, end);
+                            return;
+                        }
+                        inject();
+                        start = tag;
                     }
                 }
-                return true;
+                copy(overflow, source, start, end);
             }
 
-            /** First position of a closing tag in the {@code total} joined characters, or -1. */
-            private int closingTag(CharSequence source, int start, int total) {
-                for (int position = 0; position + HELD_CHARACTERS < total; position++) {
-                    if (joinedCharAt(source, start, position) != '<') {
-                        continue;
+            private void inject() throws IOException {
+                overflow.write(scriptTag + "\n");
+                injectionPending = false;
+            }
+
+            /** First closing tag (possibly incomplete) in this write, or -1. */
+            private static int closingTag(CharSequence source, int start, int end) {
+                if (source instanceof String text) {
+                    for (int i = text.indexOf('<', start, end); i >= 0; i = text.indexOf('<', i + 1, end)) {
+                        if (startsClosingTag(source, i, end)) {
+                            return i;
+                        }
                     }
-                    for (String tag : CLOSING_TAGS) {
-                        if (joinedMatches(source, start, position, tag, tag.length())) {
-                            return position;
+                } else {
+                    char[] chars = ((CharBuffer) source).array();
+                    for (int i = start; i < end; i++) {
+                        if (chars[i] == '<' && startsClosingTag(source, i, end)) {
+                            return i;
                         }
                     }
                 }
                 return -1;
             }
 
-            /** Length of the longest end of the joined characters that a closing tag starts with. */
-            private int partialTagLength(CharSequence source, int start, int total) {
-                for (int length = Math.min(HELD_CHARACTERS, total); length > 0; length--) {
-                    for (String tag : CLOSING_TAGS) {
-                        if (joinedMatches(source, start, total - length, tag, length)) {
-                            return length;
-                        }
+            /** The character at start is '<'. Compare only up to the end of the caller's slice. */
+            private static boolean startsClosingTag(CharSequence source, int start, int end) {
+                if (end - start > 1 && source.charAt(start + 1) != '/') {
+                    return false;
+                }
+                for (String tag : CLOSING_TAGS) {
+                    int length = Math.min(end - start, tag.length());
+                    int i = 1;
+                    while (i < length && Character.toLowerCase(source.charAt(start + i)) == tag.charAt(i)) {
+                        i++;
+                    }
+                    if (i == length) {
+                        return true;
                     }
                 }
-                return 0;
-            }
-
-            /** Writes joined positions {@code from..to}: held characters, then the write, each from its own storage. */
-            private void writeJoined(CharSequence source, int start, int from, int to) throws IOException {
-                int split = held.length();
-                if (from < split) {
-                    overflow.append(held, from, Math.min(to, split));
-                }
-                if (to > split) {
-                    copy(overflow, source, start + Math.max(from, split) - split, start + to - split);
-                }
+                return false;
             }
 
             /**
