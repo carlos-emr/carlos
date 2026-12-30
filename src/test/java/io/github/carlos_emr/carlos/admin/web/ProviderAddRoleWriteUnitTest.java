@@ -1,6 +1,12 @@
 /* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 package io.github.carlos_emr.carlos.admin.web;
 
+import io.github.carlos_emr.carlos.PMmodule.utility.RoleCache;
+import io.github.carlos_emr.carlos.admin.service.RoleCatalogueService;
+import io.github.carlos_emr.carlos.commn.dao.SecRoleDao;
+import io.github.carlos_emr.carlos.commn.model.SecRole;
+import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -26,6 +32,8 @@ import static org.mockito.Mockito.when;
 @Tag("unit")
 @Tag("admin")
 class ProviderAddRoleWriteUnitTest {
+    private final RoleCatalogueService catalogue = mock(RoleCatalogueService.class);
+    private final SecRoleDao roles = mock(SecRoleDao.class);
     private final SecurityInfoManager security = mock(SecurityInfoManager.class);
     private final LoggedInInfo viewer = mock(LoggedInInfo.class);
     private MockHttpServletRequest request;
@@ -44,6 +52,8 @@ class ProviderAddRoleWriteUnitTest {
         loggedIn = mockStatic(LoggedInInfo.class);
         loggedIn.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(viewer);
         spring = mockStatic(SpringUtils.class);
+        spring.when(() -> SpringUtils.getBean(SecRoleDao.class)).thenReturn(roles);
+        spring.when(() -> SpringUtils.getBean(RoleCatalogueService.class)).thenReturn(catalogue);
         spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
     }
 
@@ -107,6 +117,64 @@ class ProviderAddRoleWriteUnitTest {
     @Test
     void shouldRefuseDisplay_whenViewerHasNoReadAccess() {
         request.setMethod("GET");
+        assertThatThrownBy(() -> new ProviderAddRole2Action().execute()).isInstanceOf(SecurityException.class);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"addTeam,msgAdded", "editIntake,msgUpdated"})
+    void shouldAuditAndReload_whenSaveSucceeds(String operation, String message) throws Exception {
+        when(security.hasPrivilege(viewer, "_admin.userAdmin", "r", null)).thenReturn(true);
+        when(security.hasPrivilege(viewer, "_admin.userAdmin", "w", null)).thenReturn(true);
+        when(viewer.getLoggedInProviderNo()).thenReturn("7068");
+        when(catalogue.save(viewer, operation, "Team")).thenReturn(true);
+        request.setMethod("POST");
+        request.addParameter("submit", "Save");
+        request.addParameter("role_name", "Team");
+        request.addParameter("action", operation);
+        try (var log = mockStatic(LogAction.class); var cache = mockStatic(RoleCache.class)) {
+            assertThat(new ProviderAddRole2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(request.getAttribute("roleMessage")).isEqualTo("admin.provideraddrole." + message);
+            assertThat(request.getAttribute("roleOperation")).isEqualTo("search");
+            String event = operation.startsWith("add") ? LogConst.ADD : LogConst.UPDATE;
+            log.verify(() -> LogAction.addLog("7068", event, LogConst.CON_ROLE, "Team", request.getRemoteAddr()));
+            cache.verify(RoleCache::reload);
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"T,false,search", "Team,true,addTeam", "Team,false,search"})
+    void shouldOfferAddOnlyForAvailableNames_whenSearching(String name, boolean available, String action) throws Exception {
+        when(security.hasPrivilege(viewer, "_admin", "r", null)).thenReturn(true);
+        when(catalogue.available(name)).thenReturn(available);
+        request.addParameter("submit", "Search");
+        request.addParameter("role_name", name);
+        assertThat(new ProviderAddRole2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(request.getAttribute("roleOperation")).isEqualTo(action);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"true,true,editTeam", "true,false,search", "false,false,editTeam"})
+    void shouldCheckStoredName_whenSearchingExistingRole(boolean writer, boolean editable, String action) throws Exception {
+        when(security.hasPrivilege(viewer, "_admin", "r", null)).thenReturn(true);
+        when(security.hasPrivilege(viewer, "_admin", "w", null)).thenReturn(writer);
+        SecRole role = new SecRole();
+        role.setName("Team");
+        when(roles.findByName("team")).thenReturn(role);
+        when(catalogue.editable(viewer, "Team")).thenReturn(editable);
+        request.addParameter("submit", "Search");
+        request.addParameter("role_name", "team");
+        assertThat(new ProviderAddRole2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(request.getAttribute("roleOperation")).isEqualTo(action);
+        assertThat(request.getAttribute("roleName")).isEqualTo("Team");
+    }
+
+    @Test
+    void shouldRefuseClinicWideChanges_whenWriterIsSiteScoped() {
+        when(security.hasPrivilege(viewer, "_admin", "r", null)).thenReturn(true);
+        when(security.hasPrivilege(viewer, "_admin", "w", null)).thenReturn(true);
+        when(catalogue.isSiteScoped(viewer)).thenReturn(true);
+        request.setMethod("POST");
+        request.addParameter("submit", "Save");
         assertThatThrownBy(() -> new ProviderAddRole2Action().execute()).isInstanceOf(SecurityException.class);
     }
 }
