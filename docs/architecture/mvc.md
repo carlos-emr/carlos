@@ -30,7 +30,7 @@ Apply this contract to every new or migrated view, including its shared head, fr
 
 Initialize replaced fragments explicitly and bind each control once. Keep patient data and translated messages out of script URLs. Set integrity before inserting lazy-loaded scripts and preserve the page nonce where required. The shared logout filter pins its linked script in Java.
 
-Run `node scripts/chart-script-integrity.js --write` after changing a linked chart asset, then `node --test scripts/chart-script-integrity.test.js`. For Master Record assets run `node scripts/sync-master-record-integrity.js --write`, then run the same command without `--write` to verify. Include new views in these checks. The legacy same-origin endpoints `/csrfguard` and `/js/newCaseManagementView.js.jsp` currently generate request-specific responses. A static digest cannot describe those responses. New code must separate data from static behavior.
+Run `node scripts/chart-script-integrity.js --write` after changing a linked chart asset, then `node --test scripts/chart-script-integrity.test.js`. For Master Record assets run `node scripts/sync-master-record-integrity.js --write`, then run the same command without `--write` to verify. Include new views in these checks. The chart loads `/js/newCaseManagementView.js` as a static file with a SHA-384 digest. The shared fragment `caseManagementScript.jspf` passes request-specific settings and translated messages through `data-*` attributes. The same-origin endpoint `/csrfguard` generates a response for each session, so it cannot use a fixed digest.
 
 ## DTOs and caches
 
