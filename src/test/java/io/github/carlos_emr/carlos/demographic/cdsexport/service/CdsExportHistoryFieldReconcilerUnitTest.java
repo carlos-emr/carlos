@@ -584,14 +584,14 @@ class CdsExportHistoryFieldReconcilerUnitTest {
         }
 
         @Test
-        void shouldHoldAnExtensionThatDisagreesWithTheVerifiedSourceElement() {
+        void shouldHoldAnExtension_whenItDisagreesWithTheVerifiedSourceElement() {
             source.removeIf(field -> field.sourcePath().endsWith("/Relationship[1]"));
             sourceField("Relationship[1]", "Different");
             hold();
         }
 
         @Test
-        void shouldIgnoreHelperUnitsFromOtherCategories() throws Exception {
+        void shouldIgnoreHelperUnits_fromOtherCategories() throws Exception {
             unit("e".repeat(64), "Other_EXTENSION", "1", prepared, references);
             assertThat(reconcile().representable()).isTrue();
         }
@@ -603,25 +603,25 @@ class CdsExportHistoryFieldReconcilerUnitTest {
         }
 
         @Test
-        void shouldHoldAnExtensionThatBelongsToAnotherNote() {
+        void shouldHoldAnExtension_whenItBelongsToAnotherNote() {
             replaceExtension("note_id", "92");
             hold();
         }
 
         @Test
-        void shouldHoldAnExtensionThatBelongsToAnotherPatient() {
+        void shouldHoldAnExtension_whenItBelongsToAnotherPatient() {
             replace("cds_import_unit", CdsImportKeys.hash(RUN, childKey(1)), "patient_key", "b".repeat(64));
             hold();
         }
 
         @Test
-        void shouldHoldAChildWithAnUnrelatedSourcePatient() {
+        void shouldHoldAChild_withAnUnrelatedSourcePatient() {
             replace("cds_import_patient", CdsImportKeys.hash(RUN, HASH), "target_demographic_no", "28");
             hold();
         }
 
         @Test
-        void shouldHoldAnOrphanedOrAmbiguousProjection() throws Exception {
+        void shouldHoldAProjection_whenOrphanedOrAmbiguous() throws Exception {
             child(3, "Relationship", "Synthetic", null);
             hold();
             tables.get("cds_import_dependency").clear();
@@ -629,7 +629,7 @@ class CdsExportHistoryFieldReconcilerUnitTest {
         }
 
         @Test
-        void shouldRefuseAChildWithADamagedPreparationSeal() {
+        void shouldRefuseAChild_withADamagedPreparationSeal() {
             replace("cds_import_preparation", CdsImportKeys.hash(RUN, childKey(2)), "digest", HASH);
             assertThatThrownBy(this::reconcile).hasMessage("CDS_EXPORT_RETAINED_PREPARATION_INVALID");
         }

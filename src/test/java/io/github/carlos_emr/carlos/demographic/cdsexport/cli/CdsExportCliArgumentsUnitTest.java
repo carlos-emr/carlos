@@ -79,7 +79,7 @@ class CdsExportCliArgumentsUnitTest {
     }
 
     @Test
-    void shouldBindTheSameActiveRosterToTheCliAndTheWebRequest() {
+    void shouldBindTheSameActiveRoster_betweenCliAndWebRequests() {
         var values = new ArrayList<>(List.of(fresh()));
         values.set(values.indexOf("--physicians"), "--active-physicians");
         var args = CdsExportCliArguments.parse(values.toArray(String[]::new));

@@ -47,6 +47,11 @@ public record CdsExportCommand(
         SELECTED_PATIENTS,
         ACTIVE_PHYSICIAN_ROSTER;
 
+        /**
+         * Identify selections that use physician numbers to look up patients.
+         *
+         * @return boolean true for {@link #PHYSICIAN_ROSTER} and {@link #ACTIVE_PHYSICIAN_ROSTER}
+         */
         public boolean isRoster() {
             return this == PHYSICIAN_ROSTER || this == ACTIVE_PHYSICIAN_ROSTER;
         }

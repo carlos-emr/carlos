@@ -24,7 +24,11 @@ import io.github.carlos_emr.carlos.commn.model.DemographicSets;
 import java.util.List;
 import org.springframework.stereotype.Service;
 
-/** Resolve a set once, at submission. Membership never confers access to a chart. */
+/**
+ * Resolve a set once, at submission. Membership never confers access to a chart.
+ *
+ * @since 2026-12-29
+ */
 @Service
 public class ExportPatientSets {
     private final DemographicSetsDao sets;

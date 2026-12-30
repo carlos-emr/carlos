@@ -66,7 +66,17 @@ public interface DemographicDao {
     List<io.github.carlos_emr.carlos.commn.dto.CdsExportSelectionRowDto> findCdsExportRosterAfter(
             List<String> physicianNos, Integer afterDemographicNo, int limit);
 
-    /** Legacy provider picker scope. Filter by patient status AC before applying the page limit. */
+    /**
+     * Read the active patients of the selected physicians in demographic number order.
+     * The legacy provider picker filters on status {@code AC} before applying the page limit.
+     * The caller owns the consistent transaction and checks access to each chart.
+     *
+     * @param physicianNos List of 1 to 100 provider numbers
+     * @param afterDemographicNo Integer exclusive cursor, or null for the first page
+     * @param limit int maximum number of patients to return, from 1 to 500
+     * @return {@code List<CdsExportSelectionRowDto>} containing the next page, empty at the end
+     * @throws IllegalArgumentException if the physician list, a provider number or the limit is invalid
+     */
     List<io.github.carlos_emr.carlos.commn.dto.CdsExportSelectionRowDto> findCdsExportActiveRosterAfter(
             List<String> physicianNos, Integer afterDemographicNo, int limit);
 

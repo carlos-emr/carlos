@@ -65,7 +65,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 @Tag("unit")
 class ExportFormsUnitTest {
     @Test
-    void resolvesAnExactPatientSetWithoutWideningOrMixingSelections() {
+    void shouldResolveExactPatientSets_withoutMixingSelections() {
         var dao = mock(DemographicSetsDao.class);
         var sets = new ExportPatientSets(dao);
         var one = new DemographicSets();
@@ -89,7 +89,7 @@ class ExportFormsUnitTest {
     @ParameterizedTest
     @CsvSource({"pdf,.pdf,%PDF", "fhir,.fhir.json,QuestionnaireResponse", "xml-trip,.xml,<distance>7</distance>",
             "xml-required,.xml,<distance>7</distance>"})
-    void exportsOneFictionalRecordAndAccountsForARefusal(String format, String suffix, String expected,
+    void shouldExportOneRecord_withAnotherChartRefused(String format, String suffix, String expected,
                                                         @TempDir Path folder) throws Exception {
         SamplePackage.of("first-form").attachment(SamplePackage.QUESTIONNAIRE, file ->
                 ((com.fasterxml.jackson.databind.node.ObjectNode) file.get("companions")).putObject("exports")
