@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "a9b11997651c9dbe0342c27064d041015c739d9e",
+  "comparisonSha256": "c26407e935c9d9df7e1443ca49ff1b1e8526fa69886e9aa7e53bcf99a6675fd8",
+  "baselineCommit": "54bf97a93f65625d0309b3741e99586aa3d60c43",
+  "baselineSourceTree": "a9b11997651c9dbe0342c27064d041015c739d9e",
+  "baselineReportSha256": "81e6247190f2275b7580e698b8f438acecc6623649a9358e98c198a42f7cf40e",
+  "baselineLane": "Issue #7090, OpenJDK 25, JaCoCo 0.8.16, 96 focused role administration, report JSP, H2, request authorization, output policy and FHIR tests passed",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/report/service/ReportProviderRoleService.java": {
+      "executableLines": 77,
+      "lines": 100.0,
+      "instructions": 99.43977591036415,
+      "branches": 96.66666666666667,
+      "sourceBlob": "089a80700bf02b1160ca8f9bdcf2d342c480a00f"
+    }
+  }
+}

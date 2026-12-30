@@ -88,7 +88,7 @@ public class ReportProviderRoleService {
     }
 
     private List<Secuserrole> lockAssignments(LoggedInInfo user, String provider, String role) {
-        if (provider == null || !provider.matches("[0-9]+") || role == null || !CLINICAL_ROLES.contains(role)
+        if (provider == null || !provider.matches("\\d+") || role == null || !CLINICAL_ROLES.contains(role)
                 || entityManager.find(ProviderData.class, provider, LockModeType.PESSIMISTIC_WRITE) == null) {
             throw new IllegalArgumentException("Select an existing provider and an allowed clinical role.");
         }
