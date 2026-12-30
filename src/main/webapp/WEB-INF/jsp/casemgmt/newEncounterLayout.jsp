@@ -375,7 +375,10 @@
         </style>
         <% } %>
     </head>
-    <body id="body" class="encounter-layout<%= chartSpaceNotesOnly ? " chartspace-notes" : "" %>">
+    <%-- The two initial AJAX requests can arrive in either order. Each consumes its own copy once. --%>
+    <% String formOpening = java.util.UUID.randomUUID().toString(); %>
+    <body id="body" data-timeline-opening="<%= SafeEncode.forHtmlAttribute(formOpening) %>"
+          data-sidebar-opening="<%= SafeEncode.forHtmlAttribute(formOpening) %>" class="encounter-layout<%= chartSpaceNotesOnly ? " chartspace-notes" : "" %>">
     <jsp:include page="/WEB-INF/jsp/includes/spinner.jspf" flush="true"/>
     <div id="header">
         <jsp:include page="/WEB-INF/jsp/casemgmt/newEncounterHeader.jsp"/>

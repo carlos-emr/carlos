@@ -28,10 +28,6 @@
  */
 package io.github.carlos_emr.carlos.commn.model;
 
-import org.hibernate.annotations.Fetch;
-import org.hibernate.annotations.FetchMode;
-import org.hibernate.annotations.NotFound;
-import org.hibernate.annotations.NotFoundAction;
 import io.github.carlos_emr.carlos.util.DateUtils;
 
 import jakarta.persistence.*;
@@ -59,10 +55,8 @@ public class TicklerComment extends AbstractModel<Integer> {
     @Column(name = "update_date")
     private Date updateDate;
 
-    @ManyToOne(fetch = FetchType.EAGER)
-    @JoinColumn(name = "provider_no", referencedColumnName = "provider_no", insertable = false, updatable = false)
-    @NotFound(action = NotFoundAction.IGNORE)
-    @Fetch(FetchMode.SELECT)
+    // Populated for detached display only. Keep providerNo even when the author no longer exists.
+    @Transient
     private Provider provider;
 
     public TicklerComment() {

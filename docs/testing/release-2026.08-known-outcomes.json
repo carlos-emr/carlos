@@ -42,6 +42,42 @@
       "finding": 189,
       "step": "the stored MCEDT password is not the text that was typed",
       "disposition": "required installed retake; blocks release readiness"
+    },
+    {
+      "check": "admin-audit-log",
+      "finding": 365,
+      "step": "Log in stays selected after running the provider report",
+      "disposition": "A repeat test on an installed system is required before release."
+    },
+    {
+      "check": "billing-on-super-codes",
+      "finding": 366,
+      "step": "Super Codes applies all diagnoses at ten through twelve services",
+      "disposition": "A repeat test on an installed system is required before release."
+    },
+    {
+      "check": "gap-records-usage-report",
+      "finding": 367,
+      "step": "Labs counts only electronic labs received inside the selected dates",
+      "disposition": "A repeat test on an installed system is required before release."
+    },
+    {
+      "check": "flowsheet-review-dates",
+      "finding": 368,
+      "step": "include timed readings on the last selected day",
+      "disposition": "A repeat test on an installed system is required before release."
+    },
+    {
+      "check": "flowsheet-review-filters",
+      "finding": 369,
+      "step": "hide unrelated vaccines in restricted views",
+      "disposition": "A repeat test on an installed system is required before release."
+    },
+    {
+      "check": "dashboard-display",
+      "finding": 370,
+      "step": "print navigation does not overlap the drilldown report heading",
+      "disposition": "A repeat test on an installed system is required before release."
     }
   ],
   "retiredNodeTodos": [

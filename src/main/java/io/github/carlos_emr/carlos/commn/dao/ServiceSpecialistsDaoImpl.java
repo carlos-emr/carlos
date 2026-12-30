@@ -25,6 +25,7 @@
  * Modifications made by Magenta Health in 2024.
  
  * <p>
+ * Modifications by CARLOS Contributors, 2026.
  * Now maintained by the CARLOS EMR Project (2026+).
  * https://github.com/carlos-emr/carlos
  * CARLOS has no affiliation with OSCAR or McMaster University.
@@ -80,12 +81,7 @@ public class ServiceSpecialistsDaoImpl extends AbstractDaoImpl<ServiceSpecialist
         // treated as a wildcard, so "a_" matches far more than the user typed and "%" matches the
         // whole specialist directory.
         String lk = "%" + escapeLike(keyword.toLowerCase(java.util.Locale.ROOT)) + "%";
-        // Projects the service DESCRIPTION, not the ConsultationServices entity. That entity's
-        // specialists collection is @ManyToMany(fetch = EAGER), HQL never join-fetches an eager
-        // collection, and the second-level cache is off — so selecting `cs` issued one extra
-        // select per row and hydrated the whole specialist roster of every matched service, none
-        // of which is read. The caller only ever wanted getServiceDesc(). `ser` was projected and
-        // never referenced at all, so it is gone too.
+        // The caller only needs the specialist and the service description.
         Query query = entityManager.createQuery(
             "SELECT pro, cs.serviceDesc FROM ServiceSpecialists ser, ProfessionalSpecialist pro, ConsultationServices cs " +
             "WHERE pro.id = ser.id.specId AND cs.serviceId = ser.id.serviceId " +

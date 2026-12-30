@@ -56,6 +56,7 @@ import io.github.carlos_emr.carlos.commn.model.CustomFilter;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Tickler;
 import io.github.carlos_emr.carlos.commn.model.TicklerDocs;
+import io.github.carlos_emr.carlos.commn.model.TicklerComment;
 import io.github.carlos_emr.carlos.tickler.dto.TicklerCommentDTO;
 import io.github.carlos_emr.carlos.tickler.dto.TicklerLinkDTO;
 import io.github.carlos_emr.carlos.tickler.dto.TicklerListDTO;
@@ -173,6 +174,7 @@ public class TicklerDaoImpl extends AbstractDaoImpl<Tickler> implements TicklerD
         if (tickler != null) {
             // Load updates separately to avoid fetching two Tickler collections in the same detail query.
             Hibernate.initialize(tickler.getUpdates());
+            loadCommentAuthors(List.of(tickler));
         }
         return tickler;
     }
@@ -325,6 +327,7 @@ public class TicklerDaoImpl extends AbstractDaoImpl<Tickler> implements TicklerD
         // The patient tickler view renders comments after this DAO call returns.
         // Initialize the batched collection while the persistence context is open.
         initializeTicklerComments(results);
+        loadCommentAuthors(results);
         return results;
     }
 
@@ -539,6 +542,23 @@ public class TicklerDaoImpl extends AbstractDaoImpl<Tickler> implements TicklerD
         }
     }
 
+    /** Only the two JSPs need authors here. REST pages resolve names by number after filtering. */
+    private void loadCommentAuthors(List<Tickler> ticklers) {
+        Map<Integer, TicklerComment> comments = new HashMap<>();
+        for (Tickler tickler : ticklers) {
+            for (TicklerComment comment : tickler.getComments()) comments.put(comment.getId(), comment);
+        }
+        // Match numbers using the database collation without re-reading the comment LOBs.
+        List<Integer> ids = new ArrayList<>(comments.keySet());
+        for (int start = 0; start < ids.size(); start += IN_CLAUSE_BATCH_SIZE) {
+            entityManager.createQuery("""
+                    select c.id, p from TicklerComment c left join Provider p on p.providerNo = c.providerNo
+                    where c.id in :ids
+                    """, jakarta.persistence.Tuple.class)
+                    .setParameter("ids", ids.subList(start, Math.min(start + IN_CLAUSE_BATCH_SIZE, ids.size())))
+                    .getResultList().forEach(row -> comments.get(row.get(0, Integer.class)).setProvider(row.get(1, Provider.class)));
+        }
+    }
 
     /**
      * @param filter

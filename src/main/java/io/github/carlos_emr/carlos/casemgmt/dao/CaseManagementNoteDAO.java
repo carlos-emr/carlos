@@ -134,6 +134,10 @@ public interface CaseManagementNoteDAO extends io.github.carlos_emr.carlos.commn
      */
     CaseManagementNote getNoteForUpdate(Long id);
 
+    /**
+     * Timeline bodies and authors only. Fetch issue descriptions for the visible
+     * page through {@link #getTimelineIssues(List)} after filtering group notes.
+     */
     public List<CaseManagementNote> getNotes(List<Long> ids);
 
     /**

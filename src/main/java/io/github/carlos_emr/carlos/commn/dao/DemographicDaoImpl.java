@@ -66,6 +66,7 @@ import io.github.carlos_emr.carlos.commn.NativeSql;
 import io.github.carlos_emr.carlos.commn.dao.projection.FluReportDemographicRow;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.DemographicExt;
+import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.demographic.data.DobSearchPattern;
 import io.github.carlos_emr.carlos.demographic.data.DemographicMergeSearch;
 import io.github.carlos_emr.carlos.demographic.data.DemographicIdentitySearch;
@@ -375,7 +376,7 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
             return null;
         }
 
-        return entityManager().find(Demographic.class, dNo);
+        return getDemographicById(dNo);
     }
 
     @Override
@@ -409,7 +410,10 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
     @Override
     @SuppressWarnings("unchecked")
     public List<Demographic> getActiveDemographics(final int offset, final int limit) {
-        Query query = entityManager().createQuery("FROM Demographic d WHERE d.patientStatus = 'AC' ORDER BY d.demographicNo");
+        var query = entityManager().createQuery("""
+                select d, p from Demographic d left join Provider p on p.providerNo = d.providerNo
+                where d.patientStatus = 'AC' order by d.demographicNo
+                """, Tuple.class);
         if (offset > 0) {
             query.setFirstResult(offset);
         }
@@ -422,7 +426,7 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
         }
         query.setMaxResults(aLimit);
 
-        return query.getResultList();
+        return chartsWithProviders(query.getResultList());
     }
 
     @Override
@@ -444,13 +448,9 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
 
     @Override
     public Demographic getDemographicById(Integer demographic_id) {
-        String q = "FROM Demographic d WHERE d.demographicNo = ?1";
-        List rs = JpqlQueryHelper.find(entityManager(), q, demographic_id);
-
-        if (rs.size() == 0)
-            return null;
-        else
-            return (Demographic) rs.get(0);
+        if (demographic_id == null) return null;
+        var charts = getDemographics(List.of(demographic_id));
+        return charts.isEmpty() ? null : charts.getFirst();
     }
 
     @Override
@@ -3163,17 +3163,24 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
         if (demographicIds.size() > MAX_SELECT_SIZE)
             throw (new IllegalArgumentException("please chunk your requests to max : " + MAX_SELECT_SIZE));
 
-        // Both associations are eager. Without fetch joins Hibernate reads merged records
-        // once per patient and providers separately. Keep charts with no matching provider.
-        String q = """
-                select d from Demographic d
-                left join fetch d.provider
+        // Full chart and embedded REST snapshots need both links after the transaction.
+        return chartsWithProviders(entityManager().createQuery("""
+                select d, p from Demographic d
+                left join Provider p on p.providerNo = d.providerNo
                 left join fetch d.subRecord
                 where d.demographicNo in (:ids)
-                """;
-        @SuppressWarnings("unchecked")
-        List<Demographic> results = (List<Demographic>) JpqlQueryHelper.find(entityManager(), q, Map.of("ids", demographicIds));
-        return results;
+                """, Tuple.class).setParameter("ids", demographicIds).getResultList());
+    }
+
+    private static List<Demographic> chartsWithProviders(List<Tuple> rows) {
+        // A tuple repeats for each merged chart. Keep the original root order.
+        Map<Integer, Demographic> charts = new java.util.LinkedHashMap<>();
+        for (Tuple row : rows) {
+            Demographic chart = row.get(0, Demographic.class);
+            chart.setProvider(row.get(1, Provider.class));
+            charts.put(chart.getDemographicNo(), chart);
+        }
+        return new ArrayList<>(charts.values());
     }
 
 

@@ -129,13 +129,19 @@ public interface ConsultationRequestDao extends AbstractDao<ConsultationRequest>
 
     List<ConsultationRequest> getConsultationsByStatus(Integer demographicNo, String status);
 
+    /**
+     * Loads the consultation and optional consultant and team contact for detached form and REST rendering.
+     * Use {@code find} for request fields alone.
+     *
+     * @param requestId consultation request ID
+     * @return the request with both associations initialized, or null if absent
+     */
     ConsultationRequest getConsultation(Integer requestId);
 
     List<ConsultationRequest> getReferrals(String providerId, Date cutoffDate);
 
     /**
-     * Returns lightweight consultation request DTOs for a demographic, eliminating
-     * 3 EAGER entity joins. Pre-joins specialist name.
+     * Returns lightweight consultation request DTOs with the specialist name for a demographic.
      *
      * @param demographicId Integer the patient demographic number
      * @return List of ConsultationRequestListItemDTO
