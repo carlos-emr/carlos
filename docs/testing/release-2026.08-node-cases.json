@@ -115,7 +115,7 @@
     "scripts/cds-metadata-transport.test.js": "e4f46a27fbfa1fc94f4f0c0b3a15eac9aeffd7a4f724520f3c651ab8d2bceb4f",
     "scripts/cds-retained-recovery.test.js": "515fbc422a9e34a100104529c3f00d28a2c9dcd07bee321112e5d70e85ea4001",
     "scripts/chart-context-token.test.js": "dbbafa75a71bad3a4fcf0b8f4338464b1004939c7617b3242550502290bd0856",
-    "scripts/chart-downloads.test.js": "4ce6703511965083ef938da6313eb861f6e9bb968efa0f1e9b5209763b1d14e3",
+    "scripts/chart-downloads.test.js": "c299d57d110f77195397f7b3009c9ba225ee4eb22c874a16d7c01f4b8c815b4a",
     "scripts/chart-informed-consent.test.js": "7388768b5d23394458aa61f5dde9fd7e66be17220b8737c878b926f675b50ec5",
     "scripts/chart-lock-cleanup.test.js": "d28808644b031068e3d278b13efc38d696e18b68164ac44ecc411d864bd42398",
     "scripts/chart-modern-conflict-checks.test.js": "4efd8a422b42fe69ea11cc7a60969ed294a73c72fb3cb61d9651d88e196f786f",

@@ -1,6 +1,10 @@
-<%-- Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later
-     Both the full chart and standalone notes load the same static script. Keep the
-     provider's display settings and the page's translations on this element only. --%>
+<%--
+    SPDX-License-Identifier: AGPL-3.0-or-later
+    Copyright (C) 2026 CARLOS Contributors
+
+    Both the full chart and standalone notes load the same static script. Keep the
+    provider's display settings and the page's translations on this element only.
+--%>
 <%@ page import="io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferences" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>

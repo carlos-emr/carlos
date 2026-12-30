@@ -26,22 +26,49 @@ test('the shared loading animation fits its display size and stays under 10 KiB'
 
 test('one static chart script uses the current document’s messages and doctor settings', () => {
   const tag = read('casemgmt/caseManagementScript.jspf');
-  const script = new vm.Script(fs.readFileSync(path.join(web, 'js/newCaseManagementView.js'), 'utf8'));
+  const source = fs.readFileSync(path.join(web, 'js/newCaseManagementView.js'), 'utf8');
+  const script = new vm.Script(source);
+  const bindings = {
+    sessionEndedNotSavedError: 'sessionEndedNotSavedText',
+    cppDateError: 'cppDateErrorText',
+    noteFieldsLoadError: 'noteFieldsLoadErrorText',
+    groupNoteReplaceMsg: 'groupNoteReplaceText',
+    facilitySelectionPendingNotSavedError: 'facilitySelectionPendingNotSavedText',
+    noteSavingMessage: 'noteSavingLabel',
+    noteChangedDuringSignMessage: 'noteChangedDuringSignLabel',
+    noteEditorLabel: 'noteEditorLabel',
+    noteLoadError: 'noteLoadErrorLabel',
+    invalidObservationDateError: 'invalidObservationDateLabel',
+    draftSavingMessage: 'draftSavingLabel',
+    draftUnsavedChangesMessage: 'draftUnsavedChangesLabel',
+    draftSaveFailedMessage: 'draftSaveFailedLabel',
+    draftSaveConflictMessage: 'draftSaveConflictLabel',
+    hiddenDraftWarning: 'hiddenDraftWarningLabel',
+    measurementUnconfirmedMessage: 'measurementUnconfirmedLabel'
+  };
+  const messages = Array.from(tag.matchAll(/<fmt:message key="[^"]+" var="(\w+)"\s*\/>/g), match => match[1]);
+  // The retry button reads its label lazily, without a top-level variable.
+  assert.deepEqual(messages.sort(), [...Object.values(bindings), 'measurementRetryLabel'].sort());
+  const settings = new Set(Array.from(source.matchAll(/\bchartSettings\.(\w+)/g), match => match[1]));
+  assert.deepEqual(settings, new Set([...messages, 'showFamilyDoctor', 'showReferringDoctor']));
   assert.match(tag, /\/js\/newCaseManagementView\.js\?v=\$\{carlos:forUriComponent\(carlos:assetVersion\(\)\)\}/);
   for (const [showFamilyDoctor, showReferringDoctor, expected] of [
     [true, false, ['fDoc']], [false, true, ['rDoc']], [true, true, ['fDoc', 'rDoc']], [false, false, []]
   ]) {
     const dataset = {showFamilyDoctor: String(showFamilyDoctor), showReferringDoctor: String(showReferringDoctor)};
-    for (const [, name] of tag.matchAll(/<fmt:message key="[^"]+" var="(\w+)"\/>/g)) {
+    for (const name of messages) {
       dataset[name] = name + ' ' + expected.join(',');
       const attribute = name.replace(/[A-Z]/g, letter => '-' + letter.toLowerCase());
       assert.ok(tag.includes('data-' + attribute + '="${carlos:forHtmlAttribute(' + name + ')}"'), name);
     }
+    for (const name of settings) assert.match(dataset[name], /\S/, name);
     const chart = {document: {currentScript: {dataset}}, Image: class {}, addEventListener() {}, jQuery() {}, setInterval() {}};
     chart.window = chart;
     script.runInNewContext(chart);
     assert.deepEqual(Array.from(chart.echartDoctorPanels, panel => panel.id), expected);
-    assert.equal(chart.noteEditorLabel, dataset.noteEditorLabel);
-    assert.equal(chart.draftSaveConflictMessage, dataset.draftSaveConflictLabel);
+    for (const [variable, name] of Object.entries(bindings)) {
+      assert.match(chart[variable], /\S/, variable);
+      assert.equal(chart[variable], dataset[name], variable);
+    }
   }
 });
