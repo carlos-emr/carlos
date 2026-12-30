@@ -271,7 +271,8 @@ public class EctMeasurements2Action extends ActionSupport {
 
     private void validateReading(EctValidation checker, Reading row, String label) {
         if (row.comment().length() > Measurement.COMMENTS_MAX_LENGTH) {
-            addActionError(getText("errors.maxlength", new String[]{label, String.valueOf(Measurement.COMMENTS_MAX_LENGTH)}));
+            addActionError(getText("oscarEncounter.measurements.commentTooLong",
+                    new String[]{label, String.valueOf(Measurement.COMMENTS_MAX_LENGTH)}));
         }
         List<Validations> rules = checker.getValidationType(row.type(), row.instruction());
         Validations rule = rules.isEmpty() ? new Validations() : rules.getFirst();

@@ -33,6 +33,7 @@ import org.apache.logging.log4j.Logger;
 
 import io.github.carlos_emr.carlos.commn.model.EmailAttachment;
 import io.github.carlos_emr.carlos.documentManager.PdfPreviewCapabilityService;
+import io.github.carlos_emr.carlos.eform.util.EFormRenderMessage;
 import io.github.carlos_emr.carlos.commn.model.EmailConfig;
 import io.github.carlos_emr.carlos.commn.model.EmailLog.TransactionType;
 import io.github.carlos_emr.carlos.email.core.EmailAttachmentSettings;
@@ -343,8 +344,9 @@ public class EmailCompose2Action extends ActionSupport {
             // earlier ones were rendered: delete those, as a retry renders them again.
             emailComposeManager.discardPreparedAttachments(emailAttachmentList);
             restoreDraft.run();
-            return emailComposeError(request, EmailFailureMessage.format(LocaleUtils.resolveBundleLocale(request),
-                    EmailFailureMessage.EFORM_ATTACHMENTS_KEY, reference));
+            return emailComposeError(request, EFormRenderMessage.withOverflowAdvice(request,
+                    EmailFailureMessage.format(LocaleUtils.resolveBundleLocale(request),
+                            EmailFailureMessage.EFORM_ATTACHMENTS_KEY, reference), e));
         }
 
         // Set request attributes for JSP (from the draft and computed values)

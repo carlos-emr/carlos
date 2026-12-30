@@ -48,6 +48,7 @@ import io.github.carlos_emr.carlos.form.engine.history.HistoryUnavailable;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.PDFGenerationException;
 import io.github.carlos_emr.carlos.utility.EformContentUnavailableException;
+import io.github.carlos_emr.carlos.utility.EformTextOverflowException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import io.github.carlos_emr.carlos.documentManager.ConvertToEdoc;
@@ -209,7 +210,7 @@ public class EformDataManagerImpl implements EformDataManager {
             path = rendered.path();
             completeness = rendered.completeness();
             severeConsoleDetails = rendered.severeConsoleDetails();
-        } catch (EformContentUnavailableException e) {
+        } catch (EformContentUnavailableException | EformTextOverflowException e) {
             throw e;
         } catch (PDFGenerationException e) {
             // The renderer owns detailed diagnostics. Its message can contain page-generated text,

@@ -16,6 +16,7 @@
  *   - the day view draws both appointments with a status button and their reasons, each painted in
  *     its status colour from appointment_status (FullCalendar v7 drops v6's backgroundColor without
  *     a word, which once left every appointment in the theme's blue);
+ *   - both schedules disable a stored external HTTP health-number link and keep the HTTPS warning;
  *   - a document opens in a session that has only seen the workspace, with the names of its linked
  *     providers (the session's providerBean, which only the legacy day sheet used to fill);
  *   - a browser that prefers a language CARLOS has no words in, and then French, gets the whole page in
@@ -266,6 +267,63 @@ function clinicOpens(sql) {
     WHERE name='schedule_workspace_default_enabled' AND value='true'`) !== '0';
 }
 
+/** A legacy link is still recognizable, but cannot carry patient details into a navigation. */
+async function checkQuickLinks(scope) {
+  const blocked = scope.locator('[role="link"][aria-disabled="true"]').filter({hasText: /^ZB$/}).first();
+  await blocked.waitFor({state: 'attached'});
+  h.assert((await blocked.getAttribute('title')).includes('HTTPS'), 'The disabled link does not explain why');
+  h.assert(await blocked.evaluate(node => !node.closest('a, [href], [data-url], [onclick]')
+    && !node.querySelector('a, [href], [data-url], [onclick]')), 'The disabled quick link still has a destination');
+  const looksDisabled = () => blocked.evaluate(node => {
+    const style = getComputedStyle(node);
+    return style.cursor === 'not-allowed' && style.textDecorationLine === 'line-through';
+  });
+
+  // Reach the unavailable link from the previous control, and leave it without activating
+  // the link or the appointment around it. The explanation must be readable without hover.
+  const page = blocked.page();
+  await blocked.focus();
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Tab');
+  h.assert(await blocked.evaluate(node => node === document.activeElement), 'Tab skipped the disabled quick link');
+  h.assert(await looksDisabled(), 'Keyboard focus made the disabled quick link look clickable');
+  const reason = page.locator('.blocked-quick-link:focus + .blocked-quick-link-reason');
+  h.assert(await reason.isVisible() && (await reason.innerText()).includes('HTTPS'),
+    'Keyboard focus did not show the HTTPS explanation');
+  const pageCount = page.context().pages().length;
+  const address = page.url();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Space');
+  h.assert(await blocked.evaluate(node => node === document.activeElement)
+    && page.url() === address && page.context().pages().length === pageCount, 'A disabled link handled an activation key');
+  await page.keyboard.press('Tab');
+  h.assert(await reason.count() === 0, 'Tab did not leave the disabled quick link');
+  await blocked.hover();
+  h.assert(await looksDisabled(), 'Hover made the disabled quick link look clickable');
+  await page.mouse.move(0, 0);
+
+  // A health-number link deliberately hides its address on hover. Observe the popup call
+  // without sending the synthetic number to another site or leaving the schedule.
+  const secure = scope.locator('a[title*="WARNING"]').filter({hasText: /^ZS$/}).first();
+  h.assert(await secure.getAttribute('href') === '#', 'The HTTPS link should hide its destination on hover');
+  for (const [link, expected] of [[blocked, []], [secure, ['https://example.invalid/?hin=0000007478']]]) {
+    const opened = await link.evaluate(node => {
+      const urls = [];
+      const original = window.open;
+      const popup = window.popupPage2;
+      try {
+        window.open = window.popupPage2 = url => { urls.push(url); return null; };
+        node.click();
+      } finally {
+        window.open = original;
+        window.popupPage2 = popup;
+      }
+      return urls;
+    });
+    h.assert(JSON.stringify(opened) === JSON.stringify(expected), 'Unexpected quick-link navigation');
+  }
+}
+
 async function workflow(s) {
   const { sql, config, recorder, marker, patient } = s;
   const origin = new URL(config.baseUrl).origin;
@@ -287,6 +345,14 @@ async function workflow(s) {
   registerAppointmentCleanup(s, fixture);
   const owner = h.sqlString(fixture.providerNo);
   sql.execute(`INSERT INTO property (name,value,provider_no) VALUES ('schedule_open_workspace','true',${owner})`);
+  // The throwaway's cleanup owns both preference tables. Seed the old address before login.
+  const suffix = h.sqlString('example.invalid/?hin=${demographicHin}');
+  sql.execute(`UPDATE demographic SET hin='0000007478' WHERE demographic_no=${patient} AND last_name=${h.sqlString(marker)};
+    INSERT INTO ProviderPreference (providerNo,startHour,endHour,everyMin,colourTemplate,
+      printQrCodeOnPrescriptions,lastUpdated,appointmentScreenLinkNameDisplayLength,defaultDoNotDeleteBilling)
+      VALUES (${owner},8,18,15,'deepblue',0,NOW(),3,0);
+    INSERT INTO ProviderPreferenceAppointmentScreenQuickLink (providerNo,name,url) VALUES
+      (${owner},'ZB',CONCAT('http://',${suffix})),(${owner},'ZS',CONCAT('https://',${suffix}))`);
   const row = id => sql.rows(`SELECT DATE_FORMAT(appointment_date,'%Y-%m-%d'),TIME_FORMAT(start_time,'%H:%i'),
       TIME_FORMAT(end_time,'%H:%i'),status FROM appointment WHERE appointment_no=${h.sqlString(id)}`)[0];
   // The colour the legacy day sheet paints a status in, as the browser reports a computed colour.
@@ -351,6 +417,7 @@ async function workflow(s) {
         const colour = await painted(id);
         h.assert(colour === statusColour('t'), `The ${label} appointment is painted ${colour}, not its status colour ${statusColour('t')}`);
       }
+      await checkQuickLinks(cell(seeded.first));
       await h.screenshot(page, config.screenshotDir, 'schedule-workspace-day');
     });
 
@@ -1837,6 +1904,7 @@ async function workflow(s) {
       ]);
       h.assert(new URL(page.url()).searchParams.get('scheduleView') === 'legacy', 'The legacy link lost scheduleView=legacy');
       await page.locator(`a[onclick*="appointment_no=${seeded.second}&"]`).first().waitFor({ state: 'attached' });
+      await checkQuickLinks(page);
       await h.screenshot(page, config.screenshotDir, 'schedule-workspace-legacy-link');
       const [year, month, day] = sql.value(`SELECT DATE_FORMAT(${h.sqlString(today)} + INTERVAL 1 DAY,'%Y-%c-%e')`).split('-');
       // The legacy next-day link counts on from the day shown: month 12 day 32 is the first of January.

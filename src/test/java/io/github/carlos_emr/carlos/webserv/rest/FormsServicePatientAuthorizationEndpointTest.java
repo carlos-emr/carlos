@@ -29,6 +29,7 @@ import org.mockito.Mock;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
+import io.github.carlos_emr.carlos.commn.dao.SecRoleDao;
 import io.github.carlos_emr.carlos.commn.model.SecObjPrivilege;
 import io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey;
 import io.github.carlos_emr.carlos.daos.security.SecuserroleDao;
@@ -69,6 +70,9 @@ class FormsServicePatientAuthorizationEndpointTest extends CarlosRestTestBase {
     private SecuserroleDao mockRoleDao;
 
     @Mock
+    private SecRoleDao mockSecRoleDao;
+
+    @Mock
     private SecObjPrivilegeDao mockPrivilegeDao;
 
     private Connection database;
@@ -103,6 +107,7 @@ class FormsServicePatientAuthorizationEndpointTest extends CarlosRestTestBase {
 
         SecurityInfoManagerImpl security = new SecurityInfoManagerImpl();
         injectDependency(security, "secUserRoleDao", mockRoleDao);
+        injectDependency(security, "secRoleDao", mockSecRoleDao);
         FormsService service = new FormsService(mockFormsManager,
                 new ChartHistory(site, site.availability(), site, new FormAccess(security), site.registry, site.merges));
         injectDependency(service, "securityInfoManager", security);

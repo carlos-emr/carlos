@@ -615,6 +615,8 @@ class ScheduleAppointmentComposerUnitTest {
             ScheduleWorkspaceSettings.ScreenLinks screen = new ScheduleWorkspaceSettings.ScreenLinks(List.of(),
                     List.of(), List.of(new ScheduleWorkspaceSettings.ScreenQuickLink("FAKE Hin",
                             "https://fake.example.invalid/look?hin=${demographicHin}"),
+                    new ScheduleWorkspaceSettings.ScreenQuickLink("FAKE Old",
+                            "http://fake.example.invalid/look?ver=${demographicVer}"),
                     new ScheduleWorkspaceSettings.ScreenQuickLink("FAKE Script", "javascript:alert(1)")), 25);
 
             ScheduleDayData data = new ScheduleDayData(Map.of(PATIENT, patient()), Map.of(), Map.of(), Map.of(),
@@ -623,7 +625,11 @@ class ScheduleAppointmentComposerUnitTest {
             AppointmentEventDto event = composer.compose(appointment(PATIENT, "t"), false,
                     dayContext(settings().hideEncounterLink().screenLinks(screen).build(), NO_RIGHTS, data));
 
-            assertThat(kinds(event.links())).containsExactly("edit", "quickLink");
+            assertThat(kinds(event.links())).containsExactly("edit", "quickLink", "blockedQuickLink");
+            LinkDto blocked = link(event, "blockedQuickLink");
+            assertThat(blocked.label()).isEqualTo("FAKE Old");
+            assertThat(blocked.title()).contains("HTTPS");
+            assertThat(blocked.url()).isNull();
             LinkDto quick = link(event, "quickLink");
             assertThat(quick.warning()).isTrue();
             assertThat(quick.title()).isEqualTo("WARNING-The health number is exposed in FAKE Hin");

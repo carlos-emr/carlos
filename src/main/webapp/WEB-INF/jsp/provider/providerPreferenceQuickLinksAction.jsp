@@ -29,6 +29,7 @@
 
 --%>
 
+<%@page import="io.github.carlos_emr.carlos.utility.AppointmentQuickLinks" %>
 <%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%@page import="io.github.carlos_emr.carlos.web.admin.ProviderPreferencesUIBean" %>
 <%@page import="io.github.carlos_emr.carlos.utility.MiscUtils" %>
@@ -42,7 +43,13 @@
     if ("add".equals(action)) {
         String name = request.getParameter("name");
         String url = request.getParameter("url");
-        if (!ProviderPreferencesUIBean.allowedQuickLink(url)) {
+        AppointmentQuickLinks.Validation validation = AppointmentQuickLinks.validate(url);
+        if (validation == AppointmentQuickLinks.Validation.HTTPS_REQUIRED) {
+            RefusalNotice.send(request, response, 400, "provider.providerpreference.js.quickLinkHttpsRequired",
+                    "External quick links with a health number or version code require HTTPS");
+            return;
+        }
+        if (validation != AppointmentQuickLinks.Validation.VALID) {
             response.sendError(400);
             return;
         }
