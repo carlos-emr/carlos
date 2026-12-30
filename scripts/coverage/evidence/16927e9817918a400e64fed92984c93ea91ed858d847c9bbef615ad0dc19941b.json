@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "9d056951de8fec8c37ca653d18569fb35cfed0f2",
+  "comparisonSha256": "92e18cf9c0ae9e090147dbc8571ae05c53068640e591ec746f28325096225bfc",
+  "baselineCommit": "ad6f8759335bd956dab58754467cced96ad660c1",
+  "baselineSourceTree": "9d056951de8fec8c37ca653d18569fb35cfed0f2",
+  "baselineReportSha256": "fd198f3b5e8c95faaea162a001b250aed9d54bb3c1c67a78691e994aa8ba622a",
+  "baselineLane": "JDK 25 H2 consultation, form rendering and time zone regression tests",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctViewRequest2Action.java": {
+      "executableLines": 141,
+      "lines": 85.81560283687944,
+      "instructions": 86.6231647634584,
+      "branches": 71.42857142857143,
+      "sourceBlob": "f0da639360839b86c0df2bc36abe166aec0e52e6"
+    }
+  }
+}
