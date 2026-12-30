@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/lifecycle/CapturedReportService.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 102,
+    "executableLines": 117,
     "lines": 100.0,
-    "instructions": 92.94436906377204,
-    "branches": 70.53571428571429,
-    "sourceBlob": "fc5d919251fd660233e80738c9223ee75bb9187d"
+    "instructions": 93.54838709677419,
+    "branches": 73.01587301587301,
+    "sourceBlob": "fdfa735466688a86d99b0a13c711e4081a4270b5"
   },
-  "evidenceSha256": "d813e007c46598625dd24e5486d65b3a3a6196fabe785af14342805e87d4b994"
+  "evidenceSha256": "bfa6474e9a1103b4442dcbe2e86517ab4d19229e379ef75e2d68f5ffaac5f827"
 }

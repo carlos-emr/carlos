@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/lifecycle/QuestionnaireResponseComposer.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 81,
+    "executableLines": 85,
     "lines": 100.0,
-    "instructions": 99.84227129337539,
-    "branches": 92.5925925925926,
-    "sourceBlob": "ab0c4cf58ceffc87eeb0320998d0aac4fd98e368"
+    "instructions": 99.85272459499264,
+    "branches": 93.81443298969072,
+    "sourceBlob": "d1d1a29203de285e3e11434bf7ce7af711f7b562"
   },
-  "evidenceSha256": "d813e007c46598625dd24e5486d65b3a3a6196fabe785af14342805e87d4b994"
+  "evidenceSha256": "bfa6474e9a1103b4442dcbe2e86517ab4d19229e379ef75e2d68f5ffaac5f827"
 }

@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/ReadHRMFile.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 370,
-    "lines": 84.5945945945946,
-    "instructions": 87.83592644978783,
-    "branches": 78.57142857142857,
-    "sourceBlob": "148a30cd4f0cc70d44b79fe2d72e745c8d9f6881"
+    "executableLines": 375,
+    "lines": 88.0,
+    "instructions": 90.50632911392405,
+    "branches": 81.86274509803921,
+    "sourceBlob": "75ae7c826a5b48307fd85eb1469622679f95532f"
   },
-  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
+  "evidenceSha256": "bfa6474e9a1103b4442dcbe2e86517ab4d19229e379ef75e2d68f5ffaac5f827"
 }
