@@ -31,7 +31,7 @@
 <!DOCTYPE html>
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%@ page import="java.util.*" %>
-<%@ page import="java.util.ResourceBundle" %>
+<%@ page import="java.util.ResourceBundle, io.github.carlos_emr.carlos.utility.LocaleUtils" %>
 <%@ page import="java.text.MessageFormat" %>
 <%@ page import="io.github.carlos_emr.*" %>
 <%@ page import="io.github.carlos_emr.carlos.log.*" %>
@@ -130,7 +130,7 @@
     Vector<String> vecRoleName = new Vector<String>();
     vecRoleName.addAll(targetValidator.assignableRoleNames(loggedInInfo));
 
-    java.util.ResourceBundle oscarRec = ResourceBundle.getBundle("oscarResources", request.getLocale());
+    java.util.ResourceBundle oscarRec = LocaleUtils.getBundle(request.getLocale());
     // The buttons post these words in every language; only their labels are translated.
     String add = "Add";
     String delete = "Delete";

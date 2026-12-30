@@ -33,13 +33,13 @@
 <%@ include file="/WEB-INF/jsp/casemgmt/taglibs.jsp" %>
 <fmt:setBundle basename="oscarResources"/>
 <%@page import="java.util.*" %>
-<%@ page import="java.util.ResourceBundle"%>
+<%@ page import="java.util.ResourceBundle, io.github.carlos_emr.carlos.utility.LocaleUtils"%>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%
     if (session.getAttribute("user") == null)
         response.sendRedirect(request.getContextPath() + "/logout.htm");
 
-    ResourceBundle bundle = ResourceBundle.getBundle("oscarResources", request.getLocale());
+    ResourceBundle bundle = LocaleUtils.getBundle(request.getLocale());
 
     String providertitle = (String) request.getAttribute("providertitle");
     String providermsgPrefs = (String) request.getAttribute("providermsgPrefs");

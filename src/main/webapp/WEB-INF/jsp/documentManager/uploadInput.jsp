@@ -31,7 +31,7 @@
     that page is built from (function, functionid, doctype) is gone, and it
     renders blank.
 --%><%@ page contentType="text/html;charset=UTF-8" session="false"
-%><%@ page import="java.util.Collection" %><%@ page import="java.util.ResourceBundle"
+%><%@ page import="java.util.Collection" %><%@ page import="io.github.carlos_emr.carlos.utility.LocaleUtils"
 %><%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %><%
     Collection<String> uploadErrors = (Collection<String>) request.getAttribute("actionErrors");
     String reported = (uploadErrors == null || uploadErrors.isEmpty())
@@ -43,7 +43,7 @@
     String errorKey = reported.contains("(0 bytes)")
             ? "dms.addDocument.errorZeroSize" : "dms.error.uploadError";
     String message = reported.isEmpty()
-            ? ResourceBundle.getBundle("oscarResources").getString(errorKey) : reported;
+            ? LocaleUtils.getBundle().getString(errorKey) : reported;
 
     if ("html5MultiUpload".equals(request.getParameter("method"))) {
         // Servlet headers are ISO-8859-1, so a localized message with non-Latin-1 characters

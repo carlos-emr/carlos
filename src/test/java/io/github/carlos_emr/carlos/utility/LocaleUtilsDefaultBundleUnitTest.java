@@ -24,7 +24,11 @@ package io.github.carlos_emr.carlos.utility;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Locale;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -70,5 +74,19 @@ class LocaleUtilsDefaultBundleUnitTest {
     @DisplayName("should still return the key for a message no bundle defines")
     void shouldReturnKey_forUnknownMessage() {
         assertThat(LocaleUtils.getMessage(Locale.ENGLISH, "no.such.message.key")).isEqualTo("no.such.message.key");
+    }
+
+    @Test
+    @DisplayName("should keep direct ResourceBundle lookups out of JSPs and their fragments")
+    void shouldUseApplicationClassLoader_forJspBundles() throws IOException {
+        Path webapp = Path.of(System.getProperty("basedir", "."), "src/main/webapp");
+        Pattern directLookup = Pattern.compile("\\bResourceBundle\\s*\\.\\s*getBundle\\s*\\(");
+        Pattern jspFile = Pattern.compile(".*\\.(?:jsp[fx]?|tag[fx]?)");
+        try (var paths = Files.walk(webapp)) {
+            for (Path page : paths.filter(Files::isRegularFile).filter(path -> jspFile.matcher(path.toString()).matches()).toList()) {
+                assertThat(directLookup.matcher(Files.readString(page)).find())
+                        .as("Use LocaleUtils.getBundle in %s", page).isFalse();
+            }
+        }
     }
 }

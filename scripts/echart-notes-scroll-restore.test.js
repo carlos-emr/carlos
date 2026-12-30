@@ -165,7 +165,7 @@ function setup(pane) {
       request.fragment.browserAnchoring = browserAnchoring;
       request.fragment.querySelectorAll = () => [{dataset: {offset, size: String(heights.length)}, remove() {}}];
     }
-    request.options.onComplete();
+    request.options.onComplete({responseText: '<!--carlos-note-batch-end-->\n'});
   }
 
   return { context, requests, respond, elements };

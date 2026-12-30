@@ -40,7 +40,7 @@
 <%@page import="io.github.carlos_emr.carlos.commn.model.DemographicAccessory" %>
 <%
     DemographicAccessoryDao demographicAccessoryDao = (DemographicAccessoryDao) SpringUtils.getBean(DemographicAccessoryDao.class);
-    java.util.ResourceBundle bundle = java.util.ResourceBundle.getBundle("oscarResources", request.getLocale());
+    java.util.ResourceBundle bundle = io.github.carlos_emr.carlos.utility.LocaleUtils.getBundle(request.getLocale());
 %>
 <html>
 <head>
