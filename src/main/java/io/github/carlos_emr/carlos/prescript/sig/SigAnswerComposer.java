@@ -75,8 +75,49 @@ final class SigAnswerComposer {
         if (!resolver.isInjected() && WrittenStrengths.contradict(tokens, strength, form)) {
             doubt.accept(SigDoubt.STRENGTH_CONTRADICTS_COUNT);
         }
+        checkAmountEvidence(strength);
         total = new CourseCalculator(reading, resolver, doubt).total();
         checkPharmacyCount(doubt);
+    }
+
+    /** Resolve roles before converting a product label, an application or a weekly total into a count. */
+    private void checkAmountEvidence(ProductStrength strength) {
+        TimedDose first = reading.firstDose();
+        Dose dose = first == null ? null : first.dose();
+        if (dose == null) {
+            return;
+        }
+        for (int i = 0; !tokens.isEnd(i); i++) {
+            if (!tokens.isNumber(i)) {
+                continue;
+            }
+            DoseUnit.Written unit = DoseUnit.of(tokens.at(i + 1).word());
+            if (unit == null) {
+                continue;
+            }
+            if (dose.unit() == DoseUnit.APPLICATION && unit.unit() == DoseUnit.APPLICATION
+                    && first.site() == null && tokens.is(i - 1, "eyes", "ears")) {
+                unconfirmed(i - 1, i + 2);
+            }
+            if (dose.unit() == DoseUnit.VIAL && unit.unit() == DoseUnit.VIAL && dose.max().isAbove(ExactAmount.ONE)
+                    && tokens.is(i + 2, "per", "/") && tokens.is(i + 3, "week")
+                    && first.schedule() != null && first.schedule().weekdays().isEmpty()) {
+                unconfirmed(i, i + 4);
+            }
+            if (!unit.unit().isStrength() || !tokens.isNumber(i + 2)) {
+                continue;
+            }
+            // An explicit route, verb or named dosage form can independently introduce a count.
+            if (dose.unit() == DoseUnit.UNSTATED && dose.strength() != null && reading.routes().isEmpty()
+                    && reading.method().verb().isEmpty()
+                    && (form.isUnknown() || !strength.isComparableWith(unit.unit()))) {
+                unconfirmed(i, i + 3);
+            }
+        }
+    }
+
+    private void unconfirmed(int from, int next) {
+        doubts.add(new Doubtful(SigDoubt.UNCONFIRMED_AMOUNT, tokens.span(from, next).words()));
     }
 
     /**
@@ -201,7 +242,8 @@ final class SigAnswerComposer {
                 effectiveBlocker, places,
                 places > 1 && firstSite != null ? firstSite.organ().word() : "",
                 reading.steps().stream().anyMatch(SigReading.Step::calendarDependent),
-                quantityText, quantityUnit, atMost, skipped, reading.use());
+                quantityText, quantityUnit, atMost, skipped, reading.use(),
+                reading.firstDose() == null ? null : reading.firstDose().division());
     }
 
     /** A calculated suggestion alone cannot overrule the prescriber's quantity. */
@@ -233,7 +275,7 @@ final class SigAnswerComposer {
 
     private static int severityTier(SigDoubt doubt) {
         return switch (doubt) {
-            case UNKNOWN_WORD, UNREAD_NUMBER, NOT_A_NUMBER, UNREAD_AMOUNT, UNREAD_SCHEDULING_WORD,
+            case UNKNOWN_WORD, UNREAD_NUMBER, NOT_A_NUMBER, UNREAD_AMOUNT, UNCONFIRMED_AMOUNT, UNREAD_SCHEDULING_WORD,
                     UNREAD_STEP, UNFINISHED, BOUNDARY_WORDS, CONDITION_SCOPE, UNRESOLVED_OMISSION,
                     RELATIVE_STOP -> 1;
             case REVERSED_RANGE, RIGHT_EYE_OR_DAILY, SITE_OF_AN_ORAL_PRODUCT, SITES_DIFFER, TOTAL_DIFFERS,
@@ -524,7 +566,8 @@ final class SigAnswerComposer {
      */
     private int places() {
         // Only the dose is in doubt, and the prescriber can still enter it on the card.
-        boolean plain = doubts.stream().allMatch(doubt -> doubt.why().keepsPlaces())
+        boolean plain = firstStep.doses().stream().noneMatch(dose -> dose.division() != null)
+                && doubts.stream().allMatch(doubt -> doubt.why().keepsPlaces())
                 && reading.steps().size() == 1 && firstStep.doseCount() == 0
                 && reading.maxima().isEmpty()
                 && (reading.dispensed() == null || reading.dispensed().unit() == DoseUnit.DROP)

@@ -319,7 +319,7 @@ sealed interface SigPhrase permits Dose, Schedule, Site, Course, SigPhrase.Metho
     }
 
     /** {@code in 2 divided doses}: the amount beside it is for the whole day. */
-    record Divided() implements SigPhrase {
+    record Divided(ParsedSig.Division division) implements SigPhrase {
     }
 
     /**

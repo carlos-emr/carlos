@@ -89,6 +89,52 @@ class SigInterpretationUnitTest {
         }
     }
 
+    @Test
+    void shouldKeepTheDailyTotalWithoutPrescribingAveragePortions() {
+        var tablets = new ProductContext("TABLET", "100 mg", "mg", "", false, "");
+        for (String division : new String[]{"in 3 divided doses", "divided TID"}) {
+            String course = "300 mg/day " + division + " x 10 days";
+            ParsedSig answer = SigParser.parse(course, tablets);
+            assertThat(answer.suggestedQuantity()).isEqualTo(30);
+            assertThat(answer.division()).isEqualTo(new ParsedSig.Division(ExactAmount.of(300), "mg", 3,
+                    division.endsWith("TID") ? "TID" : ""));
+            assertThat(answer.administrationMin().isZero()).isTrue();
+            assertThat(answer.administrationMax().isZero()).isTrue();
+            assertThat(answer.administrationFrequency()).isEqualTo(answer.division().frequency());
+            for (int cap : new int[]{90, 100, 150}) {
+                ParsedSig capped = SigParser.parse(course + ". Maximum " + cap + " mg per dose", tablets);
+                assertThat(capped.suggestedQuantityText()).isEmpty();
+                assertThat(capped.action()).isEqualTo(ParsedSig.Action.REVIEW);
+            }
+        }
+        ParsedSig explicit = SigParser.parse("100 mg TID x 10 days. Maximum 100 mg per dose", tablets);
+        assertThat(explicit.suggestedQuantity()).isEqualTo(30);
+        assertThat(explicit.administrationMax()).isEqualTo(ExactAmount.ONE);
+    }
+
+    @Test
+    void shouldRequireProductEvidence_whenAUnitlessCountFollowsStrength() {
+        String course = "lévofloxacine 500 milligrammes 1 par jour pendant 7 jours";
+        var tablets = new ProductContext("TABLET", "500 mg", "mg", "", false, "");
+        assertThat(SigParser.parse(course, tablets).suggestedQuantity()).isEqualTo(7);
+        for (var product : new ProductContext[]{ProductContext.EMPTY, ProductContext.ofForm("TABLET"),
+                new ProductContext("TABLET", "250 mg", "mg", "", false, ""),
+                new ProductContext("SOLUTION", "500 mg/5 mL", "mg", "", false, "")}) {
+            assertThat(SigParser.parse(course, product).suggestedQuantityText()).isEmpty();
+        }
+    }
+
+    @Test
+    void shouldWithholdSupply_whenAllocationIsMissing() {
+        for (String text : new String[]{"vitamine b12 3 ampoules par semaine pendant 2 mois",
+                "dacudoses en collyre en lavage des yeux 2 application matin et soir pendant 2 semaines puis arrêt"}) {
+            ParsedSig answer = SigParser.parse(text, ProductContext.EMPTY);
+            assertThat(answer.unreadText()).isNotEmpty();
+            assertThat(answer.suggestedQuantityText()).isEmpty();
+            assertThat(answer.action()).isEqualTo(ParsedSig.Action.REVIEW);
+        }
+    }
+
     private static SigReading reading(String text) {
         return SigStepComposer.compose(SigPhraseParser.parse(SigLexer.read(SigText.of(text)),
                 ProductForm.of(ProductContext.EMPTY)));

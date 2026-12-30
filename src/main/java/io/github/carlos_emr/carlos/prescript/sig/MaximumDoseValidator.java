@@ -180,6 +180,10 @@ final class MaximumDoseValidator {
     private SigDoubt checkInterpretation(InterpretationQuery query) {
         SigPhrase.Maximum maximum = query.maximum();
         if (maximum.days() == SigPhrase.Maximum.ONE_DOSE) {
+            if (query.spans().stream().flatMap(span -> span.step().doses().stream())
+                    .anyMatch(dose -> dose.division() != null)) {
+                return SigDoubt.MAXIMUM_NOT_COMPARABLE;
+            }
             return checkEachTime(query.spans(), maximum, query.ingredient(), query.bareAsUnits());
         }
         if (maximum.unit() != DoseUnit.DOSE

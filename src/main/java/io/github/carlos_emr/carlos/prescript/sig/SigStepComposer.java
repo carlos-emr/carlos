@@ -89,8 +89,8 @@ final class SigStepComposer {
                 state.recordStartDay(start.day(), cursor.link() == Link.THEN);
                 return;
             }
-            case SigPhrase.Divided _ -> {
-                state.markDivided();
+            case SigPhrase.Divided divided -> {
+                state.markDivided(divided);
                 return;
             }
             case SigPhrase.SingleDose single -> {

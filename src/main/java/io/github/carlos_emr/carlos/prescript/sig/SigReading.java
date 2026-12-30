@@ -191,9 +191,10 @@ record SigReading(List<Step> steps, Method method, List<String> routes, boolean 
      * @param wholeDose boolean whether the amount is for all places together
      * @param condition SigText.Span condition on this administration or null
      */
-    record TimedDose(Dose dose, Schedule schedule, Site site, boolean wholeDose, SigText.Span condition) {
+    record TimedDose(Dose dose, Schedule schedule, Site site, boolean wholeDose, SigText.Span condition,
+                     ParsedSig.Division division) {
         TimedDose(Dose dose, Schedule schedule, Site site, boolean wholeDose) {
-            this(dose, schedule, site, wholeDose, null);
+            this(dose, schedule, site, wholeDose, null, null);
         }
     }
 

@@ -47,7 +47,7 @@ final class StepDraft {
         /** The amount is for all places together. */
         boolean wholeDose;
         /** The amount is for the whole day: {@code in 2 divided doses}. */
-        boolean divided;
+        ParsedSig.Division division;
         SigText.Span condition;
         /** The amount is taken at one time: {@code as a single dose}. */
         boolean single;
@@ -82,7 +82,7 @@ final class StepDraft {
         }
 
         SigReading.TimedDose toReading() {
-            return new SigReading.TimedDose(dose, schedule, site, wholeDose, condition);
+            return new SigReading.TimedDose(dose, schedule, site, wholeDose, condition, division);
         }
     }
 

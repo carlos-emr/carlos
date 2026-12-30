@@ -279,8 +279,8 @@ final class ComposerState {
         step.startDay = day;
     }
 
-    void markDivided() {
-        current.divided = true;
+    void markDivided(SigPhrase.Divided divided) {
+        current.division = divided.division();
     }
 
     void markSingleDose(boolean loading) {

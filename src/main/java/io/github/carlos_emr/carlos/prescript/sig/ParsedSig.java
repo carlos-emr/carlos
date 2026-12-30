@@ -65,7 +65,29 @@ public record ParsedSig(ExactAmount minDose, ExactAmount maxDose, String method,
         String duration, String durationUnit, boolean durationSpecifiedByUser, boolean prn, int suggestedQuantity,
         NoQuantityReason noQuantityReason, String unreadText, List<SigClarification> clarifications,
         SigClarification saveBlocker, int suggestionSites, String pairedPlace, boolean calendarDependent,
-        String suggestedQuantityText, String quantityUnit, boolean atMost, List<String> skippedWords, Use use) {
+        String suggestedQuantityText, String quantityUnit, boolean atMost, List<String> skippedWords, Use use,
+        Division division) {
+
+    /** A written daily total, number of portions (zero if unspecified) and any explicit schedule. */
+    public record Division(ExactAmount dailyTotal, String unit, int portions, String frequency) {
+    }
+
+    /** A calculated average portion cannot be used as a prescribed administration. */
+    public ExactAmount administrationMin() {
+        return division == null && use != Use.UNRESOLVED ? minDose : ExactAmount.ZERO;
+    }
+
+    public ExactAmount administrationMax() {
+        return division == null && use != Use.UNRESOLVED ? maxDose : ExactAmount.ZERO;
+    }
+
+    /** A daily supply calculation does not imply a once-daily administration. */
+    public String administrationFrequency() {
+        if (use == Use.UNRESOLVED || use == Use.CONDITIONAL) {
+            return "";
+        }
+        return division == null || frequencyCode.isEmpty() ? frequencyCode : division.frequency();
+    }
 
     /** The boolean PRN field alone cannot represent a condition with unresolved scope. */
     public enum Use { SCHEDULED, AS_NEEDED, CONDITIONAL, UNRESOLVED }
@@ -99,7 +121,7 @@ public record ParsedSig(ExactAmount minDose, ExactAmount maxDose, String method,
         this(minDose, maxDose, method, route, frequencyCode, duration, durationUnit, durationSpecifiedByUser, prn,
                 suggestedQuantity, noQuantityReason, unreadText, clarifications, saveBlocker, suggestionSites,
                 pairedPlace, calendarDependent, suggestedQuantityText, quantityUnit, atMost, skippedWords,
-                prn ? Use.AS_NEEDED : Use.SCHEDULED);
+                prn ? Use.AS_NEEDED : Use.SCHEDULED, null);
     }
 
     /** Directions without any text. */

@@ -55,6 +55,8 @@ enum SigDoubt {
     NOT_A_NUMBER(NoQuantityReason.UNREAD_TEXT, Effect.CLEAR_DOSE),
     /** A count of tablets stands in a remark: {@code ... no more than usual, 2 tablets}. */
     UNREAD_AMOUNT(NoQuantityReason.UNREAD_TEXT),
+    /** An amount whose role, unit or allocation has no supporting evidence. */
+    UNCONFIRMED_AMOUNT(NoQuantityReason.UNREAD_TEXT, Effect.CLEAR_DOSE, Effect.CLEAR_FREQUENCY),
     /** A word that changes how much is taken was left over: {@code alternate}, {@code divided}. */
     UNREAD_SCHEDULING_WORD(NoQuantityReason.UNREAD_TEXT, SigClarification.FREQUENCY, Effect.CLEAR_FREQUENCY),
     /** The words after {@code then} hold a dose or a schedule that was not read, or there are none. */
