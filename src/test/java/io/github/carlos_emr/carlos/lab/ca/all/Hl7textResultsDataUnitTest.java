@@ -67,6 +67,7 @@ import io.github.carlos_emr.carlos.commn.dao.MeasurementsDeletedDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementMapDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
+import io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextInfo;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.commn.model.MeasurementMap;
@@ -76,6 +77,7 @@ import io.github.carlos_emr.carlos.lab.ca.all.parsers.ExcellerisOntarioHandler;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.Factory;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandler;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.PATHL7Handler;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 
@@ -192,6 +194,9 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
         when(infos.findLabAndDocsViaMagic("123", null, "", "", "", "", true, 0, 20, true, null,
                 true, false, null, null, null)).thenReturn(Collections.singletonList(row));
 
+        // The unacknowledged listing initializes CommonLabResultData for its patient lookup.
+        createAndRegisterMock(QueueDocumentLinkDao.class);
+        createAndRegisterMock(SecurityInfoManager.class);
         var unacknowledged = Hl7textResultsData.getNotAckLabResultDataFromLabNo("501");
         var chart = Hl7textResultsData.populateHl7ResultsData(null, "42", "", "", "", "", 501).getFirst();
         var page = Hl7textResultsData.populateHl7ResultsData("123", null, "", "", "", "",
