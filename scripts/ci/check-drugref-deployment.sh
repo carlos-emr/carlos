@@ -278,11 +278,12 @@ database_root_password() {
   return 0
 }
 
+# The first stage builds the Ontario training data. Docker runs the final stage.
 database_image() {
-  local image
-  image=$(awk 'toupper($1) == "FROM" { print $2; exit }' "$DATABASE_DOCKERFILE")
-  if [[ -z $image ]]; then
-    error "No FROM line in ${DATABASE_DOCKERFILE#"$REPO_ROOT"/}"
+  local dockerfile=${1:-$DATABASE_DOCKERFILE} image
+  image=$(awk 'toupper($1) == "FROM" { image = $2 } END { print image }' "$dockerfile") || return 1
+  if [[ $image != mariadb:?* ]]; then
+    error "Expected a MariaDB final stage in ${dockerfile#"$REPO_ROOT"/}"
     return 1
   fi
   printf '%s\n' "$image"
@@ -319,7 +320,7 @@ start_database() {
       schema+=(--mount "$(readonly_mount "$patch" "$INITDB_DIR/10-${patch##*/}")")
     fi
   done
-  image=$(database_image)
+  image=$(database_image) || return 1
   password=$(database_root_password)
   echo "Starting $image with the $DATABASE_NAME schema..."
   CONTAINERS+=("$container")

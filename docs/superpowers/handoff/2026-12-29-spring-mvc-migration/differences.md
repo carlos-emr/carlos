@@ -105,6 +105,7 @@ D136. A bulk message update warns about invalid selections without copying the s
 - The servlet inventory now matches the DejaVu files shipped after release change #7708. It removes the 12 deleted packaging files. The 22 font files, AUTHORS and LICENSE remain. `WebXmlServletMappingUnitTest` still checks the exact list of files the application does not serve.
 - The shared CDS test group now includes `Cds4SigInterpretationUnitTest` from #7773. The inventory check caught its omission before the class could be left out of the native test run. The test covers four prescription directions.
 - The release audit now counts the Ontario training files that the Debian package ships after #7793. It had missed the generator, supporting scripts, guides and license. `ScopeInventoryTest` checks the packaged file patterns and keeps unrelated test files out of the release inventory.
+- The DrugRef deployment check takes MariaDB from the final stage of the development database Dockerfile. After #7793 it selected the Debian training stage and could not load the schema. `DatabaseSettingsTest` checks the two-stage build and rejects a non-MariaDB final stage.
 - The browser fixture contract now checks the release versions of the chart drawing and inbox pagination tests. The previous hashes rejected both scripts before the fixtures could run. Chromium recorded 1,805 and 57 assertions respectively, raising the combined minimum by 31. The existing fixture contract test verifies every script digest.
 
 ## Coverage
