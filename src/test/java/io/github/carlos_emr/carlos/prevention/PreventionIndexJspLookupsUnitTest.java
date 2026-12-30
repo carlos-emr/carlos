@@ -48,7 +48,10 @@ class PreventionIndexJspLookupsUnitTest {
                 .contains("Demographic demo = pageData.getDemographic();")
                 .contains("pageData.getPreventionData(prevName)")
                 .contains("pageData.getPreventionData(prevType)")
-                .contains("pdc.display(h, demo, alist.size())")
+                .contains("pdc.display(h, demo, alist.size(), hiddenTypes::contains)")
+                .containsOnlyOnce("preventionManager.getCustomPreventionItems()")
+                .doesNotContain("preventionManager.hideItem(", "PreventionData.getPreventionKeyValues(",
+                        "submissionManager.findByPreventionId(", "cvcMappingDao.findMultipleByOscarName(")
                 .contains("pdc.getDisplay(setHash, demo)")
                 .doesNotContain("PreventionData.getPreventionData(")
                 .doesNotContain("PreventionData.getDemographicDateOfBirth(")

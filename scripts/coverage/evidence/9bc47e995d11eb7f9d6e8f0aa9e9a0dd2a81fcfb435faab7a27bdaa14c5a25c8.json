@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "ee9fcd0d322ec9b0817cfa959eaa58c24f39dcf7",
+  "comparisonSha256": "b2a7bb4e95a41d4cacdc365ba62f8440739285791994b63982031d037b7cc78e",
+  "baselineCommit": "22c4eddf041dc0e702a0f0fc651aba07422aa720",
+  "baselineSourceTree": "ee9fcd0d322ec9b0817cfa959eaa58c24f39dcf7",
+  "baselineReportSha256": "e843653a2d9cb80818fa644a61597271b9346a7be77695fd68d8495bed9369b0",
+  "baselineLane": "Issue #7688. Final lab metadata batch sizes. Focused H2 DAO, chart access, inbox, versions, JSP and date regression suites with JDK 25, Maven Surefire and JaCoCo 0.8.16 (488 tests, no failures or skips). Retain higher existing floors.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/PatientLabRoutingDaoImpl.java": {
+      "executableLines": 131,
+      "lines": 52.67175572519084,
+      "instructions": 54.428341384863124,
+      "branches": 86.66666666666667,
+      "sourceBlob": "bef418998168e0dc7d78df93fdaf11144f0b6e28"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/Hl7textResultsData.java": {
+      "executableLines": 838,
+      "lines": 68.37708830548927,
+      "instructions": 67.88385393752749,
+      "branches": 61.111111111111114,
+      "sourceBlob": "796349ca1b29d090743c97aa901c60ce5e1da3bc"
+    }
+  }
+}

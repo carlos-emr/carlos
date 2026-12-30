@@ -123,11 +123,28 @@ public class GDMLHandler implements MessageHandler {
         }
     }
 
+    private static Parser deliveryParser() {
+        Parser parser = new PipeParser();
+        parser.setValidationContext(new NoValidation());
+        return parser;
+    }
+
+    /** The list date comes from the selected message, independently of merged observations. */
+    static String selectedServiceDate(String hl7Body) {
+        GDMLHandler selected = new GDMLHandler();
+        try {
+            selected.msg = (ORU_R01) deliveryParser().parse(hl7Body.replaceAll("\n", "\r\n"));
+            return selected.getServiceDate();
+        } catch (HL7Exception invalid) {
+            selected.logger.warn("Cannot read the service date of a Dynacare delivery");
+            return null;
+        }
+    }
+
     @Override
     public void init(String hl7Body) throws HL7Exception {
         Integer selectedLab = storedReportId;
-        Parser p = new PipeParser();
-        p.setValidationContext(new NoValidation());
+        Parser p = deliveryParser();
         msg = (ORU_R01) p.parse(hl7Body.replaceAll("\n", "\r\n"));
         var ownPid = msg.getRESPONSE().getPATIENT().getPID();
         List<String> labs;

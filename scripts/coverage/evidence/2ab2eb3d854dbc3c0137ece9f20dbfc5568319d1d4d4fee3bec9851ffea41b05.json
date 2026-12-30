@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "5238d030d74ff4badc9aade4aa5d0f971025a3c9",
+  "comparisonSha256": "beb17522f58c45a4ff27c124655f189c32996f8dce79236d2d999ee00d00bbbe",
+  "baselineCommit": "887436f48d5084d4500546145432c0ecf989fbef",
+  "baselineSourceTree": "5238d030d74ff4badc9aade4aa5d0f971025a3c9",
+  "baselineTestSourceTree": "53861108b17a4ac867d5684d1190d5f1b4d46936",
+  "baselineReportSha256": "241e5b8ba57f09125b1a59b5cf8ddf58ec68ca7c843eb4419c7248c99f338bdd",
+  "baselineTestReportsSha256": "78655ba41c3d12feba412e84d8efb5c654fec6a08cc23b9fec8d3d240d6cd463",
+  "baselineTestCounts": {
+    "tests": 51,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineLane": "PR #7700 focused JDK 25 JaCoCo run of DefaultNoteServiceTimelineUnitTest, DefaultNoteServiceFormDatesUnitTest, CaseManagementManagerEditorsBatchUnitTest and CaseManagementNoteRoleFilterUnitTest. Changed lines against the release coverage base.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/service/impl/DefaultNoteService.java": {
+      "executableLines": 107,
+      "lines": 86.91588785046729,
+      "instructions": 90.34267912772586,
+      "branches": 80.0,
+      "sourceBlob": "31b63e62e4a56c7d595645fee864b416ae12f01e"
+    }
+  }
+}

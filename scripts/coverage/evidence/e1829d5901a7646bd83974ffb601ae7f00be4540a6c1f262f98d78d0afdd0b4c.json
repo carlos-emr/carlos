@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "0e427f7a3312f7904c35619a76458ebdd953d161",
+  "comparisonSha256": "0fd8f6b2aa58c68f7a6cbb52dbcafbc5fa944840d89566e0bbd6e29ea5ff481a",
+  "baselineCommit": "2dd5fa5f45a22f2f1ed558c5a93b61709eebefc4",
+  "baselineSourceTree": "0e427f7a3312f7904c35619a76458ebdd953d161",
+  "baselineReportSha256": "13b7c133db3a2896f9a818c0a12b9b014d1c074a3898ee2cd7c36a96908987e9",
+  "baselineLane": "Issue #7688. ASCII matching of the GDML type. Focused parser factory, service date cache, GDML history and JSP regression suites with JDK 25, Maven Surefire and JaCoCo 0.8.16 (77 tests, no failures or skips). Retain higher existing floors.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/Factory.java": {
+      "executableLines": 187,
+      "lines": 82.3529411764706,
+      "instructions": 83.29015544041451,
+      "branches": 73.72881355932203,
+      "sourceBlob": "826b181e3f0414ddfc05ac55c4f5f4b0c7f1ee39"
+    }
+  }
+}

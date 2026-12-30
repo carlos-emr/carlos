@@ -31,7 +31,11 @@
  */
 package io.github.carlos_emr.carlos.commn.dao;
 
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.Objects;
 
 import jakarta.persistence.Query;
@@ -84,14 +88,32 @@ public class CVCMappingDaoImpl extends AbstractDaoImpl<CVCMapping> implements CV
         // Agreeing aliases are one choice even if the vaccine is no longer available.
         CVCMapping first = mappings.getFirst();
         for (CVCMapping mapping : mappings) {
-            if (!Objects.equals(first.getCvcSnomedId(), mapping.getCvcSnomedId())
-                    || !Objects.equals(first.getPreferCVC(), mapping.getPreferCVC())) {
+            if (disagree(first, mapping)) {
                 return mappings;
             }
         }
         // Only a preference saved under the configured name may replace that choice.
         return List.of(mappings.stream().filter(mapping -> oscarName.equals(mapping.getOscarName()))
                 .findFirst().orElse(first));
+    }
+
+    private static boolean disagree(CVCMapping first, CVCMapping other) {
+        return !Objects.equals(first.getCvcSnomedId(), other.getCvcSnomedId())
+                || !Objects.equals(first.getPreferCVC(), other.getPreferCVC());
+    }
+
+    @Override
+    public Set<String> findAmbiguousPreventionTypes() {
+        Map<String, CVCMapping> first = new HashMap<>();
+        Set<String> ambiguous = new HashSet<>();
+        for (CVCMapping mapping : entityManager.createQuery("select m from CVCMapping m", CVCMapping.class).getResultList()) {
+            String type = PreventionTypeAliases.current(mapping.getOscarName());
+            CVCMapping previous = first.putIfAbsent(type, mapping);
+            if (previous != null && disagree(previous, mapping)) {
+                ambiguous.addAll(PreventionTypeAliases.storedNames(type));
+            }
+        }
+        return ambiguous;
     }
 
     /** Bounded public vocabulary capture inside the owning read-only patient snapshot. */
