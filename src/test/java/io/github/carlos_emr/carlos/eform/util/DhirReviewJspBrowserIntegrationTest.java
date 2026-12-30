@@ -17,6 +17,7 @@ import java.net.URI;
 import java.nio.file.*;
 import java.util.Date;
 import java.util.List;
+import java.util.Map;
 import org.apache.catalina.startup.Tomcat;
 import org.apache.jasper.servlet.JasperInitializer;
 import org.apache.jasper.servlet.JspServlet;
@@ -52,8 +53,10 @@ class DhirReviewJspBrowserIntegrationTest {
             var tomcat=new Tomcat();
             try {
                 Path web=Files.createDirectories(directory.resolve("web"));
-                copy(Path.of("src/main/webapp/WEB-INF/jsp/prevention/review.jsp"),web.resolve("WEB-INF/jsp/prevention/review.jsp"));
-                copy(Path.of("src/main/webapp/WEB-INF/security.tld"),web.resolve("WEB-INF/security.tld"));
+                for (String file : List.of("WEB-INF/jsp/prevention/review.jsp", "WEB-INF/jsp/prevention/flowsheetCompletion.jspf",
+                        "WEB-INF/security.tld", "WEB-INF/carlos-tag.tld")) {
+                    copy(Path.of("src/main/webapp").resolve(file), web.resolve(file));
+                }
                 Path jstl = Path.of(jakarta.servlet.jsp.jstl.core.Config.class.getProtectionDomain()
                         .getCodeSource().getLocation().toURI());
                 copy(jstl, web.resolve("WEB-INF/lib").resolve(jstl.getFileName()));
@@ -70,6 +73,10 @@ class DhirReviewJspBrowserIntegrationTest {
                         var session=request.getSession();session.setAttribute("userrole","doctor");session.setAttribute("user","FAKE");
                         LoggedInInfo.setLoggedInInfoIntoSession(session,mock(LoggedInInfo.class));
                         request.setAttribute("bundle",bundle());request.setAttribute("demographicNo","42");request.setAttribute("preventionId",7);
+                        if ("true".equals(request.getParameter("completed"))) {
+                            request.setAttribute("completedPrevention", Map.of(
+                                    "patient", "42", "provider", "99", "type", "Inf", "date", "2026-10-03"));
+                        }
                         request.getRequestDispatcher("/WEB-INF/jsp/prevention/review.jsp").forward(request,response);
                     }
                 }); context.addServletMappingDecoded("/review","review");context.addServletMappingDecoded("/control","review");
@@ -83,10 +90,41 @@ class DhirReviewJspBrowserIntegrationTest {
                     assertThat(browser.executeScript("return document.querySelectorAll('img[onerror], [autofocus]').length")).isEqualTo(0L);
                     assertThat(browser.executeScript("return document.querySelector('input[name=uuid]').value")).isEqualTo(BUNDLE_ID);
                     assertThat(browser.executeScript("return document.characterSet")).isEqualTo("UTF-8");
+                    assertThat(browser.executeScript("return document.querySelector('script[data-patient]')")).isNull();
+                    assertCompletionBeforeDhirDecision(browser);
                 }
             } finally {try {tomcat.stop();tomcat.destroy();} finally {ReflectionTestUtils.setField(SpringUtils.class,"beanFactory",previous);}}
         }
     }
+    // Exercise the real chart → flowsheet → review window relationship without a DHIR endpoint.
+    private static void assertCompletionBeforeDhirDecision(RenderBrowser browser) {
+        Object result = browser.executeAsyncScript("""
+                const done = arguments[0];
+                const receipts = [];
+                const sheet = window.open('about:blank');
+                const review = sheet.open('about:blank');
+                window.completeFlowsheetPrevention = (source, saved) => {
+                    receipts.push([source === review, saved.patient, saved.provider, saved.type, saved.date, saved.completed]);
+                };
+                review.location.href = '/fixture/review?completed=true';
+                const deadline = Date.now() + 10000;
+                const timer = setInterval(() => {
+                    if (review.closed || Date.now() > deadline) {
+                        clearInterval(timer);
+                        done('The DHIR review did not remain open for a decision');
+                        return;
+                    }
+                    if (review.location.pathname !== '/fixture/review' || review.document.readyState !== 'complete') return;
+                    clearInterval(timer);
+                    const pending = !!review.document.querySelector('form[action$="/dhir/submit"] input[value="Cancel"]');
+                    review.close();
+                    sheet.close();
+                    done([pending, receipts]);
+                }, 50);
+                """);
+        assertThat(result).isEqualTo(List.of(true, List.of(List.of(true, "42", "99", "Inf", "2026-10-03", "Completed"))));
+    }
+
     private static void copy(Path from,Path to) throws Exception {Files.createDirectories(to.getParent());Files.copy(from,to,StandardCopyOption.REPLACE_EXISTING);}
     private static Bundle bundle() {
         var bundle=new Bundle();bundle.setId(BUNDLE_ID);

@@ -69,6 +69,7 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.prevention.PreventionData;
 import io.github.carlos_emr.carlos.prevention.PreventionDisplayConfig;
 import io.github.carlos_emr.carlos.prevention.PreventionSubmissionGuard;
+import io.github.carlos_emr.carlos.prevention.PreventionTypeAliases;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -442,6 +443,14 @@ public class AddPrevention2Action extends ActionSupport {
         LogAction.addLog(LoggedInInfo.getLoggedInInfoFromSession(request), auditAction, LogConst.CON_PREVENTION,
                 String.valueOf(preventionId), demographicNo, auditData);
 
+        // Only a newly recorded completion can add a line to the originating flowsheet's
+        // encounter. Validation failures, edits, deletions and already-saved repeats exit
+        // without this receipt. Do not infer completion from a missing status.
+        if (id == null && !injection && "given".equals(given)) {
+            request.setAttribute("completedPrevention", Map.of(
+                    "patient", demographicNo, "provider", sessionUser,
+                    "type", PreventionTypeAliases.current(preventionType), "date", prevDate));
+        }
         return dhirResult(submitToDhir, snomedId, demographicNo, given, preventionId);
     }
 
