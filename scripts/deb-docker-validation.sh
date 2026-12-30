@@ -368,6 +368,7 @@ cmd_up() {
   stage_fixtures
   first_login_reset
   write_suite_env
+  drugref_smoke
   initialize_vascular_dictionary
   say "ready: https://127.0.0.1/carlos (suite environment in $CONTAINER:/root/suite-env.sh)"
 }
@@ -469,12 +470,22 @@ first_login_reset() {
     set -e
     cd /root/carlos
     export BASE_URL=https://127.0.0.1/carlos CHROME_PATH=/usr/lib/carlos-emr/chromium/chrome
-    export TEST_USER=\"\$(sed -n 's/^ *user: *//p' /etc/carlos-emr/initial-admin.txt)\"
-    export TEST_PASSWORD=\"\$(sed -n 's/^ *password: *//p' /etc/carlos-emr/initial-admin.txt)\"
-    export TEST_PIN=\"\$(sed -n 's/^ *PIN: *//p' /etc/carlos-emr/initial-admin.txt)\"
+    TEST_PIN=\"\$(sed -n 's/^ *PIN: *//p' /etc/carlos-emr/initial-admin.txt)\"
     printf '%s' \"\$TEST_PIN\" | grep -Eq '^[0-9]{4}\$'
-    RESET_PASSWORD='$RESET_PASSWORD' DRUGREF_UPDATE_REQUIRE_STATUS=true node scripts/drugref-update-playwright-checks.js" \
-    >"$LOG_DIR/first-login-reset.log" 2>&1 || die "the first-login reset failed; see $LOG_DIR/first-login-reset.log"
+    ADMIN_FILE=/etc/carlos-emr/initial-admin.txt NEW_PASSWORD='$RESET_PASSWORD' node scripts/deb-login-playwright-checks.js" \
+    >"$LOG_DIR/first-login-reset.log" 2>&1 || die "packaged login checks failed; see $LOG_DIR/first-login-reset.log"
+  say "first-login reset and fresh sign-in passed"
+}
+
+drugref_smoke() {
+  local rc=0 log="$LOG_DIR/drugref-smoke.log"
+  say "checking DrugRef and prescribing with the new password"
+  in_container ". /root/suite-env.sh && node scripts/drugref-update-playwright-checks.js" >"$log" 2>&1 || rc=$?
+  if [ "$rc" = 2 ] && [ "$INSTALL_DEMO_DATA" = false ] && grep -q '^SKIP drugref-update -- no active patient' "$log"; then
+    say "SKIP prescribing: no active patient fixture; see $log"
+  elif [ "$rc" != 0 ]; then
+    die "DrugRef smoke check failed after successful first login; see $log"
+  fi
 }
 
 # The environment block of runbook section 6, with the build tag read from the
