@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "0ad60a101041d4b1d7f2f758c9b9f7d2c86b89af433f9f8f0324a2a8b6cfd6e8",
+ "migration_sha256": "7dfe09a85f76fbc6f4b62dc46f74ead92859d6aefd759a8ea5d1ad32ee0153c9",
  "province": "on",
  "schema": {
   "checks": [
@@ -147445,10 +147445,32 @@
    ],
    [
     "demographic",
+    "idx_demographic_patient_status",
+    1,
+    1,
+    "patient_status",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "demographic",
     "idx_demographic_provider_no",
     1,
     1,
     "provider_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "demographic",
+    "idx_demographic_roster_status",
+    1,
+    1,
+    "roster_status",
     "A",
     null,
     "BTREE",
