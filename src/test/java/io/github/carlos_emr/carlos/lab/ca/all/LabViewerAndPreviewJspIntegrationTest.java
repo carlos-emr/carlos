@@ -4,6 +4,7 @@
  */
 package io.github.carlos_emr.carlos.lab.ca.all;
 
+import io.github.carlos_emr.carlos.commn.model.Tickler;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.Factory;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandler;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.PathL7EmbeddedDocumentMessage;
@@ -126,6 +127,23 @@ class LabViewerAndPreviewJspIntegrationTest {
     }
 
     @Test
+    void shouldShowTheSameLinkedTicklersOnce_whenPreviewingOrComparingACorrection() throws Exception {
+        int earlier = pages.store("HL7", PLAIN);
+        int current = pages.store("HL7", PLAIN.replace("6.9", "5.9"));
+        int unrelated = pages.store("HL7", PLAIN.replace("FAKE1", "FAKE10"));
+        Tickler followUp = new Tickler();
+        followUp.setMessage("FAKE follow-up <review>");
+        pages.linkVersions(earlier, current, List.of(followUp));
+
+        // Even an explicit comparison cannot add a report to the tickler lookup.
+        for (Document page : List.of(pages.preview(current), pages.viewer(current),
+                pages.comparison(current, earlier + "," + current + "," + unrelated))) {
+            assertThat(page.select("#ticklerDisplay td[colspan=4]").eachText())
+                    .containsExactly("FAKE follow-up <review>");
+        }
+    }
+
+    @Test
     void shouldShowTheSameResult_inViewerAndPreview() throws Exception {
         int lab = pages.store("HL7", PLAIN);
 
@@ -188,6 +206,20 @@ class LabViewerAndPreviewJspIntegrationTest {
             if (!"MDS".equals(type)) {
                 assertThat(cell(page, "Potassium", 2)).isEqualTo("4.1");
             }
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"LAB, NM|K^Potassium||4.1|mmol/L, 4.1", "PTH, TX|||FAKE findings, FAKE findings"})
+    void shouldShowTheMeditechConsentNotice_besideTheResultInViewerAndPreview(String application, String row,
+                                                                            String value) throws Exception {
+        String message = narrative(application, "TEST^FAKE report") + "OBX|1|" + row + "||||||F|||20261001110000\r";
+        int lab = pages.store("MEDITECH", message.replace("\rOBR|", "\rZPD|||Y\rOBR|"));
+
+        for (Document page : List.of(pages.viewer(lab), pages.preview(lab))) {
+            var marks = page.select("a[title='Do Not Disclose Without Explicit Patient Consent']");
+            assertThat(marks.eachText()).containsExactly("(BLOCKED)");
+            assertThat(marks.first().parent().text()).contains(value);
         }
     }
 

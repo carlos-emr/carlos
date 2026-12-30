@@ -81,6 +81,15 @@ class LocaleUtilsResolveBundleLocaleUnitTest {
     }
 
     @Test
+    @DisplayName("should reuse the application's English and French bundles including regional fallback")
+    void shouldShareApplicationBundles_forRegionalLocales() {
+        for (Locale locale : new Locale[] {Locale.CANADA, Locale.CANADA_FRENCH}) {
+            assertThat(LocaleUtils.getBundle(locale)).isSameAs(ResourceBundle.getBundle("oscarResources", locale));
+        }
+        assertThat(LocaleUtils.getBundle()).isSameAs(ResourceBundle.getBundle("oscarResources"));
+    }
+
+    @Test
     @DisplayName("should pick the browser's first preference when it has a bundle")
     void shouldPickFirstPreference_whenItHasABundle() {
         Locale resolved = LocaleUtils.resolveBundleLocale(requestPreferring(Locale.FRENCH, Locale.ENGLISH));

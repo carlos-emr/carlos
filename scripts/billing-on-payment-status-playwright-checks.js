@@ -227,7 +227,11 @@ async function workflow(s) {
       h.assert(response.status() === 200, `${ER_ROUTE} answered HTTP ${response.status()}`);
       await expectValue(sql, `SELECT status FROM billing_on_eareport WHERE id=${errorId}`, expected,
         `The checkbox did not store status ${expected}`);
-      await report.locator(`td[id="${errorId}"]`).filter({ hasText: text }).waitFor({ timeout: 10000 });
+      h.assert(await response.text() === text, 'The status response did not match the requested state');
+      await row.locator('input[type=checkbox]:enabled').waitFor({ timeout: 10000 });
+      h.assert(await box.isChecked() === (expected === 'Y'), 'The status checkbox did not confirm the saved state');
+      h.assert((await row.locator('td').last().innerText()).trim() === 'FAKE-PW-ER',
+        'The status reply overwrote the Ministry filename');
     };
     await toggle('Y', 'checked');
     await toggle('N', 'uncheck');

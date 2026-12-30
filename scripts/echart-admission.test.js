@@ -76,7 +76,7 @@ test('fixed foreground arrivals do not depend on the full-history rate', () => {
 test('a partial 200, stale marker, duplicate or out-of-order note fails the measurement', () => {
   const ids = ['3', '2', '1'];
   const body = '<input id="editWarn1"><input id="editWarn2">';
-  const marker = '<div hidden data-note-batch data-size="2" data-offset="1"></div>';
+  const marker = '<div hidden data-note-batch data-size="2" data-offset="1"></div><!--carlos-note-batch-end-->';
   const check = html => validate(html, ids, 1, 1000000);
   assert.equal(check(body + marker), 'ok');
   assert.equal(check(body + '<input id="editWarn0">' + marker), 'ok');

@@ -58,12 +58,15 @@ public class PreventionTag extends TagSupport {
 
     public int doStartTag() throws JspException {
         numWarnings = 0;
-        Prevention p = PreventionData.getPrevention(LoggedInInfo.getLoggedInInfoFromSession(super.pageContext.getSession()), Integer.valueOf(demographicNo));
+        LoggedInInfo user = LoggedInInfo.getLoggedInInfoFromSession(pageContext.getSession());
+        Prevention p = PreventionData.getPrevention(user, Integer.valueOf(demographicNo));
+        boolean unavailable = false;
         try {
             PreventionDS pf = SpringUtils.getBean(PreventionDS.class);
             pf.getMessages(p);
         } catch (Exception e) {
-            MiscUtils.getLogger().error("Error", e);
+            unavailable = true;
+            MiscUtils.getLogger().error("Prevention rules failed", e);
         }
         ArrayList<String> warnings = p != null ? p.getWarnings() : null;
 
@@ -79,7 +82,10 @@ public class PreventionTag extends TagSupport {
         String title = sb.toString();
         try {
             JspWriter out = super.pageContext.getOut();
-            if (numWarnings > 0)
+            if (unavailable)
+                out.print("<span class=\"text-danger\"><strong role=\"alert\">"
+                        + SafeEncode.forHtml(PreventionDS.unavailableMessage(user)) + "</strong> ");
+            else if (numWarnings > 0)
                 out.print("<span style=\"color:red;\" title=\"" + SafeEncode.forHtmlAttribute(title) + "\">  ");
             else
                 out.print("<span>  ");

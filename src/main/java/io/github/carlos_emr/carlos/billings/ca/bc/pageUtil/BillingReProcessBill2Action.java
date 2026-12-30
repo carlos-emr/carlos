@@ -32,9 +32,7 @@ package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Properties;
@@ -48,6 +46,9 @@ import io.github.carlos_emr.carlos.commn.model.Demographic;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.dao.BillingDao;
 import io.github.carlos_emr.carlos.commn.model.Billing;
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.BillingNoteDao;
+import io.github.carlos_emr.carlos.billing.CA.BC.model.BillingNotes;
+import io.github.carlos_emr.carlos.billings.ca.service.LegacyBillingCorrectionVersion;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -161,49 +162,82 @@ public class BillingReProcessBill2Action extends ActionSupport {
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             return NONE;
         }
-        if (!saveTargetsAreWellFormed(massEdit)) {
+        if ((massEdit && singleSave) || !saveTargetsAreWellFormed(massEdit)) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
 
-        List<BillingReProcessBill2Form> billingReProcessBillFormList = new ArrayList<>();
-        if (massEdit) {
-            String[] billList = request.getParameterValues(BILL_CHECK_PARAM);
-            for (String billId : billList) {
-                String billingMasterNo = billId.split("_")[1];
-                BillingReProcessBill2Form billingReProcessBillForm = createBillingReProcessBill2Form(billingMasterNo, billingmasterDAO, request);
-                billingReProcessBillFormList.add(billingReProcessBillForm);
-            }
-        } else {
-            billingReProcessBillFormList.add(submittedForm());
-        }
-
         Map<String, String> notSaved = new LinkedHashMap<>();
-        request.setAttribute(NOT_SAVED, notSaved);
-        for (BillingReProcessBill2Form frm : billingReProcessBillFormList) {
-            Refusal refusal = saveLine(frm);
-            if (refusal != null && refusal.messageKey == null) {
+        Refusal refusal = new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class)).execute(tx -> {
+            Refusal failure = saveSelection(massEdit, notSaved);
+            if (failure != null) {
+                tx.setRollbackOnly();
+            }
+            return failure;
+        });
+        if (refusal != null) {
+            if (refusal.messageKey == null) {
                 response.sendError(refusal.status, refusal.message);
-                return NONE;
-            }
-            if (refusal != null && massEdit) {
-                notSaved.put(frm.getBillNumber(), refusal.messageKey);
-                continue;
-            }
-            if (refusal != null) {
+            } else if (massEdit) {
+                request.setAttribute(NOT_SAVED, notSaved);
+                return "save";
+            } else {
                 RefusalNotice.send(request, response, refusal.status, refusal.messageKey, refusal.message);
-                return NONE;
             }
-            request.setAttribute("billingmaster_no", frm.getBillingmasterNo());
-            if (SUBMIT_REPROCESS_AND_RESUBMIT.equals(frm.getSubmit())) {
+            return NONE;
+        }
+        request.setAttribute(NOT_SAVED, notSaved);
+        if (!massEdit) {
+            request.setAttribute("billingmaster_no", billingmasterNo);
+            if (SUBMIT_REPROCESS_AND_RESUBMIT.equals(submit)) {
                 request.setAttribute("close", "true");
             }
         }
         return massEdit ? "save" : "success";
     }
 
+    /** Lock before copying any fields. One refusal or exception rolls back every selected line. */
+    private Refusal saveSelection(boolean massEdit, Map<String, String> notSaved) {
+        if (!massEdit) {
+            StoredBill stored = storedBill(billingmasterNo);
+            if (stored == null) {
+                return Refusal.NO_SUCH_BILL;
+            }
+            if (!currentVersion(stored).equals(request.getParameter("correctionVersion"))) {
+                return Refusal.STALE;
+            }
+            return saveLine(submittedForm(), stored, false);
+        }
+        String[] targets = request.getParameterValues(BILL_CHECK_PARAM).clone();
+        java.util.Arrays.sort(targets);
+        for (String target : targets) {
+            String[] ids = target.split("_");
+            StoredBill stored = storedBill(ids[1]);
+            if (stored == null || !stored.billNumber().equals(ids[0])) {
+                return Refusal.NO_SUCH_BILL;
+            }
+            Refusal refusal = saveLine(massEditForm(stored), stored, true);
+            if (refusal != null) {
+                notSaved.put(stored.billNumber(), refusal.messageKey);
+                return refusal;
+            }
+        }
+        return null;
+    }
+
+    private static String currentVersion(StoredBill stored) {
+        BillingNoteDao notes = SpringUtils.getBean(BillingNoteDao.class);
+        int id = stored.billingmaster().getBillingmasterNo();
+        BillingNotes correspondence = notes.lockSingleNote(id, 1);
+        BillingNotes message = notes.lockSingleNote(id, BillingNotes.DEFAULT_NOTE_TYPE);
+        return LegacyBillingCorrectionVersion.bcAdjustment(stored.bill(), stored.billingmaster(),
+                correspondence == null ? "" : correspondence.getNote(), message == null ? "" : message.getNote());
+    }
+
     /** Why a line was not saved. The message key names the text for the user, where there is one. */
     private enum Refusal {
+        STALE(HttpServletResponse.SC_CONFLICT, "billing.billingCorrection.refused.stale",
+                "This bill changed. Nothing was saved. Reopen the bill before correcting it."),
         NO_SUCH_BILL(HttpServletResponse.SC_NOT_FOUND, null, null),
         SERVICE_DATE(HttpServletResponse.SC_BAD_REQUEST, "billing.billingCorrection.alert.validServiceDate",
                 "Enter the billing date as year, month and day."),
@@ -228,71 +262,61 @@ public class BillingReProcessBill2Action extends ActionSupport {
         }
     }
 
-    /**
-     * Commit the locked claim, invoice and history together, one line at a time.
-     *
-     * @return why nothing was saved, or {@code null} after a save
-     */
-    private Refusal saveLine(BillingReProcessBill2Form form) {
-        return new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class)).execute(transaction -> {
-            StoredBill stored = storedBill(form.getBillingmasterNo());
-            if (stored == null) {
-                return Refusal.NO_SUCH_BILL;
-            }
-            Billingmaster claim = stored.billingmaster();
-            Billing invoice = stored.bill();
-            LoggedInInfo user = LoggedInInfo.getLoggedInInfoFromSession(request);
-            Demographic patient = new DemographicData().getDemographic(user, stored.demographicNo());
-            LineStatus change = requestedStatus(form);
-            boolean sent = isSentNext(change, claim);
-            String serviceDate = serviceDate(form.getServiceDate(), claim.getServiceDate());
-            if (serviceDate == null || (sent && BcBillingDates.compactOrNull(serviceDate) == null)) {
-                return Refusal.SERVICE_DATE;
-            }
-            Coverage coverage = coverage(patient, form.getInsurerCode(), claim);
-            if (sent && !coverage.namesPatient()) {
-                return "IN".equals(coverage.insurer()) ? Refusal.INSTITUTIONAL_NUMBER : Refusal.HEALTH_NUMBER;
-            }
-            form.setServiceDate(serviceDate);
-            if (!applyPhysician(form.getProviderNo(), invoice, claim)) {
-                return Refusal.PHYSICIAN;
-            }
+    private Refusal saveLine(BillingReProcessBill2Form form, StoredBill stored, boolean massEdit) {
+        Billingmaster claim = stored.billingmaster();
+        Billing invoice = stored.bill();
+        LoggedInInfo user = LoggedInInfo.getLoggedInInfoFromSession(request);
+        Demographic patient = new DemographicData().getDemographic(user, stored.demographicNo());
+        LineStatus change = requestedStatus(form);
+        boolean sent = isSentNext(change, claim);
+        String serviceDate = serviceDate(form.getServiceDate(), claim.getServiceDate());
+        if (serviceDate == null || (sent && BcBillingDates.compactOrNull(serviceDate) == null)) {
+            return Refusal.SERVICE_DATE;
+        }
+        Coverage coverage = coverage(patient, form.getInsurerCode(), claim);
+        if (sent && !coverage.namesPatient()) {
+            return "IN".equals(coverage.insurer()) ? Refusal.INSTITUTIONAL_NUMBER : Refusal.HEALTH_NUMBER;
+        }
+        form.setServiceDate(serviceDate);
+        if (!applyPhysician(form.getProviderNo(), invoice, claim)) {
+            return Refusal.PHYSICIAN;
+        }
 
-            applyPatient(patient, coverage, claim);
-            applyService(form, claim);
-            applyFee(form, change.claim(), claim);
-            if (BcBillingDates.compactOrNull(serviceDate) != null) {
-                invoice.setBillingDate(MyDateFormat.getSysDate(serviceDate));
-            }
+        applyPatient(patient, coverage, claim);
+        applyService(form, claim);
+        applyFee(form, change.claim(), claim);
+        if (BcBillingDates.compactOrNull(serviceDate) != null) {
+            invoice.setBillingDate(MyDateFormat.getSysDate(serviceDate));
+        }
 
-            // The legacy DAO updates commit independently. Keep all writes on the locked entities.
-            if (!StringUtils.isNullOrEmpty(change.claim())) {
-                String type = invoice.getBillingtype();
-                boolean staysWithInsurer = (MSPReconcile.BILLTYPE_ICBC.equals(type) || MSPReconcile.BILLTYPE_WCB.equals(type))
-                        && MSPReconcile.NOTSUBMITTED.equals(change.claim())
-                        && !MSPReconcile.NOTSUBMITTED.equals(form.getStatus());
-                msp.updateBillingStatus(invoice, change.claim(), claim);
-                if (staysWithInsurer) {
-                    // The status of a waiting MSP claim makes the invoice an MSP one. A waiting ICBC or WorkSafeBC
-                    // claim shares that status, so only a user who picks "Bill MSP" changes the type.
-                    invoice.setBillingtype(type);
-                }
+        // The legacy DAO updates commit independently. Keep all writes on the locked entities.
+        if (!StringUtils.isNullOrEmpty(change.claim())) {
+            String type = invoice.getBillingtype();
+            boolean staysWithInsurer = (MSPReconcile.BILLTYPE_ICBC.equals(type) || MSPReconcile.BILLTYPE_WCB.equals(type))
+                    && MSPReconcile.NOTSUBMITTED.equals(change.claim())
+                    && !MSPReconcile.NOTSUBMITTED.equals(form.getStatus());
+            msp.updateBillingStatus(invoice, change.claim(), claim);
+            if (staysWithInsurer) {
+                // The status of a waiting MSP claim makes the invoice an MSP one. A waiting ICBC or WorkSafeBC
+                // claim shares that status, so only a user who picks "Bill MSP" changes the type.
+                invoice.setBillingtype(type);
             }
-            if (sent && MSPReconcile.BILLTYPE_WCB.equals(invoice.getBillingtype())) {
-                Refusal refusal = openWorkSafeForm(claim, patient);
-                if (refusal != null) {
-                    // The edits above are on managed rows. A plain return would store them.
-                    transaction.setRollbackOnly();
-                    return refusal;
-                }
+        }
+        if (sent && MSPReconcile.BILLTYPE_WCB.equals(invoice.getBillingtype())) {
+            Refusal refusal = openWorkSafeForm(claim, patient);
+            if (refusal != null) {
+                return refusal;
             }
-            archiveLine(form, claim);
-            if (change.invoice() != null) {
-                invoice.setStatus(change.invoice());
-            }
+        }
+        archiveLine(form, claim);
+        if (change.invoice() != null) {
+            invoice.setStatus(change.invoice());
+        }
+        // Bill Status does not edit notes. Never append stale copies during reprocessing.
+        if (!massEdit) {
             saveNotes(form, user);
-            return null;
-        });
+        }
+        return null;
     }
 
     /**
@@ -486,7 +510,7 @@ public class BillingReProcessBill2Action extends ActionSupport {
         }
         claim.setIcbcClaimNo(form.getIcbcClaim());
 
-        String wcbId = request.getParameter("WCBid");
+        String wcbId = request.getParameter(BILL_CHECK_PARAM) == null ? request.getParameter("WCBid") : null;
         if (wcbId != null && !wcbId.isEmpty()) {
             try {
                 claim.setWcbId(Integer.parseInt(wcbId));
@@ -526,7 +550,7 @@ public class BillingReProcessBill2Action extends ActionSupport {
         }
         claim.setBillingCode(code);
         claim.setBillAmount(feeAmount(form.getPaymentMode(), privateFee, form.getBillingUnit(), gst,
-                request.getParameter("billingAmount"), form.getBillingAmount()));
+                request.getParameter(BILL_CHECK_PARAM) == null ? request.getParameter("billingAmount") : null, form.getBillingAmount()));
     }
 
     private void archiveLine(BillingReProcessBill2Form form, Billingmaster claim) {
@@ -579,14 +603,15 @@ public class BillingReProcessBill2Action extends ActionSupport {
      * @return the bill, or {@code null} when no BC bill has that number
      */
     StoredBill storedBill(String number) {
-        Billingmaster target = billingmasterDAO.getBillingMasterByBillingMasterNo(number);
-        if (target == null) {
+        int claimNumber = Integer.parseInt(number);
+        Integer invoiceNumber = billingmasterDAO.invoiceNumberForClaim(claimNumber);
+        if (invoiceNumber == null) {
             return null;
         }
         // Match export and WorkSafeBC lock order. Recheck membership after waiting for the locks.
-        Billing bill = billingDao.findForUpdate(target.getBillingNo());
-        Billingmaster billingmaster = billingmasterDAO.lockForRemittance(target.getBillingmasterNo());
-        if (bill == null || billingmaster == null || billingmaster.getBillingNo() != target.getBillingNo()) {
+        Billing bill = billingDao.findForUpdate(invoiceNumber);
+        Billingmaster billingmaster = billingmasterDAO.lockForRemittance(claimNumber);
+        if (bill == null || billingmaster == null || billingmaster.getBillingNo() != invoiceNumber) {
             return null;
         }
         return new StoredBill(billingmaster, bill, String.valueOf(bill.getDemographicNo()),
@@ -596,10 +621,14 @@ public class BillingReProcessBill2Action extends ActionSupport {
     /** Whether every bill named for saving is a number, so a bad post is a 400, not a 500. */
     private boolean saveTargetsAreWellFormed(boolean massEdit) {
         if (!massEdit) {
-            return BILL_NUMBER.matcher(request.getParameter("billingmasterNo")).matches();
+            // History and notes use the bound number. It must identify the same row as the POST.
+            return request.getParameter("billingmasterNo").equals(billingmasterNo)
+                    && BILL_NUMBER.matcher(billingmasterNo).matches();
         }
+        java.util.Set<Integer> claims = new java.util.HashSet<>();
         for (String billCheck : request.getParameterValues(BILL_CHECK_PARAM)) {
-            if (billCheck == null || !BILL_CHECK.matcher(billCheck).matches()) {
+            if (billCheck == null || !BILL_CHECK.matcher(billCheck).matches()
+                    || !claims.add(Integer.valueOf(billCheck.substring(billCheck.indexOf('_') + 1)))) {
                 return false;
             }
         }
@@ -816,14 +845,11 @@ public class BillingReProcessBill2Action extends ActionSupport {
         return billingReProcessBillForm;
     }
 
-    public BillingReProcessBill2Form createBillingReProcessBill2Form(String billingMasterNo, BillingmasterDAO billingmasterDAO, HttpServletRequest request) {
-        MSPReconcile msp = new MSPReconcile();
-        Properties allFields = msp.getBillingMasterRecord(billingMasterNo);
-
-        Billingmaster billingMaster = billingmasterDAO.getBillingMasterByBillingMasterNo(billingMasterNo);
-        Billing bill = billingmasterDAO.getBilling(billingMaster.getBillingNo());
-
-//        boolean reProcessBCP = request.getParameter("hiddenFilterType") != null && request.getParameter("hiddenFilterType").equals("BCP");
+    BillingReProcessBill2Form massEditForm(StoredBill stored) {
+        Billingmaster billingMaster = stored.billingmaster();
+        String billingMasterNo = String.valueOf(billingMaster.getBillingmasterNo());
+        Properties allFields = MSPReconcile.claimFields(billingMaster);
+        Billing bill = stored.bill();
 
         BillingReProcessBill2Form billingReProcessBillForm = new BillingReProcessBill2Form();
         billingReProcessBillForm.setBillingmasterNo(String.valueOf(billingMasterNo));
@@ -863,16 +889,6 @@ public class BillingReProcessBill2Action extends ActionSupport {
 
         billingReProcessBillForm.setFacilityNum(billingMaster.getFacilityNo());
         billingReProcessBillForm.setFacilitySubNum(billingMaster.getFacilitySubNo());
-
-        MSPBillingNote billingNote = new MSPBillingNote();
-        String corrNote = billingNote.getNote(billingMasterNo);
-
-        billingReProcessBillForm.setNotes(corrNote);
-
-        BillingNote bNote = new BillingNote();
-        String messageNotes = bNote.getNote(billingMasterNo);
-
-        billingReProcessBillForm.setMessageNotes(messageNotes);
 
         billingReProcessBillForm.setStartTime(allFields.getProperty("serviceStartTime"));
         billingReProcessBillForm.setFinishTime(allFields.getProperty("serviceEndTime"));

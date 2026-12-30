@@ -42,6 +42,7 @@ import java.util.Optional;
 
 import io.github.carlos_emr.carlos.eform.EFormContentSecurityPolicy;
 import io.github.carlos_emr.carlos.eform.util.EFormAssetContentType;
+import io.github.carlos_emr.carlos.eform.util.EFormLegacyLayout;
 import io.github.carlos_emr.carlos.eform.util.EFormAssetResolver;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -216,7 +217,7 @@ public class DisplayImage2Action extends ActionSupport {
             }
             response.setContentType(contentType);
             OutputStream outputStream = response.getOutputStream();
-            stream.transferTo(outputStream);
+            EFormLegacyLayout.transferAsset(stream, outputStream, contentType, request.getParameter(EFormLegacyLayout.CSS_FLAG));
             return NONE;
         } catch (IOException | IllegalStateException e) {
             logger.error("Error streaming eform image to response: {}", LogSafe.exceptionTrace(e));
@@ -244,7 +245,8 @@ public class DisplayImage2Action extends ActionSupport {
         }
         try (EFormAssetResolver.OpenAsset asset = found.get()) {
             setAssetHeaders(contentType.get(), EFormAssetResolver.fileNameOf(relativeName));
-            asset.content().transferTo(response.getOutputStream());
+            EFormLegacyLayout.transferAsset(asset.content(), response.getOutputStream(), contentType.get(),
+                    request.getParameter(EFormLegacyLayout.CSS_FLAG));
         } catch (IOException | IllegalStateException e) {
             logger.error("Error streaming eform image to response: {}", LogSafe.exceptionTrace(e));
             if (!response.isCommitted()) {

@@ -233,7 +233,7 @@ function initializeNoteBatch(batch) {
 
     for (const element of batch.querySelectorAll('[data-template]')) {
         const name = element.dataset.template;
-        autoCompleted[name] = function () { ajaxInsertTemplate(name); };
+        autoCompleted[name] = function () { chooseTemplatePlacement(name); };
         if (!autoCompList.includes(name)) autoCompList.push(name);
         itemColours[name] = "99CCCC";
     }

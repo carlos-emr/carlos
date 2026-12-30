@@ -925,6 +925,17 @@ public class RxDrugData {
      */
     public Allergy[] getAllergyWarnings(String atcCode, Allergy[] allergies, List<Allergy> missing, String din) throws Exception {
         if (allergies.length == 0) return new Allergy[0];
+        // DrugRef cannot compare an unidentified product. Both prescription views display
+        // unchecked drug allergies separately from a completed negative check.
+        if (missingIdentifier(atcCode) && missingIdentifier(din)) {
+            for (Allergy allergy : allergies) {
+                if (AllergyAlerts.needsDrugReview(Objects.requireNonNull(allergy))) {
+                    if (missing == null) throw new IllegalStateException("Product has no allergy check identifier");
+                    missing.add(allergy);
+                }
+            }
+            return new Allergy[0];
+        }
         Vector<Map<String, String>> allergyData = new Vector<>();
         for (int i = 0; i < allergies.length; i++) {
             // Callers pass the patient's allergy list; a null entry is a caller bug, refused here
@@ -1003,6 +1014,10 @@ public class RxDrugData {
             }
         }
         return found.toArray(new Allergy[0]);
+    }
+
+    private static boolean missingIdentifier(String code) {
+        return code == null || code.isBlank() || "null".equalsIgnoreCase(code.strip());
     }
 
     /** One allergy as DrugRef's get_allergy_warnings takes it; {@code index} is its position in the caller's array. */

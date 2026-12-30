@@ -6,6 +6,6 @@ version = 1
 # receives its own REUSE.toml so the data can be distributed separately.
 [[annotations]]
 path = ["REUSE.toml", "audit.py", "audit.sql", "browser.js", "clinic-header.sql",
-        "clinic.py", "requirements.txt", "test_clinic.py", "training.toml"]
+        "clinic.py", "requirements.txt", "requirements-audit.txt", "test_clinic.py", "training.toml"]
 SPDX-FileCopyrightText = "2026 CARLOS Contributors"
 SPDX-License-Identifier = "AGPL-3.0-or-later"

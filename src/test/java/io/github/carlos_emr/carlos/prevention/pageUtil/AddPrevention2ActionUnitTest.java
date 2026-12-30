@@ -4,7 +4,10 @@ package io.github.carlos_emr.carlos.prevention.pageUtil;
 
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.WorkFlowDao;
+import io.github.carlos_emr.carlos.commn.model.CVCMedication;
+import io.github.carlos_emr.carlos.commn.model.CVCMedicationLotNumber;
 import io.github.carlos_emr.carlos.commn.model.WorkFlow;
+import io.github.carlos_emr.carlos.managers.CanadianVaccineCatalogueManager;
 import io.github.carlos_emr.carlos.prevention.PreventionData;
 import io.github.carlos_emr.carlos.prevention.PreventionDisplayConfig;
 import io.github.carlos_emr.carlos.prevention.PreventionSubmissionGuard;
@@ -19,6 +22,7 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
@@ -32,6 +36,7 @@ class AddPrevention2ActionUnitTest extends CarlosWebTestBase {
     private MockedStatic<PreventionDisplayConfig> display;
     private DemographicDao demographic;
     private PreventionManager manager;
+    private CanadianVaccineCatalogueManager catalogue;
     private WorkFlowDao workflows;
 
     @BeforeEach void setUpPrevention() {
@@ -50,6 +55,8 @@ class AddPrevention2ActionUnitTest extends CarlosWebTestBase {
         replaceSpringUtilsBean(DemographicDao.class, demographic);
         manager = mock(PreventionManager.class);
         replaceSpringUtilsBean(PreventionManager.class, manager);
+        catalogue = mock(CanadianVaccineCatalogueManager.class);
+        replaceSpringUtilsBean(CanadianVaccineCatalogueManager.class, catalogue);
         try (MockedStatic<io.github.carlos_emr.carlos.utility.SpringUtils> ignored =
                 mockStatic(io.github.carlos_emr.carlos.utility.SpringUtils.class)) {
             data = mockStatic(PreventionData.class);
@@ -64,6 +71,64 @@ class AddPrevention2ActionUnitTest extends CarlosWebTestBase {
     @AfterEach void closeStaticMocks() {
         if (display != null) display.close();
         if (data != null) data.close();
+    }
+
+    private void submitCatalogueLot(String date) {
+        CVCMedication medication = mock(CVCMedication.class);
+        when(catalogue.getMedicationBySnomedConceptId("123456")).thenReturn(medication);
+        when(medication.getLotNumberList()).thenReturn(java.util.Set.of(
+                new CVCMedicationLotNumber(null, "DATED", java.sql.Date.valueOf("2022-01-31")),
+                new CVCMedicationLotNumber(null, "UNDATED", null)));
+        mockRequest.setParameter("cvcName", "123456");
+        mockRequest.setParameter("prevDate", date);
+        mockRequest.setParameter("lot", "DATED");
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldRefuseExpiredCatalogueLot_evenWhenPostedExpiryIsLater(boolean branded) throws Exception {
+        submitCatalogueLot("2022-02-01");
+        if (!branded) {
+            mockRequest.removeParameter("cvcName");
+            mockRequest.setParameter("snomedId", "123456");
+        }
+        mockRequest.setParameter("expiryDate", "2030-01-31");
+        assertThat(executeAction(new AddPrevention2Action())).isEqualTo("none");
+        assertThat(mockResponse.getStatus()).isEqualTo(409);
+        assertThat(mockResponse.getContentAsString()).contains("expired");
+        data.verifyNoInteractions();
+        verifyNoInteractions(manager);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"2022-01-30,DATED", "2022-01-31,DATED", "2026-04-07,UNDATED", "2026-04-07,''"})
+    void shouldSaveCatalogueLot_whenHistoricalOnExpiryUndatedOrBlank(String date, String lot) throws Exception {
+        submitCatalogueLot(date);
+        mockRequest.setParameter("lot", lot);
+        data.when(() -> PreventionData.insertPreventionData(any(), any(), any(), any(), any(), any(),
+                any(), any(), any(), any(), any(), any())).thenReturn(100);
+        assertThat(executeAction(new AddPrevention2Action())).isEqualTo("success");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"2026-04-07", "2026-04-08"})
+    void shouldAllowOnlyUnchangedAdministration_whenCatalogueExpiryWasCorrected(String date) throws Exception {
+        submitCatalogueLot(date);
+        mockRequest.setParameter("id", "100");
+        mockRequest.setParameter("snomedId", "123");
+        data.when(() -> PreventionData.matchesRecordedLot("100", "123", "123456", "DATED", "2026-04-07")).thenReturn(true);
+        data.when(() -> PreventionData.getPreventionKeyValues("100")).thenReturn(Map.of(
+                "brandSnomedId", "123456", "lot", "DATED", "expiryDate", "2027-01-31"));
+        data.when(() -> PreventionData.updatetPreventionData(eq("100"), any(), any(), any(), any(), any(), any(),
+                any(), any(), any(), any(), any())).thenReturn(101);
+        if (date.equals("2026-04-07")) {
+            assertThat(executeAction(new AddPrevention2Action())).isEqualTo("success");
+        } else {
+            assertThat(executeAction(new AddPrevention2Action())).isEqualTo("none");
+            assertThat(mockResponse.getStatus()).isEqualTo(409);
+            data.verify(() -> PreventionData.updatetPreventionData(any(), any(), any(), any(), any(), any(),
+                    any(), any(), any(), any(), any(), any()), never());
+        }
     }
 
     @Test void shouldReportFailedSave_withoutClosingPopupOrClearingCache() throws Exception {

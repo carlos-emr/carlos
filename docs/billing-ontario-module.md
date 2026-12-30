@@ -97,6 +97,12 @@ claims for Ontario-resident patients. It implements:
   With Ministry file management on, the upload is also copied to `ONEDT_INBOX`;
   when that copy fails (or no inbox is set) the import still runs and the RA
   page shows a separate warning (`raInboxCopyFailed`).
+  The provider's RA error report checks each service line separately. It shows
+  the invoice name only when the service date matches the billing date and both
+  records have the same nonblank health number. The comparison ignores field
+  padding and the separate card version, preserves the full reciprocal billing
+  number and withholds the name on a conflict between Ontario and reciprocal
+  billing. Unmatched lines still show the error and amounts.
   In RA Summary, the OB and colposcopy totals include payments for the
   selected provider's matching service codes (for example, P006A and A004A).
   Generating the summary stores both totals on the RA header; Report displays
@@ -140,6 +146,27 @@ claims for Ontario-resident patients. It implements:
   validation system; 9A–9M refer to the user's authorization. The apply report
   counts skipped rows, gives their reasons and reports how many charts were
   updated. These rows preserve the patient's version code and existing alert.
+  Parsing is all-or-nothing. A truncated row can signal a damaged transfer.
+  CARLOS counts all nonblank records, reports the first malformed record by
+  number and applies none. An I/O failure can only report how many records
+  were read. The chart updates for a parsed file remain transactional.
+
+  The [Ministry validation manual](https://github.com/carlos-emr/carlos/blob/865f57cb67d97d3d6defec9d63a53e73a65b43ca/docs/billing/external/ohipvalid_manual_mn.md#L737-L746)
+  lists returned information and [response categories](https://github.com/carlos-emr/carlos/blob/865f57cb67d97d3d6defec9d63a53e73a65b43ca/docs/billing/external/ohipvalid_manual_mn.md#L983-L986).
+  It does not establish an exact output width. For compatibility CARLOS reads
+  10 health-number characters, two version characters and a two-character
+  response (ASCII digits or 9A–9M). A short record can end there or have
+  space padding. Extended records must reach column 105. Expiry occupies
+  columns 28–35 and second name 86–105. Trailing fields are ignored.
+- **RA Summary** opens on the first provider matched to this remittance's
+  details. An initial view or legacy All Providers request leaves the stored
+  header untouched. Generate with a named provider retains the existing
+  totals merge, including separate OB and colposcopy amounts.
+- **Claims errors** repeat the claim details on every service line, including
+  items after explanation records. The Rejected report confirms a saved
+  status with the checkbox. Each row waits for its own reply, leaving the
+  Ministry filename visible. If confirmation fails, the box reverts and the
+  operator is prompted to reload to verify the stored status.
 - **Service-code admin** — manage the `billing_service` table, including the
   underscore-prefixed "private" billing codes.
 

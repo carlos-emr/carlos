@@ -116,8 +116,7 @@ class EctAddMeasurementType2ActionFieldLengthUnitTest extends CarlosUnitTestBase
         action = spy(new EctAddMeasurementType2Action());
         doAnswer(invocation -> rendered(invocation.getArgument(0), invocation.getArgument(1)))
                 .when(action).getText(anyString(), any(String[].class));
-        // The success message uses the (key, default text) overload.
-        doAnswer(invocation -> invocation.getArgument(0)).when(action).getText(anyString(), anyString());
+        doAnswer(invocation -> invocation.getArgument(0)).when(action).getText(anyString());
         action.setType(CODE);
         action.setTypeDesc("Synthetic description");
         action.setTypeDisplayName("Synthetic display name");
@@ -234,7 +233,6 @@ class EctAddMeasurementType2ActionFieldLengthUnitTest extends CarlosUnitTestBase
     @Test
     void shouldDetectDuplicateType_whenSubmittedCodeHasSurroundingWhitespace() throws Exception {
         when(dao.findByType(CODE)).thenReturn(List.of(new MeasurementType()));
-        doAnswer(invocation -> invocation.getArgument(0)).when(action).getText("error.encounter.Measurements.duplicateTypeName");
         action.setType("  syNlEn  ");
 
         assertThat(action.execute()).isEqualTo("failure");

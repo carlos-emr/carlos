@@ -60,6 +60,20 @@ class RxDrugDataAllergyResultUnitTest {
     }
 
     @Test
+    void shouldFlagDrugAllergiesWithoutCallingDrugRef_whenProductHasNeitherAtcNorDin() throws Exception {
+        Allergy drug = new Allergy();
+        Allergy pollen = new Allergy();
+        pollen.setTypeCode(0);
+        pollen.setNonDrug(true);
+        List<Allergy> missing = new ArrayList<>();
+        try (var reference = mockConstruction(RxDrugRef.class)) {
+            assertThat(new RxDrugData().getAllergyWarnings(" ", new Allergy[]{drug, pollen}, missing, "null")).isEmpty();
+            assertThat(missing).singleElement().isSameAs(drug);
+            assertThat(reference.constructed()).isEmpty();
+        }
+    }
+
+    @Test
     @DisplayName("should accept a complete negative response")
     void shouldAcceptNegativeResponse_whenBothResultListsAreEmpty() throws Exception {
         try (MockedConstruction<RxDrugRef> ignored = response(List.of(Map.of("warnings", List.of(), "missing", List.of())))) {

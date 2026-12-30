@@ -67,6 +67,7 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import ca.uhn.hl7v2.HL7Exception;
 import ca.uhn.hl7v2.model.Segment;
 import ca.uhn.hl7v2.model.Type;
+import ca.uhn.hl7v2.model.v23.datatype.CX;
 import ca.uhn.hl7v2.model.v23.datatype.FT;
 import ca.uhn.hl7v2.model.v23.datatype.XCN;
 import ca.uhn.hl7v2.model.v23.message.ORU_R01;
@@ -506,6 +507,23 @@ public class CMLHandler implements MessageHandler {
     	}
     	
         return(value);
+    }
+
+    /**
+     * CML sends HIN^version^ON in PID-4 (see labs/HL7-CML/dummy.hl7), sometimes
+     * omitting ON. CX.2 normally holds a check digit. Only accept a version
+     * alongside its own HIN, never alongside the PID-2 fallback.
+     */
+    @Override
+    public String getHealthNumVersion() {
+        CX alternate = msg.getRESPONSE().getPATIENT().getPID().getAlternatePatientID();
+        String number = getString(alternate.getID().getValue());
+        String version = getString(alternate.getCheckDigit().getValue());
+        String scheme = getString(alternate.getCodeIdentifyingTheCheckDigitSchemeEmployed().getValue());
+        if (!scheme.isEmpty() && !"ON".equals(scheme)) {
+            return "";
+        }
+        return number.matches("[0-9]{10}") && version.matches("[A-Za-z]{2}") ? version : "";
     }
 
     @Override

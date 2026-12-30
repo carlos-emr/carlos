@@ -13,7 +13,7 @@ import java.nio.file.Path;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * The lab value history popup (DisplayLabValue.jsp) reads the rows {@code CommonLabTestValues.findValuesForTest}
+ * The lab value history popup (DisplayLabValue.jsp) reads the rows {@code CommonLabTestValues.findTestHistory}
  * returns. BCP results are Hashtables; the page cast every row to HashMap, so a BCP history failed with a
  * ClassCastException (CodeRabbit on #7019).
  *
@@ -31,7 +31,7 @@ class DisplayLabValueJspRegressionTest {
 
         assertThat(source)
                 .doesNotContainPattern("\\(\\s*HashMap\\s*\\)\\s*list\\.get")
-                .contains("ArrayList<Map<String, Serializable>> list = CommonLabTestValues.findValuesForTest(")
+                .contains("ArrayList<Map<String, Serializable>> list = history.values();")
                 .contains("Map<String, Serializable> hMap = list.get(k);");
     }
 }

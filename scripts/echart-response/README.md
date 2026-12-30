@@ -32,7 +32,7 @@ filter itself, writes and a final flush. The CSV shows UTF-16 code units, calls
 to the input writer, median thread CPU in microseconds and median thread
 allocation in bytes over 31 responses after 150 small or 25 large warmups.
 The two sizes approximate 20 and 2,890 notes. The 1,048,576-character case
-matches the buffer directive in `ChartNotesAjax.jsp`.
+matches the former buffer directive in `ChartNotesAjax.jsp`.
 
 Use an installed application for last-byte latency, throughput, concurrent
 worker CPU, heap use and failed-render checks. A faster replay alone cannot

@@ -39,6 +39,8 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.commn.dao.DxDao;
 import io.github.carlos_emr.carlos.commn.model.DxAssociation;
+import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.dxresearch.service.DxAssociationRebuildService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.JsonResponseWriter;
@@ -51,6 +53,9 @@ import org.apache.commons.csv.CSVFormat;
 import org.apache.commons.csv.CSVParser;
 import org.apache.commons.csv.CSVPrinter;
 import org.apache.commons.csv.CSVRecord;
+
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
@@ -77,7 +82,7 @@ public class dxResearchLoadAssociations2Action extends ActionSupport implements 
         String method = request.getParameter("method");
 
         if (method == null || method.isBlank()) {
-            checkPrivilege(request, PRIVILEGE_READ);
+            checkPrivilege(PRIVILEGE_READ);
             return SUCCESS;
         }
 
@@ -103,14 +108,14 @@ public class dxResearchLoadAssociations2Action extends ActionSupport implements 
             case "uploadFile" -> uploadFile();
             case "autoPopulateAssociations" -> autoPopulateAssociations();
             default -> {
-                checkPrivilege(request, PRIVILEGE_READ);
+                checkPrivilege(PRIVILEGE_READ);
                 yield SUCCESS;
             }
         };
      }
 
     public String getAllAssociations() throws IOException {
-        checkPrivilege(request, PRIVILEGE_READ);
+        checkPrivilege(PRIVILEGE_READ);
 
         //load associations
         List<DxAssociation> associations = dxDao.findAllAssociations();
@@ -132,9 +137,13 @@ public class dxResearchLoadAssociations2Action extends ActionSupport implements 
     }
 
     public String clearAssociations() throws IOException {
-        checkPrivilege(request, PRIVILEGE_UPDATE);
-
-        int recordsUpdated = dxDao.removeAssociations();
+        LoggedInInfo actor = checkPrivilege(PRIVILEGE_UPDATE);
+        requireAdminWrite(actor);
+        Integer recordsUpdated = transaction().execute(status -> {
+            int removed = dxDao.removeAssociations();
+            LogAction.addLogStrict(actor, LogConst.DELETE, "DxAssociation", null, null, "clear removed=" + removed);
+            return removed;
+        });
 
         Map<String, Integer> map = new HashMap<String, Integer>();
         map.put("recordsUpdated", recordsUpdated);
@@ -143,7 +152,7 @@ public class dxResearchLoadAssociations2Action extends ActionSupport implements 
     }
 
     public String addAssociation() throws IOException {
-        checkPrivilege(request, PRIVILEGE_WRITE);
+        checkPrivilege(PRIVILEGE_WRITE);
 
         DxAssociation dxa = new DxAssociation();
         dxa.setCodeType(request.getParameter("codeType"));
@@ -160,7 +169,7 @@ public class dxResearchLoadAssociations2Action extends ActionSupport implements 
     }
 
     public String export() throws IOException {
-        checkPrivilege(request, PRIVILEGE_READ);
+        checkPrivilege(PRIVILEGE_READ);
 
         List<DxAssociation> associations = dxDao.findAllAssociations();
 
@@ -181,11 +190,17 @@ public class dxResearchLoadAssociations2Action extends ActionSupport implements 
     }
 
     public String uploadFile() throws IOException {
-        checkPrivilege(request, PRIVILEGE_WRITE);
+        LoggedInInfo actor = checkPrivilege(PRIVILEGE_WRITE);
 
         if (file == null) {
             addActionError("File not uploaded.");
             return ERROR;
+        }
+
+        // Replacement (also the default when the mode is omitted) clears every mapping.
+        boolean replacing = isReplace();
+        if (replacing) {
+            requireAdminWrite(actor);
         }
 
         // Validate that the file is a valid uploaded file and prevent path traversal
@@ -212,10 +227,23 @@ public class dxResearchLoadAssociations2Action extends ActionSupport implements 
             }
         }
 
-        if (this.isReplace()) {
-            dxDao.removeAssociations();
+        if (replacing) {
+            transaction().executeWithoutResult(status -> {
+                int removed = dxDao.removeAssociations();
+                int imported = importAssociations(data);
+                LogAction.addLogStrict(actor, LogConst.UPDATE, "DxAssociation", null, null,
+                        "replace removed=" + removed + " imported=" + imported);
+            });
+        } else {
+            importAssociations(data);
         }
 
+        // The multipart form is a normal page submission, not an AJAX request.
+        return SUCCESS;
+    }
+
+    private int importAssociations(String[][] data) {
+        int imported = 0;
         for (int x = 1; x < data.length; x++) {
             if (data[x].length != 4) {
                 continue;
@@ -227,19 +255,17 @@ public class dxResearchLoadAssociations2Action extends ActionSupport implements 
             assoc.setDxCode(data[x][3]);
 
             dxDao.persist(assoc);
+            imported++;
         }
-
-        // The multipart form is a normal page submission, not an AJAX request.
-        // Render the refreshed list without prefixing its HTML with JSON.
-        return SUCCESS;
+        return imported;
     }
 
     public String autoPopulateAssociations() throws IOException {
-        checkPrivilege(request, PRIVILEGE_WRITE);
-
+        LoggedInInfo actor = checkPrivilege(PRIVILEGE_WRITE);
+        requireAdminWrite(actor);
         // Delete and rebuild in one transaction: a failure part way leaves the earlier entries in place.
         int recordsAdded = SpringUtils.getBean(DxAssociationRebuildService.class)
-                .rebuildAssociatedDiagnoses(LoggedInInfo.getLoggedInInfoFromSession(request));
+                .rebuildAssociatedDiagnoses(actor);
 
         Map<String, Integer> map = new HashMap<String, Integer>();
         map.put("recordsAdded", recordsAdded);
@@ -248,11 +274,39 @@ public class dxResearchLoadAssociations2Action extends ActionSupport implements 
         return NONE;
     }
 
+    private TransactionTemplate transaction() {
+        return new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class));
+    }
 
-    private void checkPrivilege(HttpServletRequest request, String privilege) {
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_dxresearch", privilege, null)) {
+    private void requireAdminWrite(LoggedInInfo actor) {
+        if (!hasAdminWrite(actor)) {
+            throw new SecurityException("missing required sec object (_admin w)");
+        }
+    }
+
+    private boolean hasAdminWrite(LoggedInInfo actor) {
+        return securityInfoManager.hasPrivilege(actor, "_admin", PRIVILEGE_WRITE, null);
+    }
+
+    public boolean isClearAllowed() {
+        return canAdminister(PRIVILEGE_UPDATE);
+    }
+
+    public boolean isBulkWriteAllowed() {
+        return canAdminister(PRIVILEGE_WRITE);
+    }
+
+    private boolean canAdminister(String privilege) {
+        LoggedInInfo actor = LoggedInInfo.getLoggedInInfoFromSession(request);
+        return hasAdminWrite(actor) && securityInfoManager.hasPrivilege(actor, "_dxresearch", privilege, null);
+    }
+
+    private LoggedInInfo checkPrivilege(String privilege) {
+        LoggedInInfo actor = LoggedInInfo.getLoggedInInfoFromSession(request);
+        if (!securityInfoManager.hasPrivilege(actor, "_dxresearch", privilege, null)) {
             throw new SecurityException("missing required sec object (_dxresearch " + privilege + ")");
         }
+        return actor;
     }
 
     /**

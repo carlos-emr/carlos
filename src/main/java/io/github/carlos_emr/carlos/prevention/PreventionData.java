@@ -319,6 +319,15 @@ public class PreventionData {
         return prevention == null || prevention.isDeleted() ? null : prevention.getPreventionType();
     }
 
+    /** Whether an authorized edit retains the recorded vaccine, lot and date at its original precision. */
+    public static boolean matchesRecordedLot(String id, String generic, String brand, String lot, String day) {
+        Prevention prevention = preventionDao.find(Integer.parseInt(id));
+        if (prevention == null || prevention.isDeleted() || !Objects.equals(generic, prevention.getSnomedId())
+                || !day.equals(dateOf(prevention).getOriginalValue())) return false;
+        Map<String, String> stored = getPreventionKeyValues(id);
+        return Objects.equals(brand, stored.get("brandSnomedId")) && lot.equals(stored.get("lot"));
+    }
+
     /** The owning patient demographic id of active prevention {@code id}, or null when missing or deleted. */
     public static Integer storedPreventionDemographicId(int id) {
         Prevention prevention = preventionDao.find(id);
@@ -572,7 +581,8 @@ public class PreventionData {
             List<Prevention> preventions = preventionType == null
                     ? preventionDao.findNotDeletedByDemographicId(demographicId)
                     : findHistory(preventionType, demographicId, clinical);
-            return displayRows(preventions, dob, formatsOf(preventions), ProviderData::getProviderName);
+            return displayRows(preventions, dob, formatsOf(preventions), ProviderData::getProviderName,
+                    clinical && "PAP".equals(preventionType));
         } catch (PreventionDatePrecisionException unsafeDate) {
             throw unsafeDate;
         } catch (Exception e) {
@@ -583,6 +593,11 @@ public class PreventionData {
     /** Both the standalone reader and the page render the same fields and date precision. */
     static ArrayList<Map<String, Object>> displayRows(List<Prevention> preventions, Date dob,
             Map<Integer, String> partialDateFormats, Function<String, String> providerName) {
+        return displayRows(preventions, dob, partialDateFormats, providerName, false);
+    }
+
+    private static ArrayList<Map<String, Object>> displayRows(List<Prevention> preventions, Date dob,
+            Map<Integer, String> partialDateFormats, Function<String, String> providerName, boolean includePapResult) {
         ArrayList<Map<String, Object>> list = new ArrayList<>(preventions.size());
         for (Prevention prevention : preventions) {
             Map<String, Object> h = new HashMap<String, Object>();
@@ -611,7 +626,13 @@ public class PreventionData {
             h.put("prevention_date_info", date);
             h.put("cds_imported", prevention.isCdsImported());
             // A dose given or a test done, not a refusal, an ineligible patient or "never remind".
-            h.put("complete", prevention.isComplete());
+            boolean complete = prevention.isComplete();
+            h.put("complete", complete);
+            if (includePapResult && complete) {
+                // History already fetches the extensions. Carry only the flag needed by the report.
+                String result = extensionValues(prevention.getPreventionExts()).get("result");
+                h.put("papResultPending", "pending".equalsIgnoreCase(StringUtils.trim(result)));
+            }
 
             h.put("comments", "");
             String age = date.isExact() ? "N/A" : "Unknown";

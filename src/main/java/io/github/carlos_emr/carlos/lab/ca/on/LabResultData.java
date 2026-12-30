@@ -204,6 +204,22 @@ public class LabResultData implements Comparable<LabResultData> {
 		return labType;
 	}
 
+    /**
+     * Keeps the stored status for display. Excelleris handlers decode OBR-25 before storage,
+     * so their completed and corrected reports follow the same listing policy as F and C.
+     * Only a completed correction is final when Ontario supplies two statuses.
+     *
+     * @param status report status from the chart or inbox query
+     */
+    public void applyListingReportStatus(String status) {
+        reportStatus = status;
+        finalRes = HRM.equals(labType) || switch (status) {
+            case "F", "C" -> true;
+            case "complete", "Completed", "corrected", "Corrected", "Completed/Corrected" -> HL7TEXT.equals(labType);
+            case null, default -> false;
+        };
+    }
+
     public boolean isFinal() {
         return finalRes;
     }

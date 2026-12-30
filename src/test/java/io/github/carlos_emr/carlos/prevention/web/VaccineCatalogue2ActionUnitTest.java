@@ -21,7 +21,7 @@ import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
-import java.util.Date;
+import java.sql.Date;
 import java.util.List;
 import java.util.Set;
 
@@ -125,17 +125,16 @@ class VaccineCatalogue2ActionUnitTest extends CarlosUnitTestBase {
         request.setParameter("method", "getLotNumberAndExpiryDates");
         request.setParameter("snomedConceptId", "123456");
         CVCMedication medication = mock(CVCMedication.class);
-        CVCMedicationLotNumber dated = mock(CVCMedicationLotNumber.class);
-        CVCMedicationLotNumber undated = mock(CVCMedicationLotNumber.class);
-        when(dated.getLotNumber()).thenReturn("A-DATED");
-        when(dated.getExpiryDate()).thenReturn(new Date(1798761600000L));
-        when(undated.getLotNumber()).thenReturn("B-UNDATED");
+        Date expiry = Date.valueOf("2027-01-01");
+        CVCMedicationLotNumber dated = new CVCMedicationLotNumber(null, "A-DATED", expiry);
+        CVCMedicationLotNumber undated = new CVCMedicationLotNumber(null, "B-UNDATED", null);
         when(medication.getLotNumberList()).thenReturn(Set.of(undated, dated));
         when(catalogue.getMedicationBySnomedConceptId("123456")).thenReturn(medication);
         action.execute();
         JsonNode lots = new ObjectMapper().readTree(response.getContentAsString());
         assertThat(lots.size()).isEqualTo(2);
-        assertThat(lots.get(0).get("expiryDate").get("time").asLong()).isEqualTo(1798761600000L);
+        assertThat(lots.get(0).get("expiryDate").get("time").asLong()).isEqualTo(expiry.getTime());
+        assertThat(lots.get(0).get("expiryDate").get("date").asText()).isEqualTo("2027-01-01");
         assertThat(lots.get(1).get("expiryDate").isNull()).isTrue();
     }
 

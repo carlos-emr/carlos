@@ -32,6 +32,7 @@
 
 package io.github.carlos_emr.carlos.commn.dao;
 
+import java.util.Date;
 import java.util.List;
 
 import jakarta.persistence.Query;
@@ -95,6 +96,54 @@ public class ProviderInboxRoutingDaoImpl extends AbstractDaoImpl<ProviderInboxIt
         List<ProviderInboxItem> results = query.getResultList();
 
         return results.size();
+    }
+
+    @Override
+    public long countLabsReceivedByProvider(String providerNo, Date start, Date exclusiveEnd) {
+        if (providerNo == null || providerNo.isBlank() || start == null || exclusiveEnd == null || !start.before(exclusiveEnd)) {
+            return 0;
+        }
+
+        // Match the inbox's received/created dates. The route timestamp changes on acknowledgement.
+        // Lab numbers are unique only within a source, and there can be duplicate routes.
+        long count = countReceived("""
+                select count(distinct p.labNo) from ProviderInboxItem p
+                join Hl7TextInfo info on info.labNumber = p.labNo
+                join Hl7TextMessage m on m.id = p.labNo
+                where p.providerNo = :provider and p.labType = 'HL7'
+                and m.created >= :start and m.created < :end
+                """, providerNo, start, exclusiveEnd);
+        count += countReceived("""
+                select count(distinct p.labNo) from ProviderInboxItem p
+                join LabPatientPhysicianInfo info on info.id = p.labNo
+                where p.providerNo = :provider and p.labType = 'CML'
+                and info.lastUpdateDate >= :start and info.lastUpdateDate < :end
+                """, providerNo, start, exclusiveEnd);
+        // MDS stores only the message date.
+        count += countReceived("""
+                select count(distinct p.labNo) from ProviderInboxItem p
+                join MdsMSH m on m.id = p.labNo
+                where p.providerNo = :provider and p.labType = 'MDS'
+                and m.dateTime >= :start and m.dateTime < :end
+                """, providerNo, start, exclusiveEnd);
+        if (LegacyLabInboxDao.hasPathNetTables(entityManager)) {
+            count += countReceived("""
+                    select count(distinct p.labNo) from ProviderInboxItem p
+                    join Hl7Msh msh on msh.messageId = p.labNo
+                    join Hl7Message m on m.id = p.labNo
+                    where p.providerNo = :provider and p.labType = 'BCP'
+                    and m.dateTime >= :start and m.dateTime < :end
+                    """, providerNo, start, exclusiveEnd);
+        }
+        return count;
+    }
+
+    private long countReceived(String hql, String providerNo, Date start, Date exclusiveEnd) {
+        return entityManager.createQuery(hql, Long.class)
+                .setParameter("provider", providerNo)
+                .setParameter("start", start)
+                .setParameter("end", exclusiveEnd)
+                .getSingleResult();
     }
 
     @Override

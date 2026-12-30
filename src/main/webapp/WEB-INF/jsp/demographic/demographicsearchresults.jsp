@@ -153,7 +153,7 @@
     String ptStatus = request.getParameter("ptstatus") == null ? "active" : request.getParameter("ptstatus");
     ;
 
-    java.util.ResourceBundle oscarResources = ResourceBundle.getBundle("oscarResources", request.getLocale());
+    java.util.ResourceBundle oscarResources = io.github.carlos_emr.carlos.utility.LocaleUtils.getBundle(request.getLocale());
     String noteReason = oscarResources.getString("encounter.noteReason.TelProgress");
 
     if (CarlosProperties.getInstance().getProperty("disableTelProgressNoteTitleInEncouterNotes") != null

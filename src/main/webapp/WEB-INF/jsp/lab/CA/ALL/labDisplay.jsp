@@ -236,6 +236,7 @@
     boolean isLinkedToDemographic = false;
     ArrayList<ReportStatus> ackList = null;
     String multiLabId = null;
+    String resolvedLabIds = null;
     MessageHandler handler = null;
     String hl7 = null;
     String reqID = null, reqTableID = null;
@@ -304,7 +305,7 @@
                     multiLabId.split(","), "HL7");
         }
         Hl7textResultsData.DisplayLabVersions display = Hl7textResultsData.getMatchingLabsForDisplay(segmentID);
-        String resolvedLabIds = display.labIds();
+        resolvedLabIds = display.labIds();
         versionChainReliable = versionChainReliable && display.reliable();
         if (!versionChainReliable) showAll = false;
         if (showAll) {
@@ -435,7 +436,8 @@ String strDate = nearFuture.format(formatter);
 
 TicklerManager ticklerManager= SpringUtils.getBean(TicklerManager.class);
 
-if (securityInfoManager.hasPrivilege(loggedInInfo, "_tickler", "r", demoI) && isLinkedToDemographic ) {
+if (isLinkedToDemographic && securityInfoManager.hasPrivilege(loggedInInfo, "_tickler", "r", null)
+        && securityInfoManager.hasPrivilege(loggedInInfo, "_tickler", "r", demoI)) {
     List<Tickler> ticklers = ticklerManager.search_tickler(loggedInInfo, demoI, MyDateFormat.getSysDate(strDate));
     List<Tickler> pendingTicklers = new java.util.ArrayList<>();
     for (Tickler t : ticklers) {
@@ -1246,6 +1248,8 @@ input[id^='acklabel_']{
 
 <!-- form forwarding of the lab -->
 <%
+    // In the All view show the report's follow-ups once, alongside the selected version.
+    int ticklerIndex = Arrays.asList(segmentIDs).indexOf(segmentID);
     for (int idx = 0; idx < segmentIDs.length; ++idx) {
 
         if (remoteFacilityIdString == null) {
@@ -2244,31 +2248,19 @@ input[id^='acklabel_']{
                             <td style="background-color:white; padding:0px; text-align:center;" colspan="2">
                                 <%
                                     String[] multiID = multiLabId.split(",");
-                                    boolean isTickler = false;
-
-                                    for (int mcount = 0; mcount < multiID.length; mcount++) {
-                                        if (demographicID != null && !demographicID.equals("")) {
-
-                                            List<Tickler> LabTicklers = null;
-                                            if (demographicID != null) {
-                                                LabTicklers = ticklerManager.getTicklerByLabIdAnyProvider(loggedInInfo, Integer.valueOf(multiID[mcount]), Integer.valueOf(demographicID));
-                                            }
-
-                                            if (LabTicklers != null && LabTicklers.size() > 0) {
-                                    if(!isTickler){
-                                        // Note: Opening divs (ticklerWrap, ticklerDisplay) are closed at lines 1464-1465
-%>
+                                    if (idx == ticklerIndex && isLinkedToDemographic) {
+                                        List<Tickler> labTicklers = ticklerManager.getTicklersForLabDisplay(loggedInInfo,
+                                                Integer.parseInt(segmentID), resolvedLabIds, demoI);
+                                        if (!labTicklers.isEmpty()) {
+                                %>
                             <div id="ticklerWrap" class="DoNotPrint">
 							    <h4 style="color:#fff"><a href="javascript:void(0)" id="open-ticklers" onclick="showHideItem('ticklerDisplay')">View Ticklers</a> Linked to this Lab</h4>
                                 <div id="ticklerDisplay" style="display:none">
-<%
-
-                                        isTickler = true;
-                                    }
+                                        <%
                                             String flag;
                                             String ticklerClass;
                                             String ticklerStatus;
-                                            for (Tickler tickler : LabTicklers) {
+                                            for (Tickler tickler : labTicklers) {
 
                                                 ticklerStatus = tickler.getStatus().toString();
                                                 if (!ticklerStatus.equals("C") && tickler.getPriority().toString().equals("High")) {
@@ -2309,19 +2301,13 @@ input[id^='acklabel_']{
                                         <br>
                                         <%
                                             }
-
-                                            }//no ticklers to display OR
-
-                                        }
-                                    }
-    if(isTickler){
-        // Note: Closing divs here (ticklerDisplay, ticklerWrap) were opened at lines 1407-1408
-    %>
+                                        %>
                                 </div><!-- end ticklerDisplay-->
                             </div><!-- end ticklerWrap-->
-    <%
-    }
-%>
+                                <%
+                                        }
+                                    }
+                                %>
 <security:oscarSec roleName="<%=roleName$%>" objectName="_tickler" rights="r">
     <% if (numTickler > 0 && !searchProviderNo.isEmpty() ) {%>
         <table style="width:100%;">

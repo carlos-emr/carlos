@@ -282,8 +282,16 @@ function insertEditControl() {
 		return scripts[scripts.length - 1];
 	})();
 	if (document.designMode) {
-        //console.log(editControlHTML);
-		_insertionPoint.insertAdjacentHTML('afterend', editControlHTML);
+		// eFormbox RTL 2.0 calls this in the head. Inserting after that script
+		// leaves both the paperclip and the editing iframe in a hidden head.
+		if (document.head.contains(_insertionPoint)) {
+			document.addEventListener('DOMContentLoaded', function () {
+				var mount = document.getElementById('edit-controllers') || document.body;
+				mount.insertAdjacentHTML('afterbegin', editControlHTML);
+			}, { once: true });
+		} else {
+			_insertionPoint.insertAdjacentHTML('afterend', editControlHTML);
+		}
 		//InitToolbarButtons(cfg_editorname);
 	} else {
 		// create a normal <textarea> if document.designMode does not exist

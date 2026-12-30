@@ -92,12 +92,15 @@
         response.sendError(HttpServletResponse.SC_FORBIDDEN, "Access denied");
         return;
     }
-    if (fdid != null && fdid > 0) {
-        EFormData owner = SpringUtils.getBean(EFormDataDao.class).find(fdid.intValue());
-        if (owner == null || !demographicNo.equals(owner.getDemographicId())) {
-            response.sendError(HttpServletResponse.SC_FORBIDDEN, "Access denied");
-            return;
-        }
+    if (fdid == null || fdid <= 0) {
+        response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+        out.print("Save the letter before attaching chart documents.");
+        return;
+    }
+    EFormData owner = SpringUtils.getBean(EFormDataDao.class).find(fdid.intValue());
+    if (owner == null || !demographicNo.equals(owner.getDemographicId())) {
+        response.sendError(HttpServletResponse.SC_FORBIDDEN, "Access denied");
+        return;
     }
 
     DocumentAttachmentManager attachmentManager = SpringUtils.getBean(DocumentAttachmentManager.class);
@@ -146,11 +149,11 @@
         }
     }
     List<EFormData> allEForms = securityInfoManager.hasPrivilege(loggedInInfo, "_eform", "r", null)
-            ? (fdid != null ? attachmentManager.getAllEFormsExpectFdid(loggedInInfo, demographicNo, fdid) : io.github.carlos_emr.carlos.eform.EFormUtil.listPatientEformsCurrent(demographicNo, true))
+            ? attachmentManager.getAllEFormsExpectFdid(loggedInInfo, demographicNo, fdid)
             : new ArrayList<>();
 
-    Set<String> attachedDocIds = fdid != null ? new HashSet<>(attachmentManager.getEFormAttachments(loggedInInfo, fdid, DocumentType.DOC, demographicNo)) : Collections.emptySet();
-    Set<String> attachedLabIds = canReadLabs && fdid != null && fdid > 0
+    Set<String> attachedDocIds = new HashSet<>(attachmentManager.getEFormAttachments(loggedInInfo, fdid, DocumentType.DOC, demographicNo));
+    Set<String> attachedLabIds = canReadLabs
             ? new HashSet<>(attachmentManager.getEFormAttachments(loggedInInfo, fdid, DocumentType.LAB, demographicNo))
             : Collections.emptySet();
     Set<String> offeredLabIds = new HashSet<>();
@@ -163,8 +166,8 @@
     pageContext.setAttribute("unavailableLabIds", unavailableLabIds);
     pageContext.setAttribute("shownLabIds", attachedLabIds);
     pageContext.setAttribute("attachmentLocale", LocaleUtils.resolveBundleLocale(request));
-    Set<String> attachedHrmIds = fdid != null ? new HashSet<>(attachmentManager.getEFormAttachments(loggedInInfo, fdid, DocumentType.HRM, demographicNo)) : Collections.emptySet();
-    Set<String> attachedEFormIds = fdid != null ? new HashSet<>(attachmentManager.getEFormAttachments(loggedInInfo, fdid, DocumentType.EFORM, demographicNo)) : Collections.emptySet();
+    Set<String> attachedHrmIds = new HashSet<>(attachmentManager.getEFormAttachments(loggedInInfo, fdid, DocumentType.HRM, demographicNo));
+    Set<String> attachedEFormIds = new HashSet<>(attachmentManager.getEFormAttachments(loggedInInfo, fdid, DocumentType.EFORM, demographicNo));
     Set<String> attachedFormIds = new HashSet<>();
     Set<String> currentFormIds = new HashSet<>();
     List<EctFormData.PatientForm> attachedOlderForms = new ArrayList<>();
@@ -175,22 +178,20 @@
     for (EctFormData.PatientForm form : allFormVersions) {
         allFormVersionsById.put(form.getFormId(), form);
     }
-    if (fdid != null) {
-        try {
-            for (EctFormData.PatientForm form : attachmentManager.getFormsAttachedToEForms(loggedInInfo, fdid, DocumentType.FORM, demographicNo)) {
-                String attachedFormId = form.getFormId();
-                attachedFormIds.add(attachedFormId);
-                if (!currentFormIds.contains(attachedFormId)) {
-                    EctFormData.PatientForm attachedOlderForm = allFormVersionsById.get(attachedFormId);
-                    if (attachedOlderForm != null) {
-                        attachedOlderForms.add(attachedOlderForm);
-                    }
+    try {
+        for (EctFormData.PatientForm form : attachmentManager.getFormsAttachedToEForms(loggedInInfo, fdid, DocumentType.FORM, demographicNo)) {
+            String attachedFormId = form.getFormId();
+            attachedFormIds.add(attachedFormId);
+            if (!currentFormIds.contains(attachedFormId)) {
+                EctFormData.PatientForm attachedOlderForm = allFormVersionsById.get(attachedFormId);
+                if (attachedOlderForm != null) {
+                    attachedOlderForms.add(attachedOlderForm);
                 }
             }
-        } catch (HistoryUnavailable unavailable) {
-            MiscUtils.getLogger().warn("Attached encounter forms unavailable for eForm attachment picker (state={})", unavailable.problem().state());
-            if (formsUnavailableWarning == null) formsUnavailableWarning = unavailable.problem().clinical();
         }
+    } catch (HistoryUnavailable unavailable) {
+        MiscUtils.getLogger().warn("Attached encounter forms unavailable for eForm attachment picker (state={})", unavailable.problem().state());
+        if (formsUnavailableWarning == null) formsUnavailableWarning = unavailable.problem().clinical();
     }
     pageContext.setAttribute("formsUnavailableWarning", formsUnavailableWarning);
 %>
@@ -202,6 +203,7 @@
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
     <meta charset="UTF-8">
     <title>Attach Files to Letter</title>
+    <script defer src="../eform/attachEform.js"></script>
     <style>
         body { font-family: Helvetica, Arial, sans-serif; font-size: 12px; margin: 10px; }
         h3 { margin: 0 0 8px; }
@@ -226,9 +228,7 @@
 
     <form method="post" action="../eform/attachDoc">
         <input type="hidden" name="demoNo" value="<carlos:encode value='<%= demoNo %>' context="htmlAttribute"/>">
-        <% if (fdid != null) { %>
         <input type="hidden" name="requestId" value="<%= fdid %>">
-        <% } %>
 
         <div class="section">
             <h4 class="doc">Documents</h4>
@@ -371,6 +371,7 @@
         </div>
 
         <div class="actions">
+            <p id="attachmentStatus" role="alert"></p>
             <input type="submit" class="btn" value="Attach Selected">
             <input type="button" class="btn" value="Close" onclick="window.close();">
         </div>
