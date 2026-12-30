@@ -4,6 +4,7 @@
  */
 package io.github.carlos_emr.carlos.lab.ca.all;
 
+import io.github.carlos_emr.carlos.commn.model.Tickler;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.Factory;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandler;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.PathL7EmbeddedDocumentMessage;
@@ -85,6 +86,23 @@ class LabViewerAndPreviewJspIntegrationTest {
         String script = pages.preview(lab, "101").select("script").stream()
                 .flatMap(element -> element.dataNodes().stream()).map(DataNode::getWholeData).collect(joining());
         assertThat(script.contains("labCommentProviderNo = '" + LabReportPages.PROVIDER + "';")).isTrue();
+    }
+
+    @Test
+    void shouldShowTheSameLinkedTicklersOnce_whenPreviewingOrComparingACorrection() throws Exception {
+        int earlier = pages.store("HL7", PLAIN);
+        int current = pages.store("HL7", PLAIN.replace("6.9", "5.9"));
+        int unrelated = pages.store("HL7", PLAIN.replace("FAKE1", "FAKE10"));
+        Tickler followUp = new Tickler();
+        followUp.setMessage("FAKE follow-up <review>");
+        pages.linkVersions(earlier, current, List.of(followUp));
+
+        // Even an explicit comparison cannot add a report to the tickler lookup.
+        for (Document page : List.of(pages.preview(current), pages.viewer(current),
+                pages.comparison(current, earlier + "," + current + "," + unrelated))) {
+            assertThat(page.select("#ticklerDisplay td[colspan=4]").eachText())
+                    .containsExactly("FAKE follow-up <review>");
+        }
     }
 
     @Test
