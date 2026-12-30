@@ -132,7 +132,7 @@ async function checkMissingChart(context, recorder) {
     assert(await page.locator('form, #searchString, #searchDrug3Wrapper').count() === 0,
       'Prescribing controls rendered for an unavailable chart');
     await link.click();
-    await page.locator('form[name="titlesearch"] #keyword').waitFor({ state: 'visible', timeout: 30000 });
+    await page.locator('form[name="titlesearch"] input#keyword[name="keyword"]').waitFor({ state: 'visible', timeout: 30000 });
     await assertNotErrorPage(page, 'Return to Patient Search');
   } finally {
     await page.close();
