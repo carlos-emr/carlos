@@ -4211,6 +4211,7 @@ function updateCPPNote() {
         }
 
         origCaseNote = $F(caseNote);
+        departingNote = {editor: $(caseNote), text: origCaseNote};
         caseMgtEntryfrm.submit();
 
         // A note add-on runs only if its page registered it here by name. The attribute used to be
@@ -4253,6 +4254,7 @@ function updateCPPNote() {
     }
 
     var closeWithoutSaveMsg;
+    var departingNote = null;
     /**
      * The encounter window: the ChartSpace page when the chart is in its notes frame (#4349), and
      * this window otherwise, including where no distinct top window is reachable.
@@ -4282,6 +4284,8 @@ function updateCPPNote() {
     function closeEnc(e) {
         Event.stop(e);
         if (prepareToLeaveEncounter()) {
+            var editor = $(caseNote);
+            departingNote = editor && {editor: editor, text: editor.value};
             encounterWindow().close();
         }
         return false;
@@ -5221,7 +5225,7 @@ function autoSave() {
     var pendingDraft = acknowledgedDrafts.get(editor);
     var resentAfterLateRelease = !!(pendingDraft && pendingDraft.noteId === String(nId)
         && pendingDraft.resentAfterLateRelease);
-    var operation = { cancelled: false, editor: editor, noteId: String(nId) };
+    var operation = { cancelled: false, editor: editor, noteId: String(nId), text: submittedText };
     autoSaveOperation = operation;
     function currentEditor() {
         return !operation.cancelled && autoSaveOperation === operation
@@ -5367,19 +5371,22 @@ function autoSave() {
     // minute, and the report must still go out on each of those.
     var noteLockRenewalTimer = setInterval(renewNoteLock, 15000);
 
+    function draftTextChanged(editor) {
+        var noteId = document.forms.caseManagementEntryForm?.noteId?.value;
+        var nId = String(noteId < 0 ? 0 : noteId);
+        var acknowledged = acknowledgedDrafts.get(editor);
+        // A confirmed draft can be newer than the chart note used by explicit Save and Discard.
+        return acknowledged && acknowledged.noteId === nId
+            ? acknowledged.needsRetry || acknowledged.text !== editor.value
+            : origCaseNote !== editor.value;
+    }
+
     function backup() {
         var editor = $(caseNote);
         if (!editor) return;
-        var form = document.forms["caseManagementEntryForm"];
-        var nId = form.noteId.value < 0 ? 0 : form.noteId.value;
-        var acknowledged = acknowledgedDrafts.get(editor);
-        // A confirmed draft can be newer than the chart note used by explicit Save and Discard.
-        var draftChanged = acknowledged && acknowledged.noteId === String(nId)
-            ? acknowledged.needsRetry || acknowledged.text !== editor.value
-            : origCaseNote !== editor.value;
         // The date comes with the note's other fields, after the editor, and may not come at all.
         var observationDate = $("observationDate");
-        if (draftChanged || (observationDate && origObservationDate != observationDate.value)) {
+        if (draftTextChanged(editor) || (observationDate && origObservationDate != observationDate.value)) {
             autoSave();
         }
 
@@ -6213,7 +6220,17 @@ function autoSave() {
     }
 
     window.addEventListener("beforeunload", function (event) {
-        if (noteSaveAwaitingConfirmation || heldNoteInsertions.length) {
+        // Exit already asked, and Sign & Save submits this text. Never exempt subsequent edits.
+        var departing = departingNote;
+        departingNote = null;
+        var editor = $(caseNote);
+        var checkDraft = !window.chartSpaceNotesOnly && editor
+            && !(departing && departing.editor === editor && departing.text === editor.value);
+        // A pending POST can still overwrite a reversion to the last acknowledged text.
+        var pending = autoSaveOperation;
+        if (noteSaveAwaitingConfirmation || heldNoteInsertions.length
+                || (checkDraft && (draftTextChanged(editor)
+                    || (pending && pending.editor === editor && pending.text !== editor.value)))) {
             event.preventDefault();
             event.returnValue = true;
         }
