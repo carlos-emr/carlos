@@ -121,7 +121,7 @@ function quirksEmulation(html) {
 function readForm(file) {
   const bytes = fs.readFileSync(file);
   try {
-    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
   } catch {
     return bytes.toString('latin1');
   }
@@ -233,7 +233,13 @@ async function survey(forms, { javaScript, workers, media = 'screen', onProgress
       if (url.pathname === '/form.html') {
         return route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: served });
       }
-      const name = (url.searchParams.get('imagefile') || decodeURIComponent(url.pathname.split('/').pop() || ''))
+      let baseName;
+      try {
+        baseName = decodeURIComponent(url.pathname.split('/').pop() || '');
+      } catch {
+        return route.fulfill({ status: 400, body: '' });
+      }
+      const name = (url.searchParams.get('imagefile') || baseName)
         .replace(/^\$\{oscar_image_path\}/, '').toLowerCase();
       const file = folder.get(name) || fallback.get(name);
       if (!file) return route.fulfill({ status: 404, body: '' });
@@ -379,7 +385,7 @@ async function main(argv) {
   if (args.out) fs.writeFileSync(args.out, JSON.stringify(results, null, 1));
 }
 
-module.exports = { carlosDocumentString, addPxToUnitlessLengths, quirksEmulation, bucket, compare, QUIRKS_UA_RULES };
+module.exports = { readForm, carlosDocumentString, addPxToUnitlessLengths, quirksEmulation, bucket, compare, QUIRKS_UA_RULES };
 
 if (require.main === module) {
   main(process.argv.slice(2)).catch((error) => {

@@ -82,9 +82,9 @@ public final class EFormLegacyLayout {
                 data.setWholeData(addPixels(data.getWholeData()));
             }
         }
-        for (Element link : document.select("link[rel=stylesheet][href]:not([integrity])")) {
-            String href = link.attr("href");
-            if (FORM_STYLESHEET.matcher(href).matches()) {
+        for (Element link : document.select("link[rel][href]:not([integrity])")) {
+            String href = link.attr("href").trim();
+            if (EFormAssetReferences.isStylesheetRelation(link.attr("rel")) && FORM_STYLESHEET.matcher(href).matches()) {
                 int fragment = href.indexOf('#');
                 int end = fragment < 0 ? href.length() : fragment;
                 link.attr("href", href.substring(0, end) + "&" + CSS_FLAG + "=1" + href.substring(end));
@@ -95,8 +95,11 @@ public final class EFormLegacyLayout {
 
     // Limit the flag to eForm asset handlers, leaving the toolbar, bundled libraries and external URLs alone.
     private static final Pattern FORM_STYLESHEET = Pattern.compile(
-            "(?!//)(?:/[^?#:]*?/|/|\\.\\./)?(?:eform/displayImage(?:\\.do)?|EFormImageViewForPdfGenerationServlet)"
-                    + "\\?imagefile=[^&#]+\\.css(?:[&#].*)?", Pattern.CASE_INSENSITIVE);
+            "(?:"
+                    + "(?:\\./)?displayImage(?:\\.do)?"
+                    + "|\\.\\./eform/displayImage(?:\\.do)?"
+                    + "|/(?!/)(?:[^?#:]*?/)?(?:eform/displayImage(?:\\.do)?|EFormImageViewForPdfGenerationServlet)"
+                    + ")\\?imagefile=[^&#]+\\.css(?:[&#].*)?", Pattern.CASE_INSENSITIVE);
 
     /**
      * Keep the same asset authorization, base URL and encoding as an ordinary stylesheet.

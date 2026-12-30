@@ -32,6 +32,8 @@ import java.nio.charset.StandardCharsets;
 import org.jsoup.Jsoup;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 @Tag("unit")
 @Tag("eform")
@@ -63,6 +65,16 @@ class EFormLegacyLayoutUnitTest {
                 "/carlos/eform/displayImage?imagefile=clinic.css&carlosQuirks=1#part");
         assertThat(doc.select("script").first().data()).contains("top:8\"");
         assertThat(doc.select("textarea").text()).isEqualTo("width:20");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"displayImage", "./displayImage.do", "../eform/displayImage",
+            "/eform/displayImage", "/carlos/eform/displayImage.do", "/carlos/EFormImageViewForPdfGenerationServlet"})
+    void shouldRewriteClinicStylesheets_forViewerAndPdfRoutes(String route) {
+        String address = route + "?imagefile=clinic.css";
+        var document = Jsoup.parse("<link rel='alternate stylesheet' href='" + address + "'>");
+        EFormLegacyLayout.apply(document);
+        assertThat(document.selectFirst("link").attr("href")).isEqualTo(address + "&carlosQuirks=1");
     }
 
     @Test

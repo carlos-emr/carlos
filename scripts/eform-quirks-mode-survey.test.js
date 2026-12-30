@@ -10,7 +10,7 @@ const test = require('node:test');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const { carlosDocumentString, addPxToUnitlessLengths, quirksEmulation, bucket } = require('./eform-quirks-mode-survey');
+const { readForm, carlosDocumentString, addPxToUnitlessLengths, quirksEmulation, bucket } = require('./eform-quirks-mode-survey');
 
 const ROOT = path.join(__dirname, '..');
 const read = (relative) => fs.readFileSync(path.join(ROOT, relative), 'utf8');
@@ -42,8 +42,12 @@ test('a comment before the authored doctype is enough for CARLOS to add its own'
   assert.ok(carlosDocumentString(commented).startsWith('<!DOCTYPE html>\n<!-- version 4 -->'));
 });
 
-test('Java trim() does not strip a byte order mark, so a form starting with one gets a doctype', () => {
-  assert.ok(carlosDocumentString('\ufeff<!DOCTYPE html><html></html>').startsWith('<!DOCTYPE html>\n\ufeff'));
+test('a UTF-8 byte order mark survives file decoding and triggers the Java prepend rule', (t) => {
+  const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'eform-quirks-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, 'bom.html');
+  fs.writeFileSync(file, '\ufeff<!DOCTYPE html><html></html>');
+  assert.ok(carlosDocumentString(readForm(file)).startsWith('<!DOCTYPE html>\n\ufeff'));
 });
 
 test('unitless lengths gain px, and zero, line-height, units and colours are left alone', () => {
