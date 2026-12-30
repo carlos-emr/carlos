@@ -1,0 +1,152 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "83f1588a1748f28078facff887e4cf340d0ee0c2",
+  "comparisonSha256": "fe5b4fe75622763a2eca72b525f2d93e1b3188dd46da644a897bfec9e7428050",
+  "baselineCommit": "5d8163710a9864d30bc459ae5ccd284cc8d3d494",
+  "baselineSourceTree": "83f1588a1748f28078facff887e4cf340d0ee0c2",
+  "baselineReportSha256": "0593255fb05481e975b3b3afbf6e27c9d4e0ea9ba0e243c0985b6abb2ab289d1",
+  "baselineLane": "Issue #7688. Focused patient list, lab version, document, prevention, CDS and JSP regression suites on JDK 25 with Maven Surefire and JaCoCo 0.8.16. Clean package (967 tests) and additional related suites (330 tests), no failures or skips. Retain higher existing floors.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/CVCMappingDao.java": {
+      "executableLines": 2,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "413d210cbbf98f6a64f90a528765dbeb39203ad8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/CVCMappingDaoImpl.java": {
+      "executableLines": 41,
+      "lines": 80.48780487804878,
+      "instructions": 75.98039215686275,
+      "branches": 100.0,
+      "sourceBlob": "6bb35154dff780455b0af47e23932a17ad34fd5f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DHIRSubmissionLogDao.java": {
+      "executableLines": 0,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "fe7f6b4e0744d59aca245388c24499a91091af3d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DHIRSubmissionLogDaoImpl.java": {
+      "executableLines": 30,
+      "lines": 50.0,
+      "instructions": 56.0,
+      "branches": 75.0,
+      "sourceBlob": "fde5e8a97d3e00cf2776b779537cfa8d5aee2e0c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/Hl7TextInfoDao.java": {
+      "executableLines": 4,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "1254b9d2c4c861836203a09cf71a6125ca85b7cf"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/Hl7TextInfoDaoImpl.java": {
+      "executableLines": 264,
+      "lines": 64.01515151515152,
+      "instructions": 65.55819477434679,
+      "branches": 65.0,
+      "sourceBlob": "6c2abab60523841fc7d4640442e3c326ae69b3d2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/Hl7TextMessageDao.java": {
+      "executableLines": 1,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "425def11f5011d1d8e27bf5028a608366a97b91a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/Hl7TextMessageDaoImpl.java": {
+      "executableLines": 50,
+      "lines": 56.0,
+      "instructions": 57.5,
+      "branches": 78.57142857142857,
+      "sourceBlob": "2d13e54d3de7dcf4669ddd485daae238414a0542"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/PatientLabRoutingDao.java": {
+      "executableLines": 1,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "8af69b721f231defefb1f227bf78956af479044a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/PatientLabRoutingDaoImpl.java": {
+      "executableLines": 131,
+      "lines": 61.06870229007634,
+      "instructions": 61.67471819645733,
+      "branches": 86.66666666666667,
+      "sourceBlob": "2366bd8fa1a139e52fe4e224fb0aed5f02d886d1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/EDocUtil.java": {
+      "executableLines": 809,
+      "lines": 32.26205191594561,
+      "instructions": 31.348148148148148,
+      "branches": 32.96296296296296,
+      "sourceBlob": "8f073032c68357d311f7c08a5e52a56b372b2f21"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/LabServiceDateCache.java": {
+      "executableLines": 114,
+      "lines": 100.0,
+      "instructions": 97.87644787644787,
+      "branches": 89.39393939393939,
+      "sourceBlob": "7b35c9b20ef205a6351ee171fb97048217bf9771"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/Hl7textResultsData.java": {
+      "executableLines": 838,
+      "lines": 70.40572792362768,
+      "instructions": 70.2595688517378,
+      "branches": 63.96011396011396,
+      "sourceBlob": "b05fa0dfd407ff967613fb4fa534f49bc14b75cd"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/Factory.java": {
+      "executableLines": 187,
+      "lines": 59.893048128342244,
+      "instructions": 64.63730569948187,
+      "branches": 54.23728813559322,
+      "sourceBlob": "af853cf58f1bff3451b6fab00102c6fb27a0fd30"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/GDMLHandler.java": {
+      "executableLines": 471,
+      "lines": 47.55838641188959,
+      "instructions": 55.395996518711925,
+      "branches": 50.0,
+      "sourceBlob": "72192343ae1b8cf44724cc667e82a2da0a367e6a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/on/CommonLabResultData.java": {
+      "executableLines": 808,
+      "lines": 64.97524752475248,
+      "instructions": 62.550790067720094,
+      "branches": 49.75609756097561,
+      "sourceBlob": "1918250e85d7adb7b8e81f6376e52cda88197694"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/service/LabPatientAccess.java": {
+      "executableLines": 98,
+      "lines": 93.87755102040816,
+      "instructions": 90.4059040590406,
+      "branches": 80.9090909090909,
+      "sourceBlob": "66e1238aa6b17afa55e7fe7e74fa8d1f61096746"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/DHIRSubmissionManager.java": {
+      "executableLines": 54,
+      "lines": 88.88888888888889,
+      "instructions": 92.1259842519685,
+      "branches": 100.0,
+      "sourceBlob": "a83eeef069dc2091ea4245f01dc82909c8197372"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prevention/PreventionData.java": {
+      "executableLines": 445,
+      "lines": 77.52808988764045,
+      "instructions": 77.09022201228153,
+      "branches": 69.54887218045113,
+      "sourceBlob": "1d5b14d48c5f154c8fbf965e2eae7a8bad8a51c2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prevention/PreventionPageData.java": {
+      "executableLines": 63,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "94d395bb5e99ffa1f51eb24ec3c4c4c5efecbc56"
+    }
+  }
+}
