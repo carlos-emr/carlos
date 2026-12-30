@@ -32,6 +32,7 @@
 
 package io.github.carlos_emr.carlos.commn.dao;
 
+import java.util.Date;
 import java.util.List;
 
 import io.github.carlos_emr.carlos.commn.model.ProviderInboxItem;
@@ -48,6 +49,17 @@ public interface ProviderInboxRoutingDao extends AbstractDao<ProviderInboxItem> 
     public boolean hasProviderBeenLinkedWithDocument(String docType, Integer docId, String providerNo);
 
     public int howManyDocumentsLinkedWithAProvider(String providerNo);
+
+    /**
+     * Counts distinct electronic lab reports routed to this provider by the inbox receipt date.
+     * Includes all lab workflow states and sources, even if a feed has since been disabled.
+     *
+     * @param providerNo provider selected in the usage report
+     * @param start first instant of the reporting period, inclusive
+     * @param exclusiveEnd midnight after the selected last day
+     * @return number of reports, or zero for a missing provider or incomplete or empty period
+     */
+    long countLabsReceivedByProvider(String providerNo, Date start, Date exclusiveEnd);
 
 	public List<ProviderInboxItem> findDocumentsLinkedWithProvider(String docType, Integer docId, String providerNo);
 

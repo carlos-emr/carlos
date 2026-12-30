@@ -107,7 +107,7 @@ final class SigPhraseScan {
     void add(SigPhrase phrase) {
         int numInName = state.numberInName();
         if (phrase instanceof Dose && numInName >= 0) {
-            buffer.append(new SigPhrase.Doubtful(SigDoubt.UNREAD_NUMBER, tokens.at(numInName).text()));
+            buffer.append(new SigPhrase.Doubtful(SigDoubt.UNREAD_NUMBER, tokens.originalWord(numInName)));
             state.clearNumberInName();
         }
         if (phrase instanceof SigPhrase.Joint joint) {
@@ -128,7 +128,12 @@ final class SigPhraseScan {
     }
 
     void doubt(SigDoubt why, int i) {
-        add(new SigPhrase.Doubtful(why, tokens.at(i).text()));
+        add(new SigPhrase.Doubtful(why, tokens.originalWord(i)));
+    }
+
+    /** Quote the whole unresolved phrase, including the verb, in the card's existing unread-text notice. */
+    void doubt(SigDoubt why, int from, int next) {
+        add(new SigPhrase.Doubtful(why, tokens.span(from, next).words()));
     }
 
     void recordWithheld(SigDoubt why, String text) {
@@ -146,11 +151,15 @@ final class SigPhraseScan {
     }
 
     void join(SigPhrase.Link link) {
-        add(new SigPhrase.Joint(link));
+        int i = state.position();
+        // Keep the source of a possible new course. Bound the quote even for long run-on directions.
+        boolean candidate = link == SigPhrase.Link.AND && has(Course.class) && tokens.is(i, "and", "&");
+        int end = Math.min(tokens.sentenceEnd(i), i + 12);
+        add(new SigPhrase.Joint(link, candidate && end > i ? tokens.span(i, end) : null));
     }
 
     void leaveUnexplained(int i) {
-        buffer.leaveUnexplained(tokens.at(i).text());
+        buffer.leaveUnexplained(tokens.originalWord(i));
     }
 
     void replaceLast(SigPhrase phrase) {

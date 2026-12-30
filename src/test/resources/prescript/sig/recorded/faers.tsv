@@ -2676,7 +2676,7 @@ directions	quantity	reason	dose	frequency	length	question
 1 g/kg	none	NO_DOSE				
 1 gm	none	STRENGTH_UNKNOWN				
 1 gram	none	STRENGTH_UNKNOWN				
-1 gram 1 every 1 Days	none	NO_LENGTH	1	OD		
+1 gram 1 every 1 Days	none	UNREAD_TEXT: 1 gram 1				
 1 gram daily	none	STRENGTH_UNKNOWN		OD		
 1 gram per day	none	STRENGTH_UNKNOWN		OD		
 1 gram per kilogram	none	NO_DOSE				
@@ -3130,7 +3130,7 @@ directions	quantity	reason	dose	frequency	length	question
 1.0 Dosage forms, 1 every 1 Days	none	UNREAD_TEXT: 1.0	1	OD		
 1.0 G, QD	none	STRENGTH_UNKNOWN		OD		
 1.0 Gram	none	STRENGTH_UNKNOWN				
-1.0 Gram 1 every 1 Days	none	NO_LENGTH	1	OD		
+1.0 Gram 1 every 1 Days	none	UNREAD_TEXT: 1.0 Gram 1				
 1.0 MG	none	STRENGTH_UNKNOWN				
 1.0 MG, BID	none	STRENGTH_UNKNOWN		BID		
 1.0 MG, DAILY	none	STRENGTH_UNKNOWN		OD		
@@ -3138,7 +3138,7 @@ directions	quantity	reason	dose	frequency	length	question
 1.0 MG, TID	none	STRENGTH_UNKNOWN		TID		
 1.0 MG, UNK	none	STRENGTH_UNKNOWN				
 1.0 Milligram	none	STRENGTH_UNKNOWN				
-1.0 Milligram 1 every 1 Days	none	NO_LENGTH	1	OD		
+1.0 Milligram 1 every 1 Days	none	UNREAD_TEXT: 1.0 Milligram 1				
 1.0 OR 0.5 G IN THREE CONSECUTIVE DAYS	none	STRENGTH_UNKNOWN			3 D	
 1.0 dosage form	none	UNREAD_TEXT: 1.0				
 1.0 dosage form, 1 every 1 Days	none	UNREAD_TEXT: 1.0	1	OD		
@@ -4111,7 +4111,7 @@ directions	quantity	reason	dose	frequency	length	question
 10 mg	none	STRENGTH_UNKNOWN				
 10 mg (1-0-0-0)	none	UNREAD_TEXT: 1				
 10 mg (10 MG 1+1+2 TBL)	none	UNREAD_TEXT: 1				
-10 mg 1 every 1 Days	none	NO_LENGTH	1	OD		
+10 mg 1 every 1 Days	none	UNREAD_TEXT: 10 mg 1				
 10 mg DAILY	none	STRENGTH_UNKNOWN		OD		
 10 mg PRN	none	STRENGTH_UNKNOWN				
 10 mg QD	none	STRENGTH_UNKNOWN		OD		
@@ -4290,8 +4290,8 @@ directions	quantity	reason	dose	frequency	length	question
 10 milligram (T3)	none	STRENGTH_UNKNOWN				
 10 milligram (Tablet)	none	STRENGTH_UNKNOWN				
 10 milligram (tablet)	none	STRENGTH_UNKNOWN				
-10 milligram 1 every 1 Days	none	NO_LENGTH	1	OD		
-10 milligram 1 every 1 days	none	NO_LENGTH	1	OD		
+10 milligram 1 every 1 Days	none	UNREAD_TEXT: 10 milligram 1				
+10 milligram 1 every 1 days	none	UNREAD_TEXT: 10 milligram 1				
 10 milligram as needed	none	STRENGTH_UNKNOWN				
 10 milligram daily	none	STRENGTH_UNKNOWN		OD		
 10 milligram once a day	none	STRENGTH_UNKNOWN		OD		
@@ -4476,7 +4476,7 @@ directions	quantity	reason	dose	frequency	length	question
 10-650 mg	none	STRENGTH_UNKNOWN				
 10.0 MG, QD	none	STRENGTH_UNKNOWN		OD		
 10.0 Milligram	none	STRENGTH_UNKNOWN				
-10.0 Milligram 1 every 1 Days	none	NO_LENGTH	1	OD		
+10.0 Milligram 1 every 1 Days	none	UNREAD_TEXT: 10.0 Milligram 1				
 10.0 Milligram, 1 every 1 Days	none	NO_LENGTH	1	OD		
 10.0 mg	none	STRENGTH_UNKNOWN				
 10.0 mg, QD	none	STRENGTH_UNKNOWN		OD		
@@ -5062,7 +5062,7 @@ directions	quantity	reason	dose	frequency	length	question
 100 milligram	none	STRENGTH_UNKNOWN				
 100 milligram (1-0-0-0)	none	UNREAD_TEXT: 1				
 100 milligram (100 mg)	none	STRENGTH_UNKNOWN				
-100 milligram 1 every 1 Days	none	NO_LENGTH	1	OD		
+100 milligram 1 every 1 Days	none	UNREAD_TEXT: 100 milligram 1				
 100 milligram daily	none	STRENGTH_UNKNOWN		OD		
 100 milligram every 1 day	none	STRENGTH_UNKNOWN		OD		
 100 milligram per day	none	STRENGTH_UNKNOWN		OD		
@@ -5210,7 +5210,7 @@ directions	quantity	reason	dose	frequency	length	question
 100-62.5 BLST W/DEV	none	UNREAD_TEXT: 100				
 100.0 MILLIGRAM	none	STRENGTH_UNKNOWN				
 100.0 Milligram	none	STRENGTH_UNKNOWN				
-100.0 Milligram 1 every 1 Days	none	NO_LENGTH	1	OD		
+100.0 Milligram 1 every 1 Days	none	UNREAD_TEXT: 100.0 Milligram 1				
 100.0 mg	none	STRENGTH_UNKNOWN				
 100.0 milligram	none	STRENGTH_UNKNOWN				
 100.00 MG/ML	none	NO_DOSE				
@@ -5454,7 +5454,7 @@ directions	quantity	reason	dose	frequency	length	question
 1000 mcg, bid	none	STRENGTH_UNKNOWN		bid		
 1000 mcg/ml	none	NO_DOSE				
 1000 mg	none	STRENGTH_UNKNOWN				
-1000 mg 1 every 15 Days	none	NO_LENGTH	1	every 15 days		
+1000 mg 1 every 15 Days	none	UNREAD_TEXT: 1000 mg 1				
 1000 mg Day 1 and 15	none	STRENGTH_UNKNOWN		2 days of 15	15 D	
 1000 mg Day 1 and Day 15	none	STRENGTH_UNKNOWN		2 days of 15	15 D	
 1000 mg Day 1 and day 15	none	STRENGTH_UNKNOWN		2 days of 15	15 D	
@@ -5527,7 +5527,7 @@ directions	quantity	reason	dose	frequency	length	question
 1000 microgram, Once a Day	none	STRENGTH_UNKNOWN		OD		
 1000 microgram, qd	none	STRENGTH_UNKNOWN		OD		
 1000 milligram	none	STRENGTH_UNKNOWN				
-1000 milligram 2 every 1 Days	none	NO_LENGTH	2	OD		
+1000 milligram 2 every 1 Days	none	UNREAD_TEXT: 1000 milligram 2				
 1000 milligram per day	none	STRENGTH_UNKNOWN		OD		
 1000 milligram, 1 every 1 Days	none	NO_LENGTH	1	OD		
 1000 milligram, 1 every 1 day	none	NO_LENGTH	1	OD		
@@ -5592,7 +5592,7 @@ directions	quantity	reason	dose	frequency	length	question
 1000 units daily	none	STRENGTH_UNKNOWN		OD		
 1000 units, qd	none	STRENGTH_UNKNOWN		OD		
 1000.0 Milligram	none	STRENGTH_UNKNOWN				
-1000.0 Milligram 1 every 1 Days	none	NO_LENGTH	1	OD		
+1000.0 Milligram 1 every 1 Days	none	UNREAD_TEXT: 1000.0 Milligram 1				
 1000.0 Milligram, 1 every 1 Days	none	NO_LENGTH	1	OD		
 1000.0 mg	none	STRENGTH_UNKNOWN				
 1000.0 milligram	none	STRENGTH_UNKNOWN				
@@ -7360,7 +7360,7 @@ directions	quantity	reason	dose	frequency	length	question
 15-5MG	none	TWO_READINGS				
 15-60 MG/M2, QD (INDUCTION)	none	NO_DOSE		OD		
 15.0 Milligram	none	STRENGTH_UNKNOWN				
-15.0 Milligram 1 every 1 Days	none	NO_LENGTH	1	OD		
+15.0 Milligram 1 every 1 Days	none	UNREAD_TEXT: 15.0 Milligram 1				
 15.0 mg	none	STRENGTH_UNKNOWN				
 15.0 milligram	none	STRENGTH_UNKNOWN				
 15.000[iU] Internation Unit(s) BID	none	UNREAD_TEXT: 15.000		BID		
@@ -9221,7 +9221,7 @@ directions	quantity	reason	dose	frequency	length	question
 2 g/day	none	STRENGTH_UNKNOWN		OD		
 2 g/kg	none	NO_DOSE				
 2 gram	none	STRENGTH_UNKNOWN				
-2 gram 1 every 1 Days	none	NO_LENGTH	1	OD		
+2 gram 1 every 1 Days	none	UNREAD_TEXT: 2 gram 1				
 2 gram per kilogram	none	NO_DOSE				
 2 gram, 1 every 1 Days	none	NO_LENGTH	1	OD		
 2 gram, 1 every 1 day	none	NO_LENGTH	1	OD		
@@ -9473,7 +9473,7 @@ directions	quantity	reason	dose	frequency	length	question
 2.0 Dosage forms 1 every 1 Days	none	UNREAD_TEXT: 2.0		OD		
 2.0 Dosage forms, 1 every 1 Days	none	UNREAD_TEXT: 2.0	1	OD		
 2.0 Gram	none	STRENGTH_UNKNOWN				
-2.0 Gram 1 every 1 Days	none	NO_LENGTH	1	OD		
+2.0 Gram 1 every 1 Days	none	UNREAD_TEXT: 2.0 Gram 1				
 2.0 MG, QD	none	STRENGTH_UNKNOWN		OD		
 2.0 MG, TID	none	STRENGTH_UNKNOWN		TID		
 2.0 MG, UNK	none	STRENGTH_UNKNOWN				
@@ -10256,7 +10256,7 @@ directions	quantity	reason	dose	frequency	length	question
 20 mg	none	STRENGTH_UNKNOWN				
 20 mg (injection)	none	STRENGTH_UNKNOWN				
 20 mg + 5 mg	none	TWO_READINGS				
-20 mg 1 every 1 Days	none	NO_LENGTH	1	OD		
+20 mg 1 every 1 Days	none	UNREAD_TEXT: 20 mg 1				
 20 mg 1-0-0	none	UNREAD_TEXT: 1				
 20 mg DAILY	none	STRENGTH_UNKNOWN		OD		
 20 mg QD	none	STRENGTH_UNKNOWN		OD		
@@ -10400,9 +10400,9 @@ directions	quantity	reason	dose	frequency	length	question
 20 milligram	none	STRENGTH_UNKNOWN				
 20 milligram (0-0-1-0)	none	UNREAD_TEXT: 0				
 20 milligram (20 mg)	none	STRENGTH_UNKNOWN				
-20 milligram 1 every 1 Days	none	NO_LENGTH	1	OD		
-20 milligram 1 every 1 days	none	NO_LENGTH	1	OD		
-20 milligram 1 every 1 weeks	none	NO_LENGTH	1	Q1Week		
+20 milligram 1 every 1 Days	none	UNREAD_TEXT: 20 milligram 1				
+20 milligram 1 every 1 days	none	UNREAD_TEXT: 20 milligram 1				
+20 milligram 1 every 1 weeks	none	UNREAD_TEXT: 20 milligram 1				
 20 milligram daily	none	STRENGTH_UNKNOWN		OD		
 20 milligram every 1 day	none	STRENGTH_UNKNOWN		OD		
 20 milligram per day	none	STRENGTH_UNKNOWN		OD		
@@ -10541,8 +10541,8 @@ directions	quantity	reason	dose	frequency	length	question
 20.0 MG, QD	none	STRENGTH_UNKNOWN		OD		
 20.0 MG, UNK	none	STRENGTH_UNKNOWN				
 20.0 Milligram	none	STRENGTH_UNKNOWN				
-20.0 Milligram 1 every 1 Days	none	NO_LENGTH	1	OD		
-20.0 Milligram 1 every 1 Weeks	none	NO_LENGTH	1	Q1Week		
+20.0 Milligram 1 every 1 Days	none	UNREAD_TEXT: 20.0 Milligram 1				
+20.0 Milligram 1 every 1 Weeks	none	UNREAD_TEXT: 20.0 Milligram 1				
 20.0 Milligram, 1 every 1 Days	none	NO_LENGTH	1	OD		
 20.0 mg	none	STRENGTH_UNKNOWN				
 20.0 mg, QD	none	STRENGTH_UNKNOWN		OD		
@@ -11168,7 +11168,7 @@ directions	quantity	reason	dose	frequency	length	question
 2000 microgram	none	STRENGTH_UNKNOWN				
 2000 microgram, qd	none	STRENGTH_UNKNOWN		OD		
 2000 milligram	none	STRENGTH_UNKNOWN				
-2000 milligram 1 every 1 Days	none	NO_LENGTH	1	OD		
+2000 milligram 1 every 1 Days	none	UNREAD_TEXT: 2000 milligram 1				
 2000 milligram per day	none	STRENGTH_UNKNOWN		OD		
 2000 milligram, 1 every 1 Days	none	NO_LENGTH	1	OD		
 2000 milligram, 1 every 1 day	none	NO_LENGTH	1	OD		
@@ -11193,7 +11193,7 @@ directions	quantity	reason	dose	frequency	length	question
 2000 units daily	none	STRENGTH_UNKNOWN		OD		
 2000 units, qd	none	STRENGTH_UNKNOWN		OD		
 2000.0 Milligram	none	STRENGTH_UNKNOWN				
-2000.0 Milligram 1 every 1 Days	none	NO_LENGTH	1	OD		
+2000.0 Milligram 1 every 1 Days	none	UNREAD_TEXT: 2000.0 Milligram 1				
 2000.0 Milligram, 1 every 1 Days	none	NO_LENGTH	1	OD		
 2000.0 mg	none	STRENGTH_UNKNOWN				
 2000.0 milligram	none	STRENGTH_UNKNOWN				
@@ -12049,8 +12049,8 @@ directions	quantity	reason	dose	frequency	length	question
 25 microgram, Once a Day	none	STRENGTH_UNKNOWN		OD		
 25 microgram, qd	none	STRENGTH_UNKNOWN		OD		
 25 milligram	none	STRENGTH_UNKNOWN				
-25 milligram 1 every 1 Days	none	NO_LENGTH	1	OD		
-25 milligram 1 every 1 weeks	none	NO_LENGTH	1	Q1Week		
+25 milligram 1 every 1 Days	none	UNREAD_TEXT: 25 milligram 1				
+25 milligram 1 every 1 weeks	none	UNREAD_TEXT: 25 milligram 1				
 25 milligram daily	none	STRENGTH_UNKNOWN		OD		
 25 milligram per day	none	STRENGTH_UNKNOWN		OD		
 25 milligram, 1 every 1 Days	none	NO_LENGTH	1	OD		
@@ -12154,8 +12154,8 @@ directions	quantity	reason	dose	frequency	length	question
 25.0 MG, UNK	none	STRENGTH_UNKNOWN				
 25.0 MILLIGRAM	none	STRENGTH_UNKNOWN				
 25.0 Milligram	none	STRENGTH_UNKNOWN				
-25.0 Milligram 1 every 1 Days	none	NO_LENGTH	1	OD		
-25.0 Milligram 1 every 1 Weeks	none	NO_LENGTH	1	Q1Week		
+25.0 Milligram 1 every 1 Days	none	UNREAD_TEXT: 25.0 Milligram 1				
+25.0 Milligram 1 every 1 Weeks	none	UNREAD_TEXT: 25.0 Milligram 1				
 25.0 Milligram, 1 every 1 Days	none	NO_LENGTH	1	OD		
 25.0 mg	none	STRENGTH_UNKNOWN				
 25.0 milligram	none	STRENGTH_UNKNOWN				
@@ -12991,7 +12991,7 @@ directions	quantity	reason	dose	frequency	length	question
 3 mg/kg/day	none	NO_DOSE				
 3 mg/m2	none	NO_DOSE				
 3 milligram	none	STRENGTH_UNKNOWN				
-3 milligram 1 every 1 Days	none	NO_LENGTH	1	OD		
+3 milligram 1 every 1 Days	none	UNREAD_TEXT: 3 milligram 1				
 3 milligram per day	none	STRENGTH_UNKNOWN		OD		
 3 milligram, 1 every 1 Days	none	NO_LENGTH	1	OD		
 3 milligram, 1 every 1 days	none	NO_LENGTH	1	OD		
@@ -13056,7 +13056,7 @@ directions	quantity	reason	dose	frequency	length	question
 3.0 MG, QD	none	STRENGTH_UNKNOWN		OD		
 3.0 MG, UNK	none	STRENGTH_UNKNOWN				
 3.0 Milligram	none	STRENGTH_UNKNOWN				
-3.0 Milligram 1 every 1 Days	none	NO_LENGTH	1	OD		
+3.0 Milligram 1 every 1 Days	none	UNREAD_TEXT: 3.0 Milligram 1				
 3.0 YEARS	none	NO_DOSE				
 3.0 mg	none	STRENGTH_UNKNOWN				
 3.0 mg, unknown	none	STRENGTH_UNKNOWN				
@@ -14099,7 +14099,7 @@ directions	quantity	reason	dose	frequency	length	question
 300-30 MG	none	TWO_READINGS				
 300-30MG	none	TWO_READINGS				
 300.0 Milligram	none	STRENGTH_UNKNOWN				
-300.0 Milligram 1 every 1 Days	none	NO_LENGTH	1	OD		
+300.0 Milligram 1 every 1 Days	none	UNREAD_TEXT: 300.0 Milligram 1				
 300.0 milligram	none	STRENGTH_UNKNOWN				
 300.0 milligram, 1 every 1 Days	none	NO_LENGTH	1	OD		
 300.000 QOW	none	IMPLAUSIBLE		Q2Week		
@@ -15836,7 +15836,7 @@ directions	quantity	reason	dose	frequency	length	question
 40 milligram (0-0-1-0)	none	UNREAD_TEXT: 0				
 40 milligram (1-0-0-0)	none	UNREAD_TEXT: 1				
 40 milligram (solution subcutaneous)	none	STRENGTH_UNKNOWN				
-40 milligram 1 every 1 Days	none	NO_LENGTH	1	OD		
+40 milligram 1 every 1 Days	none	UNREAD_TEXT: 40 milligram 1				
 40 milligram daily	none	STRENGTH_UNKNOWN		OD		
 40 milligram per day	none	STRENGTH_UNKNOWN		OD		
 40 milligram qd	none	STRENGTH_UNKNOWN		OD		
@@ -15948,7 +15948,7 @@ directions	quantity	reason	dose	frequency	length	question
 40-60 MG	none	STRENGTH_UNKNOWN				
 40.0 MG, UNK	none	STRENGTH_UNKNOWN				
 40.0 Milligram	none	STRENGTH_UNKNOWN				
-40.0 Milligram 1 every 1 Days	none	NO_LENGTH	1	OD		
+40.0 Milligram 1 every 1 Days	none	UNREAD_TEXT: 40.0 Milligram 1				
 40.0 Milligram, 1 every 1 Days	none	NO_LENGTH	1	OD		
 40.0 mg	none	STRENGTH_UNKNOWN				
 40.0 milligram	none	STRENGTH_UNKNOWN				
@@ -16295,7 +16295,7 @@ directions	quantity	reason	dose	frequency	length	question
 400 microgram, qd	none	STRENGTH_UNKNOWN		OD		
 400 milligram	none	STRENGTH_UNKNOWN				
 400 milligram (200 mg, BID)	none	TWO_READINGS				
-400 milligram 1 every 1 Days	none	NO_LENGTH	1	OD		
+400 milligram 1 every 1 Days	none	UNREAD_TEXT: 400 milligram 1				
 400 milligram per day	none	STRENGTH_UNKNOWN		OD		
 400 milligram, 1 every 1 Days	none	NO_LENGTH	1	OD		
 400 milligram, 1 every 1 day	none	NO_LENGTH	1	OD		
@@ -16365,7 +16365,7 @@ directions	quantity	reason	dose	frequency	length	question
 400-80MG	none	TWO_READINGS				
 400-80mg	none	TWO_READINGS				
 400.0 Milligram	none	STRENGTH_UNKNOWN				
-400.0 Milligram 1 every 1 Days	none	NO_LENGTH	1	OD		
+400.0 Milligram 1 every 1 Days	none	UNREAD_TEXT: 400.0 Milligram 1				
 400.0 Milligram, 1 every 1 Days	none	NO_LENGTH	1	OD		
 400.0 mg	none	STRENGTH_UNKNOWN				
 400.0 mg, QD	none	STRENGTH_UNKNOWN		OD		
@@ -17462,7 +17462,7 @@ directions	quantity	reason	dose	frequency	length	question
 5 milligram (1-0-1-0)	none	UNREAD_TEXT: 1				
 5 milligram (Tablet, 5 mg (milligram))	none	STRENGTH_UNKNOWN				
 5 milligram (tablet)	none	STRENGTH_UNKNOWN				
-5 milligram 1 every 1 Days	none	NO_LENGTH	1	OD		
+5 milligram 1 every 1 Days	none	UNREAD_TEXT: 5 milligram 1				
 5 milligram daily	none	STRENGTH_UNKNOWN		OD		
 5 milligram per day	none	STRENGTH_UNKNOWN		OD		
 5 milligram per kilogram	none	NO_DOSE				
@@ -17629,7 +17629,7 @@ directions	quantity	reason	dose	frequency	length	question
 5.0 MILLIGRAM, BID	none	STRENGTH_UNKNOWN		BID		
 5.0 MONTHS	none	NO_DOSE			5 M	
 5.0 Milligram	none	STRENGTH_UNKNOWN				
-5.0 Milligram 1 every 1 Days	none	NO_LENGTH	1	OD		
+5.0 Milligram 1 every 1 Days	none	UNREAD_TEXT: 5.0 Milligram 1				
 5.0 Milligram, 1 every 1 Days	none	NO_LENGTH	1	OD		
 5.0 mg	none	STRENGTH_UNKNOWN				
 5.0 mg, QD	none	STRENGTH_UNKNOWN		OD		
@@ -18143,7 +18143,7 @@ directions	quantity	reason	dose	frequency	length	question
 50 microgram, tid	none	STRENGTH_UNKNOWN		tid		
 50 milligram	none	STRENGTH_UNKNOWN				
 50 milligram (50 mg)	none	STRENGTH_UNKNOWN				
-50 milligram 1 every 1 Weeks	none	NO_LENGTH	1	Q1Week		
+50 milligram 1 every 1 Weeks	none	UNREAD_TEXT: 50 milligram 1				
 50 milligram daily	none	STRENGTH_UNKNOWN		OD		
 50 milligram per day	none	STRENGTH_UNKNOWN		OD		
 50 milligram per millilitre	none	NO_DOSE				
@@ -18279,8 +18279,8 @@ directions	quantity	reason	dose	frequency	length	question
 50.0 MG, UNK	none	STRENGTH_UNKNOWN				
 50.0 MILLIGRAM	none	STRENGTH_UNKNOWN				
 50.0 Milligram	none	STRENGTH_UNKNOWN				
-50.0 Milligram 1 every 1 Days	none	NO_LENGTH	1	OD		
-50.0 Milligram 1 every 1 Weeks	none	NO_LENGTH	1	Q1Week		
+50.0 Milligram 1 every 1 Days	none	UNREAD_TEXT: 50.0 Milligram 1				
+50.0 Milligram 1 every 1 Weeks	none	UNREAD_TEXT: 50.0 Milligram 1				
 50.0 Milligram, 1 every 1 Days	none	NO_LENGTH	1	OD		
 50.0 mg	none	STRENGTH_UNKNOWN				
 50.0 mg, QD	none	STRENGTH_UNKNOWN		OD		
@@ -18656,7 +18656,7 @@ directions	quantity	reason	dose	frequency	length	question
 500 microgram, qwk	none	STRENGTH_UNKNOWN		Q1Week		
 500 microgram, tid	none	STRENGTH_UNKNOWN		tid		
 500 milligram	none	STRENGTH_UNKNOWN				
-500 milligram 2 every 1 Days	none	NO_LENGTH	2	OD		
+500 milligram 2 every 1 Days	none	UNREAD_TEXT: 500 milligram 2				
 500 milligram daily	none	STRENGTH_UNKNOWN		OD		
 500 milligram per day	none	STRENGTH_UNKNOWN		OD		
 500 milligram, 1 every .5 Days	none	UNREAD_TEXT: 1				
@@ -18741,7 +18741,7 @@ directions	quantity	reason	dose	frequency	length	question
 500-400	none	STRENGTH_UNKNOWN				
 500-50	none	STRENGTH_UNKNOWN				
 500.0 Milligram	none	STRENGTH_UNKNOWN				
-500.0 Milligram 1 every 1 Days	none	NO_LENGTH	1	OD		
+500.0 Milligram 1 every 1 Days	none	UNREAD_TEXT: 500.0 Milligram 1				
 500.0 Milligram, 1 every 1 Days	none	NO_LENGTH	1	OD		
 500.0 mg	none	STRENGTH_UNKNOWN				
 500.0 milligram	none	STRENGTH_UNKNOWN				
@@ -19332,7 +19332,7 @@ directions	quantity	reason	dose	frequency	length	question
 6 u, unknown	none	UNREAD_TEXT: 6 u				
 6 units	none	DOSE_IN_UNITS				
 6 vials	none	NO_FREQUENCY	6			
-6.0 Milligram 1 every 1 Days	none	NO_LENGTH	1	OD		
+6.0 Milligram 1 every 1 Days	none	UNREAD_TEXT: 6.0 Milligram 1				
 6.0 milligram	none	STRENGTH_UNKNOWN				
 6.000mg QD	none	STRENGTH_UNKNOWN		OD		
 6.0mg UNKNOWN	none	STRENGTH_UNKNOWN				
@@ -21436,7 +21436,7 @@ directions	quantity	reason	dose	frequency	length	question
 80 mcg, daily	none	STRENGTH_UNKNOWN		OD		
 80 mcg, qd	none	STRENGTH_UNKNOWN		OD		
 80 mg	none	STRENGTH_UNKNOWN				
-80 mg 1 every 8 Hours	none	NO_LENGTH	1	Q8H		
+80 mg 1 every 8 Hours	none	UNREAD_TEXT: 80 mg 1				
 80 mg QD	none	STRENGTH_UNKNOWN		OD		
 80 mg daily	none	STRENGTH_UNKNOWN		OD		
 80 mg dose every 1 Day	none	STRENGTH_UNKNOWN		OD		
@@ -22913,8 +22913,8 @@ DIFFERENT DOSE	none	NO_DOSE
 DISCONTINUED	none	NO_DOSE				
 DISINTEGRATING	none	NO_DOSE				
 DISKUS	none	NO_DOSE				
-DIVIDED DOSE FREQUENCY UNKNOWN	none	NO_DOSE				
-DIVIDED DOSES	none	NO_DOSE				
+DIVIDED DOSE FREQUENCY UNKNOWN	none	UNREAD_TEXT: DIVIDED				
+DIVIDED DOSES	none	UNREAD_TEXT: DIVIDED				
 DOSAGE ADJUSTMENT	none	NO_DOSE				
 DOSAGE ADJUSTMENTS	none	NO_DOSE				
 DOSAGE AND FREQUENCY UNKNOWN	none	NO_DOSE				
@@ -23904,7 +23904,7 @@ IN AM AND PM	none	NO_DOSE		BID
 IN BOTH EYES	none	NO_DOSE				
 IN CYCLE 1 (ON DAY 1)	none	UNREAD_TEXT: CYCLE			1 D	
 IN CYCLES 2 TO 6 (ON DAY 1)	none	UNREAD_TEXT: CYCLES			1 D	
-IN DIVIDED DOSES	none	NO_DOSE				
+IN DIVIDED DOSES	none	UNREAD_TEXT: DIVIDED				
 IN EVENING	none	NO_DOSE		QPM		
 IN FASTING	none	NO_DOSE				
 IN LEFT EYE	none	NO_DOSE				

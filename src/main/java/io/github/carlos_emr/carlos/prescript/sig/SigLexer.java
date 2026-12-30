@@ -138,8 +138,11 @@ final class SigLexer {
      * @return SigTokens the tokens in written order
      */
     static SigTokens tokenize(String text) {
-        String written = text == null ? "" : text;
-        SigTokens tokens = new SigTokens(written, scan(written)).join(SigLexer::abbreviation);
+        return read(SigText.normalized(text == null ? "" : text));
+    }
+
+    static SigTokens read(SigText source) {
+        SigTokens tokens = new SigTokens(source, false, scan(source.text())).join(SigLexer::abbreviation);
         List<String> words = new ArrayList<>();
         tokens.asList().forEach(token -> words.add(token.word()));
         if (FrenchWords.appearIn(words)) {
@@ -210,7 +213,7 @@ final class SigLexer {
         }
         if (end < text.length() && isDigit(text.charAt(end))) {
             String letters = lower(text, start, end);
-            if (letters.equals("q") ? !isInterval(text, end) : !splitsBeforeDigits(letters)) {
+            if (letters.equals("q") ? !isSchedule(text, end) : !splitsBeforeDigits(letters)) {
                 int i = end;
                 while (i < text.length() && (isDigit(text.charAt(i)) || Character.isLetter(text.charAt(i)))) {
                     i++;
@@ -250,10 +253,10 @@ final class SigLexer {
     }
 
     /**
-     * Whether the digits after a {@code q} are an interval, as in {@code q4h}, {@code q1.5-3h} or
+     * Whether the digits after a {@code q} are a schedule, as in {@code q4h}, {@code q6times per day} or
      * {@code q4-6 hours}, not a name such as Q10.
      */
-    private static boolean isInterval(String text, int digits) {
+    private static boolean isSchedule(String text, int digits) {
         int i = digits;
         while (i < text.length()) {
             char c = text.charAt(i);
@@ -280,7 +283,8 @@ final class SigLexer {
         String unit = i < text.length() && Character.isLetter(text.charAt(i))
                 ? lower(text, i, endOfLetters(text, i)) : "";
         return SigVocabulary.HOUR_WORDS.contains(unit) || SigVocabulary.DAYS_IN.containsKey(unit)
-                || SigVocabulary.SHORT_TIME_WORDS.contains(unit) || unit.equals("hrly") || unit.equals("hourly");
+                || SigVocabulary.SHORT_TIME_WORDS.contains(unit) || unit.equals("hrly") || unit.equals("hourly")
+                || unit.equals("times");
     }
 
     private static int endOfLetters(String text, int start) {

@@ -29,7 +29,7 @@ const vm = require('node:vm');
 
 for (const modern of [false, true]) {
   const source = fs.readFileSync(path.join(__dirname, modern
-    ? '../src/main/webapp/js/newCaseManagementView.js.jsp'
+    ? '../src/main/webapp/js/newCaseManagementView.js'
     : '../src/main/webapp/encounter/js/encounter.js'), 'utf8');
   const start = source.indexOf('function listDisplay(');
   const end = source.indexOf(modern ? 'function grabEnter(' : '// Navbar Loader', start);

@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/RoleProgramAccessDAOImpl.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 10,
+    "executableLines": 14,
     "lines": 100.0,
-    "instructions": 91.55,
-    "branches": 58.33,
-    "sourceBlob": "f6c86fe3ca53a67e46619e4138c02cc86fad0727"
+    "instructions": 95.6989247311828,
+    "branches": 71.42857142857143,
+    "sourceBlob": "52725ca860197de46659acbd03a6ad2761c8bd7f"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "8603ea67d43296f67050103ffe1cd420a2b3f6d2d338deb7692306308c442def"
 }

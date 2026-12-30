@@ -63,6 +63,7 @@
 <%@ page import="io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementsDataBean" %>
 
 <%@ page import="io.github.carlos_emr.carlos.prevention.PreventionData" %>
+<%@ page import="io.github.carlos_emr.carlos.prevention.PreventionTypeAliases" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData" %>
 <%@ page import="io.github.carlos_emr.carlos.dxresearch.bean.dxResearchBean" %>
 <%@ page import="io.github.carlos_emr.carlos.dxresearch.bean.dxResearchBeanHandler" %>
@@ -104,11 +105,14 @@
     String safeTempJsUri = SafeEncode.forJavaScriptAttribute(safeTempUri);
 
     int numElementsToShow = 4;
+    // Linked medications historically show every course in All, even when there are more than four.
+    int linkedDrugLimit = Integer.MAX_VALUE;
     Date sdate = null;
     Date edate = null;
     if ( request.getParameter("numEle") != null ){
         try{
             numElementsToShow = Integer.parseInt(request.getParameter("numEle"));
+            if (numElementsToShow > 0) linkedDrugLimit = numElementsToShow;
         }catch(Exception e){
       	  MiscUtils.getLogger().debug("might be ok, might no, not sure, some one else left this blank", e);
         }
@@ -349,7 +353,7 @@ div.headPrevention p {
     }
 
 
-    function fsPopup(width,height,url,windowName) {
+    function fsPopup(width,height,url,windowName,preventionLink) {
     	<%
     		if(OscarRoleObjectPrivilege.hasPrivilegeWithOptionalOverride(
                         securityInfoManager, loggedInInfo,
@@ -360,6 +364,10 @@ div.headPrevention p {
 	if (measurementPopup != null && window.opener != null && !window.opener.closed
 			&& typeof window.opener.registerNestedMeasurementWindow === "function") {
 		window.opener.registerNestedMeasurementWindow(window, measurementPopup);
+		if (preventionLink && typeof window.opener.registerFlowsheetPrevention === "function") {
+			window.opener.registerFlowsheetPrevention(measurementPopup, getDemographicNo(),
+					preventionLink.dataset.preventionType, preventionLink.textContent.trim());
+		}
 	}
 	return measurementPopup;
     	<%}%>
@@ -723,17 +731,16 @@ div.recommendations ul{
     // Older links use a comma-separated list of catalog labels.
     String legacy = request.getParameter("selectedItems");
     List<String> selectedLabels = legacy == null ? null : Arrays.asList(legacy.split(","));
+    boolean onlyOverdue = "overdue".equals(request.getParameter("show"));
+    boolean onlyOutOfRange = "outOfRange".equals(request.getParameter("show"));
     long startTimeToLoopAndPrint = System.currentTimeMillis();
     for (MeasurementFlowSheet.DisplayedItem displayed : measurements) {
         String measure = displayed.id();
         Map h2 = mFlowsheet.getMeasurementFlowSheetInfo(measure);
         FlowSheetItem item =  mFlowsheet.getFlowSheetItem(measure);
 
-        String hidden= "";
-        if (item.isHide()){
-            hidden= "display:none;";
-        }
-
+        boolean hideRow = item.isHide()
+                || (onlyOverdue && !mi.hasRecommendation(measure) && !mi.hasWarning(measure));
 
         if (h2.get("measurement_type") != null ){
             String prevName = displayed.displayName();
@@ -746,13 +753,9 @@ div.recommendations ul{
                 extraColour = "style=\"background-color: "+mFlowsheet.getWarningColour()+"\" ";
             }
 
-            if (request.getParameter("show") !=null && request.getParameter("show").equals("overdue") && StringUtils.isEmpty(extraColour) ){
-                hidden= "display:none;";
-            }
-
             if (selectedCodes != null ? !selectedCodes.contains(measure)
                     : selectedLabels != null && !selectedLabels.contains(prevName)) {
-                hidden = "display:none;";
+                hideRow = true;
             }
 
             //measurement_type="EDGI"
@@ -761,7 +764,7 @@ div.recommendations ul{
             //graphable="no"
             //value_name="Answer"
 %>
-<div class="preventionSection" id="<%=measure%>"  style="overflow: auto;<%=hidden%>" >
+<div class="preventionSection" id="<%=measure%>"  style="overflow: auto;<%= hideRow ? "display:none;" : "" %>" >
     <div class="headPrevention">
 
         <p class="noborder" <%=extraColour%> data-carlos-tooltip-header="<%= SafeEncode.forHtmlAttribute(rowHeading) %>" data-carlos-tooltip-warnings="<%= SafeEncode.forHtmlAttribute(joinTooltipWarnings(mi.getWarning(measure), mi.getRecommendation(measure))) %>" data-carlos-tooltip-body="<%= SafeEncode.forHtmlAttribute((String) h2.get("guideline")) %>"   >
@@ -801,14 +804,6 @@ value="<%= SafeEncode.forHtmlAttribute(measure) %>"/>
             hdata.put("age",mdb.getDataField());
             hdata.put("prevention_date",UtilDateUtilities.DateToString(mdb.getDateObservedAsDate()));
             hdata.put("id",""+mdb.getId());
-            String com = mdb.getComments();
-            boolean comb = false;
-            if (com != null && !com.trim().equals("")){
-                comments.add(com);
-                comb = true;
-            }else{
-                com ="";
-            }
             String hider = "";
 
             int num =numElementsToShow;
@@ -840,10 +835,15 @@ value="<%= SafeEncode.forHtmlAttribute(measure) %>"/>
                 indColour = "style=\"background-color:"+mFlowsheet.getIndicatorColour(mdb.getIndicationColour())+"\"";
             }
 
-            if (request.getParameter("show") !=null && request.getParameter("show").equals("outOfRange") && indColour.equals("")){
+            if (onlyOutOfRange && indColour.isEmpty()){
                 hider = "style=\"display:none;\"";
             }
 
+            String com = mdb.getComments();
+            boolean hasComment = !hideRow && hider.isEmpty() && StringUtils.isNotBlank(com);
+            if (hasComment) {
+                comments.add(com);
+            }
     %>
     <c:set var="__enc_3"><carlos:encode value='<%= io.github.carlos_emr.carlos.util.StringUtils.noNull(measure) %>' context="uriComponent"/></c:set>
     <div class="preventionProcedure" <%=hider%>
@@ -851,7 +851,7 @@ value="<%= SafeEncode.forHtmlAttribute(measure) %>"/>
     >
         <p <%=indColour%> data-carlos-tooltip-header="<%= SafeEncode.forHtmlAttribute(String.valueOf(hdata.get("age"))) %> -- Date:<%= SafeEncode.forHtmlAttribute(String.valueOf(hdata.get("prevention_date"))) %>" data-carlos-tooltip-body="<%= SafeEncode.forHtmlAttribute(com) %>&#10;Entered By:<%= SafeEncode.forHtmlAttribute(mdb.getProviderFirstName()) %> <%= SafeEncode.forHtmlAttribute(mdb.getProviderLastName()) %>"><carlos:encode value='<%= String.valueOf(h2.get("value_name")) %>' context="html"/>: <carlos:encode value='<%= String.valueOf(hdata.get("age")) %>' context="html"/> <br/>
             <carlos:encode value='<%= String.valueOf(hdata.get("prevention_date")) %>' context="html"/>&nbsp;<%=mdb.getNumMonthSinceObserved()%>M
-            <%if (comb) {%>
+            <%if (hasComment) {%>
             <span class="footnote"><%=comments.size()%></span>
             <%}%>
 
@@ -872,6 +872,11 @@ value="<%= SafeEncode.forHtmlAttribute(measure) %>"/>
 	mCount++;
 
     }else{
+    // Only measurements have selection checkboxes or out-of-range indicators.
+    // Skip the entire prevention section, including its printable comments.
+    if (hideRow || onlyOutOfRange || selectedCodes != null || selectedLabels != null) {
+        continue;
+    }
     String prevType = (String) h2.get("prevention_type");
     long startPrevType = System.currentTimeMillis();
     // A failed read is shown as such in this section. A section with no rows would read as
@@ -892,11 +897,12 @@ value="<%= SafeEncode.forHtmlAttribute(measure) %>"/>
 %>
 
 
-<div class="preventionSection" style="<%=hidden%>" >
+<div class="preventionSection">
     <div class="headPrevention">
         <c:set var="__enc_4"><carlos:encode value='<%= io.github.carlos_emr.carlos.util.StringUtils.noNull(prevType) %>' context="uriComponent"/></c:set>
         <p data-carlos-tooltip-header="<%= SafeEncode.forHtmlAttribute((String) h2.get("display_name")) %>" data-carlos-tooltip-warnings="<%= SafeEncode.forHtmlAttribute(joinTooltipWarnings(mi.getWarning(measure), mi.getRecommendation(measure))) %>" data-carlos-tooltip-body="<%= SafeEncode.forHtmlAttribute((String) h2.get("guideline")) %>">
-            <a href="javascript: function myFunction() {return false; }"  onclick="javascript:fsPopup(465,635,'${ pageContext.request.contextPath }/prevention/ViewAddPreventionData?prevention=<carlos:encode value='${__enc_4}' context="javaScriptAttribute"/>&amp;demographic_no=<%= safeDemoNoJsUri %>','addPreventionData<%=Math.abs( prevType.hashCode() ) %>')">
+            <a data-prevention-type="<carlos:encode value='<%= PreventionTypeAliases.current(prevType) %>' context="htmlAttribute"/>"
+               href="javascript: function myFunction() {return false; }"  onclick="javascript:fsPopup(465,635,'${ pageContext.request.contextPath }/prevention/ViewAddPreventionData?prevention=<carlos:encode value='${__enc_4}' context="javaScriptAttribute"/>&amp;demographic_no=<%= safeDemoNoJsUri %>','addPreventionData<%=Math.abs( prevType.hashCode() ) %>',this)">
                 <span title="<carlos:encode value='<%= (String) h2.get("guideline") %>' context="htmlAttribute"/>" style="font-weight:bold;"><carlos:encode value='<%= (String) h2.get("display_name") %>' context="html"/></span>
             </a>
             &nbsp;
@@ -914,14 +920,6 @@ value="<%= SafeEncode.forHtmlAttribute(measure) %>"/>
         int prevCount = 0;
         for (int k = 0; k < alist.size(); k++){
       	  	Map<String,Object> hdata = alist.get(k);
-            String com = PreventionData.getPreventionComment(""+hdata.get("id"));
-            boolean comb = false;
-            if (com != null ){
-                comments.add(com);
-                comb = true;
-            }else{
-                com ="";
-            }
             String hider = "";
 
             int num = numElementsToShow;
@@ -952,11 +950,16 @@ value="<%= SafeEncode.forHtmlAttribute(measure) %>"/>
                     && !((io.github.carlos_emr.carlos.prevention.dto.PreventionDateDTO) preventionDateInfo).isExact()) {
                 hider = ""; // Uncertain timing cannot be excluded by a date range or a latest-only limit.
             }
+            String com = hider.isEmpty() ? PreventionData.getPreventionComment(String.valueOf(hdata.get("id"))) : null;
+            boolean hasComment = com != null;
+            if (hasComment) {
+                comments.add(com);
+            }
     %>
     <div class="preventionProcedure" <%=hider%> onclick="javascript:fsPopup(465,635,'${ pageContext.request.contextPath }/prevention/ViewAddPreventionData?id=<carlos:encode value='<%= String.valueOf(hdata.get("id")) %>' context="javaScriptAttribute"/>&amp;demographic_no=<%= safeDemoNoJsUri %>','addPreventionData')" >
         <p <%=r(hdata.get("refused"))%> data-carlos-tooltip-header="<%= SafeEncode.forHtmlAttribute(String.valueOf(hdata.get("age"))) %> -- Date:<%= SafeEncode.forHtmlAttribute(String.valueOf(hdata.get("prevention_date"))) %>" data-carlos-tooltip-body="<%= SafeEncode.forHtmlAttribute(com) %>" >Age: <carlos:encode value='<%= String.valueOf(hdata.get("age")) %>' context="html"/> <br/>
             <!--<%=refused(hdata.get("refused"))%>-->Date: <carlos:encode value='<%= String.valueOf(hdata.get("prevention_date")) %>' context="html"/>
-            <%if (comb) {%>
+            <%if (hasComment) {%>
             <span class="footnote"><%=comments.size()%></span>
             <%}%>
         </p>
@@ -992,6 +995,7 @@ function createAddAll(d,t,h){
 </script>
 
 <%
+    if ("lastOnly".equals(request.getParameter("show"))) linkedDrugLimit = 1;
     RxPrescriptionData prescriptData = new RxPrescriptionData();
     RxPrescriptionData.Prescription [] arr = {};
 
@@ -999,6 +1003,11 @@ function createAddAll(d,t,h){
     for(FlowSheetDrug fsd : atcCodes){
             arr = prescriptData.getPrescriptionScriptsByPatientATC(Integer.parseInt(demographic_no),fsd.getAtcCode());
             if (arr == null || arr.length == 0) continue;
+            if (linkedDrugLimit != Integer.MAX_VALUE) {
+                // Medication list position can put an older course first. Keep that order only for All.
+                Arrays.sort(arr, Comparator.comparing(RxPrescriptionData.Prescription::getRxDate,
+                        Comparator.nullsLast(Comparator.reverseOrder())));
+            }
 
 %>
 
@@ -1008,7 +1017,14 @@ function createAddAll(d,t,h){
     </div>
     <%
         out.flush();
-        for (RxPrescriptionData.Prescription pres : arr){
+        int coursesShown = 0;
+        for (RxPrescriptionData.Prescription pres : arr) {
+            if (coursesShown == linkedDrugLimit) break;
+            Date start = pres.getRxDate();
+            if (start != null && ((sdate != null && start.before(sdate)) || (edate != null && start.after(edate)))) {
+                continue;
+            }
+            coursesShown++;
     %>
     <div class="preventionProcedure"  onclick="javascript:fsPopup(465,635,'','addPreventionData')" >
         <p><%=SafeEncode.forHtmlContent(pres.getBrandName())%> <br/>

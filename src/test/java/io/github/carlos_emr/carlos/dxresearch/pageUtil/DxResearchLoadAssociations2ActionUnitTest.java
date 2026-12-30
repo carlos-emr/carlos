@@ -13,8 +13,11 @@
 package io.github.carlos_emr.carlos.dxresearch.pageUtil;
 
 import io.github.carlos_emr.carlos.commn.dao.DxDao;
+import io.github.carlos_emr.carlos.dxresearch.service.DxAssociationRebuildService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -27,11 +30,13 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
 import org.mockito.MockitoAnnotations;
@@ -46,6 +51,7 @@ import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
@@ -71,6 +77,7 @@ class DxResearchLoadAssociations2ActionUnitTest extends CarlosUnitTestBase {
 
         registerMock(SecurityInfoManager.class, mockSecurityInfoManager);
         registerMock(DxDao.class, mockDxDao);
+        registerMock(PlatformTransactionManager.class, mock(PlatformTransactionManager.class));
 
         mockRequest = new MockHttpServletRequest();
         mockResponse = new MockHttpServletResponse();
@@ -132,8 +139,8 @@ class DxResearchLoadAssociations2ActionUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("method", "autoPopulateAssociations");
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_dxresearch"), eq("w"), isNull()))
                 .thenReturn(true);
-        var rebuild = mock(io.github.carlos_emr.carlos.dxresearch.service.DxAssociationRebuildService.class);
-        registerMock(io.github.carlos_emr.carlos.dxresearch.service.DxAssociationRebuildService.class, rebuild);
+        var rebuild = createAndRegisterMock(DxAssociationRebuildService.class);
+        grantAdminWrite();
         when(rebuild.rebuildAssociatedDiagnoses(mockLoggedInInfo)).thenReturn(3);
 
         assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
@@ -144,10 +151,10 @@ class DxResearchLoadAssociations2ActionUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldRebuildNothing_whenTheCallerCannotWriteTheRegistry() {
+        grantAdminWrite();
         mockRequest.setMethod("POST");
         mockRequest.setParameter("method", "autoPopulateAssociations");
-        var rebuild = mock(io.github.carlos_emr.carlos.dxresearch.service.DxAssociationRebuildService.class);
-        registerMock(io.github.carlos_emr.carlos.dxresearch.service.DxAssociationRebuildService.class, rebuild);
+        var rebuild = createAndRegisterMock(DxAssociationRebuildService.class);
 
         assertThatThrownBy(() -> action.execute()).isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_dxresearch w");
@@ -179,9 +186,14 @@ class DxResearchLoadAssociations2ActionUnitTest extends CarlosUnitTestBase {
         mockRequest.setMethod("POST");
         mockRequest.setParameter("method", "clearAssociations");
         when(mockSecurityInfoManager.hasPrivilege(any(), eq("_dxresearch"), eq("u"), isNull())).thenReturn(true);
+        grantAdminWrite();
+        assertThat(action.isClearAllowed()).isTrue();
+        assertThat(action.isBulkWriteAllowed()).isFalse();
         when(mockDxDao.removeAssociations()).thenReturn(3);
 
         assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        logActionMock.verify(() -> LogAction.addLogStrict(mockLoggedInInfo, LogConst.DELETE, "DxAssociation",
+                null, null, "clear removed=3"));
         assertThat(mockResponse.getContentAsString()).isEqualTo("{\"recordsUpdated\":3}");
     }
 
@@ -197,26 +209,89 @@ class DxResearchLoadAssociations2ActionUnitTest extends CarlosUnitTestBase {
         verifyNoInteractions(mockDxDao);
     }
 
+    private void grantAdminWrite() {
+        when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_admin", "w", null)).thenReturn(true);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"clearAssociations", "autoPopulateAssociations"})
+    void shouldRejectClinicWideChanges_whenOnlyDxRightsAreGranted(String method) {
+        mockRequest.setMethod("POST");
+        mockRequest.setParameter("method", method);
+        when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_dxresearch", "w", null)).thenReturn(true);
+        when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_dxresearch", "u", null)).thenReturn(true);
+        var rebuild = createAndRegisterMock(DxAssociationRebuildService.class);
+
+        assertThat(action.isBulkWriteAllowed()).isFalse();
+        assertThat(action.isClearAllowed()).isFalse();
+        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class).hasMessageContaining("_admin w");
+        verifyNoInteractions(mockDxDao, rebuild);
+        logActionMock.verifyNoInteractions();
+    }
+
     @Test
-    void shouldRenderPageWithoutJsonPrefix_whenAppendingCsvUpload() throws Exception {
+    void shouldRollBackClear_whenAuditFails() {
+        mockRequest.setMethod("POST");
+        mockRequest.setParameter("method", "clearAssociations");
+        grantAdminWrite();
+        when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_dxresearch", "u", null)).thenReturn(true);
+        var transactions = createAndRegisterMock(PlatformTransactionManager.class);
+        logActionMock.when(() -> LogAction.addLogStrict(mockLoggedInInfo, LogConst.DELETE, "DxAssociation",
+                null, null, "clear removed=0")).thenThrow(new IllegalStateException("audit failed"));
+
+        assertThatThrownBy(action::execute).isInstanceOf(IllegalStateException.class).hasMessage("audit failed");
+        verify(transactions).rollback(any());
+        verify(transactions, never()).commit(any());
+    }
+
+    private void prepareUpload(Path directory) throws Exception {
         mockRequest.setMethod("POST");
         mockRequest.setParameter("method", "uploadFile");
-        when(mockSecurityInfoManager.hasPrivilege(any(), eq("_dxresearch"), eq("w"), isNull())).thenReturn(true);
-        Path file = Files.createTempFile("dx-association-", ".csv");
-        try {
-            Files.writeString(file, "Issue List Code Type,Issue List Code,Disease Registry Code Type,Disease Registry Code\nicd10,ABC,icd9,250\n");
-            UploadedFile upload = mock(UploadedFile.class);
-            when(upload.getInputName()).thenReturn("file");
-            when(upload.getContent()).thenReturn(file.toFile());
-            action.withUploadedFiles(List.of(upload));
-            action.setReplace(false);
+        when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_dxresearch", "w", null)).thenReturn(true);
+        Path file = Files.writeString(directory.resolve("associations.csv"),
+                "Issue List Code Type,Issue List Code,Disease Registry Code Type,Disease Registry Code\nicd10,ABC,icd9,250\n");
+        UploadedFile upload = mock(UploadedFile.class);
+        when(upload.getInputName()).thenReturn("file");
+        when(upload.getContent()).thenReturn(file.toFile());
+        action.withUploadedFiles(List.of(upload));
+    }
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
-            assertThat(mockResponse.getContentAsString()).isEmpty();
-            verify(mockDxDao).persist(any());
-        } finally {
-            Files.deleteIfExists(file);
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldRejectReplacementWithoutAdmin_whenExplicitOrDefault(boolean explicit, @TempDir Path directory) throws Exception {
+        prepareUpload(directory);
+        if (explicit) {
+            action.setReplace(true);
         }
+        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class).hasMessageContaining("_admin w");
+        verifyNoInteractions(mockDxDao);
+        logActionMock.verifyNoInteractions();
+    }
+
+    @Test
+    void shouldAuditReplacement_whenAdminUploadsCsv(@TempDir Path directory) throws Exception {
+        prepareUpload(directory);
+        action.setReplace(true);
+        grantAdminWrite();
+        assertThat(action.isBulkWriteAllowed()).isTrue();
+        assertThat(action.isClearAllowed()).isFalse();
+        when(mockDxDao.removeAssociations()).thenReturn(2);
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        verify(mockDxDao).persist(any());
+        logActionMock.verify(() -> LogAction.addLogStrict(mockLoggedInInfo, LogConst.UPDATE, "DxAssociation",
+                null, null, "replace removed=2 imported=1"));
+    }
+
+    @Test
+    void shouldRenderPageWithoutJsonPrefix_whenAppendingCsvUpload(@TempDir Path directory) throws Exception {
+        prepareUpload(directory);
+        action.setReplace(false);
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(mockResponse.getContentAsString()).isEmpty();
+        verify(mockDxDao).persist(any());
+        verify(mockDxDao, never()).removeAssociations();
     }
 
     @Test

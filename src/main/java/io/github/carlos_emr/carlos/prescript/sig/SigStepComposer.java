@@ -69,7 +69,7 @@ final class SigStepComposer {
     private void add(SigPhrase phrase) {
         switch (phrase) {
             case SigPhrase.Joint joint -> {
-                cursor.join(joint.link());
+                cursor.join(joint);
                 return;
             }
             // "and take 2 tabs": still "and"
@@ -89,8 +89,8 @@ final class SigStepComposer {
                 state.recordStartDay(start.day(), cursor.link() == Link.THEN);
                 return;
             }
-            case SigPhrase.Divided _ -> {
-                state.markDivided();
+            case SigPhrase.Divided divided -> {
+                state.markDivided(divided);
                 return;
             }
             case SigPhrase.SingleDose single -> {
@@ -139,7 +139,7 @@ final class SigStepComposer {
                     state.doubt(SigDoubt.MAY_REPEAT);
                 }
             }
-            case SigPhrase.OnCondition _ -> state.markOnCondition();
+            case SigPhrase.OnCondition condition -> state.markOnCondition(condition);
             case SigPhrase.OnOccasion _ -> state.markOnOccasion();
             case Maximum maximum -> state.addMaximum(maximum);
             case SigPhrase.Dispensed count -> state.recordDispensed(count);
@@ -148,7 +148,14 @@ final class SigStepComposer {
                 return;
             }
             case SigPhrase.RepeatedCourse repeated -> state.recordRepeatedCourse(repeated.course());
-            case SigPhrase.Cycles count -> state.addCycles(count.count());
+            case SigPhrase.Cycles count -> {
+                // A repetition left here is course-wide. A later treatment phase needs an explicit boundary.
+                if (state.step().course != null && cursor.following().stream().anyMatch(p -> p instanceof Dose
+                        || p instanceof Course || p instanceof SigPhrase.DayHeader || p instanceof Schedule)) {
+                    state.doubt(SigDoubt.LENGTH_OPEN);
+                }
+                state.addCycles(count.count());
+            }
             case SigPhrase.DaysOff off -> {
                 boolean last = cursor.onlyJointsFollow();
                 // "daily x 21 days, 7 days off": one course, and nothing says that it is taken again

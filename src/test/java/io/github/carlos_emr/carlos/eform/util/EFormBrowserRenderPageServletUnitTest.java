@@ -30,6 +30,7 @@ import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.commn.dao.EFormDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormValueDao;
 import io.github.carlos_emr.carlos.commn.model.EFormData;
@@ -68,6 +69,7 @@ class EFormBrowserRenderPageServletUnitTest extends CarlosUnitTestBase {
     @BeforeEach
     void setUp() {
         securityInfoManager = createAndRegisterMock(SecurityInfoManager.class);
+        createAndRegisterMock(EFormDao.class);
         eFormDataDao = createAndRegisterMock(EFormDataDao.class);
         eFormValueDao = createAndRegisterMock(EFormValueDao.class);
         createAndRegisterMock(NioFileManager.class);

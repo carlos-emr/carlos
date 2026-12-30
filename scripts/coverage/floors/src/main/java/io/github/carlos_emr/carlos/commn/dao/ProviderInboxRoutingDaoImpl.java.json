@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/ProviderInboxRoutingDaoImpl.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 63,
-    "lines": 93.65,
-    "instructions": 88.19,
-    "branches": 76.92,
-    "sourceBlob": "24ffdab561f25329d10a214f205bbe67ea0d70cd"
+    "executableLines": 76,
+    "lines": 94.73684210526316,
+    "instructions": 90.8256880733945,
+    "branches": 81.57894736842105,
+    "sourceBlob": "e977ef97a0a416ddca0542ab7eb6be01b00d0875"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "7e780ba30b1d5313dfba520bbc4475ef98720ad3981e121523285bb252c704d1"
 }

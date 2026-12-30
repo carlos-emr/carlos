@@ -41,7 +41,7 @@ class ReportProviderRolesJspIntegrationTest {
         when(report.providers()).thenReturn(List.of(
                 new ProviderDetails("990001", "FAKE", "Allowed", "nurse", "", ""),
                 new ProviderDetails("990002", "FAKE", "Outside", "nurse", "", ""),
-                new ProviderDetails("990003", "FAKE", "Unassignable default", "doctor", "", "12345"),
+                new ProviderDetails("990003", "FAKE", "Unassignable default", "FAKE-type", "FAKE-specialty", "FAKE-ohip"),
                 new ProviderDetails("990004", "FAKE", "Multiple", "nurse", "", ""),
                 new ProviderDetails("990005", "FAKE", "Editable", "nurse", "", "")));
         when(report.providerRoles()).thenReturn(List.of(
@@ -51,12 +51,15 @@ class ReportProviderRolesJspIntegrationTest {
 
         try (var server = JspRenderServer.builder(directory).jsp(PAGE).grantRole("admin", "r")
                 .bean(BilledProviderReportDao.class, report).bean(UserAdminTargetValidator.class, targets).start()) {
-            var page = server.render(PAGE, request -> {
+            var response = server.render(PAGE, request -> {
                 request.getSession().setAttribute("userrole", "admin");
                 request.getSession().setAttribute("user", actor.getLoggedInProviderNo());
                 LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), actor);
                 request.setAttribute("canManageProviderRoles", true);
-            }).assertOk().document();
+            }).assertOk();
+            // Check the response body too, since HTML comments are hidden in the rendered text.
+            assertThat(response.body()).doesNotContain("FAKE-type", "FAKE-specialty", "FAKE-ohip");
+            var page = response.document();
 
             // The batch submits all checked, enabled radios, even those the administrator never touched.
             assertThat(page.select("input[type=radio][checked]:not([disabled])").eachAttr("name"))
@@ -64,6 +67,14 @@ class ReportProviderRolesJspIntegrationTest {
             assertThat(page.select("input[name=type990002]:not([disabled])")).isEmpty();
             assertThat(page.select("input[name=type990003][value=doctor][disabled]")).hasSize(1);
             assertThat(page.select("input[name=type990003][value=nurse]:not([disabled])")).hasSize(1);
+
+            var selectors = page.select("select[name^=name]");
+            assertThat(selectors.eachAttr("id")).hasSize(3).doesNotHaveDuplicates();
+            for (var selector : selectors) {
+                var label = page.select("label[for=" + selector.id() + "]");
+                assertThat(label).hasSize(1);
+                assertThat(label.text()).contains(selector.attr("name").substring("name".length()));
+            }
 
             // An update replaces all clinical roles, so one protected role disables both rows.
             assertThat(page.select("select[name=name990004][disabled]")).hasSize(2);

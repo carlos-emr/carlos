@@ -53,14 +53,14 @@
 <%@ page import="java.util.*" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 
-<%@ page import="java.util.ResourceBundle" %>
+<%@ page import="java.util.ResourceBundle, io.github.carlos_emr.carlos.utility.LocaleUtils" %>
 
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
 <%
-    ResourceBundle bundle = ResourceBundle.getBundle("oscarResources", request.getLocale());
+    ResourceBundle bundle = LocaleUtils.getBundle(request.getLocale());
 %>
 <%
     String submitUpdateRole = bundle.getString("report.reportonbilledvisitprovider.btnUpdate");
@@ -74,6 +74,16 @@
     <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
     <title><fmt:message key="report.reportonbilledvisitprovider.title"/></title>
     <link rel="stylesheet" href="<%= request.getContextPath() %>/css/receptionistapptstyle.css">
+    <style>
+        .role-label {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            overflow: hidden;
+            clip-path: inset(50%);
+            white-space: nowrap;
+        }
+    </style>
     <script language="JavaScript">
 
         <!--
@@ -141,7 +151,6 @@
         prop.setProperty("first_name", provider.firstName());
         prop.setProperty("last_name", provider.lastName());
         prop.setProperty("provider_type", provider.providerType());
-        prop.setProperty("specialty", provider.specialty());
         prop.setProperty("ohip_no", provider.ohipNo());
         vec.add(prop);
     }
@@ -159,15 +168,6 @@
             <th width="30%" nowrap><fmt:message key="report.reportonbilledvisitprovider.header.id"/></th>
             <th width="30%" nowrap><b><fmt:message key="report.reportonbilledvisitprovider.header.firstName"/></b></th>
             <th width="30%" nowrap><b><fmt:message key="report.reportonbilledvisitprovider.header.lastName"/></b></th>
-            <!--th width="10%" nowrap>
-                <b>providers type</b>
-              </th>
-              <th width="10%" nowrap>
-                <b>specialty</b>
-              </th>
-              <th width="10%" nowrap>
-                <b>ohip_no</b>
-              </th-->
             <th width="5%" nowrap><fmt:message key="report.reportonbilledvisitprovider.role.fp"/> <br>
                 <fmt:message key="report.reportonbilledvisitprovider.role.doctor"/>
             </th>
@@ -210,15 +210,6 @@
             </td>
             <td><carlos:encode value='<%= ((Properties) vec.get(i)).getProperty("last_name", "") %>' context="html"/>
             </td>
-            <!--td>
-              <%= ((Properties)vec.get(i)).getProperty("provider_type", "") %>
-            </td>
-            <td>
-              <%= ((Properties)vec.get(i)).getProperty("specialty", "") %>
-            </td>
-            <td>
-              <%= ((Properties)vec.get(i)).getProperty("ohip_no", "") %>
-            </td-->
             <td align="center" <%=bDoc ? "bgcolor=\"silver\"" : ""%> title="<fmt:message key='report.reportonbilledvisitprovider.role.doctor'/>">
                 <input type="radio"
                        name="type<carlos:encode value='<%= ((Properties)vec.get(i)).getProperty("provider_no", "") %>' context="htmlAttribute"/>"
@@ -270,6 +261,7 @@
 
           for (int i = 0; i < oldRoleList.size(); i += 4) {
             k++;
+            String selectorId = "clinical-role-" + i;
             boolean canUpdate = editable.contains(oldRoleList.get(i + 3))
                     && ReportProviderRoleService.CLINICAL_ROLES.contains(oldRoleList.get(i + 2));
 %>
@@ -283,7 +275,12 @@
             </td>
             <td><carlos:encode value='<%= oldRoleList.get(i + 1).toString() %>' context="html"/>
             </td>
-            <td align="center"><select <% if (!canUpdate) { %>disabled<% } %>
+            <td style="text-align: center">
+                <label class="role-label" for="<%= SafeEncode.forHtmlAttribute(selectorId) %>">
+                    <fmt:message key="report.reportonbilledvisitprovider.header.role"/>
+                    <carlos:encode value='<%= oldRoleList.get(i + 3).toString() %>' context="html"/>
+                </label>
+                <select id="<%= SafeEncode.forHtmlAttribute(selectorId) %>" <% if (!canUpdate) { %>disabled<% } %>
                     name="<%="name" + SafeEncode.forHtmlAttribute(oldRoleList.get(i + 3).toString())%>">
                 <%
                     for (int j = 0; j < ROLE.length; j++) {

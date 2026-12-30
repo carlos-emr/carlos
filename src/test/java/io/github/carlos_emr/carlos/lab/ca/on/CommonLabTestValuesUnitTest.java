@@ -6,14 +6,28 @@ import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.MdsZMNDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextMessage;
+import io.github.carlos_emr.carlos.commn.model.LabPatientPhysicianInfo;
+import io.github.carlos_emr.carlos.commn.model.LabTestResults;
 import io.github.carlos_emr.carlos.commn.model.MdsMSH;
+import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
+import io.github.carlos_emr.carlos.lab.ca.all.parsers.Factory;
+import io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandler;
+import io.github.carlos_emr.carlos.prescript.util.RenalDosingInput;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.util.Base64;
+import java.util.Date;
 import java.util.List;
+import java.util.Locale;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
+import org.junit.jupiter.api.parallel.Resources;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.*;
 
@@ -40,24 +54,124 @@ class CommonLabTestValuesUnitTest extends CarlosUnitTestBase {
         when(dao.findMeasurementsWithIdentifiersByDemographicIdAndLocationCode(17, "FAKE-missing")).thenReturn(List.of());
         assertThat(CommonLabTestValues.findValuesByLoinc2("17", "FAKE-missing")).isEmpty();
     }
-    @Test
-    void shouldKeepMissingUnitsAndUndatedCmlResults_visibleWithoutFabricatingDates() {
-        var dao = createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao.class);
-        var routing = new io.github.carlos_emr.carlos.commn.model.PatientLabRouting(); routing.setLabNo(123);
-        var test = new io.github.carlos_emr.carlos.commn.model.LabTestResults();
-        test.setTestName("CREATININE"); test.setResult("80"); test.setUnits(null);
-        var dated = new io.github.carlos_emr.carlos.commn.model.LabPatientPhysicianInfo();
-        dated.setAccessionNum("same-accession"); dated.setCollectionDate("01-Jan-26");
-        var undated = new io.github.carlos_emr.carlos.commn.model.LabPatientPhysicianInfo();
-        undated.setAccessionNum("same-accession"); undated.setCollectionDate(null);
+
+    private static Object[] cmlRow(int labNo, String accession, String date, String result, String units) {
+        var routing = new PatientLabRouting();
+        routing.setLabNo(labNo);
+        var test = new LabTestResults();
+        test.setId(labNo);
+        test.setMinimum("");
+        test.setMaximum("");
+        test.setTestName("CREATININE");
+        test.setResult(result);
+        test.setUnits(units);
+        var info = new LabPatientPhysicianInfo();
+        info.setAccessionNum(accession);
+        info.setCollectionDate(date);
+        return new Object[]{routing, test, info};
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "05-Nov-26, 2026-11-05 00:00:00",
+            "05 NOV 26, 2026-11-05 00:00:00",
+            "2026-11-05, 2026-11-05 00:00:00",
+            "2026-11-05 10:20:03, 2026-11-05 10:20:03",
+            "29-fEb-00, 2000-02-29 00:00:00",
+            "31 DEC 49, 2049-12-31 00:00:00",
+            "01-Jan-50, 1950-01-01 00:00:00",
+            "01 OCT 99, 1999-10-01 00:00:00"
+    })
+    @ResourceLock(Resources.LOCALE)
+    void shouldReadEnglishCmlDates_whenServerUsesFrench(String raw, String expected) {
+        var dao = createAndRegisterMock(PatientLabRoutingDao.class);
+        when(dao.findRoutingsAndTests(17, "CML", "CREATININE"))
+                .thenReturn(List.<Object[]>of(cmlRow(123, "A", raw, "80", "µmol/L")));
+        Locale previous = Locale.getDefault(Locale.Category.FORMAT);
+        try {
+            Locale.setDefault(Locale.Category.FORMAT, Locale.FRANCE);
+            var rows = CommonLabTestValues.findValuesForTest("CML", 17, "CREATININE");
+            assertThat(rows).singleElement().satisfies(row -> assertThat(row)
+                    .containsEntry("collDate", raw)
+                    .containsEntry("collDateDate", Date.from(Timestamp.valueOf(expected).toInstant())));
+            var selection = RenalDosingInput.selectCreatinine(rows, -1, null);
+            assertThat(selection.blocksHighlighting()).isFalse();
+            assertThat(selection.micromoles()).isEqualTo(80);
+        } finally {
+            Locale.setDefault(Locale.Category.FORMAT, previous);
+        }
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {" ", "unknown", "31-Apr-26", "29 FEB 25", "2026-02-29", "0000-01-01",
+            "05 Nov-26", "05-NOV-2", "05-Nov-26junk", "2026-11-05 24:00:00", "2026-11-05 10:20:00Z"})
+    void shouldKeepMissingUnitsAndUndatedCmlResults_visibleWithoutFabricatingDates(String raw) {
+        var dao = createAndRegisterMock(PatientLabRoutingDao.class);
         when(dao.findRoutingsAndTests(17, "CML", "CREATININE")).thenReturn(List.of(
-                new Object[]{routing, test, undated}, new Object[]{routing, test, dated}));
+                cmlRow(123, "A", raw, "80", null), cmlRow(123, "A", "01-Jan-26", "90", "umol/L")));
         var rows = CommonLabTestValues.findValuesForTest("CML", 17, "CREATININE");
         assertThat(rows).hasSize(2);
-        assertThat(rows.getFirst().get("collDateDate")).isNull();
-        assertThat(rows.getFirst().get("units")).isNull();
-        assertThat(rows.getFirst().get("result")).isEqualTo("80");
+        assertThat(rows.getFirst()).containsEntry("collDate", raw).containsEntry("collDateDate", null)
+                .containsEntry("units", null).containsEntry("result", "80");
         assertThat(rows.getLast().get("collDateDate")).isInstanceOf(java.util.Date.class);
+    }
+
+    @Test
+    void shouldKeepLatestDatedCreatinineAndBlockHighlighting_whenCmlSeriesIncludesMalformedDate() {
+        var dao = createAndRegisterMock(PatientLabRoutingDao.class);
+        when(dao.findRoutingsAndTests(17, "CML", "CREATININE")).thenReturn(List.of(
+                cmlRow(1, "A", "05 NOV 26", "80", "umol/L"),
+                cmlRow(2, "B", "2026-11-05 10:20:00", "120", "umol/L"),
+                cmlRow(3, "B", "not dated", "70", "umol/L"),
+                cmlRow(4, "C", "04-Nov-26", "90", "umol/L")));
+        var rows = CommonLabTestValues.findValuesForTest("CML", 17, "CREATININE");
+        assertThat(rows).extracting(row -> row.get("result")).containsExactly("70", "120", "80", "90");
+
+        var lab = RenalDosingInput.selectCreatinine(rows, 95, Timestamp.valueOf("2026-11-05 10:19:59"));
+        assertThat(lab.hasUndatedLab()).isTrue();
+        assertThat(lab.blocksHighlighting()).isTrue();
+        assertThat(lab.micromoles()).isEqualTo(120);
+        assertThat(lab.date().toInstant()).isEqualTo(Timestamp.valueOf("2026-11-05 10:20:00").toInstant());
+
+        var newer = Timestamp.valueOf("2026-11-05 10:20:01");
+        var measurement = RenalDosingInput.selectCreatinine(rows, 95, newer);
+        assertThat(measurement.blocksHighlighting()).isTrue();
+        assertThat(measurement.micromoles()).isEqualTo(95);
+        assertThat(measurement.date()).isEqualTo(newer);
+    }
+
+    @Test
+    void shouldKeepOnlyUndatedValueForDisplay_whenNoDatedSourceExists() {
+        var dao = createAndRegisterMock(PatientLabRoutingDao.class);
+        when(dao.findRoutingsAndTests(17, "CML", "CREATININE"))
+                .thenReturn(List.<Object[]>of(cmlRow(1, "A", null, "100", "umol/L")));
+        var rows = CommonLabTestValues.findValuesForTest("CML", 17, "CREATININE");
+        var selected = RenalDosingInput.selectCreatinine(rows, -1, null);
+        assertThat(selected.date()).isNull();
+        assertThat(selected.micromoles()).isEqualTo(100);
+        assertThat(selected.blocksHighlighting()).isTrue();
+    }
+
+    @Test
+    void shouldKeepNewestLabEvenWithMissingUnits_whenMeasurementIsOlder() {
+        var dao = createAndRegisterMock(PatientLabRoutingDao.class);
+        when(dao.findRoutingsAndTests(17, "CML", "CREATININE"))
+                .thenReturn(List.<Object[]>of(cmlRow(1, "A", "05 NOV 26", "80", null)));
+        var rows = CommonLabTestValues.findValuesForTest("CML", 17, "CREATININE");
+        var selected = RenalDosingInput.selectCreatinine(rows, 95, Timestamp.valueOf("2026-11-04 23:59:59"));
+        assertThat(selected.micromoles()).isNaN();
+        assertThat(selected.blocksHighlighting()).isTrue();
+    }
+
+    @Test
+    void shouldNormalizeOnlyValidCmlDates_whenListingAllTests() {
+        var dao = createAndRegisterMock(PatientLabRoutingDao.class);
+        when(dao.findRoutingsAndTests(17, "CML")).thenReturn(List.of(
+                cmlRow(1, "A", "05 NOV 26", "80", "umol/L"),
+                cmlRow(2, "B", "31-Apr-26", "90", "umol/L")));
+        assertThat(CommonLabTestValues.findValuesForDemographic("17"))
+                .extracting(row -> row.get("collDate")).containsExactly("2026-11-05", "");
     }
 
     private static Object[] mdsRow(int segment, String controlId, String date, String result) {
@@ -191,8 +305,95 @@ class CommonLabTestValuesUnitTest extends CarlosUnitTestBase {
                 .extracting(row -> row.get("result")).containsExactly("4.1");
         assertThat(CommonLabTestValues.findValuesForTest("HL7", 17, "Unnamed test", "")).isEmpty();
         assertThat(CommonLabTestValues.findValuesForTest("HL7", 17, "", "")).isEmpty();
-        // A code is enough: the laboratory may have renamed the test.
-        assertThat(CommonLabTestValues.findValuesForTest("HL7", 17, "Sodium serum", "NA"))
+        // A shared code alone cannot establish a rename, even with just one candidate report.
+        assertThat(CommonLabTestValues.findValuesForTest("HL7", 17, "Sodium serum", "NA")).isEmpty();
+        assertThat(CommonLabTestValues.findValuesForTest("HL7", 17, "Sodium", "NA"))
                 .extracting(row -> row.get("result")).containsExactly("139");
+    }
+
+    private static Hl7TextMessage pathReport(String observations) {
+        var message = new Hl7TextMessage();
+        message.setType("PATHL7");
+        message.setBase64EncodedeMessage(Base64.getEncoder().encodeToString((
+                "MSH|^~\\&|PATHL7|FAKELAB|CARLOS|CLINIC|20261001101500||ORU^R01|FAKE8|P|2.3\r"
+                + "PID|1||9999999999||FAKE^PATIENT||19800102|F\r"
+                + "OBR|1||FAKE8|CHEM^Chemistry|||20261001100000\r"
+                + observations).getBytes(StandardCharsets.UTF_8)));
+        return message;
+    }
+
+    @Test
+    void shouldKeepEachReadingWithItsOwnTimeAndFlag_whenCodesAreReusedAcrossReportsAndOrders() {
+        var messages = createAndRegisterMock(Hl7TextMessageDao.class);
+        when(messages.find(901)).thenReturn(pathReport(
+                "OBX|1|NM|LOC01^Panel B^L||22|y|10-20|H|||F|||20261003101500\r"
+                + "OBX|2|NM|LOC01^Panel A^L||11|x|1-50|N|||F\r"
+                + "OBX|3|NM|LOC02^Panel B^L||99|x|1-50|H|||F\r"
+                + "OBR|2||FAKE9|CHEM^Chemistry|||20261001103000\r"
+                + "OBX|1|NM|LOC01^Panel B^L||17|y|10-20|N|||F|||20261001103000\r"));
+        when(messages.find(902)).thenReturn(pathReport("OBX|1|NM|LOC01^Panel A^L||15|x|1-50|N|||F\r"));
+        when(createAndRegisterMock(MeasurementDao.class).findLabNumbers(17, "LOC01"))
+                .thenReturn(List.of("902", "901"));
+
+        var history = CommonLabTestValues.findTestHistory("HL7", 17, "Panel B", "LOC01");
+        assertThat(history.hasUnmatchedResults()).isTrue();
+        assertThat(history.values()).extracting(row -> row.get("result")).containsExactly("17", "22");
+        assertThat(history.values().getFirst()).containsEntry("lab_no", "901").containsEntry("abn", "N")
+                .containsEntry("collDate", "2026-10-01 10:30:00");
+        assertThat(history.values().getLast()).containsEntry("lab_no", "901").containsEntry("abn", "H")
+                .containsEntry("collDate", "2026-10-01 10:00:00");
+
+        var unknown = CommonLabTestValues.findTestHistory("HL7", 17, "Panel C", "LOC01");
+        assertThat(unknown.hasUnmatchedResults()).isTrue();
+        assertThat(unknown.values()).isEmpty();
+    }
+
+    @Test
+    void shouldUseTheViewerCodeFallbackOnlyForUnnamedResults_whenOtherTestsUseThatCode() {
+        var message = pathReport("OBX|1|NM|LOC01||11|x|1-50|N|||F\r"
+                + "OBX|2|NM|LOC01^Panel B||22|y|10-20|H|||F\r");
+        when(createAndRegisterMock(Hl7TextMessageDao.class).find(901)).thenReturn(message);
+        when(createAndRegisterMock(MeasurementDao.class).findLabNumbers(17, "LOC01")).thenReturn(List.of("901"));
+
+        when(createAndRegisterMock(PatientLabRoutingDao.class).findByDemographicAndLabType(17, "HL7"))
+                .thenReturn(List.of(new PatientLabRouting(901, "HL7", 17)));
+        var choices = CommonLabTestValues.findUniqueLabsForPatientHL7Text("17");
+        assertThat(choices).extracting(choice -> choice.get("testName")).containsExactly("LOC01", "Panel B");
+        var selected = choices.getFirst();
+        var history = CommonLabTestValues.findTestHistory("HL7", 17,
+                (String) selected.get("testName"), (String) selected.get("identCode"));
+        assertThat(history.hasUnmatchedResults()).isTrue();
+        assertThat(history.values()).extracting(row -> row.get("result")).containsExactly("11");
+        assertThat(CommonLabTestValues.findValuesForTest("HL7", 17, "Panel B", "LOC01"))
+                .extracting(row -> row.get("result")).containsExactly("22");
+        assertThat(CommonLabTestValues.findValuesForTest("HL7", 17, "", "LOC01")).isEmpty();
+    }
+
+    @Test
+    void shouldKeepSourceLabels_whenCodedNamesVaryOnlyByTheAutoSuffix() {
+        var messages = createAndRegisterMock(Hl7TextMessageDao.class);
+        when(messages.find(901)).thenReturn(pathReport("OBX|1|NM|NE#^NEUTROPHILS # - AUTO||3|x|1-5|N|||F\r"));
+        when(messages.find(902)).thenReturn(pathReport("OBX|1|NM|NE#^NEUTROPHILS #||4|x|1-5|N|||F\r"));
+        when(createAndRegisterMock(MeasurementDao.class).findLabNumbers(17, "NE#")).thenReturn(List.of("901", "902"));
+        for (String name : List.of("NEUTROPHILS #", "NEUTROPHILS # - AUTO")) {
+            var history = CommonLabTestValues.findTestHistory("HL7", 17, name, "NE#");
+            assertThat(history.hasUnmatchedResults()).isFalse();
+            assertThat(history.values()).extracting(row -> row.get("testName"))
+                    .containsExactly("NEUTROPHILS # - AUTO", "NEUTROPHILS #");
+        }
+    }
+
+    @Test
+    void shouldDistinguishLiteralPlusAndKeepBothLinks_whenAdjacentTestsShareACode() {
+        var message = pathReport("OBX|1|NM|LOC01^K||11|x|1-50|N|||F\r"
+                + "OBX|2|NM|LOC01^K+||4|y|3-5|N|||F\r"
+                + "OBX|3|NM|LOC01^K+||5|y|3-5|N|||F\r");
+        when(createAndRegisterMock(Hl7TextMessageDao.class).find(901)).thenReturn(message);
+        when(createAndRegisterMock(MeasurementDao.class).findLabNumbers(17, "LOC01")).thenReturn(List.of("901"));
+        var handler = Factory.getHandler(message);
+        assertThat(MessageHandler.isSameTestAsRowBefore(handler, 0, 1, "Unnamed test")).isFalse();
+        assertThat(MessageHandler.isSameTestAsRowBefore(handler, 0, 2, "Unnamed test")).isTrue();
+        assertThat(CommonLabTestValues.findValuesForTest("HL7", 17, "K+", "LOC01"))
+                .extracting(row -> row.get("result")).containsExactly("4", "5");
     }
 }

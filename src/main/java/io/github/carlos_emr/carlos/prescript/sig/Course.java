@@ -31,14 +31,26 @@ import java.time.DayOfWeek;
  * @param amount   ExactAmount the written number
  * @param unitDays int days in the written unit: 1, 7, 30 or 365
  * @param counted  Counted what the written number counts
+ * @param offset   int elapsed days before an explicitly staggered addition, zero for ordinary steps
  * @since 2026-12-22
  */
-record Course(ExactAmount days, ExactAmount amount, int unitDays, Counted counted) implements SigPhrase {
+record Course(ExactAmount days, ExactAmount amount, int unitDays, Counted counted, int offset) implements SigPhrase {
+
+    Course(ExactAmount days, ExactAmount amount, int unitDays, Counted counted) {
+        this(days, amount, unitDays, counted, 0);
+    }
+
+    /** Keep the duration and the offset from day one separate for overlapping ranges. */
+    Course startingAfter(int elapsedDays) {
+        return new Course(days, amount, unitDays, counted, elapsedDays);
+    }
 
     /** What the number of a course counts. */
     enum Counted {
         /** Days, weeks, months or years. */
         TIME,
+        /** Elapsed days in one repeated phase, including its days off. */
+        REPEATED_PHASE,
         /** Days that each have a dose, as in {@code on day 1}. */
         DAYS_WITH_A_DOSE,
         /** Nights, so that a dose without a schedule is taken at bedtime. */

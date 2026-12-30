@@ -37,6 +37,16 @@ import java.util.Set;
  */
 enum SigDoubt {
     // ---- something was not read
+    /** Which doses are omitted is unresolved. The original frequency alone would overstate use. */
+    UNRESOLVED_OMISSION(NoQuantityReason.UNREAD_TEXT, Effect.CLEAR_FREQUENCY),
+    /** A relative stop date does not establish the last included dose. */
+    RELATIVE_STOP(NoQuantityReason.UNREAD_TEXT, Effect.CLEAR_LENGTH),
+    /** The words joining two complete courses do not establish their start dates. */
+    BOUNDARY_WORDS(NoQuantityReason.UNREAD_TEXT, Effect.CLEAR_FREQUENCY, Effect.CLEAR_LENGTH),
+    /** Adjacent complete courses with no connector. */
+    BOUNDARY_UNKNOWN(NoQuantityReason.TWO_READINGS, Effect.CLEAR_FREQUENCY, Effect.CLEAR_LENGTH),
+    /** A condition could govern the start of treatment or individual doses. */
+    CONDITION_SCOPE(NoQuantityReason.UNREAD_TEXT),
     /** A word in a dosing clause has no known meaning. */
     UNKNOWN_WORD(NoQuantityReason.UNREAD_TEXT),
     /** A number belongs to nothing: {@code Take 1 tab 9 BID}. */
@@ -45,6 +55,8 @@ enum SigDoubt {
     NOT_A_NUMBER(NoQuantityReason.UNREAD_TEXT, Effect.CLEAR_DOSE),
     /** A count of tablets stands in a remark: {@code ... no more than usual, 2 tablets}. */
     UNREAD_AMOUNT(NoQuantityReason.UNREAD_TEXT),
+    /** An amount whose role, unit or allocation has no supporting evidence. */
+    UNCONFIRMED_AMOUNT(NoQuantityReason.UNREAD_TEXT, Effect.CLEAR_DOSE, Effect.CLEAR_FREQUENCY),
     /** A word that changes how much is taken was left over: {@code alternate}, {@code divided}. */
     UNREAD_SCHEDULING_WORD(NoQuantityReason.UNREAD_TEXT, SigClarification.FREQUENCY, Effect.CLEAR_FREQUENCY),
     /** The words after {@code then} hold a dose or a schedule that was not read, or there are none. */
@@ -237,6 +249,11 @@ enum SigDoubt {
      */
     SigClarification eyeQuestion() {
         return eyeQuestion;
+    }
+
+    /** A modifier to review separately from the written course and any explicit dispensing count. */
+    boolean isUnresolvedCourseChange() {
+        return this == UNRESOLVED_OMISSION || this == RELATIVE_STOP;
     }
 
     /** Whether this doubt leaves the saved dose blank on the card. */

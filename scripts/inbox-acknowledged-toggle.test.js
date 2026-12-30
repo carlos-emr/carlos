@@ -72,7 +72,7 @@ function inbox() {
   };
   const context = vm.createContext({
     jQuery, requests,
-    page: 1, pageSize: 20, hasMoreData: true, isFetchingData: false, currentFetchRequest: null,
+    page: 1, pageSize: 20, listPageSize: 100, hasMoreData: true, isFetchingData: false, currentFetchRequest: null,
     inboxhubResultSetGeneration: 0, inboxSearchFormData: '', filter: '',
     ackToggleState: false, listBoundary: null, inboxContextPath: '/carlos',
     updateInboxhubListProgress() {},

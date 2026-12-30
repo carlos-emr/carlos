@@ -236,7 +236,54 @@ override_dh_auto_test:
 override_dh_auto_clean:
 	rm -rf $(BUILDDIR)
 
-override_dh_auto_install:
+# A separate target lets CI exercise exactly the installer's data payload
+# without rebuilding the WAR, DrugRef and Chromium. Never load data at build time.
+.PHONY: stage-demo
+stage-demo:
+	install -d $(BUILDDIR) $(STAGE)/$(SHAREDIR)/demo/documents-on $(STAGE)/$(SHAREDIR)/demo/documents-bc
+	set -eu; \
+	  training=$$(mktemp -d "$(BUILDDIR)/ontario.XXXXXXXX"); \
+	  trap 'rm -rf "$$training"' EXIT; \
+	  python3 scripts/ontario-clinic/clinic.py --split "$$training"; \
+	  for part in clinic referrals; do \
+	    sed 's/^INSERT INTO /INSERT IGNORE INTO /' "$$training/$$part.sql" > "$$training/$$part.additive.sql"; \
+	    scripts/check-demo-additive.sh "$$training/$$part.additive.sql" on; \
+	  done; \
+	  gzip -9n < "$$training/clinic.additive.sql" > $(STAGE)/$(SHAREDIR)/demo/demo-additive-on.sql.gz; \
+	  install -m 0644 "$$training/referrals.additive.sql" $(STAGE)/$(SHAREDIR)/demo/demo-name-sanitization-on.sql; \
+	  install -m 0644 "$$training"/FAKE-*.pdf $(STAGE)/$(SHAREDIR)/demo/documents-on/
+	# The file above is carlos-ctl's Ontario-only post-RTL slot. All names
+	# are synthetic at generation. No historic lab requisitions need scrubbing.
+	scripts/build-demo-additive.sh .devcontainer/db/scripts/development.sql bc $(BUILDDIR)/demo-additive-bc.sql
+	scripts/check-demo-additive.sh $(BUILDDIR)/demo-additive-bc.sql bc .devcontainer/db/scripts/development.sql
+	gzip -9n < $(BUILDDIR)/demo-additive-bc.sql > $(STAGE)/$(SHAREDIR)/demo/demo-additive-bc.sql.gz
+	install -m 0644 \
+	    .devcontainer/db/scripts/demo-name-sanitization.sql \
+	    .devcontainer/db/scripts/demo-specialists.sql \
+	    .devcontainer/db/scripts/demo-provider-links.sql \
+	    .devcontainer/db/scripts/demo-program-links.sql \
+	    .devcontainer/db/scripts/demo-issue-codes.sql \
+	    database/mysql/updates/update-2012-07-12.sql \
+	    database/mysql/updates/update-2026-03-22-rtl-2026.3.0-modernize.sql \
+	    database/mysql/updates/update-2026-03-12-rtl-enable-direct.sql \
+	    database/mysql/updates/update-2026-06-29-rtl-attachment-route-fix.sql \
+	    database/mysql/updates/update-2026-09-20-rtl-provider-stamp-fields.sql \
+	    .devcontainer/db/scripts/demo-hrm-report.sql \
+	    .devcontainer/db/scripts/admin_test_data.sql \
+	    $(STAGE)/$(SHAREDIR)/demo/
+	install -m 0644 .devcontainer/db/db_data/documents/*.pdf .devcontainer/db/db_data/hrm/*.xml* \
+	    $(STAGE)/$(SHAREDIR)/demo/documents-bc/
+	# Ship the editable training sources and the license matching the generated files.
+	install -d $(STAGE)/$(SHAREDIR)/demo/scripts/ontario-clinic $(STAGE)/$(SHAREDIR)/demo/LICENSES
+	install -m 0644 scripts/ontario-clinic/*.py scripts/ontario-clinic/*.sql scripts/ontario-clinic/*.toml \
+	    scripts/ontario-clinic/requirements.txt scripts/ontario-clinic/requirements-audit.txt \
+	    scripts/ontario-clinic/browser.js $(STAGE)/$(SHAREDIR)/demo/scripts/ontario-clinic/
+	install -m 0644 LICENSES/AGPL-3.0-or-later.txt $(STAGE)/$(SHAREDIR)/demo/LICENSES/
+	install -m 0644 scripts/ontario-clinic/training.toml $(STAGE)/$(SHAREDIR)/demo/REUSE.toml
+	install -d $(STAGE)/$(SHAREDIR)/demo/docs
+	install -m 0644 docs/ontario-demo*.md $(STAGE)/$(SHAREDIR)/demo/docs/
+
+override_dh_auto_install: stage-demo
 	set -e; \
 	install -d $(STAGE)/$(SHAREDIR)/webapp/carlos; \
 	cd $(STAGE)/$(SHAREDIR)/webapp/carlos && $(JAVA_HOME)/bin/jar xf $(BUILDDIR)/carlos.war
@@ -278,45 +325,6 @@ override_dh_auto_install:
 	  $(STAGE)/$(SHAREDIR)/schema/o19-fixups/
 	install -d $(STAGE)/$(SHAREDIR)/lib
 	install -m 0644 $(BUILDDIR)/carlos-flyway-runner.jar $(STAGE)/$(SHAREDIR)/lib/
-	# Optional fictitious demonstration dataset (loaded only when the operator
-	# opts in via the carlos-emr/install-demo-data debconf question; see
-	# carlos-ctl demo-data). Generated per province from the dev snapshot at
-	# build time, gated by the additive-contract check (INSERT IGNORE only, no
-	# real names, no tables outside the province's Flyway schema), and shipped
-	# compressed. gzip -n keeps the artifact reproducible.
-	install -d $(STAGE)/$(SHAREDIR)/demo
-	set -e; for prov in on bc; do \
-	  scripts/build-demo-additive.sh .devcontainer/db/scripts/development.sql \
-	      $$prov $(BUILDDIR)/demo-additive-$$prov.sql; \
-	  scripts/check-demo-additive.sh $(BUILDDIR)/demo-additive-$$prov.sql \
-	      $$prov .devcontainer/db/scripts/development.sql; \
-	  gzip -9n < $(BUILDDIR)/demo-additive-$$prov.sql \
-	      > $(STAGE)/$(SHAREDIR)/demo/demo-additive-$$prov.sql.gz; \
-	done
-	install -m 0644 \
-	    .devcontainer/db/scripts/demo-name-sanitization.sql \
-	    .devcontainer/db/scripts/demo-name-sanitization-on.sql \
-	    .devcontainer/db/scripts/demo-specialists.sql \
-	    .devcontainer/db/scripts/demo-provider-links.sql \
-	    .devcontainer/db/scripts/demo-program-links.sql \
-	    .devcontainer/db/scripts/demo-issue-codes.sql \
-	    database/mysql/updates/update-2012-07-12.sql \
-	    database/mysql/updates/update-2026-03-22-rtl-2026.3.0-modernize.sql \
-	    database/mysql/updates/update-2026-03-12-rtl-enable-direct.sql \
-	    database/mysql/updates/update-2026-06-29-rtl-attachment-route-fix.sql \
-	    database/mysql/updates/update-2026-09-20-rtl-provider-stamp-fields.sql \
-	    .devcontainer/db/scripts/demo-hrm-report.sql \
-	    .devcontainer/db/scripts/admin_test_data.sql \
-	    $(STAGE)/$(SHAREDIR)/demo/
-	# Demo document FILES. The snapshot's document rows reference these PDFs and
-	# synthetic HRM files cover the snapshot's original .xml.<timestamp> names
-	# as well as the canonical attachment fixture. Missing files make attachments fail "could not be
-	# converted into a PDF" and the HRM lists stay empty. carlos-ctl demo-data
-	# copies them into the document store after the SQL load.
-	install -d $(STAGE)/$(SHAREDIR)/demo/documents
-	install -m 0644 .devcontainer/db/db_data/documents/*.pdf \
-	    .devcontainer/db/db_data/hrm/*.xml* \
-	    $(STAGE)/$(SHAREDIR)/demo/documents/
 	# Tomcat's global web.xml and catalina.properties come from the
 	# distribution's own tomcat11 package (a build dependency) rather than
 	# being vendored into this repo: they then track the Tomcat the runtime

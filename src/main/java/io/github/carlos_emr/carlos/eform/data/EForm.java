@@ -61,6 +61,7 @@ import jakarta.servlet.http.HttpSession;
 import io.github.carlos_emr.carlos.eform.EFormChoiceState;
 import io.github.carlos_emr.carlos.eform.EFormLoader;
 import io.github.carlos_emr.carlos.eform.EFormUtil;
+import io.github.carlos_emr.carlos.eform.util.EFormLegacyLayout;
 import io.github.carlos_emr.carlos.encounter.data.EctFormData;
 import io.github.carlos_emr.carlos.report.data.ParameterizedSql;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementsDataBeanHandler;
@@ -234,6 +235,8 @@ public class EForm extends EFormBase {
             {"object[data]", "data"},
     };
 
+    // Captured before add*() or setValues() can synthesize a doctype. Saved forms need the blank row.
+    private Boolean legacyLayout;
     private String runtimeContextPath;
     /**
      * Limits jsoup DOM normalization to callers that explicitly prepare browser-render HTML.
@@ -301,6 +304,7 @@ public class EForm extends EFormBase {
         this.fid = fid;
         this.formName = (String) loaded.get("formName");
         this.formHtml = (String) loaded.get("formHtml");
+        this.legacyLayout = EFormLegacyLayout.needsLayer(this.formHtml);
         this.formSubject = (String) loaded.get("formSubject");
         this.formDate = (String) loaded.get("formDate");
         this.formFileName = (String) loaded.get("formFileName");
@@ -312,6 +316,18 @@ public class EForm extends EFormBase {
         this.showLatestFormOnly = Boolean.TRUE.equals(loaded.get("showLatestFormOnly"));
         this.patientIndependent = Boolean.TRUE.equals(loaded.get("patientIndependent"));
         this.roleType = (String) loaded.get("roleType");
+    }
+
+    /**
+     * Identifies the OSCAR 19 OPR-2017 template even if the clinic renamed its catalog entry.
+     * The file name is shared with the postpartum and resource forms.
+     *
+     * @return whether the template carries the OPR signing field and record identity
+     */
+    public boolean isOntarioPerinatalRecord() {
+        Document template = getDocument();
+        return ("OPR-2017".equals(formName) || "OPR-2017".equals(template.title()))
+                && template.selectFirst("form#OPR input[type=hidden][name=frm_signSaved]") != null;
     }
 
     public String getAppointmentNo() {
@@ -376,6 +392,24 @@ public class EForm extends EFormBase {
         String method = "method=\"POST\"";
         html.insert(index, " " + action.toString() + " " + name + method);
         this.formHtml = html.toString();
+    }
+
+    /** Initial values of export controls belonging to the save form, including saved-form revisions. */
+    public Map<String, String> measurementFields() {
+        Map<String, String> fields = new LinkedHashMap<>();
+        for (Element control : EFormSelectMarkup.submittedControls(getDocument())) {
+            String name = control.attr("name");
+            if (!name.startsWith("m$") || !(name.endsWith("#value") || name.endsWith("#dateObserved")
+                    || name.endsWith("#comments"))) continue;
+            String value = switch (submittedFieldType(control)) {
+                case "select" -> EFormSelectMarkup.effectiveValue(control);
+                case "textarea" -> control.wholeText();
+                case "checkbox", "radio" -> control.hasAttr("checked") ? control.val() : "";
+                default -> control.val();
+            };
+            fields.merge(name, Objects.toString(value, "").trim(), (first, next) -> first.isEmpty() ? next : first);
+        }
+        return fields;
     }
 
     /** Replaces any old submission identity on the actual save form, including saved-form revisions. */
@@ -1053,13 +1087,22 @@ public class EForm extends EFormBase {
         super.setFormHtml(formHtml);
     }
 
+    /** Final interactive output. Keep the cached document used by getFormHtml() free of display CSS. */
+    public String renderForDisplay() {
+        boolean legacy = legacyLayout != null ? legacyLayout
+                : EFormLegacyLayout.needsLayer(EFormLegacyLayout.templateHtml(getFid()));
+        if (!legacy) {
+            return getFormHtml();
+        }
+        Document display = getDocument().clone();
+        EFormLegacyLayout.apply(display);
+        return display.outerHtml();
+    }
+
     /**
-     * Opts this EForm in to the lazy jsoup DOM normalization pass performed by {@link #getFormHtml()}.
-     *
-     * <p>Only the PDF render/compose path ({@code EFormRenderPdfHtmlComposer}) needs the DOM pass, so
-     * it calls this before reading the HTML. Every other caller (interactive display, ZIP export,
-     * save-time dedup) reads the string-level-normalized HTML from {@link #setContextPath} without the
-     * jsoup round-trip, which keeps jsoup's error-recovery restructuring off the live display paths.</p>
+     * Enables the PDF pipeline's additional runtime asset normalization in {@link #getFormHtml()}.
+     * Interactive display skips that pass, but its add*() calls still parse and reserialize the
+     * document through jsoup, including the doctype supplied by {@link ConvertToEdoc#parseDocument}.
      */
     public void enableRenderNormalization() {
         this.renderNormalizationEnabled = true;

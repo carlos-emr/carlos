@@ -74,7 +74,7 @@ class SigArchitectureUnitTest {
             // words
             "SigVocabulary ComplaintWords FrenchWords WrittenNumbers SigLexer MisspeltWords",
             // product
-            "UnitCount ProductForm ProductStrength ProductNames CombinedStrengths WrittenStrengths",
+            "UnitCount ProductForm ProductStrength ProductCatalogue ProductNames CombinedStrengths WrittenStrengths",
             // readers
             "AmountParser DoseParser DoseSumParser DayTimeParser CourseParser EventLengthParser EventDoseParser "
                     + "CycleParser ScheduleParser SiteParser SupplyParser HoldClauseDetector ConditionParser "

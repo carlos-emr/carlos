@@ -838,6 +838,49 @@ class ResponseSanitizationFilterUnitTest {
         }
 
         @Test
+        @DisplayName("should validate oversized slices before committing any buffered content")
+        void shouldKeepPrefixUncommitted_whenOverflowSliceIsInvalid() throws Exception {
+            var response = new MockHttpServletResponse();
+            filter.doFilter(new MockHttpServletRequest(), response, (req, res) -> {
+                var writer = res.getWriter();
+                writer.write("private prefix");
+                int limit = ResponseSanitizationFilter.MAX_CAPTURE_CHARS;
+                assertThatThrownBy(() -> writer.write("x", 0, limit)).isInstanceOf(IndexOutOfBoundsException.class);
+                assertThatThrownBy(() -> writer.write(new char[1], 0, limit)).isInstanceOf(IndexOutOfBoundsException.class);
+                assertThat(response.getContentAsByteArray()).isEmpty();
+                res.resetBuffer();
+                writer.write("replacement");
+            });
+            assertThat(response.getContentAsString()).isEqualTo("replacement");
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"array", "string", "character"})
+        @DisplayName("should replay the prefix once and preserve the triggering slice past the exact writer limit")
+        void shouldPreserveOutput_whenWriterExceedsLimit(String kind) throws Exception {
+            var response = new MockHttpServletResponse();
+            String prefix = "文".repeat(ResponseSanitizationFilter.MAX_CAPTURE_CHARS);
+            filter.doFilter(new MockHttpServletRequest(), response, (req, res) -> {
+                res.setContentType("text/html;charset=UTF-8");
+                var writer = res.getWriter();
+                writer.write(prefix.charAt(0));
+                writer.write(prefix.toCharArray(), 1, prefix.length() - 1);
+                writer.flush();
+                assertThat(response.getContentAsByteArray()).isEmpty();
+                switch (kind) {
+                    case "array" -> writer.write("!é!".toCharArray(), 1, 1);
+                    case "string" -> writer.write("!é!", 1, 1);
+                    default -> writer.write('é');
+                }
+                writer.write(' ');
+                writer.write("&amp; ".toCharArray());
+                writer.write("🩺");
+                writer.flush();
+            });
+            assertThat(response.getContentAsString()).isEqualTo(prefix + "é &amp; 🩺");
+        }
+
+        @Test
         @DisplayName("should sanitize oversized error response before passthrough")
         void shouldSanitizeOversizedErrorResponse_beforePassthrough() throws Exception {
             MockHttpServletRequest request = new MockHttpServletRequest("GET", "/carlos/error.jsp");

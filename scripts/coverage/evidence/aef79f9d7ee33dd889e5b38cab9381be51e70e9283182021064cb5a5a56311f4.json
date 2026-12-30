@@ -1,0 +1,19 @@
+{
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "e929aaa316f3e5a95d25a438cf4c368e34e16ada",
+  "comparisonSha256": "e4f1ee3406488469d6f572b0801ae0063e6e9d4f1aa8fe65509be6872ad183d4",
+  "schemaVersion": 1,
+  "baselineCommit": "c5dc40d7bdffb3470642dca8233b7d3a4ea524b0",
+  "baselineSourceTree": "e929aaa316f3e5a95d25a438cf4c368e34e16ada",
+  "baselineReportSha256": "1aabe0dbc3737b0095e21757809de07b92f1196e41e717177e74f4904f4b6fb8",
+  "baselineLane": "Follow-up to #7711. Focused Java 25 H2, embedded Tomcat JSP, eChart, email, document, Rx and REST tests for #7703. Tests run: 714, Failures: 0, Errors: 0, Skipped: 0. Changed lines against currentMain, not the full release suite.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DocumentDaoImpl.java": {
+      "lines": 66.66666666666667,
+      "instructions": 62.333333333333336,
+      "branches": 83.33333333333333,
+      "executableLines": 57,
+      "sourceBlob": "ef5305707dba36f7f74fa24bcebd633fc902ca1b"
+    }
+  }
+}

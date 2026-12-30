@@ -11,7 +11,7 @@ const { chartActionUrlSource } = require('./lib/chart-action-url-source');
 
 const webapp = path.join(__dirname, '../src/main/webapp');
 const read = name => fs.readFileSync(path.join(webapp, name), 'utf8');
-const source = read('js/newCaseManagementView.js.jsp');
+const source = read('js/newCaseManagementView.js');
 const classic = read('WEB-INF/jsp/casemgmt/CaseManagementEntry.jsp');
 const QUESTION = 'Other charts: {0}. Replace their version?';
 

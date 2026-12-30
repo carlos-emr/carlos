@@ -29,7 +29,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class EChartStaleNoteSingleLineScriptRegressionTest {
 
     private static final Path CHART_NOTES_JS = Path.of("src/main/webapp/js/chartNotes.js");
-    private static final Path CASE_MANAGEMENT_JS = Path.of("src/main/webapp/js/newCaseManagementView.js.jsp");
+    private static final Path CASE_MANAGEMENT_JS = Path.of("src/main/webapp/js/newCaseManagementView.js");
 
     private static String chartNotes;
     private static String caseManagementJs;
@@ -47,10 +47,10 @@ class EChartStaleNoteSingleLineScriptRegressionTest {
         return chartNotes.substring(start, chartNotes.indexOf("});", start));
     }
 
-    /** The body of a function in newCaseManagementView.js.jsp, up to the next function. */
+    /** The body of a function in newCaseManagementView.js, up to the next function. */
     private static String function(String name) {
         int start = caseManagementJs.indexOf("function " + name + "(");
-        assertThat(start).as("newCaseManagementView.js.jsp defines %s", name).isPositive();
+        assertThat(start).as("newCaseManagementView.js defines %s", name).isPositive();
         int next = caseManagementJs.indexOf("\n    function ", start + 1);
         return caseManagementJs.substring(start, next < 0 ? caseManagementJs.length() : next);
     }
@@ -120,7 +120,7 @@ class EChartStaleNoteSingleLineScriptRegressionTest {
         // is only a copy: SonarCloud's web analyzer reads it as a duplicate id (Web:S7930), rates it a critical
         // bug and fails the quality gate.
         assertThat(occurrences(caseManagementJs, "id='xpImg\" + nId + \"'"))
-                .as("places in newCaseManagementView.js.jsp that build the Maximize image's id")
+                .as("places in newCaseManagementView.js that build the Maximize image's id")
                 .isEqualTo(1);
     }
 }

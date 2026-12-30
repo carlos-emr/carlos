@@ -24,7 +24,7 @@
 // must stay on the note they were reading. The poll only pages at scrollTop 0, where browser
 // scroll anchoring has nothing to hold on to, so notesLoader() does the restore itself. This
 // runs the real notesLoader()/notesCaptureScrollAnchor()/notesRestoreScrollAnchor() from
-// newCaseManagementView.js.jsp against a small fake pane with real scroll geometry.
+// newCaseManagementView.js against a small fake pane with real scroll geometry.
 // scripts/echart-playwright-checks.js asserts the same thing in a browser.
 // Run with `npm run test:scripts`.
 const assert = require('node:assert/strict');
@@ -35,7 +35,7 @@ const vm = require('node:vm');
 const { chartActionUrlSource } = require('./lib/chart-action-url-source');
 
 const SOURCE = fs.readFileSync(
-  path.join(__dirname, '..', 'src', 'main', 'webapp', 'js', 'newCaseManagementView.js.jsp'),
+  path.join(__dirname, '..', 'src', 'main', 'webapp', 'js', 'newCaseManagementView.js'),
   'utf8',
 );
 
@@ -43,7 +43,7 @@ const SOURCE = fs.readFileSync(
 function sliceFunctions(from, to) {
   const start = SOURCE.indexOf(`function ${from}(`);
   const end = SOURCE.indexOf(`function ${to}(`, start + 1);
-  assert.ok(start >= 0 && end > start, `${from}() .. ${to}() are defined in newCaseManagementView.js.jsp`);
+  assert.ok(start >= 0 && end > start, `${from}() .. ${to}() are defined in newCaseManagementView.js`);
   const code = SOURCE.slice(start, end);
   assert.doesNotMatch(code, /<%|\$\{/, 'the extracted functions carry no JSP the test would have to fake');
   return code;
@@ -165,7 +165,7 @@ function setup(pane) {
       request.fragment.browserAnchoring = browserAnchoring;
       request.fragment.querySelectorAll = () => [{dataset: {offset, size: String(heights.length)}, remove() {}}];
     }
-    request.options.onComplete();
+    request.options.onComplete({responseText: '<!--carlos-note-batch-end-->\n'});
   }
 
   return { context, requests, respond, elements };

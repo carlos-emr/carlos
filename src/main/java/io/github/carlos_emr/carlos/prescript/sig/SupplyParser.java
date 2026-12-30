@@ -81,6 +81,14 @@ final class SupplyParser {
      * @return PhraseMatch the maximum, or {@code null}
      */
     PhraseMatch<SigPhrase.Maximum> maximum(int i) {
+        // In a postfix limit the count belongs to the cap, never to a new administration.
+        if (tokens.isNumber(i) && tokens.is(i + 2, "maximum", "max")) {
+            AmountParser.Unit unit = amounts.unit(i + 1);
+            ScheduleParser.Period period = schedules.period(i + 3);
+            if (unit != null && unit.next() == i + 2 && period != null) {
+                return periodicMaximum(tokens.at(i).value().times(unit.scale()), unit.unit(), period);
+            }
+        }
         boolean upTo = tokens.is(i, "up") && tokens.is(i + 1, "to");
         int at = upTo ? i + 2 : afterMaximumWords(i);
         AmountParser.Range range = at < 0 ? null : amounts.range(at);
@@ -113,7 +121,22 @@ final class SupplyParser {
         if (days == 0 && tokens.is(next, "per") && tokens.is(next + 1, "course")) {
             return new PhraseMatch<>(new SigPhrase.Maximum(amount, counted, 0, true), next + 2);
         }
-        return new PhraseMatch<>(new SigPhrase.Maximum(amount, counted, days), period == null ? next : period.next());
+        if (tokens.is(next, "per") && tokens.is(next + 1, "calendar") && tokens.is(next + 2, "day")) {
+            return new PhraseMatch<>(new SigPhrase.Maximum(amount, counted, 1), next + 3);
+        }
+        return period == null ? new PhraseMatch<>(new SigPhrase.Maximum(amount, counted, days), next)
+                : periodicMaximum(amount, counted, period);
+    }
+
+    private PhraseMatch<SigPhrase.Maximum> periodicMaximum(ExactAmount amount, DoseUnit unit,
+                                                           ScheduleParser.Period period) {
+        int end = period.next();
+        boolean rolling = tokens.in(end - 1, SigVocabulary.HOUR_WORDS);
+        if (tokens.is(end, "for") && tokens.is(end + 1, "all")
+                && tokens.is(end + 2, "the") && tokens.is(end + 3, "treatment")) {
+            end += 4;
+        }
+        return new PhraseMatch<>(new SigPhrase.Maximum(amount, unit, period.days(), false, rolling), end);
     }
 
     /**

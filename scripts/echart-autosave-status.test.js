@@ -27,7 +27,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const modernSource = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/newCaseManagementView.js.jsp'), 'utf8');
+const modernSource = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/newCaseManagementView.js'), 'utf8');
 const legacySource = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/casemgmt/CaseManagementEntry.jsp'), 'utf8');
 const resourceSource = fs.readFileSync(path.join(__dirname, '../src/main/resources/oscarResources_en.properties'), 'utf8');
 const recoveryMessage = /^encounter\.draftSaveConflict\.msg=(.*)$/m.exec(resourceSource)[1];
@@ -65,6 +65,7 @@ function modern() {
   const diagnostics = [];
   const elements = { editor, autosaveTime: status, observationDate: { value: 'today' } };
   const context = {
+    chartSettings: { ...labels, measurementUnconfirmedLabel: 'Confirm draft', measurementRetryLabel: 'Retry' },
     caseNote: 'editor', noteEditRequest: 0, demographicNo: '101', case_program_id: '11',
     document: { getElementById: id => elements[id], forms: { caseManagementEntryForm: { noteId: { value: '0' } } } },
     $: id => elements[id], $F: id => elements[id].value,
@@ -87,8 +88,8 @@ function modern() {
   vm.runInContext(modernSource.slice(modernSource.indexOf('    var NOTE_LOCK_SETTLING_MAX_MS'), modernSource.indexOf("    // Whether this window's editor is open on note element")), context);
   // Checking the lock again after a late release asks the server; here that check ends at once.
   context.retakeNoteLockAfterLateRelease = (nId, done) => done();
-  vm.runInContext(renderLabels(modernSource.slice(modernSource.indexOf('var month=new Array(12);'),
-    modernSource.indexOf('    var unsavedNoteMsg;', modernSource.indexOf('var month=new Array(12);')))), context);
+  vm.runInContext(modernSource.slice(modernSource.indexOf('var month=new Array(12);'),
+    modernSource.indexOf('    var unsavedNoteMsg;', modernSource.indexOf('var month=new Array(12);'))), context);
   context.msgDraftSaved = 'Draft saved';
   return { context, status, editor, requests, timers, intervals, elements, diagnostics };
 }
@@ -148,6 +149,68 @@ test('real CarlosAjax gives onComplete the response headers after onFailure abor
 
   assert.equal(xhr.getResponseHeader('x-carlos-note-lock-lost'), null);
   assert.deepEqual(values, ['true', 409, 'true', null]);
+});
+
+function departureCheck(h) {
+  let beforeUnload;
+  Object.assign(h.context, {
+    noteSaveAwaitingConfirmation: false, heldNoteInsertions: [], noteIssuesChanged: false,
+    Event: {stop() {}}, confirm: () => true,
+  });
+  h.context.window.close = () => {};
+  h.context.window.addEventListener = (type, handler) => { beforeUnload = handler; };
+  vm.runInContext(modernSource.slice(modernSource.indexOf('    var closeWithoutSaveMsg;'),
+    modernSource.indexOf('    // Bind each newly rendered editor')), h.context);
+  vm.runInContext(modernSource.slice(modernSource.indexOf('    window.addEventListener("beforeunload"'),
+    modernSource.indexOf('    window.addEventListener("pagehide"')), h.context);
+  return () => {
+    const event = {preventDefault() { this.prevented = true; }};
+    beforeUnload(event);
+    return Boolean(event.prevented && event.returnValue);
+  };
+}
+
+test('browser departure protects edits until the matching draft is acknowledged', () => {
+  const h = modernNativeAjax();
+  const warns = departureCheck(h);
+  assert.equal(warns(), true);
+  h.context.backup();
+  h.editor.value += ' AFTER_ACK';
+  h.nativeRequests[0].finish();
+  assert.equal(warns(), true, 'a late response only covers the submitted prefix');
+  h.context.backup();
+  h.nativeRequests[1].finish();
+  assert.equal(warns(), false);
+  const saved = h.editor.value;
+  h.editor.value = h.context.origCaseNote;
+  assert.equal(warns(), true, 'reverting the text still changes the stored draft');
+  h.context.backup();
+  h.editor.value = saved;
+  assert.equal(warns(), true, 'an in-flight change could overwrite the current text');
+  h.nativeRequests[2].finish();
+  assert.equal(warns(), true);
+  h.context.backup();
+  h.nativeRequests[3].finish();
+  assert.equal(warns(), false);
+});
+
+test('only the explicit Exit decision covers the departing classic editor', () => {
+  const h = modern();
+  const warns = departureCheck(h);
+  h.context.confirm = () => false;
+  h.context.closeEnc({});
+  assert.equal(warns(), true);
+  h.context.confirm = () => true;
+  h.context.closeEnc({});
+  assert.equal(warns(), false);
+  assert.equal(warns(), true);
+  h.context.closeEnc({});
+  h.editor.value += ' later edit';
+  assert.equal(warns(), true);
+  h.context.window.chartSpaceNotesOnly = true;
+  assert.equal(warns(), false);
+  h.context.heldNoteInsertions.push('held');
+  assert.equal(warns(), true);
 });
 
 test('real CarlosAjax autosave XHR times out after 45 seconds, reports failure and releases the next backup retry', () => {
@@ -929,7 +992,7 @@ function editorAfterLostLock(kind, accepted) {
     : '        //we want to make sure update issue ajax call';
   const to = modernSource.indexOf(boundary, from);
   assert.ok(from > 0 && to > from);
-  let body = modernSource.slice(from, to).replace(/<%--[\s\S]*?--%>/g, '');
+  let body = modernSource.slice(from, to);
   body += kind === 'newNote' ? '        } return false; }' : ' return false; }';
   // The edit request helpers that newNote and editNote start their request with.
   vm.runInContext(modernSource.slice(modernSource.indexOf('    var noteLockKeptForRequest'),
@@ -1000,17 +1063,18 @@ for (const outcome of ['refused', 'deferred', 'failed', 'no replacement', 'activ
     h.elements.notCPP = {update() {
       if (outcome === 'activated') forms.caseManagementEntryForm = {noteId: {value: '0'}};
     }};
-    Object.assign(h.context, {lostNoteLock: true, fullChart: 'false',
+    Object.assign(h.context, {lostNoteLock: true, fullChart: 'false', ctx: '', chartContext: 'valid',
       changeToView: () => outcome !== 'refused', deferNoteSaveUntilIssues: () => outcome === 'deferred',
       Form: {serialize: () => 'fixture=valid'}, showChartLoadError() {},
     });
+    vm.runInContext(require('./lib/chart-action-url-source').chartActionUrlSource(modernSource), h.context);
     const from = modernSource.indexOf('    function filter(');
     vm.runInContext(modernSource.slice(from, modernSource.indexOf('\n    function ', from + 1)), h.context);
 
     h.context.filter(false, false);
     if (outcome === 'refused' || outcome === 'deferred') assert.equal(h.requests.length, 0);
     else if (outcome === 'failed') h.requests[0].options.onFailure({status: 500});
-    else h.requests[0].options.onSuccess({responseText: 'FAKE chart'});
+    else h.requests[0].options.onSuccess({responseText: 'FAKE chart<!--carlos-chart-panel-end-->'});
 
     assert.equal(h.context.lostNoteLock, outcome !== 'activated');
     assert.equal(forms.caseManagementEntryForm === previous, outcome !== 'activated');

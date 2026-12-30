@@ -197,4 +197,7 @@ public interface Hl7TextInfoDao extends AbstractDao<Hl7TextInfo>, CdsExportPatie
     public List<Object> findDisciplines(Integer labid);
 
     public List<Hl7TextInfo> findByFillerOrderNumber(String fillerOrderNum);
+
+    /** Of the given reports, those stored more than once or sharing their accession with another stored report. */
+    List<Integer> findLabIdsWithRelatedRows(Collection<Integer> labNos);
 }

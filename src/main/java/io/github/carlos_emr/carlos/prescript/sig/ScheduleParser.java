@@ -227,6 +227,12 @@ final class ScheduleParser {
     /** {@code once daily}, {@code 3 times a day}, {@code 2x/day}, {@code 1-2 times per week}, {@code 3 hourly}. */
     private PhraseMatch<Schedule> countPerPeriod(int written) {
         int i = tokens.is(written, "from") ? written + 1 : written;                // "from 1 to 2 times daily"
+        // "q4 times per day" gives a count. Only an explicit daily period disambiguates this use of q.
+        if (tokens.is(i, "q") && tokens.isNumber(i + 1) && tokens.is(i + 2, "times")) {
+            Period daily = period(i + 3);
+            return daily != null && daily.days() == 1
+                    ? new PhraseMatch<>(countedRate(tokens.at(i + 1).wholeValue(), 1), daily.next()) : null;
+        }
         Integer word = COUNT_WORDS.get(tokens.at(i).word());
         PhraseMatch<Schedule> nth = word != null ? null : nthHour(i, "hourly", "hrly");
         return word != null ? wordCount(i, word) : nth != null ? nth : numberCount(i);
@@ -474,7 +480,7 @@ final class ScheduleParser {
     }
 
     /** The number in {@code third} and {@code 3rd}, or 0. */
-    private int ordinal(int i) {
+    int ordinal(int i) {
         SigToken token = tokens.at(i);
         return token.isWord() && token.wholeValue() > 0
                 ? token.wholeValue() : SigVocabulary.ORDINALS.getOrDefault(token.word(), 0);

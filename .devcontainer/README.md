@@ -30,6 +30,19 @@
 This document outlines the steps for setting up your development environment for the CARLOS EMR project using Docker
 and VS-Code.
 
+## Development charts
+
+A fresh database loads the [Ontario training practice](../docs/ontario-demo.md)
+with 3,000 fictional patients, dated histories, PDF reports and saved referral
+eForms. Only `carlos` receives patients. `carlos_test` starts empty. The database
+image builds the charts and populates the shared `ontario-training` volume.
+Keep that volume with the matching database. An existing database is never
+reseeded by a rebuild.
+
+Use a separate Compose project with fresh volumes for a new practice. Set
+`CARLOS_DEMO_PROFILE=legacy` in the host environment before first startup
+only when a regression test needs the old snapshot and its HRM fixtures.
+
 ## Prerequisites
 
 * **Docker Desktop:** Installed and running
@@ -324,7 +337,7 @@ Several important fixes have been applied to ensure stable database initializati
   A demo-data row whose value does not fit its column now stops `populate_db.sh` with an error naming the
   table and column, instead of being silently coerced (issue #3151).
 - If the database container exits during first start, read `docker logs` for `ERROR 1366`, `1292`, `1406` or
-  `1136`: the demo snapshot (`.devcontainer/db/scripts/development.sql`) has a misaligned row.
+  `1136`. Check the failing table and the active demo profile in the log.
 - `scripts/check-demo-data-strict-load.sh --self-test` reproduces the whole load in a throwaway container
   and proves the check can fail. See `docs/database-schema-management.md`, "Demo data and strict `sql_mode`".
 

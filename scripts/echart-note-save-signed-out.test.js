@@ -8,7 +8,7 @@
 // place of the editor (a redirect to facility selection is refused the same way), and
 // Sign & Save (a full form submission) must not leave the chart at all: it asks the
 // session heartbeat first. Both keep the typed text and say to sign in again. Runs the
-// production functions from newCaseManagementView.js.jsp.
+// production functions from newCaseManagementView.js.
 'use strict';
 const assert = require('node:assert/strict');
 const test = require('node:test');
@@ -17,7 +17,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { chartActionUrlSource } = require('./lib/chart-action-url-source');
 
-const source = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/newCaseManagementView.js.jsp'), 'utf8');
+const source = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/newCaseManagementView.js'), 'utf8');
 const ORIGIN = 'https://emr.example.invalid';
 const SIGNED_OUT = 'not saved; sign in again';
 const FACILITY_PENDING = 'not saved; finish choosing a facility';
@@ -65,7 +65,8 @@ function harness(heartbeat = valid) {
   const context = {
     caseNote: 'editor1', ctx: '/carlos', chartContext: '', demographicNo: '123', fullChart: 'false',
     caisiEnabled: false, savingNoteError: 'save failed', invalidObservationDateError: 'invalid date',
-    sessionEndedNotSavedError: SIGNED_OUT, facilitySelectionPendingNotSavedError: FACILITY_PENDING,
+    chartSettings: { sessionEndedNotSavedText: SIGNED_OUT, facilitySelectionPendingNotSavedText: FACILITY_PENDING,
+      noteSavingLabel: 'Saving', noteChangedDuringSignLabel: 'Review the changes before signing' },
     lostNoteLock: false,
     draftSaveConflictMessage: 'Draft conflict',
     askToReplaceGroupNoteCopies: () => false, noteLockLostError: 'Your note lock has been lost; copy your text and reopen the chart.',
@@ -104,8 +105,6 @@ function harness(heartbeat = valid) {
   vm.runInContext(shortcut[0], context);
   const pressBill = () => keydown({ ctrlKey: true, shiftKey: false, altKey: false, key: 'b', preventDefault() {} });
   const submits = () => effects.filter(effect => effect.submit).map(effect => effect.submit);
-  context.sessionEndedNotSavedError = SIGNED_OUT;
-  context.facilitySelectionPendingNotSavedError = FACILITY_PENDING;
   return { context, requests, alerts, effects, fetches, replaced, fields, editor, toolbar, entryForm, timers, submits, pressBill };
 }
 
@@ -128,6 +127,21 @@ for (const [name, landing] of [['the sign-in page', '/carlos/logoutPage'], ['fac
     assert.ok(!h.effects.includes('destroy autocomplete'));
   });
 }
+
+test('an incomplete 200 after Save keeps the editor, reports a failed reload and resumes autosave', () => {
+  const h = harness();
+  const errors = [];
+  h.context.showChartLoadError = id => errors.push(id);
+  h.context.saveNoteAjax('save', 'list');
+  const response = { status: 200, responseText: '<div id="encMainDiv">partial chart</div>' };
+  h.requests[0].options.onSuccess(response);
+  h.requests[0].options.onComplete(response);
+  assert.deepEqual(errors, ['notCPP']);
+  assert.deepEqual(h.replaced, []);
+  assert.equal(h.editor.value, TYPED);
+  assert.equal(h.editor.disabled, false);
+  assert.ok(h.effects.includes('resume autosave'));
+});
 
 test('Save refused with 401 keeps the editor and says to sign in again', () => {
   const h = harness();
@@ -204,11 +218,11 @@ for (const [name, responseURL] of [
     const h = harness();
     h.context.saveNoteAjax('save', 'list');
     const action = new URL(h.requests[0].url, h.context.window.location.href).href;
-    const response = { status: 200, responseText: '<div id="encMainDiv">saved chart</div>',
+    const response = { status: 200, responseText: '<div id="encMainDiv">saved chart</div><!--carlos-chart-panel-end-->',
       responseURL: responseURL === 'action' ? action : responseURL };
     h.requests[0].options.onSuccess(response);
     h.requests[0].options.onComplete(response);
-    assert.deepEqual(h.replaced, ['<div id="encMainDiv">saved chart</div>']);
+    assert.deepEqual(h.replaced, ['<div id="encMainDiv">saved chart</div><!--carlos-chart-panel-end-->']);
     assert.deepEqual(h.alerts, []);
   });
 }
@@ -537,12 +551,15 @@ test('text inserted while the sign-in check times out is held for review, and au
 });
 
 test('both encounter layouts use the shared localized facility-selection message', () => {
+  const folder = path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/casemgmt');
   for (const jsp of ['newEncounterLayout.jsp', 'ChartNotes.jsp']) {
-    const layout = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/casemgmt', jsp), 'utf8');
-    assert.match(layout, /<script[^>]+src="[^"]*\/js\/newCaseManagementView\.js\.jsp(?:\?[^"]*)?"/, jsp);
+    const layout = fs.readFileSync(path.join(folder, jsp), 'utf8');
+    assert.match(layout, /<%@ include file="\/WEB-INF\/jsp\/casemgmt\/caseManagementScript\.jspf" %>/, jsp);
   }
-  assert.match(source, /key="encounter\.facilitySelectionPendingNotSaved\.msg"/);
-  assert.match(source, /facilitySelectionPendingNotSavedError = "\$\{carlos:forJavaScriptBlock\(facilitySelectionPendingNotSavedText\)\}"/);
+  const script = fs.readFileSync(path.join(folder, 'caseManagementScript.jspf'), 'utf8');
+  assert.match(script, /<script[^>]+src="[^"]*\/js\/newCaseManagementView\.js\?v=[^"]+"/);
+  assert.match(script, /key="encounter\.facilitySelectionPendingNotSaved\.msg" var="facilitySelectionPendingNotSavedText"/);
+  assert.match(script, /data-facility-selection-pending-not-saved-text="\$\{carlos:forHtmlAttribute\(facilitySelectionPendingNotSavedText\)\}"/);
   for (const locale of ['en', 'es', 'fr', 'pl', 'pt_BR']) {
     const bundle = fs.readFileSync(path.join(__dirname, `../src/main/resources/oscarResources_${locale}.properties`), 'latin1');
     assert.match(bundle, /^encounter\.facilitySelectionPendingNotSaved\.msg=\S/m, `${locale} has the message`);
@@ -591,6 +608,8 @@ test('Close keeps held clinical text until the heartbeat releases it', async () 
 test('clinical note Save holds chart Close and prompts on browser navigation until its response completes', () => {
   const h = harness();
   let closed = false, beforeUnload;
+  Object.assign(h.context, {origCaseNote: TYPED, acknowledgedDrafts: new WeakMap(), autoSaveOperation: null});
+  vm.runInContext(slice('    function draftTextChanged(', '    function backup('), h.context);
   h.context.Event = {stop() {}};
   h.context.window.close = () => { closed = true; };
   h.context.window.addEventListener = (type, handler) => { beforeUnload = handler; };
@@ -612,7 +631,7 @@ test('clinical note Save holds chart Close and prompts on browser navigation unt
 });
 
 // A late release of the note's lock may still remove the lock this editor uses until it has settled
-// (noteLockSettling in newCaseManagementView.js.jsp). Each save waits for that, with its controls held, so that it
+// (noteLockSettling in newCaseManagementView.js). Each save waits for that, with its controls held, so that it
 // is not refused as a lost lock while the lock is this window's.
 
 test('Save made while a late release of the note\'s lock settles is sent once, after the lock has settled', () => {
@@ -694,10 +713,10 @@ test('Save refused as a lost lock while a late release is on its way is checked 
   assert.deepEqual(h.alerts, []);
   assert.equal(h.context.lostNoteLock, false);
   assert.equal(h.editor.disabled, true, 'the controls show the save until it is answered');
-  const saved = { status: 200, responseText: '<div id="encMainDiv">saved chart</div>', responseURL: '' };
+  const saved = { status: 200, responseText: '<div id="encMainDiv">saved chart</div><!--carlos-chart-panel-end-->', responseURL: '' };
   h.requests[1].options.onSuccess(saved);
   h.requests[1].options.onComplete(saved);
-  assert.deepEqual(h.replaced, ['<div id="encMainDiv">saved chart</div>']);
+  assert.deepEqual(h.replaced, ['<div id="encMainDiv">saved chart</div><!--carlos-chart-panel-end-->']);
   assert.deepEqual(h.alerts, []);
 });
 

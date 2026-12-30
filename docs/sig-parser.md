@@ -116,6 +116,10 @@ A day of the cycle says when to start. The length of the course has to be writte
 
 #### Tapers and courses with several steps
 
+Use “then” to say that the next course replaces the previous one. Two courses joined by “and” can overlap. If both specify morning doses and the relationship is unclear, CARLOS quotes the unresolved words and withholds the quantity. A matching total alone cannot establish when the second course starts.
+
+When an instruction such as “skip every other dose” or “hold the last week” leaves the doses uncertain, the card clears the frequency. A relative stop such as “stop tomorrow” leaves the last treatment day uncertain, so the card clears the duration. These notices withhold the suggestion. A separate conflict between written dispensing counts can still prevent saving.
+
 Write the dose, the frequency and the length of each step. A step takes over what it leaves out from the step before. The card shows the dose of the first step and the length of the whole course.
 
 | Directions | Product | Quantity | Working |
@@ -141,6 +145,10 @@ Write the dose, the frequency and the length of each step. A step takes over wha
 | Take 1 tab daily Mon to Fri and 2 tabs on Sat and Sun x 4 weeks | 36 | 9 tablets a week |
 
 #### As needed
+
+“At most” also applies to a range or a conditional omission without PRN. For example, “1 tablet daily x 4 weeks. If dizzy, skip weekends” gives at most 28 tablets, while “skip weekends” without the condition gives 20. Only the explicitly as-needed case adds the words “as needed”. Confirm the scope of an unclear condition before relying on a count.
+
+A calendar day ends at midnight. A rolling 24-hour limit includes doses from the previous date that are less than 24 hours old. Three capsules at 22:00 and two at 06:00 the following day fit a four-per-day limit and exceed four in any 24 hours. At 22:00 the following day the earlier three no longer count. With missing clock times, a combined upper bound over two adjacent days can establish that the rolling limit is safe. Otherwise CARLOS withholds the quantity.
 
 “As needed” beside a complete schedule does not change the count on its own. If even one dose would exceed a written limit, the card withholds the suggestion even when the directions include a dispense amount. When an as-needed direction writes a daily, weekly, monthly, or course maximum (including a mass or strength cap such as `max 3 g/day` on a single-ingredient tablet), CARLOS converts the cap through the product strength, counts in whole doses up to the tightest written limit, and shows the card notice “At most N (as needed).” (`atMost`).
 
@@ -228,16 +236,16 @@ A sum beside the dose has to add up. If the patient takes tablets of another str
 
 #### A daily amount in divided doses
 
-Write “a day” or “/day” when the amount is for the whole day.
+Write “a day” or “/day” when the amount is for the whole day. The card can calculate supply from that total. Write each dose explicitly if you need a per-dose limit checked. “300 mg/day divided TID” gives no individual amounts to check against “maximum 100 mg per dose”. “100 mg TID” does.
 
 | Directions | Product | Quantity | Working |
 | --- | --- | ---: | --- |
-| Take 300 mg/day divided BID x 10 days | capsule, 150 mg | 20 | 150 mg, twice a day |
+| Take 300 mg/day divided BID x 10 days | capsule, 150 mg | 20 | 300 mg a day, 2 capsules daily |
 | Take 300 mg/day in 3 divided doses x 10 days | tablet, 100 mg | 30 | 3 tablets a day |
-| Take 6 tabs daily in divided doses BID x 10 days | tablet | 60 | 3 tablets, twice a day |
-| Take 4 tabs daily divided morning and bedtime x 7 days | tablet | 28 | 2 tablets, twice a day |
+| Take 6 tabs daily in divided doses BID x 10 days | tablet | 60 | 6 tablets a day |
+| Take 4 tabs daily divided morning and bedtime x 7 days | tablet | 28 | 4 tablets a day |
 | Take 3 tabs daily divided BID x 7 days | tablet | 21 | 3 tablets a day, however they are shared out |
-| Take 3 tabs per day in 3 doses x 10 days | tablet | 30 | one tablet, three times a day |
+| Take 3 tabs per day in 3 doses x 10 days | tablet | 30 | 3 tablets daily across 3 doses |
 | Take 300 mg divided BID x 10 days | capsule, 150 mg | none | 300 mg a day, or each time? |
 
 #### Creams, patches, inhalers and suppositories
@@ -325,6 +333,10 @@ Reasons, warnings, monitoring and appointments do not change the quantity.
 | Take 1 tab BID x 7 days for infection. Avoid alcohol. Follow up in 2 weeks | 14 | |
 | Take 1 tab daily x 7 days. Check blood pressure 2-3 times daily | 7 | the 2-3 times are about blood pressure |
 | Take 1 tab daily x 30 days. Hold if HR < 60 | 30 | counted as written |
+| Take 1 tablet daily x 4 weeks. Skip every other dose | none | which dose is skipped first? |
+| Take 1 tablet daily x 4 weeks. Hold the last week | none | confirm the treatment window |
+| Take 1 tablet daily x 4 weeks. Stop tomorrow | none | confirm the last dose |
+| Take 1 tablet daily x 4 weeks. Stop tomorrow if dizzy | 28 | the full course remains possible |
 | Take 1 tab BID x 30 days. Reduce to 1/2 tab BID if drowsy | 60 | counted as written |
 | Take 2 tabs BID (may decrease to 1 tab BID) x 30 days | 120 | counted at the larger dose |
 | Take 1 tab daily x 7 days, including weekends | 7 | every day |
@@ -507,7 +519,7 @@ For proposed rules and unscored cases, see [Which dose does a phrase modify?](rx
 
 ### Trying it out
 
-The package uses only the JDK, so the compiled classes are enough. After `mvn compile`:
+The package uses only the JDK. Run `mvn compile` to generate the offline product-name index as well as the classes. Keep `prescript/sig/drugref-names.tsv` on the classpath when moving the compiled parser. [GenerateSigCatalogue.java](../scripts/build/GenerateSigCatalogue.java) reads the bundled DrugRef data at build time. Rebuild the WAR when refreshing the snapshot. No patient text goes to DrugRef during parsing.
 
 ```text
 $ jshell --class-path target/classes
@@ -664,8 +676,8 @@ A `SigDoubt` is one exact way in which a quantity could be wrong. The prescriber
 
 | Reason on the card | Doubts | Directions | Product | Quantity |
 | --- | --- | --- | --- | --- |
-| `UNREAD_TEXT` | `UNKNOWN_WORD`, `UNREAD_NUMBER`, `NOT_A_NUMBER`, `UNREAD_AMOUNT`, `UNREAD_SCHEDULING_WORD`, `UNREAD_STEP`, `UNFINISHED` | Take 1 tab BID xyzzy x 7 days | tablet | none |
-| `TWO_READINGS` | `REVERSED_RANGE`, `ALTERNATIVE_DOSE`, `ALTERNATIVE_SCHEDULE`, `TWO_DOSES`, `TWO_AMOUNTS`, `PACKAGE_SIZE`, `TWO_SCHEDULES`, `CONFLICTING_FREQUENCIES`, `SCHEDULES_DIFFER`, `TIMES_DIFFER`, `TIMES_UNCLEAR`, `COUNT_OPEN`, `NUMBER_UNCLEAR`, `SAME_TIME_TWICE`, `SAME_DAY_TWICE`, `BIWEEKLY`, `SCHEDULE_WITHOUT_DOSE`, `OTHER_DAYS`, `RIGHT_EYE_OR_DAILY`, `UNIT_MISSING` | Take 1 tab or 5 mL BID x 7 days | tablet | none |
+| `UNREAD_TEXT` | `UNKNOWN_WORD`, `UNREAD_NUMBER`, `NOT_A_NUMBER`, `UNREAD_AMOUNT`, `UNCONFIRMED_AMOUNT`, `UNREAD_SCHEDULING_WORD`, `UNREAD_STEP`, `UNFINISHED`, `UNRESOLVED_OMISSION`, `RELATIVE_STOP`, `BOUNDARY_WORDS`, `CONDITION_SCOPE` | Take 1 tab BID xyzzy x 7 days | tablet | none |
+| `TWO_READINGS` | `BOUNDARY_UNKNOWN`, `REVERSED_RANGE`, `ALTERNATIVE_DOSE`, `ALTERNATIVE_SCHEDULE`, `TWO_DOSES`, `TWO_AMOUNTS`, `PACKAGE_SIZE`, `TWO_SCHEDULES`, `CONFLICTING_FREQUENCIES`, `SCHEDULES_DIFFER`, `TIMES_DIFFER`, `TIMES_UNCLEAR`, `COUNT_OPEN`, `NUMBER_UNCLEAR`, `SAME_TIME_TWICE`, `SAME_DAY_TWICE`, `BIWEEKLY`, `SCHEDULE_WITHOUT_DOSE`, `OTHER_DAYS`, `RIGHT_EYE_OR_DAILY`, `UNIT_MISSING` | Take 1 tab or 5 mL BID x 7 days | tablet | none |
 | `MAY_CHANGE` | `CONDITIONAL_DOSE`, `DOSE_CHANGE`, `FREQUENCY_CHANGE`, `DOSE_LEFT_OUT`, `EXTRA_DOSE`, `EXTRA_DOSE_AT_A_TIME`, `MAY_REPEAT`, `LIMITED_USE`, `HOURLY_WHILE_AWAKE` | Take 1 tab BID x 7 days. May take an extra tablet if needed | tablet | none |
 | `LENGTH_UNCLEAR` | `LENGTHS_DIFFER`, `LENGTH_OPEN` | Take 1 tab daily x 7 days for 2 weeks | tablet | none |
 | `TOO_SHORT` | `COURSE_TOO_SHORT` | Take 1 tab every 2 weeks x 7 days | tablet | none |
@@ -802,7 +814,7 @@ On a product label, `5/10 mg` names two ingredient strengths. Common fractions s
 
 **Containers.** If the strength has a volume (`300 mg/5 mL`), it is what one vial, ampoule, syringe or pen holds, and an amount written beside the containers has to agree with it. A strength per 1 mL, or without a volume, says nothing about the container, so the count is used as it is.
 
-**Divided doses.** `300 mg/day divided BID` is 150 mg each time, and that is the saved dose. For `300 mg/day in 2 divided doses` the saved dose is the amount of the day, once daily, because no schedule is written. The same goes for `3 tabs daily divided BID`, whose halves are not whole tablets.
+**Divided doses.** The reading keeps the daily total and the stated portion count and frequency. Supply calculations still use the conversion and divisibility checks. The card uses the administration fields on `ParsedSig` when saving. For `300 mg/day divided BID` it keeps BID and leaves the individual dose unset. For `300 mg/day in 2 divided doses` it also leaves the frequency code unset. The full directions travel with the prescription and are available to the CDS writer.
 
 **Routes.** The saved route is a written code. If there are several, it is the first of `PO`, `SL`, `IM`, `SC`, `PATCH`, `TOP.`, `INH`, `SUPP`, then the eye, and not the first written.
 
@@ -822,6 +834,8 @@ On a product label, `5/10 mg` names two ingredient strengths. Common fractions s
 **Notes.** Other people's schedules are not the patient's: “Check blood pressure twice weekly”, “Discard bottle 28 days after opening” and “Follow up in 2 weeks” supply neither a frequency nor a length. A hold or a smaller dose on a condition (“Hold if HR < 60”, “may decrease to 1 tab”) leaves the course as written. A planned reduction (“reduce when better”) and a possible increase leave it open. The dose up to then is still saved, and so is the frequency, unless the change names another one (“increase to BID”) or a dose depends on a condition (“2 tabs if BP is high”).
 
 Compare warnings against the completed schedule. “Daily on Mondays” describes a weekly dose. “NOT DAILY” conflicts with a daily dose, including twice a day, but agrees with that Monday schedule. The check applies to the entire direction, so spell out the scope of a warning in a multi-step course. An unconditional stop that disagrees with the stated duration leaves the duration and quantity blank. A conditional stop leaves the planned course intact.
+
+When a four-week course includes “omit every second dose” or “hold the first week”, the card quotes the unresolved words and leaves the quantity and frequency blank. It keeps the written four weeks. For “discontinue today” or “stop tomorrow”, it keeps the frequency and leaves the duration and quantity blank. Neither notice by itself prevents saving. The existing checks on an explicit dispensing count still apply, even when that count matches the original course and the prescriber enters a different quantity.
 
 ### Teaching it a new wording
 
@@ -892,7 +906,7 @@ A class uses the classes of its own layer and of the layers above it in this tab
 | --- | --- |
 | Values | `ExactAmount`, `Spelling`, `SigToken`, `SigTokens`, `DoseUnit`, `DayMoment`, `Timetable`, `Course`, `Site`, `Dose`, `ScheduleCodes`, `Schedule`, `ScheduleCombiner`, `SigPhrase`, `PhraseMatch`, `SigDoubt`, `SigClarification`, `NoQuantityReason`, `ParsedSig`, `SigText`, `ProductContext` |
 | Words | `SigVocabulary`, `ComplaintWords`, `FrenchWords`, `WrittenNumbers`, `SigLexer`, `MisspeltWords` |
-| Product | `UnitCount`, `ProductForm`, `ProductStrength`, `ProductNames`, `CombinedStrengths`, `WrittenStrengths` |
+| Product | `UnitCount`, `ProductForm`, `ProductStrength`, `ProductCatalogue`, `ProductNames`, `CombinedStrengths`, `WrittenStrengths` |
 | Readers | `AmountParser`, `DoseParser`, `DoseSumParser`, `DayTimeParser`, `CourseParser`, `EventLengthParser`, `EventDoseParser`, `CycleParser`, `ScheduleParser`, `SiteParser`, `SupplyParser`, `HoldClauseDetector`, `ConditionParser`, `AsideAmountParser`, `NoteTimingParser`, `NoteParser`, `NumberedWeekParser`, `AlternatingDoseParser` |
 | Rules | `SigReaders`, `PhraseBuffer`, `ScanState`, `SigPhraseScan`, `SeparatorRules`, `PharmacyRules`, `RemarkRules`, `DoseRules`, `ScheduleRules`, `CourseRules`, `PlaceRules`, `EventRules`, `RepeatRules`, `ChangeRules`, `OccasionRules`, `NoteRules`, `BesideDoseRules`, `MixtureRules`, `LeftoverRules`, `PassedText`, `PhraseBorders`, `PhraseRuleTable`, `SigPhraseParser` |
 | Reading | `SigReading`, `StepDraft`, `ImpliedPartResolver`, `RepeatedDoseResolver`, `ComposerCursor`, `ComposerState`, `DoseMerger`, `ScheduleMerger`, `CourseStepFinalizer`, `SigStepComposer` |

@@ -17,6 +17,26 @@ set -e
 
 . /usr/share/debconf/confmodule
 
+# carlos-ctl reads one flat documents directory, including on a later
+# demo-data retry. Select only package-owned inputs, never the upload store.
+select_demo_documents() {
+    demo_dir="$SHARE/demo"
+    demo_province=$(awk -F= '$1 == "CARLOS_PROVINCE" { value=$2 }
+        END { gsub(/"/, "", value); print tolower(value) }' "$ENV_FILE")
+    case "$demo_province" in
+        bc) demo_source=documents-bc ;;
+        on|other|"") demo_source=documents-on ;;
+        *) echo "carlos-emr: unknown demo province" >&2; return 1 ;;
+    esac
+    test -d "$demo_dir/$demo_source"
+    # dpkg can leave the previous package's empty directory behind. Never
+    # remove a directory containing local files, or follow a symlink into it.
+    if [ -d "$demo_dir/documents" ] && [ ! -L "$demo_dir/documents" ]; then
+        rmdir "$demo_dir/documents"
+    fi
+    ln -sfnT "$demo_source" "$demo_dir/documents"
+}
+
 CONF_DIR=/etc/carlos-emr
 SHARE=/usr/share/carlos-emr
 ENV_FILE="${CONF_DIR}/carlos-emr.env"
@@ -1467,6 +1487,8 @@ except ValueError:
         if [ "${FRESH_ENV}" = 1 ]; then
             set_env_key CARLOS_PROVINCE "${PROVINCE}"
         fi
+        # Read the stored value on upgrades, including the 'other' alias.
+        select_demo_documents
         # Cleared ONLY after every first-install-only write has landed: an
         # install interrupted between clearing it and writing the province
         # used to reset FRESH_ENV to 0 on the rerun and silently keep the

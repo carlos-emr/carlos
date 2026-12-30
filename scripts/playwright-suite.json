@@ -488,11 +488,7 @@
       "notes": "Save and apply three and nine through twelve Ontario service codes with three diagnoses. Verify every restored service, editability and diagnosis transfer (#7765).",
       "mutates": [
         "billing_on_favourite"
-      ],
-      "expectedFailure": {
-        "finding": 366,
-        "step": "Super Codes applies all diagnoses at ten through twelve services"
-      }
+      ]
     },
     {
       "name": "billing-on-group-disk-zero-total",
@@ -1617,6 +1613,21 @@
       "timeoutSec": 300,
       "env": [
         "EFORM_SUBJECT_DEMOGRAPHIC_NO"
+      ]
+    },
+    {
+      "name": "eform-opr-draft",
+      "script": "scripts/eform-opr-draft-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 300,
+      "env": [
+        "EFORM_OPR_DEMOGRAPHIC_NO"
       ]
     },
     {
@@ -3681,8 +3692,8 @@
       "timeoutSec": 240,
       "assertsDatabase": true,
       "env": [],
-      "notes": "#4974: the Diabetes Flowsheet's left panel links a current diagnosis or drug to the flowsheet (encounter/oscarMeasurements/FlowSheetDrugAction). The flowsheet offers the owned diagnosis and current drug as links; linking the diagnosis saves one flowsheet_dx row and comes back to the flowsheet showing it linked; a reload of that page saves nothing more; linking the drug saves one flowsheet_drug row and the flowsheet shows it linked instead of offering it; last, the same drug clicked in a flowsheet window opened before the link saves nothing more. The diagnosis step checks #4974 (the link saved the row, then answered HTTP 500, a reload saved it again, and a linked drug was still offered); its release fix #4981 merged on 18 Oct. Notes only, no pin.",
-      "fixtures": "The owned FAKE- patient, with one active ICD-9 250 diagnosis and one current FAKE drug (ATC C10AA05), both set-up rather than the behaviour under test. Every row the check writes or makes the application write is keyed to that patient; cleanup deletes the patient's flowsheet_dx and flowsheet_drug rows, the diagnosis and the drug, and asserts each is gone."
+      "notes": "#4974: the Diabetes Flowsheet's left panel links a current diagnosis or drug to the flowsheet (encounter/oscarMeasurements/FlowSheetDrugAction). The flowsheet offers the owned diagnosis and current drug as links; linking the diagnosis saves one flowsheet_dx row and comes back to the flowsheet showing it linked; a reload of that page saves nothing more; linking the drug saves one flowsheet_drug row and the flowsheet shows it linked instead of offering it; last, the same drug clicked in a flowsheet window opened before the link saves nothing more. The linked medication row respects Last Only, All, date windows and the latest one to three starts on screen and in print (#7783). The diagnosis step checks #4974 (the link saved the row, then answered HTTP 500, a reload saved it again, and a linked drug was still offered); its release fix #4981 merged on 18 Oct. Notes only, no pin.",
+      "fixtures": "The owned FAKE- patient, with one active ICD-9 250 diagnosis and five FAKE prescription courses (one current, ATC C10AA05), both set-up rather than the behaviour under test. Every row the check writes or makes the application write is keyed to that patient; cleanup deletes the patient's flowsheet_dx and flowsheet_drug rows, the diagnosis and the courses, and asserts each is gone."
     },
     {
       "name": "prevention-lifecycle",
@@ -4899,7 +4910,7 @@
       ],
       "timeoutSec": 300,
       "env": [],
-      "notes": "Compare the diabetes, hypertension and asthma sheets with their Add All forms and check that entered neurological findings, blood pressures and the asthma plan reach the encounter draft."
+      "notes": "Compare the diabetes, hypertension and asthma sheets with their Add All forms and check that entered neurological findings, blood pressures, the asthma plan and a completed flu vaccination reach the encounter draft."
     },
     {
       "name": "cdm-measurement-report",
@@ -5087,11 +5098,7 @@
         "MYSQL_PASSWORD"
       ],
       "fixtures": "Owned synthetic patient (given a synthetic HIN); audit rows are left in place except those referencing the owned demographic_no, which cleanup deletes. Parallel-safe: parity and purge assertions are scoped to attributable rows. Never purges.",
-      "notes": "Re-run the login report without changing the selections. Only the Content Type reset is expected (#7761).",
-      "expectedFailure": {
-        "finding": 365,
-        "step": "Log in stays selected after running the provider report"
-      }
+      "notes": "Repeat the login report without changing the filters and compare both runs with the provider's login rows."
     },
     {
       "name": "demographic-merge",
@@ -5726,11 +5733,7 @@
       "timeoutSec": 180,
       "env": [],
       "fixtures": "Owned patient with triggering diagnoses, four A1C readings, four Flu doses and one pneumococcal vaccination.",
-      "notes": "Check vaccine dates on Diabetes and COPD and the COPD Add All form. Filter the Diabetes sheet by target, interval and selected items (#7767).",
-      "expectedFailure": {
-        "finding": 369,
-        "step": "hide unrelated vaccines in restricted views"
-      }
+      "notes": "Check Diabetes and COPD vaccine histories and the COPD Add All form. Verify Diabetes filters, comments and overdue Flu on screen and in browser print (#7767)."
     },
     {
       "name": "flowsheet-review-findings",
@@ -6988,8 +6991,8 @@
       "env": [
         "LAB_UPLOAD_DOCUMENT_STORE"
       ],
-      "fixtures": "Owns one patient, two manual CML results and one synthetic prescription. Requires LAB_UPLOAD_DOCUMENT_STORE to remove archived lab files.",
-      "notes": "Checks the printed hematocrit table, plotted readings and reference limits before and after selecting a medication overlay."
+      "fixtures": "Owns one patient, three manual CML results and one synthetic prescription. Requires LAB_UPLOAD_DOCUMENT_STORE to remove archived lab files.",
+      "notes": "Checks the printed hematocrit table, same-day plotted readings and reference limits before and after selecting a medication overlay."
     },
     {
       "name": "lab-manual-entry-cumulative",
@@ -10405,11 +10408,7 @@
       "timeoutSec": 300,
       "env": [],
       "fixtures": "An idle demo provider (no patients or activity of any kind, else SKIP) given six active patients, one inactive patient, five appointments, four encounter notes and four prescriptions carrying the marker; all deleted in cleanup and checked gone. Counts are scoped to that provider. Adds one owned electronic lab and one document with distinct receipt dates and removes their links and routes. This check must not run concurrently with other checks (live wrapper: EXCLUSIVE=1).",
-      "notes": "Verifies inclusive calendar end dates, exclusion of next-day midnight, bounded percentage precision, roster size, age/sex shares, Rx counts, and form validation (issue #4176). The idle-provider fixture asks the Ontario bill header table (billing_on_cheader1) for invoices only where the schema has that table, so the check's own SQL runs on a BC schema; it used to fail there before the report was opened. The report's Billing figure counts invoices in that same table, so outside Ontario it shows n/a (UsageReportSupport.billedPatientCount; finding 358) and the check expects 0 where the table exists and n/a where it does not. Checks Labs by date and inbox type (#7766).",
-      "expectedFailure": {
-        "finding": 367,
-        "step": "Labs counts only electronic labs received inside the selected dates"
-      }
+      "notes": "Verifies inclusive calendar end dates, exclusion of next-day midnight, bounded percentage precision, roster size, age/sex shares, Rx counts, and form validation (issue #4176). The idle-provider fixture asks the Ontario bill header table (billing_on_cheader1) for invoices only where the schema has that table, so the check's own SQL runs on a BC schema; it used to fail there before the report was opened. The report's Billing figure counts invoices in that same table, so outside Ontario it shows n/a (UsageReportSupport.billedPatientCount; finding 358) and the check expects 0 where the table exists and n/a where it does not. Checks Labs by date and inbox type (#7766)."
     },
     {
       "name": "gap-records-document-annotate-save",
@@ -14669,7 +14668,7 @@
       ],
       "timeoutSec": 300,
       "env": [],
-      "notes": "BC Administration \u25b8 Billing \u25b8 Accounting Reports: the Invoice, Accounts Receivable and Rejection reports as PDFs, and the payer boxes, for one FAKE provider's five claims (MSP open, private, ICBC rejected, MSP deleted, MSP written off), each with its own amount. Invoice takes all but the deleted claim; Accounts Receivable, the open ones; Rejection, the rejected one only. With one payer box ticked, Invoice takes that payer's claims only. billing-bc-account-reports covers Write-Off and Payments and Refunds. Failed at the Invoice step on 2026.08 before #4805 (#4801's release fix) merged on 18 Oct, and on develop fails until that is forward-merged: the form posts to an address that is not mapped (HTTP 404). Also verifies payment plus internal-adjustment balances, negative history totals and a later payment balancing the private claim: Invoice refreshes and A/R omits it (#3967). On a release WAR with #4805 the original report-selection steps pass. Needs Poppler pdftotext (SKIP without it). The expectedFailure is added with its finding number when the findings log is assembled.",
+      "notes": "BC Administration \u25b8 Billing \u25b8 Accounting Reports: the Invoice, Accounts Receivable and Rejection reports as PDFs, and the payer boxes, for one FAKE provider's five claims (MSP open, private, ICBC rejected, MSP deleted, MSP written off), each with its own amount. Invoice takes all but the deleted claim; Accounts Receivable, the open ones; Rejection, the rejected one only. With one payer box ticked, Invoice takes that payer's claims only. billing-bc-account-reports covers Write-Off and Payments and Refunds. Invoice and A/R check PDF and CSV balances by claim for both signs of a type 10 adjustment, a private payment plus adjustment and a claim without history. A later payment clears the private balance on Invoice and removes the claim from A/R (#3967, #7835). Needs Poppler pdftotext (SKIP without it).",
       "fixtures": "Seeds and removes one FAKE provider (provider, OHIP and billing number one free 5-digit number, last name = the run marker) with its billing-report row, and five claims for it on the workflow's own FAKE patient, made a BC patient. Cleanup deletes every BC billing row of the patient, then the billing-report row and the provider, and asserts each is gone."
     },
     {

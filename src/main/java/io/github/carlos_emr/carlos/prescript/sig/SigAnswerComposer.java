@@ -75,8 +75,57 @@ final class SigAnswerComposer {
         if (!resolver.isInjected() && WrittenStrengths.contradict(tokens, strength, form)) {
             doubt.accept(SigDoubt.STRENGTH_CONTRADICTS_COUNT);
         }
+        checkAmountEvidence(strength);
         total = new CourseCalculator(reading, resolver, doubt).total();
         checkPharmacyCount(doubt);
+    }
+
+    /** Resolve roles before converting a product label, an application or a weekly total into a count. */
+    private void checkAmountEvidence(ProductStrength strength) {
+        TimedDose first = reading.firstDose();
+        Dose dose = first == null ? null : first.dose();
+        if (dose == null) {
+            return;
+        }
+        for (int i = 0; !tokens.isEnd(i); i++) {
+            if (!tokens.isNumber(i)) {
+                continue;
+            }
+            DoseUnit.Written unit = DoseUnit.of(tokens.at(i + 1).word());
+            if (unit == null) {
+                continue;
+            }
+            if (dose.unit() == DoseUnit.APPLICATION && unit.unit() == DoseUnit.APPLICATION
+                    && first.site() == null && tokens.is(i - 1, "eyes", "ears")) {
+                unconfirmed(i - 1, i + 2);
+            }
+            if (dose.unit() == DoseUnit.VIAL && unit.unit() == DoseUnit.VIAL && dose.max().isAbove(ExactAmount.ONE)
+                    && tokens.is(i + 2, "per", "/") && tokens.is(i + 3, "week")
+                    && first.schedule() != null && first.schedule().weekdays().isEmpty()) {
+                unconfirmed(i, i + 4);
+            }
+            if (!unit.unit().isStrength() || !tokens.isNumber(i + 2)) {
+                continue;
+            }
+            // An explicit route, verb or named dosage form can independently introduce a count.
+            if (dose.unit() == DoseUnit.UNSTATED && dose.strength() != null && reading.routes().isEmpty()
+                    && reading.method().verb().isEmpty() && !DoseUnit.isFormInAStrength(tokens.at(i - 1).word())
+                    && (form.isUnknown() || !strength.isComparableWith(unit.unit()))) {
+                unconfirmed(i, i + 3);
+            }
+        }
+    }
+
+    private void unconfirmed(int from, int next) {
+        doubts.add(new Doubtful(SigDoubt.UNCONFIRMED_AMOUNT, tokens.span(from, next).words()));
+    }
+
+    /**
+     * An unresolved omission or stop must not hide an existing discrepancy with the written course.
+     * Agreement with that course still cannot settle the schedule or authorize a suggestion.
+     */
+    private boolean canCheckWrittenCount() {
+        return doubts.isEmpty() || doubts.stream().allMatch(doubt -> doubt.why().isUnresolvedCourseChange());
     }
 
     /** Compares the counts written for the pharmacy with the product and with what the course comes to. */
@@ -85,7 +134,7 @@ final class SigAnswerComposer {
         if (count != null && !form.isTakenIn(count.unit())) {
             doubt.accept(SigDoubt.UNIT_OF_ANOTHER_FORM);                           // "Qty: 30 tablets" of eye drops
         }
-        if (!doubts.isEmpty()) {
+        if (!canCheckWrittenCount()) {
             return;
         }
         if (count != null && !agreesWithPharmacyCount() || !agreesWithCountsOfSteps()) {
@@ -175,7 +224,7 @@ final class SigAnswerComposer {
         String quantityText = quantityText(rawAmount);
         String quantityUnit = quantityText.isEmpty() ? "" : quantityUnit();
         int quantity = quantityText.isEmpty() ? 0 : rawAmount.ceilingUnits();
-        boolean atMost = quantity > 0 && reading.asNeeded() && reading.dispensed() == null;
+        boolean atMost = quantity > 0 && reading.variableUse() && reading.dispensed() == null;
         Doubtful why = primaryDoubt();
         NoQuantityReason reason = quantity > 0 || ownQuantity ? null
                 : rawAmount.isZero() ? reason(why) : NoQuantityReason.UNCLEAR;
@@ -193,13 +242,14 @@ final class SigAnswerComposer {
                 effectiveBlocker, places,
                 places > 1 && firstSite != null ? firstSite.organ().word() : "",
                 reading.steps().stream().anyMatch(SigReading.Step::calendarDependent),
-                quantityText, quantityUnit, atMost, skipped);
+                quantityText, quantityUnit, atMost, skipped, reading.use(),
+                reading.firstDose() == null ? null : reading.firstDose().division());
     }
 
     /** A calculated suggestion alone cannot overrule the prescriber's quantity. */
     private boolean conflictsWithWrittenCount(BigDecimal proposed) {
         SigPhrase.Dispensed written = reading.dispensed();
-        if (proposed == null || written == null || written.beside() || !doubts.isEmpty()
+        if (proposed == null || written == null || written.beside() || !canCheckWrittenCount()
                 || !total.complete() || !total.quantityUnit().isEmpty() || !written.least().sameValue(written.amount())) {
             return false;
         }
@@ -225,15 +275,16 @@ final class SigAnswerComposer {
 
     private static int severityTier(SigDoubt doubt) {
         return switch (doubt) {
-            case UNKNOWN_WORD, UNREAD_NUMBER, NOT_A_NUMBER, UNREAD_AMOUNT, UNREAD_SCHEDULING_WORD,
-                    UNREAD_STEP, UNFINISHED -> 1;
+            case UNKNOWN_WORD, UNREAD_NUMBER, NOT_A_NUMBER, UNREAD_AMOUNT, UNCONFIRMED_AMOUNT, UNREAD_SCHEDULING_WORD,
+                    UNREAD_STEP, UNFINISHED, BOUNDARY_WORDS, CONDITION_SCOPE, UNRESOLVED_OMISSION,
+                    RELATIVE_STOP -> 1;
             case REVERSED_RANGE, RIGHT_EYE_OR_DAILY, SITE_OF_AN_ORAL_PRODUCT, SITES_DIFFER, TOTAL_DIFFERS,
                     CONFLICTING_FREQUENCIES, SCHEDULES_DIFFER, TIMES_DIFFER, SAME_TIME_TWICE, SAME_DAY_TWICE,
                     IMPLAUSIBLE_RATE, IMPLAUSIBLE_COUNT, COURSE_TOO_LONG, COURSE_TOO_SHORT, LENGTHS_DIFFER, OVER_MAXIMUM,
                     DOSE_OVER_MAXIMUM,
                     UNIT_OF_ANOTHER_FORM, UNITS_DIFFER, STRENGTH_CONTRADICTS_COUNT, ACTIVITY_MASS_MISMATCH,
                     DISPENSED_DIFFERS -> 2;
-            case ALTERNATIVE_DOSE, ALTERNATIVE_SCHEDULE, TWO_DOSES, TWO_AMOUNTS, PACKAGE_SIZE, TWO_SCHEDULES,
+            case BOUNDARY_UNKNOWN, ALTERNATIVE_DOSE, ALTERNATIVE_SCHEDULE, TWO_DOSES, TWO_AMOUNTS, PACKAGE_SIZE, TWO_SCHEDULES,
                     TIMES_UNCLEAR, COUNT_OPEN, NUMBER_UNCLEAR, BIWEEKLY, SCHEDULE_WITHOUT_DOSE, OTHER_DAYS,
                     UNIT_MISSING, SITES_UNKNOWN, TOTAL_WITHOUT_SCHEDULE, STRENGTH_NOT_CONVERTIBLE,
                     STRENGTH_UNKNOWN, DOSE_IN_UNITS, STEP_INCOMPLETE, CALENDAR_UNRESOLVED,
@@ -436,7 +487,8 @@ final class SigAnswerComposer {
     }
 
     private String frequencyCode() {
-        if (often == null || often.isOnce()) {
+        if (often == null || often.isOnce() || reading.steps().stream().anyMatch(step -> step.course() != null
+                && (step.course().offset() > 0 || step.course().counted() == Course.Counted.REPEATED_PHASE))) {
             return "";
         }
         // The times of several doses make one schedule only when everything was understood.
@@ -515,7 +567,8 @@ final class SigAnswerComposer {
      */
     private int places() {
         // Only the dose is in doubt, and the prescriber can still enter it on the card.
-        boolean plain = doubts.stream().allMatch(doubt -> doubt.why().keepsPlaces())
+        boolean plain = firstStep.doses().stream().noneMatch(dose -> dose.division() != null)
+                && doubts.stream().allMatch(doubt -> doubt.why().keepsPlaces())
                 && reading.steps().size() == 1 && firstStep.doseCount() == 0
                 && reading.maxima().isEmpty()
                 && (reading.dispensed() == null || reading.dispensed().unit() == DoseUnit.DROP)

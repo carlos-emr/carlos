@@ -49,6 +49,14 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.web.context.WebApplicationContext;
 import org.springframework.web.context.support.WebApplicationContextUtils;
 
+import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
+import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
+import io.github.carlos_emr.carlos.commn.dao.ValidationsDao;
+import io.github.carlos_emr.carlos.commn.model.Measurement;
+import io.github.carlos_emr.carlos.commn.model.MeasurementType;
+import io.github.carlos_emr.carlos.commn.model.Validations;
+import io.github.carlos_emr.carlos.eform.data.EForm;
+import io.github.carlos_emr.carlos.eform.util.EFormRenderCompletenessReport;
 import io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManager;
 import io.github.carlos_emr.carlos.eform.EFormLoader;
 import io.github.carlos_emr.carlos.eform.EFormSubmissionGuard;
@@ -64,6 +72,7 @@ import io.github.carlos_emr.carlos.test.unit.RecordingTransactionManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -229,6 +238,175 @@ class AddEForm2ActionPostSaveFailureUnitTest extends CarlosUnitTestBase {
         eFormUtilMock.verify(
                 () -> EFormUtil.writeEformTemplate(any(), any(), any(), any(), anyString(), anyString(), anyString()),
                 times(expected));
+    }
+
+    private static final String WEIGHT = "m$WT#value";
+    private static final String PRESSURE = "m$BP#value";
+
+    private void renderMeasurements() {
+        EForm form = new EForm();
+        form.setFormHtml("""
+                <form><input name="m$WT#value" value="80">
+                <input name="m$WT#dateObserved" type="hidden" value="2020-01-01 00:00:00">
+                <input name="m$BP#value"><input name="m$BP#comments">
+                <input name="height" oscarDB="m$HT#value"></form>
+                """);
+        mockRequest.setParameter(EFormSubmissionGuard.PARAMETER,
+                EFormSubmissionGuard.issue(mockRequest.getSession(), "1", PATIENT, null, form.measurementFields()));
+        mockRequest.setParameter("faxEForm", "true");
+        mockRequest.setParameter(WEIGHT, "82.5");
+        mockRequest.setParameter("m$WT#dateObserved", "2020-01-01 00:00:00");
+        mockRequest.setParameter(PRESSURE, "136/84");
+        mockRequest.setParameter("m$BP#comments", "seated");
+        mockRequest.setParameter("m$WT#measuringInstruction", "untrusted");
+    }
+
+    private MeasurementDao allowMeasurements() {
+        when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_measurement", "w", null)).thenReturn(true);
+        when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_measurement", "w", PATIENT)).thenReturn(true);
+        var catalogue = mock(MeasurementTypeDao.class);
+        var rules = mock(ValidationsDao.class);
+        var measurements = mock(MeasurementDao.class);
+        registerMock(MeasurementTypeDao.class, catalogue);
+        registerMock(ValidationsDao.class, rules);
+        registerMock(MeasurementDao.class, measurements);
+        var weight = new MeasurementType();
+        weight.setType("WT");
+        weight.setMeasuringInstruction("in kg");
+        weight.setValidation("5");
+        var pressure = new MeasurementType();
+        pressure.setType("BP");
+        pressure.setMeasuringInstruction("sitting position");
+        pressure.setValidation("6");
+        when(catalogue.findByType("WT")).thenReturn(List.of(weight));
+        when(catalogue.findByType("BP")).thenReturn(List.of(pressure));
+        var range = new Validations();
+        range.setNumeric(true);
+        range.setMaxValue(300.0);
+        var bp = new Validations();
+        bp.setRegularExp("[0-9]{2,3}/{1}[0-9]{2,3}");
+        when(rules.find(Integer.valueOf(5))).thenReturn(range);
+        when(rules.find(Integer.valueOf(6))).thenReturn(bp);
+        return measurements;
+    }
+
+    @Test
+    void shouldKeepEditsPending_whenPdfPreviewReturnsTheSavedFormForSubmission() throws Exception {
+        renderMeasurements();
+        var dao = allowMeasurements();
+        mockRequest.removeParameter("faxEForm");
+        mockRequest.setParameter("print", "true");
+        mockRequest.setParameter("skipSave", "true");
+        when(mockDemographicManager.getDemographicFormattedName(any(), anyInt())).thenReturn("Test, Patient");
+        when(mockDocumentAttachmentManager.renderEFormPacketWithCompleteness(any(), any(), isNull()))
+                .thenReturn(new EformDataManager.EformPdfRender(java.nio.file.Path.of("preview.pdf"),
+                        new EFormRenderCompletenessReport(0, 0, 0, 0, false, false, false, false, false)));
+        assertThat(action().execute()).isEqualTo("download");
+        verify(dao, times(0)).persist(any());
+
+        var source = new EFormSubmissionGuard.CopySource(SAVED_FDID, java.util.Set.of());
+        var rendered = java.util.Map.of(WEIGHT, "82.5", PRESSURE, "136/84");
+        mockRequest.setParameter(EFormSubmissionGuard.PARAMETER,
+                EFormSubmissionGuard.issue(mockRequest.getSession(), "1", PATIENT, source, rendered));
+        mockRequest.setParameter("print", "false");
+        mockRequest.setParameter("faxEForm", "true");
+        mockResponse = new MockHttpServletResponse();
+        assertThat(action().execute()).isEqualTo("faxPreparation");
+        verify(dao, times(2)).persist(any());
+    }
+
+    @Test
+    void shouldStoreEachReadingOnce_whenSubmittingWeightAndBloodPressure() {
+        renderMeasurements();
+        var dao = allowMeasurements();
+        doAnswer(call -> {
+            assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isTrue();
+            return null;
+        }).when(dao).persist(any(Measurement.class));
+
+        assertThat(action().execute()).isEqualTo("faxPreparation");
+        assertThat(transactions.commits).isOne();
+        var rows = org.mockito.ArgumentCaptor.forClass(Measurement.class);
+        verify(dao, times(2)).persist(rows.capture());
+        assertThat(rows.getAllValues()).extracting(Measurement::getType, Measurement::getDataField,
+                Measurement::getMeasuringInstruction, Measurement::getComments)
+                .containsExactlyInAnyOrder(tuple("WT", "82.5", "in kg", ""),
+                        tuple("BP", "136/84", "sitting position", "seated"));
+        for (Measurement row : rows.getAllValues()) {
+            assertThat(row.getDemographicId()).isEqualTo(Integer.valueOf(PATIENT));
+            assertThat(row.getProviderNo()).isEqualTo("doc1");
+            assertThat(row.getDateObserved()).isToday();
+        }
+        verify(mockEformDataManager).saveEformData(any(), any());
+    }
+
+    @Test
+    void shouldRollBackAndPermitCorrection_whenAnotherReadingIsInvalid() throws Exception {
+        renderMeasurements();
+        allowMeasurements();
+        mockRequest.setParameter(PRESSURE, "80/136");
+        assertThat(action().execute()).isEqualTo("none");
+        assertThat(mockResponse.getStatus()).isEqualTo(400);
+        assertThat(mockResponse.getContentAsString()).contains("not saved", "BP").doesNotContain("80/136");
+        assertThat(transactions.rollbacks).isOne();
+        verify(mockEformDataManager, times(0)).saveEformData(any(), any());
+        verifyTemplateWrites(0);
+
+        mockResponse = new MockHttpServletResponse();
+        mockRequest.setParameter(PRESSURE, "136/84");
+        assertThat(action().execute()).isEqualTo("faxPreparation");
+        assertThat(transactions.commits).isOne();
+    }
+
+    @Test
+    void shouldRefuseBeforeStorage_whenPatientMeasurementPrivilegeIsMissing() {
+        renderMeasurements();
+        when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_measurement", "w", null)).thenReturn(true);
+        assertThat(action().execute()).isEqualTo("none");
+        assertThat(mockResponse.getStatus()).isEqualTo(403);
+        assertThat(transactions.begun).isZero();
+    }
+
+    @Test
+    void shouldSaveWithoutMeasurementAccess_whenValuesAreUnchangedBlankOrNotExportControls() {
+        renderMeasurements();
+        mockRequest.setParameter(WEIGHT, "80");
+        mockRequest.setParameter(PRESSURE, " ");
+        mockRequest.setParameter("m$HT#value", "177");
+        assertThat(action().execute()).isEqualTo("faxPreparation");
+        verify(mockSecurityInfoManager, times(0)).hasPrivilege(any(), eq("_measurement"), any(), org.mockito.ArgumentMatchers.nullable(String.class));
+    }
+
+    @Test
+    void shouldRefuseUnknownTypesAndMissingRules_whenSubmittingMeasurements() {
+        renderMeasurements();
+        var dao = allowMeasurements();
+        mockRequest.setParameter(PRESSURE, "");
+        registerMock(ValidationsDao.class, mock(ValidationsDao.class));
+        assertThat(action().execute()).isEqualTo("none");
+        assertThat(mockResponse.getStatus()).isEqualTo(400);
+
+        mockResponse = new MockHttpServletResponse();
+        registerMock(MeasurementTypeDao.class, mock(MeasurementTypeDao.class));
+        assertThat(action().execute()).isEqualTo("none");
+        assertThat(mockResponse.getStatus()).isEqualTo(400);
+        verify(dao, times(0)).persist(any());
+    }
+
+    @Test
+    void shouldRejectOutOfRangeWeightAndSkipExactRepeats_whenUsingCatalogueRules() {
+        renderMeasurements();
+        var dao = allowMeasurements();
+        mockRequest.setParameter(PRESSURE, "");
+        mockRequest.setParameter(WEIGHT, "301");
+        assertThat(action().execute()).isEqualTo("none");
+        assertThat(mockResponse.getStatus()).isEqualTo(400);
+
+        mockResponse = new MockHttpServletResponse();
+        mockRequest.setParameter(WEIGHT, "82.5");
+        when(dao.findMatching(any())).thenReturn(List.of(new Measurement()));
+        assertThat(action().execute()).isEqualTo("faxPreparation");
+        verify(dao, times(0)).persist(any());
     }
 
     @Test

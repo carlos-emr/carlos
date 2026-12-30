@@ -42,6 +42,7 @@
 
         <action name="rx/choosePatient" class="io.github.carlos_emr.carlos.prescript.pageUtil.RxChoosePatient2Action">
             <result name="success">/WEB-INF/jsp/rx/SearchDrug3.jsp</result>
+            <result name="patientUnavailable">/WEB-INF/jsp/rx/PatientUnavailable.jsp</result>
         </action>
         <action name="rx/searchPatient" class="io.github.carlos_emr.carlos.prescript.pageUtil.RxSearchPatient2Action">
             <result name="success">/WEB-INF/jsp/rx/Print.jsp</result>
@@ -188,7 +189,10 @@
             <result name="success">/WEB-INF/jsp/rx/SelectReason.jsp</result>
         </action>
         <action name="rx/GetRxPageSizeInfo" class="io.github.carlos_emr.carlos.prescript.pageUtil.RxRxPageSizeInfo2Action">
-            <result name="success">/WEB-INF/jsp/rx/ViewScript2.jsp</result>
+            <!-- The page-load request only sets rxPageSize in the session for later print previews. -->
+            <result name="success" type="httpheader">
+                <param name="status">204</param>
+            </result>
         </action>
         <action name="rx/WriteToEncounter" class="io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteToEncounter2Action">
             <result name="success">/WEB-INF/jsp/rx/ViewScript2.jsp</result>

@@ -41,17 +41,9 @@
     the patient this request carries; the login-wide EctSessionBean supplies entry
     metadata only when it belongs to this chart's patient (issue #4556).
 
-    The 1 MB buffer (page directive + response.setBufferSize) prevents Tomcat 11
-    from truncating large AJAX forward responses. Without it, the
-    CsrfGuardScriptInjectionFilter's CaptureResponseWrapper can overflow the
-    default 8 KB JSP buffer during forward dispatch, causing silent truncation
-    of the notes HTML.
-
     @since 2006-01-01
 --%>
 
-<%@page buffer="1024kb" %>
-<% response.setBufferSize(1024 * 1024); %>
 <%@page import="io.github.carlos_emr.carlos.utility.FormSubmissionGuard" %>
 <%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%@page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
@@ -88,7 +80,6 @@
 
 
 <%@page import="io.github.carlos_emr.CarlosProperties" %>
-<%@page import="io.github.carlos_emr.carlos.utility.MiscUtils" %>
 
 
 <%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
@@ -163,40 +154,39 @@
         }
     }
 
+    boolean clinicGroupNotesEnabled = false;
     try {
-        boolean clinicGroupNotesEnabled = false;
-        try {
-            io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao clinicPrefsDao =
-                    SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao.class);
-            clinicGroupNotesEnabled = clinicPrefsDao != null && clinicPrefsDao.isReadBooleanPreference(
-                    io.github.carlos_emr.carlos.commn.model.SystemPreferences.CLINIC_SETTINGS_KEYS.enable_group_notes);
-        } catch (RuntimeException ignored) {
-            clinicGroupNotesEnabled = false;
-        }
+        io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao clinicPrefsDao =
+                SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao.class);
+        clinicGroupNotesEnabled = clinicPrefsDao != null && clinicPrefsDao.isReadBooleanPreference(
+                io.github.carlos_emr.carlos.commn.model.SystemPreferences.CLINIC_SETTINGS_KEYS.enable_group_notes);
+    } catch (RuntimeException ignored) {
+        clinicGroupNotesEnabled = false;
+    }
 
-        String pId = io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.resolve(request);
-        if (pId == null) {
-            pId = "";
-        }
+    String pId = io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.resolve(request);
+    if (pId == null) {
+        pId = "";
+    }
 
-        EctSessionBean bean = EncounterPatientContext.entryOrLoggedIn(request, loggedInInfo, chartPatientNo);
-        // Encounter metadata belongs to the explicitly named chart.
-        pageContext.setAttribute("chartPatientNo", chartPatientNo);
+    EctSessionBean bean = EncounterPatientContext.entryOrLoggedIn(request, loggedInInfo, chartPatientNo);
+    // Encounter metadata belongs to the explicitly named chart.
+    pageContext.setAttribute("chartPatientNo", chartPatientNo);
 
-        // This chart's own entry provider: the patient's remembered entry, or the logged-in provider
-        // when this login has not entered the chart. The login-wide bean's belongs to whichever chart
-        // was entered last, so taking it only when it was this chart's still changed the same chart's
-        // edit warnings with the order its windows were opened in (issue #4673).
-        String provNo = EncounterPatientContext.entryProvider(request, loggedInInfo, chartPatientNo);
-        String dateFormat = "dd-MMM-yyyy H:mm";
-        SimpleDateFormat jsfmt = new SimpleDateFormat("MMM dd, yyyy");
-        Date dToday = new Date();
-        String strToday = jsfmt.format(dToday);
-        String frmName = io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.formKey(request, demographicNo);
-        CaseManagementEntryFormBean cform = (CaseManagementEntryFormBean) session.getAttribute(frmName);
-        if (request.getParameter("caseManagementEntryForm") == null) {
-            request.setAttribute("caseManagementEntryForm", cform);
-        }
+    // This chart's own entry provider: the patient's remembered entry, or the logged-in provider
+    // when this login has not entered the chart. The login-wide bean's belongs to whichever chart
+    // was entered last, so taking it only when it was this chart's still changed the same chart's
+    // edit warnings with the order its windows were opened in (issue #4673).
+    String provNo = EncounterPatientContext.entryProvider(request, loggedInInfo, chartPatientNo);
+    String dateFormat = "dd-MMM-yyyy H:mm";
+    SimpleDateFormat jsfmt = new SimpleDateFormat("MMM dd, yyyy");
+    Date dToday = new Date();
+    String strToday = jsfmt.format(dToday);
+    String frmName = io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.formKey(request, demographicNo);
+    CaseManagementEntryFormBean cform = (CaseManagementEntryFormBean) session.getAttribute(frmName);
+    if (request.getParameter("caseManagementEntryForm") == null) {
+        request.setAttribute("caseManagementEntryForm", cform);
+    }
 %>
 
 <%-- The standalone route loads its own libraries. In #notCPP the layout already
@@ -213,7 +203,7 @@
 <script src="${carlos:forHtmlAttribute(ctx)}/share/javascript/select.js" integrity="sha384-QU9y4/sOQbK5/UuabRg2OUHakE6PPMngz4w9Ah/TGIAlHOMmiG259vL6stigFm1H" type="text/javascript"></script>
 <script src="${carlos:forHtmlAttribute(ctx)}/js/encounterContext.js" integrity="sha384-g96aquCVY5S9reVcaDMtfmTvz/90ovH1RL0nOYHnaNnOoKMCUXseyRNOW5hDcSRw"
         data-chart-context="<%= SafeEncode.forHtmlAttribute(io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.token(request)) %>"></script>
-<script type="text/javascript" src="${carlos:forHtmlAttribute(ctx)}/js/newCaseManagementView.js.jsp?v=${carlos:forUriComponent(carlos:assetVersion())}"></script>
+<%@ include file="/WEB-INF/jsp/casemgmt/caseManagementScript.jspf" %>
 <% CarlosProperties props = CarlosProperties.getInstance(); %>
 <div id="topContent" data-chart-notes
      data-context="${carlos:forHtmlAttribute(ctx)}"
@@ -244,7 +234,7 @@
         <input type="hidden" id="resetFilter" name="resetFilter" value="false">
 
         <%-- Names the filter in use, so that a shortened list of notes is not read as the whole record.
-             notesTakeAppliedFilter() in newCaseManagementView.js.jsp fills it from the panel below. --%>
+             notesTakeAppliedFilter() in newCaseManagementView.js fills it from the panel below. --%>
         <div id="filteredresults" role="status" hidden
              style="margin:0 0 5px;padding:4px 8px;border:1px solid #b8860b;background:#fff8dc;color:#000;">
             <strong data-filter-notice hidden><fmt:message key="encounter.filterInUse.msg"/></strong>
@@ -263,7 +253,7 @@
              note through window.opener. The last argument marks an outside site, which is opened
              without an opener. Buttons, not links: the addresses can carry the patient's sex
              and age, and are never exposed as a followable URL. Behaviour (open/close, Escape,
-             click-away) lives in newCaseManagementView.js.jsp, because this panel is inserted by
+             click-away) lives in newCaseManagementView.js, because this panel is inserted by
              script and its own inline scripts would not run. Hidden entirely when the clinic has
              switched every calculator off. --%>
         <c:if test="${not empty chartCalculators}">
@@ -487,6 +477,16 @@
     </form>
 </div>
 
+<dialog id="templatePlacement" aria-labelledby="templatePlacementTitle">
+    <form method="dialog">
+        <p id="templatePlacementTitle"><fmt:message key="encounter.templatePlacement.title"/> <strong></strong></p>
+        <button value="append" autofocus><fmt:message key="encounter.templatePlacement.append"/></button>
+        <button value="insert"><fmt:message key="encounter.templatePlacement.insert"/></button>
+        <button value="replace"><fmt:message key="encounter.templatePlacement.replace"/></button>
+        <button value="cancel"><fmt:message key="global.btnCancel"/></button>
+    </form>
+</dialog>
+
 <c:set var="outdatedDraftDiscard" value="true"/>
 <%@ include file="/WEB-INF/jsp/casemgmt/outdatedDraft.jspf" %>
 
@@ -608,8 +608,7 @@
                 <div id="save-sign-bill-buttons">
                     <%-- "Display eChart Timer" in the provider's eChart preferences (on by default).
                          setTime() in newEncounterLayout.js tolerates the button's absence. --%>
-                    <% if (SpringUtils.getBean(EchartDisplayPreferenceResolver.class)
-                            .resolve(loggedInInfo.getLoggedInProviderNo()).showTimer()) { %>
+                    <% if (navEchartPrefs.showTimer()) { %>
                     <button type="button" data-note-action="pasteTimer" id="aTimer"
                             title="<fmt:message key="encounter.Index.pasteTimer"/>">00:00
                     </button>
@@ -684,13 +683,6 @@
 
 </form>
 
-<script src="${carlos:forHtmlAttribute(ctx)}/js/chartNotes.js" integrity="sha384-1A2GRxd7ZsAqnXmElJEwkeAGT1y/hwH3X4NSz92P3zB3AGvQVcABRUMHua3UmWaM"></script>
-
-<%
-    } catch (Exception e) {
-        MiscUtils.getLogger().error("Unexpected error.", e);
-    }
-    try { out.flush(); } catch (java.io.IOException flushEx) {
-        MiscUtils.getLogger().debug("Failed to flush ChartNotes.jsp output", flushEx);
-    }
-%>
+<script src="${carlos:forHtmlAttribute(ctx)}/js/chartNotes.js" integrity="sha384-TUcbZoBn9PAhM4OEvgDftMVfLcL2AFRJo7otxeqQtkKDa3t7rwKaniJT/K0gkY8m"></script>
+<%-- Only a fully rendered panel may replace the live editor. --%>
+<!--carlos-chart-panel-end-->

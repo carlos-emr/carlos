@@ -6,6 +6,7 @@ package io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil;
 
 import java.util.List;
 import java.util.Locale;
+import java.util.ResourceBundle;
 
 import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
 import io.github.carlos_emr.carlos.commn.model.MeasurementType;
@@ -23,6 +24,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
@@ -61,8 +63,10 @@ class EctAddMeasurementType2ActionUnitTest extends CarlosUnitTestBase {
                 assertThat(action.execute()).isEqualTo("failure");
                 verify(dao, never()).persist(any());
             } else {
-                doReturn("Created").when(action).getText("encounter.oscarMeasurements.AddMeasurementType.successful", "!");
+                ResourceBundle labels = ResourceBundle.getBundle("oscarResources", Locale.ENGLISH);
+                doAnswer(call -> labels.getString(call.getArgument(0))).when(action).getText(anyString());
                 assertThat(action.execute()).isEqualTo(EctAddMeasurementType2Action.SUCCESS);
+                assertThat(request.getAttribute("messages")).isEqualTo(List.of("Measurement type has been added successfully!"));
                 verify(dao).persist(argThat(row -> row instanceof MeasurementType type && "ID".equals(type.getType())));
             }
             verify(dao).findByType("ID");

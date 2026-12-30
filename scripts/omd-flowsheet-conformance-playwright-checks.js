@@ -49,7 +49,7 @@
 const h = require('./lib/playwright-harness');
 const { runWorkflow, expectValue } = require('./lib/workflow-session');
 
-const { prepareSheets, openFlowsheet, checkAddAll, ownMeasurements } = require('./lib/flowsheet-review');
+const { prepareSheets, openFlowsheet, checkAddAll, ownMeasurements, vaccines } = require('./lib/flowsheet-review');
 
 const NRTF_LABEL = 'Neurological exam: 128Hz tuning fork D1';
 const FTLS_LABEL = 'Neurological exam: 10g monofilament';
@@ -176,6 +176,37 @@ async function workflow(session) {
     for (const value of ['128Hz', '141/80', '120/91', '141/91', '140/90', 'Action Plan', 'Revised']) {
       h.assert(text.includes(value), `Encounter draft is missing ${value}`);
     }
+  });
+
+  await session.step('a flu dose recorded on Diabetes appends once to the current encounter and its stored draft', async () => {
+    session.cleanup(() => {
+      sql.execute(`DELETE x FROM preventionsExt x JOIN preventions p ON p.id=x.prevention_id
+          WHERE p.demographic_no=${patient};
+        DELETE FROM preventions WHERE demographic_no=${patient}`);
+      h.assert(sql.value('SELECT COUNT(*) FROM preventions WHERE demographic_no=?', [patient]) === '0',
+        'Owned prevention was not removed');
+    });
+    const sheet = await openFlowsheet(session, chart, 'diab2', 'diabetes-vaccination');
+    const note = chart.locator('#encMainDiv textarea[name="caseNote_note"]');
+    const before = await note.inputValue();
+    const day = sql.value('SELECT CURDATE()');
+    const dose = await session.popup(sheet, sheet.locator('.headPrevention a[onclick*="ViewAddPreventionData"]')
+      .filter({hasText: 'Flu Vaccine'}), 'flu-vaccine');
+    await dose.locator('[name="given"][value="given"]').check();
+    await dose.locator('#prevDate').fill(day);
+    // Local Save only. Do not submit to DHIR.
+    await Promise.all([dose.waitForEvent('close'), dose.locator('input[name="action"][value="Save"]').click()]);
+    await sheet.locator('.preventionSection').filter({hasText: 'Flu Vaccine'})
+      .locator('.preventionProcedure:visible').filter({hasText: day}).waitFor();
+    h.assert((await vaccines(sheet)).flu.join() === day, 'Expected one flu dose on the sheet');
+    await sheet.reload();
+    const line = `Flu Vaccine (Completed) ${day}`;
+    const after = await note.inputValue();
+    h.assert(after === before + '\n' + line, 'The flu entry was missing, duplicated or changed existing note text');
+    await expectValue(sql, `SELECT COUNT(*) FROM casemgmt_tmpsave WHERE demographic_no=? AND provider_no=?
+      AND REPLACE(note, CHAR(13), '')=?`, '1', 'The stored draft did not match the visible encounter',
+    [patient, provider, after]);
+    await sheet.close();
   });
 
   await session.step('a pre-change Action Plan reading still displays, selected but not choosable', async () => {

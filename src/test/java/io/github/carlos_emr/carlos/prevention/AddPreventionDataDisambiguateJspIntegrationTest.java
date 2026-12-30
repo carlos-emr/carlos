@@ -115,6 +115,7 @@ class AddPreventionDataDisambiguateJspIntegrationTest {
     private static final String PAGE = "/WEB-INF/jsp/prevention/AddPreventionDataDisambiguate.jsp";
     private static final String ADD = "/WEB-INF/jsp/prevention/AddPreventionData.jsp";
     private static final String REVIEW = "/WEB-INF/jsp/prevention/review.jsp";
+    private static final String CLOSE = "/WEB-INF/jsp/prevention/close.jsp";
     private static final int MARKUP_PATIENT = 1001;
     private static final int ACCENTED_PATIENT = 1002;
     private static final int CHART_PATIENT = 1003;
@@ -188,6 +189,7 @@ class AddPreventionDataDisambiguateJspIntegrationTest {
         genericMedication.setSnomedCode("123");
         CVCMedicationLotNumber genericLot = new CVCMedicationLotNumber();
         genericLot.setMedication(genericMedication);
+        genericLot.setExpiryDate(java.sql.Date.valueOf("2022-01-31"));
         when(catalogue.findByLotNumber(any(), eq("LOT-123"))).thenReturn(genericLot);
         when(mappings.findBySnomedId("123")).thenReturn(inf);
         CVCMedication medication = new CVCMedication();
@@ -210,7 +212,7 @@ class AddPreventionDataDisambiguateJspIntegrationTest {
                 .jsp(PAGE)
                 .jsp(ADD)
                 .jsp(INDEX)
-                .jsp(REVIEW)
+                .jsp(REVIEW, CLOSE)
                 .bean(ProviderDao.class, mock(ProviderDao.class))
                 .bean(DHIRSubmissionManager.class, mock(DHIRSubmissionManager.class))
                 .bean(UserPropertyDAO.class, mock(UserPropertyDAO.class))
@@ -343,6 +345,22 @@ class AddPreventionDataDisambiguateJspIntegrationTest {
     }
 
     @Test
+    void shouldReportTheSameLocalCompletion_whenClosingOrReviewingForDhir() throws Exception {
+        String patient = String.valueOf(ACCENTED_PATIENT);
+        for (String page : List.of(CLOSE, REVIEW)) {
+            Document html = server.request(page).header("Accept-Language", "en").render(request -> {
+                signIn(request);
+                request.setAttribute("bundle", new Bundle());
+                request.setAttribute("demographicNo", patient);
+                request.setAttribute("completedPrevention", Map.of(
+                        "patient", patient, "provider", "99", "type", "Inf", "date", "2026-10-03"));
+            }).assertOk().document();
+            assertThat(html.select("script[data-patient=" + patient + "][data-provider=99][data-type=Inf]"
+                    + "[data-date=2026-10-03][data-completed=Completed]")).as(page).hasSize(1);
+        }
+    }
+
+    @Test
     void shouldSayThatNothingCanBeSent_whenDhirIsSwitchedOn() throws Exception {
         CarlosProperties properties = CarlosProperties.getInstance();
         String old = (String) properties.setProperty("dhir.enabled", "true");
@@ -455,6 +473,23 @@ class AddPreventionDataDisambiguateJspIntegrationTest {
             reset(dao, extensions);
             ReflectionTestUtils.setField(PreventionData.class, "preventionDao", oldDao);
             ReflectionTestUtils.setField(PreventionDisplayConfig.class, "preventionDisplayConfig", oldConfig);
+        }
+
+        @Test
+        void shouldRecognizeRecordedLot_onlyForTheOriginalVaccineLotAndDay() {
+            Prevention dose = new Prevention();
+            ReflectionTestUtils.setField(dose, "id", 18);
+            dose.setSnomedId("123");
+            dose.setPreventionDate(java.sql.Date.valueOf("2022-01-31"));
+            when(dao.find(18)).thenReturn(dose);
+            when(extensions.findByPreventionId(18)).thenReturn(List.of(
+                    extension("brandSnomedId", "200"), extension("lot", "LOT-7")));
+
+            assertThat(PreventionData.matchesRecordedLot("18", "123", "200", "LOT-7", "2022-01-31")).isTrue();
+            assertThat(PreventionData.matchesRecordedLot("18", "123", "200", "LOT-7", "2022-02-01")).isFalse();
+            assertThat(PreventionData.matchesRecordedLot("18", "123", "200", "LOT-8", "2022-01-31")).isFalse();
+            assertThat(PreventionData.matchesRecordedLot("18", "123", "201", "LOT-7", "2022-01-31")).isFalse();
+            assertThat(PreventionData.matchesRecordedLot("18", "456", "200", "LOT-7", "2022-01-31")).isFalse();
         }
 
         @Test
@@ -777,6 +812,8 @@ class AddPreventionDataDisambiguateJspIntegrationTest {
         assertThat(fromLot.select("#cvcName")).isEmpty();
         assertThat(fromLot.select("input[name=lot]")).hasSize(1);
         assertThat(fromLot.select("input[name=lot]").val()).isEqualTo("LOT-123");
+        assertThat(fromLot.select("#expiryDate").val()).isEqualTo("2022-01-31");
+        assertThat(fromLot.select("#cvcLotWarning")).hasSize(1);
 
         Document fromSearch = server.request(ADD).parameter("demographic_no", String.valueOf(CHART_PATIENT))
                 .parameter("search", "1").parameter("snomedId", "123").parameter("brandSnomedId", "123")

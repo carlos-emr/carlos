@@ -101,7 +101,7 @@
     String roleTo = request.getParameter("role_to");
     String error = "";
     if (roleTo == null || "0".equals(roleTo)) {
-        error = java.util.ResourceBundle.getBundle("oscarResources", request.getLocale()).getString("admin.fixRolesOnNotes.errorRole");
+        error = io.github.carlos_emr.carlos.utility.LocaleUtils.getBundle(request.getLocale()).getString("admin.fixRolesOnNotes.errorRole");
     }
 
     CaseManagementNoteDAO noteDao = SpringUtils.getBean(CaseManagementNoteDAO.class);

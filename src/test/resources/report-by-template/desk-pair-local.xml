@@ -1,0 +1,11 @@
+<report title="Desk pair - local numbers" description="Training only. Compare two fictional IDs with the Desk pair set" active="1">
+  <query>SELECT d.demographic_no AS record_id, d.first_name AS given_name,
+  d.last_name AS family_name, COALESCE(d.city,'') AS city,
+  CASE WHEN d.last_name LIKE 'EXAMPLE-%' THEN 'Yes' ELSE 'No' END AS matches_now
+FROM demographic d
+JOIN demographicSets s ON s.demographic_no = d.demographic_no
+WHERE s.set_name = 'Desk pair' AND s.archive = '0'
+  AND ((d.demographic_no = 3017 AND d.first_name = 'JO' AND d.last_name = 'EXAMPLE-ROBIN')
+  OR (d.demographic_no = 3059 AND d.first_name = 'ARI' AND d.last_name IN ('EXAMPLE-BROOK','PRACTICE-BROOK')))
+ORDER BY d.demographic_no</query>
+</report>

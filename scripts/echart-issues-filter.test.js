@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const { chartActionUrlSource } = require('./lib/chart-action-url-source');
-const source = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/newCaseManagementView.js.jsp'), 'utf8');
+const source = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/newCaseManagementView.js'), 'utf8');
 const chartHelper = chartActionUrlSource(source);
 function block(from, to) {
   const start = source.indexOf(from);
@@ -395,11 +395,12 @@ for (const count of [1, 2, 3]) {
 
 test('new and existing note textareas preserve raw values, names and natural keyboard order', () => {
   const label = `Encounter "note's" <literal>`;
-  const context = { noteEditorLabel: label, document: { createElement: tag => {
+  const context = { document: { currentScript: { dataset: { noteEditorLabel: label } }, createElement: tag => {
     assert.equal(tag, 'textarea');
     return { style: {}, attributes: {}, setAttribute(name, value) { this.attributes[name] = value; } };
   } } };
   vm.createContext(context);
+  vm.runInContext(block('    var chartSettings =', '    var noteEditRequest ='), context);
   vm.runInContext(block('    function createNoteTextarea(', '    function editNote('), context);
   for (const editing of [false, true]) {
     for (const value of ['', '\nleading newline', '\n\n<&> &amp; "quoted" </textarea><img src=x> 🩺\n']) {
@@ -418,7 +419,8 @@ test('new and existing note textareas preserve raw values, names and natural key
       assert.equal(input.textContent, undefined);
     }
   }
-  assert.match(source, /var noteEditorLabel = "\$\{carlos:forJavaScriptBlock\(noteEditorLabel\)\}"/);
+  const script = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/casemgmt/caseManagementScript.jspf'), 'utf8');
+  assert.match(script, /data-note-editor-label="\$\{carlos:forHtmlAttribute\(noteEditorLabel\)\}"/);
 });
 
 function headingFilterHarness() {
@@ -520,7 +522,7 @@ for (const mode of ['apply', 'heading', 'reset']) {
       h.document.forms.caseManagementViewForm = replacement;
       h.fields.check_issue = {value: ''};
     } };
-    h.requests[0].onSuccess({responseText: 'replacement filter form'});
+    h.requests[0].onSuccess({responseText: 'replacement filter form<!--carlos-chart-panel-end-->'});
     for (const name of ['filter_providers', 'filter_roles', 'note_sort', 'issues']) {
       assert.deepEqual(replacement[name].map(field => field.checked), h.view[name].map(field => field.checked));
     }

@@ -73,7 +73,7 @@ jobs:
               && DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::https::No-Cache=true install -y --no-install-recommends \
                 build-essential debhelper devscripts lintian fakeroot maven \
                 openjdk-25-jdk-headless tomcat11 git ca-certificates curl xz-utils unzip \
-                python3 python3-bcrypt python3-defusedxml groff-base \
+                python3 python3-bcrypt python3-defusedxml python3-reportlab groff-base \
               && break
             test "$attempt" -lt 3 || exit 1
             rm -rf /var/lib/apt/lists/*
@@ -82,6 +82,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Check the standalone and two-stage Ontario demo builds
+        run: python3 scripts/ontario-clinic/test_clinic.py
       - name: Build the complete CARLOS install set from source
         # checkout's temporary HOME does not configure Maven's later git child.
         # Trust exactly this CI checkout through inherited command-scope config.
@@ -271,7 +273,7 @@ jobs:
             --only schedule-links --only schedule-month-week-links --only schedule-views \
             --only rx-preview-drug-info --only rx-original-version \
             --only rx-medication-preservation --only bpmh-form \
-            --only eform-visual-widgets --only audit-log-chart-read --only echart-notes-pagination-retry \
+            --only eform-visual-widgets --only admin-audit-log --only audit-log-chart-read --only echart-notes-pagination-retry \
             --only eform-saved-render --only eform-toolbar-fax-recipient \
             --only gap-encounter-eform-save-as-edoc --only document-upload \
             --only lab-version-ingestion --only lab-qualified-results \

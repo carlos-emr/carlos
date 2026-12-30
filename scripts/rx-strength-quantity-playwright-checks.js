@@ -109,6 +109,44 @@ async function checkDose(rx, key, result, directions, dose, quantity, typed = fa
   }
 }
 
+/** Renew one saved medication, changing only the directions. Verify the card and the issued copy. */
+async function checkMitteRenewal(s, rx, { original, amount, prn, edited, expected, days }) {
+  const name = `${s.marker}-mitte-${days}`;
+  const first = await stageCustomDrugSettled(rx, name);
+  await typeQuantity(rx, first, amount);
+  const initial = await enterInstructions(rx, first, original);
+  await waitForCalculation(rx, first, initial);
+  h.assert(initial.frequency === '6 times daily' && initial.prn === prn,
+    `Incorrect original frequency or PRN flag for ${original}`);
+  await saveOnly(rx);
+  await rx.locator(`#set_${first}`).waitFor({ state: 'detached' });
+  const owned = `demographic_no=${s.patient} AND customName=${h.sqlString(name)}`;
+  const issued = s.sql.value(`SELECT drugid FROM drugs WHERE ${owned} AND archived=0`);
+  h.assert(/^[1-9]\d*$/.test(issued), 'The original prescription was not saved');
+  await rx.locator(`#reRxCheckBox_${issued}`).check();
+  await rx.locator('#reRxConfirmBox input[name="stage"]').click();
+  const card = rx.locator(`fieldset[data-drug-ref-id="${issued}"]`);
+  const key = (await card.locator('[id^="instructions_"]').getAttribute('id')).slice('instructions_'.length);
+  const quantity = rx.locator(`#quantity_${key}`);
+  h.assert(await quantity.inputValue() === amount, 'ReRx did not carry the original dispensing amount');
+  const result = await enterInstructions(rx, key, edited);
+  await waitForCalculation(rx, key, result);
+  h.assert(await quantity.inputValue() === expected && await rx.locator(`#frequency_${key}`).inputValue() === 'QID'
+    && await rx.locator(`#duration_${key}`).inputValue() === days && !result.prn,
+  `Incorrect ReRx calculation for ${edited}: ${JSON.stringify(result)}`);
+  if (expected !== amount) {
+    h.assert(await rx.locator(`#rxCalculationStatus_${key}`).textContent() === `Quantity updated (was ${amount}).`,
+      'The renewed card lost its quantity change notice');
+  }
+  await saveOnly(rx);
+  await card.waitFor({ state: 'detached' });
+  const rows = s.sql.rows(`SELECT quantity,COALESCE(unitName,''),freqcode,duration,durunit,prn,special
+    FROM drugs WHERE ${owned} AND archived=0 AND drugid<>${issued}`);
+  h.assert(rows.length === 1 && rows[0].slice(0, 2).join(' ').trim() === expected
+    && rows[0].slice(2, 6).join('|') === `QID|${days}|D|0` && rows[0][6].includes(edited),
+  `The renewed prescription lost the count, schedule or written directions for ${edited}`);
+}
+
 /** Verifies parsed and displayed dose quantities before Save, then checks the persisted original prescription. */
 async function workflow(s) {
   s.cleanup(() => clearOwnedPrescriptionRows(s.sql, s.patient, s.marker));
@@ -182,6 +220,14 @@ async function workflow(s) {
   const cases = [
     ['1000 mg po tid x 7 days', 0, 0, ''],
     ['Take 5mg po tid x 7 days', 0, 0, ''],
+    ['1 sachet le soir 1 mois à renouveler 1 fois', 1, 1, '30', 'QPM', '1', 'M'],
+    ['Corvasal Coversyl 5 mg 1 comprimé le matin pendant 3 mois', 0, 0, '', '', '3', 'M'],
+    ['Lasix Norvasc 1 tablet daily x 7 days', 0, 0, '', '', '7'],
+    ['Lasix Furosemide 1 tablet daily x 7 days', 1, 1, '7', 'OD'],
+    ['1 tab daily x 2 days, 1 day off x 3 cycles then 1 tab daily x 5 days, 2 days off x 2 cycles', 1, 1, '16', '', '23'],
+    ['1 tab each morning days 1-3. Also 1 at night days 2-4', 1, 1, '6', '', '4'],
+    ['1 tab daily days 1-2, rest day 3, repeat this cycle twice more', 1, 1, '6', '2 DAYS OF 3', '9'],
+    ['1 tab q8h for 36 h, first at start', 1, 1, '5', 'Q8H', '1.5'],
     ['Take 5 mL po tid x 7 days', 5, 5, '105'],
     ['Take 5mL po tid x 7 days', 5, 5, '105'],
     ['Take 5-10mL po tid x 7 days', 5, 10, '210'],
@@ -337,6 +383,87 @@ async function workflow(s) {
       && duration === '7' && unit === 'D' && quantity === '21'
       && special.includes('1000 mg (1 tablet) po tid x 7 days'), 'Saved dose, instructions, or quantity is incorrect');
   });
+
+  await s.step('a repeat stays within its cycle and a typed quantity counts overlapping days once', async () => {
+    const name = `${s.marker}-elapsed`;
+    const card = await stageCustomDrugSettled(rx, name);
+    const cycle = '1 tab daily days 1-2, rest day 3, repeat this cycle twice more. Then 1 tab daily x 5 days';
+    const mixed = await enterInstructions(rx, card, cycle);
+    await waitForCalculation(rx, card, mixed);
+    h.assert(mixed.duration === '14' && mixed.durationUnit === 'D' && !mixed.frequency
+      && await rx.locator(`#quantity_${card}`).inputValue() === '11', 'The repeat was applied to the following five days');
+    const text = '1 tab each morning days 1-3. Also 1 at night days 2-4 then 1 tab daily';
+    await waitForCalculation(rx, card, await enterInstructions(rx, card, text));
+    const covered = await typeQuantity(rx, card, '10');
+    h.assert(covered.duration === '8' && covered.durationUnit === 'D'
+      && await rx.locator(`#duration_${card}`).inputValue() === '8', 'Shared treatment days were counted twice');
+    await saveOnly(rx);
+    await rx.locator(`#set_${card}`).waitFor({ state: 'detached' });
+    const rows = s.sql.rows(`SELECT quantity,duration,durunit,special FROM drugs WHERE demographic_no=${s.patient}
+      AND customName=${h.sqlString(name)} AND archived=0`);
+    h.assert(rows.length === 1 && rows[0][0] === '10' && rows[0][1] === '8' && rows[0][2] === 'D'
+      && rows[0][3].includes(text), 'The saved elapsed days or directions changed');
+  });
+
+  await s.step('a French taper keeps the overall end and clears a stale total when the last step is ambiguous', async () => {
+    const card = await stageCustomDrugSettled(rx, `${s.marker}-ordinal`);
+    const first = '1 comprimé matin midi et soir le premier jour puis 1 comprimé matin et soir le deuxième jour puis ';
+    const complete = first + 'à partir du troisième jour 1 comprimé par jour pour un total de 10 jours';
+    const result = await enterInstructions(rx, card, complete);
+    await waitForCalculation(rx, card, result);
+    h.assert(result.duration === '10' && result.durationUnit === 'D'
+      && await rx.locator(`#quantity_${card}`).inputValue() === '13', 'The total included the first two days twice');
+    const unclear = first + '1 comprimé par jour tous les jours pendant 10 jours';
+    const changed = await enterInstructions(rx, card, unclear);
+    await waitForCalculation(rx, card, changed);
+    h.assert(await rx.locator(`#quantity_${card}`).inputValue() === '' && changed.quantityNotice.includes('pendant 10 jours')
+      && !Number(changed.duration), 'The previous duration or quantity survived a disputed ending');
+    await typeQuantity(rx, card, '15');
+    // The editor pauses immediate Save clicks for one second after clearing a displayed amount.
+    await rx.waitForFunction(key => {
+      const cleared = document.getElementById('set_' + key)._rxClearedQuantityAt;
+      return !cleared || Date.now() - cleared >= 1000;
+    }, card);
+    await saveOnly(rx);
+    await rx.locator(`#set_${card}`).waitFor({ state: 'detached' });
+    const saved = s.sql.rows(`SELECT quantity,special FROM drugs WHERE demographic_no=${s.patient}
+      AND customName=${h.sqlString(s.marker + '-ordinal')} AND archived=0`);
+    h.assert(saved.length === 1 && saved[0][0] === '15' && saved[0][1].includes(unclear),
+      'Manual supply or original French directions lost after review');
+  });
+
+  await s.step('a bottle label stays separate from the administered volume and a typed package', async () => {
+    const name = `${s.marker}-bottle`;
+    const card = await stageCustomDrugSettled(rx, name);
+    const text = 'solution buvable flacon de 60 millilitres 1 millilitre par jour pendant 3 semaines';
+    const measured = await enterInstructions(rx, card, text);
+    await waitForCalculation(rx, card, measured);
+    h.assert(sameDose(measured.takeMax, 1) && String(measured.calQuantity) === '21',
+      'The 60 mL bottle was used as a dose');
+    await typeQuantity(rx, card, '1 bottle');
+    const longer = text.replace('3 semaines', '4 semaines');
+    const updated = await enterInstructions(rx, card, longer);
+    await waitForCalculation(rx, card, updated);
+    h.assert(await rx.locator(`#quantity_${card}`).inputValue() === '1 bottle', 'The manual bottle count changed');
+    await saveOnly(rx);
+    await rx.locator(`#set_${card}`).waitFor({ state: 'detached' });
+    const rows = s.sql.rows(`SELECT quantity,unitName,special FROM drugs WHERE demographic_no=${s.patient}
+      AND customName=${h.sqlString(name)} AND archived=0`);
+    h.assert(rows.length === 1 && rows[0][0] === '1' && rows[0][1] === 'bottle' && rows[0][2].includes(longer),
+      'The saved package or directions changed');
+  });
+
+  await s.step('ReRx keeps a seven-day Mitte when q4 times per day replaces six times daily', () =>
+    checkMitteRenewal(s, rx, {
+      original: 'Percocet 1 tab po 6 times per day - may release today', amount: '7 days', prn: false,
+      edited: 'Percocet 1-2 tab po q4 times per day mitte 7 days', expected: '7 days', days: '7',
+    }));
+
+  await s.step('ReRx replaces 240 with 120 for a 30-day Mitte released every 28 days', () =>
+    checkMitteRenewal(s, rx, {
+      original: 'Percocet 1-2 tab po q6times per day prn', amount: '240', prn: true,
+      edited: 'Percocet 1 tab po 4 times per day, mitte 30 days q28 days', expected: '120', days: '30',
+    }));
 
   await s.step('a product measured in micrograms cannot supply a dose in IU', async () => {
     const name = `${s.marker} Levothyroxine 25 mcg`;

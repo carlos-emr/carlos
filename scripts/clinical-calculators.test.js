@@ -305,7 +305,7 @@ test('coronary calculator keeps its prediction until the encounter editor insert
     document: {forms: {caseManagementEntryForm: {}}, getElementById: () => editor},
     adjustCaseNote() {}, setCaretPosition() {},
   });
-  const chartSource = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/newCaseManagementView.js.jsp'), 'utf8');
+  const chartSource = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/newCaseManagementView.js'), 'utf8');
   vm.runInContext(chartSource.slice(chartSource.indexOf('var noteSignPreflightPending'), chartSource.indexOf('function writeToEncounterNote(')), chart);
   function popup(jsp, end, result) {
     const context = vm.createContext({

@@ -259,6 +259,30 @@ final class FrenchWords {
         if (tokens.is(i, "le", "les") && SigVocabulary.WEEKDAYS.containsKey(inEnglish(tokens.at(i + 1).word()))) {
             return "on";
         }
+        if (tokens.is(i + 1, "jour") && tokens.is(i - 1, "le", "du")) {
+            return dayOrdinal(word);
+        }
+        if (word.equals("partir") && tokens.is(i - 1, "à") && tokens.is(i + 1, "du")
+                && !dayOrdinal(tokens.at(i + 2).word()).equals(tokens.at(i + 2).word()) && tokens.is(i + 3, "jour")) {
+            return "starting";
+        }
+        if (word.equals("inclus") && tokens.is(i - 2, "jour") && tokens.isNumber(i - 1)) {
+            return "inclusive";
+        }
+        if (word.equals("commencer") && tokens.is(i + 1, "le") && tokens.is(i + 2, "traitement")
+                && tokens.is(i + 3, "puis")) {
+            return "begin";
+        }
+        if (tokens.is(i, "symptômes", "symptomes") && tokens.is(i - 1, "sans") && tokens.is(i - 2, "même", "meme")) {
+            return "symptoms";
+        }
+        if (word.equals("renouveler") && tokens.is(i - 1, "à")
+                && (tokens.is(i + 1, "dans") || tokens.is(i - 2, "mois") && tokens.is(i + 2, "fois"))) {
+            return "renew";
+        }
+        if (word.equals("tout") && tokens.is(i + 1, "le") && tokens.is(i + 2, "traitement")) {
+            return "all";
+        }
         if (word.equals("non") && tokens.is(i + 1, "renouvelable", "renouvelables")) {
             return "no";                                                           // "no refills"
         }
@@ -292,6 +316,16 @@ final class FrenchWords {
             return "during";                                                       // "aux 2 heures durant le jour"
         }
         return isBothEyes(tokens, i) || isBothEars(tokens, i) ? word : inEnglish(word);
+    }
+
+    private static String dayOrdinal(String word) {
+        return switch (word) {
+            case "deuxième", "deuxieme" -> "second";
+            case "troisième", "troisieme" -> "third";
+            case "quatrième", "quatrieme" -> "fourth";
+            case "cinquième", "cinquieme" -> "fifth";
+            default -> inEnglish(word);
+        };
     }
 
     /** {@code 1 goutte OU BID}, {@code BID OU x 7 jours}: here {@code ou} stands between no two choices. */

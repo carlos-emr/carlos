@@ -71,6 +71,12 @@ public interface DxresearchDAO extends AbstractDao<Dxresearch>, CdsExportPatient
 
     boolean entryExists(int demographicNo, String codeType, String code);
 
+    /**
+     * Reuses a matching entry through commit, promoting a generated entry for an explicit add.
+     * The caller must run at read committed and insert the requested entry if this returns false.
+     */
+    boolean reuseEntry(Dxresearch requested);
+
     boolean activeEntryExists(int demographicNo, String codeType, String code);
 
     /** Atomically inserts an active diagnosis, returning null for an existing diagnosis or missing patient. */

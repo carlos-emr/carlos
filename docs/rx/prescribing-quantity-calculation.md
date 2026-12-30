@@ -28,6 +28,26 @@ The save check also compares the proposed quantity with an explicit written orde
 
 The `parseInstructions` / `updateQty` JSON response returns the staged calculation fields (`calculationSequence`, `method`, `takeMin`, `takeMax`, `duration`, `frequency`, `route`, `durationUnit`, `prn`, `calQuantity`, `unitName`, `priceQuantity`, `policyViolations`, `quantityNotice`, plus `clearCalculatedQuantity` when a calculated count is emptied). `calQuantity` is the number to show (`"0"` tells the page to keep its current number; `clearCalculatedQuantity: true` with `calQuantity: ""` clears it). The request's `quantityTyped` tells the server that the number in the field was typed, even if it equals the default or its own request is still on the way. [rx-sig-card.js](../../src/main/webapp/share/javascript/rx-sig-card.js) guards updates by `calculationSequence`. See also [dispensing units and staged edits](release-2026.08-recovery.md).
 
+### Daily counts and release intervals on ReRx
+
+A written count such as `q4 times per day` means four administrations a day (QID). The joined form `q6times per day prn` means up to six a day as needed. The parser requires an explicit daily count for this spelling. It reads `q4h` as every four hours and leaves `q4` alone unresolved.
+
+A renewal with a quantity of `7 days` keeps that unit when the directions change to `1-2 tab po q4 times per day mitte 7 days`. When a schedule is already present, `mitte 30 days q28 days` supplies 30 days at that schedule. The 28-day release interval stays in the written directions. It does not schedule an automatic refill. For one tablet four times a day, the card updates a carried 240 to 120 and shows the previous quantity. A quantity typed on the renewal remains under the prescriber's control.
+
+### Course dates, package size and later fills
+
+For a taper, an explicit total includes the earlier steps. Three tablets on day one, two on day two and one daily from day three for a total of ten days gives 13 tablets. An inclusive end on day twelve gives 15. If the last step of that French taper says only `pendant 10 jours`, the card clears a calculated quantity and asks for review. The prescriber can enter a quantity and keep the original directions.
+
+For overlapping steps, the parser counts both doses when the addition is explicit. Morning doses on days 1–3 **plus** evening doses on days 2–4 give six doses over four days. A written daily maximum still applies to the days with both doses. If one tablet daily follows those six doses, a quantity of ten covers eight days.
+
+A rest day counts toward elapsed time in each repeated cycle. In `1 tab daily days 1-2, rest day 3, repeat this cycle twice more. Then 1 tab daily x 5 days`, the first phase supplies six tablets over nine days. The next phase adds five tablets over five days. The result is **11 tablets over 14 days**. An explicit `x 3 cycles` includes the initial cycle. A later step without a clear boundary or an unresolved repeat period leaves the calculation open for review.
+
+A bottle size such as `flacon de 60 mL` gives no dose by itself. A separate `1 mL par jour pendant 3 semaines` gives 21 mL. A typed quantity such as `1 bottle` stays in place. For a scheduled course such as `1 sachet le soir 1 mois à renouveler 1 fois`, the suggestion covers the first 30 sachets. No refill is created.
+
+Before removing a product name, the parser checks recognized headings against each other and the selected product. `Lasix Norvasc` and a Norvasc instruction on a Lasix card prompt review. `Lasix Furosemide` names the same ingredient. A manual quantity stays available for review.
+
+The offline index comes from the [DrugRef snapshot](../../database/mysql/development-drugref.sql) at build time. It uses exact, unambiguous single-ingredient names for human products, with a few French aliases. A shared name or ingredient stem cannot prove dose or strength equivalence. Unknown names, combinations and products introduced after the snapshot need a prescriber check. Always confirm the product against the original directions.
+
 ### When the product changes
 
 The table above applies to an instructions edit. For a product-only edit, both custom renaming and catalogue conversion use the original directions without the old generated heading or footer. The server clears old product metadata and calculates the new dose and quantity together on a copy. A generated count can change or disappear. A recorded or typed quantity, including one equal to the previous suggestion, stays for review. A manual dose correction also requires review. The card publishes the calculation with its sequence so a stale response cannot replace a newer edit.

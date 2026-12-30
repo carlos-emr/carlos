@@ -93,7 +93,7 @@ test('a page that posts only through the shared helper is outside the rule', () 
 
 test('reading the token through the helper and sending it by beacon is inside the rule', () => {
   // The exclusion covers the helper's OWN sends, which are XMLHttpRequest and
-  // get the header. js/newCaseManagementView.js.jsp reads
+  // get the header. js/newCaseManagementView.js reads
   // CarlosAjax.getCsrfToken() and sends the value with navigator.sendBeacon()
   // on pagehide: CSRFGuard's script never sees a beacon, so the hidden input is
   // the only carrier and the bootstrapping rule applies exactly as for fetch().
@@ -129,13 +129,14 @@ test('reading the token through the helper and sending it by beacon is inside th
 
   // And the real page is in the audit, satisfied by the documents that load it.
   const { applicable } = auditWebapp();
-  const chartScript = applicable.find((entry) => entry.file.endsWith('js/newCaseManagementView.js.jsp'));
+  const chartScript = applicable.find((entry) => entry.file.endsWith('js/newCaseManagementView.js'));
   assert.ok(chartScript, 'the chart script must be judged, not cleared by the helper exclusion');
   assert.equal(chartScript.satisfied, true);
   assert.match(chartScript.reason, /rendered into .*newEncounterLayout\.jsp/);
+  assert.match(chartScript.reason, /rendered into .*ChartNotes\.jsp/);
   // Its own source has the beacon shape, not a hand-rolled fetch.
   const source = fs.readFileSync(path.join(
-    __dirname, '..', 'src', 'main', 'webapp', 'js', 'newCaseManagementView.js.jsp',
+    __dirname, '..', 'src', 'main', 'webapp', 'js', 'newCaseManagementView.js',
   ), 'utf8');
   assert.match(source, /CarlosAjax\.getCsrfToken\s*\(/);
   assert.match(source, /navigator\.sendBeacon\s*\(/);
@@ -304,7 +305,7 @@ test('a fragment is judged by the pages that render it, not on its own', () => {
 });
 
 test('a page that only mentions a fragment in a comment does not host it', () => {
-  // ChartNotesAjax.jsp names js/newCaseManagementView.js.jsp twice, in prose
+  // ChartNotesAjax.jsp names js/newCaseManagementView.js, in prose
   // about the script that fetches it. Read as a host it is a fragment with no
   // form, and the chart script was reported as a violation on the strength of
   // a comment. Comments render nothing, so hostsOf() reads past them.
@@ -335,8 +336,8 @@ test('a page that only mentions a fragment in a comment does not host it', () =>
   const chartNotesAjax = fs.readFileSync(path.join(
     __dirname, '..', 'src', 'main', 'webapp', 'WEB-INF', 'jsp', 'casemgmt', 'ChartNotesAjax.jsp',
   ), 'utf8');
-  assert.ok(chartNotesAjax.includes('newCaseManagementView.js.jsp'), 'the comment mention this guards against is still there');
-  assert.ok(!stripComments(chartNotesAjax).includes('newCaseManagementView.js.jsp'),
+  assert.ok(chartNotesAjax.includes('newCaseManagementView.js'), 'the comment mention this guards against is still there');
+  assert.ok(!stripComments(chartNotesAjax).includes('newCaseManagementView.js'),
     'ChartNotesAjax.jsp now loads the chart script in code, so it must carry the token input or be attributed to a page that does');
 });
 

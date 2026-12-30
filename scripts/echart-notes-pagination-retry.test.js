@@ -29,7 +29,7 @@
 // only after a run of consecutive failures so a persistent error cannot bring back the 1 req/s
 // loop #3589 fixed. A zero-note batch is still the end of the chart.
 //
-// This runs the real pagination state and functions from newCaseManagementView.js.jsp in a
+// This runs the real pagination state and functions from newCaseManagementView.js in a
 // sandbox whose CarlosAjax.updater hands every request back to the test.
 // scripts/echart-notes-pagination-retry-playwright-checks.js asserts the same in a browser.
 // Run with `npm run test:scripts`.
@@ -41,7 +41,7 @@ const vm = require('node:vm');
 const { chartActionUrlSource } = require('./lib/chart-action-url-source');
 
 const SOURCE = fs.readFileSync(
-  path.join(__dirname, '..', 'src', 'main', 'webapp', 'js', 'newCaseManagementView.js.jsp'),
+  path.join(__dirname, '..', 'src', 'main', 'webapp', 'js', 'newCaseManagementView.js'),
   'utf8',
 );
 
@@ -148,7 +148,7 @@ function setup() {
       dataset: {size: String(notes), offset: String(offset)},
       remove() { delete fragment.marker; },
     };
-    request.options.onComplete();
+    request.options.onComplete({responseText: '<!--carlos-note-batch-end-->\n'});
   }
 
   /** Nothing rendered: a non-2xx (error page, CSRF rejection, 401), or a dropped connection. */

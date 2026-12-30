@@ -187,10 +187,29 @@
                 <%
                 } else {
                 %>
-                <%-- After an error the ministry may still have new documents. --%>
-                <s:if test="!hasActionErrors()">
-                    <h3>No new documents to download.</h3>
-                </s:if>
+                <c:choose>
+                    <c:when test="${requestScope.mcedtSavedCount != null}">
+                        <fmt:setBundle basename="MessageResources_mcedt" var="mcedt"/>
+                        <fmt:message key="resourceAction.download.saved" bundle="${mcedt}" var="saved">
+                            <fmt:param value="${requestScope.mcedtSavedCount}"/>
+                        </fmt:message>
+                        <h3>
+                            <carlos:encode value="${saved}"/>
+                            <c:if test="${requestScope.mcedtRemainingCount > 0}">
+                                <fmt:message key="resourceAction.download.remaining" bundle="${mcedt}" var="remaining">
+                                    <fmt:param value="${requestScope.mcedtRemainingCount}"/>
+                                </fmt:message>
+                                <carlos:encode value="${remaining}"/>
+                            </c:if>
+                        </h3>
+                    </c:when>
+                    <c:otherwise>
+                        <%-- After a listing error the ministry may still have new documents. --%>
+                        <s:if test="!hasActionErrors()">
+                            <h3>No new documents to download.</h3>
+                        </s:if>
+                    </c:otherwise>
+                </c:choose>
                 <%
                     }
                 %>

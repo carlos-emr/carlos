@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/CourseParser.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 214,
+    "executableLines": 232,
     "lines": 100.0,
     "instructions": 99.52592592592593,
     "branches": 96.7948717948718,
-    "sourceBlob": "63938a04cca0da4d39952385ddcca9c910a5e83d"
+    "sourceBlob": "6f4d7405ed8b49d0118e6c5bc210ecb106bf98e3"
   },
-  "evidenceSha256": "753d5a01f31c0b63bbbf1f02d063cb0dc067463ad02fd6e67e6e4d56652a6699"
+  "evidenceSha256": "7e780ba30b1d5313dfba520bbc4475ef98720ad3981e121523285bb252c704d1"
 }

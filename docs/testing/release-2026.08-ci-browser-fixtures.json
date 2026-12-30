@@ -8,8 +8,8 @@
         "scripts/chart-draw-playwright-checks.js"
       ],
       "source": "scripts/chart-draw-playwright-checks.js",
-      "sourceSha256": "07dc0219acab34a38a113f235bd721b607eab30d4eb4078c43958df8c39c071d",
-      "minimumAssertions": 1775
+      "sourceSha256": "5cc094e8572dd15864237fadbffa6f826f1037b00ea373aa33dad7ce03c12cc8",
+      "minimumAssertions": 1805
     },
     {
       "id": "dependency-tables-playwright-checks",
@@ -151,6 +151,16 @@
       "minimumAssertions": 20
     },
     {
+      "id": "echart-template-placement-browser-check",
+      "command": [
+        "node",
+        "scripts/echart-template-placement-browser-check.js"
+      ],
+      "source": "scripts/echart-template-placement-browser-check.js",
+      "sourceSha256": "6429fb9052f4ad72600e19794254025d17de7ca37d051a7d91b16d2c42a99f7b",
+      "minimumAssertions": 38
+    },
+    {
       "id": "hrm-report-list-browser-check",
       "command": [
         "node",
@@ -273,8 +283,8 @@
         "scripts/inboxhub-pages-browser-check.js"
       ],
       "source": "scripts/inboxhub-pages-browser-check.js",
-      "sourceSha256": "0bcf1647193b47c869995e82a4bdc7ce963fa64cfe34c7bf0a284ac2ef2b030a",
-      "minimumAssertions": 56
+      "sourceSha256": "0305909679db91427ad29addba461629455b32040180fb46f2be273a884589ed",
+      "minimumAssertions": 57
     },
     {
       "id": "inboxhub-sort-browser-check",
@@ -795,5 +805,5 @@
       ]
     }
   ],
-  "workflowSha256": "d1c0fa988f2ab6434d114ac3af6a370c5555a92da3fb546ddeb30f31ba80b90d"
+  "workflowSha256": "5ff3b7e78b859f3addb81e52898135d50ff2153c75916639f14cb2de70c2c778"
 }

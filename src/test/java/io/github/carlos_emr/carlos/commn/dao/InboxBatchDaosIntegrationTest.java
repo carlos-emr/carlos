@@ -4,19 +4,27 @@
  */
 package io.github.carlos_emr.carlos.commn.dao;
 
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.ToLongFunction;
+import java.util.stream.Collectors;
 
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 
 import org.hibernate.Hibernate;
 import org.hibernate.SessionFactory;
+import org.hibernate.stat.QueryStatistics;
+import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -115,6 +123,10 @@ class InboxBatchDaosIntegrationTest extends CarlosTestBase {
     }
 
     private int persistReport(String type, String accession, String date, int finals) {
+        return persistReport(type, accession, date, finals, null);
+    }
+
+    private int persistReport(String type, String accession, String date, int finals, String facility) {
         Hl7TextMessage message = new Hl7TextMessage();
         message.setType(type);
         message.setServiceName("FAKE");
@@ -123,6 +135,7 @@ class InboxBatchDaosIntegrationTest extends CarlosTestBase {
         Hl7TextInfo info = new Hl7TextInfo();
         info.setLabNumber(message.getId());
         info.setAccessionNumber(accession);
+        info.setSendingFacility(facility);
         info.setObrDate(date);
         info.setReportStatus("F");
         info.setFinalResultCount(finals);
@@ -285,7 +298,7 @@ class InboxBatchDaosIntegrationTest extends CarlosTestBase {
     }
 
     @Test
-    void shouldLoadOrdinaryHistoriesInTwoQueriesAndReuseSpecializedTypes_whenInboxRowsShareAnAccession() {
+    void shouldBatchHistoriesAndReuseSpecializedTypes_whenInboxRowsShareAnAccession() {
         String accession = "FAKE-INBOX-VERSIONS";
         int first = persistReport("MDS", accession, "2026-12-01 09:00:00", 2);
         int correction = persistReport("MDS", accession, "2026-12-02 09:00:00", 1);
@@ -300,9 +313,10 @@ class InboxBatchDaosIntegrationTest extends CarlosTestBase {
         stats.setStatisticsEnabled(true);
         try {
             long before = stats.getPrepareStatementCount();
-            var batch = Hl7textResultsData.preloadListingVersions(
+            var batch = Hl7textResultsData.preloadInboxVersions(
                     Set.of(first, correction, recycled, noAccession, otherFeed));
-            assertThat(stats.getPrepareStatementCount() - before).isEqualTo(2);
+            // Types, ordinary histories, related IDs and the GDML candidates. No other GDML needs routing.
+            assertThat(stats.getPrepareStatementCount() - before).isEqualTo(4);
             var versions = batch.ordinary();
             assertThat(versions).containsOnlyKeys(first, correction, recycled, noAccession);
             assertThat(batch.specializedTypes()).containsExactlyEntriesOf(Map.of(otherFeed, "GDML"));
@@ -311,10 +325,10 @@ class InboxBatchDaosIntegrationTest extends CarlosTestBase {
             assertThat(batch.ordinaryIds(recycled)).containsExactly(recycled);
             assertThat(batch.ordinaryIds(noAccession)).containsExactly(noAccession);
 
-            // GDML must run its own matching query, without another type lookup.
+            // GDML already ran its matching query during preload.
             long beforeSpecialized = stats.getPrepareStatementCount();
             assertThat(batch.specializedHistory(otherFeed)).isEqualTo(Integer.toString(otherFeed));
-            assertThat(stats.getPrepareStatementCount() - beforeSpecialized).isEqualTo(1);
+            assertThat(stats.getPrepareStatementCount()).isEqualTo(beforeSpecialized);
 
             // A chart uses the same history order while keeping only reports visible to this patient.
             var visible = List.of(correction, first, recycled, noAccession).stream().map(id -> {
@@ -335,6 +349,101 @@ class InboxBatchDaosIntegrationTest extends CarlosTestBase {
         } finally {
             stats.setStatisticsEnabled(enabled);
         }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"GDML, 31, 23, 1", "ExcellerisON, 31, 23, 1", "GDML, 2001, 2, 2"})
+    void shouldBatchRoutingAcrossInboxReports_whenVersionsExtendOffPage(
+            String type, int total, int visible, int expectedSelects) {
+        String accession = "FAKE-ROUTED";
+        String date = "2026-12-01 09:00:00";
+        var ids = new ArrayList<Integer>();
+        // No health numbers. Both feeds must compare the selected and candidate owners.
+        for (int i = 0; i < total; i++) {
+            int id = persistReport(type, accession, date, total - i, "FAKE");
+            entityManager.persist(new PatientLabRouting(id, PatientLabRoutingDao.HL7, 111));
+            ids.add(id);
+        }
+        // The 31-key fixture returns 33 candidates. Recycled accessions fall outside the window.
+        for (String old : List.of("2025-01-01 09:00:00", "2025-01-02 09:00:00")) {
+            int id = persistReport(type, accession, old, 1, "FAKE");
+            entityManager.persist(new PatientLabRouting(id, PatientLabRoutingDao.HL7, 111));
+        }
+        var page = Set.copyOf(ids.subList(0, visible));
+        String expected = ids.reversed().stream().map(String::valueOf).collect(Collectors.joining(","));
+        entityManager.flush();
+        entityManager.clear();
+
+        var stats = entityManager.getEntityManagerFactory().unwrap(SessionFactory.class).getStatistics();
+        boolean enabled = stats.isStatisticsEnabled();
+        stats.setStatisticsEnabled(true);
+        try {
+            long before = routingCount(stats, QueryStatistics::getExecutionCount);
+            long rowsBefore = routingCount(stats, QueryStatistics::getExecutionRowCount);
+            var versions = Hl7textResultsData.preloadInboxVersions(page);
+            for (Integer id : page) {
+                assertThat(versions.history(id.toString())).isEqualTo(expected);
+            }
+            assertThat(routingCount(stats, QueryStatistics::getExecutionCount) - before).isEqualTo(expectedSelects);
+            assertThat(routingCount(stats, QueryStatistics::getExecutionRowCount) - rowsBefore).isEqualTo(total);
+        } finally {
+            stats.setStatisticsEnabled(enabled);
+        }
+    }
+
+    private static long routingCount(Statistics stats, ToLongFunction<QueryStatistics> counter) {
+        return java.util.Arrays.stream(stats.getQueries())
+                .filter(query -> query.contains("PatientLabRouting"))
+                .map(stats::getQueryStatistics).mapToLong(counter).sum();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"GDML", "ExcellerisON"})
+    void shouldRequireOneDistinctPositiveOwner_whenInboxVersionsNeedRouting(String type) {
+        String date = "2026-12-01 09:00:00";
+        Integer[][] routes = {{111}, {}, {111, 111}, {111, 222}, {null}, {null, 111}, {0}, {-1}, {111}};
+        var ids = new ArrayList<Integer>();
+        for (Integer[] owners : routes) {
+            int id = persistReport(type, "FAKE-OWNERS", date, 1, "FAKE");
+            for (Integer owner : owners) {
+                entityManager.persist(new PatientLabRouting(id, PatientLabRoutingDao.HL7, owner));
+            }
+            ids.add(id);
+        }
+        entityManager.flush();
+        entityManager.clear();
+
+        var versions = Hl7textResultsData.preloadInboxVersions(Set.copyOf(ids));
+        String matched = ids.getFirst() + "," + ids.get(2) + "," + ids.getLast();
+        for (int i = 0; i < ids.size(); i++) {
+            String id = ids.get(i).toString();
+            String expected = i == 0 || i == 2 || i == 8 ? matched : id;
+            assertThat(versions.history(id)).as("routing case %s", i).isEqualTo(expected)
+                    .isEqualTo(Hl7textResultsData.getMatchingLabs(id));
+        }
+    }
+
+    @Test
+    void shouldRefreshRoutingForOpenAndNextInbox_whenOffPageVersionGainsAnotherOwner() {
+        String date = "2026-12-01 09:00:00";
+        int first = persistReport("GDML", "FAKE-REFRESH", date, 1, "FAKE");
+        int second = persistReport("GDML", "FAKE-REFRESH", date, 2, "FAKE");
+        int offPage = persistReport("GDML", "FAKE-REFRESH", date, 3, "FAKE");
+        for (int id : List.of(first, second, offPage)) {
+            entityManager.persist(new PatientLabRouting(id, PatientLabRoutingDao.HL7, 111));
+        }
+        entityManager.flush();
+        entityManager.clear();
+        var page = Set.of(first, second);
+        String selected = Integer.toString(first);
+        String visible = first + "," + second;
+        assertThat(Hl7textResultsData.preloadInboxVersions(page).history(selected)).isEqualTo(visible + "," + offPage);
+
+        entityManager.persist(new PatientLabRouting(offPage, PatientLabRoutingDao.HL7, 222));
+        entityManager.flush();
+        entityManager.clear();
+        assertThat(Hl7textResultsData.getMatchingLabs(selected)).isEqualTo(visible);
+        assertThat(Hl7textResultsData.preloadInboxVersions(page).history(selected)).isEqualTo(visible);
     }
 
     @Test
@@ -527,5 +636,31 @@ class InboxBatchDaosIntegrationTest extends CarlosTestBase {
         for (int i = 1; i < 500; i++) ids.add(-i);
         ids.add(first);
         return ids;
+    }
+
+    @Test
+    void shouldSkipOnlyLoneRoutedReports_evenWithOffPageSiblingsAndDuplicateRows() {
+        String date = "2026-12-01 09:00:00";
+        int shared = persistReport("GDML", "FAKE-SHARED", date, 1);
+        persistReport("GDML", "FAKE-SHARED", date, 2);
+        int empty = persistReport("GDML", "", date, 1);
+        persistReport("GDML", "", date, 2);
+        int lone = persistReport("ExcellerisON", "FAKE-LONE", date, 1);
+        int duplicate = persistReport("ExcellerisON", null, date, 1);
+        var extra = new Hl7TextInfo();
+        extra.setLabNumber(duplicate);
+        extra.setAccessionNumber("FAKE-OTHER");
+        extra.setObrDate(date);
+        extra.setReportStatus("F");
+        entityManager.persist(extra);
+        entityManager.flush();
+        entityManager.clear();
+        var ids = Set.of(shared, empty, lone, duplicate);
+        assertThat(hl7TextInfoDao.findLabIdsWithRelatedRows(ids)).containsExactlyInAnyOrder(shared, duplicate);
+        assertThat(hl7TextInfoDao.findLabIdsWithRelatedRows(List.of())).isEmpty();
+        var versions = Hl7textResultsData.preloadInboxVersions(ids);
+        assertThat(versions.ordinaryIds(empty)).containsExactly(empty);
+        assertThat(versions.ordinaryIds(lone)).containsExactly(lone);
+        assertThat(versions.specializedTypes()).containsOnlyKeys(shared, duplicate);
     }
 }

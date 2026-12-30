@@ -50,7 +50,7 @@
 
 
 <%@ page
-        import="io.github.carlos_emr.carlos.mds.data.ProviderData, java.util.ArrayList, io.github.carlos_emr.carlos.lab.ForwardingRules, io.github.carlos_emr.CarlosProperties, java.util.ResourceBundle" %>
+        import="io.github.carlos_emr.carlos.mds.data.ProviderData, java.util.ArrayList, io.github.carlos_emr.carlos.lab.ForwardingRules, io.github.carlos_emr.CarlosProperties, java.util.ResourceBundle, io.github.carlos_emr.carlos.utility.LocaleUtils" %>
 
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 
@@ -81,7 +81,7 @@
         providerNo = "0";
 
     ArrayList frwdProviders = fr.getProviders(providerNo);
-    ResourceBundle oscarRec = ResourceBundle.getBundle("oscarResources", request.getLocale());
+    ResourceBundle oscarRec = LocaleUtils.getBundle(request.getLocale());
 %>
 
 <html>

@@ -110,7 +110,12 @@ sealed interface SigPhrase permits Dose, Schedule, Site, Course, SigPhrase.Metho
     }
 
     /** {@code if SBP > 140}, {@code if in pain}: the dose is not taken every time. It is not saved as "as needed". */
-    record OnCondition() implements SigPhrase {
+    record OnCondition(Target target, SigText.Span source) implements SigPhrase {
+        enum Target { INITIATION, ADMINISTRATION, OMISSION, UNRESOLVED }
+
+        OnCondition() {
+            this(Target.ADMINISTRATION, null);
+        }
     }
 
     /** {@code after each loose stool}, {@code when craving}: one dose each time, and nobody can tell how often. */
@@ -125,7 +130,12 @@ sealed interface SigPhrase permits Dose, Schedule, Site, Course, SigPhrase.Metho
      * @param days   int length in days of the period it applies to, 0 when none is written, or {@link #ONE_DOSE}
      * @param perCourse boolean whether the prescriber explicitly wrote “per course”
      */
-    record Maximum(ExactAmount amount, DoseUnit unit, int days, boolean perCourse) implements SigPhrase {
+    record Maximum(ExactAmount amount, DoseUnit unit, int days, boolean perCourse,
+                   boolean rolling24Hours) implements SigPhrase {
+
+        Maximum(ExactAmount amount, DoseUnit unit, int days, boolean perCourse) {
+            this(amount, unit, days, perCourse, false);
+        }
 
         Maximum(ExactAmount amount, DoseUnit unit, int days) {
             this(amount, unit, days, false);
@@ -181,8 +191,12 @@ sealed interface SigPhrase permits Dose, Schedule, Site, Course, SigPhrase.Metho
      * What stands between two parts of a direction.
      *
      * @param link Link the connection
+     * @param boundary SigText.Span possible new step after a written course, or null
      */
-    record Joint(Link link) implements SigPhrase {
+    record Joint(Link link, SigText.Span boundary) implements SigPhrase {
+        Joint(Link link) {
+            this(link, null);
+        }
     }
 
     /** How two parts of a direction are connected, from the weakest to the strongest connection. */
@@ -305,7 +319,7 @@ sealed interface SigPhrase permits Dose, Schedule, Site, Course, SigPhrase.Metho
     }
 
     /** {@code in 2 divided doses}: the amount beside it is for the whole day. */
-    record Divided() implements SigPhrase {
+    record Divided(ParsedSig.Division division) implements SigPhrase {
     }
 
     /**

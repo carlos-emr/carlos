@@ -66,7 +66,8 @@
     String testName = request.getParameter("testName");
     String identCode = request.getParameter("identCode");
 
-    ArrayList<Map<String, Serializable>> list = CommonLabTestValues.findValuesForTest(labType, Integer.valueOf(demoNo), testName, identCode);
+    CommonLabTestValues.TestHistory history = CommonLabTestValues.findTestHistory(labType, Integer.valueOf(demoNo), testName, identCode);
+    ArrayList<Map<String, Serializable>> list = history.values();
 
 %>
 <div class="preventionSection" id="preventionSection<%=ran%>">
@@ -79,6 +80,11 @@
                <a href="">#</a--> <br/>
         </p>
     </div>
+    <% if (history.hasUnmatchedResults()) { %>
+    <p class="alert alert-warning" role="alert">
+        <fmt:message key="lab.measurementHistory.unmatched"/>
+    </p>
+    <% } %>
     <% if (list.isEmpty()) { %>
     <p class="alert alert-info" data-carlos-lab-history-unavailable="true">
         <fmt:message key="lab.measurementHistory.unavailable"/>

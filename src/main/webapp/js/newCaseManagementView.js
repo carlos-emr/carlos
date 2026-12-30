@@ -1,6 +1,4 @@
-<%--
-
-
+/*
     Copyright (c) 2005-2012. Centre for Research on Inner City Health, St. Michael's Hospital, Toronto. All Rights Reserved.
     Modifications by CARLOS Contributors, 2026.
     This software is published under the GPL GNU General Public License.
@@ -27,49 +25,14 @@
     https://github.com/carlos-emr/carlos
     CARLOS has no affiliation with OSCAR or McMaster University.
 
---%>
-<%--
-    Purpose: provide the encounter editor's client-side behavior.
-    Features: note editing, layout, clinical text insertion and prescription paste coordination.
-    Parameters: authenticated provider properties and localized server-side configuration;
-                patient and encounter context are supplied by the containing view.
-    @since 2026-09-12 (promotion documentation and safe paste diagnostics)
---%>
+*/
 
+    // Read once while the browser is executing this chart's own script tag.
+    var chartSettings = document.currentScript.dataset;
+    var invalidObservationDateError = chartSettings.invalidObservationDateLabel;
 
-
-
-
-    <%@page contentType="text/javascript; charset=UTF-8" pageEncoding="UTF-8"%>
-    <%@page import="io.github.carlos_emr.carlos.casemgmt.common.Colour"%>
-    <%@page import="io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceResolver"%>
-    <%@page import="io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferences"%>
-    <%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo"%>
-    <%@page import="io.github.carlos_emr.carlos.utility.SpringUtils"%>
-    <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
-<%@ taglib uri="carlos" prefix="carlos" %>
-<fmt:message key="encounter.sessionEndedNotSaved.msg" var="sessionEndedNotSavedText"/>
-<fmt:message key="encounter.cppDateError.msg" var="cppDateErrorText"/>
-<fmt:message key="encounter.noteFieldsLoadError.msg" var="noteFieldsLoadErrorText"/>
-<fmt:message key="encounter.groupNote.replaceCopies.msg" var="groupNoteReplaceText"/>
-<fmt:message key="encounter.facilitySelectionPendingNotSaved.msg" var="facilitySelectionPendingNotSavedText"/>
-<fmt:message var="noteSavingLabel" key="web.record.details.saving"/>
-<fmt:message var="noteChangedDuringSignLabel" key="oscarEncounter.signSave.noteChangedDuringCheck"/>
-<fmt:message var="noteEditorLabel" key="encounter.noteBrowser.encounterNote"/>
-<fmt:message var="noteLoadErrorLabel" key="tickler.ticklerMain.errorNoteLoadFailed"/>
-<fmt:message var="invalidObservationDateLabel" key="encounter.observationDateInvalid.msg"/>
-<fmt:message var="draftSavingLabel" key="encounter.draftSaving.msg"/>
-<fmt:message var="draftUnsavedChangesLabel" key="encounter.draftUnsavedChanges.msg"/>
-<fmt:message var="draftSaveFailedLabel" key="encounter.draftSaveFailed.msg"/>
-<fmt:message var="draftSaveConflictLabel" key="encounter.draftSaveConflict.msg"/>
-<fmt:message var="hiddenDraftWarningLabel" key="encounter.hiddenDraftWarning.msg"/>
-<fmt:message var="measurementUnconfirmedLabel" key="oscarEncounter.measurements.confirmDraft"/>
-<fmt:message var="measurementRetryLabel" key="encounter.Index.btnRetryLoadNotes"/>
-    var invalidObservationDateError = "${carlos:forJavaScriptBlock(invalidObservationDateLabel)}";
-
-    var noteEditorLabel = "${carlos:forJavaScriptBlock(noteEditorLabel)}";
-    var noteLoadError = "${carlos:forJavaScriptBlock(noteLoadErrorLabel)}";
+    var noteEditorLabel = chartSettings.noteEditorLabel;
+    var noteLoadError = chartSettings.noteLoadErrorLabel;
     var noteEditRequest = 0;
     // The note the latest edit request is for (null for New Note). The server knows a lock only by this
     // window's session, not by the click that took it, so a stale or abandoned request gives a lock back only
@@ -335,6 +298,14 @@
                 + '&' + url.substring(query + 1);
     }
 
+    // A rendering failure after the JSP buffer fills can still arrive as a 200.
+    // Check the raw response before replacing the editor or running any scripts.
+    function chartPanelComplete(request) {
+        if (request.responseText?.trimEnd().endsWith("<!--carlos-chart-panel-end-->")) return true;
+        showChartLoadError("notCPP", "");
+        return false;
+    }
+
     var requireIssue = true;
     var requireObsDate = true;
     var needToReleaseLock = true;
@@ -357,17 +328,13 @@
     var reloadWindows = new Object();
     var updateDivTimer = null;
     var reloadDivUrl;
-    <%-- Family Doctor / Referring Doctor left-column panels this provider's eChart preferences turn
-         on (Family Doctor on and Referring Doctor off by default; EchartDisplayPreference), in display
-         order. Static paths and ids only; navBarLoader() puts them at the top of the left column. --%>
-    <%
-        EchartDisplayPreferences navEchartPrefs = SpringUtils.getBean(EchartDisplayPreferenceResolver.class)
-                .resolve(LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo());
-    %>
-    var echartDoctorPanels = [<% if (navEchartPrefs.showFamilyDoctor()) { %>
-        {path: "/encounter/displayFamilyDoctor", id: "fDoc"},<% } %><% if (navEchartPrefs.showReferringDoctor()) { %>
-        {path: "/encounter/displayReferringDoctor", id: "rDoc"},<% } %>
-    ];
+    var echartDoctorPanels = [];
+    if (chartSettings.showFamilyDoctor === "true") {
+        echartDoctorPanels.push({path: "/encounter/displayFamilyDoctor", id: "fDoc"});
+    }
+    if (chartSettings.showReferringDoctor === "true") {
+        echartDoctorPanels.push({path: "/encounter/displayReferringDoctor", id: "rDoc"});
+    }
     var reloadDiv;
     var activeCCWindows = [];
 
@@ -397,7 +364,6 @@
         }
         var page = "" + varpage;
         windowprops = "height=" + vheight + ",width=" + vwidth + ",location=no,scrollbars=yes,menubars=no,toolbars=no,resizable=yes,screenX=600,screenY=200,top=0,left=0";
-        //var popup =window.open(page, "<fmt:message key="encounter.Index.popupPageWindow"/>", windowprops);
         openWindows[name] = window.open(page, name, windowprops);
 
         if (page.indexOf("/encounter/oscarMeasurements/SetupMeasurements") !== -1
@@ -464,6 +430,32 @@
             return;
         }
         registerMeasurementWindow(measurementWindow);
+    }
+
+    // Bind a new prevention to the exact chart editor that opened it. A named popup
+    // can be reused, and the clinician can change notes while the form is open.
+    var flowsheetPreventions = new WeakMap();
+    function registerFlowsheetPrevention(source, patient, type, label) {
+        flowsheetPreventions.delete(source);
+        var reference = heldNoteReference();
+        var editor = document.getElementById(caseNote);
+        if (!isExpectedMeasurementSource(source) || patient !== String(demographicNo)
+                || !editor || editor.readOnly || reference === null || !type || !label) return;
+        flowsheetPreventions.set(source, {editor: editor, reference: reference, type: type, label: label,
+            draftEditor: document.forms.caseManagementEntryForm.elements.encounterDraftEditor?.value});
+    }
+
+    function completeFlowsheetPrevention(source, saved) {
+        var target = flowsheetPreventions.get(source);
+        flowsheetPreventions.delete(source);
+        if (!target || saved.patient !== String(demographicNo) || saved.provider !== String(providerNo)
+                || saved.type !== target.type || !saved.date || heldNoteReference() !== target.reference
+                || document.forms.caseManagementEntryForm.elements.encounterDraftEditor?.value !== target.draftEditor) return;
+        var text = target.label + ' (' + saved.completed + ') ' + saved.date;
+        pasteToEncounterNote(text, target.editor, function (editor) {
+            editor.dispatchEvent(new Event('input', {bubbles: true}));
+            autoSave();
+        }, source);
     }
 
     function measurementLoaded(name) {
@@ -706,26 +698,9 @@
         });
     });
 
-    <%--var minDelta =  0.93;--%>
-    <%--var minMain;--%>
-    <%--var minWin;--%>
-    <%--function monitorNavBars(e) {--%>
-    <%--    var win = pageWidth();--%>
-    <%--    var main = Element.getWidth("body");--%>
 
-    <%--    if( e == null ) {--%>
-    <%--        minMain = Math.round(main * minDelta);--%>
-    <%--        minWin = Math.round(win * minDelta);--%>
-    <%--    }--%>
 
-    <%--    if( main < minMain ) {--%>
-    <%--        $("body").style.width = minMain + "px";--%>
-    <%--    }--%>
-    <%--    else if( win >= minWin &&  main == minMain ) {--%>
-    <%--        $("body").style.width = "100%";--%>
-    <%--    }--%>
 
-    <%--}--%>
 
     function scrollDownInnerBar() {
         scrollToNote();
@@ -776,6 +751,7 @@
                     postBody: params,
                     evalScripts: true,
                     onSuccess: function (request) {
+                        if (!chartPanelComplete(request)) return;
                         var responseChart = new DOMParser().parseFromString(request.responseText, 'text/html').getElementById('encMainDiv');
                         if (!responseChart || responseChart.getAttribute('data-chart-patient') !== String(demographicNo)) {
                             showChartLoadError("notCPP", request.status);
@@ -1295,7 +1271,7 @@
                 method: 'post',
                 postBody: params,
                 evalScripts: false,
-                onComplete: function () {
+                onComplete: function (request) {
                     notesLoadsInFlight--;
                     if (load !== notesActiveLoad) return;
                     notesActiveLoad = null;
@@ -1306,7 +1282,8 @@
                     var markers = response.content.querySelectorAll("[data-note-batch]");
                     var batch = markers[0];
                     var size = batch && Number(batch.dataset.size);
-                    if (markers.length !== 1 || batch.dataset.offset !== String(offset) || !/^\d+$/.test(batch.dataset.size)
+                    if (!request?.responseText?.trimEnd().endsWith("<!--carlos-note-batch-end-->")
+                            || markers.length !== 1 || batch.dataset.offset !== String(offset) || !/^\d+$/.test(batch.dataset.size)
                             || !Number.isSafeInteger(size)) {
                         // Roll back to the last confirmed page. Retry can then fetch
                         // everything from the gap, even if Load All was still queued.
@@ -1594,7 +1571,6 @@
                 if (hiddenPanels[rightNavBarTitles[idx]]) continue;
                 var div = document.getElementById(rightNavBarTitles[idx]) || document.createElement("div");
                 div.className = "leftBox";
-                <%--div.style.display = "block";--%>
                 div.id = rightNavBarTitles[idx];
                 $(navbar).appendChild(div);
                 this.arrRightDivs.push(div);
@@ -2338,15 +2314,7 @@ function updateCPPNote() {
     function writeToEncounterNote(request) {
         if (holdNoteInsertion(function () { writeToEncounterNote(request); })) return;
 
-        //$("templatejs").update(request.responseText);
-        var text = request.responseText;
-        text = text.replace(/\\u000A/g, "\u000A");
-        text = text.replace(/\\u000D/g, "");
-        text = text.replace(/\\u003E/g, "\u003E");
-        text = text.replace(/\\u003C/g, "\u003C");
-        text = text.replace(/\\u005C/g, "\u005C");
-        text = text.replace(/\\u0022/g, "\u0022");
-        text = text.replace(/\\u0027/g, "\u0027");
+        var text = decodeEncounterText(request.responseText);
 
         //if( $(caseNote).value.length > 0 )
         //$(caseNote).value += "\n\n";
@@ -2377,24 +2345,94 @@ function updateCPPNote() {
         setCaretPosition($(caseNote), curPos);
     }
 
-    var insertTemplateError;
-    function ajaxInsertTemplate(varpage) { //fetch template
+    function decodeEncounterText(text) {
+        text = text.replace(/\\u000A/g, "\u000A");
+        text = text.replace(/\\u000D/g, "");
+        text = text.replace(/\\u003E/g, "\u003E");
+        text = text.replace(/\\u003C/g, "\u003C");
+        text = text.replace(/\\u005C/g, "\u005C");
+        text = text.replace(/\\u0022/g, "\u0022");
+        text = text.replace(/\\u0027/g, "\u0027");
+        return text;
+    }
 
-        if (varpage != 'null') {
-            var page = ctx + "/encounter/InsertTemplate";
-            var params = "templateName=" + encodeURIComponent(varpage) + "&version=2";
-            CarlosAjax.request(page, {
-                    method: 'post',
-                    postBody: params,
-                    evalScripts: true,
-                    onSuccess: writeToEncounterNote,
-                    onFailure: function () {
-                        alert(insertTemplateError);
-                    }
-                }
-            );
+    var insertTemplateError;
+    function chooseTemplatePlacement(name) {
+        if (name === 'null') return;
+        const editor = document.getElementById(caseNote);
+        if (!editor || editor.disabled || editor.readOnly || lostNoteLock) {
+            alert(insertTemplateError);
+            return;
+        }
+        const original = editor.value;
+        const start = editor.selectionStart;
+        const end = editor.selectionEnd;
+        const direction = editor.selectionDirection;
+
+        function applyTemplate(text, append) {
+            // A response can also wait behind Sign & Save or a measurement draft.
+            // Check the actual textarea (ids can be reused) and range after that wait.
+            if (holdNoteInsertion(function () { applyTemplate(text, append); })) return;
+            if (editor !== document.getElementById(caseNote) || editor.value !== original ||
+                    editor.disabled || editor.readOnly || lostNoteLock ||
+                    editor.selectionStart !== start || editor.selectionEnd !== end) {
+                alert(insertTemplateError);
+                return;
+            }
+            editor.focus();
+            if (append) editor.setSelectionRange(original.length, original.length);
+            else editor.setSelectionRange(start, end, direction);
+            // Like noteFormatToolbar, use a native edit for Undo. Never fall back to
+            // assigning .value over a selection: that clears the clinician's undo history.
+            if (document.activeElement !== editor || !document.execCommand ||
+                    !document.execCommand('insertText', false, text)) {
+                editor.setSelectionRange(start, end, direction);
+                alert(insertTemplateError);
+                return;
+            }
+            adjustCaseNote();
         }
 
+        if (start === original.length) {
+            ajaxInsertTemplate(name, text => applyTemplate(text, true));
+            return;
+        }
+        const dialog = document.getElementById('templatePlacement');
+        dialog.querySelector('strong').textContent = name;
+        dialog.querySelector('[value="insert"]').hidden = start !== end;
+        dialog.querySelector('[value="replace"]').hidden = start === end;
+        dialog.returnValue = 'cancel'; // Escape must not repeat a previous choice.
+        dialog.addEventListener('close', function () {
+            if (document.getElementById(caseNote) !== editor || editor.value !== original) return;
+            // Closing a modal opened from the backslash shortcut can reset the
+            // textarea selection. Restore it before starting the asynchronous load.
+            editor.focus();
+            editor.setSelectionRange(start, end, direction);
+            const action = dialog.returnValue;
+            if (action === 'append' || action === 'insert' || action === 'replace') {
+                ajaxInsertTemplate(name, text => applyTemplate(text, action === 'append'));
+            }
+        }, {once: true});
+        dialog.showModal();
+    }
+
+    function ajaxInsertTemplate(name, onLoaded) {
+        CarlosAjax.request(ctx + "/encounter/InsertTemplate", {
+            method: 'post',
+            postBody: "templateName=" + encodeURIComponent(name) + "&version=2",
+            onSuccess: function (response) {
+                // A missing template can return only JSP whitespace. A session
+                // redirect can return a login page with a successful HTTP status.
+                const type = response.getResponseHeader('Content-Type');
+                const text = decodeEncounterText(response.responseText);
+                if (!/^text\/plain(?:;|$)/i.test(type) || !text.trim()) {
+                    alert(insertTemplateError);
+                    return;
+                }
+                onLoaded(text);
+            },
+            onFailure: function () { alert(insertTemplateError); }
+        });
     }
 
     /**
@@ -3481,8 +3519,6 @@ function updateCPPNote() {
 
 
         //AutoCompleter for Issues
-        <%--var issueURL = chartActionUrl("/CaseManagementEntry?method=issueList&demographicNo=") + demographicNo + "&providerNo=" + providerNo;--%>
-        <%--issueAutoCompleter = new Ajax.Autocompleter("issueAutocomplete", "issueAutocompleteList", issueURL, {minChars: 4, indicator: 'busy', afterUpdateElement: saveIssueId, onShow: autoCompleteShowMenu, onHide: autoCompleteHideMenu});--%>
 
         //if note is already signed, remove save button to force edits to be signed
         var sign = "signed" + nId;
@@ -3675,6 +3711,7 @@ function updateCPPNote() {
                 contentType: 'application/x-www-form-urlencoded',
                 evalScripts: true,
                 onSuccess: function (request) {
+                    if (!chartPanelComplete(request)) return;
                     $("notCPP").update(request.responseText);
                     if (typeof initializeChartNotes === "function") initializeChartNotes($("notCPP"));
                     var replacementEditor = document.forms["caseManagementEntryForm"];
@@ -4010,6 +4047,11 @@ function updateCPPNote() {
                             setTimer();
                             return;
                         }
+                        if (!chartPanelComplete(request)) {
+                            // Keep the existing editor protected as on a failed chart reload.
+                            setTimer();
+                            return;
+                        }
                         destroyNoteIssueAutocomplete();
                         $("notCPP").update(request.responseText);
                         if (typeof initializeChartNotes === "function") initializeChartNotes($("notCPP"));
@@ -4169,6 +4211,7 @@ function updateCPPNote() {
         }
 
         origCaseNote = $F(caseNote);
+        departingNote = {editor: $(caseNote), text: origCaseNote};
         caseMgtEntryfrm.submit();
 
         // A note add-on runs only if its page registered it here by name. The attribute used to be
@@ -4211,6 +4254,7 @@ function updateCPPNote() {
     }
 
     var closeWithoutSaveMsg;
+    var departingNote = null;
     /**
      * The encounter window: the ChartSpace page when the chart is in its notes frame (#4349), and
      * this window otherwise, including where no distinct top window is reachable.
@@ -4240,6 +4284,8 @@ function updateCPPNote() {
     function closeEnc(e) {
         Event.stop(e);
         if (prepareToLeaveEncounter()) {
+            var editor = $(caseNote);
+            departingNote = editor && {editor: editor, text: editor.value};
             encounterWindow().close();
         }
         return false;
@@ -4417,9 +4463,9 @@ function updateCPPNote() {
     var issueSidebarRefreshError;
     var issueSaveError;
     var cppSaveError;
-    var cppDateError = "${carlos:forJavaScriptBlock(cppDateErrorText)}";
-    var noteFieldsLoadError = "${carlos:forJavaScriptBlock(noteFieldsLoadErrorText)}";
-    var groupNoteReplaceMsg = "${carlos:forJavaScriptBlock(groupNoteReplaceText)}";
+    var cppDateError = chartSettings.cppDateErrorText;
+    var noteFieldsLoadError = chartSettings.noteFieldsLoadErrorText;
+    var groupNoteReplaceMsg = chartSettings.groupNoteReplaceText;
     var chartLoadError;
     var issueUpdatesPending = 0;
     var issueUpdateFailed = false;
@@ -4431,10 +4477,10 @@ function updateCPPNote() {
     var queuedNoteSave = null;
     var noteSwitchSavePending = false;
     var noteSaveAwaitingConfirmation = false;
-    var noteSavingMessage = "${carlos:forJavaScriptBlock(noteSavingLabel)}";
-    var noteChangedDuringSignMessage = "${carlos:forJavaScriptBlock(noteChangedDuringSignLabel)}";
-    var sessionEndedNotSavedError = "${carlos:forJavaScriptBlock(sessionEndedNotSavedText)}";
-    var facilitySelectionPendingNotSavedError = "${carlos:forJavaScriptBlock(facilitySelectionPendingNotSavedText)}";
+    var noteSavingMessage = chartSettings.noteSavingLabel;
+    var noteChangedDuringSignMessage = chartSettings.noteChangedDuringSignLabel;
+    var sessionEndedNotSavedError = chartSettings.sessionEndedNotSavedText;
+    var facilitySelectionPendingNotSavedError = chartSettings.facilitySelectionPendingNotSavedText;
 
     // A save counts only when the save action itself answered (#5868). Once the sign-in
     // has ended (the inactivity limit, or a facility still to be chosen), the login filter
@@ -5012,7 +5058,7 @@ function updateCPPNote() {
 
     var newNoteCounter = 0; // incremented to generate unique IDs for successive new notes
     var reason = "";        // text a new note starts with (the appointment reason); the first page of notes brings it
-    var hiddenDraftWarning = "${carlos:forJavaScriptBlock(hiddenDraftWarningLabel)}";
+    var hiddenDraftWarning = chartSettings.hiddenDraftWarningLabel;
 
     /**
      * Creates a new clinical note with a fresh textarea. Generates a unique note ID
@@ -5086,8 +5132,6 @@ function updateCPPNote() {
             ajaxUpdateIssues("edit", safeSigId, null, null, noteFieldsLoadError);
 
             //AutoCompleter for Issues
-            <%--var issueURL = "/CaseManagementEntry?method=issueList&demographicNo=" + demographicNo + "&providerNo=" + providerNo;--%>
-            <%--let issueAutoCompleter = new Ajax.Autocompleter("issueAutocomplete", "issueAutocompleteList", issueURL, {minChars: 4, indicator: 'busy', afterUpdateElement: saveIssueId, onShow: autoCompleteShowMenu, onHide: autoCompleteHideMenu});--%>
 
             //hide new note button
             //$("newNoteImg").hide();
@@ -5100,8 +5144,6 @@ function updateCPPNote() {
         } else
             $(caseNote).focus();
 
-        <%--//need delay..something else going on--%>
-        <%--setTimeout(scrollDownInnerBar,1500);--%>
 
         return false;
     }
@@ -5126,10 +5168,10 @@ var autoSaveOperation = null;
 // explicit save. Keep each actual editor's acknowledged draft separately so reverting
 // to its original (including empty) text also replaces an earlier nonempty draft.
 var acknowledgedDrafts = new WeakMap();
-var draftSavingMessage = "${carlos:forJavaScriptBlock(draftSavingLabel)}";
-var draftUnsavedChangesMessage = "${carlos:forJavaScriptBlock(draftUnsavedChangesLabel)}";
-var draftSaveFailedMessage = "${carlos:forJavaScriptBlock(draftSaveFailedLabel)}";
-var draftSaveConflictMessage = "${carlos:forJavaScriptBlock(draftSaveConflictLabel)}";
+var draftSavingMessage = chartSettings.draftSavingLabel;
+var draftUnsavedChangesMessage = chartSettings.draftUnsavedChangesLabel;
+var draftSaveFailedMessage = chartSettings.draftSaveFailedLabel;
+var draftSaveConflictMessage = chartSettings.draftSaveConflictLabel;
 
 function showAutosaveStatus(state, text) {
     var statusEl = $("autosaveTime");
@@ -5183,7 +5225,7 @@ function autoSave() {
     var pendingDraft = acknowledgedDrafts.get(editor);
     var resentAfterLateRelease = !!(pendingDraft && pendingDraft.noteId === String(nId)
         && pendingDraft.resentAfterLateRelease);
-    var operation = { cancelled: false, editor: editor, noteId: String(nId) };
+    var operation = { cancelled: false, editor: editor, noteId: String(nId), text: submittedText };
     autoSaveOperation = operation;
     function currentEditor() {
         return !operation.cancelled && autoSaveOperation === operation
@@ -5329,19 +5371,22 @@ function autoSave() {
     // minute, and the report must still go out on each of those.
     var noteLockRenewalTimer = setInterval(renewNoteLock, 15000);
 
+    function draftTextChanged(editor) {
+        var noteId = document.forms.caseManagementEntryForm?.noteId?.value;
+        var nId = String(noteId < 0 ? 0 : noteId);
+        var acknowledged = acknowledgedDrafts.get(editor);
+        // A confirmed draft can be newer than the chart note used by explicit Save and Discard.
+        return acknowledged && acknowledged.noteId === nId
+            ? acknowledged.needsRetry || acknowledged.text !== editor.value
+            : origCaseNote !== editor.value;
+    }
+
     function backup() {
         var editor = $(caseNote);
         if (!editor) return;
-        var form = document.forms["caseManagementEntryForm"];
-        var nId = form.noteId.value < 0 ? 0 : form.noteId.value;
-        var acknowledged = acknowledgedDrafts.get(editor);
-        // A confirmed draft can be newer than the chart note used by explicit Save and Discard.
-        var draftChanged = acknowledged && acknowledged.noteId === String(nId)
-            ? acknowledged.needsRetry || acknowledged.text !== editor.value
-            : origCaseNote !== editor.value;
         // The date comes with the note's other fields, after the editor, and may not come at all.
         var observationDate = $("observationDate");
-        if (draftChanged || (observationDate && origObservationDate != observationDate.value)) {
+        if (draftTextChanged(editor) || (observationDate && origObservationDate != observationDate.value)) {
             autoSave();
         }
 
@@ -5989,7 +6034,7 @@ function autoSave() {
     // transaction completes so signing or an autosave cannot race the captured text.
     var measurementDraftPending = null;
     var confirmedMeasurementForms = new WeakMap();
-    var measurementUnconfirmedMessage = "${carlos:forJavaScriptBlock(measurementUnconfirmedLabel)}";
+    var measurementUnconfirmedMessage = chartSettings.measurementUnconfirmedLabel;
     function beginMeasurementDraft(source, params) {
         if (!isExpectedMeasurementSource(source) || String(params.get('demographicNo')) !== String(demographicNo)) {
             return null;
@@ -6107,7 +6152,7 @@ function autoSave() {
                 status.textContent = measurementUnconfirmedMessage + ' ';
                 var button = document.createElement('button');
                 button.type = 'button';
-                button.textContent = "${carlos:forJavaScriptBlock(measurementRetryLabel)}";
+                button.textContent = chartSettings.measurementRetryLabel;
                 button.onclick = function () {
                     button.disabled = true;
                     retry().catch(function () { /* offerRetry displays the failure and restores Retry. */ });
@@ -6175,7 +6220,17 @@ function autoSave() {
     }
 
     window.addEventListener("beforeunload", function (event) {
-        if (noteSaveAwaitingConfirmation || heldNoteInsertions.length) {
+        // Exit already asked, and Sign & Save submits this text. Never exempt subsequent edits.
+        var departing = departingNote;
+        departingNote = null;
+        var editor = $(caseNote);
+        var checkDraft = !window.chartSpaceNotesOnly && editor
+            && !(departing && departing.editor === editor && departing.text === editor.value);
+        // A pending POST can still overwrite a reversion to the last acknowledged text.
+        var pending = autoSaveOperation;
+        if (noteSaveAwaitingConfirmation || heldNoteInsertions.length
+                || (checkDraft && (draftTextChanged(editor)
+                    || (pending && pending.editor === editor && pending.text !== editor.value)))) {
             event.preventDefault();
             event.returnValue = true;
         }

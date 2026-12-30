@@ -28,7 +28,7 @@ directions	quantity	reason	dose	frequency	length	question
 1 ans	none	NO_DOSE			365 D	
 1 application le soir	none	NO_LENGTH	1	QPM		
 1 application matin et soir pendant 2 mois	120		1	BID	2 M	
-1 capsule gynécologique tous les soirs 21 jours par mois pendant 3 mois à renouveler 2 fois	none	UNREAD_TEXT: gynécologique	1		3 M	
+1 capsule gynécologique tous les soirs 21 jours par mois pendant 3 mois à renouveler 2 fois	none	UNREAD_TEXT: gynécologique	1	21 days monthly	3 M	
 1 comprimé	none	NO_FREQUENCY	1			
 1 comprimé 1 à 4 f/ 1 à 4 fois par 24 heures pour 14 jours	none	UNREAD_TEXT: 1	1	QID	14 D	
 1 comprimé 3 fois par jour	none	NO_LENGTH	1	TID		
@@ -36,7 +36,7 @@ directions	quantity	reason	dose	frequency	length	question
 1 comprimé au repas	none	NO_FREQUENCY	1			
 1 comprimé de bactrim forte matin et 2 comprimés le soir pendant 13 jours	none	UNREAD_TEXT: forte			13 D	
 1 comprimé effervescent 1 à 4 fois par 24 heures pour 14 jours	56		1	QID	14 D	
-1 comprimé en cas d'anxiété	none	UNREAD_TEXT: cas	1			
+1 comprimé en cas d'anxiété	none	UNREAD_TEXT: en cas d'anxiété	1			
 1 comprimé en fonction des douleurs pendant 2 semaines	none	UNREAD_TEXT: fonction	1		2 W	
 1 comprimé le matin	none	NO_LENGTH	1	QAM		
 1 comprimé le matin 1 jour 2 pendant 3 semaines	none	UNREAD_TEXT: 1	1	QAM	3 W	
@@ -51,7 +51,7 @@ directions	quantity	reason	dose	frequency	length	question
 1 comprimé matin midi et soir	none	NO_LENGTH	1	TID		
 1 comprimé matin midi et soir au milieu des repas pendant 1 mois	none	UNREAD_TEXT: milieu	1	TID	1 M	
 1 comprimé matin midi et soir au milieu des repas pendant 2 semaines à adapter en fonction des vertiges	none	UNREAD_TEXT: milieu	1	TID	2 W	
-1 comprimé matin midi et soir le premier jour puis 1 comprimé matin et soir le deuxième jour puis à partir du troisième jour 1 comprimé par jour pour un total de 10 jours	none	UNREAD_TEXT: 1	1			
+1 comprimé matin midi et soir le premier jour puis 1 comprimé matin et soir le deuxième jour puis à partir du troisième jour 1 comprimé par jour pour un total de 10 jours	13		1	TID	10 D	
 1 comprimé par jour	none	NO_LENGTH	1	OD		
 1 comprimé par jour 3 jours par semaine pendant 2 mois	none	DAYS_OFF	1	3 days weekly	2 M	
 1 comprimé par jour tous les jours	none	NO_LENGTH	1	OD		
@@ -83,7 +83,7 @@ directions	quantity	reason	dose	frequency	length	question
 1 gélule matin et soir à distance des repas de préférence au premier réveil et au coucher	none	UNREAD_TEXT: distance	1	TID		
 1 gélule matin et soir à distance des repas pendant 3 semaines de préférence au premier réveil et au coucher	none	UNREAD_TEXT: distance	1	TID	3 W	
 1 gélule par jour le soir 30 minutes avant de repas pendant 5 jours	5		1	OD	5 D	
-1 injection en i m en cas d'hypoglycémie sévère avec impossibilité de resucrage oral	none	UNREAD_TEXT: i	1			
+1 injection en i m en cas d'hypoglycémie sévère avec impossibilité de resucrage oral	none	UNREAD_TEXT: en cas d'hypoglycémie	1			
 1 injection matin 1 injection le soir pendant 15 jours 14 jours	none	LENGTH_UNCLEAR	1			
 1 injection matin et soir pendant 14 jours	28		1	BID	14 D	
 1 injection par semaine de truilicity solution injectable	none	UNREAD_TEXT: truilicity	1	Q1Week		
@@ -112,7 +112,7 @@ directions	quantity	reason	dose	frequency	length	question
 1 seule prise	none	UNREAD_TEXT: 1 seule				
 1 suppositoire matin et soir pendant 1 semaine	14		1	BID	1 W	
 1 unité tous les jours	none	DOSE_IN_UNITS		OD		
-1 à 2 bouffées en cas de crise	none	UNREAD_TEXT: cas	1-2			
+1 à 2 bouffées en cas de crise	none	UNREAD_TEXT: en cas de crise	1-2			
 1 à 2 comprimés par jour	none	NO_LENGTH	1-2	OD		
 1 à 6 comprimés par jour uniquement si douleur	none	UNREAD_TEXT: uniquement	1-6	OD		
 1,5 milligrammes	none	UNREAD_TEXT: 1,5 milligrammes				
@@ -177,7 +177,7 @@ directions	quantity	reason	dose	frequency	length	question
 2 pulvérisations dans chaque narine le matin pendant 3 mois	360		2	QAM	3 M	
 2 semaines	none	NO_DOSE			2 W	
 2 à 3 comprimés	none	NO_FREQUENCY	2-3			
-20 milligrammes 1 par jour le soir	none	NO_LENGTH	1	OD		
+20 milligrammes 1 par jour le soir	none	UNREAD_TEXT: 20 milligrammes 1				
 20 milligrammes matin midi et soir pendant 3 mois	none	STRENGTH_UNKNOWN		TID	3 M	
 200 milligrammes 1 comprimé le midi au milieu de repas traitement pour 12 semaines	none	UNREAD_TEXT: milieu	1	OD	12 W	
 200 milligrammes 2 fois par jour	none	STRENGTH_UNKNOWN		BID		
@@ -191,7 +191,7 @@ directions	quantity	reason	dose	frequency	length	question
 3 comprimés tous les jours pendant 1 mois	90		3	OD	1 M	
 3 milligrammes rispéridone 3 milligrammes	none	UNREAD_TEXT: 3 milligrammes				
 3 mois	none	NO_DOSE			3 M	
-3 mois à renouveler 2 fois	none	UNREAD_TEXT: 3				
+3 mois à renouveler 2 fois	none	UNREAD_TEXT: renouveler			3 M	
 3 semaines	none	NO_DOSE			3 W	
 3 semaines passe le mot	none	UNREAD_TEXT: 3				
 30 jours	none	NO_DOSE			30 D	
@@ -206,7 +206,7 @@ directions	quantity	reason	dose	frequency	length	question
 5 fois par jour pour 10 jours	none	NO_DOSE		5 times daily	10 D	
 5 jours	none	NO_DOSE			5 D	
 5 milligrammes	none	UNREAD_TEXT: 5 milligrammes				
-5 milligrammes le soir le premier jour puis 7 milligrammes le soir le deuxième jour	none	UNREAD_TEXT: deuxième				
+5 milligrammes le soir le premier jour puis 7 milligrammes le soir le deuxième jour	none	STRENGTH_UNKNOWN		QPM	2 D	
 5 à 6 comprimés par jour si envie de fumer	none	UNREAD_TEXT: envie	5-6	OD		
 500 milligrammes chaque jour ou 1 comprimé	none	TWO_READINGS		OD		
 6 comprimés par jour maximum pendant 1 mois	180		6	OD	1 M	
@@ -284,11 +284,11 @@ alors 1 comprimé attend 2 secondes	none	UNREAD_TEXT: attend	1
 alors des gélules de dantrium 25 milligrammes 1 euh le lundi 1 le mar/ le mercredi 1 le vendredi et 1 dimanche puis ensuite le 1 le matin midi et soir pendant 3 jours	none	UNREAD_TEXT: 1 euh			3 D	
 alors euh 1 cachet de allopurinol le matin au petit déjeuner pendant 7 jours et cela pendant 3 semaines	none	UNREAD_TEXT: petit		QAM		
 alors j'ai prescrit du seroplex et ça a disparu j'ai prescrit 8 gouttes par jour comme 4 + 4 et non oui gouttes et la dernière posologie n'est pas de 2 gouttes mais une réduction de 2 gouttes	none	UNREAD_TEXT: comme				
-alprazolam 0,25 milligramme prendre 1 comprimé par jour en cas d'anxiété pendant 1 mois	none	UNREAD_TEXT: cas	1	OD	1 M	
+alprazolam 0,25 milligramme prendre 1 comprimé par jour en cas d'anxiété pendant 1 mois	none	UNREAD_TEXT: en cas d'anxiété	1	OD	1 M	
 alprazolam 0,25 milligrammes	none	NO_DOSE				
-alprazolam 0,25 milligrammes 1 comprimé en cas d'anxiété pendant 1 mois	none	UNREAD_TEXT: cas	1		1 M	
+alprazolam 0,25 milligrammes 1 comprimé en cas d'anxiété pendant 1 mois	none	UNREAD_TEXT: en cas d'anxiété	1		1 M	
 alprazolam 0,25 milligrammes 1 comprimé matin et midi et 1 comprimé le soir si anxiété pendant 1 mois	none	UNREAD_TEXT: anxiété	1			
-alprazolam 0,25 milligrammes 1 comprimé matin et soir pendant 3 mois en cas d'angoisse gênante	none	UNREAD_TEXT: cas	1	BID	3 M	
+alprazolam 0,25 milligrammes 1 comprimé matin et soir pendant 3 mois en cas d'angoisse gênante	none	UNREAD_TEXT: en cas d'angoisse	1	BID	3 M	
 alpress à libération prolongée 5 milligrammes 1 comprimé le matin 1 comprimé le soir pendant 3 jours	6		1	BID	3 D	
 alpsal 150 milligrammes 1 comprimé matin et soir pendant 1 mois	60		1	BID	1 M	
 alvityl	none	NO_DOSE				
@@ -343,7 +343,7 @@ aspirine 75 milligrammes 1 verre à midi pendant 1 mois	none	STRENGTH_UNKNOWN		O
 aspégic 250 milligrammes 1 sachet par jour pendant 6 mois	180		1	OD	6 M	
 aspégic 250 milligrammes poudre 1 sachet par jour le matin pendant 7 jours à prendre au moment du repas	none	UNREAD_TEXT: poudre	1	OD	7 D	
 aspégic 500 milligrammes 1 sachets le matin pendant 1 mois	30		1	QAM	1 M	
-aspégic 500 milligrammes 2 sachets 3 fois par jour en cas de douleur	none	UNREAD_TEXT: cas	2	TID		
+aspégic 500 milligrammes 2 sachets 3 fois par jour en cas de douleur	none	UNREAD_TEXT: en cas de douleur	2	TID		
 aspégic 500 milligrammes poudre 1 sachet 3 fois par jour au cours des repas pendant 1 mois	none	UNREAD_TEXT: poudre	1	TID	1 M	
 aspégic 75 milligrammes 1 sachet dans 1 verre d'eau à midi pendant 1 mois	30		1	OD	1 M	
 asseno kumarol	none	NO_DOSE				
@@ -361,9 +361,9 @@ attention il s'agit de 20 milligrammes et pas 10 milligrammes	none	NO_DOSE
 attention ne jamais prendre avec le lasilix	none	UNREAD_TEXT: jamais				
 attention pas tous les jours seulement si crise	none	NO_DOSE				
 aténolol 50 milligrammes	none	NO_DOSE				
-aténolol 50 milligrammes 1 comprimé en cas de palpitations ne pas dépasser 2 comprimés par jour pendant 1 mois	none	UNREAD_TEXT: aténolol 50 milligrammes 1 comprimé en cas de palpitations ne pas dépasser 2 comprimés par jour pendant 1 mois	1			
-aténolol 50 milligrammes comprimés 1 comprimé en cas de palpitations à ne pas dépasser 2 comprimés par jour pendant 1 mois	none	UNREAD_TEXT: aténolol 50 milligrammes comprimés 1 comprimé en cas de palpitations à ne pas dépasser 2 comprimés par jour pendant 1 mois	1			
-aténolol 50 milligrammes en comprimés 1 comprimé en cas de palpitation ne pas dépasser 2 comprimés par jour pendant 1 mois	none	UNREAD_TEXT: aténolol 50 milligrammes en comprimés 1 comprimé en cas de palpitation ne pas dépasser 2 comprimés par jour pendant 1 mois	1			
+aténolol 50 milligrammes 1 comprimé en cas de palpitations ne pas dépasser 2 comprimés par jour pendant 1 mois	none	UNREAD_TEXT: en cas de palpitations	1			
+aténolol 50 milligrammes comprimés 1 comprimé en cas de palpitations à ne pas dépasser 2 comprimés par jour pendant 1 mois	none	UNREAD_TEXT: en cas de palpitations	1			
+aténolol 50 milligrammes en comprimés 1 comprimé en cas de palpitation ne pas dépasser 2 comprimés par jour pendant 1 mois	none	UNREAD_TEXT: en cas de palpitation	1			
 au goûter	none	NO_DOSE				
 au long cours	none	NO_DOSE				
 augmentin 100 milligrammes enfant 100 milligrammes par kilo pour un enfant de 20 kilo réparti en 2 prises	none	NO_DOSE				
@@ -406,7 +406,7 @@ betahistine 8 milligrammes 2 comprimés 3 fois par jour pendant 15 jours puis 1 
 biogyl	none	NO_DOSE				
 bipreterax 5 milligrammes 1 comprimé le matin pendant 14 jours	14		1	QAM	14 D	
 biprofedine biprofenid	none	NO_DOSE				
-biprofenid 2 comprimés le matin et 1 le soir pendant 1 semaine pendant les repas et 1 comprimé le matin pendant 3 semaines	42				28 D	
+biprofenid 2 comprimés le matin et 1 le soir pendant 1 semaine pendant les repas et 1 comprimé le matin pendant 3 semaines	none	UNREAD_TEXT: et 1 comprimé le matin pendant 3 semaines				
 biprofrenid lp 100 milligrammes	none	NO_DOSE				
 biseptine	none	NO_DOSE				
 biseptine application large avec compresses pendant 1 semaine	none	NO_DOSE				
@@ -493,13 +493,13 @@ clonidine	none	NO_DOSE
 co-renitec comprimé 1 comprimé le matin en quantité suffisante pour 3 mois	none	UNREAD_TEXT: suffisante	1	QAM		
 codarone 1 comprimé le lundi mardi mercredi et jeudi durée de traitement 14 jours	none	UNREAD_TEXT: durée	1	4 days weekly		
 codoliprane 400 milligrammes 1 comprimé à 8 heures 1 comprimé à 16 heures 1 comprimé à 23 heures pendant 2 semaines	none	UNREAD_TEXT: 8			2 W	
-colchicine 1 comprimé matin midi et soir le premier jour puis 1 comprimé matin et soir le deuxième jour puis 1 comprimé par jour tous les jours pendant 10 jours	none	UNREAD_TEXT: deuxième	1		11 D	
+colchicine 1 comprimé matin midi et soir le premier jour puis 1 comprimé matin et soir le deuxième jour puis 1 comprimé par jour tous les jours pendant 10 jours	none	UNREAD_TEXT: pendant 10 jours	1			
 colchicine oudé 1 milligrammes par jour pendant 2 semaines	none	STRENGTH_UNKNOWN		OD	2 W	
-colpotrophine 10 milligrammes 1 capsule gynécologique tous les soirs 21 jours par mois pendant 3 mois à renouveler 2 fois	none	UNREAD_TEXT: gynécologique	1		3 M	
+colpotrophine 10 milligrammes 1 capsule gynécologique tous les soirs 21 jours par mois pendant 3 mois à renouveler 2 fois	none	UNREAD_TEXT: gynécologique	1	21 days monthly	3 M	
 colpotrophine 10 milligrammes 1 ovule le soir pendant 3 semaines	21		1	QPM	3 W	
 combivir 1 comprimé matin et soir pendant 12 jours	24		1	BID	12 D	
 commencer dès maintenant amiodarone 200 milligrammes 1 comprimé par jour quand té/ té/ suffisante pour 1 mois	none	UNREAD_TEXT: quand	1	OD	1 M	
-commencer dès maintenant préviscan 20 milligrammes 1 par jour qsp 1 mois	none	UNREAD_TEXT: qsp	1	OD		
+commencer dès maintenant préviscan 20 milligrammes 1 par jour qsp 1 mois	none	UNREAD_TEXT: qsp				
 comprimé de euh 200 milligrammes et pas crème	none	UNREAD_TEXT: crème				
 comprimé matin midi et soir au milieu des repas pendant 1 mois	none	UNREAD_TEXT: milieu		TID	1 M	
 comprimé par jour	none	NO_DOSE		OD		
@@ -521,9 +521,9 @@ cortancyl 25 milligrammes le matin en cours du repas pendant 5 jours	none	UNREAD
 cortancyl 5 milligrammes 1 milligrammes par kilo par jour le matin pendant 21 jours	none	UNREAD_TEXT: kilo		QAM	21 D	
 cortancyl comprimés 10 milligrammes le matin pour 6 mois	none	STRENGTH_UNKNOWN		QAM	6 M	
 corvasal 4 milligrammes 1 comprimé le matin pendant le repas pendant 4 mois	120		1	QAM	4 M	
-corvasal coversyl 5 milligrammes 1 comprimé le matin à prendre avant le repas pendant 3 mois	90		1	QAM	3 M	
+corvasal coversyl 5 milligrammes 1 comprimé le matin à prendre avant le repas pendant 3 mois	none	UNREAD_TEXT: corvasal coversyl			3 M	
 coumadine 5 milligrammes 1 comprimé par jour pendant 2 semaines	14		1	OD	2 W	
-coumadine 5 milligrammes le soir le premier jour puis 7 milligrammes le soir le deuxième jour traitement pour 2 jours seulement	none	UNREAD_TEXT: deuxième		QPM	3 D	
+coumadine 5 milligrammes le soir le premier jour puis 7 milligrammes le soir le deuxième jour traitement pour 2 jours seulement	none	LENGTH_UNCLEAR		QPM		
 coversyl 4 milligrammes 1 comprimé le matin pendant 4 mois	120		1	QAM	4 M	
 coversyl 5 milligrammes 1 comprimé le matin pendant 90 jours	90		1	QAM	90 D	
 cromabak collyre 2 pourcent 2 gouttes 3 fois par jour pendant 3 semaines	126		2	TID	3 W	
@@ -539,11 +539,11 @@ célestène solution injectable le matin et le soir pendant 14 jours	none	NO_DOS
 célécoxib 200 miligrammes 1 comprimé pendant u/ euh 9 jours	none	UNREAD_TEXT: 200	1			
 dactarin 2 pourcent par voie buccale à appliquer sur la gencive 4 applications par jour pendant 2 semaines	56		4	OD	2 W	
 dacudoses collyre un lavage des yeux 2 fois par jour pour 14 jours	none	NO_DOSE		BID	14 D	
-dacudoses en collyre en lavage des yeux 2 application matin et soir pendant 2 semaines puis arrêt	56		2	BID	2 W	
+dacudoses en collyre en lavage des yeux 2 application matin et soir pendant 2 semaines puis arrêt	none	UNREAD_TEXT: yeux 2 application			2 W	
 dafalgan 1 gramme 1 comprimé matin midi et soir pendant 1 mois	90		1	TID	1 M	
 dafalgan 500 milligrammes 1 comprimé 3 fois par jour pendant 3 semaines	63		1	TID	3 W	
 dafalgan 500 milligrammes 1 gélule à 10 heures et 1 gélule à 20 heures pendant 2 semaines	none	UNREAD_TEXT: 10			2 W	
-dafalgan 500 milligrammes 3 comprimés par jour à répartir sur la journée en cas de douleur pendant 1 mois	none	UNREAD_TEXT: répartir	3	OD	1 M	
+dafalgan 500 milligrammes 3 comprimés par jour à répartir sur la journée en cas de douleur pendant 1 mois	none	UNREAD_TEXT: en cas de douleur	3	OD	1 M	
 daflon 500 milligrammes 2 comprimés matin midi et soir pendant 3 jours puis 1 comprimé matin midi et soir pendant 2 semaines	60		2	TID	17 D	
 daflon 500 milligrammes 2 comprimés par jour pendant 1 semaine	14		2	OD	1 W	
 daivobet 50 milligrammes 1 application par jour tous les jours pendant 4 semaines	28		1	OD	4 W	
@@ -558,7 +558,7 @@ daktarin gel buccal 2 mesures 4 fois par jour pendant 10 jours en application gi
 dans la posologie le mot dragées devrait pas être au pluriel	none	NO_DOSE				
 dans un verre d'eau	none	NO_DOSE				
 dantrium 1 comprimé le matin pendant 14 jours	14		1	QAM	14 D	
-dantrium 1 gélule 1 jour sur 2 pendant 1 semaine puis 1 gélule le matin le midi et le soir pendant 3 jours avec 4 gélules maximum par jour	none	OVER_MAXIMUM	1		10 D	
+dantrium 1 gélule 1 jour sur 2 pendant 1 semaine puis 1 gélule le matin le midi et le soir pendant 3 jours avec 4 gélules maximum par jour	13		1	every 2 days	10 D	
 dantrium 1 gélule à 25 milligrammes le soir puis augementer d'une gélule tous les 3 jours jusqu'à 4 gélules par jour en 2 à 3 prises traitement pour 6 mois	none	UNREAD_TEXT: 4	1	QPM		
 dantrium 1 gélule à 25 milligrammes le soir puis augmenter d'une gélule tous les 3 jours jusqu'à 4 gélules par jour en 2 à 3 prises traitement pour 6 mois	none	UNREAD_TEXT: 4	1	QPM		
 dantrium 25 milligrammes maximum 4 gélules par jour 1 gélule 1 jour sur 2 à la première semaine puis 1 gélule matin midi et soir pendant 3 jours	13		1	every 2 days	10 D	
@@ -611,7 +611,7 @@ diafusor 100 milligrammes 1 patch le matin s/ et à enlever à 22 heure pendant 
 diafusor en patchs 10 milligrammes 1 patch le matin pendant 6 mois à enlever à 22 heures	180		1	QAM	6 M	
 diafusor patch 10 milligrammes	none	NO_DOSE				
 diamicron 30 milligrammes 1 comprimé matin et soir pendant 2 mois	120		1	BID	2 M	
-diantalvic 1 comprimé toutes les 4 heures en cas de forte douleur	none	UNREAD_TEXT: cas	1	Q4H		
+diantalvic 1 comprimé toutes les 4 heures en cas de forte douleur	none	UNREAD_TEXT: en cas de forte	1	Q4H		
 diaseptyl 125 milligrammes 2 fois par jour 1 fois le matin et 1 fois le soir à appliquer sur les lésions suintantes pendant 2 semaines	none	UNREAD_TEXT: 1				
 diaseptyl 125 milligrammes sous forme de solution à appliquer sur les lésions suintantes matin et soir pendant 2 semaines	none	UNREAD_TEXT: sous		BID	2 W	
 diaseptyl 125 milligrammes sur les lésions suintantes à appliquer 1 fois le matin et 1 fois le soir pendant 2 semaines	none	UNREAD_TEXT: sur			2 W	
@@ -642,13 +642,13 @@ ditropan en forme comprimés 1 comprimé matin midi et soir pendant 6 semaines	1
 dizoxine 0,25 milligrammes 1 comprimé le matin le premier jour/ oh pardon	none	UNREAD_TEXT: oh	1	QAM	1 D	
 doliprane	none	NO_DOSE				
 doliprane 1 gramme matin midi à 16 heures et le soir pendant 2 mois	none	TWO_READINGS			2 M	
-doliprane 100 milligrammes en suppo/ sitoire 1 suppo en cas de fièvre pendant 1 semaine	none	UNREAD_TEXT: suppo			1 W	
+doliprane 100 milligrammes en suppo/ sitoire 1 suppo en cas de fièvre pendant 1 semaine	none	UNREAD_TEXT: en cas de fièvre			1 W	
 doliprane 15 millgirammes comprimés à libération prolongée 1 comprimé matin et soir si persistance des nausées pendant 2 mois	none	UNREAD_TEXT: 15	1	BID		
 doliprane 150 milligrammes 4 sachets par jour pendant 3 semaines	84		4	OD	3 W	
 doliprane 300 milligrammes suppositoire 1 suppo 3 fois par jour pendant 2 semaines	none	UNREAD_TEXT: 1 suppo		TID	2 W	
 doliprane 500 milligrammes	none	NO_DOSE				
 doliprane 500 milligrammes 1 comprimé toutes les 6 heures pendant 15 jours	60		1	Q6H	15 D	
-doliprane 500 milligrammes 4 à 6 comprimés par jour en cas de douleur	none	UNREAD_TEXT: cas	4-6	OD		
+doliprane 500 milligrammes 4 à 6 comprimés par jour en cas de douleur	none	UNREAD_TEXT: en cas de douleur	4-6	OD		
 doliprane 500 milligrammes en sachet 1 sachet toutes les 6 heures soit 4 fois par jour pendant 15 jours	none	UNREAD_TEXT: soit	1	Q6H	15 D	
 doliprane doliprane mais pas en/	none	NO_DOSE				
 dose vaccinal à 0,5 millilitres en intramusculaire	none	UNREAD_TEXT: intramusculaire	0.5			
@@ -662,7 +662,7 @@ duphaston 10 milligrammes 1 comprimé 2 fois par jour pendant 10 jours	20		1	BID
 duphaston 10 milligrammes 1 comprimé 2 fois par jour pendant 14 jours	28		1	BID	14 D	
 durée 1 mois	none	NO_DOSE				
 durée 4 semaines	none	NO_DOSE				
-durée du traitement 3 mois à renouveler 2 fois	none	UNREAD_TEXT: renouveler				
+durée du traitement 3 mois à renouveler 2 fois	none	NO_DOSE				
 durée dès les premier jour des règles et pendant le temps des règles	none	NO_DOSE				
 durée ok mais c'est la concentration et les quantités euh euh qui ne vont pas la fréquence la posologie également est correct	none	NO_DOSE				
 duspatalin 200 milligrammes 3 gélules par jour pendant 1 mois	90		3	OD	1 M	
@@ -690,10 +690,10 @@ efiline 400 milligrammes 1 comprimé à 7 heures et à 20 heures avaler sans cro
 elisor 20 milligrammes 2 comprimés par jour traitement pour 4 semaines	56		2	OD	4 W	
 elle se fou de moi elle ouais faut passer à la suivante hein on passe à la suivante euh application c'est bon la avec la parenthèse	none	NO_DOSE				
 en cas d'angoisse	none	NO_DOSE				
-en cas d'angoisse prendre de l'aprozolam 0,25 milligrammes 1 comprimé le matin 1 comprimé le soir pendant 3 mois	180		1	BID	3 M	
+en cas d'angoisse prendre de l'aprozolam 0,25 milligrammes 1 comprimé le matin 1 comprimé le soir pendant 3 mois	none	UNREAD_TEXT: en cas d'angoisse	1		3 M	
 en cas d'anxiété	none	NO_DOSE				
-en cas d'hypoglycémie sévère à injecter en sous-cutanée 1 injection de glucagen kit 1 milligramme par millilitre	none	UNREAD_TEXT: kit	1			
-en cas d'oubli de la prise de leeloo prendre dès que possible de l'ellaone 30 milligrammes 1 comprimé si rapport à risque moins de 120 heures	none	UNREAD_TEXT: rapport	1			
+en cas d'hypoglycémie sévère à injecter en sous-cutanée 1 injection de glucagen kit 1 milligramme par millilitre	none	UNREAD_TEXT: en cas d'hypoglycémie	1			
+en cas d'oubli de la prise de leeloo prendre dès que possible de l'ellaone 30 milligrammes 1 comprimé si rapport à risque moins de 120 heures	none	UNREAD_TEXT: en cas d'oubli	1			
 en effet c'est chic	none	NO_DOSE				
 en fonction des douleurs	none	NO_DOSE				
 en perfusion de 15 minutes et non chaque 15 minutes	none	UNREAD_TEXT: non		every 15 minutes		
@@ -735,7 +735,7 @@ euh la spécialité est incohérente avec la posologie car la spécialité est e
 euh le dosage est inexact 100 milligrammes au lieu de 250 milligrammes et la posologie est inexact et puis il y en a qu'une seule	none	UNREAD_TEXT: lieu				
 euh là ce que je voulais dire c'est qu'il faut prendre 3 comprimés par jour sans dépasser 4 comprimés par jour	none	UNREAD_TEXT: euh là ce que je voulais dire c'est qu'il faut prendre 3 comprimés par jour sans dépasser 4 comprimés par jour	3	OD		
 euh nan	none	NO_DOSE				
-eurax crotamiton crème en cas de piqûre appliquer sur les lésions pendant 5 jours	none	NO_DOSE				
+eurax crotamiton crème en cas de piqûre appliquer sur les lésions pendant 5 jours	none	UNREAD_TEXT: en cas de piqûre				
 eurelix 6 milligrammes 1 gélule par jour pendant 1 mois	30		1	OD	1 M	
 eurobiol 12 500 unités internationales 2 gélules la première en début de chaque repas traitement pendant 30 jours	none	UNREAD_TEXT: début	2	TID	30 D	
 eurobiol 25 mille unités 8 gélules par jour pendant 1 mois	none	UNREAD_TEXT: 25	8	OD	1 M	
@@ -853,7 +853,7 @@ imovane 1 comprimé 1 quart d'heure avant le coucher tous les jours pendant 1 mo
 imovane 7 milligrammes 1 comprimé le soir 1 jour sur 2 pendant 1 semaine	4		1	every 2 days	1 W	
 imovane 7,5 milligrammes 1 comprimé le lundi soir 1 demi comprimé le mardi soir pendant 7 jours	2				7 D	
 imovane 7,5 milligrammes 1 jour sur 2 alternée avec 1 demi-comprimé 1 jour sur 2	none	UNREAD_TEXT: alternée	0.5	every 2 days		
-imovane 7,5 milligrammes 1 soir sur 2 pendant 7 jours 1 demi-comprimé 1 soir sur 2 pendant 7 jours	none	UNREAD_TEXT: sur	1	QPM	14 D	
+imovane 7,5 milligrammes 1 soir sur 2 pendant 7 jours 1 demi-comprimé 1 soir sur 2 pendant 7 jours	none	UNREAD_TEXT: sur				
 imovane 7,5 milligrammes débuter aujourd'hui à 1 comprimé par jour puis alternance 1 quart de comprimé pendant 7 jours	none	UNREAD_TEXT: débuter				
 imurel comprimés 50 milligrammes 1 comprimé pendant 1 semaine puis 1 comprimé matin et soir pendant 3 semaines	none	STEP_INCOMPLETE	1		28 D	
 inconnu	none	NO_DOSE				
@@ -888,7 +888,7 @@ ixprim 1 ou 2 comprimés matin midi et soir en fonction des douleurs pendant 3 j
 ixprim 25 milligrammes 1 ou 2 comprimés matin midi et soir en fonction des douleurs pendant 3 jours	none	UNREAD_TEXT: fonction	1-2	TID	3 D	
 ixprim 25 milligrammes 2 comprimés matin et soir pendant 3 semaines	84		2	BID	3 W	
 ixprim 37,5 milligrammes slash 325 milligrammes prendre 4 comprimés par jour pendant 21 jours	none	UNREAD_TEXT: slash			21 D	
-ixprim sous forme de comprimés maximum 4 comprimés par jour en cas de douleur pendant 2 semaines	none	NO_DOSE				
+ixprim sous forme de comprimés maximum 4 comprimés par jour en cas de douleur pendant 2 semaines	none	UNREAD_TEXT: en cas de douleur				
 j'ai failli rester bloqué à cette étape parce que je ne savais pas prononcer le nom du médicament je ne savais pas si c'était un u ou un ou dans octroua donc j'ai failli rester bloqué ici	none	NO_DOSE				
 j'aurais dû dire 2 comprimés le matin 1 comprimé le midi pendant 3 mois	270				3 M	
 je crois qu'il y a 1 milligramme par 8 milligrammes	none	NO_DOSE				
@@ -954,7 +954,7 @@ lasilix 40 milligrammes 1 comprimé le matin pendant 4 semaines	28		1	QAM	4 W
 lasilix 40 milligrammes 1 comprimé le matin pendant le petit-déjeuner pendant 3 jours	none	UNREAD_TEXT: petit	1	QAM	3 D	
 lasilix par intraveineuse 80 milligrammes pendant 1 semaine	none	STRENGTH_UNKNOWN			1 W	
 le le premier jour des règles	none	NO_DOSE			1 D	
-le loxapac c'est du 25 milligrammes par millilitre c'est pas 750 milligrammes et la posologie c'est 5 gouttes matin midi et soir en cas d'agitation	none	NO_DOSE				
+le loxapac c'est du 25 milligrammes par millilitre c'est pas 750 milligrammes et la posologie c'est 5 gouttes matin midi et soir en cas d'agitation	none	UNREAD_TEXT: en cas d'agitation				
 le magnésium ne doit pas être en gélule mais en ampoule	none	NO_DOSE				
 le matin	none	NO_DOSE		QAM		
 le matin pendant 1 semaine	none	NO_DOSE		QAM	1 W	
@@ -1007,10 +1007,10 @@ loxapine gouttes 100 gouttes matin midi et soir pendant 1 mois	9000		100	TID	1 M
 loxapine sous forme de solution buvable prendre 50 gouttes par jour pendant 10 jours	500		50	OD	10 D	
 lp 400 milligrammes 2 comprimés le soir au coucher pendant 2 mois	120		2	QPM	2 M	
 lévitra 1 comprimé 20 milligrammes si besoin 1 heure avant le rapport pendant 30 jours	none	UNREAD_TEXT: rapport	1		30 D	
-lévofloxacine 500 milligrammes 1 par jour pendant 7 jours	7		1	OD	7 D	
-lévonorgestrel 1,5 milligrammes 1 comprimé en 1 prise en cas de rapport à risque	none	UNREAD_TEXT: cas	1			
-lévonorgestrel 1,5 milligrammes 1 comprimé en prise unique en cas de rapport à risque	none	UNREAD_TEXT: unique	1			
-lévonorgestrel 1,5 milligrammes 1 comprimé pendant 1 jour en cas de rapport à risque dans les 3 jours qui précèdent	none	UNREAD_TEXT: 3	1		1 D	
+lévofloxacine 500 milligrammes 1 par jour pendant 7 jours	none	UNREAD_TEXT: 500 milligrammes 1			7 D	
+lévonorgestrel 1,5 milligrammes 1 comprimé en 1 prise en cas de rapport à risque	none	UNREAD_TEXT: en cas de rapport	1			
+lévonorgestrel 1,5 milligrammes 1 comprimé en prise unique en cas de rapport à risque	none	UNREAD_TEXT: en cas de rapport	1			
+lévonorgestrel 1,5 milligrammes 1 comprimé pendant 1 jour en cas de rapport à risque dans les 3 jours qui précèdent	none	UNREAD_TEXT: en cas de rapport	1		1 D	
 lévothyroxine 100 microgrammes en comprimés à prendre à jeun 1 fois par jour le matin pendant 6 mois	none	STRENGTH_UNKNOWN		OD	6 M	
 lévothyroxine 100 microgrammes sous forme de comprimés à prendre tous les matins à jeun pendant 6 mois	none	UNREAD_TEXT: sous			6 M	
 lévothyroxine 125 microgrammes 1 comprimé par jour pendant 4 semaines	28		1	OD	4 W	
@@ -1070,7 +1070,7 @@ modifier la posologie 1 goutte le matin et 1 goutte le soir tous les jours	none	
 modifier les posologies 1 comprimé toutes les 6 heures	none	NO_LENGTH	1	Q6H		
 modopar 125 milligrammes 2 comprimés le matin 1 cpr à midi 2 comprimés le soir traitement pour 4 semaines	140				4 W	
 modopar 125 milligrammes 2 comprimés le matin puis 1 comprimé à midi puis 2 comprimés le soir pendant 4 semaines	140				4 W	
-modopar 125 milligrammes 2 le matin 1 à midi 2 le soir traitement pour 4 semaines	140				4 W	
+modopar 125 milligrammes 2 le matin 1 à midi 2 le soir traitement pour 4 semaines	none	UNREAD_TEXT: 125 milligrammes 2			4 W	
 modopar 125 milligrammes à libération prolongée en forme comprimés 2 comprimés le matin 1 comprimé le midi 2 comprimés le soir pendant 4 semaines	none	UNREAD_TEXT: forme			4 W	
 modopar 125 milligrammes à libération prolongée sous forme de comprimés 2 matin 1 midi et 2 le soir pendant 4 semaines	none	UNREAD_TEXT: sous			4 W	
 modopar 125 milligrammes à libération prolongée sous forme de comprimés 2 matin 1 à midi et 2 le soir pendant 4 semaines	none	UNREAD_TEXT: sous			4 W	
@@ -1087,7 +1087,7 @@ moneva 1 comprimé le premier jour des règles et pendant 21 jours puis arrêt 7
 moneva 1 comprimé le premier jour des règles pendant 21 jours puis arrêt 7 jours	none	UNREAD_TEXT: règles	1	OD		
 mono tildiem lp 200 milligrammes le matin pendant 1 semaine	none	STRENGTH_UNKNOWN		QAM	1 W	
 monosept 1 goutte 4 fois par jour pendant 8 jours	32		1	QID	8 D	
-montelukast 4 milligrammes sachets 1 sachet le soir 1 mois à renouveler 1 fois	none	UNREAD_TEXT: 1	1			
+montelukast 4 milligrammes sachets 1 sachet le soir 1 mois à renouveler 1 fois	30		1	QPM	1 M	
 monuril 3 grammes en poudre effervescente 3 grammes par jour en 1 prise pendant 4 semaines	none	UNREAD_TEXT: poudre		OD	4 W	
 mopral 1 gélule matin et soir quantité suffisante pour 14 jours	none	UNREAD_TEXT: suffisante	1	QAM		
 mopral gélules 20 milligrammes 1 gélule par jour le soir 30 minutes avant le repas pendant 5 jours	5		1	OD	5 D	
@@ -1100,7 +1100,7 @@ mucomyst 1 sachet matin midi et soir pendant 10 jours au moment des repas	none	U
 mucomyst sachet 1 matin midi et soir pendant 10 jours à prendre pendant le repas	none	NO_DOSE		TID	10 D	
 mucomyst sachet 1 matin midi et soir à prendre pendant le repas pendant 10 jours	none	NO_DOSE		TID	10 D	
 mucomyst sachet 1 sachet matin et soir pendant les repas pendant 1 semaine et demi	none	STEP_INCOMPLETE	1		7 D	
-mupirocine 2 pourcent pommade 2 applications par jour pendant 7 jours 1 application par jour pendant 14 jours	28		2	OD	21 D	
+mupirocine 2 pourcent pommade 2 applications par jour pendant 7 jours 1 application par jour pendant 14 jours	none	TWO_READINGS	2			
 mycophénolate mofétil 500 milligrammes comprimé 1 gramme matin et soir pendant 14 jours	none	TWO_READINGS			14 D	
 mébévérine 300 milligrammes gélules 3 gélules par jour pendant 3 semaines	63		3	OD	3 W	
 médicament	none	NO_DOSE				
@@ -1122,8 +1122,8 @@ nan j'arrêtais la goutte ophtalmique	none	NO_DOSE
 nasonex 2 pulvérisations dans chaque narine le matin pendant 3 mois	360		2	QAM	3 M	
 natispray 0,15 milligrammes spray 1 pulvérisation sous la langue si crise pendant 2 mois	none	UNREAD_TEXT: sous	1			
 natispray 0,5 milligrammes spray 1 pulvérisation sous la langue si crise à renouveler toutes les 2 minutes si la crise	none	UNREAD_TEXT: sous	1			
-natispray 1 pulvérisation sous la langue en cas de crise à renouveler si besoin 2 minutes plus tard pendant 1 mois	none	UNREAD_TEXT: tard	1		1 M	
-natispray fort 1 à 2 bouffées par jour pendant 3 mois en cas de crise	none	UNREAD_TEXT: cas	1-2	OD	3 M	
+natispray 1 pulvérisation sous la langue en cas de crise à renouveler si besoin 2 minutes plus tard pendant 1 mois	none	UNREAD_TEXT: en cas de crise	1		1 M	
+natispray fort 1 à 2 bouffées par jour pendant 3 mois en cas de crise	none	UNREAD_TEXT: en cas de crise	1-2	OD	3 M	
 ne comprend pas le premier jour	none	NO_DOSE				
 ne pas dépasser 4 fois par jour	none	NO_DOSE				
 ne pas mâcher la gélule	none	NO_DOSE				
@@ -1135,12 +1135,12 @@ nicopass 1,5 milligrammes comprimé à sucer 5 à 6 fois par jour si envie de fu
 nicopass à sucer	none	NO_DOSE				
 nicopass à sucer 5 ou 6 par jour en fonction des besoins quantité suffisante pour 3 mois	none	NO_DOSE		OD		
 nicopatch	none	NO_DOSE				
-nicopatch 21 milligrammes 1 patch le matin pendant 1 mois en cas de sevrage tabagique 1 autre patch avec un intervalle de 6 heures minimum	none	UNREAD_TEXT: nicopatch 21 milligrammes 1 patch le matin pendant 1 mois en cas de sevrage tabagique 1 autre patch avec un intervalle de 6 heures minimum	1	QAM	1 M	
+nicopatch 21 milligrammes 1 patch le matin pendant 1 mois en cas de sevrage tabagique 1 autre patch avec un intervalle de 6 heures minimum	none	UNREAD_TEXT: en cas de sevrage	1	QAM	1 M	
 nicotine 1,5 milligrammes comprimé à sucer 5 à 6 fois par jour en fonction des besoins qsp 3 mois	none	UNREAD_TEXT: sucer		6 times daily		
 nicotine 21 milligrammes sur 24 heures en patch 1 patch en cas de sevrage tabagique changer de patch toutes les 24 heures pendant 3 mois	none	UNREAD_TEXT: sur	1			
 nicotine patch 21 milligrammes	none	NO_DOSE				
 nicotine patch 21 milligrammes sur 24 heures 1 patch le matin pendant 1 mois en cas de sevrage tabagique un autre patch avec une intervalle de 6 heures minimum	none	UNREAD_TEXT: sur	1	QAM	1 M	
-nicotine patch à 21 milligrammes par 24 heures 1 patch le matin pendant 1 mois en cas de sevrage tabagique 1 autre patch avec un intervalle de 6 heures minimum	none	UNREAD_TEXT: nicotine patch à 21 milligrammes par 24 heures 1 patch le matin pendant 1 mois en cas de sevrage tabagique 1 autre patch avec un intervalle de 6 heures minimum	1		1 M	
+nicotine patch à 21 milligrammes par 24 heures 1 patch le matin pendant 1 mois en cas de sevrage tabagique 1 autre patch avec un intervalle de 6 heures minimum	none	UNREAD_TEXT: en cas de sevrage	1		1 M	
 nicotine à 21 milligrammes par 24 heures 1 patch le matin pendant 1 mois	none	TWO_READINGS	1		1 M	
 nifluril 250 milligrammes 1 gélule le matin midi et soir pendant 3 jours	9		1	TID	3 D	
 nifluril 700 milligrammes 1 suppositoire 2 fois par jour pendant 2 semaines	28		1	BID	2 W	
@@ -1151,11 +1151,11 @@ non c'est de la/ adalate 10 milligrammes	none	NO_DOSE
 non mais le/ le texte/ aerius sirop 2,5 mililitres par jour pendant 7 jours	none	UNREAD_TEXT: non		OD	7 D	
 non prendre 150 milligrammes par jour	none	UNREAD_TEXT: non		OD		
 norfloxacine 400 milligrammes 1 comprimé matin et soir pendant 3 jours	6		1	BID	3 D	
-norlevo 1,5 milligramme 1 comprimé à prendre en cas de rapport à risque datant de moins de 72 heures 1 journée puis stop	none	UNREAD_TEXT: 1	1			
+norlevo 1,5 milligramme 1 comprimé à prendre en cas de rapport à risque datant de moins de 72 heures 1 journée puis stop	none	UNREAD_TEXT: en cas de rapport	1			
 norlevo 1,5 milligrammes 1 comprimé si rapport à risque inférieur à 72 heures	none	UNREAD_TEXT: rapport	1			
-norlevo 1,5 milligrammes 1 comprimé à prendre en cas de rapport datant de moins de 72 heures en prise unique	none	UNREAD_TEXT: cas	1			
-norlevo 1,5 milligrammes 1 comprimé à prendre en cas de rapport à risque datant de moins de 72 heures en 1 seule prise	none	UNREAD_TEXT: cas	1			
-norlevo 1,5 milligrammes 1 comprimé à prendre en cas de rapport à risque inférieur à 72 heures	none	UNREAD_TEXT: cas	1			
+norlevo 1,5 milligrammes 1 comprimé à prendre en cas de rapport datant de moins de 72 heures en prise unique	none	UNREAD_TEXT: en cas de rapport	1			
+norlevo 1,5 milligrammes 1 comprimé à prendre en cas de rapport à risque datant de moins de 72 heures en 1 seule prise	none	UNREAD_TEXT: en cas de rapport	1			
+norlevo 1,5 milligrammes 1 comprimé à prendre en cas de rapport à risque inférieur à 72 heures	none	UNREAD_TEXT: en cas de rapport	1			
 norlevo 1,5 milligrammes 1 comprimé à prendre si rapport à risque de moins de 72 heures	none	UNREAD_TEXT: rapport	1			
 norlevo 1,5 milligrammes 1 comprimé à prendre si rapport à risque inférieur à 72 nan ça veut rien dire	none	UNREAD_TEXT: rapport	1			
 norvir 100 milligrammes 6 capsules matin et soir au moment du repas pendant 2 semaines	none	UNREAD_TEXT: moment	6	BID	2 W	
@@ -1183,11 +1183,11 @@ oméprazole 20 milligrammes gélules 1 gélule le matin 1 gélule le soir pendan
 ondansétron	none	NO_DOSE				
 ondansétron 8 milligrammes 1 comprimé matin et soir pendant 3 jours si les symptômes persistent consultez votre médecin	none	UNREAD_TEXT: symptômes	1	BID	3 D	
 oprolol 10 milligrammes 1 comprimé par jour pendant 2 mois	60		1	OD	2 M	
-optalidon 1 comprimé à midi en cas de douleur ne cédant pas au paracétamol pour 1 mois	none	UNREAD_TEXT: optalidon 1 comprimé à midi en cas de douleur ne cédant pas au paracétamol pour 1 mois	1	OD		
-optalidon 1 comprimé à midi en cas de douleur nés/ ne cédant pas au paracétamol pendant 1 mois	none	UNREAD_TEXT: optalidon 1 comprimé à midi en cas de douleur nés/ ne cédant pas au paracétamol pendant 1 mois	1	OD		
+optalidon 1 comprimé à midi en cas de douleur ne cédant pas au paracétamol pour 1 mois	none	UNREAD_TEXT: en cas de douleur	1	OD		
+optalidon 1 comprimé à midi en cas de douleur nés/ ne cédant pas au paracétamol pendant 1 mois	none	UNREAD_TEXT: en cas de douleur	1	OD		
 optruma 60 milligrammes 1 comprimé par jour pendant 3 semaines	21		1	OD	3 W	
-oramorph 10 milligrammes 5 gouttes en cas de douleur à renouveler toutes les 4 heures pendant 6 mois	none	UNREAD_TEXT: cas	5	Q4H	6 M	
-oramorph 20 milligrammes par millilitres 5 gouttes en cas de douleur ne pas dépasser 6 gouttes par jour	none	UNREAD_TEXT: oramorph 20 milligrammes par millilitres 5 gouttes en cas de douleur ne pas dépasser 6 gouttes par jour	5			
+oramorph 10 milligrammes 5 gouttes en cas de douleur à renouveler toutes les 4 heures pendant 6 mois	none	UNREAD_TEXT: en cas de douleur	5	Q4H	6 M	
+oramorph 20 milligrammes par millilitres 5 gouttes en cas de douleur ne pas dépasser 6 gouttes par jour	none	UNREAD_TEXT: en cas de douleur	5			
 orap 1 milligramme 2 comprimés le soir au coucher pendant 2 semaines puis stop	28		2	QPM	2 W	
 orap 1 milligrammes 1 comp/ 2 comprimés au coucher pendant 2 semaines puis stop	none	UNREAD_TEXT: 1 comp	2	QHS	2 W	
 orap 1 milligrammes en forme comprimés 2 comprimés le soir au coucher pendant 2 semaines	none	UNREAD_TEXT: forme	2	QPM	2 W	
@@ -1213,10 +1213,10 @@ pantoprazole 20 mg 1 comprimés par jour pendant 10 jours	10		1	OD	10 D
 paracénapol 2 ki/ 2 comprimés par jour	none	UNREAD_TEXT: 2	2	OD		
 paracétamol	none	NO_DOSE				
 paracétamol 1 dose par jour pendant 1 semaine	none	NO_DOSE		OD	1 W	
-paracétamol 1 gramme 4 comprimés par jour en cas de douleurs pendant 2 semaines	none	UNREAD_TEXT: cas	4	OD	2 W	
+paracétamol 1 gramme 4 comprimés par jour en cas de douleurs pendant 2 semaines	none	UNREAD_TEXT: en cas de douleurs	4	OD	2 W	
 paracétamol 1 gramme comprimés 1 gramme à 7 heures 1 gramme à midi 1 gramme à 18 heures et 1 gramme à 23 heures si douleur pendant la nuit quantité suffisante pour 1 mois	none	UNREAD_TEXT: 7		OD		
 paracétamol 1 gramme comprimés effervescents 1 à 4 par 24 heures pour 14 jours	none	UNREAD_TEXT: effervescents		OD	14 D	
-paracétamol 1 gramme en cas de fièvre ou de douleur 2 à 6 comprimés de 1 gramme par jour pendant 15 jours	none	UNREAD_TEXT: cas		OD	15 D	
+paracétamol 1 gramme en cas de fièvre ou de douleur 2 à 6 comprimés de 1 gramme par jour pendant 15 jours	none	UNREAD_TEXT: en cas de fièvre		OD	15 D	
 paracétamol 1 gramme en comprimés maximum 4 par jour en fonction des douleurs c'est ce que je dis	none	UNREAD_TEXT: fonction				
 paracétamol 1 gramme à prendre en fonction des douleurs pendant 2 semaines	none	UNREAD_TEXT: fonction			2 W	
 paracétamol 1 grammes 4 fois par jour pendant 10 jours	none	STRENGTH_UNKNOWN		QID	10 D	
@@ -1228,7 +1228,7 @@ paracétamol 500 milligrammes 1 à 6 comprimés par jour pendant 7 jours uniquem
 paracétamol 500 milligrammes générique si douleur 6 comprimés par jour traitement pour 1 mois	none	UNREAD_TEXT: générique				
 paracétamol 500 milligrammes sous forme de comprimés 2 le matin 1 le midi et 1 le soir pendant 2 semaines ne pas associer l'alcool avec	none	UNREAD_TEXT: sous			2 W	
 paracétamol 500 milligrammes sous forme de comprimés à ne pas associer avec de l'alcool 2 le matin 1 le midi et 1 le soir le tout pendant 2 semaines	none	UNREAD_TEXT: sous				
-paracétamol comprimés de 500 milligrammes prendre 3 comprimés par jour en cas de douleur pendant 7 jours sans dépasser 4 comprimés par jour	none	UNREAD_TEXT: paracétamol comprimés de 500 milligrammes prendre 3 comprimés par jour en cas de douleur pendant 7 jours sans dépasser 4 comprimés par jour	3	OD	7 D	
+paracétamol comprimés de 500 milligrammes prendre 3 comprimés par jour en cas de douleur pendant 7 jours sans dépasser 4 comprimés par jour	none	UNREAD_TEXT: en cas de douleur	3	OD	7 D	
 paracétamol effervescent 1 gramme 4 fois par jour pendant 10 jours	none	STRENGTH_UNKNOWN		QID	10 D	
 paracétamol sous forme de comprimés 500 milligrammes 2 comprimés le matin 1 le midi 1 le soir à ne pas associer avec l'alcool	none	UNREAD_TEXT: associer				
 parlodel 1 comprimé de 2,5 milligrammes toutes les 8 heures pendant 2 jours	none	UNREAD_TEXT: milligrammes	1	Q8H	2 D	
@@ -1314,7 +1314,7 @@ preterax 1 comprimé le matin pendant 2 jours	2		1	QAM	2 D
 primeran	none	NO_DOSE				
 primeran 1 demi comprimé 1 tr/ euh par jour 3 fois pendant tr/ 4 semaines	none	UNREAD_TEXT: 1 tr	0.5			
 primeran 1 demi euh s/ s/ gélule pendant 4 semaines tous les jours pendant 4 semaines	none	NO_DOSE		OD	4 W	
-primperan 10 milligrammes comprimés 1 comprimé en cas de nausée toutes les 8 heures pendant 14 jours	none	UNREAD_TEXT: cas	1	Q8H	14 D	
+primperan 10 milligrammes comprimés 1 comprimé en cas de nausée toutes les 8 heures pendant 14 jours	none	UNREAD_TEXT: en cas de nausée	1	Q8H	14 D	
 primperoxan	none	NO_DOSE				
 problème de compréhension sur la posologie sur le maximum de 2 comprimés	none	NO_DOSE				
 problème de posologie	none	NO_DOSE				
@@ -1332,7 +1332,7 @@ prononcé 15 milligrammes transcrit 3 milligrammes	none	NO_DOSE
 propatépine	none	NO_DOSE				
 propatépine chloridrate 10 milligrammes 1 comprimé à midi pendant 1 mois	30		1	OD	1 M	
 propradolone 80 milligrammes lp 1 par jour pendant 1 mois	none	UNREAD_TEXT: lp		OD	1 M	
-propranolol lp 80 milligrammes 1 par jour pendant 1 mois	30		1	OD	1 M	
+propranolol lp 80 milligrammes 1 par jour pendant 1 mois	none	UNREAD_TEXT: 80 milligrammes 1			1 M	
 propranolol lp en comprimés	none	NO_DOSE				
 protelos 2 grammes 1 sachet le soir au moins 2 heures après le dîner pendant 1 mois	none	UNREAD_TEXT: moins	1	BID	1 M	
 prozac 1 gélule le matin et 1 gélule le soir à prendre à distance des repas pendant 3 semaines et en commentaire de préférence au premier revei/ réveil et au coucher	none	UNREAD_TEXT: 1 gélule le soir à prendre à distance des repas pendant 3 semaines	1			
@@ -1359,7 +1359,7 @@ qsp 10 jours	none	NO_DOSE
 qsp 3 mois	none	NO_DOSE				
 quantité fi/ suffisante pour 3 mois	none	NO_DOSE				
 quantité pour 1 mois à à renouveler 2 fois	none	UNREAD_TEXT: renouveler				
-quantité suffisante pour 1 mois à renouveler 2 fois	none	UNREAD_TEXT: renouveler				
+quantité suffisante pour 1 mois à renouveler 2 fois	none	NO_DOSE				
 quantité suffisante pour 10 jours	none	NO_DOSE				
 quinapril 5 milligrammes 1 comprimé par jour pendant 4 semaines	28		1	OD	4 W	
 rabeprazole 20 milligrammes 20 milligrammes le matin 20 milligrammes le soir quantité suffisante pour 6 à 8 semaines	none	UNREAD_TEXT: suffisante				
@@ -1392,7 +1392,7 @@ rifanpicine 300 milligrammes en comprimé à prendre/ à prendre en dehors des r
 rimifon 150 milligrammes 2 comprimés le matin	none	NO_LENGTH	2	QAM		
 rimifon isoniazide 150 milligrammes 2 comprimés chaque jour pendant 1 mois	60		2	OD	1 M	
 risperdal 4 milligrammes 1 comprimés le matin pendant 3 mois	90		1	QAM	3 M	
-risperdal solution buvable flacon de 60 millilitres 1 millilitre par jour pendant 3 semaines	none	TWO_READINGS			3 W	
+risperdal solution buvable flacon de 60 millilitres 1 millilitre par jour pendant 3 semaines	21		1	OD	3 W	
 rispéridone 2 milligrammes matin et soir pendant 3 mois	none	STRENGTH_UNKNOWN		BID	3 M	
 rispéridone 3 milligrammes	none	NO_DOSE				
 rispéridone 3 milligrammes comprimés orodispersibles 2 comprimés par jour pendant 5 semaines	none	UNREAD_TEXT: orodispersibles	2	OD	5 W	
@@ -1442,7 +1442,7 @@ simvastatine 20 milligrammes 1 comprimé le soir pendant 3 mois	90		1	QPM	3 M
 simvastatine 20 milligrammes comprimés 1 comprimé prise le soir de préférence traitement pour 3 mois	none	UNREAD_TEXT: préférence	1	QPM	3 M	
 sinemet lp 200 1 comprimé 2 fois par jour	none	UNREAD_TEXT: 200	1	BID		
 sinemet lp 200 milligrammes 4 comprimés en 4 prises pendant 12 semaines	none	UNREAD_TEXT: 4	4		12 W	
-singulair 4 milligrammes sachet 1 sachet le soir pour 1 mois à renouveler 1 fois	none	UNREAD_TEXT: renouveler	1		1 M	
+singulair 4 milligrammes sachet 1 sachet le soir pour 1 mois à renouveler 1 fois	30		1	QPM	1 M	
 sintom trois quart d'un comprimé le soir sauf le mercredi prendre 1 demi comprimé pendant 3 mois	none	NO_DOSE				
 sintrom 1 demi comprimé par jour pendant 1 mois	15		0.5	OD	1 M	
 sintrom 4 milligrammes 1 comprimé le soir pendant 1 mois	30		1	QPM	1 M	
@@ -1457,7 +1457,7 @@ sotalex sotalol 1 demi comprimé matin et soir pendant 3 semaines	21		0.5	BID	3 
 spagulax mucilage pur 2 cuillères par jour pendant 3 semaines à chaque repas principal	none	UNREAD_TEXT: principal		OD	3 W	
 spagulax à chaque repas 3 granules 2 fois par jour pendant 21 jours	none	NO_DOSE		BID	21 D	
 spasfon 1 à 2 comprimés 3 fois par jour en fonction des douleurs	none	UNREAD_TEXT: fonction	1-2	TID		
-spasfon 1 à 2 comprimés matin midi et soir pendant 1 semaine en cas de douleurs	none	UNREAD_TEXT: cas	1-2	TID	1 W	
+spasfon 1 à 2 comprimés matin midi et soir pendant 1 semaine en cas de douleurs	none	UNREAD_TEXT: en cas de douleurs	1-2	TID	1 W	
 spasfon 1 à 3 comprimés par jour en fonction des douleurs	none	UNREAD_TEXT: fonction	1-3	OD		
 spasfon comprimés 1 à 2 comprimés 3 fois par jour en fonction des douleurs	none	UNREAD_TEXT: fonction	1-2	TID		
 spasfon lyoc jusqu'à 6 fois par jour en fonction des douleurs qsp 10 jours	none	UNREAD_TEXT: jusqu'à		6 times daily		
@@ -1521,7 +1521,7 @@ tahor 10 milligrammes 1 comprimés le soir pendant 3 mois	90		1	QPM	3 M
 tamiflu 75 milligrammes 1 gélule matin midi et soir pendant 5 jours	15		1	TID	5 D	
 tamsulosine 0,4 mig/ milligrammes 1 gélule par jour pendant 1 mois	none	UNREAD_TEXT: 0,4	1	OD	1 M	
 tamsulosine 0,4 milligrammes 1 gélule par jour pendant 1 mois	30		1	OD	1 M	
-tamsulosine lp 0,4 milligrammes 1 par jour traitement pour 3 mois	90		1	OD	3 M	
+tamsulosine lp 0,4 milligrammes 1 par jour traitement pour 3 mois	none	UNREAD_TEXT: 0,4 milligrammes 1			3 M	
 tanganil 500 milligrammes 1 comprimé matin midi soir au milieu des repas adapter en fonction des vertiges pendant 2 semaines	none	UNREAD_TEXT: milieu	1	TID	2 W	
 tansulauzine 0,4 milligrammes 1 gélule par jour pendant 1 mois	30		1	OD	1 M	
 tavanic 500 milligrammes 1 comprimé par jour pendant 21 jours	21		1	OD	21 D	
@@ -1538,7 +1538,7 @@ teralithe 250 milligrammes / le serveur de dialogue met beaucoup de temps à com
 teralithe 250 milligrammes 1 comprimé matin midi et soir pendant 4 semaines à prendre pendant les repas	84		1	TID	4 W	
 teralithe 250 milligrammes 1 comprimé matin midi et soir à prendre pendant le repas	none	NO_LENGTH	1	TID		
 teralithe 250 milligrammes 1 comprimé matin midi et soir à prendre pendant le repas pendant 4 semaines	84		1	TID	4 W	
-teralithe 250 milligrammes 2 comprimés matin et soir pendant 1 mois à renouveler 3 fois	none	UNREAD_TEXT: renouveler	2		1 M	
+teralithe 250 milligrammes 2 comprimés matin et soir pendant 1 mois à renouveler 3 fois	120		2	BID	1 M	
 teralithe 250 milligrammes en comprimés 2 le matin et 2 le soir pendant 4 semaines	none	TWO_READINGS			4 W	
 teralithe lp 400 milligrammes 3 comprimés le soir au coucher pendant 1 mois	90		3	QPM	1 M	
 tercian 1 demi comprimé le matin et le soir pendant 1 mois	30		0.5	BID	1 M	
@@ -1618,8 +1618,8 @@ tégrétol lp 400 milligrammes 1 comprimé matin et soir	none	NO_LENGTH	1	BID
 ténofovir 245 milligrammes en comprimés à prendre après les repas 1 comprimé le soir pendant 2 semaines puis stop	none	TWO_READINGS			2 W	
 téral/	none	NO_DOSE				
 ulcar 1 gramme 1 sachet matin midi et soir pendant quatr/ 4 semaines à prendre avant les repas	none	UNREAD_TEXT: 4	1	TID		
-ultraproct en pommade 3 prises euh le premier jour puis 2 prises le pre/ le deuxième jour pendant 3 semaines	none	UNREAD_TEXT: 2			3 W	
-ultraproct pommade 3 applications par jour le premier jour et 2 applications le deuxième jour pendant 3 semaines	none	UNREAD_TEXT: deuxième	3	OD	22 D	
+ultraproct en pommade 3 prises euh le premier jour puis 2 prises le pre/ le deuxième jour pendant 3 semaines	none	UNREAD_TEXT: 2				
+ultraproct pommade 3 applications par jour le premier jour et 2 applications le deuxième jour pendant 3 semaines	none	UNREAD_TEXT: le deuxième jour	3			
 ulé	none	NO_DOSE				
 un alfa 1,5 microgramme le midi au cours du repas pendant 14 jours	none	UNREAD_TEXT: un alfa		OD	14 D	
 un/ 1 gélule le matin la première semaine 1 gélule le matin et soir la deuxième semaine 1 gélule le matin 1 gélule le midi et 1 gélule le soir pendant la troisième semaine quatrimème semaine et cinquième semaine ah putain mais il y a 2 mois encore	none	UNREAD_TEXT: semaine				
@@ -1629,18 +1629,18 @@ unicordium 200 milligrammes commencer avec 1 comprimé par jour pendant 1 mois	n
 urapidil	none	NO_DOSE				
 urapidil 60 milligrammes 1 comprimé à 16 heures ou le soir éviter le sel pendant 2 jours	none	UNREAD_TEXT: 16	1	QPM	2 D	
 uvedose 100 mille ui 1 fois à renouveler selon la sévérité de la carence traitement pour 3 semaines	none	UNREAD_TEXT: renouveler				
-vaccin twinrix 1 injection aujourd'hui à renouveler dans 6 mois	none	UNREAD_TEXT: renouveler	1			
+vaccin twinrix 1 injection aujourd'hui à renouveler dans 6 mois	none	UNREAD_TEXT: à renouveler dans 6 mois	1			
 valaciclovir 500 milligrammes 2 comprimés 3 fois par jour pendant 7 jours	42		2	TID	7 D	
 vastarel 35 milligrammes 3 comprimés par jour en 3 prises pendant 5 semaines	105		3	OD	5 W	
 vastarel 35 milligrammes le matin pendant 3 mois	none	STRENGTH_UNKNOWN		QAM	3 M	
 vastarel 35 milligrammes pendant 3 mois tous les matins	none	UNREAD_TEXT: tous			3 M	
 vastarel 35 milligrammes prendre 2 comprimés par jour pendant 2 mois	120		2	OD	2 M	
 vastarel 35 milligrammes tous les matins pendant 3 mois	none	UNREAD_TEXT: tous			3 M	
-ventoline 1 bouffée en cas de crise à renouveler si nécessaire maximum 6 bouffer par jour pendant 1 mois	none	UNREAD_TEXT: cas	1		1 M	
+ventoline 1 bouffée en cas de crise à renouveler si nécessaire maximum 6 bouffer par jour pendant 1 mois	none	UNREAD_TEXT: en cas de crise	1		1 M	
 ventoline 100 microgrammes 2 bouffées à 7 heures 30 2 bouffées	none	UNREAD_TEXT: 7				
 ventoline 100 microgrammes 2 bouffées à 7 heures 30 à 23 heures si nécessaire 2 bouffées la nuit durée du traitement 3 mois	none	UNREAD_TEXT: 7				
 ventoline 2 bouffées 2 fois par jour pendant 1 semaine	28		2	BID	1 W	
-ventoline aérosone 1 à 2 bouffées par jour en cas de crise traitement pour 1 mois	none	UNREAD_TEXT: cas	1-2	OD	1 M	
+ventoline aérosone 1 à 2 bouffées par jour en cas de crise traitement pour 1 mois	none	UNREAD_TEXT: en cas de crise	1-2	OD	1 M	
 veuillez recommencer collercal/ calciférol 100 mille	none	NO_DOSE				
 vibramycine 2 comprimés à 100 milligrammes par jour en une prise pendant 7 jours	14		2	OD	7 D	
 victoza 1 injection par jour pendant 30 jours	30		1	OD	30 D	
@@ -1650,7 +1650,7 @@ viread 245 milligrammes en comprimés à prendre après les repas 1 comprimé le
 viread 245 milligrammes en comprimés à prendre après les repas 1 comprimé le soir pendant 2 semaines puis stop	none	TWO_READINGS			2 W	
 viread 245 milligrammes en forme comprimés à prendre après les repas 1 comprimé le soir pendant 2 semaines	none	UNREAD_TEXT: forme			2 W	
 virlix 1 comprimé le matin pendant 7 jours	7		1	QAM	7 D	
-vitamine b12 3 ampoules par semaine pendant 2 mois	27		3	Q1Week	2 M	
+vitamine b12 3 ampoules par semaine pendant 2 mois	none	UNREAD_TEXT: 3 ampoules par semaine			2 M	
 vitamine c 1 comprimé effervescent par jour pendant 3 mois	90		1	OD	3 M	
 vitamine c 1 comprimé effervescent tous les jours pendant 3 mois	90		1	OD	3 M	
 vitamine c effervescent 1 comprimé dans 1 verre d'eau 1 fois par jour quantité suffisante pour 3 mois	none	UNREAD_TEXT: suffisante	1	OD		
@@ -1663,10 +1663,10 @@ voltarene 50 milligrammes 1 comprimé matin midi et soir au moment des repas pen
 voltarene 50 milligrammes 1 comprimés matin midi et soir pendant 2 mois	180		1	TID	2 M	
 voltarène 1 pourcent en gel 1 application le soir pendant 4 semaines	28		1	QPM	4 W	
 voltarène 1 pourcent en pommade 1 application le soir	none	NO_LENGTH	1	QPM		
-vucagen kit 1 injection en i m en cas d'hypoglycémie sévère apr/ avec impossibilité de resucrage oral quantité suffisante pour 3 mois	none	UNREAD_TEXT: i	1			
-warfarine 5 milligrammes le soir 1 fois puis 7 milligrammes le soir à partir du deuxième jour pendant 3 mois	none	UNREAD_TEXT: 1			90 D	
-warfarine 5 milligrammes le soir le premier jour 7 milligrammes le soir le deuxième jour pendant 3 mois	none	UNREAD_TEXT: deuxième		QPM	91 D	
-warfarine 5 milligrammes le soir le premier jour puis 7 milligrammes le soir le deuxième jour traitement pour 2 jours seulement	none	UNREAD_TEXT: deuxième		QPM	3 D	
+vucagen kit 1 injection en i m en cas d'hypoglycémie sévère apr/ avec impossibilité de resucrage oral quantité suffisante pour 3 mois	none	UNREAD_TEXT: en cas d'hypoglycémie	1			
+warfarine 5 milligrammes le soir 1 fois puis 7 milligrammes le soir à partir du deuxième jour pendant 3 mois	none	UNREAD_TEXT: 1				
+warfarine 5 milligrammes le soir le premier jour 7 milligrammes le soir le deuxième jour pendant 3 mois	none	UNREAD_TEXT: le deuxième jour				
+warfarine 5 milligrammes le soir le premier jour puis 7 milligrammes le soir le deuxième jour traitement pour 2 jours seulement	none	LENGTH_UNCLEAR		QPM		
 xanax 0,25 milligrammes 1 comprimé 2 fois par jour si besoin pendant 3 mois	180		1	BID	3 M	
 xanax 0,5 milligramme 2 comprimés renouvelables 3 fois en 12 heures traitement pendant 4 mois	none	NO_FREQUENCY	2			
 xanax 0,5 milligrammes 2 comprimés renouvelables 3 fois en 12 heures traitement pendant 4 mois	none	NO_FREQUENCY	2			
@@ -1691,7 +1691,7 @@ zolmitriptan 2,5 milligrammes comprimés orodispersibles 1 comprimé dès l'appa
 zoloft 1 gélule le matin quantité suffisante pour 3 mois	none	UNREAD_TEXT: suffisante	1	QAM		
 zolpidem 1 comprimé le soir au coucher pendant 4 semaines	28		1	QPM	4 W	
 zomigoro 2,5 milligrammes comprimés orodispersible 1 comprimé dès l'apparition du mal de tête	none	UNREAD_TEXT: dès	1			
-zopiclone 7,5 milligrammes 1 comprimé le soir au coucher en 1 seule prise en cas de besoin traitement pour 3 mois	90		1	QPM	3 M	
+zopiclone 7,5 milligrammes 1 comprimé le soir au coucher en 1 seule prise en cas de besoin traitement pour 3 mois	none	TWO_READINGS	1		3 M	
 zovirax 800 milligrammes 5 comp/primés par jour pendant 10 jours	none	UNREAD_TEXT: 5 comp		OD	10 D	
 zyloric 100 milligrammes 1 comprimé le matin 1 comprimé le soir pour 14 jours	28		1	BID	14 D	
 zyloric 100 milligrammes 1 comprimé le matin et le soir pendant 2 semaines	28		1	BID	2 W	

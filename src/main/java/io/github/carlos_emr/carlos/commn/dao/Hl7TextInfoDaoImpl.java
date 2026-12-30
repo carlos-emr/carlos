@@ -446,6 +446,18 @@ public class Hl7TextInfoDaoImpl extends AbstractDaoImpl<Hl7TextInfo> implements 
                 """, Integer.class).setParameter("labNos", labNos).getResultList();
     }
 
+    @Override
+    public List<Integer> findLabIdsWithRelatedRows(Collection<Integer> labNos) {
+        if (labNos.isEmpty()) return List.of();
+        return entityManager.createQuery("""
+                select distinct b.labNumber from Hl7TextInfo b
+                 where b.labNumber in :labNos
+                   and (exists (select 1 from Hl7TextInfo a
+                                 where a.accessionNumber = b.accessionNumber and b.accessionNumber <> '' and a.id <> b.id)
+                        or exists (select 1 from Hl7TextInfo c where c.labNumber = b.labNumber and c.id <> b.id))
+                """, Integer.class).setParameter("labNos", labNos).getResultList();
+    }
+
     @SuppressWarnings("unchecked")
     @Override
     public List<Object[]> findByDemographicId(Integer demographicNo) {

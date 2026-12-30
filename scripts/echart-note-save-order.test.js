@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const { chartActionUrlSource } = require('./lib/chart-action-url-source');
-const source = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/newCaseManagementView.js.jsp'), 'utf8');
+const source = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/newCaseManagementView.js'), 'utf8');
 const chartHelper = chartActionUrlSource(source);
 const start = source.indexOf('    var ajaxRequest;');
 const end = source.indexOf('    function submitIssue(', start);
@@ -18,6 +18,7 @@ function harness() {
   const fields = { unresolvedIssues: {}, newIssueId: { value: '42' }, issueAutocomplete: { value: 'fixture' },
     observationDate: { value: 'date' } };
   const context = {
+    chartSettings: {},
     caseNote: 'editor1', noteEditRequest: 0, demographicNo: '123', ctx: '/carlos', chartContext: '', savingNoteError: 'save failed',
     document: { forms: { caseManagementEntryForm: { method: {}, ajax: {} } } },
     Form: { serialize: () => 'fixture=form' },
@@ -378,7 +379,7 @@ for (const values of [['1', '12'], ['', '']]) {
   }
 }
 
-for (const failure of ['503', 'unacknowledged 200', 'different patient', 'setup']) {
+for (const failure of ['503', 'unacknowledged 200', 'partial panel', 'different patient', 'setup']) {
   test(`full-chart ${failure} retains the editor and permits retry`, () => {
     const h = switchHarness();
     const errors = [];
@@ -403,9 +404,11 @@ for (const failure of ['503', 'unacknowledged 200', 'different patient', 'setup'
       if (failure === '503') h.updates[0].onFailure({status: 503});
       else {
         h.context.DOMParser = class {
-          parseFromString() { return {getElementById: () => failure === 'different patient' ? {getAttribute: () => '999'} : null}; }
+          parseFromString() { return {getElementById: () => failure === 'unacknowledged 200'
+            ? null : {getAttribute: () => failure === 'different patient' ? '999' : '123'}}; }
         };
-        h.updates[0].onSuccess({status: 200, responseText: '<html>login or wrong chart</html>'});
+        h.updates[0].onSuccess({status: 200, responseText: failure === 'partial panel'
+          ? '<div id="encMainDiv">incomplete' : '<div></div><!--carlos-chart-panel-end-->'});
       }
       h.updates[0].onComplete();
     }
@@ -497,9 +500,9 @@ test('the first chart load succeeds before a note form or editor exists', () => 
   vm.runInContext(source.slice(source.indexOf('    var fullChart ='), source.indexOf('    var socHistoryLabel;')), h.context);
   h.context.viewFullChart(false);
   assert.equal(h.context.noteSwitchSavePending, true);
-  h.updates[0].onSuccess({status: 200, responseText: 'initial chart'});
+  h.updates[0].onSuccess({status: 200, responseText: 'initial chart<!--carlos-chart-panel-end-->'});
   h.updates[0].onComplete();
-  assert.deepEqual(replacements, ['initial chart']);
+  assert.deepEqual(replacements, ['initial chart<!--carlos-chart-panel-end-->']);
   assert.equal(h.context.noteSwitchSavePending, false);
 });
 

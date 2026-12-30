@@ -606,7 +606,7 @@ the host's own configured name back to it.
 For evaluation, training, and development installs, the installer can fill
 the new database with a fictitious practice: about 3000 fake patients (every
 name carries a `FAKE-` prefix), demonstration providers, appointments,
-clinical notes, labs, prescriptions, 60 clearly-fake referral specialists,
+clinical notes, labs, medications, fictional referral specialists,
 and a small set of synthetic Administration fixtures (labelled
 `Local Test -`: billing CSS styles, an inbox forwarding rule,
 patient-independent eForms, referral doctors, a report template, query
@@ -619,7 +619,13 @@ it later by hand:
 sudo carlos-ctl demo-data
 ```
 
-What it does — and refuses to do:
+Ontario and Other use the [Ontario training practice](ontario-demo.md).
+It includes 3,000 charts, 602 prior chart summaries among 3,651 PDF reports,
+and 1,154 saved referrals. British Columbia retains the BC dataset and its
+own documents. Install on a fresh training system to get the new charts.
+Existing databases keep their data across upgrades.
+
+The following safeguards apply.
 
 - **Empty databases only.** The load refuses to run against any database
   that already holds a demographic record. There is no force flag.
@@ -630,8 +636,8 @@ What it does — and refuses to do:
   `professionalSpecialists`, and their `serviceSpecialists` links) with the
   fake demonstration list, so demo systems never carry the real physician
   directory.
-- **Once.** A completed load leaves a marker table; re-runs (including
-  `dpkg-reconfigure carlos-emr`) are no-ops.
+- **Once.** A completed load leaves a marker table. Repeating the load
+  skips the SQL and restores missing packaged reports. Existing files are preserved.
 - **No removal short of destruction.** The only supported way to get the
   demonstration data out is `carlos-ctl destroy-data` and re-provisioning.
 

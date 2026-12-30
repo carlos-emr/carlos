@@ -354,6 +354,18 @@ completed imports. A clinic that relied on site assignments to restrict billing
 with multisite mode disabled must enable multisite mode and verify access for its
 operators. [OSCAR 19 import guide](o19-import-deb.md)
 
+## Explicit consent on MEDITECH reports
+
+When a MEDITECH report carries `Y` in ZPD-3, the full lab viewer and the classic
+inbox preview show **(BLOCKED)** beside each result, including narrative text.
+The tooltip says “Do Not Disclose Without Explicit Patient Consent”. The advisory
+leaves the result visible. An absent or empty indicator or `N` leaves it unmarked.
+[#7369](https://github.com/carlos-emr/carlos/issues/7369)
+
+**Generated PDFs.** The standard results table includes `BLOCKED` in the status
+column for marked results. Narrative sections have no such column and do not
+print the advisory. Check the full report in CARLOS before sharing a PDF.
+
 ## Unlinking a lab archives the readings it filed
 
 Unlinking a lab report from a patient (Unlink on the lab page) now also archives the

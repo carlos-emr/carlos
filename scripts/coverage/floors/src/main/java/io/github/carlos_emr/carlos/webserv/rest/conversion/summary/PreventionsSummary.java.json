@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/summary/PreventionsSummary.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 78,
+    "executableLines": 79,
     "lines": 100.0,
     "instructions": 96.22641509433963,
     "branches": 76.47058823529412,
-    "sourceBlob": "88a56858d1ca4d93ff2ef054a8579d3f54840efb"
+    "sourceBlob": "36b97a767af891487f36d6e395b3e374d845caac"
   },
-  "evidenceSha256": "103d5de7f923d69897fed0a002690f95ec49232d1d965baed8ff24955c5b5221"
+  "evidenceSha256": "7e780ba30b1d5313dfba520bbc4475ef98720ad3981e121523285bb252c704d1"
 }

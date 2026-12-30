@@ -10,7 +10,7 @@ const test = require('node:test');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const source = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/newCaseManagementView.js.jsp'), 'utf8');
+const source = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/newCaseManagementView.js'), 'utf8');
 const start = source.indexOf('    function getMonthIdx(');
 const end = source.indexOf('    var pastObservationDateError;', start);
 assert.ok(start > 0 && end > start, 'getMonthIdx() and validDate() were not found');

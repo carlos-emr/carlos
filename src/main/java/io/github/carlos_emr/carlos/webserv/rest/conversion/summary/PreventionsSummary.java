@@ -131,7 +131,7 @@ public class PreventionsSummary implements Summary {
         try {
             pf.getMessages(p);
         } catch (Exception dsException) {
-            //do nothing for now
+            throw new PreventionSourceUnavailableException(dsException);
         }
 
         //create list of preventions

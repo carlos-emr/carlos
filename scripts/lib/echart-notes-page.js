@@ -29,6 +29,9 @@ function markup(source) {
 }
 
 const chartNotes = fs.readFileSync(path.join(WEB, 'WEB-INF/jsp/casemgmt/ChartNotes.jsp'), 'utf8');
+// Use the actual JSP trailers so changing either end of the protocol breaks the browser tests.
+const panelEnd = chartNotes.trimEnd().split('\n').pop();
+const batchEnd = fs.readFileSync(path.join(WEB, 'WEB-INF/jsp/casemgmt/ChartNotesAjax.jsp'), 'utf8').trimEnd().split('\n').pop();
 const layoutScript = fs.readFileSync(path.join(WEB, 'js/encounterLayout.js'), 'utf8');
 const PROVIDERS = [['900001', 'FAKE-Smith, Anna'], ['900002', 'FAKE-Jones, <b>Ben</b> & Co']];
 const ISSUES = [['12', 'FAKE Diabetes'], ['13', 'FAKE Asthma']];
@@ -57,7 +60,7 @@ function chartNotesPanel(draftId = '') {
     panel = panel.replace(row, () => rows.map(([value, label]) => '<li><label><input type="checkbox" '
       + `name="${name}" value="${value}" data-note-action="check"/> ${escape(label)}</label></li>`).join(''));
   }
-  return panel;
+  return panel + panelEnd;
 }
 
 /** The box in which an item of the medical, social or other history is added and edited. */
@@ -69,17 +72,18 @@ function historyBox() {
   return markup(layout.slice(start, end)) + '</form></div>';
 }
 
-/** The chart script, as the server sends it for a provider with English messages. */
-function chartScript() {
-  const source = fs.readFileSync(path.join(WEB, 'js/newCaseManagementView.js.jsp'), 'utf8');
-  const labels = Object.fromEntries([...source.matchAll(/<fmt:message\b[^>]*>/g)].map(([tag]) =>
-    [/var="([^"]+)"/.exec(tag)?.[1], messages[/key="([^"]+)"/.exec(tag)[1]]]));
-  return source.replace(/<%--[\s\S]*?--%>/g, '').replace(/<%[\s\S]*?%>/g, '').replace(/<fmt:[^>]*>/g, '')
-    .replace(/\$\{carlos:forJavaScriptBlock\((\w+)\)\}/g, (expression, name) => JSON.stringify(labels[name]).slice(1, -1));
+/** Read only the localized data attributes for the fixture's fixed script tag. */
+function chartMessageAttributes() {
+  const source = fs.readFileSync(path.join(WEB, 'WEB-INF/jsp/casemgmt/caseManagementScript.jspf'), 'utf8');
+  const labels = Object.fromEntries([...source.matchAll(/<fmt:message key="([^"]+)" var="([^"]+)"\/>/g)]
+    .map(([, key, name]) => [name, messages[key]]));
+  const fields = [...source.matchAll(/(data-[a-z-]+)="\$\{carlos:forHtmlAttribute\((\w+)\)\}"/g)];
+  if (!fields.length) throw new Error('The chart script has no localized data attributes');
+  return fields.map(([, field, name]) => `${field}="${attribute(labels[name])}"`).join(' ');
 }
 
 /** The first page of a chart's notes: one older note and the editor the server opened. */
-function firstNotes({text = '\n[25-Dec-2026 .: ]\n', id = '0', reason = '\n[25-Dec-2026 .: ]\n'} = {}) {
+function firstNotes({text = '\n[25-Dec-2026 .: ]\n', id = '0', templates = [], reason = '\n[25-Dec-2026 .: ]\n'} = {}) {
   return `<div id="nc1" class="note"><div id="n501"><div id="txt501">FAKE older note</div></div></div>
     <div id="nc0${id}" class="note"><input type="hidden" id="signed${id}" value="false"><input type="hidden" id="full${id}" value="true">
     <input type="hidden" id="bgColour${id}" value="color:#000000;background-color:#CCCCFF;"><input type="hidden" id="editWarn${id}" value="false">
@@ -87,14 +91,15 @@ function firstNotes({text = '\n[25-Dec-2026 .: ]\n', id = '0', reason = '\n[25-D
     <div class="sig" id="sig${id}">${noteIssues(id)}</div></div></div>
     <div hidden data-note-batch data-size="1" data-offset="0" data-max-id="1" data-found="${id !== '0'}" data-saved-id="${id}"
     data-initial="true" data-restored-draft-pending="false" data-locked="false" data-same-user="false" data-lock-address=""
-    data-single-line="false" data-reason="${attribute(reason)}"></div>`;
+    data-single-line="false" data-reason="${attribute(reason)}">${templates.map(name =>
+      `<span data-template="${attribute(name)}"></span>`).join('')}</div>${batchEnd}`;
 }
 
 /** The notes behind the first page, as one batch. */
 function olderNotes() {
   return `<div id="nc202" class="note"><div id="n400"><div id="txt400">FAKE oldest note</div></div></div>
     <div hidden data-note-batch data-size="1" data-offset="20" data-max-id="2" data-found="false" data-saved-id="0"
-    data-initial="false"></div>`;
+    data-initial="false"></div>${batchEnd}`;
 }
 
 function attribute(text) {
@@ -125,7 +130,8 @@ const SCRIPTS = ['library/jquery/jquery-3.7.1.min.js', 'library/jquery/jquery-ui
 function chartPage(draftId) {
   return `<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="/css/encounterStyles.css">${SCRIPTS.map(file => `<script src="/${file}"></script>`).join('')}
     <script data-chart-context="">window.carlosChartContext = '';</script>
-    <script src="/js/newCaseManagementView.js.jsp"></script></head>
+    <script src="/js/newCaseManagementView.js" data-show-family-doctor="true"
+      data-show-referring-doctor="false" ${chartMessageAttributes()}></script></head>
     <body><div id="notCPP">${chartNotesPanel(draftId)}</div>${historyBox()}
     <script>var appointmentNo = '0', unsavedNoteWarning = 'FAKE unsaved note warning', msgDraftSaved = 'Draft Saved',
       fullChartMsg = 'View Full Chart', quickChartMsg = 'View Quick Chart',
@@ -175,9 +181,6 @@ async function openChart(browser, answers) {
     const url = new URL(route.request().url());
     const file = path.join(WEB, url.pathname);
     if (url.pathname === '/chart') return route.fulfill({contentType: 'text/html', body: chartPage(answers.draftId)});
-    if (url.pathname === '/js/newCaseManagementView.js.jsp') {
-      return route.fulfill({contentType: 'text/javascript', body: chartScript()});
-    }
     if (url.pathname.endsWith('.js') && fs.existsSync(file)) {
       return route.fulfill({contentType: 'text/javascript', body: fs.readFileSync(file)});
     }

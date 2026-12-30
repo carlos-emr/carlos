@@ -69,8 +69,8 @@ unprivileged account behind an nginx/ModSecurity front door.
 - Demo data (`demo.sql`, `unDemo.sql`) — legacy OSCAR demo data, development
   only; never load it on a system that will hold patient information. The
   supported demo dataset for the deb install is the optional
-  `carlos-ctl demo-data` load (see `docs/install-deb.md`), built from
-  `.devcontainer/db/scripts/development.sql`.
+  `carlos-ctl demo-data` load (see `docs/install-deb.md`), built from the
+  [Ontario generator](../docs/ontario-demo.md) or the BC snapshot.
 - Optional eForm templates and helpers (`FIT.sql`, `ndss.sql`, `ontarioLab.sql`, `Document/`,
   `labDecisionSupport.js`, `editControl2.js`). The Rourke Baby Record is licensed work and comes from
   `legacy-eforms/` of `github.com/carlos-emr/carlos-forms-rourke`.

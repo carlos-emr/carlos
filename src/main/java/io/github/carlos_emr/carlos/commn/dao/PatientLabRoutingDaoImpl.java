@@ -54,6 +54,8 @@ import io.github.carlos_emr.carlos.commn.model.MdsOBX;
 import io.github.carlos_emr.carlos.commn.model.MdsZRG;
 import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 @Repository
 public class PatientLabRoutingDaoImpl extends AbstractDaoImpl<PatientLabRouting> implements PatientLabRoutingDao {
@@ -152,6 +154,7 @@ public class PatientLabRoutingDaoImpl extends AbstractDaoImpl<PatientLabRouting>
     }
 
     @Override
+    @Transactional(propagation = Propagation.SUPPORTS)
     public List<PatientLabRouting> findByLabNoAndLabType(int labNo, String labType) {
         return reportRoutings(labNo, labType).getResultList();
     }

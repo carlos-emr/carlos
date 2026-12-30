@@ -13,6 +13,7 @@
  */
 package io.github.carlos_emr.carlos.provider.web;
 
+import io.github.carlos_emr.carlos.commn.model.Demographic;
 import org.mockito.ArgumentCaptor;
 import org.mockito.ArgumentMatchers;
 import org.mockito.Mockito;
@@ -355,7 +356,9 @@ class ProviderPropertyActionFullFormUnitTest {
         try (var servlet = mockStatic(ServletActionContext.class); var patients = mockStatic(RxPatientData.class)) {
             servlet.when(ServletActionContext::getRequest).thenReturn(open);
             servlet.when(ServletActionContext::getResponse).thenReturn(response);
-            var patient = mock(RxPatientData.Patient.class);
+            Demographic chart = new Demographic();
+            chart.setDemographicNo(2);
+            var patient = new RxPatientData.Patient(chart);
             patients.when(() -> RxPatientData.getPatient(viewer, 2)).thenReturn(patient);
             var action = new RxChoosePatient2Action();
             assertThat(action.execute()).isEqualTo("success");

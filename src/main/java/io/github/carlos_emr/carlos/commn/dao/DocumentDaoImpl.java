@@ -43,6 +43,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 import com.google.common.collect.Lists;
@@ -55,16 +56,24 @@ import io.github.carlos_emr.carlos.commn.model.Document;
 import io.github.carlos_emr.carlos.commn.model.EFormDocs;
 import io.github.carlos_emr.carlos.documentManager.dto.DocumentListItemDTO;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil.EDocSort;
 
 @Repository
 public class DocumentDaoImpl extends AbstractDaoImpl<Document> implements DocumentDao {
+    private static final int BATCH_SIZE = 500;
+
     @Override
+    @Transactional(readOnly = true)
     public Set<Integer> findExistingDocumentNos(Collection<Integer> documentNos) {
+        if (documentNos == null || documentNos.isEmpty()) {
+            return Set.of();
+        }
+        List<Integer> distinctIds = documentNos.stream().filter(Objects::nonNull).distinct().toList();
         Set<Integer> existing = new HashSet<>();
-        for (var batch : Lists.partition(List.copyOf(documentNos), 500)) {
+        for (var batch : Lists.partition(distinctIds, BATCH_SIZE)) {
             existing.addAll(entityManager.createQuery(
                             "select d.documentNo from Document d where d.documentNo in :ids", Integer.class)
                     .setParameter("ids", batch).getResultList());

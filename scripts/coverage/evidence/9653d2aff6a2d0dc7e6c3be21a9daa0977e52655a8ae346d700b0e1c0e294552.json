@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "3919650bd8dc6d6bd801b84c6bc76c9577f905cf",
+  "comparisonSha256": "a08780d6c2e38f9d2dacb20c6d761fdef5ff7d57174a625b82409fafcdd35171",
+  "baselineCommit": "2e9451c3198343274af85155bb0a2f19c56093a4",
+  "baselineSourceTree": "3919650bd8dc6d6bd801b84c6bc76c9577f905cf",
+  "baselineReportSha256": "5193eb5881907a556a0ba25cab9205894d520f7960bc422c82d2393f80b94b97",
+  "baselineLane": "Focused #7772 response filters on JDK 25 with JaCoCo 0.8.16. 770 passed, 0 skipped, failures or errors across CsrfGuardScriptInjectionFilterUnitTest, ResponseSanitizationFilterUnitTest, ResponseFilterLifecycleIntegrationTest, ResponseSanitizationFilterTomcatIntegrationTest, CsrfGuardForwardCharsetTomcatIntegrationTest.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/app/CsrfGuardScriptInjectionFilter.java": {
+      "executableLines": 193,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 99.05660377358491,
+      "sourceBlob": "fc8ec3309c3f93aa19584b31f2158a64b88589fd"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/ResponseSanitizationFilter.java": {
+      "executableLines": 20,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "9e434a89b456002eb1daccbac6d7539c85b5414a"
+    }
+  }
+}

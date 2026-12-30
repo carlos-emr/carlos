@@ -101,11 +101,11 @@ for (const [label, mutate] of [
 
 // Exercise both actual browser functions. The observer stops execution exactly
 // after CarlosAjax receives the release, before unrelated layout teardown.
-const chartJs = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/newCaseManagementView.js.jsp'), 'utf8');
+const chartJs = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/newCaseManagementView.js'), 'utf8');
 const functionBody = (begin, end) => {
   const first = chartJs.indexOf(begin); const last = chartJs.indexOf(end, first + begin.length);
   assert(first >= 0 && last > first);
-  return chartJs.slice(first, last).replace(/<%[\s\S]*?%>/g, '');
+  return chartJs.slice(first, last);
 };
 const retireSource = functionBody('function removeLock(', 'var noteIssuesChanged') + '\n'
   + functionBody('function finishChangeToView(', 'function completeChangeToView(');

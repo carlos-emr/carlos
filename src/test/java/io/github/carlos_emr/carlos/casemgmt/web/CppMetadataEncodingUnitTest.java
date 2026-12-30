@@ -32,7 +32,7 @@ class CppMetadataEncodingUnitTest {
             "日本語 😀", "</script><img id=injected>", "literal%3Bvalue + 100%", ""})
     void shouldPreserveEditableMetadata_throughTheActualPrepareAndSaveFunctions(String value) throws Exception {
         Path root = Path.of(System.getProperty("basedir", System.getProperty("user.dir")));
-        Path script = root.resolve("src/main/webapp/js/newCaseManagementView.js.jsp");
+        Path script = root.resolve("src/main/webapp/js/newCaseManagementView.js");
         String jsp = Files.readString(root.resolve("src/main/webapp/WEB-INF/jsp/casemgmt/viewNotes.jsp"));
         assertThat(jsp).contains("val = SafeEncode.forUriComponent(cme.getValue());")
                 .contains("value='<%= strNoteExts %>' context=\"javaScriptAttribute\"");

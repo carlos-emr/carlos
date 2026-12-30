@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
-const source = fs.readFileSync('src/main/webapp/js/newCaseManagementView.js.jsp', 'utf8');
+const source = fs.readFileSync('src/main/webapp/js/newCaseManagementView.js', 'utf8');
 function section(from, to) { return source.slice(source.indexOf(from), source.indexOf(to, source.indexOf(from))); }
 test('template closures preserve hostile names and legacy module commands still dispatch', () => {
   const name = "Patient's A&B + ü; <script>";

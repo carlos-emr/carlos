@@ -31,18 +31,13 @@
 <%--
     ChartNotesAjax.jsp — AJAX endpoint that returns rendered note HTML fragments.
 
-    Called by notesLoader() in newCaseManagementView.js.jsp via CarlosAjax.updater().
+    Called by notesLoader() in newCaseManagementView.js via CarlosAjax.updater().
     Returns a batch of notes (controlled by offset/numToReturn params) as HTML
     inserted into #encMainDiv.
-
-    The 1 MB buffer prevents Tomcat 11 response truncation during CSRF filter
-    forward dispatch (see ChartNotes.jsp for full explanation).
 
     @since 2006-01-01
 --%>
 
-<%@page buffer="1024kb" %>
-<% response.setBufferSize(1024 * 1024); %>
 <%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%@page import="io.github.carlos_emr.carlos.carlosrx.RxPageResolver" %>
 <%@page import="io.github.carlos_emr.carlos.casemgmt.common.NoteMarkdown" %>
@@ -206,7 +201,6 @@
     <%
         java.util.Map<NoteDisplay, Integer> chartTargets = SpringUtils.getBean(ChartNoteLinkLoader.class)
                 .load(loggedInInfo, notesToDisplay);
-        int idx = 0;
 
         //Notes list will contain all notes including most recently saved
         //we need to skip this one when displaying
@@ -251,10 +245,7 @@
          *  Else show all notes withing the user preference
          */
         ArrayList<Boolean> fullTxtFormat = new ArrayList<Boolean>(noteSize);
-        int pos;
-        idx = 0;
-
-        for (pos = noteSize - 1; pos >= 0; --pos) {
+        for (int pos = noteSize - 1; pos >= 0; --pos) {
             NoteDisplay cmNote = notesToDisplay.get(pos);
 
             if (cmNote.isCpp()) {
@@ -300,9 +291,6 @@
             }
         } //end of for loop
 
-        boolean fulltxt;
-        pos = noteSize - 1;
-
         String issuesToHide = CarlosProperties.getInstance().getProperty("encounter.hide_notes_with_issue", "");
         String[] is = issuesToHide.split(",");
 
@@ -310,7 +298,7 @@
         int currentNcId = 0;
         String strCurrentNcId = null;
         // begin for loop for rendering notes
-        for (idx = 0; idx < noteSize; ++idx) {
+        for (int idx = 0; idx < noteSize; ++idx) {
 
             NoteDisplay note = notesToDisplay.get(idx);
             noteStr = note.getNote();
@@ -344,8 +332,8 @@
             boolean formattedNote = renderMarkdown && note.isTypedEncounterNote();
             String rawNote = noteStr == null ? "" : noteStr;
             noteStr = SafeEncode.forHtml(noteStr);
-            fulltxt = fullTxtFormat.get(pos);
-            --pos;
+            // The first pass visits every note in reverse order, including emails skipped above.
+            boolean fulltxt = fullTxtFormat.get(noteSize - 1 - idx);
             bgColour = CaseManagementViewAction.getNoteColour(note);
             if (fulltxt && formattedNote) {
                 // The formatted note, then its stored text in a template: the editor takes the text
@@ -970,3 +958,5 @@
         return isLarge;
     }
 %>
+<%-- An HTML parser can auto-close a truncated data-note-batch. Check the raw end too. --%>
+<!--carlos-note-batch-end-->

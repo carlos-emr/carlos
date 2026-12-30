@@ -41,6 +41,7 @@ public class PreventionReportDisplay implements Comparable {
     public String lastDate = null;
     public int rank = 0;
     public String state = null;
+    public boolean papResultPending;
     public String numMonths = null;
     public String color = null;
     public String numShots = null;

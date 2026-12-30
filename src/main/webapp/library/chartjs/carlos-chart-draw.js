@@ -897,8 +897,13 @@
                             const element = elements[i];
                             if (!element) return;
                             const text = itemLabel(point, labels.format, labels.decimals, timeZone);
-                            ctx.fillText(text, element.x, element.y - 4);
-                            chart.carlosItemLabels.push({ text, x: element.x, y: element.y - 4, fontSize: size });
+                            // A shared medication axis leaves only 5% margin. Move just the label
+                            // inside the plot clip, allowing for both javaText and native shaping.
+                            const width = Math.max(textWidth(text, size), ctx.measureText(text).width);
+                            const inset = Math.min(width / 2 + 2, (area.right - area.left) / 2);
+                            const x = Math.max(area.left + inset, Math.min(element.x, area.right - inset));
+                            ctx.fillText(text, x, element.y - 4);
+                            chart.carlosItemLabels.push({ text, x, y: element.y - 4, fontSize: size });
                         });
                     });
                 }

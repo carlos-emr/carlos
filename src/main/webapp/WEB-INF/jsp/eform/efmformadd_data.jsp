@@ -159,7 +159,8 @@
 
     // A rendering is a new editing opportunity; a replay of its POST keeps the original identity.
     if (!"-1".equals(thisEForm.getDemographicNo())) {
-        thisEForm.setSubmissionToken(EFormSubmissionGuard.issue(session, thisEForm.getFid(), thisEForm.getDemographicNo()));
+        thisEForm.setSubmissionToken(EFormSubmissionGuard.issue(session, thisEForm.getFid(), thisEForm.getDemographicNo(),
+                null, thisEForm.measurementFields()));
     }
 
     /*
@@ -218,5 +219,5 @@
     // controls who can author templates. The shared policy limits the resources they can load.
     response.setHeader("Content-Security-Policy", EFormContentSecurityPolicy.RENDERED_FORM);
     response.setHeader("X-Content-Type-Options", "nosniff");
-    out.print(thisEForm.getFormHtml()); // CodeQL[java/xss] eform HTML is intentionally unencoded
+    out.print(thisEForm.renderForDisplay()); // CodeQL[java/xss] eform HTML is intentionally unencoded
 %>

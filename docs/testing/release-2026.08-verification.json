@@ -1791,6 +1791,7 @@
         "BillingOnFileAccessServiceIntegrationTest": 3,
         "BillingOnOutputFilenamesIntegrationTest": 3,
         "TimelineNoteDaoIntegrationTest": 8,
+        "DxAssociationRebuildDaoIntegrationTest": 3,
         "DefaultNoteServiceTimelineUnitTest": 14,
         "ScheduleTemplateLoaderIntegrationTest": 1,
         "StoredLabUploadIntegrationTest": 2,
@@ -9888,6 +9889,7 @@
         "SpecialistContactEditPersisterIntegrationTest": 4,
         "RptFormQueryIntegrationTest": 2,
         "TimelineNoteDaoIntegrationTest": 8,
+        "DxAssociationRebuildDaoIntegrationTest": 3,
         "ScheduleTemplateLoaderIntegrationTest": 1
       },
       "requiresEnvironment": [
@@ -9918,7 +9920,7 @@
         "-ntp",
         "test",
         "jacoco:report",
-        "-Dtest=MobilePersistenceIntegrationTest,UserPropertyDAOIntegrationTest,TimelineNoteDaoIntegrationTest,MariaDbDaoHarnessIntegrationTest,MeasurementDaoIntegrationTest,MeasurementsExtDaoIntegrationTest,ProviderLabRoutingDaoIntegrationTest,BillingONCHeader1DaoIntegrationTest,CaseManagementIssueDAOIntegrationTest,RxCorrectionSaveRollbackIntegrationTest,ConsultationListProjectionIntegrationTest,DemographicMergeMariaDbIntegrationTest,DemographicWebUnmergeIntegrationTest,SiteRenameClockMariaDbIntegrationTest,CaseManagementNoteLockMariaDbIntegrationTest,ConsultationArchiveDaoIntegrationTest,BilledProviderReportDaoIntegrationTest,LegacyLabUploadDaoIntegrationTest,LabRoutingLookupDaoIntegrationTest,Hl7TextInfoChainLockMariaDbIntegrationTest,LegacyLabNativeMariaDbIntegrationTest,ArchiveAuditTimestampIntegrationTest,Growth0To36FormPersistenceIntegrationTest,RehabStudyFormDaoIntegrationTest,EncounterFormDaoGroupedHistoryIntegrationTest,FixedJasperReportDaoIntegrationTest,PatientEndYearStatementIntegrationTest,PatientEndYearStatementTransactionIntegrationTest,DemographicIdentifierPreservationMariaDbIntegrationTest,ScheduleSyncMariaDbIntegrationTest,RxPrescribeMariaDbIntegrationTest,CdsImportedDispenseUnitResolverIntegrationTest,DrugDaoIntegrationTest,TicklerPatientAccessMariaDbIntegrationTest,ReportingPatientListAuditMariaDbIntegrationTest,SoapTokenHousekeepingDaoIntegrationTest,CaseManagementNoteLegacyFlagsMariaDbIntegrationTest,DemographicUpdateDaoTransactionIntegrationTest,IncomingDocumentQueuePreferenceIntegrationTest,ScheduleDateOverrideServiceIntegrationTest,BillingOnSiteVisibilityIntegrationTest,BillingOnInvoiceBalanceMariaDbIntegrationTest,BillingOnFileAccessServiceIntegrationTest,BillingOnOutputFilenamesIntegrationTest,LabMeasurementFilingQueueDaoIntegrationTest,FormBPMHDaoPersistenceIntegrationTest,SpecialistContactEditPersisterIntegrationTest,RptFormQueryIntegrationTest,ScheduleTemplateLoaderIntegrationTest,StoredLabUploadIntegrationTest,Oscar19ImportedTextMariaDbIntegrationTest,Oscar19ImportedBillingMariaDbIntegrationTest,PhoneSchemaMariaDbIntegrationTest,PhoneStorageCheckMariaDbIntegrationTest,PhoneNumberConversionMariaDbIntegrationTest,PhoneReviewDaoMariaDbIntegrationTest,MeasurementServiceWriteReadIntegrationTest,EFormInstanceServiceIntegrationTest,ConsultDocsDaoIntegrationTest",
+        "-Dtest=MobilePersistenceIntegrationTest,UserPropertyDAOIntegrationTest,DxAssociationRebuildDaoIntegrationTest,TimelineNoteDaoIntegrationTest,MariaDbDaoHarnessIntegrationTest,MeasurementDaoIntegrationTest,MeasurementsExtDaoIntegrationTest,ProviderLabRoutingDaoIntegrationTest,BillingONCHeader1DaoIntegrationTest,CaseManagementIssueDAOIntegrationTest,RxCorrectionSaveRollbackIntegrationTest,ConsultationListProjectionIntegrationTest,DemographicMergeMariaDbIntegrationTest,DemographicWebUnmergeIntegrationTest,SiteRenameClockMariaDbIntegrationTest,CaseManagementNoteLockMariaDbIntegrationTest,ConsultationArchiveDaoIntegrationTest,BilledProviderReportDaoIntegrationTest,LegacyLabUploadDaoIntegrationTest,LabRoutingLookupDaoIntegrationTest,Hl7TextInfoChainLockMariaDbIntegrationTest,LegacyLabNativeMariaDbIntegrationTest,ArchiveAuditTimestampIntegrationTest,Growth0To36FormPersistenceIntegrationTest,RehabStudyFormDaoIntegrationTest,EncounterFormDaoGroupedHistoryIntegrationTest,FixedJasperReportDaoIntegrationTest,PatientEndYearStatementIntegrationTest,PatientEndYearStatementTransactionIntegrationTest,DemographicIdentifierPreservationMariaDbIntegrationTest,ScheduleSyncMariaDbIntegrationTest,RxPrescribeMariaDbIntegrationTest,CdsImportedDispenseUnitResolverIntegrationTest,DrugDaoIntegrationTest,TicklerPatientAccessMariaDbIntegrationTest,ReportingPatientListAuditMariaDbIntegrationTest,SoapTokenHousekeepingDaoIntegrationTest,CaseManagementNoteLegacyFlagsMariaDbIntegrationTest,DemographicUpdateDaoTransactionIntegrationTest,IncomingDocumentQueuePreferenceIntegrationTest,ScheduleDateOverrideServiceIntegrationTest,BillingOnSiteVisibilityIntegrationTest,BillingOnInvoiceBalanceMariaDbIntegrationTest,BillingOnFileAccessServiceIntegrationTest,BillingOnOutputFilenamesIntegrationTest,LabMeasurementFilingQueueDaoIntegrationTest,FormBPMHDaoPersistenceIntegrationTest,SpecialistContactEditPersisterIntegrationTest,RptFormQueryIntegrationTest,ScheduleTemplateLoaderIntegrationTest,StoredLabUploadIntegrationTest,Oscar19ImportedTextMariaDbIntegrationTest,Oscar19ImportedBillingMariaDbIntegrationTest,PhoneSchemaMariaDbIntegrationTest,PhoneStorageCheckMariaDbIntegrationTest,PhoneNumberConversionMariaDbIntegrationTest,PhoneReviewDaoMariaDbIntegrationTest,MeasurementServiceWriteReadIntegrationTest,EFormInstanceServiceIntegrationTest,ConsultDocsDaoIntegrationTest",
         "-Dgroups=spring-context | mariadb-native",
         "-Dtest.forkCount=1",
         "-Dtest.reportsDirectory={run}/reports",
@@ -9977,6 +9979,7 @@
         "SpecialistContactEditPersisterIntegrationTest": 4,
         "RptFormQueryIntegrationTest": 2,
         "TimelineNoteDaoIntegrationTest": 8,
+        "DxAssociationRebuildDaoIntegrationTest": 3,
         "ScheduleTemplateLoaderIntegrationTest": 1,
         "StoredLabUploadIntegrationTest": 2,
         "Oscar19ImportedTextMariaDbIntegrationTest": 1,
@@ -10017,7 +10020,7 @@
         "-ntp",
         "test",
         "jacoco:report",
-        "-Dtest=MobilePersistenceIntegrationTest,UserPropertyDAOIntegrationTest,TimelineNoteDaoIntegrationTest,BcBillingNativeMariaDbIntegrationTest,BcBillingDaoTransactionIntegrationTest,BCAR2020FormSaveTransactionIntegrationTest,DemographicMergeMariaDbIntegrationTest,DemographicWebUnmergeIntegrationTest,SiteRenameClockMariaDbIntegrationTest,CaseManagementNoteLockMariaDbIntegrationTest,ConsultationArchiveDaoIntegrationTest,LabRoutingLookupDaoIntegrationTest,LegacyLabNativeMariaDbIntegrationTest,ArchiveAuditTimestampIntegrationTest,FormXmlImportServiceIntegrationTest,EFormApColumnLookupIntegrationTest,AppointmentDaySheetServiceIntegrationTest,AntenatalReportDaoIntegrationTest,EFormGroupDaoIntegrationTest,Growth0To36FormPersistenceIntegrationTest,RehabStudyFormDaoIntegrationTest,EncounterFormDaoGroupedHistoryIntegrationTest,FixedJasperReportDaoIntegrationTest,PatientEndYearStatementTransactionIntegrationTest,TeleplanExportMariaDbIntegrationTest,DemographicIdentifierPreservationMariaDbIntegrationTest,ScheduleSyncMariaDbIntegrationTest,RxPrescribeMariaDbIntegrationTest,CdsImportedDispenseUnitResolverIntegrationTest,DrugDaoIntegrationTest,TicklerPatientAccessMariaDbIntegrationTest,ReportingPatientListAuditMariaDbIntegrationTest,SoapTokenHousekeepingDaoIntegrationTest,CaseManagementNoteLegacyFlagsMariaDbIntegrationTest,DemographicUpdateDaoTransactionIntegrationTest,IncomingDocumentQueuePreferenceIntegrationTest,ScheduleDateOverrideServiceIntegrationTest,Hl7TextInfoChainLockMariaDbIntegrationTest,LabMeasurementFilingQueueDaoIntegrationTest,FormBPMHDaoPersistenceIntegrationTest,SpecialistContactEditPersisterIntegrationTest,RptFormQueryIntegrationTest,ScheduleTemplateLoaderIntegrationTest,StoredLabUploadIntegrationTest,Oscar19ImportedTextMariaDbIntegrationTest,PhoneSchemaMariaDbIntegrationTest,PhoneStorageCheckMariaDbIntegrationTest,PhoneNumberConversionMariaDbIntegrationTest,PhoneReviewDaoMariaDbIntegrationTest",
+        "-Dtest=MobilePersistenceIntegrationTest,UserPropertyDAOIntegrationTest,DxAssociationRebuildDaoIntegrationTest,TimelineNoteDaoIntegrationTest,BcBillingNativeMariaDbIntegrationTest,BcBillingDaoTransactionIntegrationTest,BCAR2020FormSaveTransactionIntegrationTest,DemographicMergeMariaDbIntegrationTest,DemographicWebUnmergeIntegrationTest,SiteRenameClockMariaDbIntegrationTest,CaseManagementNoteLockMariaDbIntegrationTest,ConsultationArchiveDaoIntegrationTest,LabRoutingLookupDaoIntegrationTest,LegacyLabNativeMariaDbIntegrationTest,ArchiveAuditTimestampIntegrationTest,FormXmlImportServiceIntegrationTest,EFormApColumnLookupIntegrationTest,AppointmentDaySheetServiceIntegrationTest,AntenatalReportDaoIntegrationTest,EFormGroupDaoIntegrationTest,Growth0To36FormPersistenceIntegrationTest,RehabStudyFormDaoIntegrationTest,EncounterFormDaoGroupedHistoryIntegrationTest,FixedJasperReportDaoIntegrationTest,PatientEndYearStatementTransactionIntegrationTest,TeleplanExportMariaDbIntegrationTest,DemographicIdentifierPreservationMariaDbIntegrationTest,ScheduleSyncMariaDbIntegrationTest,RxPrescribeMariaDbIntegrationTest,CdsImportedDispenseUnitResolverIntegrationTest,DrugDaoIntegrationTest,TicklerPatientAccessMariaDbIntegrationTest,ReportingPatientListAuditMariaDbIntegrationTest,SoapTokenHousekeepingDaoIntegrationTest,CaseManagementNoteLegacyFlagsMariaDbIntegrationTest,DemographicUpdateDaoTransactionIntegrationTest,IncomingDocumentQueuePreferenceIntegrationTest,ScheduleDateOverrideServiceIntegrationTest,Hl7TextInfoChainLockMariaDbIntegrationTest,LabMeasurementFilingQueueDaoIntegrationTest,FormBPMHDaoPersistenceIntegrationTest,SpecialistContactEditPersisterIntegrationTest,RptFormQueryIntegrationTest,ScheduleTemplateLoaderIntegrationTest,StoredLabUploadIntegrationTest,Oscar19ImportedTextMariaDbIntegrationTest,PhoneSchemaMariaDbIntegrationTest,PhoneStorageCheckMariaDbIntegrationTest,PhoneNumberConversionMariaDbIntegrationTest,PhoneReviewDaoMariaDbIntegrationTest",
         "-Dgroups=spring-context | mariadb-native",
         "-Dtest.forkCount=1",
         "-Dtest.reportsDirectory={run}/reports",
@@ -10070,6 +10073,7 @@
         "SpecialistContactEditPersisterIntegrationTest": 4,
         "RptFormQueryIntegrationTest": 2,
         "TimelineNoteDaoIntegrationTest": 8,
+        "DxAssociationRebuildDaoIntegrationTest": 3,
         "ScheduleTemplateLoaderIntegrationTest": 1,
         "StoredLabUploadIntegrationTest": 2,
         "Oscar19ImportedTextMariaDbIntegrationTest": 1,
@@ -17594,11 +17598,113 @@
         "T14"
       ]
     },
+    "src/main/webapp/WEB-INF/jsp/casemgmt/ChartNotesAjax.jsp": {
+      "reason": "The notes fragment documents the static loader without loading a second copy. The audit distinguishes that comment from the pages supplying the token.",
+      "tests": [
+        "scripts/csrf-bootstrap-audit.test.js"
+      ],
+      "checks": [
+        "node-all"
+      ],
+      "workstreams": [
+        "T23",
+        "T40"
+      ]
+    },
     "src/main/webapp/js/newCaseManagementView.js.jsp": {
-      "reason": "A failed or superseded signing action leaves the next ordinary encounter save unsigned. Successful deferred signing retains its own flags. The rendered script supplies the localized warning for a save interrupted by sign-in.",
+      "reason": "The generated script was retired. Both chart views include the shared tag for the static script.",
+      "tests": [
+        "scripts/echart-note-save-signed-out.test.js"
+      ],
+      "checks": [
+        "node-all"
+      ],
+      "workstreams": [
+        "T40"
+      ]
+    },
+    "src/main/webapp/WEB-INF/jsp/casemgmt/caseManagementScript.jspf": {
+      "reason": "The rendered script tag supplies the current build URL, integrity pin, translated labels and provider settings to both chart views.",
+      "tests": [
+        "scripts/chart-downloads.test.js",
+        "scripts/chart-script-integrity.test.js",
+        "src/test/java/io/github/carlos_emr/carlos/casemgmt/web/EncounterLayoutSessionEndedMessageJspIntegrationTest.java"
+      ],
+      "checks": [
+        "node-all",
+        "java-all",
+        "jsp-compile"
+      ],
+      "workstreams": [
+        "T40"
+      ]
+    },
+    "debian/assets/nginx/conf.d/carlos-emr-static-http.conf": {
+      "reason": "Only current-build chart script responses qualify for immutable private caching. Mismatched build tokens and dynamic pages stay uncached.",
+      "tests": [
+        "debian/assets/tests/test_nginx_front_door.py"
+      ],
+      "checks": [
+        "debian-python"
+      ],
+      "workstreams": [
+        "T40"
+      ]
+    },
+    "src/main/webapp/WEB-INF/classes/struts-carlosrx.xml": {
+      "reason": "The print preference action retains its session update and returns HTTP 204 without rendering a preview.",
+      "tests": [
+        "scripts/carlosrx-module.test.js"
+      ],
+      "checks": [
+        "node-all"
+      ],
+      "workstreams": [
+        "T05"
+      ]
+    },
+    "src/main/webapp/images/spinner.jpg": {
+      "reason": "The shared animation stays below 10 KiB at its display size and hidden overlays defer the download.",
+      "tests": [
+        "scripts/chart-downloads.test.js"
+      ],
+      "checks": [
+        "node-all"
+      ],
+      "workstreams": [
+        "T40"
+      ]
+    },
+    "src/main/webapp/WEB-INF/jsp/includes/spinner.jspf": {
+      "reason": "The shared animation stays below 10 KiB at its display size and hidden overlays defer the download.",
+      "tests": [
+        "scripts/chart-downloads.test.js"
+      ],
+      "checks": [
+        "node-all"
+      ],
+      "workstreams": [
+        "T40"
+      ]
+    },
+    "src/main/webapp/WEB-INF/jsp/mcedt/mailbox/spinner.jsp": {
+      "reason": "The shared animation stays below 10 KiB at its display size and hidden overlays defer the download.",
+      "tests": [
+        "scripts/chart-downloads.test.js"
+      ],
+      "checks": [
+        "node-all"
+      ],
+      "workstreams": [
+        "T40"
+      ]
+    },
+    "src/main/webapp/js/newCaseManagementView.js": {
+      "reason": "A failed or superseded signing action leaves the next ordinary encounter save unsigned. Successful deferred signing retains its own flags. The script reads from the rendered tag to show the localized warning for a save interrupted by sign-in.",
       "tests": [
         "scripts/echart-note-save-signed-out.test.js",
-        "src/test/java/io/github/carlos_emr/carlos/casemgmt/web/EncounterLayoutSessionEndedMessageJspIntegrationTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/casemgmt/web/EncounterLayoutSessionEndedMessageJspIntegrationTest.java",
+        "scripts/chart-downloads.test.js"
       ],
       "checks": [
         "node-all",
@@ -22660,7 +22766,7 @@
       ]
     },
     "src/main/webapp/WEB-INF/jsp/casemgmt/newEncounterLayout.jsp": {
-      "reason": "The rendered modern chart layout loads newCaseManagementView.js.jsp, whose alert helper uses the localized encounter.sessionEndedNotSaved.msg in the rendered script (en, fr-CA, es, pt-BR, pl). The save tests verify the warning and text retention when the sign-in page answers a save.",
+      "reason": "The rendered modern chart layout loads newCaseManagementView.js, whose alert helper uses the localized encounter.sessionEndedNotSaved.msg from the script tag (en, fr-CA, es, pt-BR, pl). The save tests verify the warning and text retention when the sign-in page answers a save.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/casemgmt/web/EncounterLayoutSessionEndedMessageJspIntegrationTest.java",
         "scripts/echart-note-save-signed-out.test.js",
@@ -27450,14 +27556,16 @@
       ]
     },
     "src/main/webapp/WEB-INF/classes/struts-prescription.xml": {
-      "reason": "The action contract suite checks registered request handling and administration binding boundaries. It does not attest to live browser execution.",
+      "reason": "The action contract suite checks registered request handling and administration binding boundaries. It does not attest to live browser execution. The prescription route test checks the page size action returns an empty success response.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/app/contract/MutatorActionGetRejectionContractUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/managers/ClinicMessageAndIssueAdminUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/managers/ClinicMessageAndIssueAdminUnitTest.java",
+        "scripts/carlosrx-module.test.js"
       ],
       "checks": [
         "java-all",
-        "build"
+        "build",
+        "node-all"
       ],
       "workstreams": [
         "T23"
@@ -27869,7 +27977,8 @@
       "reason": "Toolbar and fax-control scripts exercise the eForm contact controls. Compile the toolbar fragments with the eForm pages.",
       "tests": [
         "scripts/eform-toolbar-phone.test.js",
-        "scripts/fax-control-phone.test.js"
+        "scripts/fax-control-phone.test.js",
+        "scripts/chart-downloads.test.js"
       ],
       "checks": [
         "node-all",
