@@ -525,7 +525,8 @@ class CdsExportWebActionsUnitTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"GET,choice", "GET,patient", "GET,patientSet", "GET,acknowledged", "GET,includeIncompleteXml", "HEAD,", "PUT,", "DELETE,"})
+    @CsvSource({"GET,choice", "GET,patient", "GET,patientSet", "GET,acknowledged", "GET,includeIncompleteXml",
+            "GET,includeSourceFhir", "HEAD,", "PUT,", "DELETE,"})
     void shouldRejectFormExportsWithoutPost_beforeResolvingPatients(String method, String field)
             throws Exception {
         request.setMethod(method);
@@ -545,12 +546,14 @@ class CdsExportWebActionsUnitTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"", "no", "true", "yes,yes"})
-    void shouldRejectMalformedOrRepeatedXmlOptions_beforeReadingPatients(String option) throws Exception {
+    @CsvSource({"includeIncompleteXml,''", "includeIncompleteXml,no", "includeIncompleteXml,true",
+            "includeIncompleteXml,yes+yes", "includeSourceFhir,''", "includeSourceFhir,no",
+            "includeSourceFhir,true", "includeSourceFhir,yes+yes"})
+    void shouldRejectMalformedOrRepeatedXmlOptions_beforeReadingPatients(String key, String option) throws Exception {
         request.setMethod("POST");
         request.addParameter("acknowledged", "yes");
         request.addParameter("choice", "example/xml-trip");
-        request.addParameter("includeIncompleteXml", option.split(",", -1));
+        request.addParameter(key, option.split("[+]", -1));
         var catalog = mock(FormCatalog.class);
         var action = new ExportForms2Action(web, security, sets, catalog, null, null, null, null, null);
 

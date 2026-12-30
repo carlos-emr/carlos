@@ -104,13 +104,21 @@ By default, the ZIP withholds XML with missing required elements. To inspect tho
 files, select **Include incomplete XML for review** before downloading. The ZIP puts
 them in `incomplete/record-N.xml`. XML with no missing required elements stays at the
 root as `record-N.xml`. The option leaves PDF, FHIR and record refusals unchanged.
+
+To see the underlying answers, select **Include saved form as FHIR R4**. This separate
+checkbox adds `source/record-N.fhir.json` for the same eligible revision, even when
+its incomplete XML is withheld. A refused record supplies no source file. Leave the
+box unchecked to limit disclosure. The file can contain answers the XML omits,
+patient and record identifiers, and the author. Choose standalone FHIR R4 for all revisions.
+
 **The ZIP is unencrypted.** Acknowledge the protection requirements and use secure
 storage and transfer.
 
-1. Check `result.txt`. `records` counts exported form documents, including review XML.
-   The accompanying text files do not count.
-   `incompleteCharts` counts each affected chart once. When required elements are
-   missing, `incompleteXmlIncluded` and `incompleteXmlWithheld` count those XML files.
+1. For XML, `records` in `result.txt` counts only XML documents, including review copies.
+   When required elements are missing, check `incompleteXmlIncluded` and
+   `incompleteXmlWithheld`. If you requested saved forms, check `sourceFhirIncluded`
+   and `sourceFhirFailed`. A FHIR encoding failure leaves the XML decision unchanged.
+   `incompleteCharts` counts each affected chart once.
 2. Match files by `N`. Each eligible record gets a number, including withheld records,
    so the XML filenames can skip numbers. With either choice, look in the ZIP root
    for `record-N-missing.txt` listing absent required elements and `record-N-omitted.txt`
@@ -120,6 +128,8 @@ storage and transfer.
    exist elsewhere in the chart or be unusable in this format. The report also flags
    explicit unassessed defaults where the edition has no corresponding question.
    Those elements count as present.
+4. In the FHIR `QuestionnaireResponse`, match question identifiers to `linkId`.
+   Check the item's `stored-value` extension if it has no typed answer.
 
 When reviewing history, keep the package that saved each record installed. A change
 to the missing-element check alone leaves the XML rules compatible. The stricter

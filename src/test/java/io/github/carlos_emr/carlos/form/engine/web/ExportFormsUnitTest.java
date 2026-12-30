@@ -42,6 +42,7 @@ import io.github.carlos_emr.carlos.form.engine.lifecycle.ExportedForm;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycle;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.MessageComposer;
+import io.github.carlos_emr.carlos.form.engine.lifecycle.QuestionnaireResponseComposer;
 import io.github.carlos_emr.carlos.form.engine.plan.ExportFormat;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.report.PdfReportRenderer;
@@ -136,7 +137,7 @@ class ExportFormsUnitTest {
                 new PdfReportRenderer(HtmlPdfTestServices.newService()), new MessageComposer(), null, null);
         var action = new ExportForms2Action(null, null, null, catalog, history, forms, reports, null, mock(FormAudit.class));
         var response = new MockHttpServletResponse();
-        action.write(user, plan, format, List.of(9, 7), true, response);
+        action.write(user, plan, format, List.of(9, 7), true, !format.startsWith("xml-"), response);
         verify(forms).export(user, plan.id(), 7, 1, ref.source());
         var files = unpack(response);
         String prefix = format.equals("xml-required") ? "incomplete/" : "";
@@ -209,10 +210,14 @@ class ExportFormsUnitTest {
         }
 
         Map<String, String> download(boolean includeIncompleteXml) throws Exception {
+            return download(includeIncompleteXml, false);
+        }
+
+        Map<String, String> download(boolean includeIncompleteXml, boolean includeSourceFhir) throws Exception {
             when(history.form(WebFixture.USER, 7, active.id()))
                     .thenReturn(new ChartForms(List.of(), entries, List.of()));
             var response = new MockHttpServletResponse();
-            action.write(WebFixture.USER, active, "xml-trip", List.of(7), includeIncompleteXml, response);
+            action.write(WebFixture.USER, active, "xml-trip", List.of(7), includeIncompleteXml, includeSourceFhir, response);
             return unpack(response);
         }
     }
@@ -290,6 +295,7 @@ class ExportFormsUnitTest {
         request.addParameter("acknowledged", "yes");
         request.addParameter("patient", "7");
         if (include) request.addParameter("includeIncompleteXml", "yes");
+        else request.addParameter("includeSourceFhir", "yes");
         when(web.authorize(request, null)).thenReturn(WebFixture.USER);
         when(sets.patients("7", null)).thenReturn(List.of(7));
         var action = new ExportForms2Action(web, null, sets, run.catalog, run.history, run.forms, null, run.patients, run.audit);
@@ -304,10 +310,92 @@ class ExportFormsUnitTest {
         var files = unpack(response);
         assertThat(files).doesNotContainKey("record-1.xml");
         assertThat(files.containsKey("incomplete/record-1.xml")).isEqualTo(include);
+        assertThat(files.containsKey("source/record-1.fhir.json")).isEqualTo(!include);
         assertThat(files.get("record-1-review.txt"))
                 .contains(include ? "XML incomplet inclus" : "XML incomplet exclu", "PATIENT_FACT_UNAVAILABLE (3)",
                         "données démographiques").doesNotContain("Synthetic value");
         verify(run.forms).export(WebFixture.USER, plan.id(), 7, 1, plan.numbering());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"false,false", "true,false", "false,true", "true,true"})
+    void shouldPreserveUnusableLists_onlyInAnExplicitlyRequestedSource(boolean xml, boolean source,
+                                                                       @TempDir Path folder) throws Exception {
+        SamplePackage.of("first-form").attachment(SamplePackage.QUESTIONNAIRE, file ->
+                ((com.fasterxml.jackson.databind.node.ObjectNode) file.get("companions")).putObject("exports")
+                        .put("path", "assets/exports.json").put("sha256", "0".repeat(64)))
+                .file("assets/exports.json", """
+                        {"format":1,"exports":{"trip":{"title":"Trip","type":"xml","element":"trip",
+                        "records":"all","allFieldsRequired":true,"fields":[{"name":"start","answer":"remarks",
+                        "integerList":{"following":["end"],"minimum":1,"maximum":20}}]}}}
+                        """.getBytes(StandardCharsets.UTF_8)).write(folder);
+        var plan = SamplePackage.compiler().compile(folder);
+        var run = new History(plan);
+        run.add(plan, "2 to 9");
+        run.add(plan, "4, 7");
+        var files = run.download(xml, source);
+        assertThat(files).doesNotContainKey("record-1.xml");
+        assertThat(files.containsKey("incomplete/record-1.xml")).isEqualTo(xml);
+        if (xml) assertThat(files.get("incomplete/record-1.xml")).doesNotContain("2 to 9", "<start>", "<end>");
+        assertThat(files.get("record-2.xml")).contains("<start>4</start><end>7</end>");
+        assertThat(files.get("record-1-missing.txt")).isEqualTo("start\nend");
+        assertThat(files.get("record-1-omitted.txt")).isEqualTo("remarks");
+        assertThat(files.get("record-1-review.txt")).contains("LIST_NOT_USABLE (2)", "start <- remarks", "end <- remarks");
+        for (var file : files.entrySet())
+            if (!file.getKey().startsWith("source/")) assertThat(file.getValue()).doesNotContain("2 to 9", "4, 7");
+        for (int id : List.of(1, 2)) {
+            verify(run.forms).export(WebFixture.USER, plan.id(), 7, id, plan.numbering());
+            String path = "source/record-" + id + ".fhir.json";
+            assertThat(files.containsKey(path)).isEqualTo(source);
+            if (source) {
+                var qr = new com.fasterxml.jackson.databind.ObjectMapper().readTree(files.get(path));
+                assertThat(qr.path("resourceType").asText()).isEqualTo("QuestionnaireResponse");
+                assertThat(qr.path("identifier").path("value").asText()).isEqualTo(Integer.toString(id));
+                assertThat(qr.findValuesAsText("linkId")).contains("remarks");
+                assertThat(qr.findValuesAsText("valueString")).contains(id == 1 ? "2 to 9" : "4, 7");
+                verify(run.audit).write(WebFixture.USER, FormAudit.Event.EXPORTED,
+                        new FormAddress(plan.id(), plan.numbering(), 7, Integer.toString(id)), "xml-trip:source-fhir");
+            }
+        }
+        String result = xml
+                ? "records=2\nincompleteCharts=1\nincompleteXmlIncluded=1\nincompleteXmlWithheld=0\n"
+                : "records=1\nincompleteCharts=1\nincompleteXmlIncluded=0\nincompleteXmlWithheld=1\n";
+        assertThat(files.get("result.txt")).isEqualTo(result + (source ? "sourceFhirIncluded=2\nsourceFhirFailed=0\n" : ""));
+    }
+
+    @Test
+    void shouldPreserveXmlAndContinue_whenOneOptionalEncodingFails(@TempDir Path folder) throws Exception {
+        var plan = trail(folder, false, "note");
+        var run = new History(plan);
+        run.add(plan, "first");
+        run.add(plan, "next");
+        try (var encoder = org.mockito.Mockito.mockStatic(QuestionnaireResponseComposer.class)) {
+            encoder.when(() -> QuestionnaireResponseComposer.captured(org.mockito.ArgumentMatchers.any()))
+                    .thenThrow(new IllegalArgumentException("synthetic private text")).thenCallRealMethod();
+            var files = run.download(false, true);
+            assertThat(files).containsOnlyKeys("record-1.xml", "record-2.xml", "source/record-2.fhir.json", "result.txt");
+            assertThat(files.get("record-1.xml")).contains("<note>first</note>");
+            assertThat(files.get("source/record-2.fhir.json")).contains("QuestionnaireResponse", "next");
+            assertThat(files.get("result.txt")).isEqualTo("records=2\nincompleteCharts=1\nsourceFhirIncluded=1\nsourceFhirFailed=1\n");
+            verify(run.audit).write(WebFixture.USER, FormAudit.Event.REFUSED,
+                    new FormAddress(plan.id(), plan.numbering(), 7, "1"), "xml-trip:source-fhir");
+        }
+    }
+
+    @Test
+    void shouldNotReleaseEitherFile_whenAccessOrGenerationChangesDuringComposition(@TempDir Path folder) throws Exception {
+        var plan = trail(folder, true, "note");
+        var run = new History(plan);
+        run.add(plan, "synthetic private text");
+        try (var encoder = org.mockito.Mockito.mockStatic(QuestionnaireResponseComposer.class)) {
+            encoder.when(() -> QuestionnaireResponseComposer.captured(org.mockito.ArgumentMatchers.any()))
+                    .thenThrow(new SecurityException("synthetic private text"));
+            assertThat(run.download(true, true)).containsOnlyKeys("result.txt");
+        }
+        when(run.catalog.generation()).thenReturn("a", "a", "a", "a", "b");
+        var files = run.download(true, true);
+        assertThat(files).containsOnlyKeys("result.txt");
+        assertThat(files.get("result.txt")).isEqualTo("records=0\nincompleteCharts=1\nsourceFhirIncluded=0\nsourceFhirFailed=0\n");
     }
 
     @Test

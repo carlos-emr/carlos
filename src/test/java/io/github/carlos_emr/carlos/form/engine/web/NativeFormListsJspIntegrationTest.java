@@ -118,6 +118,9 @@ class NativeFormListsJspIntegrationTest {
         assertThat(page.select("form input[name=includeIncompleteXml][checked]")).isEmpty();
         assertThat(page.select("label[for=includeIncompleteXml]").text()).contains("Include incomplete XML for review");
         assertThat(page.select("#xmlHelp").text()).contains("incomplete/", "-review.txt");
+        assertThat(page.select("form input[name=includeSourceFhir][type=checkbox][value=yes]")).hasSize(1);
+        assertThat(page.select("form input[name=includeSourceFhir][checked]")).isEmpty();
+        assertThat(page.select("#sourceHelp").text()).contains("full saved form", "source/", "identifiers");
     }
 
     @Test

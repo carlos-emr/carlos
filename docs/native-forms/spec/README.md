@@ -519,6 +519,15 @@ them. Repeated or unexpected values return HTTP 400. Documents with no missing r
 elements remain at `record-N.xml`. This option leaves PDF, FHIR, access checks and
 record refusals unchanged. The writer does not validate an external XSD.
 
+For XML, the independent option `includeSourceFhir=yes` (**Include saved form as FHIR R4**)
+adds `source/record-N.fhir.json` for each eligible revision, even when incomplete XML
+is withheld. It defaults to off. The R4 `QuestionnaireResponse` uses the same saved
+record without additional demographic lookups. It can disclose identifying references,
+the author and answers outside the XML mapping. Match question identifiers to `linkId`
+and inspect `stored-value` extensions for values without typed answers. The response
+uses `undisplayed-value` for retained data without a question. A refused record
+supplies no source file. A FHIR encoding failure leaves XML handling unchanged.
+
 The ZIP numbers eligible records in review order, including withheld records. For
 either choice, `record-N-missing.txt` lists missing required elements in declaration
 order and `record-N-omitted.txt` lists identifiers of saved answers the format could

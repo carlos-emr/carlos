@@ -22,12 +22,13 @@
 (() => {
     'use strict';
     const choice = document.getElementById('choice');
-    const include = document.getElementById('includeIncompleteXml');
     const options = document.getElementById('xmlOptions');
     function updateXmlOptions() {
         const xml = choice.value.includes('/xml-');
-        include.checked = false;
-        include.disabled = !xml;
+        for (const option of options.querySelectorAll('input[type="checkbox"]')) {
+            option.checked = false;
+            option.disabled = !xml;
+        }
         options.hidden = !xml;
     }
     choice.addEventListener('change', updateXmlOptions);

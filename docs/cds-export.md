@@ -3032,8 +3032,11 @@ lack required clinical data for an individual record. If either compatible packa
 release declares `allFieldsRequired`, the standalone export withholds XML with missing
 elements by default. **Include incomplete XML for review** puts those files under
 `incomplete/` in the ZIP. Both choices report the missing elements and their causes.
-The check covers element presence only. Chart summaries, printing and access checks
-are unchanged. See the [operator procedure](cds-export-operator-guide.md#export-a-form-separately)
+The separate **Include saved form as FHIR R4** option adds the same saved revision under
+`source/`, even when incomplete XML is withheld. Leave it unchecked to limit disclosure.
+Neither option overrides a refusal. The XML check covers element presence only.
+Chart summaries, printing and access checks are unchanged.
+See the [operator procedure](cds-export-operator-guide.md#export-a-form-separately)
 and [outside format rules](native-forms/spec/README.md#outside-formats).
 
 **Printed forms beside data summaries.** A `CdsExportDataSummaryOccurrenceService.Printer` adds the
