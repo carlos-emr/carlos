@@ -28,7 +28,7 @@ async function check() {
         const tab = await browser.newPage();
         const errors = [];
         tab.on('pageerror', error => errors.push(error.message));
-        await tab.setContent(`<form id="inboxSearchForm"><input id="btnViewMode" value="false"><input name="query.status" value="N">
+        await tab.setContent(`<form id="inboxSearchForm"><input id="btnViewMode" name="query.viewMode" value="false"><input name="query.status" value="N">
             <input id="btnDoc" name="query.doc" type="checkbox" checked>
             <input id="btnLab" name="query.lab" type="checkbox" checked>
             <input id="btnHRM" name="query.hrm" type="checkbox" checked></form>
@@ -52,12 +52,15 @@ async function check() {
             jQuery(document).on('init.dt', () => window.inits++);
             jQuery.ajax = options => {
                 const xhr = {
+                    params: new URLSearchParams(options.data),
                     number: Number(new URLSearchParams(options.data).get('page')),
                     totals: new URLSearchParams(options.data).get('refreshTotals'),
                     abort() { this.aborted = true; options.error(this, 'abort'); },
                     reply(html) { options.success(html, 'success', this); },
                     send(html, more = true) {
-                        this.reply(html + `<template data-inbox-page="${this.number}" data-has-more="${more}"></template>`);
+                        const counts = this.totals ? [totalDocsCount, totalLabsCount, totalHRMCount, totalResultsCount]
+                            .map(field => field.value).join(',') : '';
+                        this.reply(html + `<template data-inbox-page="${this.number}" data-has-more="${more}" data-totals="${counts}"></template>`);
                     },
                     fail() { options.error(this, 'error'); },
                 };
@@ -371,6 +374,29 @@ async function check() {
             }
         }
 
+        // In All, a full reload of three previously loaded windows must not
+        // mistake rows from an earlier page for a shifted successor.
+        assert.deepEqual(await tab.evaluate(() => {
+            const labs = start => Array.from({length: 100}, (_, i) => row('HL7', start + i)).join('');
+            fetchInboxhubData();
+            last().send(first(labs(1100)));
+            more(); last().send(labs(1200));
+            more(); last().send(labs(1300));
+            jQuery('#inbox_table').DataTable().order([1, 'asc']).draw(false);
+            const before = opened.length;
+            document.querySelector('#labdoc_HL7_1399 a').click();
+            removeInboxhubRow('1399', 'HL7');
+            receive({data: {segmentID: '1399', labType: 'HL7', clearedCount: 1,
+                retainedVersionIds: [], affectedVersionIds: [1399]}});
+            last().send(first(labs(1100)));
+            more(); last().send(labs(1200));
+            const second = opened.slice(before);
+            more(); last().send(labs(1300));
+            const third = opened.slice(before);
+            more(); last().send(labs(1400));
+            return [second, third, opened.slice(before)];
+        }), [['HL7_1399'], ['HL7_1399'], ['HL7_1399', 'HL7_1400']]);
+
         // Toggling status while narrowed to Documents produces document-only
         // totals. Widening back to All must restore counts for the other types.
         assert.deepEqual(await tab.evaluate(() => {
@@ -398,6 +424,49 @@ async function check() {
             more();
             return [before, labRefresh, labsOnly, refresh, totalDocsCount.value, totalLabsCount.value, totalResultsCount.value, last().totals];
         }), ['0', 'true', '3', 'true', '2', '3', '5', null]);
+        // The sidebar's patient filter is independent of the badge. Switching
+        // from Labs to Documents overrides only the type, preserving patient 42.
+        assert.deepEqual(await tab.evaluate(() => {
+            filter = '&demographicFilter=42&typeFilter=lab';
+            filterByType('DOC');
+            const doc = last().params;
+            last().reply(first(row('DOC', 7)) + '<template data-inbox-page="1" data-has-more="true" data-totals="2,0,0,2"></template>');
+            filterByType('ALL');
+            const all = last().params;
+            return [doc.get('demographicFilter'), doc.get('typeFilter'), doc.has('query.doc'), doc.has('query.lab'),
+                all.get('demographicFilter'), all.get('typeFilter')];
+        }), ['42', 'doc', true, false, '42', 'all']);
+
+        // A form edit made before preview must refresh the counts on returning
+        // to list. A second round-trip with no edits can reuse them.
+        assert.deepEqual(await tab.evaluate(() => {
+            filter = '';
+            filterByType('DOC');
+            last().reply(first(row('DOC', 1)) + '<template data-inbox-page="1" data-has-more="true" data-totals="2,0,0,2"></template>');
+            btnLab.checked = true;
+            const roundTrip = () => {
+                fetchInboxhubDataByMode({checked: true});
+                last().reply('<div id="inboxViewItems"></div><script>hasMoreData = false;</script>');
+                fetchInboxhubDataByMode({checked: false});
+            };
+            roundTrip();
+            const edited = last().totals;
+            const labs = row('HL7', 1) + row('HL7', 2) + row('HL7', 3);
+            last().reply(first(labs) + '<template data-inbox-page="1" data-has-more="true" data-totals="2,3,0,5"></template>');
+            roundTrip();
+            const unchanged = last().totals;
+            last().send(first(labs));
+            return [edited, unchanged, totalLabsCount.value, totalResultsCount.value, ids().length];
+        }), ['true', null, '3', '5', 3]);
+        // An existing patient category cannot override a manually edited type
+        // selection when a view switch applies the new form values.
+        assert.deepEqual(await tab.evaluate(() => {
+            filter = '&demographicFilter=42&typeFilter=lab';
+            btnLab.checked = false;
+            fetchInboxhubDataByMode({checked: true});
+            const params = last().params;
+            return [params.get('demographicFilter'), params.get('typeFilter'), params.has('query.lab')];
+        }), ['42', 'all', false]);
         assert.deepEqual(errors, []);
     } finally {
         await browser.close();

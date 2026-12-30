@@ -64,7 +64,7 @@ async function checkPatients() {
                 requests.push({options, xhr});
                 return xhr;
             };
-            var filter = '', hasMoreData = false, rapidReviewState = false;
+            var filter = '', inboxSearchFormData = '', hasMoreData = false, rapidReviewState = false;
             function syncAcknowledgedTodayField() {}
             function resetDataPageCount() {}
             function fetchInboxhubListData() {}

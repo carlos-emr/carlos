@@ -425,8 +425,31 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA
     function fetchInboxhubData() {
         // Keep the toolbar's today-only bound on every requested page.
         syncAcknowledgedTodayField();
-        // Re-serialize the search form so programmatic checkbox/radio changes take effect
-        inboxSearchFormData = jQuery("#inboxSearchForm").serialize();
+        // Mode switches, refreshes and patient links can submit previously
+        // unsubmitted edits. Keep totals dirty until a matching first list
+        // page is accepted. View mode alone does not change the counts.
+        const submitted = jQuery("#inboxSearchForm").serialize();
+        const countFilters = data => data.split('&')
+            .filter(field => field.startsWith('query.') && !field.startsWith('query.viewMode=')).join('&');
+        if (inboxSearchFormData && countFilters(submitted) !== countFilters(inboxSearchFormData)) {
+            inboxhubTotalsDirty = true;
+            // Manual checkbox edits can also exclude a previously selected
+            // patient category. Never let it override the submitted types.
+            if (filter || globalThis.activeTypeFilter) {
+                const query = new URLSearchParams(submitted);
+                const types = ['doc', 'lab', 'hrm'].filter(type => query.has('query.' + type));
+                const category = new URLSearchParams(filter);
+                const selected = category.get('typeFilter');
+                if (selected && types.length && !types.includes(selected)) {
+                    category.set('typeFilter', 'all');
+                    filter = '&' + category.toString();
+                }
+                if (globalThis.activeTypeFilter) {
+                    activeTypeFilter = types.length === 1 ? {doc: 'DOC', lab: 'HL7', hrm: 'HRM'}[types[0]] : null;
+                }
+            }
+        }
+        inboxSearchFormData = submitted;
         globalThis.inboxhubPatients?.sync(inboxSearchFormData);
         const viewModeBtn = document.getElementById("btnViewMode");
         viewModeBtn.disabled = true;
@@ -1236,7 +1259,10 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA
     var pendingRapidReviewOpen = false;
     var pendingRapidReviewGeneration = 0;
 
-    function armPendingRapidReview(generation) {
+    var pendingShiftedRow = false;
+
+    function armPendingRapidReview(generation, shiftedRow = false) {
+        pendingShiftedRow = shiftedRow;
         pendingRapidReviewOpen = true;
         pendingRapidReviewGeneration = generation;
     }
@@ -1252,7 +1278,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA
             // At the loaded edge wait for the shifted row, even if the removed
             // row was the only one. Wrapping immediately would repeat an earlier item.
             if (listBoundary && !nextInboxhubItem) {
-                armPendingRapidReview(inboxhubResultSetGeneration);
+                armPendingRapidReview(inboxhubResultSetGeneration, true);
                 return;
             }
             const nextLink = nextInboxhubListRowLink() || document.querySelector('#inbox_table tbody tr a');
@@ -1289,8 +1315,10 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA
             nextLink.click();
             return;
         }
-        // With a user sort the newly arrived row can precede the old tail.
-        if (!nextInboxhubItem && addedRows && addedRows.size) {
+        // A shifted row can sort before the old tail. Only a boundary repair
+        // (including a filtered window's continuation) may use this fallback.
+        // During a full reload these rows can precede the reviewed report.
+        if (pendingShiftedRow && addedRows && addedRows.size) {
             const firstAdded = Array.from(document.querySelectorAll('#inbox_table tbody tr'))
                 .find(row => addedRows.has(row.id));
             if (firstAdded) {
@@ -1364,6 +1392,15 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA
             if (btnLab) btnLab.checked = (type === 'HL7');
             if (btnHRM) btnHRM.checked = (type === 'HRM');
             activeTypeFilter = type;
+        }
+        // A patient drill-down is applied after the query on the server.
+        // Keep that patient, but replace the previous type override so the
+        // badge, results and selected patient link agree.
+        if (filter) {
+            const category = new URLSearchParams(filter);
+            const types = {DOC: 'doc', HL7: 'lab', HRM: 'hrm'};
+            category.set('typeFilter', types[activeTypeFilter] || 'all');
+            filter = '&' + category.toString();
         }
         highlightActiveTypeFilter();
         fetchInboxhubData();
