@@ -314,6 +314,18 @@ public class EForm extends EFormBase {
         this.roleType = (String) loaded.get("roleType");
     }
 
+    /**
+     * Identifies the OSCAR 19 OPR-2017 template even if the clinic renamed its catalog entry.
+     * The file name is shared with the postpartum and resource forms.
+     *
+     * @return whether the template carries the OPR signing field and record identity
+     */
+    public boolean isOntarioPerinatalRecord() {
+        Document template = getDocument();
+        return ("OPR-2017".equals(formName) || "OPR-2017".equals(template.title()))
+                && template.selectFirst("form#OPR input[type=hidden][name=frm_signSaved]") != null;
+    }
+
     public String getAppointmentNo() {
         return this.appointment_no;
     }
