@@ -181,8 +181,12 @@ sealed interface SigPhrase permits Dose, Schedule, Site, Course, SigPhrase.Metho
      * What stands between two parts of a direction.
      *
      * @param link Link the connection
+     * @param boundary SigText.Span possible new step after a written course, or null
      */
-    record Joint(Link link) implements SigPhrase {
+    record Joint(Link link, SigText.Span boundary) implements SigPhrase {
+        Joint(Link link) {
+            this(link, null);
+        }
     }
 
     /** How two parts of a direction are connected, from the weakest to the strongest connection. */

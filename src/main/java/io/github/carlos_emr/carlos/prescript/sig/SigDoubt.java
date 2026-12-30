@@ -41,6 +41,10 @@ enum SigDoubt {
     UNRESOLVED_OMISSION(NoQuantityReason.UNREAD_TEXT, Effect.CLEAR_FREQUENCY),
     /** A relative stop date does not establish the last included dose. */
     RELATIVE_STOP(NoQuantityReason.UNREAD_TEXT, Effect.CLEAR_LENGTH),
+    /** The words joining two complete courses do not establish their start dates. */
+    BOUNDARY_WORDS(NoQuantityReason.UNREAD_TEXT, Effect.CLEAR_FREQUENCY, Effect.CLEAR_LENGTH),
+    /** Adjacent complete courses with no connector. */
+    BOUNDARY_UNKNOWN(NoQuantityReason.TWO_READINGS, Effect.CLEAR_FREQUENCY, Effect.CLEAR_LENGTH),
     /** A word in a dosing clause has no known meaning. */
     UNKNOWN_WORD(NoQuantityReason.UNREAD_TEXT),
     /** A number belongs to nothing: {@code Take 1 tab 9 BID}. */

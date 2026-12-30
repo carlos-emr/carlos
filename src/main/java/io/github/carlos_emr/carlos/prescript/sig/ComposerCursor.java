@@ -36,6 +36,7 @@ final class ComposerCursor {
 
     /** What stands before the phrase being read. */
     private Link link = Link.NONE;
+    private SigText.Span boundary;
     /** A verb such as {@code take} stands before the phrase being read. */
     private boolean afterVerb;
     private SigPhrase before;
@@ -48,8 +49,15 @@ final class ComposerCursor {
         next = following.isEmpty() ? null : following.getFirst();
     }
 
-    void join(Link added) {
-        link = link.and(added);
+    void join(SigPhrase.Joint joint) {
+        link = link.and(joint.link());
+        if (joint.boundary() != null) {
+            boundary = joint.boundary();
+        }
+    }
+
+    SigText.Span boundary() {
+        return boundary;
     }
 
     void markAfterVerb() {
@@ -58,6 +66,7 @@ final class ComposerCursor {
 
     void advance(SigPhrase phrase) {
         link = Link.NONE;
+        boundary = null;
         afterVerb = false;
         before = phrase;
     }

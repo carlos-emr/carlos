@@ -127,6 +127,8 @@ final class DoseMerger {
             state.current().dose = together(known, stated);                    // "1 tab x 5 days (500 mg)"
         } else if (state.step().isComplete() && !state.isUnderHeader()) {
             state.openStepWithDose(link, stated);
+            state.step().boundary = cursor.boundary();
+            state.step().directlyAfterCourse = link == Link.NONE && cursor.before() instanceof Course;
         } else {
             state.addDose(stated, link);
         }

@@ -69,7 +69,7 @@ final class SigStepComposer {
     private void add(SigPhrase phrase) {
         switch (phrase) {
             case SigPhrase.Joint joint -> {
-                cursor.join(joint.link());
+                cursor.join(joint);
                 return;
             }
             // "and take 2 tabs": still "and"

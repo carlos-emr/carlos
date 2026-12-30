@@ -31,6 +31,36 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Tag("prescription")
 class SigInterpretationUnitTest {
 
+    private static SigReading reading(String text) {
+        return SigStepComposer.compose(SigPhraseParser.parse(SigLexer.read(SigText.of(text)),
+                ProductForm.of(ProductContext.EMPTY)));
+    }
+
+    @Test
+    void shouldDistinguishEqualTotals_whenTreatmentWindowsDiffer() {
+        String course = "2 comprimés le matin et 1 le soir pendant 1 semaine ";
+        String second = "1 comprimé le matin pendant 3 semaines";
+        String ambiguous = course + "et " + second;
+        assertThat(reading(ambiguous).steps().getLast().relation()).isEqualTo(SigReading.Relation.UNRESOLVED);
+        ParsedSig result = SigParser.parse(ambiguous, ProductContext.EMPTY);
+        assertThat(result.suggestedQuantityText()).isEmpty();
+        assertThat(result.unreadText()).isEqualTo("et " + second);
+        assertThat(result.durationSpecifiedByUser()).isFalse();
+        assertThat(result.saveBlocker()).isNull();
+        assertThat(SigParser.parse(course + "puis " + second, ProductContext.EMPTY)
+                .suggestedQuantityText()).isEqualTo("42");
+    }
+
+    @Test
+    void shouldKeepDistinctWithinDaySlotsAndExplicitSuccessors() {
+        String slots = "2 comprimés le matin puis 1 comprimé à midi puis 2 comprimés le soir pendant 4 semaines";
+        assertThat(reading(slots).steps()).hasSize(1);
+        assertThat(SigParser.parse(slots, ProductContext.EMPTY).suggestedQuantity()).isEqualTo(140);
+        assertThat(reading("1 tablet daily x 7 days then 2 tablets daily x 14 days").steps().getLast().relation())
+                .isEqualTo(SigReading.Relation.SUCCESSIVE);
+    }
+
+
     @Test
     void shouldMapOriginalOffsets_whenAccentsAndWhitespaceCollapse() {
         String phrase = "Arre\u0302ter\t  aujourd’hui";

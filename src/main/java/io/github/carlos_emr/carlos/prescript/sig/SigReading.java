@@ -66,6 +66,9 @@ record SigReading(List<Step> steps, Method method, List<String> routes, boolean 
     static final SigReading EMPTY = new SigReading(List.of(new Step(List.of(), null, 0, null, false, null)),
             Method.NONE, List.of(), false, false, false, 0, 0, false, null, List.of(), null, List.of());
 
+    /** How the step starts relative to the preceding one. Within-day slots share one step. */
+    enum Relation { FIRST, SUCCESSIVE, CONCURRENT, ALTERNATIVE, POSSIBLE_RESTATEMENT, UNRESOLVED }
+
     /**
      * One step of a course.
      *
@@ -73,11 +76,20 @@ record SigReading(List<Step> steps, Method method, List<String> routes, boolean 
      * @param course    Course how long it lasts, or {@code null}
      * @param doseCount int how many doses it has, when the direction counts doses instead of days; otherwise 0
      * @param counted   Dispensed the count written beside it, or {@code null}
-     * @param alongside boolean whether it starts on the same day as the step before, at another place or time of day
+     * @param relation  Relation evidence for the boundary with the preceding step
      * @param startDay  DayOfWeek first day named for this step, or {@code null} if none is written
      */
-    record Step(List<TimedDose> doses, Course course, int doseCount, Dispensed counted, boolean alongside,
+    record Step(List<TimedDose> doses, Course course, int doseCount, Dispensed counted, Relation relation,
             DayOfWeek startDay) {
+
+        Step(List<TimedDose> doses, Course course, int doseCount, Dispensed counted, boolean alongside,
+                DayOfWeek startDay) {
+            this(doses, course, doseCount, counted, alongside ? Relation.CONCURRENT : Relation.FIRST, startDay);
+        }
+
+        boolean alongside() {
+            return relation == Relation.CONCURRENT || relation == Relation.ALTERNATIVE;
+        }
 
         /** Whether any dose is restricted to particular days of the week. */
         boolean calendarDependent() {

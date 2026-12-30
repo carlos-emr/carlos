@@ -151,7 +151,11 @@ final class SigPhraseScan {
     }
 
     void join(SigPhrase.Link link) {
-        add(new SigPhrase.Joint(link));
+        int i = state.position();
+        // Keep the source of a possible new course. Bound the quote even for long run-on directions.
+        boolean candidate = link == SigPhrase.Link.AND && has(Course.class) && tokens.is(i, "and", "&");
+        int end = Math.min(tokens.sentenceEnd(i), i + 12);
+        add(new SigPhrase.Joint(link, candidate && end > i ? tokens.span(i, end) : null));
     }
 
     void leaveUnexplained(int i) {
