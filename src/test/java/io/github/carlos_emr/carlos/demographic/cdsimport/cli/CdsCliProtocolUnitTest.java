@@ -23,8 +23,11 @@
 package io.github.carlos_emr.carlos.demographic.cdsimport.cli;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.carlos_emr.carlos.commn.dao.SecRoleDao;
+import io.github.carlos_emr.carlos.demographic.cdsexport.cli.CdsExportCliSpringConfiguration;
 import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsImportException;
 import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsInputException;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
@@ -46,6 +49,9 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.params.provider.NullSource;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
+import org.springframework.context.annotation.ConfigurationClassPostProcessor;
+import org.springframework.context.annotation.Profile;
 import static org.assertj.core.api.Assertions.*;
 
 @Tag("unit")
@@ -80,8 +86,7 @@ class CdsCliProtocolUnitTest {
 
     @Test
     void shouldExcludeDedicatedCliConfiguration_whenOrdinaryWebProfileDiscoversIt() {
-        try (var context =
-                new org.springframework.context.annotation.AnnotationConfigApplicationContext()) {
+        try (var context = new AnnotationConfigApplicationContext()) {
             context.register(CdsCliSpringConfiguration.class);
             context.refresh();
             assertThat(context.containsBean("dataSource")).isFalse();
@@ -90,6 +95,24 @@ class CdsCliProtocolUnitTest {
                             context.getBeansOfType(
                                     io.github.carlos_emr.carlos.daos.security.SecuserroleDao.class))
                     .isEmpty();
+        }
+    }
+
+    // Constructor checks miss the security manager's field-injected role catalogue.
+    @ParameterizedTest
+    @ValueSource(classes = {CdsCliSpringConfiguration.class, CdsExportCliSpringConfiguration.class})
+    void shouldResolveTheRoleCatalogue_whenEitherCliLoadsTheSecurityManager(Class<?> configuration) {
+        try (var context = new AnnotationConfigApplicationContext()) {
+            context.getEnvironment().setActiveProfiles(configuration.getAnnotation(Profile.class).value());
+            context.register(configuration);
+            var factory = context.getDefaultListableBeanFactory();
+            var parser = new ConfigurationClassPostProcessor();
+            parser.setEnvironment(context.getEnvironment());
+            parser.setResourceLoader(context);
+            parser.postProcessBeanDefinitionRegistry(factory);
+
+            assertThat(factory.getBeanNamesForType(SecurityInfoManager.class, true, false)).hasSize(1);
+            assertThat(factory.getBeanNamesForType(SecRoleDao.class, true, false)).hasSize(1);
         }
     }
 
@@ -102,15 +125,13 @@ class CdsCliProtocolUnitTest {
      */
     @Test
     void shouldResolveEveryConstructorDependency_whenCliProfileWiresTheImportContext() {
-        try (var context =
-                new org.springframework.context.annotation.AnnotationConfigApplicationContext()) {
+        try (var context = new AnnotationConfigApplicationContext()) {
             context.getEnvironment().setActiveProfiles("cds-import-cli");
             Properties properties = new Properties();
             context.registerBean("cdsImportProperties", Properties.class, () -> properties);
             context.register(CdsCliSpringConfiguration.class);
             var factory = context.getDefaultListableBeanFactory();
-            var parser =
-                    new org.springframework.context.annotation.ConfigurationClassPostProcessor();
+            var parser = new ConfigurationClassPostProcessor();
             parser.setEnvironment(context.getEnvironment());
             parser.setResourceLoader(context);
             parser.postProcessBeanDefinitionRegistry(factory);
