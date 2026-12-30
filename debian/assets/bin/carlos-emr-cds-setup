@@ -21,6 +21,7 @@ import os
 import pwd
 import re
 import stat
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -29,6 +30,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 CONFIG = Path("/etc/carlos-emr")
 STATE = Path("/var/lib/carlos-emr/cds-export")
 PREFIX = "cds.export."
+ISOLATED_ROOTS = ("/root", "/home", "/run/user", "/tmp", "/var/tmp")
 
 
 def settings(text):
@@ -53,13 +55,84 @@ def settings(text):
     return values
 
 
-def safe_path(path, data_owner=0):
-    if not path.is_absolute() or ".." in path.parts:
+def safe_path(path, data_owner=0, *, managed_target=False):
+    if not path.is_absolute() or (".." in path.parts and not managed_target):
         raise ValueError("invalid path")
     for parent in reversed(path.parents):
         info = parent.lstat()
         if not stat.S_ISDIR(info.st_mode) or info.st_uid not in (0, data_owner) or info.st_mode & 0o022:
             raise ValueError("untrusted parent")
+
+
+def service_access(path, uid, gid, mode):
+    """Ask the kernel to check traversal, ACLs and access with the service identity."""
+    if any(path.is_relative_to(root) for root in ISOLATED_ROOTS):
+        return False  # ProtectHome and PrivateTmp hide these host paths.
+    pid = os.fork()
+    if pid == 0:
+        result = 1
+        try:
+            os.initgroups("carlos", gid)
+            os.setgid(gid)
+            os.setuid(uid)
+            if os.access(path, mode):
+                result = 0
+        finally:
+            os._exit(result)
+    return os.waitpid(pid, 0)[1] == 0
+
+
+def service_writable(path):
+    """ProtectSystem=strict permits the packaged roots and explicit site grants."""
+    if any(path.is_relative_to(STATE / name) for name in ("store", "import", "settings")):
+        return True
+    try:
+        result = subprocess.run(
+            ["/usr/bin/systemctl", "show", "--property=ReadWritePaths", "--value", "carlos-emr.service"],
+            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=5, check=True, text=True)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    roots = [Path(value.removeprefix("-")) for value in result.stdout.split()]
+    return all(root.is_absolute() for root in roots) and any(path.is_relative_to(root) for root in roots)
+
+
+def properties_target():
+    """Accept a managed link only when both its location and its target are trusted."""
+    path = CONFIG / "carlos.properties"
+    safe_path(path)
+    info = path.lstat()
+    if stat.S_ISLNK(info.st_mode):
+        if info.st_uid:
+            raise ValueError("untrusted properties link")
+        path = path.parent / path.readlink()
+        # Keep relative links such as ../managed/carlos.properties. Check every
+        # component, including directories before "..", before normalizing.
+        safe_path(path, managed_target=True)
+        path = Path(os.path.normpath(path))
+        info = path.lstat()
+    if not stat.S_ISREG(info.st_mode) or info.st_uid or info.st_mode & 0o022:
+        raise ValueError("untrusted properties")
+    return path, info
+
+
+def read_properties(path, info):
+    with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as stream:
+        if not os.path.samestat(os.fstat(stream.fileno()), info):
+            raise ValueError("changed properties")
+        return stream.read()
+
+
+def append_defaults(info, content, suffix):
+    # Keep the managed inode and reject concurrent replacement or edits.
+    path, current = properties_target()
+    flags = os.O_RDWR | os.O_APPEND | os.O_NOFOLLOW | os.O_NONBLOCK
+    with os.fdopen(os.open(path, flags), "r+b") as stream:
+        if (not os.path.samestat(info, current) or not os.path.samestat(info, os.fstat(stream.fileno()))
+                or stream.read() != content):
+            raise ValueError("changed properties")
+        stream.write(suffix.encode("ascii"))
+        stream.flush()
+        os.fsync(stream.fileno())
 
 
 def directory(path, owner, group, mode, create):
@@ -94,12 +167,15 @@ def secret(path, group, create):
 def configure(repair):
     service = pwd.getpwnam("carlos")
     uid, gid = service.pw_uid, service.pw_gid
-    props = CONFIG / "carlos.properties"
-    safe_path(props)
-    info = props.lstat()
-    if not stat.S_ISREG(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o022:
-        raise ValueError("untrusted properties")
-    content = props.read_bytes()
+    try:
+        props, properties_info = properties_target()
+        if not all(service_access(path, uid, gid, os.R_OK) for path in {props, CONFIG / "carlos.properties"}):
+            print("CDS_SETUP_ACCESS carlos.properties")
+            return 2
+        content = read_properties(props, properties_info)
+    except (OSError, ValueError):
+        print("CDS_SETUP_PROPERTIES")
+        return 2
     values = settings(content.decode("latin1"))
     zone = values.get(PREFIX + "clinicalZone") or values.get("cds.import.clinicalZone")
     if not zone:
@@ -137,36 +213,39 @@ def configure(repair):
             problems.append("CDS_SETUP_STATE")
     except (OSError, ValueError):
         problems.append("CDS_SETUP_STATE")
-    if managed:
-        try:
-            path = Path(config[PREFIX + "settingsRoot"])
-            if not directory(path, uid, gid, 0o700, repair and path == STATE / "settings"):
-                problems.append("CDS_SETUP_DIRECTORY cds.export.settingsRoot")
-        except (OSError, ValueError):
-            problems.append("CDS_SETUP_DIRECTORY cds.export.settingsRoot")
     store = config[PREFIX + "store.active"]
     if not re.fullmatch("[A-Za-z0-9][A-Za-z0-9_-]{0,63}", store):
         print("CDS_SETUP_STORE_INVALID")
         return 2
-    for key, default in [(PREFIX + "store." + store + ".root", STATE / "store"),
-                         (PREFIX + "selectionRoot", STATE / "selection"), ("cds.import.stagingRoot", STATE / "import")]:
+    data = [(PREFIX + "store." + store + ".root", STATE / "store"),
+            (PREFIX + "selectionRoot", STATE / "selection"), ("cds.import.stagingRoot", STATE / "import")]
+    if managed:
+        data.append((PREFIX + "settingsRoot", STATE / "settings"))
+    for key, default in data:
         path = Path(config.get(key, ""))
+        writable = key != PREFIX + "selectionRoot"
         try:
             if not directory(path, uid, gid, 0o700, repair and path == default):
                 problems.append("CDS_SETUP_DIRECTORY " + key)
+            elif not service_access(path, uid, gid, os.R_OK | os.X_OK | (os.W_OK if writable else 0)):
+                problems.append("CDS_SETUP_ACCESS " + key)
+            elif writable and not service_writable(path):
+                problems.append("CDS_SETUP_SANDBOX " + key)
         except (OSError, ValueError):
             problems.append("CDS_SETUP_DIRECTORY " + key)
     for key, default in [(PREFIX + "policyRoot", policy), (PREFIX + "masterKeyRoot", keys)]:
         path = Path(config[key])
         try:
             if path == default:
-                if not directory(path, 0, gid, 0o750, repair):
-                    problems.append("CDS_SETUP_DIRECTORY " + key)
+                valid = directory(path, 0, gid, 0o750, repair)
             else:
                 safe_path(path)
                 info = path.lstat()
-                if not stat.S_ISDIR(info.st_mode) or info.st_uid or info.st_mode & 0o022:
-                    problems.append("CDS_SETUP_DIRECTORY " + key)
+                valid = stat.S_ISDIR(info.st_mode) and not info.st_uid and not info.st_mode & 0o022
+            if not valid:
+                problems.append("CDS_SETUP_DIRECTORY " + key)
+            elif not service_access(path, uid, gid, os.R_OK | os.X_OK):
+                problems.append("CDS_SETUP_ACCESS " + key)
         except (OSError, ValueError):
             problems.append("CDS_SETUP_DIRECTORY " + key)
     active = config[PREFIX + "masterKey.active"]
@@ -185,6 +264,8 @@ def configure(repair):
         try:
             if not secret(root / name, gid, fresh and not problems):
                 problems.append(diagnostic)
+            elif not service_access(root / name, uid, gid, os.R_OK):
+                problems.append("CDS_SETUP_ACCESS cds.export.masterKeyRoot")
         except (OSError, ValueError):
             problems.append(diagnostic)
     if problems:
@@ -194,10 +275,11 @@ def configure(repair):
     if repair and missing:
         # Preserve existing bytes and the file's inode, owner and mode.
         suffix = "\n" + "".join(f"{key}={value}\n" for key, value in missing.items())
-        with props.open("ab") as stream:
-            stream.write(suffix.encode("ascii"))
-            stream.flush()
-            os.fsync(stream.fileno())
+        try:
+            append_defaults(properties_info, content, suffix)
+        except (OSError, ValueError):
+            print("CDS_SETUP_PROPERTIES")
+            return 2
     if missing and not repair:
         return 2
     print("CDS_SETUP_READY")

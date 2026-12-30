@@ -20,6 +20,7 @@ import contextlib
 import io
 import os
 import runpy
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -35,15 +36,20 @@ class TestCdsExportSetup(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.root = Path(folder.name)
+        self.root.chmod(0o750)
         self.config = self.root / "etc"
         self.state = self.root / "state"
         self.config.mkdir()
+        self.config.chmod(0o750)
         self.props = self.config / "carlos.properties"
         self.props.write_bytes(b"# Synthetic configuration\n")
+        self.props.chmod(0o640)
         self.keys = self.config / "cds-export-keys"
         (self.config / "carlos-emr.env").write_text("CARLOS_TZ='America/Vancouver'\n")
         self.configure = runpy.run_path(str(HELPER))["configure"]
         self.configure.__globals__.update(CONFIG=self.config, STATE=self.state)
+        self.writable = ""
+        self.blocked = set()
 
     def run_setup(self, repair, expected=0):
         # Simulate system ownership only. Exercise the actual file, mode, link and content checks.
@@ -58,8 +64,19 @@ class TestCdsExportSetup(unittest.TestCase):
             values[5] = 23456
             return os.stat_result(values)
 
+        def service_access(path, uid, gid, mode):
+            def permits(item, required):
+                info = metadata(item)
+                shift = 6 if info.st_uid == uid else 3 if info.st_gid == gid else 0
+                return item not in self.blocked and (info.st_mode >> shift) & required == required
+
+            return permits(path, mode) and all(permits(item, os.X_OK) for item in path.parents
+                                               if item.is_relative_to(self.root))
+
         output = io.StringIO()
         with patch.object(Path, "lstat", metadata), patch("os.chown"), patch("os.fchown"), \
+                patch.dict(self.configure.__globals__, service_access=service_access), \
+                patch("subprocess.run", return_value=SimpleNamespace(stdout=self.writable)), \
                 patch("pwd.getpwnam", return_value=SimpleNamespace(pw_uid=12345, pw_gid=23456)), \
                 contextlib.redirect_stdout(output):
             self.assertEqual(self.configure(repair), expected, output.getvalue())
@@ -120,6 +137,7 @@ class TestCdsExportSetup(unittest.TestCase):
         custom.mkdir(mode=0o700)
         store = custom / "records"
         store.mkdir(mode=0o700)
+        self.writable = str(custom)
         self.props.write_text(self.props.read_text().replace(str(self.state / "store"), str(store)))
         self.run_setup(True)
         self.run_setup(False)
@@ -129,6 +147,133 @@ class TestCdsExportSetup(unittest.TestCase):
         self.props.write_text(self.props.read_text().replace(str(self.keys), str(custom / "keys")))
         self.assertIn("CDS_SETUP_DIRECTORY cds.export.masterKeyRoot", self.run_setup(True, 2))
         self.assertFalse((custom / "keys").exists())
+
+    def test_root_only_ancestor_and_unreadable_keys_refuse_readiness(self):
+        self.run_setup(True)
+        private = self.root / "private"
+        private.mkdir(mode=0o700)
+        keys = private / "keys"
+        self.keys.rename(keys)
+        self.props.write_text(self.props.read_text().replace(str(self.keys), str(keys)))
+        for repair in (False, True):
+            self.assertIn("CDS_SETUP_ACCESS cds.export.masterKeyRoot", self.run_setup(repair, 2))
+        private.chmod(0o750)
+        self.run_setup(False)
+        for name in ("local.key", "delivery.hmac"):
+            self.blocked = {keys / name}
+            self.assertIn("CDS_SETUP_ACCESS", self.run_setup(True, 2))
+        self.blocked = {self.config / "cds-export-policy"}
+        self.assertIn("CDS_SETUP_ACCESS cds.export.policyRoot", self.run_setup(False, 2))
+        self.blocked = {self.props}
+        self.assertIn("CDS_SETUP_ACCESS carlos.properties", self.run_setup(False, 2))
+
+    def test_service_probe_drops_privileges_before_access_and_fails_closed(self):
+        access = self.configure.__globals__["service_access"]
+        key = Path("/etc/carlos-emr/cds-export-keys/local.key")
+        for allowed in (True, False):
+            events = []
+
+            def check(path, mode):
+                events.append((path, mode))
+                return allowed
+
+            with patch("os.fork", return_value=0), \
+                    patch("os.initgroups", side_effect=lambda *args: events.append(args)), \
+                    patch("os.setgid", side_effect=lambda gid: events.append(gid)), \
+                    patch("os.setuid", side_effect=lambda uid: events.append(uid)), \
+                    patch("os.access", side_effect=check), patch("os._exit", side_effect=SystemExit) as exit_child:
+                with self.assertRaises(SystemExit):
+                    access(key, 12345, 23456, os.R_OK)
+                self.assertEqual([("carlos", 23456), 23456, 12345, (key, os.R_OK)], events)
+                exit_child.assert_called_once_with(0 if allowed else 1)
+        with patch("os.fork") as fork:
+            for root in ("/tmp", "/var/tmp", "/root", "/home", "/run/user"):
+                self.assertFalse(access(Path(root) / "settings", 12345, 23456, os.W_OK))
+            fork.assert_not_called()
+
+    def test_managed_properties_preserve_link_target_and_file_policy(self):
+        target = self.root / "managed.properties"
+        self.props.write_text("cds.export.clinicalZone=America/Toronto\n")
+        self.props.rename(target)
+        link = Path("..") / target.name
+        self.props.symlink_to(link)
+        before = target.stat()
+        self.run_setup(True)
+        self.assertEqual(self.props.readlink(), link)
+        self.assertEqual(before.st_ino, target.stat().st_ino)
+        self.assertEqual(before.st_mode, target.stat().st_mode)
+        self.assertNotIn("settingsRoot", target.read_text())
+        self.assertIn("cds.import.clinicalZone=America/Toronto", target.read_text())
+        current = target.read_bytes()
+        self.run_setup(True)
+        self.run_setup(False)
+        self.assertEqual(current, target.read_bytes())
+
+    def test_refuse_untrusted_managed_properties_before_creating_any_defaults(self):
+        parent = self.root / "external"
+        parent.mkdir(mode=0o750)
+        target = parent / "managed.properties"
+        self.props.rename(target)
+        self.props.symlink_to(target)
+        original = target.read_bytes()
+        for directory_mode, file_mode in [(0o770, 0o640), (0o750, 0o660), (0o700, 0o640)]:
+            parent.chmod(directory_mode)
+            target.chmod(file_mode)
+            for repair in (True, False):
+                self.run_setup(repair, 2)
+                self.assertFalse(self.state.exists())
+                self.assertFalse(self.keys.exists())
+                self.assertEqual(self.props.readlink(), target)
+                self.assertEqual(target.read_bytes(), original)
+
+    def test_concurrent_edit_or_link_retarget_prevents_append(self):
+        target = self.config / "managed.properties"
+        self.props.rename(target)
+        self.props.symlink_to(target)
+        other = self.config / "other.properties"
+        other.write_bytes(target.read_bytes())
+        append = self.configure.__globals__["append_defaults"]
+
+        def changed(*args):
+            target.write_bytes(b"# Concurrent edit\n")
+            append(*args)
+
+        def replaced(*args):
+            self.props.unlink()
+            self.props.symlink_to(other)
+            append(*args)
+
+        with patch.dict(self.configure.__globals__, append_defaults=changed):
+            self.assertIn("CDS_SETUP_PROPERTIES", self.run_setup(True, 2))
+        self.assertEqual(target.read_bytes(), b"# Concurrent edit\n")
+        other.write_bytes(target.read_bytes())
+        with patch.dict(self.configure.__globals__, append_defaults=replaced):
+            self.assertIn("CDS_SETUP_PROPERTIES", self.run_setup(True, 2))
+        self.assertEqual(other.read_bytes(), b"# Concurrent edit\n")
+        self.assertEqual(self.props.readlink(), other)
+
+    def test_custom_writes_require_a_service_grant_but_selection_is_read_only(self):
+        self.run_setup(True)
+        existing = self.props.read_text()
+        for name, key in (("settings", "cds.export.settingsRoot"), ("import", "cds.import.stagingRoot"),
+                          ("store", "cds.export.store.local.root"), ("selection", "cds.export.selectionRoot")):
+            path = self.state / ("custom-" + name)
+            path.mkdir(mode=0o700)
+            self.props.write_text(existing.replace(str(self.state / name), str(path)))
+            self.writable = str(self.state / "custom")
+            if name != "selection":
+                for repair in (False, True):
+                    self.assertIn("CDS_SETUP_SANDBOX " + key, self.run_setup(repair, 2))
+                self.writable = "-" + str(path)
+            self.run_setup(False)
+            self.run_setup(True)
+
+    def test_custom_paths_fail_closed_without_systemd_confirmation(self):
+        writable = self.configure.__globals__["service_writable"]
+        with patch("subprocess.run", side_effect=subprocess.TimeoutExpired("systemctl", 5)) as call:
+            self.assertTrue(writable(self.state / "store" / "local"))
+            call.assert_not_called()
+            self.assertFalse(writable(self.state / "custom"))
 
     def test_invalid_zone_and_symlink_leave_existing_files_alone(self):
         self.props.write_text("cds.export.clinicalZone=Nowhere/Fictional\n")

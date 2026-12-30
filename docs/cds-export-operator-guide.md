@@ -54,6 +54,41 @@ directory. The setup helper refuses to create substitute keys for a configured s
 `CDS_SETUP_ZONE_INVALID` means the clinic needs a valid time zone such as
 `America/Toronto`. A mismatch between import and export time zones also requires review.
 
+### Managed configuration and custom storage
+
+`CDS_SETUP_PROPERTIES` means setup could not safely read or update
+`/etc/carlos-emr/carlos.properties`. A root-owned link can point directly to a
+root-owned regular file. Keep every directory in both paths root-owned and free of
+group or other write access. Repair appends missing defaults in place and keeps the
+link, target inode and existing policy configuration. Resolve any concurrent edit
+in the managed source before retrying.
+
+`CDS_SETUP_ACCESS` means the `carlos` service account cannot reach or use a required
+path. Check search permission on every parent and read access to the properties
+and key files. Typical modes are `0750 root:carlos` for protected directories,
+`0640 root:carlos` for files and `0700 carlos:carlos` for private data directories.
+Keep shared service data outside home and temporary directories.
+
+The packaged service permits writes to the `store`, `import` and `settings`
+directories under `/var/lib/carlos-emr/cds-export`. For a custom export store,
+import staging directory or settings directory, create the private directory
+first. If setup reports `CDS_SETUP_SANDBOX`, use `sudo systemctl edit carlos-emr`
+to grant access to each required directory. For example, an installation with
+three custom directories could use this drop-in.
+
+```ini
+[Service]
+ReadWritePaths=/srv/clinic/cds/store
+ReadWritePaths=/srv/clinic/cds/import
+ReadWritePaths=/srv/clinic/cds/settings
+```
+
+Include only the directories in use. Keep the selection, policy and key roots
+read-only for the service. Run `sudo systemctl daemon-reload` and
+`sudo systemctl restart carlos-emr`, then repeat `sudo carlos-ctl cds-export setup-status`.
+Setup refuses custom writable locations outside the packaged roots if it cannot
+confirm a grant from systemd. Retain the original store and keys for existing jobs.
+
 ### Export a form separately
 
 Use **Export forms** on the CDS page. Select one installed form and format, then one patient
