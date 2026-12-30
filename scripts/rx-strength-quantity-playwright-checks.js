@@ -109,6 +109,44 @@ async function checkDose(rx, key, result, directions, dose, quantity, typed = fa
   }
 }
 
+/** Renew one saved medication, changing only the directions. Verify the card and the issued copy. */
+async function checkMitteRenewal(s, rx, { original, amount, prn, edited, expected, days }) {
+  const name = `${s.marker}-mitte-${days}`;
+  const first = await stageCustomDrugSettled(rx, name);
+  await typeQuantity(rx, first, amount);
+  const initial = await enterInstructions(rx, first, original);
+  await waitForCalculation(rx, first, initial);
+  h.assert(initial.frequency === '6 times daily' && initial.prn === prn,
+    `Incorrect original frequency or PRN flag for ${original}`);
+  await saveOnly(rx);
+  await rx.locator(`#set_${first}`).waitFor({ state: 'detached' });
+  const owned = `demographic_no=${s.patient} AND customName=${h.sqlString(name)}`;
+  const issued = s.sql.value(`SELECT drugid FROM drugs WHERE ${owned} AND archived=0`);
+  h.assert(/^[1-9]\d*$/.test(issued), 'The original prescription was not saved');
+  await rx.locator(`#reRxCheckBox_${issued}`).check();
+  await rx.locator('#reRxConfirmBox input[name="stage"]').click();
+  const card = rx.locator(`fieldset[data-drug-ref-id="${issued}"]`);
+  const key = (await card.locator('[id^="instructions_"]').getAttribute('id')).slice('instructions_'.length);
+  const quantity = rx.locator(`#quantity_${key}`);
+  h.assert(await quantity.inputValue() === amount, 'ReRx did not carry the original dispensing amount');
+  const result = await enterInstructions(rx, key, edited);
+  await waitForCalculation(rx, key, result);
+  h.assert(await quantity.inputValue() === expected && await rx.locator(`#frequency_${key}`).inputValue() === 'QID'
+    && await rx.locator(`#duration_${key}`).inputValue() === days && !result.prn,
+  `Incorrect ReRx calculation for ${edited}: ${JSON.stringify(result)}`);
+  if (expected !== amount) {
+    h.assert(await rx.locator(`#rxCalculationStatus_${key}`).textContent() === `Quantity updated (was ${amount}).`,
+      'The renewed card lost its quantity change notice');
+  }
+  await saveOnly(rx);
+  await card.waitFor({ state: 'detached' });
+  const rows = s.sql.rows(`SELECT quantity,COALESCE(unitName,''),freqcode,duration,durunit,prn,special
+    FROM drugs WHERE ${owned} AND archived=0 AND drugid<>${issued}`);
+  h.assert(rows.length === 1 && rows[0].slice(0, 2).join(' ').trim() === expected
+    && rows[0].slice(2, 6).join('|') === `QID|${days}|D|0` && rows[0][6].includes(edited),
+  `The renewed prescription lost the count, schedule or written directions for ${edited}`);
+}
+
 /** Verifies parsed and displayed dose quantities before Save, then checks the persisted original prescription. */
 async function workflow(s) {
   s.cleanup(() => clearOwnedPrescriptionRows(s.sql, s.patient, s.marker));
@@ -337,6 +375,18 @@ async function workflow(s) {
       && duration === '7' && unit === 'D' && quantity === '21'
       && special.includes('1000 mg (1 tablet) po tid x 7 days'), 'Saved dose, instructions, or quantity is incorrect');
   });
+
+  await s.step('ReRx keeps a seven-day Mitte when q4 times per day replaces six times daily', () =>
+    checkMitteRenewal(s, rx, {
+      original: 'Percocet 1 tab po 6 times per day - may release today', amount: '7 days', prn: false,
+      edited: 'Percocet 1-2 tab po q4 times per day mitte 7 days', expected: '7 days', days: '7',
+    }));
+
+  await s.step('ReRx replaces 240 with 120 for a 30-day Mitte released every 28 days', () =>
+    checkMitteRenewal(s, rx, {
+      original: 'Percocet 1-2 tab po q6times per day prn', amount: '240', prn: true,
+      edited: 'Percocet 1 tab po 4 times per day, mitte 30 days q28 days', expected: '120', days: '30',
+    }));
 
   await s.step('a product measured in micrograms cannot supply a dose in IU', async () => {
     const name = `${s.marker} Levothyroxine 25 mcg`;
