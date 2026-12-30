@@ -168,7 +168,7 @@ class CdsExportEngineFormComposerUnitTest {
         var snapshot = new CapturedRecord(revision.table(), revision.digest(), Map.of(), Map.of(), true);
         var json = new byte[] {123, 125};
         when(reports.answers(any(), any(), any(), any(), any())).thenReturn(json);
-        assertThat(composer.answers(reader, revision, snapshot, java.time.ZoneOffset.UTC)).isEqualTo(json);
+        assertThat(composer.answers(reader, revision, snapshot, java.time.ZoneOffset.UTC)).contains(json);
         assertThatThrownBy(() -> composer.print(() -> reader, revision, snapshot)).hasMessage("FORM_REPORT_REFUSED");
     }
 
@@ -259,6 +259,8 @@ class CdsExportEngineFormComposerUnitTest {
         assertThatThrownBy(() -> composer.print(() -> reader, legacy(), rows(visit))).isInstanceOf(PrintRefusal.class)
                 .hasMessage("FORM_RELEASE_UNAVAILABLE");
         when(catalog.reader(TABLE)).thenReturn(Optional.empty());
+        assertThatThrownBy(() -> composer.answers(reader, visit, rows(visit), java.time.ZoneOffset.UTC))
+                .isInstanceOf(PrintRefusal.class).hasMessage("FORM_PACKAGE_NOT_INSTALLED");
         assertThatThrownBy(() -> composer.print(() -> reader, visit, rows(visit))).isInstanceOf(PrintRefusal.class)
                 .hasMessage("FORM_PACKAGE_NOT_INSTALLED");
         verifyNoInteractions(reports);
@@ -439,8 +441,7 @@ class CdsExportEngineFormComposerUnitTest {
         var tracked = saved(plan.manifest()).withRendering(visit.rendering());
         assertThatThrownBy(() -> composer.answers(reader, tracked, rows(tracked), java.time.ZoneOffset.UTC))
                 .isInstanceOf(PrintRefusal.class).hasMessage("FORM_RELEASE_UNAVAILABLE");
-        assertThatThrownBy(() -> composer.answers(reader, visit, rows(visit), java.time.ZoneOffset.UTC))
-                .isInstanceOf(PrintRefusal.class).hasMessage("FORM_PACKAGE_NOT_INSTALLED");
+        assertThat(composer.answers(reader, visit, rows(visit), java.time.ZoneOffset.UTC)).isEmpty();
         when(catalog.reader(TABLE)).thenReturn(Optional.of(plan));
         assertThatThrownBy(() -> composer.answers(reader, visit, rows(visit), java.time.ZoneOffset.UTC))
                 .isInstanceOf(PrintRefusal.class).hasMessage("FORM_RELEASE_UNAVAILABLE");

@@ -43,6 +43,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import org.springframework.beans.factory.ObjectProvider;
@@ -225,7 +226,9 @@ public class CdsExportDataSummaryOccurrenceService {
             return false;
         }
 
-        default byte[] answers(CdsExportDataSummaryPlanner.Group group, Plan plan,
+        /** A successful return authorizes saved fields. Empty means there is no FHIR mapping.
+         * A refusal never authorizes disclosure, even if a previously pinned reader disappeared. */
+        default Optional<byte[]> answers(CdsExportDataSummaryPlanner.Group group, Plan plan,
                                io.github.carlos_emr.carlos.utility.LoggedInInfo reader) throws IOException {
             throw new PrintRefusal(RENDER_FAILED);
         }
@@ -1536,16 +1539,14 @@ public class CdsExportDataSummaryOccurrenceService {
         var reader = control.authorizeRendering(patient);
         try {
             var whole = plan.whole(group);
-            Renderer.Rendered result;
-            try {
-                byte[] answers = printer.answers(whole, plan, reader);
-                result = new Renderer.Rendered(CdsExportDataSummaryPdfService.withAnswers(pdf, answers),
-                        " Form answers are attached as answers.fhir.json (FHIR R4).");
-            } catch (PrintRefusal refused) {
-                result = missingAnswers(pdf, refused.reason());
-                if (!CdsExportEngineFormComposer.PACKAGE_NOT_INSTALLED.equals(refused.reason())) return result;
-            }
+            var answers = printer.answers(whole, plan, reader);
+            var result = answers.isEmpty()
+                    ? missingAnswers(pdf, CdsExportEngineFormComposer.PACKAGE_NOT_INSTALLED)
+                    : new Renderer.Rendered(CdsExportDataSummaryPdfService.withAnswers(pdf, answers.get()),
+                            " Form answers are attached as answers.fhir.json (FHIR R4).");
             return attachSavedForm(result, whole);
+        } catch (PrintRefusal refused) {
+            return missingAnswers(pdf, refused.reason());
         } catch (SecurityException denied) {
             return missingAnswers(pdf, NOT_AUTHORIZED);
         } catch (IOException | RuntimeException failure) {

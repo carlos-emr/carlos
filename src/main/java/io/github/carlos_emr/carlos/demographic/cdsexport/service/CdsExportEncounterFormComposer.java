@@ -35,6 +35,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.function.Supplier;
 import org.springframework.stereotype.Service;
 
@@ -132,12 +133,12 @@ public class CdsExportEncounterFormComposer implements CdsExportDataSummaryOccur
      * @param group CdsExportDataSummaryPlanner.Group containing the complete record and children
      * @param plan CdsExportDataSummaryOccurrenceService.Plan holding authenticated pins and history
      * @param reader LoggedInInfo authorized for the chart
-     * @return byte[] containing a UTF-8 R4 QuestionnaireResponse
+     * @return an authorized UTF-8 R4 QuestionnaireResponse, or empty for authorized stored fields alone
      * @throws CdsExportDataSummaryOccurrenceService.PrintRefusal for a mismatched, missing or denied form
      * @throws IOException if the preceding captured completion cannot be loaded
      */
     @Override
-    public byte[] answers(CdsExportDataSummaryPlanner.Group group, CdsExportDataSummaryOccurrenceService.Plan plan, LoggedInInfo reader)
+    public Optional<byte[]> answers(CdsExportDataSummaryPlanner.Group group, CdsExportDataSummaryOccurrenceService.Plan plan, LoggedInInfo reader)
             throws IOException {
         CdsExportChartInputs.uncaptured();
         var revision = plan.reportRevisions().get(group.table() + "#" + group.id());

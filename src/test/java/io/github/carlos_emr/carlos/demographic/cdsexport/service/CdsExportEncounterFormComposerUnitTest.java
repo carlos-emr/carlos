@@ -233,9 +233,39 @@ class CdsExportEncounterFormComposerUnitTest extends CarlosUnitTestBase {
                 List.of(group), CdsExportDataSummaryHtmlComposer.Patient.of(demographic), List.of(), Map.of(),
                 demographic, null, Map.of(table, visit.withRendering(engine.resolve(visit))));
         var reader = new LoggedInInfo();
-        assertThatThrownBy(() -> composer(engine).answers(group, export, reader))
-                .isInstanceOf(CdsExportDataSummaryOccurrenceService.PrintRefusal.class).hasMessage("FORM_PACKAGE_NOT_INSTALLED");
+        assertThat(composer(engine).answers(group, export, reader)).isEmpty();
         verify(reports).requireSourceAccess(reader, 27, new CapturedRecord(table, null, row.assessed().fields(), Map.of()));
+    }
+
+    @Test
+    void shouldRequireTheCapturedSnapshotDigest_beforePassingAnEngineRevisionToTheReader() throws Exception {
+        String table = CdsExportDataSummaryRegistry.ENGINE_REVISIONS;
+        var fields = new LinkedHashMap<String, Value>();
+        fields.put("revision_id", Value.text("12"));
+        fields.put("demographic_no", Value.text("27"));
+        fields.put("snapshot", Value.text("{}"));
+        var revision = new ReportRevision(27, table, 12, "example", "first", "e".repeat(64));
+        var reader = new LoggedInInfo();
+        var engine = mock(CdsExportEngineFormComposer.class);
+        for (int length : List.of(0, 12, 32)) {
+            if (length != 0) fields.put("snapshot_sha256", new Value(CdsExportDataSummaryPlanner.Storage.BINARY, null,
+                    length, "a".repeat(64), null));
+            var row = new Row(table, CdsExportPatientTableSourceReader.key(12), fields);
+            var group = new Group(Kind.ENCOUNTER_FORM, table, "12", List.of(row), 1, 1, null, false);
+            var demographic = demographic("FIXTURE");
+            var export = new CdsExportDataSummaryOccurrenceService.Plan(
+                    List.of(group), CdsExportDataSummaryHtmlComposer.Patient.of(demographic), List.of(), Map.of(),
+                    demographic, null, Map.of(table + "#12", revision));
+            if (length == 32) {
+                composer(engine).answers(group, export, reader);
+                var snapshot = new CapturedRecord(table, revision.digest(), row.assessed().fields(), Map.of(), true);
+                verify(engine).answers(reader, revision, snapshot, export.zone());
+            } else {
+                assertThatThrownBy(() -> composer(engine).answers(group, export, reader))
+                        .isInstanceOf(CdsExportDataSummaryOccurrenceService.PrintRefusal.class).hasMessage("FORM_MAPPING_MISMATCH");
+                verifyNoInteractions(engine);
+            }
+        }
     }
 
     @Test

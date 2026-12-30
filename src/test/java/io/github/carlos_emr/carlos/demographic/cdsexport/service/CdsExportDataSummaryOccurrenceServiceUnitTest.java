@@ -23,14 +23,33 @@
 package io.github.carlos_emr.carlos.demographic.cdsexport.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockConstruction;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.commn.dto.CdsExportDemographicRowDto;
 import io.github.carlos_emr.carlos.demographic.cds.contract.CdsCategory;
 import io.github.carlos_emr.carlos.demographic.cds.contract.CdsLogicalProfile;
+import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportCapturedTableDto;
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportDateDto;
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportFieldAssessmentDto;
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportIdentityDto;
+import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportLeaseDto;
+import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportPatientCaptureDto;
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportReportReferenceDto;
+import io.github.carlos_emr.carlos.demographic.cdsexport.engine.CdsExportRunControl;
+import io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportDataSummaryOccurrenceService.Plan;
+import io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportDataSummaryOccurrenceService.PrintOutcome;
+import io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportDataSummaryOccurrenceService.PrintRefusal;
+import io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportDataSummaryOccurrenceService.Printed;
+import io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportDataSummaryOccurrenceService.Renderer.Rendered;
+import io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportDataSummaryOccurrenceService.Withheld;
 import io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportDataSummaryPlanner.Group;
 import io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportDataSummaryPlanner.Row;
 import io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportDataSummaryPlanner.Value;
@@ -38,6 +57,7 @@ import io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportDataSu
 import io.github.carlos_emr.carlos.demographic.cdsexport.validator.CdsExportXmlValidator;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -60,6 +80,126 @@ class CdsExportDataSummaryOccurrenceServiceUnitTest {
         for (int i = 0; i < columns.length; i += 2)
             values.put(columns[i], columns[i + 1] == null ? Value.sqlNull() : Value.text(columns[i + 1]));
         return new Row(table, key, values);
+    }
+
+    private static Row eform(int id, String status, String independent) {
+        return row("eform_data", CdsExportPatientTableSourceReader.key(id),
+                "fdid", Integer.toString(id), "status", status, "patient_independent", independent);
+    }
+
+    private static Row field(int id, int parent) {
+        return row("eform_values", CdsExportPatientTableSourceReader.key(id),
+                "id", Integer.toString(id), "fdid", Integer.toString(parent));
+    }
+
+    @Test
+    void shouldCountRecordsOnceButAssignIdentitiesPerPart_whenSomeCapturedEformsAreWithheld() throws Exception {
+        var lease = mock(CdsExportLeaseDto.class, RETURNS_DEEP_STUBS);
+        when(lease.document().command().categories()).thenReturn(Set.of(CdsCategory.REPORTS));
+        var source = mock(CdsExportPatientCaptureDto.class, RETURNS_DEEP_STUBS);
+        var manifest = source.manifest();
+        var scopes = Map.of(
+                "demographic", new CdsExportCapturedTableDto(Set.of("demographic_no", "last_name"), 1, KEY),
+                "eform_data", new CdsExportCapturedTableDto(Set.of("fdid", "status", "patient_independent"), 4, KEY),
+                "eform_values", new CdsExportCapturedTableDto(Set.of("id", "fdid"), 2, KEY));
+        when(source.capture().tables()).thenReturn(scopes);
+        var tables = scopes.keySet();
+        var patient = mock(CdsExportCohortService.Patient.class);
+        when(patient.patient()).thenReturn(27);
+        when(patient.head()).thenReturn(28);
+        var control = mock(CdsExportRunControl.class);
+        var bounds = new CdsExportClinicalOccurrenceService.Bounds(100, 10000);
+        var zone = new CdsExportClinicalZoneService.Bound(KEY, java.time.ZoneOffset.UTC, "test");
+        var service = new CdsExportDataSummaryOccurrenceService(
+                mock(CdsExportNativeCaptureService.class), mock(CdsExportStagingFactory.class),
+                (group, header) -> { throw new AssertionError("Inventory must not render summaries"); },
+                Map.of());
+        var index = mock(CdsExportDataSummaryRowsReader.Result.class);
+        var active = eform(1, "1", "0");
+        var detail = field(101, 1);
+        when(index.rows()).thenReturn(Map.of(
+                "eform_data", List.of(active, eform(2, "0", "0"), eform(3, "1", "1"), eform(4, "0", "0")),
+                "eform_values", List.of(detail, field(102, 2))));
+        when(index.demographic()).thenReturn(Map.of("demographic_no", "27", "last_name", "SYNTHETIC"));
+        // Force both the listed record and one removed record into two parts without allocating large rows.
+        when(index.weight(any(Row.class))).thenReturn(new CdsExportDataSummaryPlanner.Weight(1, 64L << 20, 0));
+        when(index.load(any(Row.class))).thenAnswer(call -> call.getArgument(0));
+        try (var readers = mockConstruction(CdsExportDataSummaryRowsReader.class, (reader, context) ->
+                        when(reader.read(lease, patient, tables, manifest, bounds, control, null)).thenReturn(index));
+                var zones = mockConstruction(CdsExportClinicalZoneService.class, (reader, context) ->
+                        when(reader.read(lease, patient, tables, source, bounds.fields(), bounds.bytes(), control))
+                                .thenReturn(zone))) {
+            List<CdsExportIdentityDto> expected;
+            try (var plan = service.plan(lease, patient, tables, source, bounds, control)) {
+                assertThat(plan.patient().mergedInto()).isEqualTo(28);
+                assertThat(plan.groups()).extracting(Group::part).containsExactly(1, 2);
+                var first = plan.groups().getFirst();
+                assertThat(plan.whole(first).rows()).containsExactly(active, detail);
+                assertThat(plan.withheld()).hasSize(4);
+                assertThat(plan.toString()).doesNotContain("SYNTHETIC");
+                assertThat(plan.withheld().getFirst().toString()).doesNotContain("eform_data");
+                expected = plan.groups().stream()
+                        .map(group -> CdsExportDataSummaryOccurrenceService.identity(KEY, group)).toList();
+                try (var reversed = new Plan(plan.groups().reversed(), plan.patient());
+                        var incomplete = new Plan(List.of(first), plan.patient(), plan.withheld(), Map.of())) {
+                    assertThatThrownBy(() -> reversed.whole(first)).isInstanceOf(IOException.class)
+                            .hasMessage("CDS_EXPORT_DATA_SUMMARY_SCOPE_INVALID");
+                    assertThatThrownBy(() -> incomplete.whole(first)).isInstanceOf(IOException.class)
+                            .hasMessage("CDS_EXPORT_DATA_SUMMARY_SCOPE_INVALID");
+                }
+            }
+            assertThat(service.identities(lease, patient, KEY, tables, source, bounds, control))
+                    .containsExactlyElementsOf(expected).doesNotHaveDuplicates();
+            assertThat(service.kinds(lease, patient, tables, source, bounds, control)).isEqualTo(Map.of("eForm", 1L));
+            assertThat(service.notExported(lease, patient, tables, source, bounds, control)).isEqualTo(Map.of(
+                    Withheld.REMOVED_EFORM.label(), 2L, Withheld.PATIENT_INDEPENDENT_EFORM.label(), 1L));
+            var noReports = Set.of("demographic");
+            assertThat(service.kinds(lease, patient, noReports, source, bounds, control)).isEmpty();
+            assertThat(service.notExported(lease, patient, noReports, source, bounds, control)).isEmpty();
+            var partialScope = Set.of("eform_data");
+            assertThatThrownBy(() -> service.plan(lease, patient, partialScope, source, bounds, control))
+                    .isInstanceOf(IOException.class).hasMessage("CDS_EXPORT_DATA_SUMMARY_SCOPE_INVALID");
+            assertThat(readers.constructed()).hasSize(4);
+            assertThat(zones.constructed()).hasSize(4);
+            verify(index, times(4)).close();
+
+            var failure = new IllegalStateException("synthetic failure");
+            var cleanup = new IOException("synthetic cleanup");
+            when(index.rows()).thenThrow(failure);
+            doThrow(cleanup).when(index).close();
+            assertThatThrownBy(() -> service.plan(lease, patient, tables, source, bounds, control))
+                    .isSameAs(failure);
+            assertThat(failure.getSuppressed()).containsExactly(cleanup);
+        }
+    }
+
+    @Test
+    void shouldCompareContentAndProtectDiagnostics_whenReproducingSummaryAndPrintedDocuments() {
+        var pdf = new Rendered(new byte[] {1}, "SYNTHETIC");
+        var same = new Rendered(new byte[] {1}, "SYNTHETIC");
+        assertThat(pdf).isEqualTo(same).hasSameHashCodeAs(same);
+        assertThat(pdf).isNotEqualTo(new Rendered(new byte[] {2}, "SYNTHETIC"));
+        assertThat(pdf).isNotEqualTo(new Rendered(new byte[] {1}, null));
+        var html = Rendered.html("SYNTHETIC HTML", "SYNTHETIC record", "notice");
+        assertThat(html).isNotEqualTo(Rendered.html("other HTML", html.record(), html.notice()));
+        assertThat(html).isNotEqualTo(Rendered.html(html.html(), "other record", html.notice()));
+        assertThat(html.toString()).doesNotContain("SYNTHETIC");
+        assertThatThrownBy(() -> new Rendered(new byte[] {1}, null, "HTML", null))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> Rendered.html("HTML", null, "notice")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> Rendered.html("HTML", "record", null)).isInstanceOf(IllegalArgumentException.class);
+
+        var printed = new Printed(new byte[] {1}, "SYNTHETIC title", null, "SYNTHETIC author",
+                Map.of("doctor", "SYNTHETIC"), List.of("SYNTHETIC note"));
+        var copy = printed.withPdf(new byte[] {1});
+        assertThat(printed).isEqualTo(copy).hasSameHashCodeAs(copy);
+        assertThat(printed).isNotEqualTo(printed.withPdf(new byte[] {2}));
+        assertThat(printed.toString()).doesNotContain("SYNTHETIC");
+        assertThat(new PrintOutcome(printed, null).toString()).doesNotContain("SYNTHETIC");
+        assertThatThrownBy(() -> new Printed(new byte[] {1}, " ", null, null, Map.of(), List.of()))
+                .hasMessage("CDS_EXPORT_PRINTED_FORM_METADATA_INVALID");
+        assertThatThrownBy(() -> new PrintRefusal("SYNTHETIC detail"))
+                .hasMessage("CDS_EXPORT_PRINTED_FORM_REASON_INVALID");
     }
 
     @Test

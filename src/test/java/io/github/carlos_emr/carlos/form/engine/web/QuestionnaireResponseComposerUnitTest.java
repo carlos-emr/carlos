@@ -147,9 +147,9 @@ class QuestionnaireResponseComposerUnitTest {
 
     @Test
     void shouldPreserveHistoricalTextOutsideXml10_inBothFhirEncodings() throws Exception {
-        String text = "synthetic\0note \u00e9";
+        String text = "synthetic\tline\nnext\rline\0note \u00e9";
         String unrepresented = "old\u000bscore";
-        String hidden = "retained\ufffe\uffff";
+        String hidden = "retained\uffff";
         var answers = new Answers(Map.of("note", Answer.of(text),
                 "score", new Answer(Answer.State.UNREPRESENTED, unrepresented)), Map.of());
         var record = WebFixture.record(new RecordRef("fake-visit", 1), answers,

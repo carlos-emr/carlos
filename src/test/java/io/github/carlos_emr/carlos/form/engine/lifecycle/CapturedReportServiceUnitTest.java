@@ -147,6 +147,19 @@ class CapturedReportServiceUnitTest {
     }
 
     @Test
+    void shouldRefuseInvalidCompletionHistory_beforeEncodingAnAnswer() throws Exception {
+        var snapshot = new CapturedRecord(plan.numbering(), null, Map.of("provider_no", "5", "is_complete", "1"),
+                Map.of(), true, null, Map.of("is_complete", "1"));
+        var source = directory.source(plan.numbering()).orElseThrow();
+        var record = reader.read(plan, source, 7, 42, capture);
+        when(reader.read(plan, source, 7, 42, snapshot)).thenReturn(record);
+        assertThatThrownBy(() -> service.answers(user, plan, command, snapshot, java.time.ZoneOffset.UTC))
+                .isInstanceOf(FormRefusal.class).extracting("code").isEqualTo(FormRefusal.Code.INVALID);
+        verify(reader).read(plan, source, 7, 42, snapshot);
+        verifyNoInteractions(renderer);
+    }
+
+    @Test
     void shouldDistinguishMappingMismatch_fromUnavailableStorage() throws Exception {
         when(reader.read(eq(plan), any(), eq(7), eq(42), eq(capture))).thenThrow(
                 new StorageMismatch(StorageMismatch.Reason.COLUMN_MISSING, "missing"),
