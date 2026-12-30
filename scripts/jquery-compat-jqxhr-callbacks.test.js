@@ -156,6 +156,25 @@ test('.complete() runs every handler it is given once, singly or in an array', (
 });
 
 for (const outcome of ['success', 'error']) {
+  test(`.complete() survives a later prefilter replacing the ${outcome} completion option`, async () => {
+    const calls = [];
+    const context = {};
+    const jqXHR = fakeJqXHR(context);
+    const $ = fakeJquery(() => jqXHR);
+    loadCompat($);
+    $.ajaxPrefilter(settings => { settings.complete = () => calls.push('replacement'); });
+    $.ajax({ complete: () => calls.push('original') })
+      .complete(function (xhr, status) { calls.push([this === context, xhr === jqXHR, status]); })
+      .always(() => calls.push('always'));
+
+    if (outcome === 'success') jqXHR.succeed('saved');
+    else jqXHR.failWith(500, 'error');
+    await Promise.resolve();
+    jqXHR.complete(() => calls.push('late'));
+
+    assert.deepEqual(calls, ['always', 'replacement', [true, true, outcome], 'late']);
+  });
+
   test(`.complete() runs after ${outcome} handlers even when registered first`, () => {
     const { jqXHR } = request();
     const calls = [];

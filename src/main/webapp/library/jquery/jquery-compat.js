@@ -204,6 +204,16 @@
             jqXHR.always(function (_dataOrJqXHR, textStatus) {
                 complete.fireWith(this, [jqXHR, textStatus]);
             });
+        } else {
+            // A later prefilter can replace settings.complete. Give the native completion
+            // phase first chance to fire, then recover any disconnected list. "once"
+            // prevents a second delivery when the native hook ran.
+            jqXHR.always(function (_dataOrJqXHR, textStatus) {
+                var context = this;
+                Promise.resolve().then(function () {
+                    complete.fireWith(context, [jqXHR, textStatus]);
+                });
+            });
         }
         return function () {
             complete.add.apply(complete, arguments);
