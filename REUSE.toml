@@ -1,0 +1,47 @@
+# SPDX-FileCopyrightText: 2026 CARLOS Contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
+version = 1
+
+# New screens, original comparisons and synthetic form examples.
+[[annotations]]
+path = [
+  "answers.png",
+  "cdsExportSettings.png",
+  "downloads.png",
+  "export-forms.png",
+  "layout.png",
+  "live-clinic.png",
+  "on-outside.png",
+  "provincial-comparison.png",
+  "xml-comparison.png",
+]
+SPDX-FileCopyrightText = "2026 CARLOS Contributors"
+SPDX-License-Identifier = "AGPL-3.0-or-later"
+
+# Category labels and controls from the inherited chart interface.
+[[annotations]]
+path = [
+  "categories-en.png",
+  "categories-fr.png",
+]
+SPDX-FileCopyrightText = "2026 CARLOS Contributors"
+SPDX-License-Identifier = "GPL-3.0-or-later"
+
+# Chart UI (GPL) together with the original delivery and roster wording (AGPL).
+[[annotations]]
+path = [
+  "chart-prefill.png",
+  "delivery-certificate.png",
+  "delivery-desktop.png",
+  "delivery-phone.png",
+  "delivery-plain.png",
+  "demographicCdsExport.png",
+  "installed-setup.png",
+  "live-patient.png",
+  "live-ready.png",
+  "on-active.png",
+  "patient.png",
+  "setup-ready.png",
+]
+SPDX-FileCopyrightText = "2026 CARLOS Contributors"
+SPDX-License-Identifier = "GPL-3.0-or-later AND AGPL-3.0-or-later"

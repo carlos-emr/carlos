@@ -1,3 +1,6 @@
+<!-- SPDX-FileCopyrightText: 2026 CARLOS Contributors -->
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+
 # Chart export with synthetic records
 
 ## Ubuntu 26.04 installation and first browser export
@@ -425,3 +428,15 @@ patient details or job identifier.
 ![Download and password actions at desktop width](delivery-desktop.png)
 
 [Phone width](delivery-phone.png) · [Recipient certificate](delivery-certificate.png) · [Acknowledged unprotected ZIP](delivery-plain.png)
+
+## Rights in this evidence
+
+The original text, comparisons, figures, synthetic examples and new form export
+and settings screens use [AGPL-3.0-or-later](LICENSES/AGPL-3.0-or-later.txt).
+The existing chart interface and its adaptations retain
+[GPL-3.0-or-later](LICENSES/GPL-3.0-or-later.txt). Where a chart screenshot also
+shows new delivery or roster text, its entry in [REUSE.toml](REUSE.toml) records
+both grants. Each grant applies to its respective portion.
+
+These notices cover CARLOS contributions. Any rights in third-party marks, fonts,
+clinical instruments and external specifications remain with their owners.
