@@ -158,6 +158,33 @@ public class CapturedReportService {
         return answer;
     }
 
+    /**
+     * Check a historical record without an installed reader. The caller authenticates
+     * the capture, checks its patient and confirms the table is still unclaimed.
+     * Every site policy for the table applies, including restrictions on authorship.
+     *
+     * @param user LoggedInInfo for the job, including any delegating web account
+     * @param patient int patient number from the captured record
+     * @param capture CapturedRecord containing the original author columns
+     * @throws FormRefusal if either identity lacks access
+     */
+    public void requireSourceAccess(LoggedInInfo user, int patient, CapturedRecord capture) throws FormRefusal {
+        var readers = readers(user, patient);
+        for (var reader : readers) {
+            if (!reader.readable(Registration.FORM)) throw denied();
+        }
+        for (var source : directory.sources()) {
+            var root = source.relations().get("record");
+            if (!root.table().equalsIgnoreCase(capture.table())) continue;
+            var site = source.access();
+            var right = Objects.requireNonNullElse(site.right(), Registration.FORM);
+            String author = root.author() == null ? null : capture.record().get(root.author());
+            for (var reader : readers) {
+                if (!reader.mayRead(site, right, author)) throw denied();
+            }
+        }
+    }
+
     private StoredRecord read(LoggedInInfo user, FormPlan plan, ReportCommand command, CapturedRecord capture,
                               String generation, boolean printing) throws FormRefusal {
         int patient = command.demographicNo();

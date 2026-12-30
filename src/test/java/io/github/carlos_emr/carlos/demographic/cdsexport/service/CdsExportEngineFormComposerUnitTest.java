@@ -23,10 +23,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportCapturedTableDto.ReportRendering;
@@ -198,6 +200,17 @@ class CdsExportEngineFormComposerUnitTest {
         var visit = capture(saved(plan.manifest()));
         assertThat(composer.print(() -> reader, visit, rows(visit)).pdf()).isEqualTo(PAPER);
         verify(reports).render(reader, plan, new ReportCommand(plan.id(), 27, "12", TABLE, null, null, "print", "all"), rows(visit));
+    }
+
+    @Test
+    void shouldLimitLongPackageTitles_withoutSplittingSupplementaryCharacters() throws Exception {
+        var named = spy(plan);
+        when(catalog.release(plan.manifest())).thenReturn(Optional.of(named));
+        var visit = capture(saved(plan.manifest()));
+        String prefix = "a".repeat(59);
+        doReturn(prefix + "bcd", prefix + "\uD835\uDC00").when(named).title();
+        assertThat(composer.print(() -> reader, visit, rows(visit)).title()).isEqualTo(prefix + "b");
+        assertThat(composer.print(() -> reader, visit, rows(visit)).title()).isEqualTo(prefix);
     }
 
     @Test
@@ -421,7 +434,7 @@ class CdsExportEngineFormComposerUnitTest {
     }
 
     @Test
-    void shouldRecheckAnUnclaimedTable_beforeOfferingItsStoredFields() {
+    void shouldRecheckAnUnclaimedTable_beforeOfferingItsStoredFields() throws Exception {
         var visit = capture(legacy());
         var tracked = saved(plan.manifest()).withRendering(visit.rendering());
         assertThatThrownBy(() -> composer.answers(reader, tracked, rows(tracked), java.time.ZoneOffset.UTC))
@@ -434,7 +447,20 @@ class CdsExportEngineFormComposerUnitTest {
         var offline = legacy().withRendering(engine().resolve(legacy()));
         assertThatThrownBy(() -> composer.answers(reader, offline, rows(offline), java.time.ZoneOffset.UTC))
                 .isInstanceOf(PrintRefusal.class).hasMessage("FORM_ENGINE_NOT_RUNNING");
-        verifyNoInteractions(reports);
+        verify(reports).requireSourceAccess(reader, visit.patient(), rows(visit));
+        verifyNoMoreInteractions(reports);
+    }
+
+    @Test
+    void shouldWithholdStoredFields_whenSiteAccessIsDeniedOrAReaderArrivesDuringAuthorization() throws Exception {
+        var visit = capture(legacy());
+        doThrow(new FormRefusal(FormRefusal.Code.DENIED, "FAKE", List.of())).doNothing()
+                .when(reports).requireSourceAccess(reader, visit.patient(), rows(visit));
+        assertThatThrownBy(() -> composer.answers(reader, visit, rows(visit), java.time.ZoneOffset.UTC))
+                .isInstanceOf(PrintRefusal.class).hasMessage("NOT_AUTHORIZED");
+        when(catalog.reader(TABLE)).thenReturn(Optional.empty(), Optional.of(plan));
+        assertThatThrownBy(() -> composer.answers(reader, visit, rows(visit), java.time.ZoneOffset.UTC))
+                .isInstanceOf(PrintRefusal.class).hasMessage("FORM_RELEASE_UNAVAILABLE");
     }
 
     @ParameterizedTest

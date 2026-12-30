@@ -517,6 +517,9 @@ all eligible saved revisions. Each `record-N.fhir.xml` is the XML serialization
 of the same R4 QuestionnaireResponse as `<id>/fhir`. It uses the same reader,
 release, patient checks, question identifiers and extensions. It requires no
 `exports.json` and does not apply options reserved for outside formats.
+Both serializations preserve historical text that XML 1.0 cannot represent
+in a `valueBase64Binary` extension. Decode its bytes as UTF-8. The same rule
+applies to whitespace-only text and retained values without a question.
 
 Chart exports also provide original storage fields when no question mapping
 exists. In the first summary PDF of an eligible revision, `saved-form.xml` is

@@ -170,9 +170,15 @@ public class CdsExportEngineFormComposer {
         if (pin.refusal() != null) {
             // Only a still-unclaimed, untracked table may supply stored fields without a
             // package. A new reader could impose narrower rights than the chart's form right.
-            if (PACKAGE_NOT_INSTALLED.equals(pin.refusal())
-                    && (revision.digest() != null || !pin.equals(resolve(revision))))
-                throw new PrintRefusal(RELEASE_UNAVAILABLE);
+            if (PACKAGE_NOT_INSTALLED.equals(pin.refusal())) {
+                if (revision.digest() != null || !pin.equals(resolve(revision))) throw new PrintRefusal(RELEASE_UNAVAILABLE);
+                try {
+                    requireReports().requireSourceAccess(user, revision.patient(), rows);
+                } catch (FormRefusal denied) {
+                    throw new PrintRefusal(CdsExportDataSummaryOccurrenceService.NOT_AUTHORIZED);
+                }
+                if (!pin.equals(resolve(revision))) throw new PrintRefusal(RELEASE_UNAVAILABLE);
+            }
             throw new PrintRefusal(pin.refusal());
         }
         var approved = presenter(revision);

@@ -161,6 +161,11 @@ public class CdsExportEncounterFormComposer implements CdsExportDataSummaryOccur
                 throw new CdsExportDataSummaryOccurrenceService.PrintRefusal(MAPPING_MISMATCH);
             return new CapturedRecord(group.table(), revision.digest(), row.assessed().fields(), Map.of(), true, revision.created(), previous);
         }
+        // A package cannot decode binary columns. For unclaimed records the engine
+        // only needs the root's author fields to authorize the summary attachment.
+        // The XML writer retains binary metadata from the complete captured group.
+        if (revision.rendering() != null && CdsExportEngineFormComposer.PACKAGE_NOT_INSTALLED.equals(revision.rendering().refusal()))
+            return new CapturedRecord(group.table(), revision.digest(), group.rows().getFirst().assessed().fields(), Map.of());
         var children = new HashMap<String, List<Map<String, String>>>();
         for (String table : CdsExportDataSummaryRegistry.formChildren(group.table())) {
             children.put(table, new ArrayList<>());

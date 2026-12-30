@@ -110,7 +110,9 @@ The first three downloads are independent of the chart job. In the chart, open t
 first summary PDF of an eligible form revision and save **saved-form.xml** from
 its attachments. This CARLOS XML preserves field names, values and related rows.
 It also works for a record saved before package tracking when no package claims
-its table. Check Reports Notes for any refusal. A chart summary remains available
+its table. Site restrictions still apply, including any author-only rule. Binary
+fields carry their size and checksum, plus text when the encoding is known.
+Check Reports Notes for any refusal. A chart summary remains available
 even if the attachment cannot be included. Confirm which XML format your recipient
 accepts. A receiver expecting a 2011 patient document cannot use a FHIR response
 or the saved fields file as a drop-in replacement.

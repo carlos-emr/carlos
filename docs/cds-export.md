@@ -3125,6 +3125,9 @@ stays the lossless accounting. Two printers are registered (web context by compo
   The writer receives the reassembled captured rows from the same read as FHIR.
   An authorized pre-tracking record without a package can supply the XML alone
   when its capture and current resolution both say `FORM_PACKAGE_NOT_INSTALLED`.
+  Both the provider and a delegating operator must pass the patient's form read
+  check and every site policy for that table, including any author restriction.
+  The check uses the captured author and repeats reader resolution after authorization.
   A denied, missing tracked, revoked, broken, ambiguous or changed reader cannot
   qualify through that exception. A failed XML attachment leaves any FHIR file and
   the summary intact and records `FORM_XML_FAILED`. Rendering the summary as HTML

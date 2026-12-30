@@ -173,6 +173,29 @@ class CapturedReportServiceUnitTest {
     }
 
     @Test
+    void shouldCheckSiteRightsForUnclaimedRecords_withoutReadingTheRecordAgain() throws Exception {
+        var source = directory.source(plan.numbering()).orElseThrow();
+        var site = new HistorySource.Access(List.of("_additional"), Set.of(), false, "_specific");
+        var extra = new HistorySource("alias", source.label(), source.names(), source.origin(), source.relations(),
+                true, site, source.listing(), source.write(), 0);
+        when(directory.sources()).thenReturn(List.of(source, extra));
+        service.requireSourceAccess(user, 7, capture);
+        when(rights.hasPrivilege("_additional", "r", "7")).thenReturn(false);
+        assertThatThrownBy(() -> service.requireSourceAccess(user, 7, capture))
+                .isInstanceOf(FormRefusal.class).extracting("code").isEqualTo(FormRefusal.Code.DENIED);
+        when(rights.hasPrivilege("_additional", "r", "7")).thenReturn(true);
+        when(rights.hasPrivilege("_specific", "r", "7")).thenReturn(false);
+        assertThatThrownBy(() -> service.requireSourceAccess(user, 7, capture))
+                .isInstanceOf(FormRefusal.class).extracting("code").isEqualTo(FormRefusal.Code.DENIED);
+        var other = new CapturedRecord("other", null, Map.of(), Map.of());
+        service.requireSourceAccess(user, 7, other);
+        when(rights.hasPrivilege("_form", "r", "7")).thenReturn(false);
+        assertThatThrownBy(() -> service.requireSourceAccess(user, 7, other))
+                .isInstanceOf(FormRefusal.class).extracting("code").isEqualTo(FormRefusal.Code.DENIED);
+        verifyNoInteractions(reader, renderer);
+    }
+
+    @Test
     void shouldRefuseDelegatedAccess_whenOperatorIsNotTheAuthor() {
         var account = new Security();
         account.setSecurityNo(8);
@@ -182,6 +205,10 @@ class CapturedReportServiceUnitTest {
         operator.setStatus("1");
         when(providers.getProvider("8")).thenReturn(operator);
         refused(FormRefusal.Code.DENIED);
+        var source = directory.source(plan.numbering()).orElseThrow();
+        when(directory.sources()).thenReturn(List.of(source));
+        assertThatThrownBy(() -> service.requireSourceAccess(user, 7, capture))
+                .isInstanceOf(FormRefusal.class).extracting("code").isEqualTo(FormRefusal.Code.DENIED);
         verifyNoInteractions(reader, renderer);
     }
 

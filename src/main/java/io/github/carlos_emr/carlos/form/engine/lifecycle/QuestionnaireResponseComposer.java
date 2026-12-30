@@ -61,7 +61,7 @@ public final class QuestionnaireResponseComposer {
     static final String BASE = "https://carlos-emr.github.io/native-forms/";
     /**
      * On an item: the exact stored text of a value that the question type cannot express. The item then has no answer.
-     * A text of only spaces is given as {@code valueBase64Binary}, here and in {@link #UNDISPLAYED_VALUE}.
+     * Blank text and text XML cannot carry use {@code valueBase64Binary}, here and in {@link #UNDISPLAYED_VALUE}.
      */
     static final String STORED_VALUE = BASE + "StructureDefinition/stored-value";
     /** On the response: a recorded value without a question, with {@code field}, {@code label} and {@code value}. */
@@ -203,7 +203,7 @@ public final class QuestionnaireResponseComposer {
 
     /** Null when the text is not a value of the question type, so that nothing is ever converted silently. */
     private static Type value(Question question, String text) {
-        if (text.isBlank()) return null;
+        if (needsBinary(text)) return null;
         return switch (question.type()) {
             case BOOLEAN -> Map.<String, Type>of("true", new BooleanType(true), "false", new BooleanType(false)).get(text);
             case STRING, TEXT -> new StringType(text);
@@ -214,9 +214,14 @@ public final class QuestionnaireResponseComposer {
         };
     }
 
-    /** The encoder of CARLOS leaves a text of spaces out without a word, so such a text is given as its UTF-8 bytes. */
+    /** Older database text can contain characters forbidden in XML 1.0. JSON also omits blank primitives. */
+    private static boolean needsBinary(String text) {
+        return text.isBlank() || text.codePoints().anyMatch(ch ->
+                ch < 0x20 && ch != '\t' && ch != '\n' && ch != '\r' || ch == 0xfffe || ch == 0xffff);
+    }
+
     private static Type stored(String text) {
-        return text.isBlank() ? new Base64BinaryType(text.getBytes(StandardCharsets.UTF_8)) : new StringType(text);
+        return needsBinary(text) ? new Base64BinaryType(text.getBytes(StandardCharsets.UTF_8)) : new StringType(text);
     }
 
     private static Type date(String text) {

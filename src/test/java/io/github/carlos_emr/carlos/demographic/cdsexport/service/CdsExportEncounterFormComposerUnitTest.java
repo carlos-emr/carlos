@@ -218,6 +218,27 @@ class CdsExportEncounterFormComposerUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldAuthorizeUnclaimedBinaryMetadata_withoutSendingItToAPackage() throws Exception {
+        String table = "formBPMH";
+        var original = revision(table, Map.of("ID", "12", "demographic_no", "27", "provider_no", "101"));
+        var fields = new LinkedHashMap<>(original.values());
+        fields.put("allergies", new Value(CdsExportDataSummaryPlanner.Storage.BINARY, null, 1, "a".repeat(64), null));
+        var row = new Row(table, original.recordKey(), fields);
+        var group = new Group(Kind.ENCOUNTER_FORM, table, "12", List.of(row), 1, 1, null, false);
+        var reports = mock(CapturedReportService.class);
+        var engine = CdsExportEngineFormComposerUnitTest.engine(reports, mock(FormCatalog.class), mock(RecordDirectory.class));
+        var visit = new ReportRevision(27, table, 12, null, null, null);
+        var demographic = demographic("FIXTURE");
+        var export = new CdsExportDataSummaryOccurrenceService.Plan(
+                List.of(group), CdsExportDataSummaryHtmlComposer.Patient.of(demographic), List.of(), Map.of(),
+                demographic, null, Map.of(table, visit.withRendering(engine.resolve(visit))));
+        var reader = new LoggedInInfo();
+        assertThatThrownBy(() -> composer(engine).answers(group, export, reader))
+                .isInstanceOf(CdsExportDataSummaryOccurrenceService.PrintRefusal.class).hasMessage("FORM_PACKAGE_NOT_INSTALLED");
+        verify(reports).requireSourceAccess(reader, 27, new CapturedRecord(table, null, row.assessed().fields(), Map.of()));
+    }
+
+    @Test
     void shouldRefuseTheVisit_whenItsRevisionIsMissingOrMismatched() {
         var group = group("formRourke2017", 1, 1, Map.of("ID", "12", "demographic_no", "27"));
         var demographic = demographic("FIXTURE");

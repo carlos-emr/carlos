@@ -136,6 +136,18 @@ class CdsExportDataSummaryPdfServiceUnitTest {
             assertThat(after).hasSize(before.size() + 1);
             before.forEach((name, content) -> assertThat(after.get(name)).isEqualTo(content));
             assertThat(text(updated)).isEqualTo(text(pdf));
+            var xml = "<savedForm/>".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            var both = CdsExportDataSummaryPdfService.withSavedForm(updated, xml);
+            var complete = CdsExportDataSummaryPdfService.attachments(both);
+            after.forEach((name, content) -> assertThat(complete.get(name)).isEqualTo(content));
+            assertThat(complete.get("saved-form.xml")).isEqualTo(xml);
+            assertThat(text(both)).isEqualTo(text(pdf));
+            assertThatThrownBy(() -> CdsExportDataSummaryPdfService.withSavedForm(both, xml))
+                    .isInstanceOf(java.io.IOException.class);
+            assertThatThrownBy(() -> CdsExportDataSummaryPdfService.withSavedForm(pdf, new byte[0]))
+                    .isInstanceOf(java.io.IOException.class);
+            assertThatThrownBy(() -> CdsExportDataSummaryPdfService.withSavedForm(pdf, null))
+                    .isInstanceOf(java.io.IOException.class);
         }
     }
 
@@ -147,6 +159,39 @@ class CdsExportDataSummaryPdfServiceUnitTest {
 
         assertThat(rendered.notice()).isNull();
         assertThat(CdsExportDataSummaryPdfService.attachments(rendered.pdf())).isEmpty();
+    }
+
+    @Test
+    void shouldRequireTheExactRecord_forVariationSelectorsEvenWhenTheFontClaimsCoverage() throws Exception {
+        var renderer = mock(HtmlPdfRenderService.class);
+        when(renderer.drawsEveryCharacter(any())).thenReturn(true);
+        var service = new CdsExportDataSummaryPdfService(renderer);
+
+        assertThat(service.exact(tickler("first\tcolumn\r\nsecond line"))).isTrue();
+        assertThat(service.exact(tickler("check \u2611\ufe0f"))).isFalse();
+        assertThat(service.exact(tickler("variant \u8a9e" + Character.toString(0xe0100)))).isFalse();
+    }
+
+    @Test
+    void shouldKeepThePartNoticeAndExactText_whenTheFontProbeAndPdfOutputFail() throws Exception {
+        var renderer = mock(HtmlPdfRenderService.class);
+        when(renderer.drawsEveryCharacter(any())).thenThrow(new PDFGenerationException("synthetic font failure"));
+        when(renderer.render(any())).thenReturn(
+                new HtmlPdfRenderResult(new byte[0], EnumSet.noneOf(HtmlPdfRenderDegradation.class)));
+        var pages = mock(CdsExportDataSummaryPdfService.Pages.class);
+        when(pages.notice()).thenReturn(null);
+        var service = new CdsExportDataSummaryPdfService(renderer, pages);
+        String message = "first\tcolumn\r\nsecond line — café";
+        var group = tickler(message).withNotice("Part 2 of 4");
+
+        var rendered = service.document(group, PATIENT);
+
+        assertThat(rendered.pdf()).isNull();
+        assertThat(rendered.html()).contains("Part 2 of 4", "could not make this record");
+        assertThat(new ObjectMapper().readTree(rendered.record()).at("/rows/0/values/message/text").asText())
+                .isEqualTo(message);
+        verify(renderer).drawsEveryCharacter(message);
+        verify(pages, times(CdsExportDataSummaryPdfService.NOTICE_ATTEMPTS)).notice();
     }
 
     @Test
@@ -324,6 +369,22 @@ class CdsExportDataSummaryPdfServiceUnitTest {
         when(renderer.drawsEveryCharacter(any())).thenReturn(true);
         when(renderer.render(any())).thenThrow(new PDFGenerationException("synthetic"));
         return renderer;
+    }
+
+    @Test
+    void shouldPropagateCancellation_duringNoticeCreationOrRecordAttachment() throws Exception {
+        var pages = mock(CdsExportDataSummaryPdfService.Pages.class);
+        var service = new CdsExportDataSummaryPdfService(failingRenderer(), pages);
+        var group = tickler("ordinary text");
+        var noticeCancelled = new CancellationException();
+        var attachmentCancelled = new CancellationException();
+        when(pages.notice()).thenThrow(noticeCancelled).thenReturn(new byte[] {1});
+        when(pages.attach(any(), any())).thenThrow(attachmentCancelled);
+
+        assertThatThrownBy(() -> service.document(group, PATIENT)).isSameAs(noticeCancelled);
+        assertThatThrownBy(() -> service.document(group, PATIENT)).isSameAs(attachmentCancelled);
+        verify(pages, times(2)).notice();
+        verify(pages).attach(any(), any());
     }
 
     @Test

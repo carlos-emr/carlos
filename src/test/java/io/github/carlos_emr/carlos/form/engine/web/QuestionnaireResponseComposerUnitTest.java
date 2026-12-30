@@ -33,6 +33,7 @@ import io.github.carlos_emr.carlos.form.engine.store.RecordRef;
 import io.github.carlos_emr.carlos.form.engine.store.StoredRecord;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
+import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -142,6 +143,26 @@ class QuestionnaireResponseComposerUnitTest {
         assertThat(actual.getStatus()).isEqualTo(QuestionnaireResponse.QuestionnaireResponseStatus.AMENDED);
         assertThat(xml).contains("manifestSha256", "savedManifestSha256", plan.manifest(),
                 "undisplayed-value", "stored-value", "value=\"-0.50\"");
+    }
+
+    @Test
+    void shouldPreserveHistoricalTextOutsideXml10_inBothFhirEncodings() throws Exception {
+        String text = "synthetic\0note \u00e9";
+        String unrepresented = "old\u000bscore";
+        String hidden = "retained\ufffe\uffff";
+        var answers = new Answers(Map.of("note", Answer.of(text),
+                "score", new Answer(Answer.State.UNREPRESENTED, unrepresented)), Map.of());
+        var record = WebFixture.record(new RecordRef("fake-visit", 1), answers,
+                List.of(new StoredRecord.Undisplayed("old", null, hidden)), true);
+        var saved = new ExportedForm(plan, record, WebFixture.ZONE);
+        var json = new String(QuestionnaireResponseComposer.captured(saved), StandardCharsets.UTF_8);
+        var xml = new String(QuestionnaireResponseComposer.capturedXml(saved), StandardCharsets.UTF_8);
+        var context = FhirContext.forR4Cached();
+        var decoded = context.newXmlParser().parseResource(QuestionnaireResponse.class, xml);
+        assertThat(decoded.equalsDeep(context.newJsonParser().parseResource(QuestionnaireResponse.class, json))).isTrue();
+        assertThat(WebFixture.JSON.readTree(json).findValuesAsText("valueBase64Binary"))
+                .extracting(value -> new String(Base64.getDecoder().decode(value), StandardCharsets.UTF_8))
+                .containsExactlyInAnyOrder(text, unrepresented, hidden);
     }
 
     @Test
