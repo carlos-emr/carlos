@@ -54,6 +54,8 @@ final class CourseRules {
     private static final Set<String> FIRST_DAY_WORDS = Set.of("on", "the", "for");
     private static final Set<String> DIVIDED_WORDS = Set.of("divided", "split", "div");
 
+    static final Spec ORDINAL_DAY_SPEC = PhraseRuleTable.specWords("CourseRules.ordinalDay",
+            CourseRules::ordinalDay, "the", "at", "of");
     static final Spec LENGTH_OF_ALL_STEPS_SPEC = PhraseRuleTable.specAny("CourseRules.lengthOfAllSteps",
             CourseRules::lengthOfAllSteps);
     static final Spec CYCLES_SPEC = PhraseRuleTable.specAny("CourseRules.cycles", CourseRules::cycles);
@@ -237,6 +239,48 @@ final class CourseRules {
             scan.doubt(SigDoubt.TWO_DOSES, i);
         }
         return i + 2;
+    }
+
+    /** A numbered day must follow the days already assigned. Never silently close a gap or overlap. */
+    static int ordinalDay(SigPhraseScan scan, int i) {
+        SigTokens tokens = scan.tokens;
+        if (!tokens.isFrench() || !scan.hasSteps()) {
+            return NOT_MINE;
+        }
+        boolean from = tokens.is(i, "at") && tokens.is(i + 1, "starting") && tokens.is(i + 2, "of");
+        int at = from ? i + 3 : i + 1;
+        boolean range = tokens.is(i, "of") && tokens.is(at, "day") && tokens.isNumber(at + 1)
+                && tokens.is(at + 2, "at") && tokens.is(at + 3, "day") && tokens.isNumber(at + 4)
+                && tokens.is(at + 5, "inclusive");
+        int day = range ? tokens.at(at + 1).wholeValue() : ordinal(tokens, at);
+        if (!range && (day == 0 || !tokens.is(at + 1, "day") || !from && !tokens.is(i, "the"))) {
+            return NOT_MINE;
+        }
+        StepsRead read = StepsRead.of(scan);
+        int next = at + (range ? 6 : 2);
+        int end = range ? tokens.at(at + 4).wholeValue() : day;
+        boolean header = from || range;
+        if (day < 2 || end < day || !read.days().sameValue(ExactAmount.of(day - 1))
+                || (header ? !scan.isAfterThen() : !read.isOpen() || read.schedules() == 0)) {
+            scan.doubt(SigDoubt.BOUNDARY_WORDS, i, next);
+        } else if (range) {
+            scan.add(new SigPhrase.DayHeader(Course.of(ExactAmount.of(end - day + 1), 1).everyDay()));
+            scan.enter(Mode.OPENING);
+            scan.expectDoseAt(next);
+        } else if (!from) {
+            return scan.dosing(Course.of(ExactAmount.ONE, 1).everyDay(), next);
+        }
+        return next;
+    }
+
+    private static int ordinal(SigTokens tokens, int at) {
+        return switch (tokens.at(at).word()) {
+            case "second" -> 2;
+            case "third" -> 3;
+            case "fourth" -> 4;
+            case "fifth" -> 5;
+            default -> 0;
+        };
     }
 
     /** {@code on the first day}, but not {@code after the first day}. */
@@ -565,6 +609,15 @@ final class CourseRules {
         if (tokens.is(course.next() - 1, "supply") && scan.has(Course.class)) {
             scan.add(new SigPhrase.Supply(course.phrase()));                       // "x 7 days. 30 day supply"
             return course.next();
+        }
+        // After numbered days, a plain "pendant N jours" can denote the last step or the whole course.
+        // An explicit total has already been handled by lengthOfAllSteps.
+        if (tokens.isFrench() && scan.hasSteps()) {
+            int joint = scan.steps().getLast().tokenIndex();
+            if (tokens.is(joint - 1, "day") && ordinal(tokens, joint - 2) > 0 && tokens.is(i, "for")
+                    && !tokens.is(joint + 1, "at", "of")) {
+                scan.doubt(SigDoubt.BOUNDARY_WORDS, i, course.next());
+            }
         }
         if (isLengthOfLastOrAll(scan) || isAddedLength(scan, i, course.next())
                 || scan.eventLengths.isOnePartAroundAnEvent(course.next()) || scan.eventLengths.mayBeLengthOfState(i)) {

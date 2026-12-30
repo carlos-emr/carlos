@@ -79,6 +79,7 @@ final class SigPhraseParser {
             EventRules.SERIES_OF_DOSES_SPEC.in(Phase.DIRECTION_BOUNDARIES_AND_REMARKS),
             SeparatorRules.THEN_SPEC.in(Phase.DIRECTION_BOUNDARIES_AND_REMARKS),
             PharmacyRules.TOTAL_COUNT_SPEC.in(Phase.DIRECTION_BOUNDARIES_AND_REMARKS),
+            CourseRules.ORDINAL_DAY_SPEC.in(Phase.DIRECTION_BOUNDARIES_AND_REMARKS),
             CourseRules.LENGTH_OF_ALL_STEPS_SPEC.in(Phase.DIRECTION_BOUNDARIES_AND_REMARKS),
             SeparatorRules.COMMA_SPEC.in(Phase.DIRECTION_BOUNDARIES_AND_REMARKS),
             SeparatorRules.BESIDE_SPEC.in(Phase.DIRECTION_BOUNDARIES_AND_REMARKS),

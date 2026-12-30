@@ -32,6 +32,29 @@ import static org.assertj.core.api.Assertions.assertThat;
 class SigInterpretationUnitTest {
 
     @Test
+    void shouldCountOnlyTheDaysLeft_whenTheOrdinalStartAndCourseEndAgree() {
+        String first = "1 comprimé matin midi et soir le premier jour puis 1 comprimé matin et soir le deuxième jour puis ";
+        String last = "à partir du troisième jour 1 comprimé par jour pour un total de 10 jours";
+        ParsedSig whole = SigParser.parse(first + last, ProductContext.EMPTY);
+        assertThat(whole.suggestedQuantityText()).isEqualTo("13");
+        assertThat(whole.duration()).isEqualTo("10");
+        assertThat(whole.durationUnit()).isEqualTo("D");
+        ParsedSig inclusive = SigParser.parse(first + "du jour 3 au jour 12 inclus 1 comprimé par jour", ProductContext.EMPTY);
+        assertThat(inclusive.suggestedQuantityText()).isEqualTo("15");
+        assertThat(inclusive.duration()).isEqualTo("12");
+
+        for (String unresolved : new String[]{"1 comprimé par jour tous les jours pendant 10 jours",
+                last.replace("troisième", "quatrième"), last.replace("10 jours", "2 jours"),
+                "du jour 4 au jour 12 inclus 1 comprimé par jour", "du jour 3 au jour 2 inclus 1 comprimé par jour"}) {
+            ParsedSig answer = SigParser.parse(first + unresolved, ProductContext.EMPTY);
+            assertThat(answer.suggestedQuantityText()).as(unresolved).isEmpty();
+            assertThat(answer.duration()).as(unresolved).isEqualTo("0");
+            assertThat(answer.saveBlocker()).isNull();
+        }
+    }
+
+
+    @Test
     void shouldUseTheExplicitDailyCount_whenTimesHasALeadingQ() {
         for (String frequency : new String[]{"q4 times per day", "q4times per day", "Q4 TIMES DAILY", "q 4 times a day"}) {
             ParsedSig answer = SigParser.parse("Percocet 1-2 tab po " + frequency + " mitte 7 days", ProductContext.EMPTY);

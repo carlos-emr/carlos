@@ -281,6 +281,9 @@ final class CourseParser {
     PhraseMatch<Course> ofWholeTreatment(int i) {
         boolean total = false;
         int at = tokens.is(i, "x", "for", "over") ? i + 1 : i;
+        if (tokens.at(at).text().equalsIgnoreCase("un") && tokens.is(at + 1, "total") && tokens.is(at + 2, "of")) {
+            at++;                                                                  // "pour un total de 10 jours"
+        }
         while (tokens.is(at, BEFORE_LENGTH) && !isOneUnit(at) || total && tokens.is(at, ":", "duration", "length")) {
             total |= tokens.is(at, "total");
             at++;
