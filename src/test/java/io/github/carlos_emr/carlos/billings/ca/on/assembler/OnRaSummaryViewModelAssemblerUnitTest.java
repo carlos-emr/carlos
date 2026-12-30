@@ -86,6 +86,7 @@ class OnRaSummaryViewModelAssemblerUnitTest extends CarlosUnitTestBase {
         assertThat(model.getObTotal()).isEqualByComparingTo("12.50");
         assertThat(model.getCoTotal()).isEqualByComparingTo("3.00");
     }
+
     private static Properties provider(String ohip) {
         Properties row = new Properties();
         row.setProperty("providerohip_no", ohip);

@@ -229,6 +229,23 @@ class BillingEdtObecOutputSpecificationParserUnitTest {
         }
     }
 
+    @Test
+    void shouldClearThePreviousResult_whenRereadingFromAClosedStream() throws Exception {
+        Path report = tempDir.resolve("R-reread.txt");
+        Files.writeString(report, "1234567890AB05");
+        LoggedInInfo user = mock(LoggedInInfo.class);
+        BillingEdtObecOutputSpecificationParser parser;
+        FileInputStream input = new FileInputStream(report.toFile());
+        try (input) {
+            parser = new BillingEdtObecOutputSpecificationParser(user, input,
+                    mock(BatchEligibilityDao.class), mock(DemographicManager.class), mock(ProviderDao.class));
+        }
+        assertThat(parser.getEdtObecOutputSpecificationRecords()).hasSize(1);
+        assertThat(parser.init(user, input)).isFalse();
+        assertThat(parser.getFailureReason()).isEqualTo("Read failed after 0 record(s)");
+        assertThat(parser.getEdtObecOutputSpecificationRecords()).isEmpty();
+    }
+
     private static String fixedWidthLine(String hin, String version, String response,
                                          String expiry, String secondName) {
         // Pin the ministry file offsets the parser depends on so regressions

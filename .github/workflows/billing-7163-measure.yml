@@ -23,7 +23,7 @@ jobs:
       - name: Test and measure affected classes
         run: |
           docker exec carlos-tomcat-dev bash -euc '
-            cp -n src/test/resources/over_ride_config.properties.template src/test/resources/over_ride_config.properties
+            if [ -f src/test/resources/over_ride_config.properties.template ]; then cp -n src/test/resources/over_ride_config.properties.template src/test/resources/over_ride_config.properties; fi
             /workspace/.github/actions/dev-container/bin/mvn -B -ntp -Dtest.forkCount=2 -Dtest="*RaSummary*,*Obec*,BillingDocumentErrorReportUpload*,*Billing*Coverage*,*Billing*Parser*,*Billing*Report*" test jacoco:report
           '
           PYTHONPATH=scripts/coverage python3 - <<'PY'
@@ -31,7 +31,7 @@ jobs:
           from pathlib import Path
           import json
           base = Path('scripts/coverage')
-          sources = ["src/main/java/io/github/carlos_emr/carlos/billings/ca/on/assembler/OnRaSummaryViewModelAssembler.java","src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingEdtObecOutputSpecificationParser.java","src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/BillingDocumentErrorReportUpload2Action.java"]
+          sources = ["src/main/java/io/github/carlos_emr/carlos/billings/ca/on/assembler/OnRaSummaryViewModelAssembler.java","src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingEdtObecOutputSpecificationParser.java","src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/BillingDocumentErrorReportUpload2Action.java","src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/ViewOnGenRaSummary2Action.java"]
           policy.measure_from_jacoco(base / 'release-coverage-floors.json', 'target/site/jacoco/jacoco.xml', sources, 'billing-7163-h2')
           for source in sources:
               record = (base / 'floors' / (source + '.json')).read_text()
