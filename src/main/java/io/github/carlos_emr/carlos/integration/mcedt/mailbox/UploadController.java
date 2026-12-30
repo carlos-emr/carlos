@@ -41,6 +41,8 @@ import io.github.carlos_emr.carlos.utility.LogSafe;
 
 import ca.ontario.health.edt.*;
 import org.apache.logging.log4j.Logger;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.bind.annotation.PostMapping;
 import io.github.carlos_emr.carlos.integration.mcedt.DelegateFactory;
 import io.github.carlos_emr.carlos.integration.mcedt.McedtMessageCreator;
@@ -92,10 +94,17 @@ public class UploadController extends PageSupport implements UploadReceiver {
     @Outcome(name = "failure", view = "/WEB-INF/jsp/mcedt/mailbox/addUpload.jsp")
     @Outcome(name = "cancel", forward = "/mcedt/kaimcedt")
     public String mcedtAddUpload(HttpServletRequest request) throws Exception {
+        if (!"addUpload".equals(request.getParameter("method"))) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        }
         return execute(request);
     }
 
     public String execute(HttpServletRequest request) throws Exception {
+        String[] operations = request.getParameterValues("method");
+        if (operations != null && operations.length != 1) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        }
         String method = request.getParameter("method");
         if ("cancelUpload".equals(method) || "removeSelected".equals(method) || "uploadToMcedt".equals(method)
                 || "submitToMcedt".equals(method) || "uploadSubmitToMcedt".equals(method)
@@ -105,8 +114,6 @@ public class UploadController extends PageSupport implements UploadReceiver {
         }
         if ("cancelUpload".equals(method)) {
             return cancelUpload(request);
-        } else if ("addNew".equals(method)) {
-            return addNew();
         } else if ("removeSelected".equals(method)) {
             return removeSelected();
         } else if ("uploadToMcedt".equals(method)) {
@@ -119,6 +126,8 @@ public class UploadController extends PageSupport implements UploadReceiver {
             return deleteUpload(request);
         } else if ("addUpload".equals(method)) {
             return addUpload();
+        } else if (method != null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         }
 
         ActionUtils.removeSuccessfulUploads(request);
@@ -174,10 +183,6 @@ public class UploadController extends PageSupport implements UploadReceiver {
         ActionUtils.removeSubmitResponseResults(request);
 
         return "cancel";
-    }
-
-    public String addNew() throws Exception {
-        return "addNew";
     }
 
     public String removeSelected() throws Exception {

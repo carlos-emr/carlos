@@ -9,7 +9,7 @@ Every change that a clinic, an administrator or a developer can notice is writte
 
 **How a number becomes a row there.** While a module is worked on, its differences have numbers of their own, such as `rx-1`, in `differences/<module>.md` and in `tables/later/<module>.tsv` (the
 comparison of both versions reads them there). When the module is merged, each entry that somebody can notice becomes a row of the page with the next free number; an entry that
-nobody can notice gets none. The rows are renumbered once, at the end. The older numbers with D come from one common list; the next free one is D144.
+nobody can notice gets none. The rows are renumbered once, at the end. The older numbers with D come from one common list; the next free one is D145.
 
 ## Numbers that are rows already (D-number → row)
 
@@ -124,6 +124,10 @@ D143. A favourite or renewal sent to a page that could not display the result co
 ## Cancelling email
 
 D20, D25. Cancel discards only the attachments prepared in the current window. Previously an ordinary email could show an error page and an eForm could be rendered inside the redirect response. When sending is disabled, Cancel still submits the attachment key and eForm details. The window submits the cancellation once and waits for the reply before closing. The reply offers a Close button if the window remains open. An eForm returns to the saved form in a single redirect. The two `EmailSendController` test classes verify that no message is sent.
+
+## MCEDT uploads and downloads
+
+D144. The older upload form now submits its selected file once using the mailbox add operation. Cancel returns to the upload list without submitting. Choosing an operation on the wrong mailbox page could cause a server error or clear the state of an automatic download. The affected pages reject those requests before changing the mailbox. `McedtAddUploadFormUnitTest` and `MailboxOperationUnitTest` cover the controls and routing.
 
 ## Test fixtures
 

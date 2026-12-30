@@ -42,6 +42,8 @@ import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.apache.logging.log4j.Logger;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import io.github.carlos_emr.carlos.integration.mcedt.DelegateFactory;
@@ -84,7 +86,10 @@ public class ResourceController extends PageSupport {
     @Outcome(view = "/WEB-INF/jsp/mcedt/mailbox/autoUpload.jsp")
     public String openAutoUpload(HttpServletRequest request, @ModelAttribute MailboxFilterForm form,
             PageMessages messages) throws Exception {
-        return execute(request, form, messages);
+        if (request.getParameter("method") != null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        }
+        return SUCCESS;
     }
 
     public String execute(HttpServletRequest request, MailboxFilterForm form, PageMessages messages) throws Exception {

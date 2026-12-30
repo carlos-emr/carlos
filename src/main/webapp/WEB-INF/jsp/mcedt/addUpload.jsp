@@ -49,26 +49,6 @@
 
         <jsp:include page="head-includes.jsp"/>
 
-        <script language="javascript">
-            function cancel(control) {
-                if (control) {
-                    control.disabled = true;
-                }
-                window.location.href = "<%= request.getContextPath() %>/mcedt/uploads";
-                return false;
-            }
-
-            function create(control) {
-                if (control) {
-                    control.disabled = true;
-                }
-                var form = jQuery("#form");
-                form.submit();
-                return true;
-            }
-        </script>
-
-
         <title>MCEDT: Upload</title>
 
         <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
@@ -80,11 +60,11 @@
 
             <h2>Upload Details</h2>
 
-            <form action="${pageContext.request.contextPath}/mcedt/addUpload" method="post" id="form" enctype="multipart/form-data">
+            <form action="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/mcedt/addUpload" method="post" id="form" enctype="multipart/form-data">
 
             <jsp:include page="messages.jsp"/>
 
-            <input id="method" name="method" type="hidden" value=""/>
+            <input id="method" name="method" type="hidden" value="addUpload"/>
 
             <div class="mb-3">
                 <label class="form-label" for="resourceType">Resource
@@ -92,7 +72,7 @@
 
                 <select name="resourceType" id="resourceType" class="form-select w-auto d-inline-block">
                     <c:forEach var="r" items="${mcedtTypeList.data}">
-                        <option value="${r.resourceType}">
+                        <option value="${carlos:forHtmlAttribute(r.resourceType)}">
                             ${carlos:forHtml(r.resourceType)} -
                             ${carlos:forHtml(r.access)} -
                             ${carlos:forHtml(r.descriptionEn)}
@@ -106,8 +86,8 @@
                 <input type="file" name="content" id="content" style="content"/>
 
                 <div style="margin-top: 1em;">
-                    <button class="btn btn-secondary" onclick="return create();">Create</button>
-                    <button class="btn btn-secondary" onclick="return cancel();">Cancel</button>
+                    <button class="btn btn-secondary" type="submit">Create</button>
+                    <a class="btn btn-secondary" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/mcedt/uploads">Cancel</a>
                 </div>
                 </form>
             </div>

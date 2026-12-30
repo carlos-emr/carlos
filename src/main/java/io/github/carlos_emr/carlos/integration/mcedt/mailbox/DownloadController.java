@@ -38,6 +38,7 @@ import java.util.Collections;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -53,6 +54,8 @@ import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import org.apache.logging.log4j.Logger;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import io.github.carlos_emr.carlos.integration.mcedt.DelegateFactory;
@@ -82,6 +85,7 @@ public class DownloadController extends PageSupport {
     private static final String SESSION_KEY_AUTO_ERRORS = "mcedtAutoDownloadErrors";
     private static final String SESSION_KEY_AUTO_NOTICES = "mcedtAutoDownloadNotices";
     private static final String DOWNLOAD_COMPLETED = "Download Completed";
+    private static final Set<String> DOWNLOAD_OPERATIONS = Set.of("userDownload", "changeDisplay");
 
     private static Logger logger = MiscUtils.getLogger();
 
@@ -99,6 +103,19 @@ public class DownloadController extends PageSupport {
     @Outcome(name = "error", view = "/WEB-INF/jsp/mcedt/mailbox/index.jsp?tab=download")
     public String mcedtDownload(HttpServletRequest request, @ModelAttribute DownloadForm form,
             Model model, PageMessages messages) throws Exception {
+        String[] operations = request.getParameterValues("method");
+        if (operations == null || operations.length != 1) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        }
+        if ("download".equals(operations[0])) {
+            // Keep the verb, right and malformed ID responses without advancing or ending an automatic run.
+            McedtSecurity.requireWrite(request);
+            McedtSecurity.requirePost(request);
+            getResourceIds(request);
+        }
+        if (!DOWNLOAD_OPERATIONS.contains(operations[0])) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        }
         String outcome = execute(request, form, messages);
         showFilter(form, model);
         return outcome;

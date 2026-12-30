@@ -51,10 +51,6 @@ class ReturnedOutcomesUnitTest {
             encounter.oscarMeasurements.pageUtil.EctRemoveMeasurementMapController#removeMeasurementMap failedcheck
             fax.admin.ManageFaxesController#execute eFormError, eFormMissingContent, error, faxUncertain, preview, renderBusy
             integration.mcedt.mailbox.DownloadController#mcedtDownload cancel
-            integration.mcedt.mailbox.ResourceController#openAutoUpload successUserDownload, successUserSent
-            integration.mcedt.mailbox.UploadController#autoUpload addNew
-            integration.mcedt.mailbox.UploadController#mcedtAddUpload addNew
-            integration.mcedt.mailbox.UploadController#upload addNew
             prescript.pageUtil.RxWriteScriptController#carlosrxWriteScript newRx
             prescript.pageUtil.RxWriteScriptController#rxWriteScriptPage newRx
             prescript.pageUtil.RxWriteScriptController#updateScript addAnother, newRx, refresh, viewScript
