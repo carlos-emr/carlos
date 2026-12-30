@@ -318,7 +318,7 @@
     var full = 649;
 
     var itemColours = new Object();
-    var autoCompleted = new Object();
+    var autoCompleted = Object.create(null);
     var autoCompList = new Array();
     var measurementWindows = new Array();
     var openWindows = new Object();
@@ -2449,12 +2449,46 @@ function updateCPPNote() {
 
     function menuAction() {
         var name = document.getElementById('enTemplate').value;
-        var func = autoCompleted[name];
-        // Templates are closures carrying literal data. Legacy module entries
-        // retain their existing dispatcher until their producers migrate together.
-        if (typeof func === 'function') func();
-        else if (typeof func === 'string') eval(func);
+        var action = autoCompleted[name];
+        if (typeof action === 'function') action();
+        else if (typeof action === 'string') openChartMenuItem(action);
         initTemplateFeatures();
+    }
+
+    // LeftNavBarDisplay supplies the same strings to both encounter views. Read
+    // the two supported argument lists as data, never as executable source.
+    function openChartMenuItem(action) {
+        const formPrefix = 'openEncounterForm.apply(null,';
+        if (action.startsWith(formPrefix) && action.endsWith(');')) {
+            let args;
+            try {
+                args = JSON.parse(action.slice(formPrefix.length, -2));
+            } catch {
+                return;
+            }
+            if (Array.isArray(args) && args.length === 3 && args.every(value => typeof value === 'string')) {
+                openEncounterForm(args[0], args[1], args[2]);
+            }
+            return;
+        }
+
+        // Documents can request screen dimensions. New eForms also supply a
+        // fifth identity argument which popupPage has never consumed.
+        const size = /^popupPage\(\s*(\d+|window\.screen\.width),\s*(\d+|window\.screen\.height),\s*/.exec(action);
+        if (!size) return;
+        const popup = /^'([\w-]+)',\s*'([^']+)'(?:,'[\d_]+')?\);?(?: return false;)?$/.exec(action.slice(size[0].length));
+        if (!popup) return;
+        // SafeEncode.forJavaScript encodes punctuation in document and HRM URLs.
+        const url = popup[2].replaceAll(/\\(x[\da-f]{2}|u[\da-f]{4}|[\\/'"])/gi, (_, token) =>
+            token.length === 1 ? token : String.fromCharCode(Number.parseInt(token.slice(1), 16)));
+        try {
+            if (new URL(url, window.location.href).origin !== window.location.origin) return;
+        } catch {
+            return;
+        }
+        const height = size[1] === 'window.screen.width' ? window.screen.width : Number(size[1]);
+        const width = size[2] === 'window.screen.height' ? window.screen.height : Number(size[2]);
+        popupPage(height, width, popup[1], url);
     }
 
     function grabEnterGetTemplate(event) {
@@ -4545,35 +4579,31 @@ function updateCPPNote() {
             if (controller) controller.abort();
             settle(true);
         }, SIGN_IN_CHECK_TIMEOUT_MS);
-        var check;
-        try {
-            check = fetch(ctx + "/status/SessionHeartbeat?autoRefresh=true",
-                    {credentials: "same-origin", redirect: "manual", cache: "no-store",
-                        signal: controller ? controller.signal : undefined});
-        } catch (unavailable) {
-            settle(true);
-            return;
-        }
-        check
-            .then(function (response) {
-                if (response.type === "opaqueredirect" || response.status === 401 || response.status === 403) return false;
-                if (!response.ok) return true;
-                return response.json().then(function (state) {
-                    if (state && state.valid === false) return false;
+        async function checkSignIn() {
+            let result = true;
+            try {
+                const response = await fetch(ctx + "/status/SessionHeartbeat?autoRefresh=true",
+                        {credentials: "same-origin", redirect: "manual", cache: "no-store",
+                            signal: controller ? controller.signal : undefined});
+                if (response.type === "opaqueredirect" || response.status === 401 || response.status === 403) {
+                    result = false;
+                } else if (response.ok) {
+                    const state = await response.json();
+                    if (state?.valid === false) result = false;
                     // A signed-in session still choosing a facility is redirected on every
                     // route but this one, so the submission would be lost as well.
-                    if (state && state.facilitySelectionPending === true) return FACILITY_SELECTION_PENDING;
-                    return true;
-                }, function () {
-                    return true;
-                });
-            }, function () {
-                return true;
-            })
-            .catch(function () {
-                return true;
-            })
-            .then(settle);
+                    else if (state?.facilitySelectionPending === true) result = FACILITY_SELECTION_PENDING;
+                }
+            } catch {
+                // Without a usable heartbeat answer, let the save action decide.
+                result = true;
+            }
+            settle(result);
+        }
+        checkSignIn().catch(function () {
+            // A callback failed after the decision. Never attempt a second submission.
+            alert(savingNoteError);
+        });
     }
 
     function beginNoteSwitchSave(protectNoteOnClose) {
@@ -5341,30 +5371,23 @@ function autoSave() {
         if (heldNoteReference() === null || typeof fetch !== "function"
                 || Date.now() - noteLockRenewedAt < NOTE_LOCK_RENEWAL_MS) return;
         noteLockRenewedAt = Date.now();
-        var signedIn;
-        try {
-            signedIn = fetch(ctx + "/status/SessionHeartbeat?autoRefresh=true",
+        async function renewIfSignedIn() {
+            const response = await fetch(ctx + "/status/SessionHeartbeat?autoRefresh=true",
                     {credentials: "same-origin", redirect: "manual", cache: "no-store"});
-        } catch (unavailable) {
-            return;
-        }
-        signedIn
-            .then(function (response) {
-                return response.ok ? response.json() : null;
-            })
-            .then(function (state) {
-                // The editor may have closed or moved to another note while the answer was awaited.
-                var noteId = heldNoteReference();
-                if (!state || state.valid !== true || state.facilitySelectionPending === true
-                        || noteId === null) return;
-                CarlosAjax.request(chartActionUrl("/CaseManagementEntry?autoRefresh=true"), {
-                    method: 'post',
-                    postBody: "method=renewNoteLock&demographicNo=" + demographicNo + "&noteId=" + noteId
-                });
-            })
-            .catch(function () {
-                // No usable answer. The next report asks again.
+            if (!response.ok) return;
+            const state = await response.json();
+            // The editor may have closed or moved to another note while the answer was awaited.
+            const noteId = heldNoteReference();
+            if (state?.valid !== true || state.facilitySelectionPending === true
+                    || noteId === null) return;
+            CarlosAjax.request(chartActionUrl("/CaseManagementEntry?autoRefresh=true"), {
+                method: 'post',
+                postBody: "method=renewNoteLock&demographicNo=" + demographicNo + "&noteId=" + noteId
             });
+        }
+        renewIfSignedIn().catch(function () {
+            // No usable answer. The next report asks again.
+        });
     }
 
     // Checked more often than it is due: a browser slows a hidden window's timers to about one a
