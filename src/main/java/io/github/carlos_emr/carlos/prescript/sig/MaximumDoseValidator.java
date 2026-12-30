@@ -191,14 +191,70 @@ final class MaximumDoseValidator {
         if (maximum.days() == 0 && !query.openLength()) {
             return checkWholeCourse(query, overDoubt);
         }
+        boolean clockLimit = maximum.rolling24Hours() && !query.singleStep();
         if (query.totalDays().isAbove(Timetable.LONGEST)) {
-            return null;
+            return clockLimit ? SigDoubt.MAXIMUM_NOT_COMPARABLE : null;
         }
-        return checkRollingWindows(query, overDoubt);
+        if (clockLimit) {
+            SigDoubt clockVerdict = checkClockWindows(query);
+            if (clockVerdict != SigDoubt.MAXIMUM_NOT_COMPARABLE) {
+                return clockVerdict;
+            }
+            // Any 24 hours lie within two adjacent calendar days. Their combined maximum can
+            // prove safety without a clock, but exceeding it cannot prove a violation.
+            return checkRollingWindows(query, SigDoubt.MAXIMUM_NOT_COMPARABLE, 2);
+        }
+        return checkRollingWindows(query, overDoubt, Math.max(1, maximum.days()));
     }
 
-    private SigDoubt checkRollingWindows(InterpretationQuery query, SigDoubt overDoubt) {
-        int windowDays = Math.max(1, query.maximum().days());
+    private record Event(int minute, ExactAmount amount) {
+    }
+
+    /** A midnight boundary does not reset a 24-hour limit. Never substitute a usual time for a written clock. */
+    private SigDoubt checkClockWindows(InterpretationQuery query) {
+        final int minutesPerDay = 24 * 60;
+        List<Event> events = new ArrayList<>();
+        for (StepSpan span : query.spans()) {
+            int start = span.start().wholeValue();
+            int end = span.end().wholeValue();
+            if (start < 0 || end <= start || span.end().isAbove(Timetable.LONGEST) || span.step().doseCount() > 0) {
+                return SigDoubt.MAXIMUM_NOT_COMPARABLE;
+            }
+            for (int i = 0; i < span.step().doses().size(); i++) {
+                SigReading.TimedDose timed = span.step().doses().get(i);
+                Schedule schedule = timed.schedule();
+                if (timed.dose() == null || schedule == null || !schedule.isMoments()) {
+                    return SigDoubt.MAXIMUM_NOT_COMPARABLE;
+                }
+                ExactAmount one = inUnitsOf(query.maximum(), timed.dose(), span.units().get(i), placesOf(timed),
+                        query.ingredient(), query.bareAsUnits());
+                for (DayMoment moment : schedule.moments()) {
+                    if (one == null || !(moment instanceof DayMoment.Clock clock) || events.size() + end - start > 65536) {
+                        return SigDoubt.MAXIMUM_NOT_COMPARABLE;
+                    }
+                    for (int day = start; day < end; day++) {
+                        events.add(new Event(day * minutesPerDay + clock.minutes(), one));
+                    }
+                }
+            }
+        }
+        events.sort(Comparator.comparingInt(Event::minute));
+        ExactAmount limit = query.maximum().unit().inBaseUnits(query.maximum().amount());
+        ExactAmount sum = ExactAmount.ZERO;
+        int left = 0;
+        for (Event event : events) {
+            while (events.get(left).minute() <= event.minute() - minutesPerDay) {
+                sum = sum.minus(events.get(left++).amount());
+            }
+            sum = sum.plus(event.amount());
+            if (sum.isAbove(limit)) {
+                return SigDoubt.OVER_MAXIMUM;
+            }
+        }
+        return null;
+    }
+
+    private SigDoubt checkRollingWindows(InterpretationQuery query, SigDoubt overDoubt, int windowDays) {
         int dayChoices = calendarDayChoices(query.spans(), query.firstDay());
         boolean allInteger = query.totalDays().wholeValue() >= 0
                 && query.spans().stream().allMatch(span -> span.start().wholeValue() >= 0 && span.end().wholeValue() >= 0);

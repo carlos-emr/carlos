@@ -130,7 +130,12 @@ sealed interface SigPhrase permits Dose, Schedule, Site, Course, SigPhrase.Metho
      * @param days   int length in days of the period it applies to, 0 when none is written, or {@link #ONE_DOSE}
      * @param perCourse boolean whether the prescriber explicitly wrote “per course”
      */
-    record Maximum(ExactAmount amount, DoseUnit unit, int days, boolean perCourse) implements SigPhrase {
+    record Maximum(ExactAmount amount, DoseUnit unit, int days, boolean perCourse,
+                   boolean rolling24Hours) implements SigPhrase {
+
+        Maximum(ExactAmount amount, DoseUnit unit, int days, boolean perCourse) {
+            this(amount, unit, days, perCourse, false);
+        }
 
         Maximum(ExactAmount amount, DoseUnit unit, int days) {
             this(amount, unit, days, false);

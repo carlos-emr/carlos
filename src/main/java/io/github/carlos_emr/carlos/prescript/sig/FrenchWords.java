@@ -259,6 +259,9 @@ final class FrenchWords {
         if (tokens.is(i, "le", "les") && SigVocabulary.WEEKDAYS.containsKey(inEnglish(tokens.at(i + 1).word()))) {
             return "on";
         }
+        if (word.equals("tout") && tokens.is(i + 1, "le") && tokens.is(i + 2, "traitement")) {
+            return "all";
+        }
         if (word.equals("non") && tokens.is(i + 1, "renouvelable", "renouvelables")) {
             return "no";                                                           // "no refills"
         }

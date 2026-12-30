@@ -59,6 +59,36 @@ class SigInterpretationUnitTest {
                 .isEqualTo(ParsedSig.Action.BLOCK);
     }
 
+    @Test
+    void shouldCheckBothSidesOfMidnight_whenTheMaximumMoves() {
+        String course = "3 capsules day 1 at 22:00 then 2 capsules day 2 at ";
+        String rolling = "maximum 4 capsules in any 24 hours";
+        assertThat(SigParser.parse("3 capsules day 1 then 2 capsules day 2. " + rolling, ProductContext.EMPTY)
+                .suggestedQuantityText()).isEmpty();
+        for (String pattern : new String[]{"%s. %s", "%2$s. %1$s"}) {
+            assertThat(SigParser.parse(pattern.formatted(course + "06:00", rolling), ProductContext.EMPTY)
+                    .suggestedQuantityText()).isEmpty();
+            for (String cap : new String[]{"maximum 4 capsules per day", "maximum 4 capsules per calendar day"}) {
+                assertThat(SigParser.parse(pattern.formatted(course + "06:00", cap), ProductContext.EMPTY)
+                        .suggestedQuantity()).isEqualTo(5);
+            }
+            assertThat(SigParser.parse(pattern.formatted(course + "22:00", rolling), ProductContext.EMPTY)
+                    .suggestedQuantity()).isEqualTo(5);
+        }
+    }
+
+    @Test
+    void shouldReadTheCountAsPartOfTheMaximum_whenTheUnitPrecedesTheLimit() {
+        String course = "1 gélule 1 jour sur 2 pendant 1 semaine puis "
+                + "1 gélule le matin le midi et le soir pendant 3 jours ";
+        for (String cap : new String[]{"avec 4 gélules maximum par jour",
+                "maximum 4 gélules par jour pendant tout le traitement"}) {
+            assertThat(SigParser.parse(course + cap, ProductContext.EMPTY).suggestedQuantity()).isEqualTo(13);
+            assertThat(SigParser.parse(course + cap.replace("4", "2"), ProductContext.EMPTY)
+                    .suggestedQuantityText()).isEmpty();
+        }
+    }
+
     private static SigReading reading(String text) {
         return SigStepComposer.compose(SigPhraseParser.parse(SigLexer.read(SigText.of(text)),
                 ProductForm.of(ProductContext.EMPTY)));
