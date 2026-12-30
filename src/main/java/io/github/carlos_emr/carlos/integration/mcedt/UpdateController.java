@@ -88,7 +88,8 @@ public class UpdateController extends PageSupport implements UploadReceiver {
         List<BigInteger> resourceIds = getResourceIds(request);
 
         Detail details = (Detail) request.getSession().getAttribute(SESSION_KEY_UPLOAD_DETAILS);
-        if (details == null) {
+        // Cancel on the file form returns to this list without selecting a resource.
+        if (details == null && !resourceIds.isEmpty()) {
             EDTDelegate delegate = DelegateFactory.getEDTDelegateInstance();
             try {
                 details = delegate.info(resourceIds);

@@ -34,6 +34,8 @@ import java.math.BigInteger;
 import java.util.List;
 
 import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 
 
 import ca.ontario.health.edt.Detail;
@@ -53,6 +55,9 @@ public class InfoController extends PageSupport {
     @Outcome(name = "info", view = "/WEB-INF/jsp/mcedt/info.jsp")
     public String execute(HttpServletRequest request) throws Exception {
         List<BigInteger> resourceIds = getResourceIds(request);
+        if (resourceIds.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        }
 
         EDTDelegate delegate = DelegateFactory.getEDTDelegateInstance();
         Detail detail = delegate.info(resourceIds);

@@ -9,7 +9,7 @@ Every change that a clinic, an administrator or a developer can notice is writte
 
 **How a number becomes a row there.** While a module is worked on, its differences have numbers of their own, such as `rx-1`, in `differences/<module>.md` and in `tables/later/<module>.tsv` (the
 comparison of both versions reads them there). When the module is merged, each entry that somebody can notice becomes a row of the page with the next free number; an entry that
-nobody can notice gets none. The rows are renumbered once, at the end. The older numbers with D come from one common list; the next free one is D145.
+nobody can notice gets none. The rows are renumbered once, at the end. The older numbers with D come from one common list; the next free one is D146.
 
 ## Numbers that are rows already (D-number → row)
 
@@ -128,6 +128,10 @@ D20, D25. Cancel discards only the attachments prepared in the current window. P
 ## MCEDT uploads and downloads
 
 D144. The older upload form now submits its selected file once using the mailbox add operation. Cancel returns to the upload list without submitting. Choosing an operation on the wrong mailbox page could cause a server error or clear the state of an automatic download. The affected pages reject those requests before changing the mailbox. `McedtAddUploadFormUnitTest` and `MailboxOperationUnitTest` cover the controls and routing.
+
+## MCEDT file details
+
+D145. Asking for file details without selecting a file now returns 400 before contacting the service. Returning to Update without a selection shows the saved list or an empty list. Both pages used to ask the service for details of an empty selection. `McedtResourceSelectionUnitTest` checks both pages with and without selected files.
 
 ## Test fixtures
 
