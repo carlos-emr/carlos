@@ -1559,7 +1559,7 @@ test('a missing widget renderer warns without blocking the other clinical boxes'
 // Run the same leave decision the notes frame uses for Exit, including its draft timer.
 function encounterFrame() {
   const vm = require('node:vm');
-  const source = fs.readFileSync(path.join(JS_DIR, '../newCaseManagementView.js.jsp'), 'utf8');
+  const source = fs.readFileSync(path.join(JS_DIR, '../newCaseManagementView.js'), 'utf8');
   const fields = { editor: { value: 'initial' }, observationDate: { value: 'today' } };
   const calls = [];
   const frame = vm.createContext({
@@ -1717,7 +1717,7 @@ test('the form chooser labels choices as text and uses the patient frame duplica
 
 test('a late notes batch leaves keyboard focus on the ChartSpace add control', () => {
   const { frame, fields, calls } = encounterFrame();
-  const source = fs.readFileSync(path.join(JS_DIR, '../newCaseManagementView.js.jsp'), 'utf8');
+  const source = fs.readFileSync(path.join(JS_DIR, '../newCaseManagementView.js'), 'utf8');
   const chart = { activeElement: { className: 'cs-add' }, body: {}, hasFocus: () => true };
   fields.editor.setSelectionRange = (start, end) => calls.push([start, end]);
   Object.assign(frame, {

@@ -15,6 +15,7 @@ const views = [
     'admin/faxStatusResults.jspf',
     'admin/manageFaxes.jsp',
     'admin/echartDisplaySettings.jsp',
+    'casemgmt/caseManagementScript.jspf',
     'casemgmt/ChartNotes.jsp',
     'casemgmt/ChartNotesAjax.jsp',
     'casemgmt/close.jsp',
@@ -39,12 +40,11 @@ const views = [
     'provider/providerpreference.jsp'
   ].map(name => web + 'WEB-INF/jsp/' + name),
   web + 'WEB-INF/jspf/carlos-phone-input.jspf',
-  web + 'WEB-INF/jspf/csrf-token.jspf',
-  web + 'js/newCaseManagementView.js.jsp'
+  web + 'WEB-INF/jspf/csrf-token.jspf'
 ];
 
-// These two same-origin endpoints still generate a different program for each request.
-const dynamic = new Set(['/csrfguard', '/js/newCaseManagementView.js.jsp']);
+// The CSRF bootstrap still generates a different program for each request.
+const dynamic = new Set(['/csrfguard']);
 
 function integrity(file) {
   return 'sha384-' + createHash('sha384').update(fs.readFileSync(path.join(root, file))).digest('base64');

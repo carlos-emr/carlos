@@ -5,6 +5,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const {xml2js} = require('xml-js');
 const web = path.join(__dirname, '../src/main/webapp');
 const views = path.join(web, 'WEB-INF/jsp/carlosrx');
 const read = file => fs.readFileSync(file, 'utf8');
@@ -48,6 +49,18 @@ test('prescribing actions resolve to their own pages, with a separate PDF endpoi
     for (const [, page] of routes.matchAll(/>(\/WEB-INF\/jsp\/[^<]+\.jsp)</g)) {
         assert.ok(fs.existsSync(path.join(web, page)), page);
         assert.ok(!page.includes('/jsp/rx/'), page);
+    }
+});
+
+test('both workspaces initialise the print page size without rendering the preview', () => {
+    const legacyRoutes = read(path.join(web, 'WEB-INF/classes/struts-prescription.xml'));
+    for (const [workspace, xml] of [['rx', legacyRoutes], ['carlosrx', routes]]) {
+        const actions = xml2js(xml, {compact: true, alwaysArray: ['action', 'result', 'param']}).struts.package.action;
+        const action = actions.find(item => item._attributes.name === workspace + '/GetRxPageSizeInfo');
+        assert.match(action._attributes.class, /\.RxRxPageSizeInfo2Action$/, workspace);
+        const success = action.result.find(result => result._attributes.name === 'success');
+        assert.equal(success._attributes.type, 'httpheader', workspace);
+        assert.equal(success.param.find(param => param._attributes.name === 'status')._text, '204', workspace);
     }
 });
 

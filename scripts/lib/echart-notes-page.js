@@ -69,13 +69,14 @@ function historyBox() {
   return markup(layout.slice(start, end)) + '</form></div>';
 }
 
-/** The chart script, as the server sends it for a provider with English messages. */
-function chartScript() {
-  const source = fs.readFileSync(path.join(WEB, 'js/newCaseManagementView.js.jsp'), 'utf8');
-  const labels = Object.fromEntries([...source.matchAll(/<fmt:message\b[^>]*>/g)].map(([tag]) =>
-    [/var="([^"]+)"/.exec(tag)?.[1], messages[/key="([^"]+)"/.exec(tag)[1]]]));
-  return source.replace(/<%--[\s\S]*?--%>/g, '').replace(/<%[\s\S]*?%>/g, '').replace(/<fmt:[^>]*>/g, '')
-    .replace(/\$\{carlos:forJavaScriptBlock\((\w+)\)\}/g, (expression, name) => JSON.stringify(labels[name]).slice(1, -1));
+/** Read only the localized data attributes for the fixture's fixed script tag. */
+function chartMessageAttributes() {
+  const source = fs.readFileSync(path.join(WEB, 'WEB-INF/jsp/casemgmt/caseManagementScript.jspf'), 'utf8');
+  const labels = Object.fromEntries([...source.matchAll(/<fmt:message key="([^"]+)" var="([^"]+)"\/>/g)]
+    .map(([, key, name]) => [name, messages[key]]));
+  const fields = [...source.matchAll(/(data-[a-z-]+)="\$\{carlos:forHtmlAttribute\((\w+)\)\}"/g)];
+  if (!fields.length) throw new Error('The chart script has no localized data attributes');
+  return fields.map(([, field, name]) => `${field}="${attribute(labels[name])}"`).join(' ');
 }
 
 /** The first page of a chart's notes: one older note and the editor the server opened. */
@@ -125,7 +126,8 @@ const SCRIPTS = ['library/jquery/jquery-3.7.1.min.js', 'library/jquery/jquery-ui
 function chartPage(draftId) {
   return `<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="/css/encounterStyles.css">${SCRIPTS.map(file => `<script src="/${file}"></script>`).join('')}
     <script data-chart-context="">window.carlosChartContext = '';</script>
-    <script src="/js/newCaseManagementView.js.jsp"></script></head>
+    <script src="/js/newCaseManagementView.js" data-show-family-doctor="true"
+      data-show-referring-doctor="false" ${chartMessageAttributes()}></script></head>
     <body><div id="notCPP">${chartNotesPanel(draftId)}</div>${historyBox()}
     <script>var appointmentNo = '0', unsavedNoteWarning = 'FAKE unsaved note warning', msgDraftSaved = 'Draft Saved',
       fullChartMsg = 'View Full Chart', quickChartMsg = 'View Quick Chart',
@@ -175,9 +177,6 @@ async function openChart(browser, answers) {
     const url = new URL(route.request().url());
     const file = path.join(WEB, url.pathname);
     if (url.pathname === '/chart') return route.fulfill({contentType: 'text/html', body: chartPage(answers.draftId)});
-    if (url.pathname === '/js/newCaseManagementView.js.jsp') {
-      return route.fulfill({contentType: 'text/javascript', body: chartScript()});
-    }
     if (url.pathname.endsWith('.js') && fs.existsSync(file)) {
       return route.fulfill({contentType: 'text/javascript', body: fs.readFileSync(file)});
     }

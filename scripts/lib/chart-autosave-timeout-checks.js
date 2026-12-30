@@ -91,7 +91,7 @@ async function checkAutosaveTimeout(s, { chart, patient, otherPatient, isAutosav
         && entry.url === request.url() && entry.errorText === error);
       h.assert(failures.length === 1, 'The recorder did not capture exactly the timed-out autosave');
       const diagnostic = s.recorder.consoleIssues.filter(entry => !before.console.has(entry)
-        && /\/js\/newCaseManagementView\.js\.jsp(?:\?|$)/.test(entry.location?.url || '')
+        && /\/js\/newCaseManagementView\.js(?:\?|$)/.test(entry.location?.url || '')
         && entry.text.trim() === 'CaseManagement autoSave failed 0 Request timed out');
       h.assert(diagnostic.length === 1, 'The timeout did not report its exact visible-failure diagnostic');
       const resource = s.recorder.consoleIssues.filter(entry => !before.console.has(entry)

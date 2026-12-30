@@ -7,7 +7,7 @@ const vm = require('node:vm');
 const {completeEncounterForm} = require('../src/main/webapp/form/form-completion');
 
 const legacySource = fs.readFileSync(path.join(__dirname, '../src/main/webapp/encounter/js/encounter.js'), 'utf8');
-const modernSource = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/newCaseManagementView.js.jsp'), 'utf8');
+const modernSource = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/newCaseManagementView.js'), 'utf8');
 const modernStart = modernSource.indexOf('    function loadDiv(');
 const modernEnd = modernSource.indexOf('\n    /*', modernStart);
 assert(modernStart > 0 && modernEnd > modernStart, 'The modern popup refresh function must be present');
@@ -192,7 +192,7 @@ test('legacy popup-close updateDiv posts explicit patient and appointment zero t
 });
 
 test('modern loadDiv treats an undeclared appointment global as no appointment instead of throwing', () => {
-  // ChartNotes.jsp's standalone route loads newCaseManagementView.js.jsp without the layout's
+  // ChartNotes.jsp's standalone route loads newCaseManagementView.js without the layout's
   // `var appointmentNo`; a bare reference there would throw before any request is sent.
   const f = harness('modern', '101', '41');
   delete f.context.appointmentNo;

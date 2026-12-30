@@ -7,7 +7,7 @@ const vm = require('node:vm');
 const {chartActionUrlSource} = require('./lib/chart-action-url-source');
 const {NOTES_ROUTE, NOTE_SAVE_ROUTE, paginationParams} = require('./echart-notes-pagination-retry-playwright-checks');
 
-const source = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/newCaseManagementView.js.jsp'), 'utf8');
+const source = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/newCaseManagementView.js'), 'utf8');
 
 test('pagination fault injection and save waits match real chart action URLs', () => {
   for (const chartContext of ['', 'chart context/5356']) {

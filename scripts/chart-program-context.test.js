@@ -8,7 +8,7 @@ const test = require('node:test');
 const vm = require('node:vm');
 const { chartActionUrlSource } = require('./lib/chart-action-url-source');
 
-const source = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/newCaseManagementView.js.jsp'), 'utf8');
+const source = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/newCaseManagementView.js'), 'utf8');
 const chartSource = chartActionUrlSource(source, { includeInitialization: true });
 
 function chart(token) {
@@ -52,7 +52,7 @@ test('legacy standalone chart requests retain their URL when no window context w
 test('standalone chart notes initialize the captured program before loading editor behavior', () => {
     const jsp = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/casemgmt/ChartNotes.jsp'), 'utf8');
     const bootstrap = jsp.indexOf('/js/encounterContext.js');
-    assert.ok(bootstrap > 0 && bootstrap < jsp.indexOf('/js/newCaseManagementView.js.jsp'));
+    assert.ok(bootstrap > 0 && bootstrap < jsp.indexOf('/casemgmt/caseManagementScript.jspf'));
     assert.match(jsp, /data-chart-context=.*ChartProgramContext.token/);
     const code = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/encounterContext.js'), 'utf8');
     const document = {currentScript: {dataset: {chartContext: 'patient101.program11.signature'}}};

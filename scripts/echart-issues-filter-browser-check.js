@@ -7,8 +7,9 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { chromium } = require('playwright');
+const { chartActionUrlSource } = require('./lib/chart-action-url-source');
 const root = path.join(__dirname, '..');
-const source = fs.readFileSync(path.join(root, 'src/main/webapp/js/newCaseManagementView.js.jsp'), 'utf8');
+const source = fs.readFileSync(path.join(root, 'src/main/webapp/js/newCaseManagementView.js'), 'utf8');
 function block(from, to) {
   const start = source.indexOf(from); const end = source.indexOf(to, start);
   assert.ok(start >= 0 && end > start, `Missing or misordered source markers: ${from} -> ${to}`);
@@ -25,6 +26,7 @@ const renderIssues = new Function('noteIssues', 'getCPP',
 const cppIssues = renderIssues('12;A;Safety & support;13;B;Patient "quoted" issue;14;C;Third issue', () => '');
 const html = `<!doctype html><html><body>
 <form name="caseManagementEntryForm" method="post">
+<input type="hidden" id="notes2print" value="">
 <input name="method"><input name="note_edit"><input name="noteId"><input name="ajax"><input name="chain">
 <input name="newIssueId" id="newIssueId"><input name="newIssueName" id="newIssueName">${noteControls}</form>
 <form id="frmIssueNotes"><input name="issueChange"><input id="issueAutocompleteCPP" class="issueAutocomplete">
@@ -60,7 +62,8 @@ const html = `<!doctype html><html><body>
       await page.addScriptTag({ path: path.join(root, 'src/main/webapp/library/jquery', file) });
     }
     await page.addScriptTag({ content: `
-      var ctx='', demographicNo='1', providerNo='2', fullChart='true', issueUpdatesPending=0, submitIssues=false;
+      var ctx='', chartContext='', demographicNo='1', providerNo='2', fullChart='true', issueUpdatesPending=0, submitIssues=false;
+      ${chartActionUrlSource(source)}
       var caseNote=''; function deferNoteSaveUntilIssues() {return false;} function changeToView() {return true;}
       var replaceFiltersOnResponse=true;
       var sent=[], assignments=[]; var pickIssueMsg='Pick an issue';
@@ -84,7 +87,7 @@ const html = `<!doctype html><html><body>
       ${block('    var disposeNoteIssueSearch =', '    var ajaxRequest;')}
       ${block('    function resetInputElements(', '// find index of month')}
       ${block('    function showFilter(', '    function filterCheckBox(')}
-      ${block('    function setIssueCheckbox(', '    function assignNoteAjax(')}
+      ${block('    function setIssueCheckbox(', '    function doStudentParticipationCheck(')}
       initializeIssueAutocomplete(document);
     ` });
     async function pick(selector) {
@@ -221,10 +224,11 @@ const html = `<!doctype html><html><body>
     console.log('PASS filter open/hide/apply/reset; both headings retain provider/role/sort after form replacement and clear only issues');
     await page.addScriptTag({ content: `
       var noteSwitchSavePending=false, issueUpdateFailed=false, queuedNoteSave=null, noteIssuesChanged=true;
-      var updateIssueError='Issue update failed', noteSavingMessage='Saving', unsavedNoteWarning='Save draft?';
+      var updateIssueError='Issue update failed', issueSaveError='Retry Save', noteSavingMessage='Saving', unsavedNoteWarning='Save draft?';
       var origCaseNote='', origObservationDate='date';
       var $F=function(id) {return $(id).value;};
       ${block('    function changeToView(', '    function finishChangeToView(')}
+      ${block('    function noteIsQeued(', '    function togglePrint(')}
       ${block('    function deferNoteSaveUntilIssues(', '    function ajaxUpdateIssues(')}
     ` });
     await page.evaluate(() => {
@@ -270,7 +274,7 @@ const html = `<!doctype html><html><body>
     console.log('PASS heading guards preserve filters/draft on pending/cancel/failure and retain non-issue filters after save');
     const markupChecks = {
       textarea: block('    function createNoteTextarea(', '    function editNote('),
-      editInsertion: block('        var input = createNoteTextarea(caseNote', '        if ($F(isFull) == "true") {'),
+      editInsertion: block('        var input = createNoteTextarea(caseNote', '        adjustCaseNote();'),
       newMarkup: block('        ++newNoteCounter;', '        if (changeToView(caseNote, function () { newNote(null); }))'),
       newInsertion: block('            document.getElementById("encMainDiv").insertAdjacentHTML', '            $(safeSigId).addClassName'),
     };
@@ -321,7 +325,8 @@ const html = `<!doctype html><html><body>
       assert.equal(await editor.inputValue(), '\n\nleading &amp; <literal> "quoted" </textarea><img src=x> 🩺\n');
     }
     assert.equal(await accessibility.locator('img').count(), 1, 'Only the existing print icon is allowed');
-    assert.equal(await accessibility.locator('img').getAttribute('id'), 'print31');
+    assert.equal(await accessibility.locator('button#print31 > img').count(), 1);
+    assert.equal(await accessibility.locator('button#print31').getAttribute('aria-pressed'), 'false');
     const master = fs.readFileSync(path.join(root, 'src/main/webapp/WEB-INF/jsp/demographic/edit.jsp'), 'utf8');
     const spinner = master.match(/<output id="search_spinner">[\s\S]*?<\/output>/);
     assert.ok(spinner);

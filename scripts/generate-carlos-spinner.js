@@ -14,8 +14,9 @@ const sharp = require('sharp');
 const images = path.resolve(__dirname, '../src/main/webapp/images');
 // The JSPs and the cumulative lab check use this historical URL for an animated GIF.
 const target = path.join(images, 'spinner.jpg');
-const frameCount = 60;
-const frameDelay = 30;
+// Three frames per edge keep the original 1.8 second loop at the displayed size.
+const frameCount = 18;
+const frameDelay = 100;
 
 // Each edge is one sixth of the loop. Draw the trail in edge lengths, then
 // rotate each piece into place so the highlight follows the stationary hexagon.
@@ -42,7 +43,7 @@ function frame(logo, index) {
                 d="M${start} 0H${end}" stroke="url(#${id})"/>`);
     }
     return Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
-            width="800" height="600" viewBox="-400 -300 800 600">
+            width="100" height="77" viewBox="-400 -300 800 600">
         <rect x="-400" y="-300" width="800" height="600" fill="white"/>
         <image x="-232" y="-232" width="464" height="464" xlink:href="data:image/png;base64,${logo}"/>
         <g fill="none" stroke-width="24" stroke-linecap="round" stroke-linejoin="round">
@@ -56,7 +57,12 @@ async function generate() {
     const logo = await readFile(path.join(images, 'carlos-logo.png'), 'base64');
     const frames = Array.from({ length: frameCount }, (_, i) => frame(logo, i));
     const gif = await sharp(frames, { join: { animated: true } })
-        .gif({ delay: Array(frameCount).fill(frameDelay), loop: 0, dither: 0 }).toBuffer();
+        .gif({
+            delay: Array(frameCount).fill(frameDelay), loop: 0,
+            // Share a small palette and skip imperceptible changes in the gradient.
+            colours: 16, dither: 0, interPaletteMaxError: 256, interFrameMaxError: 20
+        }).toBuffer();
+    if (gif.length >= 10 * 1024) throw new Error('Keep the loading spinner below 10 KiB');
     if (process.argv.includes('--check')) {
         if (!gif.equals(await readFile(target))) throw new Error('Regenerate images/spinner.jpg');
     } else {

@@ -156,7 +156,7 @@
 	<div id="attachDocumentDisplay" style="display:none;"></div>
 	<div id="oscar-spinner-screen" class="oscar-spinner-screen">
 		<div id="oscar-spinner" class="oscar-spinner">
-			<img id="img-oscar-spinner" src="<%=request.getContextPath()%>/images/spinner.jpg" alt="Loading"/>
+			<img id="img-oscar-spinner" src="<%=request.getContextPath()%>/images/spinner.jpg" loading="lazy" alt="Loading"/>
 		</div>
 	</div>
 </div>

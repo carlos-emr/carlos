@@ -20,7 +20,7 @@
  * CARLOS EMR
  */
 
-// escapeNoteText() in newCaseManagementView.js.jsp is what stands between a stored encounter
+// escapeNoteText() in newCaseManagementView.js is what stands between a stored encounter
 // note and markup in the chart: the packaged WAF no longer scores the note body for XSS, and
 // both the save-on-switch view (completeChangeToView) and the editor (editNote) splice the
 // note into HTML through it. CaseManagementCppSaveRegressionTest pins that it is called at
@@ -32,13 +32,13 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const SOURCE = fs.readFileSync(
-  path.join(__dirname, '..', 'src', 'main', 'webapp', 'js', 'newCaseManagementView.js.jsp'),
+  path.join(__dirname, '..', 'src', 'main', 'webapp', 'js', 'newCaseManagementView.js'),
   'utf8',
 );
 
 function loadEscapeNoteText() {
   const start = SOURCE.indexOf('function escapeNoteText(text)');
-  assert.ok(start >= 0, 'escapeNoteText() is defined in newCaseManagementView.js.jsp');
+  assert.ok(start >= 0, 'escapeNoteText() is defined in newCaseManagementView.js');
   // Slice the function by balancing braces from its opening '{', so a reindent or a nested
   // block cannot truncate it the way matching a fixed-indent '}' would.
   const open = SOURCE.indexOf('{', start);

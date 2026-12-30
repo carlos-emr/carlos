@@ -31,7 +31,7 @@
 <%--
     ChartNotesAjax.jsp — AJAX endpoint that returns rendered note HTML fragments.
 
-    Called by notesLoader() in newCaseManagementView.js.jsp via CarlosAjax.updater().
+    Called by notesLoader() in newCaseManagementView.js via CarlosAjax.updater().
     Returns a batch of notes (controlled by offset/numToReturn params) as HTML
     inserted into #encMainDiv.
 

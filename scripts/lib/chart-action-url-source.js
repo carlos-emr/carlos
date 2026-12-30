@@ -9,13 +9,13 @@ function chartActionUrlSource(source, { includeInitialization = false } = {}) {
     const startMarker = includeInitialization ? '    var ctx;' : helperMarker;
     const endMarker = '    var requireIssue';
     const helperStart = source.indexOf(helperMarker);
-    assert.ok(helperStart >= 0, `newCaseManagementView.js.jsp contains ${helperMarker.trim()}`);
+    assert.ok(helperStart >= 0, `newCaseManagementView.js contains ${helperMarker.trim()}`);
     const start = includeInitialization ? source.indexOf(startMarker) : helperStart;
     assert.ok(start >= 0 && start <= helperStart,
-        `newCaseManagementView.js.jsp contains ${startMarker.trim()} before its URL helper`);
+        `newCaseManagementView.js contains ${startMarker.trim()} before its URL helper`);
     const end = source.indexOf(endMarker, helperStart);
     assert.ok(end > helperStart,
-        `newCaseManagementView.js.jsp contains ${endMarker.trim()} after ${helperMarker.trim()}`);
+        `newCaseManagementView.js contains ${endMarker.trim()} after ${helperMarker.trim()}`);
     return source.slice(start, end);
 }
 
