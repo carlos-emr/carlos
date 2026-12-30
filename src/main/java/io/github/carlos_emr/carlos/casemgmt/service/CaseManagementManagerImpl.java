@@ -387,12 +387,16 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
         return notes;
     }
 
+    private void requireDemographicRead(LoggedInInfo loggedInInfo, String demographicNo) {
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", SecurityInfoManager.READ, demographicNo)) {
+            throw new SecurityException("missing required sec object (_demographic)");
+        }
+    }
+
     @Override
     public List<CaseManagementNote> getNotes(LoggedInInfo loggedInInfo, String demographic_no, String[] issues) {
 
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", SecurityInfoManager.READ, demographic_no)) {
-            throw new RuntimeException("Missing privileges to access this demographic (_demographic)");
-        }
+        requireDemographicRead(loggedInInfo, demographic_no);
 
         List<CaseManagementNote> notes = caseManagementNoteDAO.getNotesByDemographic(demographic_no, issues);
 
@@ -439,9 +443,7 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
     @Override
     public List<CaseManagementNote> getActiveNotes(LoggedInInfo loggedInInfo, String demographic_no, String[] issues) {
 
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", SecurityInfoManager.READ, demographic_no)) {
-            throw new RuntimeException("Missing privileges to access this demographic (_demographic)");
-        }
+        requireDemographicRead(loggedInInfo, demographic_no);
 
         List<CaseManagementNote> notes = caseManagementNoteDAO.getActiveNotesByDemographic(demographic_no, issues);
 
@@ -3072,9 +3074,7 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
 
     @Override
     public List<CaseManagementIssueListDTO> getIssueDTOs(LoggedInInfo loggedInInfo, String demographicNo) {
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", SecurityInfoManager.READ, demographicNo)) {
-            throw new SecurityException("missing required sec object (_demographic)");
-        }
+        requireDemographicRead(loggedInInfo, demographicNo);
         List<CaseManagementIssueListDTO> results = caseManagementIssueDAO.findIssueDTOsByDemographicNo(demographicNo);
         LogAction.addLogSynchronous(loggedInInfo, "CaseManagementManager.getIssueDTOs",
                 "demographicNo=" + demographicNo);
@@ -3083,9 +3083,7 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
 
     @Override
     public List<CaseManagementNoteListDTO> getNoteDTOs(LoggedInInfo loggedInInfo, String demographicNo) {
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", SecurityInfoManager.READ, demographicNo)) {
-            throw new SecurityException("missing required sec object (_demographic)");
-        }
+        requireDemographicRead(loggedInInfo, demographicNo);
         List<CaseManagementNoteListDTO> results = caseManagementNoteDAO.findNoteDTOsByDemographicNo(demographicNo);
         LogAction.addLogSynchronous(loggedInInfo, "CaseManagementManager.getNoteDTOs",
                 "demographicNo=" + demographicNo);

@@ -9,7 +9,7 @@ Every change that a clinic, an administrator or a developer can notice is writte
 
 **How a number becomes a row there.** While a module is worked on, its differences have numbers of their own, such as `rx-1`, in `differences/<module>.md` and in `tables/later/<module>.tsv` (the
 comparison of both versions reads them there). When the module is merged, each entry that somebody can notice becomes a row of the page with the next free number; an entry that
-nobody can notice gets none. The rows are renumbered once, at the end. The older numbers with D come from one common list; the next free one is D162.
+nobody can notice gets none. The rows are renumbered once, at the end. The older numbers with D come from one common list; the next free one is D163.
 
 ## Numbers that are rows already (D-number → row)
 
@@ -202,6 +202,10 @@ D160. The document picker could show a server error when the renderer refused to
 ## Report template groups
 
 D161. Users allowed to open reports could see a server error when the service refused to read or change a template group. The service now identifies both refusals so the page returns 403. `RBTGroupManagerUnitTest` covers the separate read and write checks. `RBTGroupValidationUnitTest` distinguishes group name errors from storage failures.
+
+## Reading chart notes by issue
+
+D162. When the chart service refused a patient read, asking for notes by issue could show a server error in the consultation window. The service now reports the same permission refusal for all notes and active notes. `CaseManagementIssueNotesUnitTest` covers both refusals, successful reads and their audit records, and a storage failure.
 
 ## Test fixtures
 
