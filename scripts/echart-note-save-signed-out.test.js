@@ -203,11 +203,11 @@ for (const [name, responseURL] of [
     const h = harness();
     h.context.saveNoteAjax('save', 'list');
     const action = new URL(h.requests[0].url, h.context.window.location.href).href;
-    const response = { status: 200, responseText: '<div id="encMainDiv">saved chart</div>',
+    const response = { status: 200, responseText: '<div id="encMainDiv">saved chart</div><!--carlos-chart-panel-end-->',
       responseURL: responseURL === 'action' ? action : responseURL };
     h.requests[0].options.onSuccess(response);
     h.requests[0].options.onComplete(response);
-    assert.deepEqual(h.replaced, ['<div id="encMainDiv">saved chart</div>']);
+    assert.deepEqual(h.replaced, ['<div id="encMainDiv">saved chart</div><!--carlos-chart-panel-end-->']);
     assert.deepEqual(h.alerts, []);
   });
 }
@@ -696,10 +696,10 @@ test('Save refused as a lost lock while a late release is on its way is checked 
   assert.deepEqual(h.alerts, []);
   assert.equal(h.context.lostNoteLock, false);
   assert.equal(h.editor.disabled, true, 'the controls show the save until it is answered');
-  const saved = { status: 200, responseText: '<div id="encMainDiv">saved chart</div>', responseURL: '' };
+  const saved = { status: 200, responseText: '<div id="encMainDiv">saved chart</div><!--carlos-chart-panel-end-->', responseURL: '' };
   h.requests[1].options.onSuccess(saved);
   h.requests[1].options.onComplete(saved);
-  assert.deepEqual(h.replaced, ['<div id="encMainDiv">saved chart</div>']);
+  assert.deepEqual(h.replaced, ['<div id="encMainDiv">saved chart</div><!--carlos-chart-panel-end-->']);
   assert.deepEqual(h.alerts, []);
 });
 

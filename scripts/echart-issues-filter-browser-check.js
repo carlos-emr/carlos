@@ -81,7 +81,7 @@ const html = `<!doctype html><html><body>
       var Event={stop:function(event) {event.preventDefault();event.stopPropagation();}};
       var Form={serialize:function(form) {return jQuery(form).serialize();}};
       var CarlosAjax={request:function(url, options) {sent.push(options.postBody);
-        options.onSuccess({responseText: 'listing refreshed'});}};
+        options.onSuccess({responseText: 'listing refreshed<!--carlos-chart-panel-end-->'});}};
       function ajaxUpdateIssues(method, div) {assignments.push({method:method, div:div,
         id:document.forms.caseManagementEntryForm.elements.newIssueId.value});}
       ${block('    var disposeNoteIssueSearch =', '    var ajaxRequest;')}

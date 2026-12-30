@@ -88,7 +88,6 @@
 
 
 <%@page import="io.github.carlos_emr.CarlosProperties" %>
-<%@page import="io.github.carlos_emr.carlos.utility.MiscUtils" %>
 
 
 <%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
@@ -163,40 +162,39 @@
         }
     }
 
+    boolean clinicGroupNotesEnabled = false;
     try {
-        boolean clinicGroupNotesEnabled = false;
-        try {
-            io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao clinicPrefsDao =
-                    SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao.class);
-            clinicGroupNotesEnabled = clinicPrefsDao != null && clinicPrefsDao.isReadBooleanPreference(
-                    io.github.carlos_emr.carlos.commn.model.SystemPreferences.CLINIC_SETTINGS_KEYS.enable_group_notes);
-        } catch (RuntimeException ignored) {
-            clinicGroupNotesEnabled = false;
-        }
+        io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao clinicPrefsDao =
+                SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao.class);
+        clinicGroupNotesEnabled = clinicPrefsDao != null && clinicPrefsDao.isReadBooleanPreference(
+                io.github.carlos_emr.carlos.commn.model.SystemPreferences.CLINIC_SETTINGS_KEYS.enable_group_notes);
+    } catch (RuntimeException ignored) {
+        clinicGroupNotesEnabled = false;
+    }
 
-        String pId = io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.resolve(request);
-        if (pId == null) {
-            pId = "";
-        }
+    String pId = io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.resolve(request);
+    if (pId == null) {
+        pId = "";
+    }
 
-        EctSessionBean bean = EncounterPatientContext.entryOrLoggedIn(request, loggedInInfo, chartPatientNo);
-        // Encounter metadata belongs to the explicitly named chart.
-        pageContext.setAttribute("chartPatientNo", chartPatientNo);
+    EctSessionBean bean = EncounterPatientContext.entryOrLoggedIn(request, loggedInInfo, chartPatientNo);
+    // Encounter metadata belongs to the explicitly named chart.
+    pageContext.setAttribute("chartPatientNo", chartPatientNo);
 
-        // This chart's own entry provider: the patient's remembered entry, or the logged-in provider
-        // when this login has not entered the chart. The login-wide bean's belongs to whichever chart
-        // was entered last, so taking it only when it was this chart's still changed the same chart's
-        // edit warnings with the order its windows were opened in (issue #4673).
-        String provNo = EncounterPatientContext.entryProvider(request, loggedInInfo, chartPatientNo);
-        String dateFormat = "dd-MMM-yyyy H:mm";
-        SimpleDateFormat jsfmt = new SimpleDateFormat("MMM dd, yyyy");
-        Date dToday = new Date();
-        String strToday = jsfmt.format(dToday);
-        String frmName = io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.formKey(request, demographicNo);
-        CaseManagementEntryFormBean cform = (CaseManagementEntryFormBean) session.getAttribute(frmName);
-        if (request.getParameter("caseManagementEntryForm") == null) {
-            request.setAttribute("caseManagementEntryForm", cform);
-        }
+    // This chart's own entry provider: the patient's remembered entry, or the logged-in provider
+    // when this login has not entered the chart. The login-wide bean's belongs to whichever chart
+    // was entered last, so taking it only when it was this chart's still changed the same chart's
+    // edit warnings with the order its windows were opened in (issue #4673).
+    String provNo = EncounterPatientContext.entryProvider(request, loggedInInfo, chartPatientNo);
+    String dateFormat = "dd-MMM-yyyy H:mm";
+    SimpleDateFormat jsfmt = new SimpleDateFormat("MMM dd, yyyy");
+    Date dToday = new Date();
+    String strToday = jsfmt.format(dToday);
+    String frmName = io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.formKey(request, demographicNo);
+    CaseManagementEntryFormBean cform = (CaseManagementEntryFormBean) session.getAttribute(frmName);
+    if (request.getParameter("caseManagementEntryForm") == null) {
+        request.setAttribute("caseManagementEntryForm", cform);
+    }
 %>
 
 <%-- The standalone route loads its own libraries. In #notCPP the layout already
@@ -684,12 +682,5 @@
 </form>
 
 <script src="${carlos:forHtmlAttribute(ctx)}/js/chartNotes.js" integrity="sha384-1A2GRxd7ZsAqnXmElJEwkeAGT1y/hwH3X4NSz92P3zB3AGvQVcABRUMHua3UmWaM"></script>
-
-<%
-    } catch (Exception e) {
-        MiscUtils.getLogger().error("Unexpected error.", e);
-    }
-    try { out.flush(); } catch (java.io.IOException flushEx) {
-        MiscUtils.getLogger().debug("Failed to flush ChartNotes.jsp output", flushEx);
-    }
-%>
+<%-- Only a fully rendered panel may replace the live editor. --%>
+<!--carlos-chart-panel-end-->

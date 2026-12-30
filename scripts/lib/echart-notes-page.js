@@ -29,6 +29,9 @@ function markup(source) {
 }
 
 const chartNotes = fs.readFileSync(path.join(WEB, 'WEB-INF/jsp/casemgmt/ChartNotes.jsp'), 'utf8');
+// Use the actual JSP trailers so changing either end of the protocol breaks the browser tests.
+const panelEnd = chartNotes.trimEnd().split('\n').pop();
+const batchEnd = fs.readFileSync(path.join(WEB, 'WEB-INF/jsp/casemgmt/ChartNotesAjax.jsp'), 'utf8').trimEnd().split('\n').pop();
 const layoutScript = fs.readFileSync(path.join(WEB, 'js/encounterLayout.js'), 'utf8');
 const PROVIDERS = [['900001', 'FAKE-Smith, Anna'], ['900002', 'FAKE-Jones, <b>Ben</b> & Co']];
 const ISSUES = [['12', 'FAKE Diabetes'], ['13', 'FAKE Asthma']];
@@ -57,7 +60,7 @@ function chartNotesPanel(draftId = '') {
     panel = panel.replace(row, () => rows.map(([value, label]) => '<li><label><input type="checkbox" '
       + `name="${name}" value="${value}" data-note-action="check"/> ${escape(label)}</label></li>`).join(''));
   }
-  return panel;
+  return panel + panelEnd;
 }
 
 /** The box in which an item of the medical, social or other history is added and edited. */
@@ -88,14 +91,14 @@ function firstNotes({text = '\n[25-Dec-2026 .: ]\n', id = '0', reason = '\n[25-D
     <div class="sig" id="sig${id}">${noteIssues(id)}</div></div></div>
     <div hidden data-note-batch data-size="1" data-offset="0" data-max-id="1" data-found="${id !== '0'}" data-saved-id="${id}"
     data-initial="true" data-restored-draft-pending="false" data-locked="false" data-same-user="false" data-lock-address=""
-    data-single-line="false" data-reason="${attribute(reason)}"></div>`;
+    data-single-line="false" data-reason="${attribute(reason)}"></div>${batchEnd}`;
 }
 
 /** The notes behind the first page, as one batch. */
 function olderNotes() {
   return `<div id="nc202" class="note"><div id="n400"><div id="txt400">FAKE oldest note</div></div></div>
     <div hidden data-note-batch data-size="1" data-offset="20" data-max-id="2" data-found="false" data-saved-id="0"
-    data-initial="false"></div>`;
+    data-initial="false"></div>${batchEnd}`;
 }
 
 function attribute(text) {

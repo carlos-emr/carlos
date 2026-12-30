@@ -298,6 +298,14 @@
                 + '&' + url.substring(query + 1);
     }
 
+    // A rendering failure after the JSP buffer fills can still arrive as a 200.
+    // Check the raw response before replacing the editor or running any scripts.
+    function chartPanelComplete(request) {
+        if (request.responseText?.trimEnd().endsWith("<!--carlos-chart-panel-end-->")) return true;
+        showChartLoadError("notCPP", "");
+        return false;
+    }
+
     var requireIssue = true;
     var requireObsDate = true;
     var needToReleaseLock = true;
@@ -743,6 +751,7 @@
                     postBody: params,
                     evalScripts: true,
                     onSuccess: function (request) {
+                        if (!chartPanelComplete(request)) return;
                         var responseChart = new DOMParser().parseFromString(request.responseText, 'text/html').getElementById('encMainDiv');
                         if (!responseChart || responseChart.getAttribute('data-chart-patient') !== String(demographicNo)) {
                             showChartLoadError("notCPP", request.status);
@@ -1262,7 +1271,7 @@
                 method: 'post',
                 postBody: params,
                 evalScripts: false,
-                onComplete: function () {
+                onComplete: function (request) {
                     notesLoadsInFlight--;
                     if (load !== notesActiveLoad) return;
                     notesActiveLoad = null;
@@ -1273,7 +1282,8 @@
                     var markers = response.content.querySelectorAll("[data-note-batch]");
                     var batch = markers[0];
                     var size = batch && Number(batch.dataset.size);
-                    if (markers.length !== 1 || batch.dataset.offset !== String(offset) || !/^\d+$/.test(batch.dataset.size)
+                    if (!request?.responseText?.trimEnd().endsWith("<!--carlos-note-batch-end-->")
+                            || markers.length !== 1 || batch.dataset.offset !== String(offset) || !/^\d+$/.test(batch.dataset.size)
                             || !Number.isSafeInteger(size)) {
                         // Roll back to the last confirmed page. Retry can then fetch
                         // everything from the gap, even if Load All was still queued.
@@ -3639,6 +3649,7 @@ function updateCPPNote() {
                 contentType: 'application/x-www-form-urlencoded',
                 evalScripts: true,
                 onSuccess: function (request) {
+                    if (!chartPanelComplete(request)) return;
                     $("notCPP").update(request.responseText);
                     if (typeof initializeChartNotes === "function") initializeChartNotes($("notCPP"));
                     var replacementEditor = document.forms["caseManagementEntryForm"];
@@ -3974,6 +3985,7 @@ function updateCPPNote() {
                             setTimer();
                             return;
                         }
+                        if (!chartPanelComplete(request)) return;
                         destroyNoteIssueAutocomplete();
                         $("notCPP").update(request.responseText);
                         if (typeof initializeChartNotes === "function") initializeChartNotes($("notCPP"));

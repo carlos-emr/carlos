@@ -963,3 +963,5 @@
         return isLarge;
     }
 %>
+<%-- An HTML parser can auto-close a truncated data-note-batch. Check the raw end too. --%>
+<!--carlos-note-batch-end-->
