@@ -54,7 +54,8 @@ public final class EFormSubmissionGuard {
         }
     }
 
-    private record Entry(String fid, String patient, CopySource source, boolean claimed) implements Serializable { }
+    private record Entry(String fid, String patient, CopySource source, Map<String, String> measurements,
+                         boolean claimed) implements Serializable { }
     private record Pending(LinkedHashMap<String, Entry> entries) implements Serializable { }
 
     private EFormSubmissionGuard() { }
@@ -66,10 +67,16 @@ public final class EFormSubmissionGuard {
 
     /** Binds a saved form's origin to this rendering, including retries after rollback. */
     public static String issue(HttpSession session, String fid, String patient, CopySource source) {
+        return issue(session, fid, patient, source, Map.of());
+    }
+
+    /** Keeps the original measurement fields with this rendering, even across a rolled-back submission. */
+    public static String issue(HttpSession session, String fid, String patient, CopySource source,
+                               Map<String, String> measurements) {
         String token = UUID.randomUUID().toString();
         synchronized (WebUtils.getSessionMutex(session)) {
             LinkedHashMap<String, Entry> entries = copyEntries(session);
-            putBounded(entries, token, new Entry(fid, patient, source, false));
+            putBounded(entries, token, new Entry(fid, patient, source, Map.copyOf(measurements), false));
             session.setAttribute(SESSION_KEY, new Pending(entries));
         }
         return token;
@@ -92,7 +99,7 @@ public final class EFormSubmissionGuard {
             if (entry.claimed()) {
                 return new Attempt(null, false);
             }
-            entries.put(token, new Entry(fid, patient, entry.source(), true));
+            entries.put(token, new Entry(fid, patient, entry.source(), entry.measurements(), true));
             session.setAttribute(SESSION_KEY, new Pending(entries));
             return new Attempt(new Claim(session, token, entry), false);
         }
@@ -133,6 +140,11 @@ public final class EFormSubmissionGuard {
         /** The saved form this token came from, or null for a new form. */
         public CopySource copySource() {
             return retryEntry.source();
+        }
+
+        /** Measurement fields as rendered, before any edits in the browser. */
+        public Map<String, String> measurements() {
+            return retryEntry.measurements();
         }
 
         /** Called first inside the transaction callback, before saving the form or its attachments. */
