@@ -319,6 +319,12 @@ public class PreventionData {
         return prevention == null || prevention.isDeleted() ? null : prevention.getPreventionType();
     }
 
+    /** Recorded ISO administration date at its original precision, for an already authorized edit. */
+    public static String storedPreventionDate(int id) {
+        Prevention prevention = preventionDao.find(id);
+        return prevention == null || prevention.isDeleted() ? null : dateOf(prevention).getOriginalValue();
+    }
+
     /** The owning patient demographic id of active prevention {@code id}, or null when missing or deleted. */
     public static Integer storedPreventionDemographicId(int id) {
         Prevention prevention = preventionDao.find(id);

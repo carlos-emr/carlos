@@ -570,7 +570,6 @@
                     .replace(/'/g, "&#039;");
             }
 
-            var lots;
             var startup = false, startup2 = false;
             var cvcLookupSequence = 0;
 
@@ -578,7 +577,7 @@
                 var cvcName = document.getElementById('cvcName');
                 if (!cvcName) return; // A generic without catalogue brands uses manual entry.
                 var lookupSequence = ++cvcLookupSequence;
-                lots = null;
+                document.getElementById('cvcLotWarning').hidden = true;
 
                 var snomedId = cvcName.value;
                 var lot = document.getElementById('lot');
@@ -588,6 +587,7 @@
                 var name = document.getElementById('name');
 
                 if (snomedId == "-1") {
+                    lot.value = '';
                     lot.style.display = '';
                     cvcLot.style.display = 'none';
                     if (expiryDate) expiryDate.value = '';
@@ -598,6 +598,7 @@
                     if (unknownName) unknownName.style.display = 'none';
                     // Capture restoration state for this request. A later vaccine change must
                     // neither reuse the previous vaccine's lot nor consume its pending response.
+                    var restoringRecord = startup;
                     var initialLot = startup2
                         ? '<carlos:encode value='<%= addByLotNbr != null ? addByLotNbr : "" %>' context="javaScriptBlock"/>'
                         : startup ? '<carlos:encode value='<%= extraData.get("lot") != null ? extraData.get("lot") : "" %>' context="javaScriptBlock"/>' : '';
@@ -633,20 +634,18 @@
 
                             for (var x = 0; x < data.length; x++) {
                                 var item = data[x];
-                                var output = '';
-                                if (item.expiryDate && item.expiryDate.time != null) {
-                                    var d = new Date(item.expiryDate.time);
-                                    var month = String(d.getMonth() + 1).padStart(2, '0');
-                                    var day = String(d.getDate()).padStart(2, '0');
-                                    output = d.getFullYear() + '-' + month + '-' + day;
-                                }
+                                // Use the clinic's calendar day, not the browser's local time.
+                                var output = item.expiryDate ? item.expiryDate.date : '';
 
                                 var opt = document.createElement('option');
                                 opt.value = item.lotNumber;
                                 opt.setAttribute('expiryDate', output);
                                 opt.text = item.lotNumber;
 
-                                if (item.lotNumber === initialLot) opt.selected = true;
+                                if (item.lotNumber === initialLot) {
+                                    opt.selected = true;
+                                    if (restoringRecord) opt.dataset.recorded = 'true';
+                                }
                                 cvcLot.appendChild(opt);
                             }
                             if (initialLot && cvcLot.value !== initialLot) {
@@ -654,6 +653,9 @@
                                 // catalogue. Keep its stored value instead of erasing it on save.
                                 cvcLot.style.display = 'none';
                                 lot.style.display = '';
+                            } else if (restoringRecord && initialLot) {
+                                // Keep the recorded expiry even if the catalogue now gives a different day.
+                                checkCvcLots();
                             } else {
                                 updateCvcLot();
                             }
@@ -676,17 +678,36 @@
                 var cvcLot = document.getElementById('cvcLot');
                 var selected = cvcLot ? cvcLot.options[cvcLot.selectedIndex] : null;
                 document.getElementById('expiryDate').value = selected ? (selected.getAttribute('expiryDate') || '') : '';
+                checkCvcLots();
             }
 
-
-            function handleFormSubmission() {
-                const isValidDate = validatePreventionDate();
-                if (isValidDate) {
-                    copyLot();
-                    cancelCloseWarning();
+            function checkCvcLots() {
+                const picker = document.getElementById('cvcLot');
+                if (!picker || picker.style.display === 'none') return true;
+                const date = document.getElementById('prevDate');
+                for (const option of picker.options) {
+                    const expiry = option.getAttribute('expiryDate');
+                    const unchanged = option.dataset.recorded && date.value === date.defaultValue;
+                    // ISO dates sort chronologically. Blank and undated lots remain available.
+                    option.disabled = !!expiry && expiry < date.value && !unchanged;
+                    option.text = option.disabled ? option.value + ' (' + expiry + ')' : option.value;
                 }
+                // A date change or lot-number lookup can leave a disabled option selected.
+                // Retain it visibly for correction rather than saving a different (or empty) lot.
+                const valid = !picker.options[picker.selectedIndex]?.disabled;
+                document.getElementById('cvcLotWarning').hidden = valid;
+                return valid;
+            }
 
-                return isValidDate;
+            function handleFormSubmission(event) {
+                if (!validatePreventionDate()) return false;
+                if (event.submitter?.name !== 'delete' && !checkCvcLots()) {
+                    document.getElementById('cvcLot').focus();
+                    return false;
+                }
+                copyLot();
+                cancelCloseWarning();
+                return true;
             }
 
             function validatePreventionDate() {
@@ -795,7 +816,7 @@
                 <% if ("true".equals(prevHash.get("catalogueUncertain"))) { %>
                 <div class="alert alert-warning"><fmt:message key="prevention.cvc.catalogueUncertain"/></div>
                 <% } %>
-                <form action="${pageContext.request.contextPath}/prevention/AddPrevention" method="post" onsubmit="return handleFormSubmission()">
+                <form action="${pageContext.request.contextPath}/prevention/AddPrevention" method="post" onsubmit="return handleFormSubmission(event)">
                     <%-- Startup lot lookup runs before CSRFGuard's asynchronous form injection. --%>
                     <input type="hidden" name="<csrf:tokenname/>" value="<csrf:tokenvalue/>"/>
                     <%-- One rendering saves once (issue #4410): a double click or slow-response re-click
@@ -865,7 +886,7 @@
                                 <div class="row g-2 align-items-center mb-1">
                                     <div class="col-sm-4"><label for="prevDate" class="col-form-label col-form-label-sm fields"><fmt:message key="oscarprevention.addpreventiondata.date"/></label></div>
                                     <div class="col-sm-8"><input type="date" class="form-control form-control-sm" name="prevDate"
-                                                                                          id="prevDate"
+                                                                                          id="prevDate" oninput="checkCvcLots()" onchange="checkCvcLots()"
                                                                                           value="<carlos:encode value='<%= prevDate != null && prevDate.length() >= 10 ? prevDate.substring(0, 10) : (prevDate != null ? prevDate : "") %>' context="htmlAttribute"/>"
                                                                                           required<% if (partialDate) { %> aria-describedby="recordedDate"<% } %>>
                                     <% if (partialDate) { %><div id="recordedDate" class="form-text">${carlos:forHtmlContent(recordedDateHint)}</div><% } %></div>
@@ -1171,9 +1192,9 @@
                                 <input type="text" class="form-control form-control-sm" name="lot" id="lot" value="<%=str(lot,"")%>" style="display:block"/>
 
                                 <select onchange="javascript:updateCvcLot();" class="form-select form-select-sm" id="cvcLot" name="cvcLot"
-                                        style="display:none;">
-
+                                        aria-describedby="cvcLotWarning" style="display:none;">
                                 </select>
+                                <div id="cvcLotWarning" role="alert" class="text-danger" hidden><fmt:message key="prevention.cvc.lotExpired"/></div>
                                     </div>
                                 </div>
                             </div>
