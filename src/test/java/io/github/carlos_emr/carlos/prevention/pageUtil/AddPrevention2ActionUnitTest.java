@@ -34,6 +34,7 @@ import static org.mockito.Mockito.*;
 class AddPrevention2ActionUnitTest extends CarlosWebTestBase {
     private MockedStatic<PreventionData> data;
     private MockedStatic<PreventionDisplayConfig> display;
+    private CanadianVaccineCatalogueManager catalogue;
     private DemographicDao demographic;
     private PreventionManager manager;
     private WorkFlowDao workflows;
@@ -49,6 +50,8 @@ class AddPrevention2ActionUnitTest extends CarlosWebTestBase {
         mockRequest.setParameter("prevDate", "2026-09");
         mockRequest.setParameter("provider", "999998");
         mockRequest.setParameter("given", "given");
+        catalogue = mock(CanadianVaccineCatalogueManager.class);
+        replaceSpringUtilsBean(CanadianVaccineCatalogueManager.class, catalogue);
         demographic = mock(DemographicDao.class);
         when(demographic.clientExists(42)).thenReturn(true);
         replaceSpringUtilsBean(DemographicDao.class, demographic);
@@ -71,8 +74,6 @@ class AddPrevention2ActionUnitTest extends CarlosWebTestBase {
     }
 
     private void submitCatalogueLot(String date) {
-        CanadianVaccineCatalogueManager catalogue = mock(CanadianVaccineCatalogueManager.class);
-        replaceSpringUtilsBean(CanadianVaccineCatalogueManager.class, catalogue);
         CVCMedication medication = mock(CVCMedication.class);
         when(catalogue.getMedicationBySnomedConceptId("123456")).thenReturn(medication);
         when(medication.getLotNumberList()).thenReturn(java.util.Set.of(
