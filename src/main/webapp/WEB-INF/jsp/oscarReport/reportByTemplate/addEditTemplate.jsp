@@ -234,6 +234,15 @@
     </script>
 
     <script type="text/javascript">
+        // The report title comes from the XML. Keep local filenames out of the request:
+        // even a training file ending in "local.xml" is a restricted filename in CRS (#7838).
+        document.getElementById('uploadReportXml')?.form.addEventListener('formdata', function (event) {
+            const file = event.formData.get('templateFile');
+            if (file instanceof File && /\.xml$/i.test(file.name)) {
+                event.formData.set('templateFile', file, 'report-template.xml');
+            }
+        });
+
         function validateFileUpload() {
             var fileUpload = document.getElementById('uploadReportXml');
             if (fileUpload.files.length == 0) {

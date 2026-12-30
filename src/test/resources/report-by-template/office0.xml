@@ -1,0 +1,3 @@
+<report title="Office example" description="One training row" active="1">
+  <query>SELECT 'Training desk' AS location, 1 AS copies</query>
+</report>
