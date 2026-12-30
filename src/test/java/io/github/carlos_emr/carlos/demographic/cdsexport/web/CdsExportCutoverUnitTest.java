@@ -81,8 +81,16 @@ class CdsExportCutoverUnitTest {
     }
 
     @Test
+    void shouldRemoveTheRetiredEncryptionSetting() throws IOException {
+        assertThat(Files.readString(Path.of("src/main/resources/carlos.properties")))
+                .doesNotContain("demographic.export.encryptedOnly");
+    }
+
+    @Test
     void shouldExcludeRetiredXmlBindingsFromTheBuildAndLocalRepository() throws IOException {
         assertThat(Files.readString(Path.of("pom.xml"))).doesNotContainPattern("<groupId>\\s*cds\\s*</groupId>");
+        assertThat(Files.readString(Path.of("dependencies-lock.json")))
+                .doesNotContainPattern("\"groupId\"\\s*:\\s*\"cds\"");
         var repo = Path.of("local_repo/cds");
         if (Files.exists(repo)) {
             try (var paths = Files.walk(repo)) {
