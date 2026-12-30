@@ -56,12 +56,6 @@
       "disposition": "A repeat test on an installed system is required before release."
     },
     {
-      "check": "gap-records-usage-report",
-      "finding": 367,
-      "step": "Labs counts only electronic labs received inside the selected dates",
-      "disposition": "A repeat test on an installed system is required before release."
-    },
-    {
       "check": "flowsheet-review-dates",
       "finding": 368,
       "step": "include timed readings on the last selected day",
