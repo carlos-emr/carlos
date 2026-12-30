@@ -16,6 +16,8 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -94,6 +96,51 @@ class CaseManagementViewIssueUsageUnitTest extends CarlosUnitTestBase {
         verify(manager).writableIssueIdsForDisplay(actor, 3, List.of(used, unused, used));
         verify(used).isWriteAccess(provider, 3);
         verify(unused).isWriteAccess(provider, 3);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"true, false", "false, true"})
+    void shouldKeepUsageAndWriteAccessIndependent_whenTheBatchHasMixedPermissions(
+            boolean usedWritable, boolean unusedWritable) {
+        var actor = mock(LoggedInInfo.class);
+        when(actor.getLoggedInProviderNo()).thenReturn("4249");
+        var used = issue(92L, 7L);
+        var unused = issue(91L, 8L);
+        var local = List.of(used, unused, used);
+        when(manager.getIssues(101, false)).thenReturn(local);
+        when(manager.writableIssueIdsForDisplay(actor, 3, local)).thenCallRealMethod();
+        when(used.isWriteAccess("4249", 3)).thenReturn(usedWritable);
+        when(unused.isWriteAccess("4249", 3)).thenReturn(unusedWritable);
+
+        var rows = new ArrayList<CheckBoxBean>();
+        load(() -> loader.addLocalIssues(actor, "4249", rows, 101, true, 3));
+
+        assertThat(rows).extracting(CheckBoxBean::getIssue).containsExactly(used, unused, used);
+        assertThat(rows.getFirst()).isNotSameAs(rows.getLast());
+        assertThat(rows).extracting(CheckBoxBean::isUsed).containsExactly(true, false, true);
+        assertThat(rows).extracting(row -> row.getIssueDisplay().isWriteAccess())
+                .containsExactly(usedWritable, unusedWritable, usedWritable);
+        verify(manager).writableIssueIdsForDisplay(actor, 3, local);
+        verify(used).isWriteAccess("4249", 3);
+        verify(unused).isWriteAccess("4249", 3);
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = "5000")
+    void shouldSkipPermissionLookup_whenTheActorIsAbsentOrDiffersFromTheProvider(String signedInProvider) {
+        LoggedInInfo actor = signedInProvider == null ? null : mock(LoggedInInfo.class);
+        if (actor != null) when(actor.getLoggedInProviderNo()).thenReturn(signedInProvider);
+        var used = issue(92L, 7L);
+        var unused = issue(91L, 8L);
+        when(manager.getIssues(101, false)).thenReturn(List.of(used, unused, used));
+
+        var rows = new ArrayList<CheckBoxBean>();
+        load(() -> loader.addLocalIssues(actor, "4249", rows, 101, true, 3));
+
+        assertRows(rows, used, unused, false);
+        verify(manager).getIssues(101, false);
+        verifyNoMoreInteractions(manager);
     }
 
     private CaseManagementIssue issue(long caseId, long catalogId) {
