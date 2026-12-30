@@ -42,6 +42,7 @@ import java.io.PrintWriter;
 import java.io.Writer;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -1483,9 +1484,8 @@ public class ResponseSanitizationFilter implements Filter {
      * {@code maxChars} characters, then switches to direct pass-through via the real
      * response {@link PrintWriter} to prevent unbounded heap growth for large responses.
      *
-     * <p>When the limit is exceeded, the buffered prefix and triggering write are inspected if
-     * the response is an error. Tainted error output is replaced with a sanitized page before any
-     * raw stack trace is flushed; otherwise the buffered content is flushed to the real writer and
+     * <p>When the limit is exceeded, an error response is replaced with a sanitized page
+     * regardless of its content. Otherwise the buffered content is flushed to the real writer and
      * subsequent writes go directly there. Callers can test {@link #isLimitExceeded()} to
      * determine whether no write-back is needed.</p>
      */
@@ -1519,8 +1519,9 @@ public class ResponseSanitizationFilter implements Filter {
         @SuppressFBWarnings(value = "XSS_SERVLET", justification = "buffers or passes through downstream response body for sanitization size-limit handling")
         @Override
         public void write(char[] cbuf, int off, int len) throws IOException {
-            if (!limitExceeded && buffer.size() + len > maxChars) {
-                switchToPassthrough(new String(cbuf, off, len));
+            if (!limitExceeded && len > maxChars - buffer.size()) {
+                Objects.checkFromIndexSize(off, len, cbuf.length);
+                switchToPassthrough();
             }
             if (limitExceeded) {
                 recordDiscardedBytes(cbuf, off, len);
@@ -1532,8 +1533,8 @@ public class ResponseSanitizationFilter implements Filter {
 
         @Override
         public void write(int c) throws IOException {
-            if (!limitExceeded && buffer.size() + 1 > maxChars) {
-                switchToPassthrough(String.valueOf((char) c));
+            if (!limitExceeded && buffer.size() >= maxChars) {
+                switchToPassthrough();
             }
             if (limitExceeded) {
                 recordDiscardedBytes(c);
@@ -1547,8 +1548,9 @@ public class ResponseSanitizationFilter implements Filter {
         @SuppressFBWarnings(value = "XSS_SERVLET", justification = "buffers or passes through downstream response body for sanitization size-limit handling")
         @Override
         public void write(String str, int off, int len) throws IOException {
-            if (!limitExceeded && buffer.size() + len > maxChars) {
-                switchToPassthrough(str.substring(off, off + len));
+            if (!limitExceeded && len > maxChars - buffer.size()) {
+                Objects.checkFromIndexSize(off, len, str.length());
+                switchToPassthrough();
             }
             if (limitExceeded) {
                 recordDiscardedBytes(str, off, len);
@@ -1608,18 +1610,15 @@ public class ResponseSanitizationFilter implements Filter {
          * Flushes the in-memory buffer to the real response writer and switches to
          * direct pass-through mode for all subsequent writes.
          *
-         * @param pendingWrite String the write that triggered the limit check, used to catch
-         *                     stack traces when the first write itself exceeds the limit
          * @throws IOException if the real response writer cannot be obtained or written to
          */
         // FindSecBugs XSS_SERVLET: switches captured downstream response body to passthrough after sanitization size limit is exceeded.
         @SuppressFBWarnings(value = "XSS_SERVLET", justification = "switches captured downstream response body to passthrough after sanitization size limit is exceeded")
-        private void switchToPassthrough(String pendingWrite) throws IOException {
+        private void switchToPassthrough() throws IOException {
             if (limitExceeded) {
                 return;
             }
             int status = realResponse.getStatus();
-            String capturedPrefix = buffer.toString();
             if (status >= 400) {
                 String correlationId = generateCorrelationId();
                 logByStatus(status, "Large error response exceeded sanitization capture limit; replacing body "
@@ -1636,9 +1635,8 @@ public class ResponseSanitizationFilter implements Filter {
             LOGGER.debug("ResponseSanitizationFilter: capture limit exceeded ({} chars)"
                     + " — switching to passthrough mode [status={}]", maxChars, status);
             passthroughWriter = realResponse.getWriter();
-            char[] captured = capturedPrefix.toCharArray();
-            if (captured.length > 0) {
-                passthroughWriter.write(captured);
+            if (buffer.size() > 0) {
+                buffer.writeTo(passthroughWriter);
             }
             buffer.reset();
         }

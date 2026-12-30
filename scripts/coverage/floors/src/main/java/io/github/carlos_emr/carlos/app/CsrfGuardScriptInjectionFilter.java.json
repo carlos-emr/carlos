@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/app/CsrfGuardScriptInjectionFilter.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 452,
+    "executableLines": 193,
     "lines": 100.0,
     "instructions": 100.0,
-    "branches": 98.86363636363636,
-    "sourceBlob": "7380c39993a03f9b77cd88f5e815f22070e189a9"
+    "branches": 99.05660377358491,
+    "sourceBlob": "fc8ec3309c3f93aa19584b31f2158a64b88589fd"
   },
-  "evidenceSha256": "ea55bedc06586f8df59b3dfb39c1cdaf102fb90513696868b02d669a75b8bd98"
+  "evidenceSha256": "9653d2aff6a2d0dc7e6c3be21a9daa0977e52655a8ae346d700b0e1c0e294552"
 }
