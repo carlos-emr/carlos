@@ -63,11 +63,16 @@ class RxDrugDataAllergyResultUnitTest {
     void shouldFlagDrugAllergiesWithoutCallingDrugRef_whenProductHasNeitherAtcNorDin() throws Exception {
         Allergy drug = new Allergy();
         Allergy pollen = new Allergy();
+        pollen.setTypeCode(0); // Only an uncoded custom entry can safely be excluded.
         pollen.setNonDrug(true);
+        Allergy unknownType = new Allergy();
+        unknownType.setNonDrug(true);
         List<Allergy> missing = new ArrayList<>();
         try (var reference = mockConstruction(RxDrugRef.class)) {
-            assertThat(new RxDrugData().getAllergyWarnings(" ", new Allergy[]{drug, pollen}, missing, "null")).isEmpty();
-            assertThat(missing).singleElement().isSameAs(drug);
+            assertThat(new RxDrugData().getAllergyWarnings(" ", new Allergy[]{drug, pollen, unknownType}, missing, "null")).isEmpty();
+            assertThat(missing).hasSize(2);
+            assertThat(missing.get(0)).isSameAs(drug);
+            assertThat(missing.get(1)).isSameAs(unknownType);
             assertThat(reference.constructed()).isEmpty();
         }
     }
