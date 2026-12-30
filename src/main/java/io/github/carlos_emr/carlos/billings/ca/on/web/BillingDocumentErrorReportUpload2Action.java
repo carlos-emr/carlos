@@ -167,6 +167,12 @@ public class BillingDocumentErrorReportUpload2Action extends ActionSupport imple
                 // in sync across both entry paths.
                 return (baseName != null && baseName.startsWith("L")) ? "outside" : SUCCESS;
             }
+            // An OBEC report was found and refused. A different, same-named
+            // archive file must never replace it and update charts instead.
+            if (inboxResult.failureCategory() == ReadFailureCategory.OBEC_REJECTED) {
+                addActionError(inboxResult.operatorMessage());
+                return ERROR;
+            }
             MohReportReadResult archiveResult = getData(loggedInInfo, filename, "ONEDT_ARCHIVE", request);
             if (archiveResult.success()) {
                 String baseName = org.apache.commons.io.FilenameUtils.getName(filename);
@@ -365,7 +371,18 @@ public class BillingDocumentErrorReportUpload2Action extends ActionSupport imple
                     ReportName = "EDT OBEC Output Specification";
                     BillingEdtObecOutputSpecificationParser hd = generateReportR(loggedInInfo, file, request, sanitizedFileName);
                     request.setAttribute("outputSpecs", hd);
-                    isGot = hd.verdict;
+                    if (!hd.verdict) {
+                        // The error route does not render the success JSP's apply summary.
+                        String reason = hd.getFailureReason();
+                        if (reason == null) {
+                            return MohReportReadResult.failure(ReadFailureCategory.OBEC_REJECTED,
+                                    "Output specification apply rolled back. No records applied ("
+                                            + hd.getAttemptedRecordCount() + " read).");
+                        }
+                        return MohReportReadResult.failure(ReadFailureCategory.OBEC_REJECTED,
+                                reason + ". No records applied (" + hd.getAttemptedRecordCount() + " read).");
+                    }
+                    isGot = true;
                 } else if (prefix.compareTo("L") == 0) {
                     ReportName = "OUTSIDE USE REPORT";
                     request.setAttribute("backupfilepath", filepath);
@@ -439,7 +456,8 @@ public class BillingDocumentErrorReportUpload2Action extends ActionSupport imple
         FILE_ACCESS(1),
         CONFIGURATION(2),
         FORMAT(3),
-        IMPORT(4);
+        IMPORT(4),
+        OBEC_REJECTED(5);
 
         private final int priority;
 
@@ -565,13 +583,10 @@ public class BillingDocumentErrorReportUpload2Action extends ActionSupport imple
                         batchEligibilityDao, demographicManager, providerDao, filename);
 
         if (!hd.verdict) {
-            // Parsing is all-or-nothing from the operator's perspective: do
-            // not apply a partial file, but still report how many candidate
-            // records were encountered before the parser failed.
+            // Never apply a prefix of a malformed eligibility file.
             request.setAttribute("obecApplyResult",
                     new BillingObecOutputApplyService.ApplyResult(
-                            0, hd.getAttemptedRecordCount(),
-                            java.util.List.of("Output specification was not applied because the whole file could not be fully parsed")));
+                            0, hd.getAttemptedRecordCount(), java.util.List.of(hd.getFailureReason())));
             return hd;
         }
 

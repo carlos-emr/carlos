@@ -97,7 +97,7 @@ const ERROR_EXPLANATIONS = [
   'FOURTH EXPLANATION MUST SURVIVE',
 ];
 
-/** A Claims Error Report (E…) rejecting one owned claim item. */
+/** A Claims Error Report (E…) rejecting two items on one owned claim. */
 function buildErrorReport({ owned, claim }) {
   const lines = [
     record(`HX1V03G${' '.repeat(10)}000000${owned.groupNo}${owned.ohipNo}00000${PROCESS_DATE}`),
@@ -105,7 +105,8 @@ function buildErrorReport({ owned, claim }) {
     record(`HXR${field('PWREG001', 12)}${field('FAKEPW', 9)}${field('WORK', 5)}FON${' '.repeat(32)}R01R02R03R04R05`),
     record(`HXT${claim.code}  ${cents(claim.fee, 6)}01${SERVICE_DATE}250 ${' '.repeat(34)}A3F${' '.repeat(12)}`),
     ...ERROR_EXPLANATIONS.map(message => record(`HX8A3${field(message, 55)}`)),
-    record(`HX9${'0000001'.repeat(3)}0000004`),
+    record(`HXTA003A  00123401${SERVICE_DATE}250 ${' '.repeat(34)}B01${' '.repeat(12)}`),
+    record(`HX9${'0000001'.repeat(2)}00000020000004`),
   ];
   // Header indexes are fixed by the parser; prove the builder honours them.
   h.assert(lines[1].slice(23, 31) === claim.id.padStart(8, '0') && lines[1].slice(64, 67) === 'VH9'
@@ -277,8 +278,9 @@ async function workflow(s, { beforeImport, afterSettlement } = {}) {
       '/oscarBilling/DocumentErrorReportUpload');
     // The import commits before the report page renders; prove the rows first.
     const rows = sql.rows(`SELECT billing_no, providerohip_no, group_no, code, unit, fee, TRIM(code_error), TRIM(claim_error),
-      status FROM billing_on_eareport WHERE report_name=${h.sqlString(errorName)}`);
-    h.assert(rows.length === 1, 'The error report did not write exactly one billing_on_eareport row');
+      status FROM billing_on_eareport WHERE report_name=${h.sqlString(errorName)} ORDER BY code`);
+    h.assert(rows.length === 2 && rows[1][0] === rejectedClaim.id && rows[1][3] === 'A003A'
+      && rows[1][6] === 'B01' && rows[1][7] === rows[0][7], 'The continuation item lost its claim or errors');
     const [billingNo, ohipNo, groupNo, code, unit, rowFee, codeError, claimError, rowStatus] = rows[0];
     h.assert(billingNo === rejectedClaim.id && ohipNo === owned.ohipNo && groupNo === owned.groupNo && code === 'A001A'
       && unit === '01' && Number(rowFee) === Number(fee.A001A) && codeError.startsWith('A3F') && claimError === 'VH9 E02 E03 E04 E05 R01 R02 R03 R04 R05'
@@ -294,18 +296,24 @@ async function workflow(s, { beforeImport, afterSettlement } = {}) {
     h.assert(text.includes(owned.hin) && text.includes('FAKEPW')
       && await page.getByText('A001A', { exact: true }).count() === 1,
     'The registration row replaced the claim identity or duplicated the transaction in the report');
+    for (const item of ['A001A', 'A003A']) {
+      const line = page.getByText(item, { exact: true }).locator('xpath=ancestor::tr[1]');
+      const cells = await line.locator('td').allInnerTexts();
+      h.assert(cells[0].includes(owned.hin) && cells[2].trim() === rejectedClaim.id.padStart(8, '0')
+        && cells[7].includes('VH9'), 'A displayed item is missing its claim identity or claim errors');
+    }
     for (const explanation of ERROR_EXPLANATIONS) {
       h.assert(text.includes(explanation), 'The report page omitted an explanation record');
     }
     const persistedDetails = () => sql.rows(`SELECT process_date, dob, RTRIM(exp), hin, ver
-      FROM billing_on_eareport WHERE report_name=${h.sqlString(errorName)}`);
+      FROM billing_on_eareport WHERE report_name=${h.sqlString(errorName)} ORDER BY code`);
     const expected = ['2004-05-20', '1980-01-02', ERROR_EXPLANATIONS.map(message => `A3|${message}`).join('; '), owned.hin, 'ZZ'];
-    h.assert(JSON.stringify(persistedDetails()) === JSON.stringify([expected]),
+    h.assert(JSON.stringify(persistedDetails()) === JSON.stringify([expected, ['2004-05-20', '1980-01-02', '', owned.hin, 'ZZ']]),
       'The imported error report lost its dates, following explanation or health-number fields');
     const replay = await uploadMohFile(s, admin, errorName, buildErrorReport({ owned, claim: raClaims[1] }),
       '/oscarBilling/DocumentErrorReportUpload');
     h.assert(replay.status === 200, `Reimporting the same claims error report answered HTTP ${replay.status}`);
-    h.assert(JSON.stringify(persistedDetails()) === JSON.stringify([expected]),
+    h.assert(JSON.stringify(persistedDetails()) === JSON.stringify([expected, ['2004-05-20', '1980-01-02', '', owned.hin, 'ZZ']]),
       'Reimporting the report duplicated or altered the claim error row');
     h.assert(statuses() === 'B|B', 'Reimporting the error report changed claim statuses');
   });

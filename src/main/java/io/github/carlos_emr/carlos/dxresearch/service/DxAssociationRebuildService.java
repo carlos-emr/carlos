@@ -56,9 +56,10 @@ import org.springframework.transaction.support.TransactionTemplate;
  * <p>A chart save can also find its entry already there, as an earlier generated entry the matches no longer give
  * (an association since changed), and add none: the rebuild then deletes the entry the chart relies on. So the write
  * transaction ends by reading again, at read committed, the certain issues of each patient whose generated entries it
- * deleted and did not add again, and adds what they now give. A chart save that commits between that read and the
- * rebuild's commit can still lose its entry until the next rebuild: closing that would take a locking read in every
- * chart save.</p>
+ * deleted and did not add again, and adds what they now give.
+ * A chart can reuse a generated entry only while holding its row lock through commit. Either the delete
+ * waits for the chart and this last read sees its issue, or the chart skips the locked row and inserts
+ * an entry outside the rebuild's id list. The chart never waits for a rebuild lock.</p>
  *
  * @since 2026-12-08
  */

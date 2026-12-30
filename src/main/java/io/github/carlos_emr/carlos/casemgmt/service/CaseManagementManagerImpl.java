@@ -59,6 +59,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -1195,7 +1196,7 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
     }
 
     @Override
-    @Transactional(rollbackFor = Exception.class)
+    @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
     public <T> T saveWithOwnedNoteLock(CasemgmtNoteLock observed, java.util.concurrent.Callable<T> save,
                                        java.util.function.Function<T, Long> savedNoteId) throws Exception {
         // Read for update: from here to the commit nobody can be handed this lock, and a lock
@@ -2424,6 +2425,7 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
     }
 
     @Override
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void saveToDx(LoggedInInfo loggedInInfo, String demographicNo, String code, String codingSystem,
                          boolean association) {
         if (codingSystem == null) {
@@ -2439,12 +2441,13 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
         dx.setStatus('A');
         dx.setAssociation(association ? (byte) 1 : (byte) 0);
         dx.setProviderNo(loggedInInfo.getLoggedInProviderNo());
-        if (!dxresearchDAO.entryExists(dx.getDemographicNo(), codingSystem, code)) {
+        if (!dxresearchDAO.reuseEntry(dx)) {
             this.dxresearchDAO.save(dx);
         }
     }
 
     @Override
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void saveToDx(LoggedInInfo loggedInInfo, String demographicNo, String code) {
         saveToDx(loggedInInfo, demographicNo, code, null, false);
     }
@@ -2736,7 +2739,7 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
     }
 
     @Override
-    @Transactional(rollbackFor = Exception.class)
+    @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
     public CaseManagementNote saveCaseManagementNote(LoggedInInfo loggedInInfo, CaseManagementNote note,
                                                      List<CaseManagementIssue> issuelist, CaseManagementCPP cpp, String ongoing, boolean verify, Locale locale,
                                                      Date now, String userName, String user, String remoteAddr,
@@ -2749,7 +2752,7 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
     }
 
     @Override
-    @Transactional(rollbackFor = Exception.class)
+    @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
     public CaseManagementNote saveCaseManagementNote(LoggedInInfo loggedInInfo, CaseManagementNote note,
                                                      List<CaseManagementIssue> issuelist, CaseManagementCPP cpp, String ongoing, boolean verify, Locale locale,
                                                      Date now, String userName, String user, String remoteAddr,
@@ -2760,7 +2763,7 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
     }
 
     @Override
-    @Transactional(rollbackFor = Exception.class)
+    @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
     public CaseManagementNote saveCaseManagementNote(LoggedInInfo loggedInInfo, CaseManagementNote note,
                                                      List<CaseManagementIssue> issuelist, CaseManagementCPP cpp, String ongoing, boolean verify, Locale locale,
                                                      Date now, String userName, String user, String remoteAddr,
@@ -2772,7 +2775,7 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
     }
 
     @Override
-    @Transactional(rollbackFor = Exception.class)
+    @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
     public CaseManagementNote saveCaseManagementNote(LoggedInInfo loggedInInfo, CaseManagementNote note,
             List<CaseManagementIssue> issuelist, CaseManagementCPP cpp, String ongoing, boolean verify, Locale locale,
             Date now, String userName, String user, String remoteAddr, String lastSavedNoteString,

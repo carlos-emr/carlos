@@ -106,6 +106,54 @@ class MEDITECHHandlerUnitTest {
     }
 
     @ParameterizedTest
+    @CsvSource({"LAB, ZPD|||Y, true", "PTH, ZPD|||Y, true", "LAB, ZPD|||y, true",
+            "PTH, ZPD|||N, false", "LAB, ZPD|||, false", "PTH, ZPD||Y||Y, false", "LAB, '', false"})
+    @DisplayName("should apply ZPD-3 to every result without changing measured values or narrative text")
+    void shouldMarkEveryResult_whenTheReportRequiresConsent(String application, String zpd, boolean blocked)
+            throws HL7Exception {
+        MEDITECHHandler handler = createHandler(consentReport(application, zpd));
+
+        assertThat(handler.isTestResultBlocked(0, 0)).isEqualTo(blocked);
+        assertThat(handler.isTestResultBlocked(0, 1)).isEqualTo(blocked);
+        assertThat(handler.isTestResultBlocked(1, 0)).isEqualTo(blocked);
+        assertThat(handler.getOBXResult(0, 0)).isEqualTo("4.1");
+        assertThat(handler.getOBXResult(0, 1)).isEqualTo("FAKE comment");
+        assertThat(handler.getOBXResult(1, 0)).isEqualTo("FAKE findings");
+    }
+
+    @Test
+    @DisplayName("should read the consent indicator anew for each MEDITECH report")
+    void shouldClearTheMark_whenTheNextReportHasNoBlock() throws HL7Exception {
+        MEDITECHHandler handler = createHandler(consentReport("LAB", "ZPD|||Y"));
+        assertThat(handler.isTestResultBlocked(0, 0)).isTrue();
+        handler.init(consentReport("PTH", ""));
+        assertThat(handler.isTestResultBlocked(0, 0)).isFalse();
+        handler.init(consentReport("PTH", "ZPD|||Y"));
+        assertThat(handler.isTestResultBlocked(0, 0)).isTrue();
+        handler.init(consentReport("LAB", "ZPD|||N"));
+        assertThat(handler.isTestResultBlocked(0, 0)).isFalse();
+    }
+
+    @Test
+    @DisplayName("should leave Interior Health's interpretation of ZPD unchanged")
+    void shouldIgnoreTheMeditechMark_forIhaPoi() throws HL7Exception {
+        IHAPOIHandler handler = new IHAPOIHandler();
+        handler.init(consentReport("LAB", "ZPD|||Y"));
+        assertThat(handler.isTestResultBlocked(0, 0)).isFalse();
+    }
+
+    private static String consentReport(String application, String zpd) {
+        return "MSH|^~\\&|" + application + "|FAKELAB|CARLOS|CLINIC|20261001101500||ORU^R01|FAKE8|P|2.3\r"
+                + "PID|1||9999999999|FAKE-ACC-8|FAKE^PATIENT^||19800102|F\r"
+                + (zpd.isEmpty() ? "" : zpd + "\r")
+                + "OBR|1|PL|FAKE-ACC-8|CHEM^Chemistry\r"
+                + "OBX|1|NM|K^Potassium||4.1|mmol/L|||||F\r"
+                + "OBX|2|TX|||FAKE comment||||||F\r"
+                + "OBR|2|PL|FAKE-ACC-8|XR^FAKE report\r"
+                + "OBX|1|TX|||FAKE findings||||||F\r";
+    }
+
+    @ParameterizedTest
     @MethodSource("hl7MessageProvider")
     @DisplayName("should return MEDITECH as message type")
     void shouldReturnMsgType_asMEDITECH(String hl7Body) throws HL7Exception {

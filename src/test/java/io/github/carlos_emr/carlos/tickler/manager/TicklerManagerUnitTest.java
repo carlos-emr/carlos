@@ -21,11 +21,13 @@
  */
 package io.github.carlos_emr.carlos.tickler.manager;
 
+import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramAccessDAO;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramProviderDAO;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.model.security.Secrole;
+import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.TicklerCommentDao;
 import io.github.carlos_emr.carlos.commn.dao.TicklerDao;
 import io.github.carlos_emr.carlos.commn.dao.TicklerDocsDao;
@@ -48,6 +50,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -91,6 +94,9 @@ public class TicklerManagerUnitTest extends TicklerUnitTestBase {
     @Mock
     private TicklerDocsDao mockTicklerDocsDao;
 
+    @Mock
+    private PatientLabRoutingDao patientRoutes;
+
     private TicklerManagerImpl ticklerManager;
 
     @BeforeEach
@@ -112,6 +118,7 @@ public class TicklerManagerUnitTest extends TicklerUnitTestBase {
 
         // Inject dependencies using reflection
         injectDependency(ticklerManager, "ticklerDao", mockTicklerDao);
+        injectDependency(ticklerManager, "patientLabRoutingDao", patientRoutes);
         injectDependency(ticklerManager, "ticklerUpdateDao", mockTicklerUpdateDao);
         injectDependency(ticklerManager, "ticklerCommentDao", mockTicklerCommentDao);
         injectDependency(ticklerManager, "ticklerDocsDao", mockTicklerDocsDao);
@@ -342,6 +349,76 @@ public class TicklerManagerUnitTest extends TicklerUnitTestBase {
     @DisplayName("Linked Tickler Lookups")
     @Tag("read")
     class LinkedTicklerLookups {
+        @Test
+        void shouldLoadAcrossAssignees_whenVersionsBelongToTheSelectedPatient() {
+            Set<Integer> patient = Set.of(TEST_DEMO_NO);
+            when(patientRoutes.findDemographicNosByLabTypeAndLabNos("HL7", List.of(1, 2, 3, 4, 5)))
+                    .thenReturn(Map.of(1, patient, 2, patient, 3, Set.of(98765), 4, Set.of(TEST_DEMO_NO, 98765)));
+            when(mockTicklerDocsDao.findTicklerIdsByLabs(List.of(1, 2), "HL7")).thenReturn(List.of(10, 20));
+            when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn(TEST_PROVIDER);
+            Tickler mine = createTestTicklerWithId(10);
+            mine.setTaskAssignedTo(TEST_PROVIDER);
+            Tickler other = createTestTicklerWithId(20);
+            other.setStatus(Tickler.STATUS.C);
+            when(mockTicklerDao.findByTicklerNosDemo(List.of(10, 20), TEST_DEMO_NO)).thenReturn(List.of(other, mine));
+
+            assertThat(ticklerManager.getTicklersForLabDisplay(mockLoggedInInfo, 2, "1,2,2,3,4,5", TEST_DEMO_NO))
+                    .extracting(Tickler::getId).containsExactly(10, 20);
+        }
+
+        @Test
+        void shouldRespectTheViewersProgramAccess_whenFacilityFilteringIsEnabled() {
+            ProgramProviderDAO programs = mock(ProgramProviderDAO.class);
+            injectDependency(ticklerManager, "programProviderDAO", programs);
+            when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn(TEST_PROVIDER);
+            when(patientRoutes.findDemographicNosByLabTypeAndLabNos("HL7", List.of(2)))
+                    .thenReturn(Map.of(2, Set.of(TEST_DEMO_NO)));
+            when(mockTicklerDocsDao.findTicklerIdsByLabs(List.of(2), "HL7")).thenReturn(List.of(10));
+            Tickler restricted = createTestTicklerWithId(10);
+            restricted.setProgramId(7);
+            when(mockTicklerDao.findByTicklerNosDemo(List.of(10), TEST_DEMO_NO)).thenReturn(List.of(restricted));
+
+            try (var properties = mockStatic(CarlosProperties.class)) {
+                CarlosProperties configuration = mock(CarlosProperties.class);
+                properties.when(CarlosProperties::getInstance).thenReturn(configuration);
+                when(configuration.isFacilityFilteringEnabled()).thenReturn(true);
+                assertThat(ticklerManager.getTicklersForLabDisplay(mockLoggedInInfo, 2, "2", TEST_DEMO_NO)).isEmpty();
+                verify(programs).getProgramProviderByProviderProgramId(TEST_PROVIDER, 7L);
+            }
+        }
+
+        @Test
+        void shouldUseOnlyTheSelectedReport_whenHistoryDoesNotContainIt() {
+            when(patientRoutes.findDemographicNosByLabTypeAndLabNos("HL7", List.of(2)))
+                    .thenReturn(Map.of(2, Set.of(TEST_DEMO_NO)));
+
+            assertThat(ticklerManager.getTicklersForLabDisplay(mockLoggedInInfo, 2, "11,12", TEST_DEMO_NO)).isEmpty();
+            verify(mockTicklerDocsDao).findTicklerIdsByLabs(List.of(2), "HL7");
+            verifyNoInteractions(mockTicklerDao);
+        }
+
+        @Test
+        void shouldHideLinks_whenSelectedLabHasChangedPatients() {
+            when(patientRoutes.findDemographicNosByLabTypeAndLabNos("HL7", List.of(1, 2)))
+                    .thenReturn(Map.of(1, Set.of(TEST_DEMO_NO), 2, Set.of(98765)));
+
+            assertThat(ticklerManager.getTicklersForLabDisplay(mockLoggedInInfo, 2, "1,2", TEST_DEMO_NO)).isEmpty();
+            verifyNoInteractions(mockTicklerDocsDao, mockTicklerDao);
+        }
+
+        @ParameterizedTest
+        @CsvSource({"false,true,true", "true,false,true", "true,true,false"})
+        void shouldSkipLinks_whenTicklerReadOrChartAccessIsDenied(boolean global, boolean patient, boolean chart) {
+            lenient().when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_tickler", "r", null)).thenReturn(global);
+            lenient().when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_tickler", "r", TEST_DEMO_NO.toString()))
+                    .thenReturn(patient);
+            lenient().when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, TEST_DEMO_NO))
+                    .thenReturn(chart);
+
+            assertThat(ticklerManager.getTicklersForLabDisplay(mockLoggedInInfo, 2, "1,2", TEST_DEMO_NO)).isEmpty();
+            verifyNoInteractions(patientRoutes, mockTicklerDocsDao, mockTicklerDao);
+        }
+
 
         @Test
         @DisplayName("should batch load provider ticklers when lab has multiple links")
