@@ -383,14 +383,13 @@ public class EForm extends EFormBase {
         Map<String, String> fields = new LinkedHashMap<>();
         for (Element control : EFormSelectMarkup.submittedControls(getDocument())) {
             String name = control.attr("name");
-            if (!name.startsWith("m$")) continue;
-            String value = switch (control.normalName()) {
+            if (!name.startsWith("m$") || !(name.endsWith("#value") || name.endsWith("#dateObserved")
+                    || name.endsWith("#comments"))) continue;
+            String value = switch (submittedFieldType(control)) {
                 case "select" -> EFormSelectMarkup.effectiveValue(control);
                 case "textarea" -> control.wholeText();
-                default -> switch (submittedFieldType(control)) {
-                    case "checkbox", "radio" -> control.hasAttr("checked") ? control.val() : "";
-                    default -> control.val();
-                };
+                case "checkbox", "radio" -> control.hasAttr("checked") ? control.val() : "";
+                default -> control.val();
             };
             fields.merge(name, Objects.toString(value, "").trim(), (first, next) -> first.isEmpty() ? next : first);
         }

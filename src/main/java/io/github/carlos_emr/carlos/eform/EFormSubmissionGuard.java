@@ -55,7 +55,7 @@ public final class EFormSubmissionGuard {
     }
 
     private record Entry(String fid, String patient, CopySource source, Map<String, String> measurements,
-                         boolean claimed) implements Serializable { }
+                         boolean claimed, Integer previewId) implements Serializable { }
     private record Pending(LinkedHashMap<String, Entry> entries) implements Serializable { }
 
     private EFormSubmissionGuard() { }
@@ -76,7 +76,21 @@ public final class EFormSubmissionGuard {
         String token = UUID.randomUUID().toString();
         synchronized (WebUtils.getSessionMutex(session)) {
             LinkedHashMap<String, Entry> entries = copyEntries(session);
-            putBounded(entries, token, new Entry(fid, patient, source, Map.copyOf(measurements), false));
+            // The PDF preview stores a revision, then returns that revision for editing. Its values
+            // have not been exported yet. Transfer the original baseline once, including on render retry.
+            Map<String, String> baseline = Map.copyOf(measurements);
+            if (source != null) {
+                for (var item : entries.entrySet()) {
+                    Entry prior = item.getValue();
+                    if (prior.previewId() != null && prior.previewId() == source.fdid()
+                            && prior.fid().equals(fid) && prior.patient().equals(patient)) {
+                        baseline = prior.measurements();
+                        item.setValue(new Entry(fid, patient, prior.source(), Map.of(), true, null));
+                        break;
+                    }
+                }
+            }
+            putBounded(entries, token, new Entry(fid, patient, source, baseline, false, null));
             session.setAttribute(SESSION_KEY, new Pending(entries));
         }
         return token;
@@ -99,7 +113,7 @@ public final class EFormSubmissionGuard {
             if (entry.claimed()) {
                 return new Attempt(null, false);
             }
-            entries.put(token, new Entry(fid, patient, entry.source(), entry.measurements(), true));
+            entries.put(token, new Entry(fid, patient, entry.source(), Map.of(), true, null));
             session.setAttribute(SESSION_KEY, new Pending(entries));
             return new Attempt(new Claim(session, token, entry), false);
         }
@@ -145,6 +159,17 @@ public final class EFormSubmissionGuard {
         /** Measurement fields as rendered, before any edits in the browser. */
         public Map<String, String> measurements() {
             return retryEntry.measurements();
+        }
+
+        /** Associate pending exports only with the stored preview, never with a browser-supplied id. */
+        public void previewStored(int fdid) {
+            if (measurements().isEmpty()) return;
+            synchronized (WebUtils.getSessionMutex(session)) {
+                LinkedHashMap<String, Entry> entries = copyEntries(session);
+                putBounded(entries, token, new Entry(retryEntry.fid(), retryEntry.patient(), retryEntry.source(),
+                        measurements(), true, fdid));
+                session.setAttribute(SESSION_KEY, new Pending(entries));
+            }
         }
 
         /** Called first inside the transaction callback, before saving the form or its attachments. */

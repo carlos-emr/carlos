@@ -56,6 +56,7 @@ import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.commn.model.MeasurementType;
 import io.github.carlos_emr.carlos.commn.model.Validations;
 import io.github.carlos_emr.carlos.eform.data.EForm;
+import io.github.carlos_emr.carlos.eform.util.EFormRenderCompletenessReport;
 import io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManager;
 import io.github.carlos_emr.carlos.eform.EFormLoader;
 import io.github.carlos_emr.carlos.eform.EFormSubmissionGuard;
@@ -284,9 +285,34 @@ class AddEForm2ActionPostSaveFailureUnitTest extends CarlosUnitTestBase {
         range.setMaxValue(300.0);
         var bp = new Validations();
         bp.setRegularExp("[0-9]{2,3}/{1}[0-9]{2,3}");
-        when(rules.find(5)).thenReturn(range);
-        when(rules.find(6)).thenReturn(bp);
+        when(rules.find(Integer.valueOf(5))).thenReturn(range);
+        when(rules.find(Integer.valueOf(6))).thenReturn(bp);
         return measurements;
+    }
+
+    @Test
+    void shouldKeepEditsPending_whenPdfPreviewReturnsTheSavedFormForSubmission() throws Exception {
+        renderMeasurements();
+        var dao = allowMeasurements();
+        mockRequest.removeParameter("faxEForm");
+        mockRequest.setParameter("print", "true");
+        mockRequest.setParameter("skipSave", "true");
+        when(mockDemographicManager.getDemographicFormattedName(any(), anyInt())).thenReturn("Test, Patient");
+        when(mockDocumentAttachmentManager.renderEFormPacketWithCompleteness(any(), any(), isNull()))
+                .thenReturn(new EformDataManager.EformPdfRender(java.nio.file.Path.of("preview.pdf"),
+                        new EFormRenderCompletenessReport(0, 0, 0, 0, false, false, false, false, false)));
+        assertThat(action().execute()).isEqualTo("download");
+        verify(dao, times(0)).persist(any());
+
+        var source = new EFormSubmissionGuard.CopySource(SAVED_FDID, java.util.Set.of());
+        var rendered = java.util.Map.of(WEIGHT, "82.5", PRESSURE, "136/84");
+        mockRequest.setParameter(EFormSubmissionGuard.PARAMETER,
+                EFormSubmissionGuard.issue(mockRequest.getSession(), "1", PATIENT, source, rendered));
+        mockRequest.setParameter("print", "false");
+        mockRequest.setParameter("faxEForm", "true");
+        mockResponse = new MockHttpServletResponse();
+        assertThat(action().execute()).isEqualTo("faxPreparation");
+        verify(dao, times(2)).persist(any());
     }
 
     @Test

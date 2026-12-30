@@ -544,8 +544,8 @@ public class AddEForm2Action extends ActionSupport {
 
         String fdid;
         try {
-            List<EFormMeasurements> readings = printPreviewOnly ? List.of()
-                    : EFormMeasurements.changes(claim.measurements(), paramNames, paramValues, submittedValues);
+            List<EFormMeasurement> readings = printPreviewOnly ? List.of()
+                    : EFormMeasurement.changes(claim.measurements(), paramNames, paramValues, submittedValues);
             // Patient record access was checked at entry. Both measurement privileges are additional.
             if (!readings.isEmpty() && (!securityInfoManager.hasPrivilege(loggedInInfo, "_measurement", "w", null)
                     || !securityInfoManager.hasPrivilege(loggedInInfo, "_measurement", "w", demographicNo))) {
@@ -554,7 +554,7 @@ public class AddEForm2Action extends ActionSupport {
             fdid = new org.springframework.transaction.support.TransactionTemplate(
                     SpringUtils.getBean(org.springframework.transaction.PlatformTransactionManager.class)).execute(tx -> {
                 claim.storageStarted();
-                for (EFormMeasurements reading : readings) {
+                for (EFormMeasurement reading : readings) {
                     reading.persist(patientId, providerNo);
                 }
                 var retained = documentAttachmentManager.prepareLabCopy(loggedInInfo, claim.copySource(),
@@ -567,7 +567,7 @@ public class AddEForm2Action extends ActionSupport {
                         attachedForms, savedFdid, patientId, providerNo);
                 return Integer.toString(savedFdid);
             });
-        } catch (EFormMeasurements.InvalidReading e) {
+        } catch (EFormMeasurement.InvalidReading e) {
             if (!claim.canRetry()) throw e;
             return answerPlainText(HttpServletResponse.SC_BAD_REQUEST,
                     getText("eform.measurementInvalid", new String[] {e.getMessage()}));
@@ -593,6 +593,8 @@ public class AddEForm2Action extends ActionSupport {
                     "The eForm was not saved because you do not have permission to use one or more selected attachments.");
             return ERROR;
         }
+
+        if (printPreviewOnly) claim.previewStored(Integer.parseInt(fdid));
 
         //post fdid to {eform_link} attribute
         if (eform_link != null) {

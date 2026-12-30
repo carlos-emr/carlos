@@ -23,7 +23,7 @@ package io.github.carlos_emr.carlos.eform.actions;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
-import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -36,7 +36,7 @@ import io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctValid
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 /** Measurement exports explicitly named by the rendered eForm. An oscarDB lookup alone is read-only. */
-record EFormMeasurements(String type, String value, String comments, String dateObserved) {
+record EFormMeasurement(String type, String value, String comments, String dateObserved) {
     private static final String VALUE = "#value";
 
     /** Carries only the field identifier, never the rejected reading. */
@@ -47,18 +47,18 @@ record EFormMeasurements(String type, String value, String comments, String date
     }
 
     /** Uses the same restored values as the saved form. Only an edit to a value creates a new observation. */
-    static List<EFormMeasurements> changes(Map<String, String> shown, List<String> names, List<String> values,
+    static List<EFormMeasurement> changes(Map<String, String> shown, List<String> names, List<String> values,
                                             Map<String, List<String>> repeated) {
         if (shown.isEmpty()) return List.of();
-        Map<String, String> posted = new HashMap<>();
-        List<EFormMeasurements> readings = new ArrayList<>();
+        Map<String, String> posted = new LinkedHashMap<>();
+        List<EFormMeasurement> readings = new ArrayList<>();
         for (int i = 0; i < names.size(); i++) {
             String name = names.get(i);
-            if (shown.containsKey(name)) posted.put(name, values.get(i).trim());
+            if (shown.containsKey(name) && name.startsWith("m$")) posted.put(name, values.get(i).trim());
         }
         String today = LocalDate.now().toString();
-        for (String name : names) {
-            if (!posted.containsKey(name) || !name.endsWith(VALUE)) continue;
+        for (String name : posted.keySet()) {
+            if (!name.endsWith(VALUE)) continue;
             String prefix = name.substring(0, name.length() - VALUE.length());
             String type = prefix.substring(2);
             String date = prefix + "#dateObserved";
@@ -71,15 +71,18 @@ record EFormMeasurements(String type, String value, String comments, String date
             // Export forms can carry the previous reading's timestamp in a hidden prefilled control.
             String observed = posted.getOrDefault(date, "");
             if (observed.isBlank() || observed.equals(shown.get(date))) observed = today;
-            readings.add(new EFormMeasurements(type, value, posted.getOrDefault(comments, ""), observed));
+            readings.add(new EFormMeasurement(type, value, posted.getOrDefault(comments, ""), observed));
         }
         return readings;
     }
 
     /** Runs inside the form transaction. Never guess units or accept a reading without its catalogue rule. */
     void persist(int patient, String provider) {
+        if (type.isBlank() || !dateObserved.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}")) {
+            throw new InvalidReading(type);
+        }
         var rows = SpringUtils.getBean(MeasurementTypeDao.class).findByType(type);
-        if (rows.size() != 1 || !dateObserved.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}")) {
+        if (rows.size() != 1) {
             throw new InvalidReading(type);
         }
         var row = rows.getFirst();
