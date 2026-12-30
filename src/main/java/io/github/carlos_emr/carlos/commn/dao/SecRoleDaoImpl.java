@@ -86,6 +86,21 @@ public class SecRoleDaoImpl extends AbstractDaoImpl<SecRole> implements SecRoleD
     }
 
     @Override
+    public boolean isRoleNameInUse(String name) {
+        // Include inactive assignments and orphaned grants. Use equality, since "_" in
+        // a role name must never act as a LIKE wildcard.
+        return !entityManager.createQuery(
+                "select 1 from ProviderData p where lower(trim(p.id)) = lower(:name)", Integer.class)
+                .setParameter("name", name).setMaxResults(1).getResultList().isEmpty()
+                || !entityManager.createQuery(
+                "select 1 from Secuserrole r where lower(trim(r.roleName)) = lower(:name)", Integer.class)
+                .setParameter("name", name).setMaxResults(1).getResultList().isEmpty()
+                || !entityManager.createQuery(
+                "select 1 from SecObjPrivilege p where lower(trim(p.id.roleUserGroup)) = lower(:name)", Integer.class)
+                .setParameter("name", name).setMaxResults(1).getResultList().isEmpty();
+    }
+
+    @Override
     @SuppressWarnings("unchecked")
     public List<SecRole> findAll() {
         Cache cache = authCache();
