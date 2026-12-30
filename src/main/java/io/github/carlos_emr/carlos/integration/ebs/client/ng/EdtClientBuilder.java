@@ -51,8 +51,8 @@ import org.apache.wss4j.common.ext.WSSecurityException;
 import org.springframework.core.io.ClassPathResource;
 
 /**
- * Creates SOAP clients for the two Ontario services. WSDL addresses are reference metadata
- * only. The request always goes to the configured service URL with its own transport settings.
+ * Creates the two Ontario clients from compiled bindings and configured service URLs.
+ * Client construction never loads a WSDL or contacts a service.
  */
 public class EdtClientBuilder {
     private String clientKeystore;
@@ -84,9 +84,6 @@ public class EdtClientBuilder {
 
     <T> T build(Class<T> contract, QName port) {
         boolean edt = contract == EDTDelegate.class;
-        String resource = edt ? "edt/EDTService_2021-11-05.wsdl" : "hcv/HCValidationService_2021-11-05.wsdl";
-        var wsdl = EdtClientBuilder.class.getResource("/META-INF/ontario/" + resource);
-        if (wsdl == null) throw new WebServiceException("Missing packaged Ontario WSDL: " + resource);
         try {
             SSLContext tls = SSLContext.getInstance("TLSv1.3");
             tls.init(clientKeyManagers(), null, null);

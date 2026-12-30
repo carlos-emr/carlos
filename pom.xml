@@ -1854,17 +1854,6 @@
                 </includes>
             </resource>
             <resource>
-                <directory>${basedir}/archive/config/MCEDT-WSDL-SNAPSHOT</directory>
-                <targetPath>META-INF/ontario</targetPath>
-                <filtering>false</filtering>
-                <includes>
-                    <include>edt/*.wsdl</include>
-                    <include>edt/*.xsd</include>
-                    <include>hcv/*.wsdl</include>
-                    <include>hcv/*.xsd</include>
-                </includes>
-            </resource>
-            <resource>
                 <directory>${basedir}/src/main/resources</directory>
                 <filtering>true</filtering>
             </resource>

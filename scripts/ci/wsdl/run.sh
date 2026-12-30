@@ -4,12 +4,13 @@
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
 tests=PublishedWsdlContractUnitTest,WsdlModelContractUnitTest,PublishedSoapWireIntegrationTest,SoapInboundHardeningIntegrationTest
-tests+=,OntarioEbsContractUnitTest,EdtClientBuilderTransportUnitTest,OlisSoapTransportIntegrationTest
+tests+=,OntarioEbsContractUnitTest,EdtClientBuilderTransportUnitTest,EbsTransportPolicyUnitTest,OlisSoapTransportIntegrationTest
 tests+=,XmlWireProfileIntegrationTest,XmlWireProfileSoapIntegrationTest,SessionRestSecurityIntegrationTest,OAuthAuthorizeHardeningIntegrationTest
 mvn -B -ntp "$@" -Dtest="$tests" -Dhapi.home="$PWD/target" -Dtest.forkCount=1 -Dmaven.javadoc.skip=true package \
     org.apache.maven.plugins:maven-dependency-plugin:3.11.0:build-classpath -DincludeScope=test -Dmdep.outputFile=target/wsdl-test.cp
 shopt -s nullglob
 wars=(target/*.war)
 test "${#wars[@]}" -eq 1
+python3 -B scripts/ci/test_check_service_war.py
 python3 -B scripts/ci/wsdl/providers.py target/wsdl-test.cp "${wars[0]%.war}/WEB-INF"
 bash scripts/ci/wsdl/metro/run.sh "$@"
