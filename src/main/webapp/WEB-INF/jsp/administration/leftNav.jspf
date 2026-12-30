@@ -894,9 +894,8 @@ Properties oscarVariables = CarlosProperties.getInstance();
 					<% if (CdsExportWebService.mayOpen(LoggedInInfo.getLoggedInInfoFromSession(request),
 					        SpringUtils.getBean(SecurityInfoManager.class))) { %>
 						<li><a href="javascript:void(0);" class="xlink" rel="${carlos:forHtmlAttribute(ctx)}/form/cdsExport"><fmt:message key="demographic.demographicexport.cdsExportLink"/></a></li>
+						<li><a href="javascript:void(0);" class="xlink" rel="${carlos:forHtmlAttribute(ctx)}/form/exportForms"><fmt:message key="admin.admin.ExportForms"/></a></li>
 					<% } %>
-					<li><a href='javascript:void(0);'
-						class="xlink" rel="${ctx}/demographic/DemographicExport"><fmt:message key="admin.admin.DemoExport"/></a></li>
 		                        <li><a href='javascript:void(0);'
 						class="xlink" rel="${ctx}/form/importUpload"><fmt:message key="admin.admin.DemoImport"/></a></li>
 					<li><a href='javascript:void(0);'

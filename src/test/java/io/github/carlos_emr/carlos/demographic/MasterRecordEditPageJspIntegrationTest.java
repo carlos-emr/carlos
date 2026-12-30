@@ -294,6 +294,12 @@ class MasterRecordEditPageJspIntegrationTest {
     }
 
     @Test
+    void shouldOfferNoExport_whenTheOperatorCanReadChartsButCannotExport() throws Exception {
+        Document html = openMasterRecord();
+        assertThat(html.select("[data-url*=/form/cdsExport], [data-url*=/demographic/DemographicExport]")).isEmpty();
+    }
+
+    @Test
     void showsEachAuthorizedSourceChartAndOmitsTheRestrictedIdentifier() throws Exception {
         var links = openMasterRecord().selectFirst(".demo-toolbar-id");
         assertThat(links).isNotNull();

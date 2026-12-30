@@ -833,9 +833,9 @@
                             SpringUtils.getBean(SecurityInfoManager.class))) { %>
                         <li><a href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/form/cdsExport"
                                onclick="popupPage(800, 1000, this.href); return false;"><fmt:message key="demographic.demographicexport.cdsExportLink"/></a></li>
+                        <li><a href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/form/exportForms"
+                               onclick="popupPage(800, 1000, this.href); return false;"><fmt:message key="admin.admin.ExportForms"/></a></li>
                     <% } %>
-                    <li><a href="#"
-                           onclick='popupPage(550,800, "${pageContext.request.contextPath}/demographic/DemographicExport");return false;'><fmt:message key="admin.admin.DemoExport"/></a></li>
                     <li><a href="#"
                            onclick='popupPage(550,800, "${pageContext.request.contextPath}/form/importUpload");return false;'><fmt:message key="admin.admin.DemoImport"/></a></li>
                     <li><a href="#"

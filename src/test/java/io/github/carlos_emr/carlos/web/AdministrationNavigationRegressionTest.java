@@ -98,20 +98,33 @@ class AdministrationNavigationRegressionTest {
     }
 
     @Test
-    @DisplayName("Data Management should offer CDS to authorized operators and keep the legacy export separate")
-    void shouldGuardOnlyTheCdsLink_withTheCdsExportPageCheck() throws IOException {
-        String cds = "/form/cdsExport";
-        String legacy = "/demographic/DemographicExport";
+    @DisplayName("Data Management guards both chart and form exports with the destination access check")
+    void shouldGuardBothExportLinks_withTheCdsExportPageCheck() throws IOException {
         for (Path navFile : ADMIN_NAV_FILES) {
             String jsp = Files.readString(navFile);
-            assertThat(jsp).as(navFile.toString()).containsOnlyOnce(cds).containsOnlyOnce(legacy);
-            assertLinkGuardedBy(jsp, cds, "_admin,_admin.backup", "r");
-            assertLinkGuardedBy(jsp, legacy, "_admin,_admin.backup", "r");
+            assertThat(jsp).as(navFile.toString()).doesNotContain("/demographic/DemographicExport", "/demographic/eRourkeExport");
             int guard = jsp.indexOf("<% if (CdsExportWebService.mayOpen(");
-            assertThat(guard).as("The CDS link requires the same rights as its destination").isNotNegative();
+            assertThat(guard).as("The export links require the same rights as their destinations").isNotNegative();
             int end = jsp.indexOf("<% } %>", guard);
             assertThat(end).isGreaterThan(guard);
-            assertThat(jsp.substring(guard, end)).contains(cds).doesNotContain(legacy);
+            for (String link : List.of("/form/cdsExport", "/form/exportForms")) {
+                assertThat(jsp).as(navFile.toString()).containsOnlyOnce(link);
+                assertLinkGuardedBy(jsp, link, "_admin,_admin.backup", "r");
+                assertThat(jsp.substring(guard, end)).contains(link);
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("Both chart toolbars open only the authorized CDS page and preselect via a fragment")
+    void shouldOfferOnlyCds_forChartExports() throws IOException {
+        for (String name : List.of("edit.jsp", "edit-form-clinical.jsp")) {
+            String jsp = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/demographic", name));
+            String link = "/form/cdsExport#patient=<%=SafeEncode.forUriComponent(demographic.getDemographicNo().toString())%>";
+            assertThat(jsp).as(name).containsOnlyOnce(link).doesNotContain("/demographic/DemographicExport", "/demographic/eRourkeExport");
+            int start = jsp.indexOf("CdsExportWebService.maySubmitFromChart(");
+            assertThat(start).as(name).isNotNegative();
+            assertThat(jsp.substring(start, jsp.indexOf("<% } %>", start))).contains(".submissionEnabled()", link);
         }
     }
 
