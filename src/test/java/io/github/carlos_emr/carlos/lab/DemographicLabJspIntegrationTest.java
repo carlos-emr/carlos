@@ -5,7 +5,12 @@
 package io.github.carlos_emr.carlos.lab;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.CarlosProperties;
@@ -25,6 +30,8 @@ import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextInfo;
+import io.github.carlos_emr.carlos.commn.model.Hl7TextMessage;
+import io.github.carlos_emr.carlos.encounter.pageUtil.LabServiceDateCache;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsSourceFieldPresenceResolver;
 import io.github.carlos_emr.carlos.lab.ca.all.Hl7textResultsData;
@@ -123,6 +130,7 @@ class DemographicLabJspIntegrationTest {
                 .bean(ConsultResponseDocDao.class, mock(ConsultResponseDocDao.class))
                 .bean(Hl7TextInfoDao.class, HL7_REPORTS)
                 .bean(Hl7TextMessageDao.class, HL7_MESSAGES)
+                .bean(LabServiceDateCache.class, new LabServiceDateCache(HL7_MESSAGES))
                 .bean(EFormDocsDao.class, mock(EFormDocsDao.class))
                 // Looked up per instance on the page's path: MDSResultsData's and LabResultData's
                 // fields, the merged-patient list, the heading's provider name and the CDS link.
@@ -179,6 +187,40 @@ class DemographicLabJspIntegrationTest {
             assertThat(checkbox.val()).isEqualTo(segments.get(row));
             assertThat(checkbox.attr("data-lab-type")).isEqualTo("HL7");
         }
+    }
+
+    @Test
+    void shouldReadSelectedDynacareDatesOnce_whenRenderingTheSameListTwice() throws Exception {
+        List<Integer> ids = List.of(9011, 9012);
+        when(HL7_REPORTS.findByDemographicId(1002)).thenReturn(ids.stream()
+                .map(id -> new Object[] {report(id, OLDER_OBR_DATE, "FAKE " + id)}).toList());
+        when(HL7_MESSAGES.findTypesByIds(java.util.Set.copyOf(ids)))
+                .thenReturn(java.util.Map.of(9011, "GDML", 9012, "GDML"));
+        when(HL7_MESSAGES.findByIds(anyList())).thenAnswer(call -> {
+            List<Integer> requested = call.getArgument(0);
+            return requested.stream().filter(ids::contains).map(id -> {
+                var message = mock(Hl7TextMessage.class);
+                when(message.getId()).thenReturn(id);
+                when(message.getType()).thenReturn("GDML");
+                String body = "MSH|^~\\&|GDML|FAKE|HTTPCLIENT|carlos|20261001101500||ORU^R01|" + id + "|P|2.3\r"
+                        + "PID||9999999999|" + id + "||FAKE^PATIENT||19800102|F\r"
+                        + "OBR|1|FAKE|" + id + "|CHEM^Chemistry|R||20261001100000\r";
+                when(message.getBase64EncodedeMessage()).thenReturn(java.util.Base64.getEncoder()
+                        .encodeToString(body.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+                return message;
+            }).toList();
+        });
+        clearInvocations(HL7_MESSAGES, HL7_REPORTS);
+        for (int render = 0; render < 2; render++) {
+            var html = server.request(PAGE).parameter("demographicNo", "1002")
+                    .render(DemographicLabJspIntegrationTest::signIn).assertOk().document();
+            assertThat(html.select("#labResultsTbl tbody tr td:first-child").eachText())
+                    .containsExactlyElementsOf(java.util.Collections.nCopies(2, DateUtils.getDate(java.sql.Date.valueOf("2026-10-01"))));
+        }
+        verify(HL7_MESSAGES).findByIds(anyList());
+        verify(HL7_MESSAGES, never()).find(anyInt());
+        verify(HL7_REPORTS, never()).findGdmlHistory(org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
     }
 
     @Test
