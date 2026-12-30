@@ -32,6 +32,7 @@ package io.github.carlos_emr.carlos.dxresearch.pageUtil;
 import io.github.carlos_emr.carlos.app.mvc.LocalAddress;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
+import io.github.carlos_emr.carlos.commn.dao.AbstractCodeSystemDao;
 import io.github.carlos_emr.carlos.commn.dao.CodeSystemDaoResolver;
 import io.github.carlos_emr.carlos.commn.dao.DxresearchDAO;
 import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
@@ -53,6 +54,7 @@ import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 
+import org.apache.commons.lang3.EnumUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
@@ -85,15 +87,13 @@ public class DxResearchController {
         this.partialDateDao = partialDateDao;
     }
 
-    /** Adds the codes that were typed into the page, or the one that was clicked in its quick list. */
+    /** Adds the clicked, checked or typed diagnoses and returns to the patient’s registry. */
     @PostMapping(path = "/oscarResearch/oscarDxResearch/dxResearch", params = "!forwardTo")
     @RequiresPrivilege(value = "_dxresearch", level = SecurityInfoManager.WRITE)
     public String add(HttpServletRequest request, LoggedInInfo user, @ModelAttribute DxResearchForm form, Model model,
             PageMessages messages) {
         String patient = patientToAddTo(form.demographicNo(), user);
-        for (String code : form.codes()) {
-            addDiagnosis(request, user, patient, form.selectedCodingSystem(), code, messages);
-        }
+        addAll(request, user, patient, form.diagnoses(), messages);
         if (messages.hasErrors()) {
             model.addAttribute("quickList", form.quickList());
             return pageWithMessages(request, user, patient, form.providerNo());
@@ -112,10 +112,7 @@ public class DxResearchController {
     public String addFromQuickCodeList(HttpServletRequest request, LoggedInInfo user, @RequestParam String demographicNo,
             @RequestParam("xml_research") List<String> ticked, PageMessages messages) {
         String patient = patientToAddTo(demographicNo, user);
-        for (String diagnosis : ticked) {
-            String[] systemAndCode = diagnosis.split(",");
-            addDiagnosis(request, user, patient, systemAndCode[0], systemAndCode[1], messages);
-        }
+        addAll(request, user, patient, CodedDiagnosis.checked(ticked), messages);
         if (messages.hasErrors()) {
             return pageWithMessages(request, user, patient, user.getLoggedInProviderNo());
         }
@@ -168,6 +165,13 @@ public class DxResearchController {
         return patient;
     }
 
+    private void addAll(HttpServletRequest request, LoggedInInfo user, String patient,
+            List<CodedDiagnosis> diagnoses, PageMessages messages) {
+        for (CodedDiagnosis diagnosis : diagnoses) {
+            addDiagnosis(request, user, patient, diagnosis.codingSystem(), diagnosis.code(), messages);
+        }
+    }
+
     /** A diagnosis that the patient has, resolved or not, is active again; a new one needs a code that exists. */
     private void addDiagnosis(HttpServletRequest request, LoggedInInfo user, String patient, String codingSystem,
             String code, PageMessages messages) {
@@ -182,7 +186,8 @@ public class DxResearchController {
         if (!known.isEmpty()) {
             return;
         }
-        if (codeSystemDaoResolver.resolve(codingSystem).findByCode(code) == null) {
+        if (!EnumUtils.isValidEnum(AbstractCodeSystemDao.codingSystem.class, codingSystem)
+                || codeSystemDaoResolver.resolve(codingSystem).findByCode(code) == null) {
             messages.addError("errors.codeNotFound", code, codingSystem);
             return;
         }

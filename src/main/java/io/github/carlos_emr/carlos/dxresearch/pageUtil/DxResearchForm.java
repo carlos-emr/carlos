@@ -30,20 +30,31 @@
 package io.github.carlos_emr.carlos.dxresearch.pageUtil;
 
 import java.util.List;
+import java.util.stream.Stream;
+
+import org.apache.commons.lang3.StringUtils;
 
 /**
  * What the registry page sends to add diagnoses.
  *
- * @param forward the code that was clicked in the quick list; empty when codes were typed
+ * @param forward the code clicked in the quick list
+ * @param xml_research checked diagnoses, each with its own coding system
  */
 public record DxResearchForm(String demographicNo, String providerNo, String selectedCodingSystem, String xml_research1,
         String xml_research2, String xml_research3, String xml_research4, String xml_research5, String forward,
-        String quickList) {
+        String quickList, List<String> xml_research) {
 
-    /** The code that was clicked, or else those that were typed. */
-    List<String> codes() {
-        List<String> codes = forward.isEmpty()
-                ? List.of(xml_research1, xml_research2, xml_research3, xml_research4, xml_research5) : List.of(forward);
-        return codes.stream().filter(code -> !code.isEmpty()).toList();
+    /** A click takes precedence over checked rows, and checked rows take precedence over typed codes. */
+    List<CodedDiagnosis> diagnoses() {
+        if (StringUtils.isNotEmpty(forward)) {
+            return List.of(new CodedDiagnosis(selectedCodingSystem, forward));
+        }
+        if (xml_research != null) {
+            return CodedDiagnosis.checked(xml_research);
+        }
+        return Stream.of(xml_research1, xml_research2, xml_research3, xml_research4, xml_research5)
+                .filter(StringUtils::isNotEmpty)
+                .map(code -> new CodedDiagnosis(selectedCodingSystem, code))
+                .toList();
     }
 }

@@ -124,6 +124,95 @@ class DxResearchControllerTest extends CarlosUnitTestBase {
         verifyNoInteractions(registry);
     }
 
+    /** A registry selection sends one intact system/code pair per checked box and no numbered fields. */
+    private MockHttpServletRequest checked(String... entries) {
+        MockHttpServletRequest request = pages.signedIn("POST", ADD);
+        request.setParameter("demographicNo", "12345");
+        request.setParameter("providerNo", "101");
+        request.setParameter("selectedCodingSystem", "icd9");
+        request.setParameter("forward", "");
+        request.setParameter("xml_research", entries);
+        return request;
+    }
+
+    @Test
+    void shouldAddEveryCheckedDiagnosisAndReturnToTheRegistry_whenNumberedFieldsAreAbsent() throws Exception {
+        doAnswer(saved -> {
+            Dxresearch entry = saved.getArgument(0);
+            entry.setDxresearchNo("401".equals(entry.getDxresearchCode()) ? 501 : 502);
+            return null;
+        }).when(registry).persist(any());
+
+        var response = pages.send(checked("icd9,401", "icd9,250"));
+
+        assertThat(response.getStatus()).isEqualTo(302);
+        assertThat(response.getRedirectedUrl())
+                .isEqualTo("/carlos/oscarResearch/dxresearch/setupDxResearch?demographicNo=12345&providerNo=101");
+        assertThat(added()).extracting(Dxresearch::getDemographicNo, Dxresearch::getCodingSystem,
+                        Dxresearch::getDxresearchCode, Dxresearch::getStatus, Dxresearch::getProviderNo)
+                .containsExactly(tuple(12345, "icd9", "401", 'A', "999998"), tuple(12345, "icd9", "250", 'A', "999998"));
+        logActionMock.verify(() -> LogAction.addLog("999998", LogConst.ADD, "DX", "501", "127.0.0.1", "12345"));
+        logActionMock.verify(() -> LogAction.addLog("999998", LogConst.ADD, "DX", "502", "127.0.0.1", "12345"));
+        logActionMock.verifyNoMoreInteractions();
+    }
+
+    @Test
+    void shouldKeepASingleCheckedPairTogether_andPreferItToTypedCodes() throws Exception {
+        when(createAndRegisterMock(IchppccodeDao.class).findByCode("K86")).thenReturn(new Ichppccode());
+        MockHttpServletRequest request = typed("401");
+        request.setParameter("xml_research", "ichppccode,K86");
+
+        assertThat(pages.send(request).getStatus()).isEqualTo(302);
+
+        assertThat(added()).extracting(Dxresearch::getCodingSystem, Dxresearch::getDxresearchCode)
+                .containsExactly(tuple("ichppccode", "K86"));
+    }
+
+    @Test
+    void shouldUseOnlyTheClickedQuickListCode_whenCheckedEntriesAreAlsoPresent() throws Exception {
+        MockHttpServletRequest request = checked("icd9,250");
+        request.setParameter("forward", "401");
+
+        assertThat(pages.send(request).getStatus()).isEqualTo(302);
+
+        assertThat(added()).extracting(Dxresearch::getDxresearchCode).containsExactly("401");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {ADD, ADD_FROM_QUICK_CODE_LIST})
+    void shouldRejectAnIncompleteCheckedPair_beforeWritingAnyDiagnosis(String address) throws Exception {
+        MockHttpServletRequest request = ADD.equals(address)
+                ? checked("icd9,401", "icd9,") : ticked("icd9,401", "icd9,");
+
+        assertThat(pages.send(request).getStatus()).isEqualTo(400);
+
+        verifyNoInteractions(registry);
+    }
+
+    @Test
+    void shouldReportAnUnknownCodingSystemAndKeepOtherValidSelections() throws Exception {
+        MockHttpServletRequest request = checked("no-such-system,401", "icd9,250");
+
+        assertThat(pages.send(request).getForwardedUrl()).isEqualTo(PAGE);
+
+        assertThat(request.getAttribute("actionErrors")).asInstanceOf(LIST)
+                .containsExactly("401 is an invalid no-such-system code");
+        assertThat(added()).extracting(Dxresearch::getCodingSystem, Dxresearch::getDxresearchCode)
+                .containsExactly(tuple("icd9", "250"));
+    }
+
+    @Test
+    void shouldAcceptASingleTypedCode_whenUnusedFieldsAreOmitted() throws Exception {
+        MockHttpServletRequest request = typed("250");
+        for (String omitted : List.of("forward", "xml_research2", "xml_research3", "xml_research4", "xml_research5")) {
+            request.removeParameter(omitted);
+        }
+
+        assertThat(pages.send(request).getStatus()).isEqualTo(302);
+
+        assertThat(added()).extracting(Dxresearch::getDxresearchCode).containsExactly("250");
+    }
+
     @Test
     void shouldAddEveryTypedCode_forThePatientOfTheForm() throws Exception {
         MockHttpServletResponse response = pages.send(typed("401", "", "250"));

@@ -9,7 +9,7 @@ Every change that a clinic, an administrator or a developer can notice is writte
 
 **How a number becomes a row there.** While a module is worked on, its differences have numbers of their own, such as `rx-1`, in `differences/<module>.md` and in `tables/later/<module>.tsv` (the
 comparison of both versions reads them there). When the module is merged, each entry that somebody can notice becomes a row of the page with the next free number; an entry that
-nobody can notice gets none. The rows are renumbered once, at the end. The older numbers with D come from one common list; the next free one is D139.
+nobody can notice gets none. The rows are renumbered once, at the end. The older numbers with D come from one common list; the next free one is D140.
 
 ## Numbers that are rows already (D-number → row)
 
@@ -101,6 +101,10 @@ D136. A bulk message update warns about invalid selections without copying the s
 D137. When an imported letter starts its editor in the page head, the copy of `editControl2.js` in `release/` now places the editor and attachment button in the visible letter. Only the packaged copy had received this fix in #7843. `rtl-letter-editor.test.js` checks the placement. `EditControl2AssetRegressionTest` and `RichTextLetterPrintAssetRegressionTest` check that the two copies match.
 
 D138. Imported Rich Text Letters that omitted the image helper could open with a blank editor. The editor requested a file absent from the package and tried to restore the saved letter before the script was ready. Both copies now load the packaged helper and wait for it before restoring text and pictures. If the helper is missing or fails to initialize, the form keeps its stored value, blocks saving and displays a message. The imported-letter cases in `scripts/rtl-letter-editor.test.js` cover all three results.
+
+## Disease registry
+
+D139. The registry accepts each checked diagnosis with its own coding system and code. The first Spring form could ignore these selections or fail when an unused field was absent. A clicked code takes precedence over checked boxes, then typed codes. A malformed pair stops the whole submission before any write. An unknown coding system gives a code error and other valid diagnoses can still be saved. `DxResearchControllerTest` covers the registry and Ontario billing return paths.
 
 ## Test fixtures
 
