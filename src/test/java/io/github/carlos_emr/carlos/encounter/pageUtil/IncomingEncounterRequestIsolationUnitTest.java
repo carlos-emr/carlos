@@ -477,10 +477,15 @@ public class IncomingEncounterRequestIsolationUnitTest extends CarlosUnitTestBas
         @ParameterizedTest(name = "{0}")
         @ValueSource(strings = {"another patient's appointment", "another patient's appointment through appointmentList",
                 "an appointment that does not exist", "an appointment that does not exist through appointmentList",
-                "an appointment booked without a patient"})
+                "an appointment booked without a patient", "a deleted appointment"})
         @DisplayName("should refuse before loading or remembering either chart")
         void shouldRefuseBeforeLoadingOrRemembering_whenTheAppointmentIsNotThePatientsOwn(String scenario) throws Exception {
             when(appointments.find(9505)).thenReturn(appointment(9505, 0));
+            if (scenario.equals("a deleted appointment")) {
+                Appointment deleted = appointment(9404, 101);
+                deleted.setStatus("D");
+                when(appointments.find(9404)).thenReturn(deleted);
+            }
             try (var props = mockStatic(CarlosProperties.class);
                  var patients = mockStatic(RxPatientData.class);
                  var beans = clinicalBeans()) {

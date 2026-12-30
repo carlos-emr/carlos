@@ -42,6 +42,7 @@
         return;
     }
 %>
+<%@ include file="healthTrackerReturn.jspf" %>
 <!DOCTYPE html>
 <%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <% long startTime = System.currentTimeMillis(); %>
@@ -505,6 +506,10 @@ maybe use jquery/ajax to post this data instead of submitting a form to send ALL
         <input type="hidden" name="demographic_no" value="<carlos:encode value='<%= demographic_no %>' context="htmlAttribute"/>"/>
         <input type="hidden" name="template" value="<carlos:encode value='<%= temp %>' context="htmlAttribute"/>"/>
         <input type="hidden" name="printView" value="true"/>
+        <% if (fromTracker) { %>
+        <input type="hidden" name="htracker" value="<%= SafeEncode.forHtmlAttribute(trackerMode) %>"/>
+        <input type="hidden" name="appointmentNo" value="<%= SafeEncode.forHtmlAttribute(trackerAppointmentNo) %>"/>
+        <% } %>
         <% if (lastOnly || outOfRange) { %>
         <input type="hidden" name="show" value="<carlos:encode value='<%= view %>' context="htmlAttribute"/>"/>
         <% } %>
@@ -515,10 +520,10 @@ maybe use jquery/ajax to post this data instead of submitting a form to send ALL
                 <%if (!printView) {%>
                 <%-- The Health Tracker opens this page with &htracker so "back" returns to the
                      tracker rather than dropping the clinician on the plain flowsheet view. --%>
-                <%String backRoute = request.getParameter("htracker") != null
+                <%String backRoute = fromTracker
                         ? "/encounter/oscarMeasurements/ViewHealthTracker"
                         : "/encounter/oscarMeasurements/ViewTemplateFlowSheet";%>
-                <a href="<%= request.getContextPath() %><%= backRoute %>?demographic_no=<carlos:encode value='<%= demographic_no %>' context="uriComponent"/>&template=<carlos:encode value='<%= temp %>' context="uriComponent"/>"
+                <a href="<%= request.getContextPath() %><%= backRoute %>?demographic_no=<carlos:encode value='<%= demographic_no %>' context="uriComponent"/>&template=<carlos:encode value='<%= temp %>' context="uriComponent"/><%= SafeEncode.forHtmlAttribute(trackerVisitQuery) %>"
                    title="go back to <carlos:encode value='<%= temp %>' context="htmlAttribute"/>">&lt;&lt; <carlos:encode value='<%= flowSheet %>' context="html"/>
                 </a> <br/>
                 <a href="JavaScript:void(0);" class="back" title="go back to <carlos:encode value='<%= flowSheet %>' context="htmlAttribute"/>"></a>
@@ -582,11 +587,11 @@ maybe use jquery/ajax to post this data instead of submitting a form to send ALL
 
                     view:
                     <div class="btn-group">
-                        <a href="<%= request.getContextPath() %>/encounter/oscarMeasurements/ViewTemplateFlowSheetPrint?demographic_no=<carlos:encode value='<%= demographic_no %>' context="uriComponent"/>&template=<carlos:encode value='<%= temp %>' context="uriComponent"/>"
+                        <a href="<%= request.getContextPath() %>/encounter/oscarMeasurements/ViewTemplateFlowSheetPrint?demographic_no=<carlos:encode value='<%= demographic_no %>' context="uriComponent"/>&template=<carlos:encode value='<%= temp %>' context="uriComponent"/><%= SafeEncode.forHtmlAttribute(htQueryString) %>"
                            id="all-btn" class="btn btn-sm loading" data-bs-loading-text="Loading...">All</a>
-                        <a href="<%= request.getContextPath() %>/encounter/oscarMeasurements/ViewTemplateFlowSheetPrint?demographic_no=<carlos:encode value='<%= demographic_no %>' context="uriComponent"/>&template=<carlos:encode value='<%= temp %>' context="uriComponent"/>&show=lastOnly"
+                        <a href="<%= request.getContextPath() %>/encounter/oscarMeasurements/ViewTemplateFlowSheetPrint?demographic_no=<carlos:encode value='<%= demographic_no %>' context="uriComponent"/>&template=<carlos:encode value='<%= temp %>' context="uriComponent"/><%= SafeEncode.forHtmlAttribute(htQueryString) %>&show=lastOnly"
                            id="lastOnly-btn" class="btn btn-sm loading" data-bs-loading-text="Loading...">Last Only</a>
-                        <a href="<%= request.getContextPath() %>/encounter/oscarMeasurements/ViewTemplateFlowSheetPrint?demographic_no=<carlos:encode value='<%= demographic_no %>' context="uriComponent"/>&template=<carlos:encode value='<%= temp %>' context="uriComponent"/>&show=outOfRange"
+                        <a href="<%= request.getContextPath() %>/encounter/oscarMeasurements/ViewTemplateFlowSheetPrint?demographic_no=<carlos:encode value='<%= demographic_no %>' context="uriComponent"/>&template=<carlos:encode value='<%= temp %>' context="uriComponent"/><%= SafeEncode.forHtmlAttribute(htQueryString) %>&show=outOfRange"
                            id="outOfRange-btn" class="btn btn-sm loading" data-bs-loading-text="Loading...">Out of
                             Range</a>
                     </div>
