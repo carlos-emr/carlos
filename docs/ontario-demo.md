@@ -58,9 +58,14 @@ See the [review and defect record](ontario-demo-review.md) for findings, fixes a
 
 ## Verify the installation
 
-The audit checks chart ownership and dates, profile links, appointment collisions, both directions of each relationship, referral text, native lab values and the text of every PDF. Install the listed Python dependencies first. Run against the matching database and document store. The generated audit output includes chart contents. Use this only on disposable synthetic data.
+The audit checks chart ownership and dates, profile links, appointment collisions, both directions of each relationship, referral text, native lab values and the text of every PDF. Run it only on a matching disposable synthetic database and its generated documents. The exported data includes chart contents.
+
+For verification alone, use a fresh Python 3.11 or newer environment with the PDF reader. This keeps the report generator and its image libraries out of the audit environment. The standalone export instructions above already install the reader. If you used an earlier checkout, reinstall the updated requirements before running the audit again.
 
 ```sh
+python3 -m venv /tmp/ontario-audit
+. /tmp/ontario-audit/bin/activate
+python -m pip install -r scripts/ontario-clinic/requirements-audit.txt
 check_dir="$(mktemp -d)"
 docker compose -p ontario-training -f .devcontainer/docker-compose.yml exec -T db sh -c \
   'MYSQL_PWD="${MARIADB_ROOT_PASSWORD:-$MYSQL_ROOT_PASSWORD}" mariadb -uroot -N carlos' \

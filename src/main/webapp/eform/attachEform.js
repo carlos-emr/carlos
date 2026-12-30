@@ -19,7 +19,15 @@
             submit.disabled = false;
             return;
         }
-        document.body.textContent = 'ok';
-        if (window.opener && !window.opener.closed) window.opener.letterAttachmentsSaved(window, data);
+        document.body.textContent = 'Attachments saved. Updating the letter…';
+        try {
+            if (await window.opener.letterAttachmentsSaved(window, data)) {
+                document.body.textContent = 'ok';
+                return;
+            }
+        } catch {
+            // The letter may have closed or navigated during the request.
+        }
+        document.body.textContent = 'Attachments saved. Reopen the letter to see the changes before saving again.';
     });
 })();

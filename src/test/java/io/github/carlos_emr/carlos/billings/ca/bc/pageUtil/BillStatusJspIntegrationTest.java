@@ -59,12 +59,13 @@ class BillStatusJspIntegrationTest {
 
     @Test
     void shouldNameTheBillsThatWereNotSaved_withTheReason() throws Exception {
+        String batch = "None of the selected bills were saved. Correct the problem and try again. ";
         assertThat(alerts(Map.of("9554601", "billing.billingCorrection.alert.validServiceDate"))).containsExactly(
-                "Not saved: invoice 9554601. Enter the billing date as year, month and day, for example 20260131.");
+                batch + "Not saved: invoice 9554601. Enter the billing date as year, month and day, for example 20260131.");
         assertThat(alerts(Map.of("9554602", "error.refusal.healthNumberMissing"))).singleElement().asString()
-                .startsWith("Not saved: invoice 9554602. The chart names another province");
+                .startsWith(batch + "Not saved: invoice 9554602. The chart names another province");
         assertThat(alerts(Map.of("9554603", "billing.billingCorrection.alert.wcbForm"))).singleElement().asString()
-                .startsWith("Not saved: invoice 9554603. A WorkSafeBC claim needs one WCB form for this patient");
+                .startsWith(batch + "Not saved: invoice 9554603. A WorkSafeBC claim needs one WCB form for this patient");
     }
 
     @Test

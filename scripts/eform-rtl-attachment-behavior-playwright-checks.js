@@ -36,6 +36,7 @@ const {
   getLaunchOptions,
   gotoApp,
   invokeFetchAttached,
+  letterAttachButton,
   login,
   openAddEform,
   openAttachPopup,
@@ -83,20 +84,23 @@ async function importLetter(manager, controlId) {
   await frame.locator('input[name="formSubject"]').fill(importName);
   await frame.locator('#formHtml').setInputFiles({ name: importName + '.html', mimeType: 'text/html', buffer: Buffer.from(html) });
   imported = true;
-  await frame.locator('input.upload[type="submit"]').click();
-  await manager.waitForURL(/administration\?show=Forms/, {timeout: 10000}).catch(() => {});
+  const [uploaded] = await Promise.all([
+    manager.waitForResponse(r => new URL(r.url()).pathname.endsWith('/eform/uploadHtml') && r.request().method() === 'POST'),
+    frame.locator('input.upload[type="submit"]').click(),
+  ]);
+  assert(uploaded.ok(), 'Template upload failed');
   const id = db.value('SELECT fid FROM eform WHERE form_name=?', [importName]);
   assert(/^[1-9]\d*$/.test(id) && id !== controlId, 'Fresh letter import failed');
   return id;
 }
 
 async function expectSaveFirst(page) {
-  const dialog = page.waitForEvent('dialog', {timeout: 5000}).then(async prompt => {
+  const dialog = page.waitForEvent('dialog', {timeout: 15000}).then(prompt => {
     const message = prompt.message();
-    await prompt.dismiss();
+    // wirePage handles dismissal.
     assert(message.includes('Save this letter'), 'No save-first guidance');
   });
-  await Promise.all([dialog, page.locator('.editControlButton[title="Attach"]').click()]);
+  await Promise.all([dialog, letterAttachButton(page).click()]);
 }
 
 async function checkLetter(context, recorder, cancellation, fid, isImport) {
@@ -104,10 +108,15 @@ async function checkLetter(context, recorder, cancellation, fid, isImport) {
     cancellation?.throwIfCancelled();
     await expectSaveFirst(addPage);
     const subject = isImport ? importName : stamp;
-    const fdid = await saveCurrentEform(addPage, subject);
-    assert(fdid !== fid, 'Choose distinct template and instance IDs for this check');
+    // Fresh databases can allocate the same number from the two independent sequences.
+    let fdid = await saveCurrentEform(addPage, subject);
+    const collision = fdid === fid;
+    if (collision) fdid = await saveCurrentEform(addPage, subject);
+    assert(fdid !== fid, 'Expected distinct template and instance IDs');
     cancellation?.throwIfCancelled();
 
+    const token = addPage.locator('input[name=carlosEformSubmission]');
+    const originalToken = await token.inputValue();
     const popup = await openAttachPopup(addPage, context);
     cancellation?.throwIfCancelled();
     await waitForPopupReady(popup, recorder, 'rtl-behavior-popup');
@@ -155,10 +164,12 @@ async function checkLetter(context, recorder, cancellation, fid, isImport) {
       addPage.waitForResponse(r => new URL(r.url()).pathname.endsWith('/eform/displayAttachedFiles')),
       submit.click(),
     ]);
-    assert(saved.ok() && new URLSearchParams(saved.request().postData()).get('requestId') === fdid, 'Wrong attachment POST');
+    const posted = new URLSearchParams(saved.request().postData());
+    assert(saved.ok() && posted.get('requestId') === fdid && posted.get('demoNo') === config.demographicNo, 'Wrong attachment POST');
     assert(refresh.ok() && new URL(refresh.url()).searchParams.get('requestId') === fdid, 'Wrong sidebar refresh');
     const visibleDoc = page => page.locator('#tdAttachedDocs .doc', {hasText: new RegExp('^Doc #' + selectedDocValue + '$')});
     await visibleDoc(addPage).waitFor();
+    assert(await token.inputValue() !== originalToken, 'Next save would reuse a stale attachment snapshot');
     assert(count() === '1', 'Expected exactly one active document');
     assert(await addPage.locator('#attachDocumentList [name=docNo]').inputValue() === selectedDocValue, 'Next save would lose the document');
     cancellation?.throwIfCancelled();
@@ -203,6 +214,13 @@ async function checkLetter(context, recorder, cancellation, fid, isImport) {
     await visibleDoc(viewPage).waitFor();
     if (isImport) {
       await viewPage.close();
+      // Save directly from the editor that launched the paperclip, without reloading it.
+      const revision = await saveCurrentEform(addPage, subject);
+      assert(revision !== fdid, 'Expected a new revision after updating attachments');
+      assert(db.value("SELECT COUNT(*) FROM EFormDocs WHERE fdid=? AND deleted IS NULL AND doctype='D' AND document_no=?",
+        [revision, selectedDocValue]) === '1', 'The next revision lost or duplicated the document');
+      assert(db.value("SELECT COUNT(*) FROM EFormDocs WHERE fdid=? AND deleted IS NULL AND doctype='L' AND lab_type='HL7' AND document_no=?",
+        [revision, selectedLabValue.split(':')[1]]) === '1', 'The next revision lost or duplicated the lab');
       await addPage.close();
       console.log('PASS imported letter saved, refreshed and reopened with the selected document');
       return;
@@ -246,7 +264,7 @@ async function checkLetter(context, recorder, cancellation, fid, isImport) {
     cancellation?.throwIfCancelled();
     await download.saveAs(mergedPdfPath);
     cancellation?.throwIfCancelled();
-    assert(db.value(`SELECT COUNT(*) FROM eform_data WHERE demographic_no=${Number(config.demographicNo)} AND subject=${sqlString(stamp)}`) === '2',
+    assert(db.value(`SELECT COUNT(*) FROM eform_data WHERE demographic_no=${Number(config.demographicNo)} AND subject=${sqlString(stamp)}`) === (collision ? '3' : '2'),
       'PDF export must preserve the subject on its saved revision');
     const mergedBytes = fs.readFileSync(mergedPdfPath);
     assert(mergedBytes.subarray(0, 5).toString('utf8') === '%PDF-', 'Merged eForm+attachment payload was not a PDF');
@@ -290,10 +308,9 @@ legacyHarness.runLegacyCheck('eform-rtl-attachment-behavior',async context=>{
     await managerPage.close();
     cancellation?.throwIfCancelled();
 
-    await checkLetter(context, recorder, cancellation, fresh, true);
     await checkLetter(context, recorder, cancellation, control, false);
+    await checkLetter(context, recorder, cancellation, fresh, true);
     await context.close();
-
   } catch (error) {
     console.error('FAIL rtl attachment behavior Playwright check');
     console.error(error.stack || error.message);
