@@ -23,6 +23,7 @@ path = [
   "ci/cleanroom/trust-roots/enrolled-keys/**",
   "coverage/**",
   "e2e/**",
+  "echart-response/README.md",
   "exploratory/**",
   "fixtures/**",
   "fonts/**",
