@@ -6,8 +6,8 @@
     "executableLines": 16,
     "lines": 100.0,
     "instructions": 100.0,
-    "branches": 77.77777777777777,
+    "branches": 87.5,
     "sourceBlob": "ea1a00d08cebf369d4cc9f863a9f5804803cd96e"
   },
-  "evidenceSha256": "ac71c601a2bd0cc0bf4cb4ba32ed1d51f2f12aeeca62bcf1d937937748c48f2f"
+  "evidenceSha256": "41e61f37e945db0edec5d6aaeeba7846f24f15dbf269aa7c2ec771e88661d6d9"
 }
