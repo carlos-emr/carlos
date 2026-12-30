@@ -121,11 +121,11 @@ final class PharmacyRules {
         int supply = scan.supplies.afterFillWord(i);
         int containers = scan.supplies.containers(i);
         int parts = scan.supplies.afterParts(i, scan.has(Schedule.class));
+        boolean onlyLength = scan.hasStarted() && !scan.has(Course.class) && !scan.hasSteps();
+        boolean scheduledMitte = onlyLength && scan.tokens.is(i, "mitte") && scan.isScheduled();
         PhraseMatch<Course> length = parts > 0 ? scan.courses.course(parts, false)
-                : supply < 0 ? null : scan.courses.supplied(containers > 0 ? containers : supply);
-        boolean only = length != null && scan.hasStarted() && !scan.has(Course.class)
-                && !scan.hasSteps();
-        if (only) {
+                : supply < 0 ? null : scan.courses.supplied(containers > 0 ? containers : supply, scheduledMitte);
+        if (length != null && onlyLength) {
             return scan.dosing(length);
         }
         if (length != null) {

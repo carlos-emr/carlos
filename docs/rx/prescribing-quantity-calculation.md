@@ -28,6 +28,12 @@ The save check also compares the proposed quantity with an explicit written orde
 
 The `parseInstructions` / `updateQty` JSON response returns the staged calculation fields (`calculationSequence`, `method`, `takeMin`, `takeMax`, `duration`, `frequency`, `route`, `durationUnit`, `prn`, `calQuantity`, `unitName`, `priceQuantity`, `policyViolations`, `quantityNotice`, plus `clearCalculatedQuantity` when a calculated count is emptied). `calQuantity` is the number to show (`"0"` tells the page to keep its current number; `clearCalculatedQuantity: true` with `calQuantity: ""` clears it). The request's `quantityTyped` tells the server that the number in the field was typed, even if it equals the default or its own request is still on the way. [rx-sig-card.js](../../src/main/webapp/share/javascript/rx-sig-card.js) guards updates by `calculationSequence`. See also [dispensing units and staged edits](release-2026.08-recovery.md).
 
+### Daily counts and release intervals on ReRx
+
+A written count such as `q4 times per day` means four administrations a day (QID). The joined form `q6times per day prn` means up to six a day as needed. The parser requires an explicit daily count for this spelling. It reads `q4h` as every four hours and leaves `q4` alone unresolved.
+
+A renewal with a quantity of `7 days` keeps that unit when the directions change to `1-2 tab po q4 times per day mitte 7 days`. When a schedule is already present, `mitte 30 days q28 days` supplies 30 days at that schedule. The 28-day release interval stays in the written directions. It does not schedule an automatic refill. For one tablet four times a day, the card updates a carried 240 to 120 and shows the previous quantity. A quantity typed on the renewal remains under the prescriber's control.
+
 ### When the product changes
 
 The table above applies to an instructions edit. For a product-only edit, both custom renaming and catalogue conversion use the original directions without the old generated heading or footer. The server clears old product metadata and calculates the new dose and quantity together on a copy. A generated count can change or disappear. A recorded or typed quantity, including one equal to the previous suggestion, stays for review. A manual dose correction also requires review. The card publishes the calculation with its sequence so a stale response cannot replace a newer edit.
