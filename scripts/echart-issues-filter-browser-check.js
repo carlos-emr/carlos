@@ -69,7 +69,7 @@ const html = `<!doctype html><html><body>
       var sent=[], assignments=[]; var pickIssueMsg='Pick an issue';
       var $=function(id) { var el=typeof id==='string'?document.getElementById(id):id;
         if(el) el.update=function(text) {
-          this.textContent=text;
+          this.textContent=new DOMParser().parseFromString(text, 'text/html').body.textContent;
           if (window.replaceFiltersOnResponse) {
             var previous=document.forms.caseManagementViewForm;
             var replacement=previous.cloneNode(true);
