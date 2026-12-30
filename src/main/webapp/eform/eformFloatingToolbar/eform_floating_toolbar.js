@@ -1577,13 +1577,34 @@ function installLetterAttachments() {
     // parameter called fdid, which is not evidence that a letter has been saved.
     const error = document.getElementById('error');
     const saved = error && error.value !== 'true' && /^[1-9]\d*$/.test(fdid) && /^[1-9]\d*$/.test(demo);
-    const base = document.getElementById('context').value + '/eform/';
+    const context = document.getElementById('context').value;
+    const base = context + '/eform/';
+    // Original RTL 2.0 links the retired FA4 file. The bundled editor uses FA6.
+    const icons = document.querySelector('link[href="../css/font-awesome.min.css"]');
+    if (icons) icons.href = context + '/css/fontawesome-all.min.css';
+    // The custom eFormbox Start() probes the old JSP without a chart or letter
+    // and disables Attach File on 404. Probe the gated empty sidebar instead.
+    if (document.getElementById('AttachFile') && window.jQuery?.ajaxPrefilter) {
+        window.jQuery.ajaxPrefilter(function (options) {
+            if (options.type === 'GET' && options.url === '../eform/attachEform.jsp') {
+                options.url = base + 'displayAttachedFiles';
+            }
+        });
+    }
+    const list = document.getElementById('attachDocumentList');
+    // The floating picker stages a selection until the next letter save.
+    // A paperclip refresh must never overwrite those unsaved choices.
+    const selection = () => JSON.stringify(Array.from(list.querySelectorAll('.delegateAttachment'),
+        input => [input.name, input.value]).sort());
+    let persisted = selection();
     let picker;
     let refresh = 0;
 
     window.popupEformUpload = function () {
         if (!saved) {
             alert('Save this letter successfully before attaching chart documents.');
+        } else if (selection() !== persisted) {
+            alert('Save your toolbar attachment changes before using the paperclip.');
         } else if (picker && !picker.closed) {
             picker.focus();
         } else {
@@ -1611,24 +1632,38 @@ function installLetterAttachments() {
         }
     };
 
-    // The floating toolbar posts these controls when saving a new revision.
-    // Replace them only after attachDoc commits, never on a background refresh.
-    window.letterAttachmentsSaved = function (source, data) {
-        if (source !== picker || data.get('requestId') !== fdid || data.get('demoNo') !== demo) return;
-        const inputs = [];
-        for (const name of ['docNo', 'labNo', 'hrmNo', 'eFormNo', 'formNo']) {
-            for (const value of new Set(data.getAll(name))) {
-                inputs.push(Object.assign(document.createElement('input'), {
-                    type: 'hidden', name, value, className: 'delegateAttachment',
-                    id: 'delegate_' + name + value.replace(':', '')
-                }));
-            }
+    // Lab and encounter-form links are bound to the one-use submission token.
+    // Read both from the same authorized rendering. Never execute the template
+    // again or replace the clinician's live editor with the saved letter.
+    window.letterAttachmentsSaved = async function (source, data) {
+        if (source !== picker || data.get('requestId') !== fdid || data.get('demoNo') !== demo) return false;
+        const tokenSelector = 'input[type=hidden][name=carlosEformSubmission]';
+        const token = document.querySelector(tokenSelector);
+        try {
+            const response = await fetch(base + 'efmshowform_data?fdid=' + fdid + '&demographicNo=' + demo,
+                {cache: 'no-store'});
+            if (!response.ok || response.redirected) return false;
+            const view = DOMPurify.sanitize(await response.text(), {
+                RETURN_DOM_FRAGMENT: true, ALLOWED_TAGS: ['input'],
+                ALLOWED_ATTR: ['type', 'name', 'id', 'value', 'class']
+            });
+            const nextToken = view.querySelector(tokenSelector)?.value;
+            if (!token || !nextToken || selection() !== persisted || view.querySelector('#fdid')?.value !== fdid ||
+                view.querySelector('#demographicNo')?.value !== demo) return false;
+
+            const inputs = view.querySelectorAll('input[type=hidden].delegateAttachment');
+            const previous = view.querySelectorAll('input[type=hidden].delegateOldFormAttachment');
+            document.querySelectorAll('.delegateOldFormAttachment').forEach(input => input.remove());
+            list.replaceChildren(...inputs, ...previous);
+            persisted = selection();
+            token.value = nextToken;
+            const total = document.getElementById('remoteTotalAttachments');
+            if (total) total.textContent = String(inputs.length);
+            await window.fetchAttached();
+            return true;
+        } finally {
+            picker = null;
         }
-        document.getElementById('attachDocumentList').replaceChildren(...inputs);
-        const total = document.getElementById('remoteTotalAttachments');
-        if (total) total.textContent = String(inputs.length);
-        picker = null;
-        window.fetchAttached();
     };
     window.fetchAttached();
 }
