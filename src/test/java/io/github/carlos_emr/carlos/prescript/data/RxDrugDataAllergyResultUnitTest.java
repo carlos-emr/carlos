@@ -63,6 +63,7 @@ class RxDrugDataAllergyResultUnitTest {
     void shouldFlagDrugAllergiesWithoutCallingDrugRef_whenProductHasNeitherAtcNorDin() throws Exception {
         Allergy drug = new Allergy();
         Allergy pollen = new Allergy();
+        pollen.setTypeCode(0);
         pollen.setNonDrug(true);
         List<Allergy> missing = new ArrayList<>();
         try (var reference = mockConstruction(RxDrugRef.class)) {

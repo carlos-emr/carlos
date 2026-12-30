@@ -199,7 +199,7 @@ public class BillingReProcessBill2Action extends ActionSupport {
     /** Lock before copying any fields. One refusal or exception rolls back every selected line. */
     private Refusal saveSelection(boolean massEdit, Map<String, String> notSaved) {
         if (!massEdit) {
-            StoredBill stored = storedBill(request.getParameter("billingmasterNo"));
+            StoredBill stored = storedBill(billingmasterNo);
             if (stored == null) {
                 return Refusal.NO_SUCH_BILL;
             }
@@ -621,10 +621,14 @@ public class BillingReProcessBill2Action extends ActionSupport {
     /** Whether every bill named for saving is a number, so a bad post is a 400, not a 500. */
     private boolean saveTargetsAreWellFormed(boolean massEdit) {
         if (!massEdit) {
-            return BILL_NUMBER.matcher(request.getParameter("billingmasterNo")).matches();
+            // History and notes use the bound number. It must identify the same row as the POST.
+            return request.getParameter("billingmasterNo").equals(billingmasterNo)
+                    && BILL_NUMBER.matcher(billingmasterNo).matches();
         }
+        java.util.Set<Integer> claims = new java.util.HashSet<>();
         for (String billCheck : request.getParameterValues(BILL_CHECK_PARAM)) {
-            if (billCheck == null || !BILL_CHECK.matcher(billCheck).matches()) {
+            if (billCheck == null || !BILL_CHECK.matcher(billCheck).matches()
+                    || !claims.add(Integer.valueOf(billCheck.substring(billCheck.indexOf('_') + 1)))) {
                 return false;
             }
         }
