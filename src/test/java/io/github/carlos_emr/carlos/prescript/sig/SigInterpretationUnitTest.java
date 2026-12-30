@@ -22,6 +22,9 @@
  */
 package io.github.carlos_emr.carlos.prescript.sig;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
@@ -30,6 +33,52 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Tag("unit")
 @Tag("prescription")
 class SigInterpretationUnitTest {
+
+    @Test
+    void shouldWithholdACourseWideCount_whenAnotherTreatmentPhraseFollowsIt() {
+        List<SigPhrase> first = SigPhraseParser.parse(SigLexer.tokenize("1 tab daily x 2 days"),
+                ProductForm.of("TABLET"));
+        Course days = Course.of(ExactAmount.of(5), 1);
+        for (SigPhrase next : List.of(first.getFirst(), days, new SigPhrase.DayHeader(days), Schedule.everyDays(1))) {
+            List<SigPhrase> phrases = new ArrayList<>(first);
+            phrases.add(new SigPhrase.Cycles(3));
+            phrases.add(new SigPhrase.Joint(SigPhrase.Link.THEN));
+            phrases.add(next);
+            assertThat(SigStepComposer.compose(phrases).doubts()).as(next.toString())
+                    .extracting(SigPhrase.Doubtful::why).contains(SigDoubt.LENGTH_OPEN);
+        }
+    }
+
+
+    @Test
+    void shouldRequireASingleScheduledPhase_whenBindingACycleCount() {
+        String next = " then 1 tab daily x 5 days";
+        String repeat = ", 1 day off x 3 cycles";
+        for (String phase : new String[]{"1 tab x 2 days", "1 tab every other day x 2 days",
+                "1 tab daily prn x 2 days", "1 tab daily x 1.5 days",
+                "1 tab daily x 2 days then 1 tab daily x 4 days"}) {
+            assertThat(SigParser.parse(phase + repeat + next, ProductContext.EMPTY).suggestedQuantityText())
+                    .as(phase).isEmpty();
+        }
+        assertThat(SigParser.parse("1 tab every morning x 2 days" + repeat + next, ProductContext.EMPTY)
+                .suggestedQuantityText()).isEqualTo("11");
+        String on = "1 tab daily x 2 days, 1 day off repeat every ";
+        assertThat(SigParser.parse(on + "3 days for 12 weeks", ProductContext.EMPTY)
+                .suggestedQuantityText()).isEqualTo("56");
+        assertThat(SigParser.parse(on + "7 days for 12 weeks", ProductContext.EMPTY)
+                .suggestedQuantityText()).isEmpty();
+    }
+
+    @Test
+    void shouldCheckTheNumberedRestDay_whenTheActiveLengthIsWrittenInDays() {
+        String next = ", repeat this cycle twice more then 1 tab daily x 5 days";
+        for (String unclear : new String[]{"1 tab daily x 2 days, rest day 4",
+                "1 tab daily days 1-2, rest 3", "1 tab daily x 2 days, rest day three or four"}) {
+            assertThat(SigParser.parse(unclear + next, ProductContext.EMPTY).suggestedQuantityText())
+                    .as(unclear).isEmpty();
+        }
+    }
+
 
     @Test
     void shouldBoundOnlyAnIdentifiableDose_whenAskedToHoldOneDay() {
@@ -162,6 +211,7 @@ class SigInterpretationUnitTest {
         String cycle = "1 tab daily days 1-2, rest day 3, repeat this cycle twice more";
         for (String start : new String[]{cycle, "1 tab daily x 2 days, 1 day off x 3 cycles",
                 "1 tab daily x 2 days then 1 day off x 3 cycles",
+                "1 tab daily x 2 days, rest day 3, repeat this cycle twice more",
                 "1 tab daily x 2 days, 1 day off, repeat this cycle twice more"}) {
             for (String link : new String[]{". Then ", " then ", ", then "}) {
                 String next = start + link + "1 tab daily";

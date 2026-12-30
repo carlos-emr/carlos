@@ -64,6 +64,14 @@ async function typeQuantity(rx, key, text) {
   return updated;
 }
 
+async function waitForQuantityReview(rx, card) {
+  // The editor pauses immediate Save clicks for one second after clearing a displayed amount.
+  await rx.waitForFunction(key => {
+    const cleared = document.getElementById('set_' + key)._rxClearedQuantityAt;
+    return !cleared || Date.now() - cleared >= 1000;
+  }, card);
+}
+
 /** Save and Print can be the first click after typing the new strength. */
 async function renameProduct(rx, key, name, saveAndPrint = false) {
   const field = rx.locator(`#drugName_${key}`);
@@ -225,6 +233,7 @@ async function workflow(s) {
     ['Lasix Norvasc 1 tablet daily x 7 days', 0, 0, '', '', '7'],
     ['Lasix Furosemide 1 tablet daily x 7 days', 1, 1, '7', 'OD'],
     ['1 tab daily x 2 days, 1 day off x 3 cycles then 1 tab daily x 5 days, 2 days off x 2 cycles', 1, 1, '16', '', '23'],
+    ['1 tab daily x 2 days, rest day 3, repeat this cycle twice more then 1 tab daily x 5 days', 1, 1, '11', '', '14'],
     ['1 tab each morning days 1-3. Also 1 at night days 2-4', 1, 1, '6', '', '4'],
     ['1 tab daily days 1-2, rest day 3, repeat this cycle twice more', 1, 1, '6', '2 DAYS OF 3', '9'],
     ['1 tab q8h for 36 h, first at start', 1, 1, '5', 'Q8H', '1.5'],
@@ -397,6 +406,7 @@ async function workflow(s) {
     const covered = await typeQuantity(rx, card, '10');
     h.assert(covered.duration === '8' && covered.durationUnit === 'D'
       && await rx.locator(`#duration_${card}`).inputValue() === '8', 'Shared treatment days were counted twice');
+    await waitForQuantityReview(rx, card);
     await saveOnly(rx);
     await rx.locator(`#set_${card}`).waitFor({ state: 'detached' });
     const rows = s.sql.rows(`SELECT quantity,duration,durunit,special FROM drugs WHERE demographic_no=${s.patient}
@@ -419,11 +429,7 @@ async function workflow(s) {
     h.assert(await rx.locator(`#quantity_${card}`).inputValue() === '' && changed.quantityNotice.includes('pendant 10 jours')
       && !Number(changed.duration), 'The previous duration or quantity survived a disputed ending');
     await typeQuantity(rx, card, '15');
-    // The editor pauses immediate Save clicks for one second after clearing a displayed amount.
-    await rx.waitForFunction(key => {
-      const cleared = document.getElementById('set_' + key)._rxClearedQuantityAt;
-      return !cleared || Date.now() - cleared >= 1000;
-    }, card);
+    await waitForQuantityReview(rx, card);
     await saveOnly(rx);
     await rx.locator(`#set_${card}`).waitFor({ state: 'detached' });
     const saved = s.sql.rows(`SELECT quantity,special FROM drugs WHERE demographic_no=${s.patient}

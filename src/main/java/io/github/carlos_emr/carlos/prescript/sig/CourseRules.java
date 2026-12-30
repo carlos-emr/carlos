@@ -173,12 +173,17 @@ final class CourseRules {
             scan.dropLast();
             return repeatPhase(scan, off.days(), 1 + extraCycles(tokens, i), i, i + 5);
         }
-        if (!(scan.lastBeforeJoint() instanceof Course course) || !course.eachDay()) {
+        if (!(scan.lastBeforeJoint() instanceof Course course)) {
             return NOT_MINE;
         }
         if (tokens.is(i, "repeat") && tokens.is(i + 1, "this", "the") && tokens.is(i + 2, "cycle")) {
             scan.doubt(SigDoubt.BOUNDARY_WORDS, i, i + 3);
             return i + 3;
+        }
+        if (tokens.is(i, "rest") && tokens.isNumber(i + 1) && extraCycles(tokens, tokens.skip(i + 2, ",")) > 0) {
+            // "rest 3" does not distinguish day 3 from three days off.
+            scan.doubt(SigDoubt.BOUNDARY_WORDS, i, i + 2);
+            return i + 2;
         }
         if (!tokens.is(i, "rest") || !tokens.is(i + 1, "day") || !tokens.isNumber(i + 2)) {
             return NOT_MINE;
@@ -189,7 +194,8 @@ final class CourseRules {
         if (more > 0 && !scan.hasSteps()
                 && !scan.has(SigPhrase.Cycles.class)
                 && tokens.at(i + 2).wholeValue() == course.days().wholeValue() + 1
-                && scan.cycles.lastDayBefore(i) == course.days().wholeValue()) {
+                && (course.counted() == Course.Counted.TIME
+                    || course.eachDay() && scan.cycles.lastDayBefore(i) == course.days().wholeValue())) {
             if (!terminal) {
                 return repeatPhase(scan, 1, 1 + more, i, at + 5);
             }
