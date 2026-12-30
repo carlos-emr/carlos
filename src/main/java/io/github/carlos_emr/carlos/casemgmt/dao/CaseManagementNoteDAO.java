@@ -265,6 +265,16 @@ public interface CaseManagementNoteDAO extends io.github.carlos_emr.carlos.commn
 
     public boolean haveIssue(String issueCode, Integer demographicId);
 
+    /**
+     * Finds displayed case issues whose code has any note link for this patient.
+     * A link on a different issue with an equivalent code also counts.
+     *
+     * @param demographicId patient whose links to check
+     * @param issueIds displayed casemgmt_issue IDs, not catalog issue IDs
+     * @return the subset of displayed IDs in use, empty for an empty selection
+     */
+    Set<Long> findUsedIssueIds(Integer demographicId, Collection<Long> issueIds);
+
     public int getNoteCountForProviderForDateRange(String providerNo, Date startDate, Date endDate);
 
     public int getNoteCountForProviderForDateRangeWithIssueId(String providerNo, Date startDate, Date endDate,

@@ -20,7 +20,10 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.text.MessageFormat;
 import java.util.List;
+import java.util.Locale;
+import java.util.ResourceBundle;
 import java.util.function.Predicate;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -398,14 +401,36 @@ class EctMeasurements2ActionUnitTest extends CarlosUnitTestBase {
         org.mockito.Mockito.verifyNoInteractions(readings);
     }
 
-    @Test
-    void shouldRejectOversizeComment_beforeFiling() throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {"en", "es", "fr", "pl", "pt-BR"})
+    void shouldReturnOnePlainTextWarningPerOversizeComment_beforeFiling(String language) throws Exception {
+        Locale locale = Locale.forLanguageTag(language);
+        ResourceBundle messages = ResourceBundle.getBundle("oscarResources", locale);
+        assertThat(messages.getLocale()).isEqualTo(locale);
+        action = new EctMeasurements2Action() {
+            @Override
+            public String getText(String key, String[] args) {
+                return new MessageFormat(messages.getString(key), locale).format(args);
+            }
+        };
         request.setParameter("demographicNo", "123");
-        request.setParameter("numType", "1");
+        request.setParameter("numType", "3");
         request.setParameter("ajax", "true");
-        postReading(0, "TEMP", "37.1", "x".repeat(256));
+        postReading(0, "A1C", "6.2", "x".repeat(256));
+        postReading(1, "TEMP", "37.1", "x".repeat(255));
+        postReading(2, "EGFR", "90", "x".repeat(256));
+        request.setParameter("inputTypeDisplayName-2", "Estimated GFR");
+
         action.execute();
-        assertThat(response.getContentAsString()).contains("errors.maxlength");
+
+        var errors = new com.fasterxml.jackson.databind.ObjectMapper()
+                .readTree(response.getContentAsString()).path("errors");
+        assertThat(errors.size()).isEqualTo(2);
+        assertThat(errors.get(0).asText()).contains("A1C", "255").doesNotContain("<", ">", "&");
+        assertThat(errors.get(1).asText()).contains("Estimated GFR", "255").doesNotContain("<", ">", "&");
+        if (Locale.ENGLISH.equals(locale)) {
+            assertThat(errors.get(0).asText()).isEqualTo("A1C cannot be more than 255 characters");
+        }
         logActionMock.verifyNoInteractions();
     }
 

@@ -484,6 +484,8 @@
         <%
             }
         %>
+        <link rel="stylesheet" href="${pageContext.servletContext.contextPath}/css/schedule-quick-links.css?v=${rand}"
+              type="text/css">
         <link rel="stylesheet" href="${pageContext.servletContext.contextPath}/css/topnav.css?v=${rand}"
               type="text/css">
 

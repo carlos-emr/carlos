@@ -221,6 +221,9 @@ public class CaseManagementViewAction {
 
     protected void addLocalIssues(String providerNo, ArrayList<CheckBoxBean> checkBoxBeanList, Integer demographicNo, boolean hideInactiveIssues, Integer programId) {
         List<CaseManagementIssue> localIssues = caseManagementManager.getIssues(demographicNo, hideInactiveIssues ? false : null);
+        if (localIssues.isEmpty()) return;
+        Set<Long> usedIssueIds = caseManagementNoteDao.findUsedIssueIds(demographicNo,
+                localIssues.stream().map(CaseManagementIssue::getId).toList());
 
         for (CaseManagementIssue cmi : localIssues) {
             CheckBoxBean checkBoxBean = new CheckBoxBean();
@@ -230,7 +233,7 @@ public class CaseManagementViewAction {
             IssueDisplay issueDisplay = getIssueDisplay(providerNo, programId, cmi);
             checkBoxBean.setIssueDisplay(issueDisplay);
 
-            checkBoxBean.setUsed(caseManagementNoteDao.haveIssue(cmi.getIssue().getCode(), demographicNo));
+            checkBoxBean.setUsed(usedIssueIds.contains(cmi.getId()));
 
             checkBoxBeanList.add(checkBoxBean);
         }

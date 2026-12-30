@@ -2439,7 +2439,7 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
     private String prepareCheckedIssues(HttpServletRequest request, String demo, List<CaseManagementIssue> issuelist,
                                         List<CheckBoxBean> checkedlist, Set issueset, Set noteSet, String ongoing,
                                         CaseManagementIssue removedIssue) {
-        int demographicNo = Integer.parseInt(demo);
+        Map<CheckBoxBean, Long> uncheckedLocalIssues = new LinkedHashMap<>();
 
         for (int i = 0; i < checkedlist.size(); i++) {
             CheckBoxBean checkBoxBean = checkedlist.get(i);
@@ -2482,15 +2482,19 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
                 issueset.add(caseManagementIssue);
             } else {
                 checkBoxBean.setChecked("off");
-                boolean isLocal = "local".equals(issueDisplay.location);
-                if (!isLocal) {
-                    checkBoxBean.setUsed(false);
+                if ("local".equals(issueDisplay.location)) {
+                    // Use the persisted issue matched by patient and code, even for a staged checkbox.
+                    uncheckedLocalIssues.put(checkBoxBean, caseManagementIssue.getId());
                 } else {
-                    checkBoxBean.setUsed(caseManagementNoteDao.haveIssue(issueDisplay.code, demographicNo));
+                    checkBoxBean.setUsed(false);
                 }
             }
 
             if (!containsIssue(issuelist, caseManagementIssue)) issuelist.add(caseManagementIssue);
+        }
+        if (!uncheckedLocalIssues.isEmpty()) {
+            Set<Long> used = caseManagementNoteDao.findUsedIssueIds(Integer.valueOf(demo), uncheckedLocalIssues.values());
+            uncheckedLocalIssues.forEach((checkbox, id) -> checkbox.setUsed(used.contains(id)));
         }
         return ongoing;
     }

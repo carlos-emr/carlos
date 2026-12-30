@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "804e8b87ef0abeb29fb9f57d222f780a13dadb24",
+  "comparisonSha256": "a4c29c1e95166964b97352e0796b47214608a0ad3b4927fde6fa12ce33819a51",
+  "baselineCommit": "385f59cbcd1dfeb0504e3b7b8f45166261af6f4b",
+  "baselineSourceTree": "804e8b87ef0abeb29fb9f57d222f780a13dadb24",
+  "baselineReportSha256": "66518c956a60994586220ac151b09080e834b5e8c288d10da06e4b9ad87648f2",
+  "baselineLane": "PR #7706 focused eChart DAO, view, JSP and save tests on JDK 25 and H2 (638 tests)",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/CaseManagementNoteDAO.java": {
+      "executableLines": 8,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "98221608f38856f869877ce3cc870df364d895e3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/CaseManagementNoteDAOImpl.java": {
+      "executableLines": 411,
+      "lines": 70.31630170316302,
+      "instructions": 68.36734693877551,
+      "branches": 63.333333333333336,
+      "sourceBlob": "dc79d90dc4c2afe57f727d3dac7de4920e31bacc"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementEntry2Action.java": {
+      "executableLines": 3258,
+      "lines": 43.83057090239411,
+      "instructions": 44.96257534609525,
+      "branches": 38.425710293432694,
+      "sourceBlob": "df6acec477a2201170868187bcdc5346fa565165"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementView2Action.java": {
+      "executableLines": 1268,
+      "lines": 75.86750788643533,
+      "instructions": 75.2901597981497,
+      "branches": 60.78167115902965,
+      "sourceBlob": "96d85d3daaeaa9a7e07a2c1788d1040b02d15e23"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementViewAction.java": {
+      "executableLines": 244,
+      "lines": 50.0,
+      "instructions": 46.0431654676259,
+      "branches": 33.333333333333336,
+      "sourceBlob": "19b0763db5d4906da69902a12152dd2ab5b12f68"
+    }
+  }
+}
