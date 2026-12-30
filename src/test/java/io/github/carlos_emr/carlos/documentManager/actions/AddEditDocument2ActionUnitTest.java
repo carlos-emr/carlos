@@ -1064,6 +1064,7 @@ class AddEditDocument2ActionUnitTest extends CarlosUnitTestBase {
                 MockedStatic<EDocUtil> documents = mockStatic(EDocUtil.class)) {
             assertThat(action.html5MultiUpload()).isEqualTo(ActionSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+            assertThat(response.getHeader("oscar_error")).isEqualTo("Nieprawid?owa nazwa pliku");
             assertThat(URLDecoder.decode(response.getHeader("oscar_error_utf8"), StandardCharsets.UTF_8)).isEqualTo(reason);
             assertThat(response.getErrorMessage()).isEqualTo(reason);
             assertThat(request.getSession().getAttribute("preferredQueue")).isNull();

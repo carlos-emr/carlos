@@ -253,7 +253,7 @@ public class DocumentUploadService {
         try {
             incomingRoot = PathValidationUtils.validateConfiguredDirectory(
                     CarlosProperties.getInstance().getProperty("INCOMINGDOCUMENT_DIR"), "INCOMINGDOCUMENT_DIR");
-        } catch (SecurityException ex) {
+        } catch (SecurityException _) {
             logger.error("Incoming document upload failed: INCOMINGDOCUMENT_DIR is missing or invalid");
             return new DocumentUploadOutcome.Rejected(bundle.getString("dms.addDocument.errorNoWrite"));
         }
