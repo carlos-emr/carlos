@@ -123,7 +123,7 @@ public class EctAddMeasurementType2Action extends ActionSupport {
             dao.persist(mt);
 
 
-            String msg = getText("encounter.oscarMeasurements.AddMeasurementType.successful", "!");
+            String msg = getText("encounter.oscarMeasurements.AddMeasurementType.successful");
             messages.add(msg);
             request.setAttribute("messages", messages);
             MeasurementTypes mts = MeasurementTypes.getInstance();

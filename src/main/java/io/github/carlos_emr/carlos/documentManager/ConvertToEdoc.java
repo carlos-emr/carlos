@@ -485,6 +485,11 @@ public final class ConvertToEdoc {
         return document;
     }
 
+    /** Match the authored prefix before parsing adds an HTML5 doctype. */
+    public static boolean startsWithDoctype(String html) {
+        return html.trim().regionMatches(true, 0, "<!doctype", 0, 9);
+    }
+
     /**
      * Parses runtime eForm HTML into a Jsoup DOM without stripping unresolved resource tags.
      * Runtime eForms intentionally reference application-served assets such as
@@ -500,7 +505,7 @@ public final class ConvertToEdoc {
         }
 
         // DOCTYPE declarations are mandatory. HTML5 if none is declared.
-        if (!documentString.trim().toLowerCase().startsWith("<!doctype")) {
+        if (!startsWithDoctype(documentString)) {
             documentString = "<!DOCTYPE html>\n" + documentString;
         }
 

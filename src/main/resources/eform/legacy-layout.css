@@ -1,0 +1,15 @@
+@layer carlos-quirks {
+    :where(table) {
+        font-weight: initial;
+        font-style: initial;
+        font-variant: initial;
+        font-size: initial;
+        line-height: initial;
+        white-space: initial;
+        text-align: initial;
+    }
+    :where(input:not([type=image i]), textarea) { box-sizing: border-box; }
+    :where(form) { margin-block-end: 1em; }
+    :where(img[align=left i]) { margin-right: 3px; }
+    :where(img[align=right i]) { margin-left: 3px; }
+}
