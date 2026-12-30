@@ -290,7 +290,8 @@ public class AddPrevention2Action extends ActionSupport {
         addHashtoArray(extraData, request.getParameter("providerName"), "providerName");
 
         String brand = request.getParameter("cvcName");
-        if (brand != null && !brand.equals("-1")) {
+        if ("-1".equals(brand)) brand = null;
+        if (brand != null) {
             addHashtoArray(extraData, brand, "brandSnomedId");
         }
 
@@ -373,7 +374,7 @@ public class AddPrevention2Action extends ActionSupport {
         try {
             // Recheck the actual lot being persisted, including prefilled lots and catalogue
             // changes since the form opened. Never rely on the editable expiry field.
-            if (!deleting && expiredCvcLot(brand, lot, prevDate, id)) {
+            if (!deleting && expiredCvcLot(brand, snomedId, lot, prevDate, id)) {
                 closeClaim(claim);
                 return refuseSubmission("prevention.cvc.lotExpired");
             }
@@ -518,9 +519,10 @@ public class AddPrevention2Action extends ActionSupport {
         }
     }
 
-    private boolean expiredCvcLot(String brand, String lot, String date, String id) {
-        if (brand == null || brand.isBlank() || "-1".equals(brand) || lot == null || lot.isBlank()) return false;
-        CVCMedication medication = catalogue.getMedicationBySnomedConceptId(brand);
+    private boolean expiredCvcLot(String brand, String generic, String lot, String date, String id) {
+        String product = brand == null ? generic : brand;
+        if (product == null || product.isBlank() || lot == null || lot.isBlank()) return false;
+        CVCMedication medication = catalogue.getMedicationBySnomedConceptId(product);
         if (medication == null || medication.getLotNumberList() == null) return false;
 
         // Ignore time of day. A partial ISO date establishes expiry only if the entire
@@ -532,15 +534,13 @@ public class AddPrevention2Action extends ActionSupport {
             if (id == null) return true;
 
             // A catalogue correction must not prevent amending an unrelated field.
-            Map<String, String> stored = PreventionData.getPreventionKeyValues(id);
-            return !brand.equals(stored.get("brandSnomedId")) || !lot.equals(stored.get("lot"))
-                    || !day.equals(PreventionData.storedPreventionDate(Integer.parseInt(id)));
+            return !PreventionData.matchesRecordedLot(id, generic, brand, lot, day);
         }
         return false;
     }
 
     /**
-     * Answers a repeated or stale submission with 409 and a fixed, localized plain-text message.
+     * Answers a repeated, stale or expired-lot submission with 409 and a fixed, localized plain-text message.
      * Nothing was written by this request.
      */
     // FindSecBugs XSS_SERVLET: only fixed resource-bundle messages, served as non-sniffable plain text.

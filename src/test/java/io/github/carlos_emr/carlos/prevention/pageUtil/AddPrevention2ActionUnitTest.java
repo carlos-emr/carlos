@@ -22,6 +22,7 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
@@ -82,8 +83,14 @@ class AddPrevention2ActionUnitTest extends CarlosWebTestBase {
         mockRequest.setParameter("lot", "DATED");
     }
 
-    @Test void shouldRefuseExpiredCatalogueLot_evenWhenPostedExpiryIsLater() throws Exception {
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldRefuseExpiredCatalogueLot_evenWhenPostedExpiryIsLater(boolean branded) throws Exception {
         submitCatalogueLot("2022-02-01");
+        if (!branded) {
+            mockRequest.removeParameter("cvcName");
+            mockRequest.setParameter("snomedId", "123456");
+        }
         mockRequest.setParameter("expiryDate", "2030-01-31");
         assertThat(executeAction(new AddPrevention2Action())).isEqualTo("none");
         assertThat(mockResponse.getStatus()).isEqualTo(409);
@@ -93,8 +100,8 @@ class AddPrevention2ActionUnitTest extends CarlosWebTestBase {
     }
 
     @ParameterizedTest
-    @org.junit.jupiter.params.provider.CsvSource({"2022-01-30,DATED", "2022-01-31,DATED", "2026-04-07,UNDATED", "2026-04-07,''"})
-    void shouldSaveHistoricalBoundaryUndatedAndBlankLots(String date, String lot) throws Exception {
+    @CsvSource({"2022-01-30,DATED", "2022-01-31,DATED", "2026-04-07,UNDATED", "2026-04-07,''"})
+    void shouldSaveCatalogueLot_whenHistoricalOnExpiryUndatedOrBlank(String date, String lot) throws Exception {
         submitCatalogueLot(date);
         mockRequest.setParameter("lot", lot);
         data.when(() -> PreventionData.insertPreventionData(any(), any(), any(), any(), any(), any(),
@@ -107,7 +114,8 @@ class AddPrevention2ActionUnitTest extends CarlosWebTestBase {
     void shouldAllowOnlyUnchangedAdministration_whenCatalogueExpiryWasCorrected(String date) throws Exception {
         submitCatalogueLot(date);
         mockRequest.setParameter("id", "100");
-        data.when(() -> PreventionData.storedPreventionDate(100)).thenReturn("2026-04-07");
+        mockRequest.setParameter("snomedId", "123");
+        data.when(() -> PreventionData.matchesRecordedLot("100", "123", "123456", "DATED", "2026-04-07")).thenReturn(true);
         data.when(() -> PreventionData.getPreventionKeyValues("100")).thenReturn(Map.of(
                 "brandSnomedId", "123456", "lot", "DATED", "expiryDate", "2027-01-31"));
         data.when(() -> PreventionData.updatetPreventionData(eq("100"), any(), any(), any(), any(), any(), any(),

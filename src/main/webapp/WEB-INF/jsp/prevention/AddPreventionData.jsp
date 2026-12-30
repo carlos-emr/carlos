@@ -229,6 +229,9 @@
         String brandCode = request.getParameter("brandSnomedId");
         if (lotLookup) {
             CVCMedicationLotNumber medLot = cvcManager.findByLotNumber(loggedInInfo, addByLotNbr);
+            if (medLot != null && medLot.getExpiryDate() != null) {
+                expiryDate = medLot.expiryDay().toString();
+            }
             brandCode = medLot == null || medLot.getMedication() == null
                     ? null : medLot.getMedication().getSnomedCode();
         }
@@ -558,7 +561,6 @@
                 }
             }
 
-            //{"lotNumber":"M042476","expiryDate":{"date":22,"day":5,"hours":0,"minutes":0,"month":2,"nanos":0,"seconds":0,"time":1553227200000,"timezoneOffset":240,"year":119}}
 
             function escapeHtml(unsafe1) {
                 var unsafe = String(unsafe1);
@@ -570,27 +572,36 @@
                     .replace(/'/g, "&#039;");
             }
 
-            var startup = false, startup2 = false;
+            var lookupExpiry = '';
             var cvcLookupSequence = 0;
 
-            function changeCVCName() {
+            function changeCVCName(source) {
                 var cvcName = document.getElementById('cvcName');
-                if (!cvcName) return; // A generic without catalogue brands uses manual entry.
+                // A lot-number lookup can resolve to a generic with no brand picker.
+                // Check its known expiry even while waiting for (or without) a lot list.
+                const expiryField = document.getElementById('expiryDate');
+                lookupExpiry = source === 'lookup' && expiryField ? expiryField.defaultValue : '';
+                if (!cvcName) {
+                    checkCvcLots();
+                    return;
+                }
                 var lookupSequence = ++cvcLookupSequence;
                 document.getElementById('cvcLotWarning').hidden = true;
 
                 var snomedId = cvcName.value;
                 var lot = document.getElementById('lot');
                 var cvcLot = document.getElementById('cvcLot');
-                var expiryDate = document.getElementById('expiryDate');
                 var unknownName = document.getElementById('unknownName');
                 var name = document.getElementById('name');
 
                 if (snomedId == "-1") {
-                    lot.value = '';
+                    if (!source) {
+                        lot.value = '';
+                        expiryField.value = '';
+                    }
                     lot.style.display = '';
                     cvcLot.style.display = 'none';
-                    if (expiryDate) expiryDate.value = '';
+                    checkCvcLots();
                     if (unknownName) unknownName.style.display = '';
                 } else if (snomedId == "0") {
                     if (name) name.style.display = '';
@@ -598,18 +609,13 @@
                     if (unknownName) unknownName.style.display = 'none';
                     // Capture restoration state for this request. A later vaccine change must
                     // neither reuse the previous vaccine's lot nor consume its pending response.
-                    var restoringRecord = startup;
-                    var initialLot = startup2
-                        ? '<carlos:encode value='<%= addByLotNbr != null ? addByLotNbr : "" %>' context="javaScriptBlock"/>'
-                        : startup ? '<carlos:encode value='<%= extraData.get("lot") != null ? extraData.get("lot") : "" %>' context="javaScriptBlock"/>' : '';
-                    var initialExpiry = startup
-                        ? '<carlos:encode value='<%= extraData.get("expiryDate") != null ? extraData.get("expiryDate") : "" %>' context="javaScriptBlock"/>' : '';
-                    startup = startup2 = false;
+                    const initialLot = source ? lot.defaultValue : '';
                     lot.value = initialLot;
-                    if (expiryDate) expiryDate.value = initialExpiry;
+                    expiryField.value = source ? expiryField.defaultValue : '';
                     cvcLot.style.display = 'none';
                     cvcLot.innerHTML = '';
                     lot.style.display = '';
+                    checkCvcLots();
                     var formData = new URLSearchParams();
                     formData.append('method', 'getLotNumberAndExpiryDates');
                     formData.append('snomedConceptId', snomedId);
@@ -635,7 +641,7 @@
                             for (var x = 0; x < data.length; x++) {
                                 var item = data[x];
                                 // Use the clinic's calendar day, not the browser's local time.
-                                var output = item.expiryDate ? item.expiryDate.date : '';
+                                const output = item.expiryDate?.date || '';
 
                                 var opt = document.createElement('option');
                                 opt.value = item.lotNumber;
@@ -644,7 +650,7 @@
 
                                 if (item.lotNumber === initialLot) {
                                     opt.selected = true;
-                                    if (restoringRecord) opt.dataset.recorded = 'true';
+                                    if (source === 'edit') opt.dataset.recorded = 'true';
                                 }
                                 cvcLot.appendChild(opt);
                             }
@@ -653,9 +659,6 @@
                                 // catalogue. Keep its stored value instead of erasing it on save.
                                 cvcLot.style.display = 'none';
                                 lot.style.display = '';
-                            } else if (restoringRecord && initialLot) {
-                                // Keep the recorded expiry even if the catalogue now gives a different day.
-                                checkCvcLots();
                             } else {
                                 updateCvcLot();
                             }
@@ -674,17 +677,32 @@
                 }
             }
 
+            function updateManualCvcLot() {
+                if (!lookupExpiry) return;
+                const lot = document.getElementById('lot');
+                document.getElementById('expiryDate').value = lot.value.trim() === lot.defaultValue.trim() ? lookupExpiry : '';
+                checkCvcLots();
+            }
+
             function updateCvcLot() {
                 var cvcLot = document.getElementById('cvcLot');
                 var selected = cvcLot ? cvcLot.options[cvcLot.selectedIndex] : null;
-                document.getElementById('expiryDate').value = selected ? (selected.getAttribute('expiryDate') || '') : '';
+                const field = document.getElementById('expiryDate');
+                // Re-selecting the recorded lot must not replace its expiry after a catalogue correction.
+                field.value = selected?.dataset.recorded ? field.defaultValue : (selected?.getAttribute('expiryDate') || '');
                 checkCvcLots();
             }
 
             function checkCvcLots() {
                 const picker = document.getElementById('cvcLot');
-                if (!picker || picker.style.display === 'none') return true;
+                if (!picker) return true;
                 const date = document.getElementById('prevDate');
+                const warning = document.getElementById('cvcLotWarning');
+                if (picker.style.display === 'none') {
+                    const lot = document.getElementById('lot');
+                    warning.hidden = !(lookupExpiry && lot.value.trim() === lot.defaultValue.trim() && lookupExpiry < date.value);
+                    return warning.hidden;
+                }
                 for (const option of picker.options) {
                     const expiry = option.getAttribute('expiryDate');
                     const unchanged = option.dataset.recorded && date.value === date.defaultValue;
@@ -695,14 +713,15 @@
                 // A date change or lot-number lookup can leave a disabled option selected.
                 // Retain it visibly for correction rather than saving a different (or empty) lot.
                 const valid = !picker.options[picker.selectedIndex]?.disabled;
-                document.getElementById('cvcLotWarning').hidden = valid;
+                warning.hidden = valid;
                 return valid;
             }
 
             function handleFormSubmission(event) {
                 if (!validatePreventionDate()) return false;
                 if (event.submitter?.name !== 'delete' && !checkCvcLots()) {
-                    document.getElementById('cvcLot').focus();
+                    const picker = document.getElementById('cvcLot');
+                    (picker.style.display === 'none' ? document.getElementById('lot') : picker).focus();
                     return false;
                 }
                 copyLot();
@@ -724,8 +743,7 @@
                 if(foundByLotNumber) {
             %>
             document.addEventListener('DOMContentLoaded', function () {
-                startup2 = true;
-                changeCVCName();
+                changeCVCName('lookup');
             });
 
             <%
@@ -735,11 +753,10 @@
 
             <% if(existingPrevention != null && snomedId != null && existingPrevention.get("brandSnomedId") != null) { %>
             document.addEventListener('DOMContentLoaded', function () {
-                startup = true;
                 var cvcName = document.getElementById('cvcName');
                 if (cvcName) {
                     cvcName.value = '<carlos:encode value='<%= (String)existingPrevention.get("brandSnomedId") %>' context="javaScriptBlock"/>';
-                    changeCVCName();
+                    changeCVCName('edit');
                 }
             });
             <% } %>
@@ -1189,7 +1206,8 @@
                                 <div class="row g-2 align-items-center mb-1">
                                     <div class="col-sm-4"><label for="cvcLot" class="col-form-label col-form-label-sm"><fmt:message key="oscarprevention.addpreventiondata.lot"/></label></div>
                                     <div class="col-sm-8">
-                                <input type="text" class="form-control form-control-sm" name="lot" id="lot" value="<%=str(lot,"")%>" style="display:block"/>
+                                <input type="text" class="form-control form-control-sm" name="lot" id="lot" value="<%=str(lot,"")%>" style="display:block"
+                                       aria-describedby="cvcLotWarning" oninput="updateManualCvcLot()"/>
 
                                 <select onchange="javascript:updateCvcLot();" class="form-select form-select-sm" id="cvcLot" name="cvcLot"
                                         aria-describedby="cvcLotWarning" style="display:none;">
@@ -1202,7 +1220,7 @@
                                 <div class="col-sm-4"><label for="expiryDate" class="col-form-label col-form-label-sm"><fmt:message key="oscarprevention.addpreventiondata.expirydate"/></label></div>
                                 <div class="col-sm-8"><input type="text" class="form-control form-control-sm" name="expiryDate"
                                                                                 id="expiryDate"
-                                                                                value="<%=str((extraData.get("expiryDate")),"")%>"/></div>
+                                                                                value="<%=str(expiryDate,"")%>"/></div>
                             </div>
                             <% } %>
                             <div class="row g-2 align-items-center mb-1">

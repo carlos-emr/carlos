@@ -319,10 +319,13 @@ public class PreventionData {
         return prevention == null || prevention.isDeleted() ? null : prevention.getPreventionType();
     }
 
-    /** Recorded ISO administration date at its original precision, for an already authorized edit. */
-    public static String storedPreventionDate(int id) {
-        Prevention prevention = preventionDao.find(id);
-        return prevention == null || prevention.isDeleted() ? null : dateOf(prevention).getOriginalValue();
+    /** Whether an authorized edit retains the recorded vaccine, lot and date at its original precision. */
+    public static boolean matchesRecordedLot(String id, String generic, String brand, String lot, String day) {
+        Prevention prevention = preventionDao.find(Integer.parseInt(id));
+        if (prevention == null || prevention.isDeleted() || !Objects.equals(generic, prevention.getSnomedId())
+                || !day.equals(dateOf(prevention).getOriginalValue())) return false;
+        Map<String, String> stored = getPreventionKeyValues(id);
+        return Objects.equals(brand, stored.get("brandSnomedId")) && lot.equals(stored.get("lot"));
     }
 
     /** The owning patient demographic id of active prevention {@code id}, or null when missing or deleted. */
