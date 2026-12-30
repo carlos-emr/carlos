@@ -251,11 +251,11 @@ public class ExportForms2Action extends ActionSupport {
             add(zip, path + extension, data);
         } else if (policy.include()) {
             delivery = Delivery.INCLUDED_FOR_REVIEW;
-            audit.write(user, FormAudit.Event.EXPORTED, address, format + "-incomplete");
+            audit.write(user, FormAudit.Event.EXPORTED, address, format + ":incomplete");
             add(zip, "incomplete/" + path + extension, data);
         } else {
             delivery = Delivery.WITHHELD;
-            audit.write(user, FormAudit.Event.REFUSED, address, format + "-withheld");
+            audit.write(user, FormAudit.Event.REFUSED, address, format + ":withheld");
         }
         if (!omitted.isEmpty()) add(zip, path + "-omitted.txt", bytes(String.join("\n", omitted)));
         if (!missing.isEmpty()) add(zip, path + "-missing.txt", bytes(String.join("\n", missing)));

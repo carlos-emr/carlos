@@ -260,10 +260,10 @@ class ExportFormsUnitTest {
                     .doesNotContain("saved text", "Synthetic", "2021");
             if (include) {
                 assertThat(files.get("incomplete/" + path + ".xml")).contains("<who>Synthetic</who>").doesNotContain("<note>");
-                verify(run.audit).write(WebFixture.USER, FormAudit.Event.EXPORTED, address, "xml-trip-incomplete");
+                verify(run.audit).write(WebFixture.USER, FormAudit.Event.EXPORTED, address, "xml-trip:incomplete");
             } else {
                 assertThat(files).doesNotContainKey("incomplete/" + path + ".xml");
-                verify(run.audit).write(WebFixture.USER, FormAudit.Event.REFUSED, address, "xml-trip-withheld");
+                verify(run.audit).write(WebFixture.USER, FormAudit.Event.REFUSED, address, "xml-trip:withheld");
             }
         }
         assertThat(files.get("result.txt")).isEqualTo(include
