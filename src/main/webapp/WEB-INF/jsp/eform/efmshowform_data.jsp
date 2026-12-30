@@ -158,7 +158,8 @@
             source = new EFormSubmissionGuard.CopySource(sourceId, java.util.Set.copyOf(attachedLabIds),
                     attachedForms.stream().map(EctFormData.PatientForm::getFormId).collect(java.util.stream.Collectors.toSet()));
         }
-        eForm.setSubmissionToken(EFormSubmissionGuard.issue(session, eForm.getFid(), eForm.getDemographicNo(), source));
+        eForm.setSubmissionToken(EFormSubmissionGuard.issue(session, eForm.getFid(), eForm.getDemographicNo(),
+                source, eForm.measurementFields()));
     }
 
     /*
