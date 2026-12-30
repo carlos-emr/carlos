@@ -198,7 +198,7 @@ class ShippedBonusIndicatorCohortIntegrationTest {
         assertThat(summary(template)).isEqualTo(new Summary(1, 2));
         Map<String, String> list = column(template, "FOBT Prevention Status");
         assertThat(list.keySet()).containsExactly("FAKE-deleted", "FAKE-other", "FAKE-none");
-        assertThat(list.get("FAKE-deleted")).isEqualTo("normal");
+        assertThat(list).containsEntry("FAKE-deleted", "normal");
     }
 
     @ParameterizedTest(name = "{0}")
@@ -219,7 +219,7 @@ class ShippedBonusIndicatorCohortIntegrationTest {
         assertThat(summary(template)).isEqualTo(new Summary(0, 2));
         Map<String, String> list = column(template, "Status");
         assertThat(list.keySet()).containsExactly("FAKE-z", "FAKE-b", "FAKE-a");
-        assertThat(list.get("FAKE-b")).isEqualTo("Ineligible");
+        assertThat(list).containsEntry("FAKE-b", "Ineligible");
     }
 
     @ParameterizedTest(name = "{0} {1}")

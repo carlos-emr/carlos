@@ -33,6 +33,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
@@ -157,86 +158,86 @@ public class DocumentUploadServlet extends HttpServlet {
 
     private void storeAndForward(HttpServletRequest request, HttpServletResponse response,
                                  MohFileStore.RaUpload upload) throws IOException, ServletException {
-        String foldername = "", fileheader = "", forwardTo = "";
-        forwardTo = CarlosProperties.getInstance().getProperty("RA_FORWORD");
-        foldername = CarlosProperties.getInstance().getProperty("DOCUMENT_DIR");
-
-        String inboxFolder = CarlosProperties.getInstance().getProperty("ONEDT_INBOX");
-        String archiveFolder = CarlosProperties.getInstance().getProperty("ONEDT_ARCHIVE");
-
-        if (forwardTo == null || forwardTo.length() < 1)
+        CarlosProperties properties = CarlosProperties.getInstance();
+        String forwardTo = properties.getProperty("RA_FORWORD");
+        if (forwardTo == null || forwardTo.isEmpty()) {
             return;
+        }
 
+        String documentFolder = properties.getProperty("DOCUMENT_DIR");
+        String inboxFolder = properties.getProperty("ONEDT_INBOX");
         String providedFilename = request.getParameter("filename");
+        String storedName;
         if (providedFilename != null) {
-            fileheader = storeNamedFile(URLDecoder.decode(providedFilename, "UTF-8"),
-                    upload, foldername, inboxFolder, archiveFolder);
-            if (fileheader.isEmpty()) {
-                // The RA page then says the file was not imported, rather than a blank page.
+            storedName = storeNamedFile(URLDecoder.decode(providedFilename, StandardCharsets.UTF_8),
+                    upload, documentFolder, inboxFolder, properties.getProperty("ONEDT_ARCHIVE"));
+            if (storedName.isEmpty()) {
                 request.setAttribute(IMPORT_FAILED_ATTRIBUTE, Boolean.TRUE);
             }
         } else {
-
-            boolean uploadNotStored = false;
-            try {
-                for (Part part : request.getParts()) {
-                    String submittedFilename = part.getSubmittedFileName();
-                    if (submittedFilename == null || submittedFilename.isEmpty()) {
-                        continue;
-                    }
-
-                    try {
-                        // Use PathValidationUtils to sanitize and validate the destination path
-                        File documentDir = new File(foldername);
-                        String requestedName = PathValidationUtils.validatePath(submittedFilename, documentDir).getName();
-
-                        Path spool = spool(part);
-                        try {
-                            // The name is recorded only once the file is stored under it: naming a
-                            // file that was not written would import whatever older file has it.
-                            String storedName = MohFileStore.storeWithoutOverwriting(
-                                    spool, requestedName, documentDir, upload);
-                            fileheader = storedName;
-
-                            if (CarlosProperties.getInstance().isPropertyActive("moh_file_management_enabled")) {
-                                // The file is stored and will import; only its inbox copy can be missing.
-                                MohFileStore.InboxCopy copy = copyToInbox(upload, spool, storedName, inboxFolder);
-                                if (copy == MohFileStore.InboxCopy.NAME_TAKEN) {
-                                    request.setAttribute(INBOX_NAME_TAKEN_ATTRIBUTE, Boolean.TRUE);
-                                } else if (copy == MohFileStore.InboxCopy.FAILED) {
-                                    request.setAttribute(INBOX_COPY_FAILED_ATTRIBUTE, Boolean.TRUE);
-                                }
-                            }
-                        } finally {
-                            Files.deleteIfExists(spool);
-                        }
-                    } catch (SecurityException e) {
-                        MiscUtils.getLogger().error("Invalid uploaded filename: {}", LogSafe.sanitize(submittedFilename), e);
-                        uploadNotStored = true;
-                        continue;
-                    } catch (IOException e) {
-                        MiscUtils.getLogger().error("Error processing file: {}", LogSafe.sanitize(submittedFilename), e);
-                        uploadNotStored = true;
-                        continue;
-                    }
-                }
-            } catch (Exception e) {
-                MiscUtils.getLogger().error("Error", e);
-                uploadNotStored = true;
-            }
-            if (uploadNotStored) {
-                // Also when another file in the request was stored: the file that failed was
-                // not imported, and the page must not read as if every upload had been.
-                request.setAttribute(IMPORT_FAILED_ATTRIBUTE, Boolean.TRUE);
-            }
+            storedName = storeUploadedParts(request, upload, documentFolder, inboxFolder);
         }
 
         DocumentBean documentBean = new DocumentBean();
         request.setAttribute("documentBean", documentBean);
         request.setAttribute(MohFileStore.RaUpload.class.getName(), upload);
-        documentBean.setFilename(fileheader);
+        documentBean.setFilename(storedName);
         RequestDispatcher dispatch = getServletContext().getRequestDispatcher(forwardTo);
         dispatch.forward(request, response);
+    }
+
+    /** Forward the last stored file and flag the request if any selected part failed. */
+    private static String storeUploadedParts(HttpServletRequest request, MohFileStore.RaUpload upload,
+                                             String documentFolder, String inboxFolder) {
+        String storedName = "";
+        boolean failed = false;
+        try {
+            File documentDir = new File(documentFolder);
+            for (Part part : request.getParts()) {
+                String submitted = part.getSubmittedFileName();
+                if (submitted == null || submitted.isEmpty()) {
+                    continue;
+                }
+                try {
+                    String requested = PathValidationUtils.validatePath(submitted, documentDir).getName();
+                    Path spool = spool(part);
+                    try {
+                        // Only a completed write may select a name for import. An older file may own it.
+                        storedName = MohFileStore.storeWithoutOverwriting(spool, requested, documentDir, upload);
+                        copyToInboxIfEnabled(request, upload, spool, storedName, inboxFolder);
+                    } finally {
+                        Files.deleteIfExists(spool);
+                    }
+                } catch (SecurityException e) {
+                    MiscUtils.getLogger().error("Invalid uploaded filename: {}", LogSafe.sanitize(submitted), e);
+                    failed = true;
+                } catch (IOException e) {
+                    MiscUtils.getLogger().error("Error processing file: {}", LogSafe.sanitize(submitted), e);
+                    failed = true;
+                }
+            }
+        } catch (Exception e) {
+            MiscUtils.getLogger().error("Error processing multipart upload", e);
+            failed = true;
+        }
+        if (failed) {
+            request.setAttribute(IMPORT_FAILED_ATTRIBUTE, Boolean.TRUE);
+        }
+        return storedName;
+    }
+
+    /** The document is already stored for import. Report a missing inbox copy separately. */
+    private static void copyToInboxIfEnabled(HttpServletRequest request, MohFileStore.RaUpload upload,
+                                             Path spool, String storedName, String inboxFolder) {
+        if (!CarlosProperties.getInstance().isPropertyActive("moh_file_management_enabled")) {
+            return;
+        }
+        MohFileStore.InboxCopy copy = copyToInbox(upload, spool, storedName, inboxFolder);
+        if (copy == MohFileStore.InboxCopy.NAME_TAKEN) {
+            request.setAttribute(INBOX_NAME_TAKEN_ATTRIBUTE, Boolean.TRUE);
+        } else if (copy == MohFileStore.InboxCopy.FAILED) {
+            request.setAttribute(INBOX_COPY_FAILED_ATTRIBUTE, Boolean.TRUE);
+        }
     }
 
     /**
