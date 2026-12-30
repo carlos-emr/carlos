@@ -26,6 +26,7 @@ package io.github.carlos_emr.carlos.hospitalReportManager;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.only;
@@ -128,7 +129,7 @@ class HrmRoutingAndDisplayUnitTest {
         DemographicManager patients = mock(DemographicManager.class);
         HRMDocumentToProviderDao routes = mock(HRMDocumentToProviderDao.class);
         SecurityException denied = new SecurityException("Demographic read denied");
-        Mockito.doThrow(denied).when(patients).checkPrivilege(info, SecurityInfoManager.READ);
+        doThrow(denied).when(patients).checkPrivilege(info, SecurityInfoManager.READ);
 
         try (MockedStatic<SpringUtils> spring = Mockito.mockStatic(SpringUtils.class)) {
             spring.when(() -> SpringUtils.getBean(DemographicManager.class)).thenReturn(patients);

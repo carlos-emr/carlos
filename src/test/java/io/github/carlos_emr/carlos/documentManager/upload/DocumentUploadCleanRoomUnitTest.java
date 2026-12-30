@@ -73,6 +73,10 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -370,34 +374,83 @@ class DocumentUploadCleanRoomUnitTest extends CarlosUnitTestBase {
         }
     }
 
-    @Test
-    void shouldReturn403BeforeWritingBytes_whenNamedQueueDeniedOnStandardUpload(@TempDir Path tempRoot) throws Exception {
-        Path docDir = Files.createDirectory(tempRoot.resolve("docs"));
-        CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", docDir.toString());
+    @ParameterizedTest
+    @ValueSource(strings = {UserProperty.PENDINGDOCS, UserProperty.INCOMINGDOCS})
+    void shouldReturn403BeforeWritingBytes_whenNamedQueueDenied(String destination, @TempDir Path tempRoot)
+            throws Exception {
+        assertUploadRefused(tempRoot, destination, "9", "report.pdf", 403,
+                "Vous n\u2019avez pas acc\u00e8s \u00e0 cette file de documents.");
+        verify(securityInfoManager).hasPrivilege(loggedInInfo, "_queue.9", "r", (String) null);
+    }
 
-        Path uploadTmp = Files.createTempFile("carlos-upload-q403-", ".pdf");
-        Files.write(uploadTmp, MINIMAL_PDF);
-        try {
-            request.setMethod("POST");
-            request.setParameter("destination", UserProperty.PENDINGDOCS);
-            request.setParameter("queue", "9");
-            request.addPreferredLocale(Locale.FRENCH);
-            when(securityInfoManager.hasPrivilege(loggedInInfo, "_edoc", "w", null)).thenReturn(true);
-            when(securityInfoManager.hasPrivilege(loggedInInfo, "_queue.9", "r", (String) null)).thenReturn(false);
+    @ParameterizedTest
+    @CsvSource({"pendingDocs, .hidden.pdf", "incomingDocs,", "incomingDocs, ''", "incomingDocs, folder/",
+            "incomingDocs, ***", "incomingDocs, scan.@.pdf"})
+    void shouldRejectInvalidFilenameBeforeStorage(String destination, String filename, @TempDir Path tempRoot)
+            throws Exception {
+        // Validation errors use the uploader's HTTP 200 error payload. The last name becomes scan..pdf.
+        assertUploadRefused(tempRoot, destination, "1", filename, 200, "Nom de fichier non valide");
+    }
 
+    private void assertUploadRefused(Path root, String destination, String queue, String filename,
+            int status, String error) throws Exception {
+        Path storage = Files.createDirectory(root.resolve("docs"));
+        CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", storage.toString());
+        CarlosProperties.getInstance().setProperty("INCOMINGDOCUMENT_DIR", storage.toString());
+        Path staged = Files.write(root.resolve("scan.pdf"), MINIMAL_PDF);
+        request.setMethod("POST");
+        request.setParameter("destination", destination);
+        request.setParameter("destFolder", "Mail");
+        request.setParameter("queue", queue);
+        request.getSession().setAttribute("preferredQueue", "3");
+        request.addPreferredLocale(Locale.FRENCH);
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_edoc", "w", null)).thenReturn(true);
+
+        DocumentIntakeUpload2Action action = new DocumentIntakeUpload2Action();
+        action.withUploadedFiles(List.of(mockUploadedFile("filedata", staged.toFile(), filename)));
+        action.execute();
+
+        assertThat(response.getStatus()).isEqualTo(status);
+        assertThat(JSON.readTree(response.getContentAsString()).get(0).path("error").asText()).isEqualTo(error);
+        assertThat(storage).isEmptyDirectory();
+        assertThat(request.getSession().getAttribute("preferredQueue")).isEqualTo("3");
+        verifyNoInteractions(providerInboxRoutingDao, queueDocumentLinkDao);
+        verify(nioFileManager).deleteTempFile(staged.toRealPath().toString());
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = "9")
+    void shouldReplaceStaleQueuePreference_whenPendingUploadSucceeds(String queue, @TempDir Path root)
+            throws Exception {
+        Path storage = Files.createDirectory(root.resolve("docs"));
+        CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", storage.toString());
+        Path staged = Files.write(root.resolve("scan.pdf"), MINIMAL_PDF);
+        request.setMethod("POST");
+        request.setParameter("destination", UserProperty.PENDINGDOCS);
+        request.getSession().setAttribute("preferredQueue", "3");
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_edoc", "w", null)).thenReturn(true);
+        if (queue != null) {
+            request.setParameter("queue", queue);
+            when(securityInfoManager.hasPrivilege(loggedInInfo, "_queue.9", "r", (String) null)).thenReturn(true);
+        }
+
+        try (var documents = mockStatic(EDocUtil.class)) {
+            documents.when(() -> EDocUtil.addDocumentSQL(any(EDoc.class))).thenReturn("777");
             DocumentIntakeUpload2Action action = new DocumentIntakeUpload2Action();
-            action.withUploadedFiles(List.of(mockUploadedFile("filedata", uploadTmp.toFile(), "report.pdf")));
+            action.withUploadedFiles(List.of(mockUploadedFile("filedata", staged.toFile(), "scan.pdf")));
             action.execute();
 
-            assertThat(response.getStatus()).isEqualTo(403);
-            // The page shows this reason, so it is in the user's language.
-            assertThat(JSON.readTree(response.getContentAsString()).get(0).path("error").asText())
-                    .isEqualTo("Vous n\u2019avez pas acc\u00e8s \u00e0 cette file de documents.");
-            try (var files = Files.list(docDir)) {
-                assertThat(files.toList()).isEmpty();
+            assertThat(response.getStatus()).isEqualTo(200);
+            JsonNode result = JSON.readTree(response.getContentAsString()).get(0);
+            assertThat(result.path("name").asText()).isEqualTo("scan.pdf");
+            assertThat(result.has("warning")).isFalse();
+            assertThat(request.getSession().getAttribute("preferredQueue")).isEqualTo(queue);
+            if (queue == null) {
+                verifyNoInteractions(queueDocumentLinkDao);
+            } else {
+                verify(queueDocumentLinkDao).addActiveQueueDocumentLink(9, 777);
             }
-        } finally {
-            Files.deleteIfExists(uploadTmp);
         }
     }
 
