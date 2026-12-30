@@ -7,6 +7,7 @@ import io.github.carlos_emr.carlos.commn.dao.MdsZMNDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextMessage;
 import io.github.carlos_emr.carlos.commn.model.MdsMSH;
+import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.Factory;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandler;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -243,7 +244,13 @@ class CommonLabTestValuesUnitTest extends CarlosUnitTestBase {
         when(createAndRegisterMock(Hl7TextMessageDao.class).find(901)).thenReturn(message);
         when(createAndRegisterMock(MeasurementDao.class).findLabNumbers(17, "LOC01")).thenReturn(List.of("901"));
 
-        var history = CommonLabTestValues.findTestHistory("HL7", 17, "LOC01", "LOC01");
+        when(createAndRegisterMock(PatientLabRoutingDao.class).findByDemographicAndLabType(17, "HL7"))
+                .thenReturn(List.of(new PatientLabRouting(901, "HL7", 17)));
+        var choices = CommonLabTestValues.findUniqueLabsForPatientHL7Text("17");
+        assertThat(choices).extracting(choice -> choice.get("testName")).containsExactly("LOC01", "Panel B");
+        var selected = choices.getFirst();
+        var history = CommonLabTestValues.findTestHistory("HL7", 17,
+                (String) selected.get("testName"), (String) selected.get("identCode"));
         assertThat(history.hasUnmatchedResults()).isTrue();
         assertThat(history.values()).extracting(row -> row.get("result")).containsExactly("11");
         assertThat(CommonLabTestValues.findValuesForTest("HL7", 17, "Panel B", "LOC01"))

@@ -189,14 +189,17 @@ public class CommonLabTestValues {
         PatientLabRoutingDao dao = SpringUtils.getBean(PatientLabRoutingDao.class);
         for (PatientLabRouting p : dao.findByDemographicAndLabType(ConversionUtils.fromIntString(demographic), "HL7")) {
             MessageHandler h = Factory.getHandler("" + p.getLabNo());
+            if (h == null) continue;
             for (int i = 0; i < h.getOBRCount(); i++) {
                 for (int j = 0; j < h.getOBXCount(i); j++) {
 
                     String status = h.getOBXResultStatus(i, j);
                     if (status.equals("DNS") || status.equals("P") || status.equals("Pending")) continue;
 
+                    String name = MessageHandler.displayName(h, i, j, "");
+                    if (name.isBlank()) continue;
                     Hashtable<String, Serializable> t = new Hashtable<String, Serializable>();
-                    t.put("testName", h.getOBXName(i, j));
+                    t.put("testName", name);
                     t.put("labType", "HL7");
                     t.put("title", ""); //TODO... not sure what title should be
                     t.put("identCode", h.getOBXIdentifier(i, j));

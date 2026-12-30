@@ -107,7 +107,8 @@ public class LabDisplayHelper {
             for (int j = 0; j < OBRCount; j++) {
                 int obxCount = handler.getOBXCount(j);
                 for (int k = 0; k < obxCount; k++) {
-                    String obxName = handler.getOBXName(j, k);
+                    String obxName = MessageHandler.displayName(handler, j, k, "");
+                    if (obxName.isBlank()) continue;
                     String identifier = handler.getOBXIdentifier(j, k);
                     ArrayList<Map<String, Serializable>> storedValues = CommonLabTestValues.findValuesForTest(lab.labType, demographicId, obxName, identifier);
                     mapOfTestValues.put(identifier, storedValues);
