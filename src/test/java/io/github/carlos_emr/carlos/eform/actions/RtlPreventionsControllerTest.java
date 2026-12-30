@@ -22,23 +22,29 @@
 package io.github.carlos_emr.carlos.eform.actions;
 
 import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.model.Prevention;
 import io.github.carlos_emr.carlos.managers.PreventionManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
 import io.github.carlos_emr.carlos.prevention.PreventionDateService;
 
+import jakarta.servlet.http.HttpServletResponse;
+import org.apache.logging.log4j.Level;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.*;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.GregorianCalendar;
@@ -154,6 +160,79 @@ class RtlPreventionsControllerTest extends CarlosUnitTestBase {
             action.execute(mockRequest, mockResponse);
 
             verify(mockSecurityInfoManager).hasPrivilege(any(LoggedInInfo.class), eq("_eform"), eq("r"), isNull());
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/eform/rtlPreventions", "/eform/rtlPreventions.do"})
+    void shouldShowTheRefusalPage_whenThePreventionManagerRefusesTheRequest(String address) throws Exception {
+        when(mockPreventionManager.getPreventionsByDemographicNo(mockLoggedInInfo, 123))
+                .thenThrow(new SecurityException("missing required sec object (_prevention)"));
+
+        try (var pages = PageServletFixture.withRegisteredMocks(RtlPreventionsController.class)) {
+            var request = pages.signedIn("GET", address);
+            request.setParameter("demographic_no", "123");
+
+            var reply = pages.send(request);
+
+            verify(mockSecurityInfoManager).hasPrivilege(mockLoggedInInfo, "_eform", "r", null);
+            verify(mockPreventionManager).getPreventionsByDemographicNo(mockLoggedInInfo, 123);
+            verifyNoInteractions(partialDates);
+            assertThat(reply.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
+            assertThat(reply.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/error/securityError.jsp");
+            assertThat(reply.getContentAsByteArray()).isEmpty();
+        }
+    }
+
+    @Test
+    void shouldKeepTheServerError_whenRetrievingPreventionsFails() throws Exception {
+        mockRequest.setParameter("demographic_no", "123");
+        var failure = new IllegalStateException("FAKE retrieval failure");
+        when(mockPreventionManager.getPreventionsByDemographicNo(mockLoggedInInfo, 123)).thenThrow(failure);
+
+        assertFailedResponse(mockResponse, failure);
+        assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+        assertThat(mockResponse.getErrorMessage()).isEqualTo("Unable to retrieve prevention data");
+        assertThat(mockResponse.getContentAsByteArray()).isEmpty();
+        verifyNoInteractions(partialDates);
+    }
+
+    static Stream<Arguments> writerFailures() {
+        return Stream.of(
+                Arguments.of(new IOException("FAKE writer failure"), false),
+                Arguments.of(new IOException("FAKE committed writer failure"), true),
+                Arguments.of(new SecurityException("FAKE writer failure"), false));
+    }
+
+    @ParameterizedTest
+    @MethodSource("writerFailures")
+    void shouldKeepOutputFailuresSeparateFromPreventionRefusals(Exception failure, boolean committed) throws Exception {
+        mockRequest.setParameter("demographic_no", "123");
+        when(mockPreventionManager.getPreventionsByDemographicNo(mockLoggedInInfo, 123)).thenReturn(List.of());
+        var reply = mock(HttpServletResponse.class);
+        when(reply.getWriter()).thenThrow(failure);
+        when(reply.isCommitted()).thenReturn(committed);
+
+        assertFailedResponse(reply, failure);
+        verify(reply).getWriter();
+        if (committed) {
+            verify(reply, never()).sendError(anyInt());
+            verify(reply, never()).sendError(anyInt(), anyString());
+        } else {
+            verify(reply).sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Unable to retrieve prevention data");
+        }
+    }
+
+    private void assertFailedResponse(HttpServletResponse reply, Exception failure) throws IOException {
+        try (LogCapture logs = LogCapture.forLogger(RtlPreventionsController.class)) {
+            assertThat(action.execute(mockRequest, reply)).isEqualTo(PageSupport.NONE);
+            assertThat(logs.events()).filteredOn(event -> event.getLevel() == Level.ERROR)
+                    .singleElement().satisfies(event -> {
+                        assertThat(event.getThrown()).isNull();
+                        assertThat(event.getMessage().getFormattedMessage())
+                                .contains(failure.getClass().getName(), "\n  at io.github.carlos_emr.carlos.")
+                                .doesNotContain(failure.getMessage());
+                    });
         }
     }
 

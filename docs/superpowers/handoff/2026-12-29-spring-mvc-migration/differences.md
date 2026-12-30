@@ -9,7 +9,7 @@ Every change that a clinic, an administrator or a developer can notice is writte
 
 **How a number becomes a row there.** While a module is worked on, its differences have numbers of their own, such as `rx-1`, in `differences/<module>.md` and in `tables/later/<module>.tsv` (the
 comparison of both versions reads them there). When the module is merged, each entry that somebody can notice becomes a row of the page with the next free number; an entry that
-nobody can notice gets none. The rows are renumbered once, at the end. The older numbers with D come from one common list; the next free one is D158.
+nobody can notice gets none. The rows are renumbered once, at the end. The older numbers with D come from one common list; the next free one is D159.
 
 ## Numbers that are rows already (D-number → row)
 
@@ -186,6 +186,10 @@ D156. The appointment form could fail to render the manual review flag and post 
 ## Adding a tickler
 
 D157. The add page could display a server error when the manager refused a save. It now returns the standard 403 refusal page. Storage failures still return 500. `DbTicklerAddControllerUnitTest` covers both refusal types and a storage failure through the page servlet. It also checks that the storage error log identifies the exception type and location without recording the exception message.
+
+## Rich Text Letter preventions
+
+D158. The Preventions button could show a server error when the prevention manager refused a request. Both `/eform/rtlPreventions` and the installed `/eform/rtlPreventions.do` alias now return the standard 403 refusal page in that case. `RtlPreventionsControllerTest` checks both addresses and verifies that unrelated retrieval and output failures still return 500 when the response can be changed. It also checks that the error log identifies the exception type and location without recording the exception message.
 
 ## Test fixtures
 

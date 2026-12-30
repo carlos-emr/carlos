@@ -39,6 +39,7 @@ import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.model.Prevention;
 import io.github.carlos_emr.carlos.managers.PreventionManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
 import io.github.carlos_emr.carlos.prevention.PreventionDateService;
@@ -120,10 +121,18 @@ public class RtlPreventionsController extends PageSupport {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid demographic_no");
             return NONE;
         }
-        try {
-            // PreventionManager enforces circle-of-care access via loggedInInfo
-            List<Prevention> preventions = preventionManager.getPreventionsByDemographicNo(loggedInInfo, demographicNo);
 
+        List<Prevention> preventions;
+        try {
+            preventions = preventionManager.getPreventionsByDemographicNo(loggedInInfo, demographicNo);
+        } catch (SecurityException refusal) {
+            // Let the page servlet answer the prevention manager's refusal before writing any HTML.
+            throw refusal;
+        } catch (RuntimeException failure) {
+            return failed(response, failure);
+        }
+
+        try {
             // Build HTML table of active preventions. This HTML is inserted directly
             // into the RTL editor iframe by the client-side doHtml() function.
             StringBuilder html = new StringBuilder();
@@ -154,12 +163,16 @@ public class RtlPreventionsController extends PageSupport {
             try (PrintWriter out = response.getWriter()) {
                 out.print(html.toString());
             }
-        } catch (Exception e) {
-            logger.error("Failed to retrieve prevention data", e);
-            // Guard against IllegalStateException if response was partially written
-            if (!response.isCommitted()) {
-                response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Unable to retrieve prevention data");
-            }
+        } catch (Exception failure) {
+            return failed(response, failure);
+        }
+        return NONE;
+    }
+
+    private static String failed(HttpServletResponse response, Exception failure) throws IOException {
+        logger.error("Failed to serve prevention data: {}", LogSafe.exceptionTrace(failure));
+        if (!response.isCommitted()) {
+            response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Unable to retrieve prevention data");
         }
         return NONE;
     }
