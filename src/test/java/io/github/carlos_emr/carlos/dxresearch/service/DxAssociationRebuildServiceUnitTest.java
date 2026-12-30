@@ -23,8 +23,12 @@ import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.DxDao;
 import io.github.carlos_emr.carlos.commn.dao.DxresearchDAO;
 import io.github.carlos_emr.carlos.commn.model.DxAssociation;
+import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.mockito.MockedStatic;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -67,9 +71,16 @@ class DxAssociationRebuildServiceUnitTest {
     private LoggedInInfo admin;
     private PlatformTransactionManager transactions;
     private DxAssociationRebuildService service;
+    private MockedStatic<LogAction> audit;
+
+    @AfterEach
+    void closeAuditMock() {
+        audit.close();
+    }
 
     @BeforeEach
     void setUp() {
+        audit = org.mockito.Mockito.mockStatic(LogAction.class);
         issues = mock(CaseManagementIssueDAO.class);
         issueDao = mock(IssueDAO.class);
         dxDao = mock(DxDao.class);
@@ -92,6 +103,8 @@ class DxAssociationRebuildServiceUnitTest {
 
         assertThat(service.rebuildAssociatedDiagnoses(admin)).isEqualTo(1);
 
+        audit.verify(() -> LogAction.addLogStrict(admin, LogConst.UPDATE, "DxResearch", null, null,
+                "rebuild associations matchedIssues=1"));
         InOrder order = inOrder(transactions, registry, issues, charts);
         order.verify(transactions).getTransaction(argThat(TransactionDefinition::isReadOnly));
         order.verify(registry).findAssociationEntries();
@@ -104,6 +117,17 @@ class DxAssociationRebuildServiceUnitTest {
         order.verify(transactions).commit(any());
         verify(charts, never()).saveToDx(any(LoggedInInfo.class), org.mockito.ArgumentMatchers.eq("102"), anyString(),
                 anyString(), anyBoolean());
+    }
+
+    @Test
+    void shouldRollBackTheRebuild_whenAuditFails() {
+        audit.when(() -> LogAction.addLogStrict(admin, LogConst.UPDATE, "DxResearch", null, null,
+                "rebuild associations matchedIssues=0")).thenThrow(new IllegalStateException("audit failed"));
+
+        assertThatThrownBy(() -> service.rebuildAssociatedDiagnoses(admin))
+                .isInstanceOf(IllegalStateException.class).hasMessage("audit failed");
+        verify(transactions).rollback(any());
+        verify(transactions, times(1)).commit(any()); // only the initial read
     }
 
     @Test
