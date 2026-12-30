@@ -33,8 +33,10 @@ import static org.mockito.Mockito.when;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramDao;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteLinkDAO;
+import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementIssue;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNoteLink;
+import io.github.carlos_emr.carlos.casemgmt.model.Issue;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.casemgmt.web.formbeans.CaseManagementEntryFormBean;
 import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
@@ -214,6 +216,87 @@ class GroupNoteVersionsJspIntegrationTest {
         assertThat(html.getElementById("txt712").text()).isEqualTo(preview);
         assertThat(html.getElementById("full713").val()).isEqualTo("true");
         assertThat(html.getElementById("txt713").text()).isEqualTo(preview + " recent details");
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldRenderOneProfileNoteOnTheSecondPage_withOrWithoutAnObservationDate(boolean dated) throws Exception {
+        Issue history = new Issue();
+        history.setCode("MedHistory");
+        history.setDescription("FAKE medical history");
+        CaseManagementIssue assignment = new CaseManagementIssue();
+        assignment.setIssue(history);
+        CaseManagementNote note = new CaseManagementNote();
+        note.setId(721L);
+        note.setDemographic_no(PATIENT);
+        note.setProviderNo(PROVIDER);
+        note.setNote("FAKE profile text");
+        note.setSigned(true);
+        note.setRevision("2");
+        note.setObservation_date(dated ? new Date() : null);
+        NoteDisplayLocal display = new NoteDisplayLocal(null, note, List.of(assignment));
+
+        Document html = renderNextBatch(1, List.of(display));
+
+        assertThat(html.select(".note-contents").eachAttr("id")).containsExactly("n721");
+        Element text = html.expectFirst("#nc11 #n721 #txt721");
+        assertThat(text.attr("name")).isEqualTo("expandableReadonlyNoteText");
+        assertThat(text.text()).isEqualTo("FAKE profile text");
+        Element historyLink = html.expectFirst("#n721 [data-note-action=history]");
+        assertThat(historyLink.attr("data-note-id")).isEqualTo("721");
+        assertThat(historyLink.text()).isEqualTo("2");
+        String date = html.expectFirst("#obs721").text();
+        if (dated) {
+            assertThat(date).isNotBlank().isNotEqualTo("N/A");
+        } else {
+            assertThat(date).isEqualTo("N/A");
+        }
+    }
+
+    @Test
+    void shouldRenderTheLinkedFormOnItsOwnPage_withoutReopeningTheEditor() throws Exception {
+        when(NOTE_LINKS.getLastLinksByNote(List.of(722L))).thenReturn(Map.of(
+                722L, new CaseManagementNoteLink(CaseManagementNoteLink.EFORMDATA, 46L, 722L)));
+
+        Document html = renderNextBatch(1, List.of(local(722, "FAKE linked form")));
+
+        assertThat(html.select(".note-contents").eachAttr("id")).containsExactly("nEFORM722");
+        assertThat(html.expectFirst("#nc11 #txtEFORM722").text()).isEqualTo("FAKE linked form");
+        assertThat(html.expectFirst("#nEFORM722 [data-note-action=eform]").attr("data-url"))
+                .endsWith("/eform/efmshowform_data?fdid=46");
+    }
+
+    @Test
+    void shouldFinishTheBatch_whenTheNextPageIsEmpty() throws Exception {
+        Document html = renderNextBatch(2, List.of());
+
+        assertThat(html.select(".note, .note-contents")).isEmpty();
+    }
+
+    /** The controller supplies the selected slice and marks a subsequent page with moreNotes. */
+    private static Document renderNextBatch(int offset, List<NoteDisplay> selected) throws Exception {
+        var response = server.request(NOTES)
+                .parameter("method", "viewNotesOpt")
+                .parameter("demographicNo", PATIENT)
+                .parameter("providerNo", PROVIDER)
+                .parameter("offset", String.valueOf(offset))
+                .parameter("numToReturn", "1")
+                .render(request -> {
+                    openChart(request, selected);
+                    request.setAttribute("moreNotes", true);
+                }).assertOk();
+
+        assertThat(response.body().stripTrailing()).endsWith("<!--carlos-note-batch-end-->");
+        Document html = response.document();
+        assertThat(html.select("[data-note-batch]")).hasSize(1);
+        Element batch = html.expectFirst("[data-note-batch]");
+        assertThat(batch.attr("data-offset")).isEqualTo(String.valueOf(offset));
+        assertThat(batch.attr("data-size")).isEqualTo(String.valueOf(selected.size()));
+        assertThat(batch.attr("data-max-id")).isEqualTo(selected.isEmpty() ? "0" : "11");
+        assertThat(batch.attr("data-initial")).isEqualTo("false");
+        assertThat(batch.attr("data-found")).isEqualTo("false");
+        assertThat(html.select("textarea[name=caseNote_note], #noteIssues, [role=alert]")).isEmpty();
+        return html;
     }
 
     private static NoteDisplayLocal local(long id, String text) {
