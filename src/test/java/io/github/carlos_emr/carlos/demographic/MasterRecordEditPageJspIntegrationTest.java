@@ -650,6 +650,18 @@ class MasterRecordEditPageJspIntegrationTest {
     }
 
     @Test
+    void shouldCarryVisitToChart_whenMasterRecordOpenedFromSchedule() throws Exception {
+        var html = server.request(PAGE).parameter("demographic_no", PATIENT)
+                .render(request -> {
+                    prepareMasterRecord(request);
+                    request.setAttribute("appointment", "501");
+                }).assertOk().document();
+
+        assertThat(html.expectFirst("a[data-popup=chart]").attr("href"))
+                .contains("/encounter/IncomingEncounter", "&appointmentNo=501&", "&demographicNo=" + PATIENT + "&");
+    }
+
+    @Test
     void shouldRenderEncodedPatientContextAndToolbar_whenOpeningTheMasterRecord() throws Exception {
         var html = openMasterRecord();
         var banner = html.selectFirst(".TopStatusBar");

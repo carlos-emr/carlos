@@ -62,7 +62,7 @@
         return;
     }
 %>
-<jsp:useBean id="providerBean" class="java.util.Properties" scope="session"/>
+<%@ page import="io.github.carlos_emr.carlos.providers.ProviderNameResolver" %>
 
 <%
     Logger logger = LoggerFactory.getLogger("PatientSearch.jsp");
@@ -161,6 +161,7 @@
         }
 
         try {
+            ProviderNameResolver providerNames = ProviderNameResolver.forPage(request);
             for (DemographicDao.LabPatientChoice patient : SpringUtils.getBean(DemographicDao.class)
                     .findLabPatientChoices(p_searchMode, p_keyword, safeOrderby.substring("order by ".length()), parsedLimit1, parsedLimit2)) {
                     nItems++;
@@ -191,7 +192,7 @@
                     row.put("patientStatus",patient.patientStatus());
                     row.put("sex",          patient.sex());
                     row.put("dob",          dob);
-                    row.put("providerName", providerBean.getProperty(pNo, ""));
+                    row.put("providerName", providerNames.label(pNo));
                     patientRows.add(row);
             }
         } catch (jakarta.persistence.PersistenceException | org.springframework.dao.DataAccessException | org.springframework.transaction.TransactionException e) {

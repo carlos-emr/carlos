@@ -60,6 +60,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * Renders the patient search, appointment and day sheet pages for a provider who joined after the user
@@ -72,6 +73,8 @@ import org.junit.jupiter.params.provider.CsvSource;
 class RecordedProviderNamesJspIntegrationTest {
     private static final String SEARCH = "/WEB-INF/jsp/demographic/demographicsearchresults.jsp";
     private static final String APPOINTMENT_SEARCH = "/WEB-INF/jsp/demographic/demographicsearch2apptresults.jsp";
+    private static final String REPORT_SEARCH = "/WEB-INF/jsp/demographic/demographicsearch2reportresults.jsp";
+    private static final String LAB_SEARCH = "/WEB-INF/jsp/oscarMDS/PatientSearch.jsp";
     private static final String DAY_SHEET = "/WEB-INF/jsp/report/reportdaysheet.jsp";
     private static final String ADD = "/WEB-INF/jsp/appointment/addappointment.jsp";
     private static final String EDIT = "/WEB-INF/jsp/appointment/editappointment.jsp";
@@ -98,6 +101,12 @@ class RecordedProviderNamesJspIntegrationTest {
         List<Demographic> patients = List.of(patient(1, NEW), patient(2, GONE), patient(3, UNKNOWN), patient(4, ""));
         DemographicDao demographics = mock(DemographicDao.class);
         when(demographics.searchForPatientList(any(), any(), anyBoolean())).thenReturn(patients);
+        when(demographics.searchDemographicByNameAndNotStatus(any(), any(), anyInt(), anyInt(), any(), anyBoolean()))
+                .thenReturn(patients);
+        when(demographics.findLabPatientChoices(anyString(), anyString(), anyString(), anyInt(), anyInt()))
+                .thenReturn(patients.stream().map(patient -> new DemographicDao.LabPatientChoice(
+                        patient.getDemographicNo().toString(), "Sam", "FAKE-Patient", "", "", "", "",
+                        "1980", "01", "01", patient.getProviderNo())).toList());
         SecurityInfoManager security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(), anyString(), anyString(), nullable(String.class))).thenReturn(true);
 
@@ -129,7 +138,7 @@ class RecordedProviderNamesJspIntegrationTest {
                 .filter(patient -> patient.getDemographicNo().toString().equals(call.getArgument(1))).findFirst().orElse(null));
 
         server = JspRenderServer.builder(directory)
-                .jsp(SEARCH, APPOINTMENT_SEARCH, DAY_SHEET, ADD, EDIT)
+                .jsp(SEARCH, APPOINTMENT_SEARCH, REPORT_SEARCH, LAB_SEARCH, DAY_SHEET, ADD, EDIT)
                 .grantRole("doctor", "x", security)
                 .bean(ProviderDao.class, providers)
                 .bean(DemographicDao.class, demographics)
@@ -178,6 +187,15 @@ class RecordedProviderNamesJspIntegrationTest {
 
         assertThat(page.select("td.doctor")).extracting(Element::text)
                 .containsExactly("FAKE-New, Dana", "FAKE-Gone, Dana (Inactive)", UNKNOWN, "");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {REPORT_SEARCH, LAB_SEARCH})
+    void shouldResolveDoctorsMissingFromTheSession_onLabAndStatementSearches(String search) throws Exception {
+        Document page = open(server.request(search).parameter("keyword", "FAKE")
+                .parameter("search_mode", "search_name").parameter("provider_no", USER));
+
+        assertThat(page.select("td").eachText()).contains("FAKE-New, Dana", "FAKE-Gone, Dana (Inactive)", UNKNOWN);
     }
 
     @Test

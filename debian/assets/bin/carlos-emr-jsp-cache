@@ -1,0 +1,93 @@
+#!/bin/bash -p
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 CARLOS Contributors
+#
+# Privileged systemd hooks. Only handle installation metadata and markers in
+# the root-owned base. Never source the site environment, inspect Tomcat's
+# writable work tree or run the JVM here.
+set -euo pipefail
+export LC_ALL=C TZ=UTC
+base=/var/lib/carlos-emr/catalina
+clean="$base/.jsp-cache-clean"
+running="$base/.jsp-cache-running"
+
+jsp_identity() {
+    local apps=/usr/share/carlos-emr/webapp conf=/etc/carlos-emr/tomcat
+    local home=/usr/share/tomcat11 file
+    local host="$conf/Catalina/localhost"
+    # dpkg clamps JSP mtimes but replaces the stamp even on a reinstall.
+    # Jasper also reads the site and host settings and the common classpath.
+    local files=(
+        "$apps/carlos/WEB-INF/classes/carlos-build.properties"
+        "$conf"/{server.xml,web.xml,context.xml,catalina.properties}
+        "$host/carlos.xml"
+    )
+    if [ -d "$apps/drugref2" ]; then
+        files+=("$apps/drugref2/WEB-INF/web.xml")
+    fi
+    # On Ubuntu, jasper.jar's manifest references the Eclipse jars directly.
+    # Include the path as well as the target's device, inode and change time.
+    [ -f "$home/lib/jasper.jar" ] && [ ! -L "$base/lib" ] || return 1
+    shopt -s nullglob dotglob
+    files+=("$home"/lib/*.[jJ][aA][rR] "$base"/lib/*.[jJ][aA][rR])
+    for file in "$host"/{web.xml.default,context.xml.default,drugref2.xml} \
+                /etc/carlos-emr/carlos-emr.env \
+                /usr/share/java/eclipse-jdt-core{,-compiler-batch}.jar; do
+        if [ -e "$file" ] || [ -L "$file" ]; then
+            files+=("$file")
+        fi
+    done
+    stat -Lc '%n:%d:%i:%z' -- "${files[@]}"
+}
+
+write_marker() {
+    local tmp
+    tmp="$(mktemp "$base/.jsp-cache.XXXXXXXX")" || return 1
+    # The launcher must be able to read the decision. The base is 0750
+    # root:carlos, and marker contents contain only file metadata.
+    if ! printf '%s\n' "$2" > "$tmp" || ! chmod 0644 "$tmp" || ! mv -fT -- "$tmp" "$1"; then
+        rm -f -- "$tmp"
+        return 1
+    fi
+}
+
+trusted_marker() {
+    [ ! -L "$1" ] && [ -f "$1" ] && [ -O "$1" ]
+}
+
+[ ! -L "$base" ] && [ -d "$base" ] && [ -O "$base" ] || exit 1
+case "${1:-}" in
+    start)
+        identity="$(jsp_identity)" || identity=''
+        decision=cold
+        if [ -n "$identity" ] && trusted_marker "$clean" && cmp -s "$clean" - <<< "$identity"; then
+            decision=warm
+        fi
+        # Consume the previous clean stop durably before Jasper can write.
+        rm -f -- "$clean" "$running"
+        sync "$base"
+        if [ -n "${INVOCATION_ID:-}" ] && [ -n "$identity" ]; then
+            write_marker "$running" "$INVOCATION_ID:$decision"$'\n'"$identity" ||
+                echo "carlos-emr: cannot record JSP cache identity, starting cold" >&2
+        fi
+        ;;
+    stop)
+        # ExecStopPost also runs on failed starts and abnormal terminations.
+        rm -f -- "$clean"
+        case "${SERVICE_RESULT:-}:${EXIT_CODE:-}:${EXIT_STATUS:-}" in
+            success:exited:0|success:exited:143) ;;
+            *) exit 0 ;;
+        esac
+        [ -n "${INVOCATION_ID:-}" ] && trusted_marker "$running" || exit 0
+        IFS= read -r header < "$running" || exit 0
+        case "$header" in
+            "$INVOCATION_ID":cold|"$INVOCATION_ID":warm) ;;
+            *) exit 0 ;;
+        esac
+        identity="$(jsp_identity)"
+        cmp -s "$running" - <<< "$header"$'\n'"$identity" || exit 0
+        rm -f -- "$running"
+        write_marker "$clean" "$identity"
+        ;;
+    *) exit 2 ;;
+esac

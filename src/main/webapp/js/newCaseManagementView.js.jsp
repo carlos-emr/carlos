@@ -1266,6 +1266,11 @@
         notesLastBatchSize = -1;
         $("notesLoading").show();
         var params = "method=viewNotesOpt&offset=" + offset + "&numToReturn=" + numToReturn + "&demographicNo=" + demoNo;
+        var opening = globalThis.document?.body?.dataset;
+        if (offset === 0 && opening?.timelineOpening) {
+            params += "&formOpening=" + encodeURIComponent(opening.timelineOpening);
+            delete opening.timelineOpening;
+        }
         if (notesFilterParams.length > 0) {
             params = params + "&" + notesFilterParams;
         }
@@ -1370,6 +1375,11 @@
         params = (params ? params + "&" : "") + "demographicNo=" + encodeURIComponent(demographicNo)
             + "&appointmentNo=" + encodeURIComponent(typeof appointmentNo === "undefined" || appointmentNo == null ? "0" : appointmentNo)
             + (chartContext ? "&chartContext=" + encodeURIComponent(chartContext) : "");
+        var opening = globalThis.document?.body?.dataset;
+        if (div === "forms" && opening?.sidebarOpening) {
+            params += "&formOpening=" + encodeURIComponent(opening.sidebarOpening);
+            delete opening.sidebarOpening;
+        }
         var previous = state.modules[div];
         var module = {column: column || (previous && previous.column), status: "loading"};
         if (module.column !== "leftNavBar" && module.column !== "rightNavBar") {

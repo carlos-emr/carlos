@@ -233,6 +233,18 @@
                 xhr = this.XMLHttpRequest ? new XMLHttpRequest : new ActiveXObject("Microsoft.XMLHTTP"),
                 sendFile;
 
+            function uploadError(response) {
+                var encoded = response.getResponseHeader("oscar_error_utf8");
+                if (encoded) {
+                    try {
+                        return decodeURIComponent(encoded);
+                    } catch (ignored) {
+                        // A malformed header must not interrupt the rest of the batch.
+                    }
+                }
+                return response.getResponseHeader("oscar_error");
+            }
+
             // FireFox 3+, Safari 4 beta (Chrome 2 beta file is buggy and will not work)
             if (xhr.upload || xhr.sendAsBinary)
                 sendFile = function (handler, maxSize) {
@@ -299,7 +311,7 @@
                                         // never happened as "Upload complete".
                                         if (xhr.status === 0 || xhr.status >= 400) {
                                             if (isFunction(handler.onerror)) {
-                                                var errortext = xhr.getResponseHeader('oscar_error');
+                                                var errortext = uploadError(xhr);
                                                 // Older/other error paths (a WAF 403, a container 413,
                                                 // a proxy 502) carry no oscar_error header, so fall
                                                 // back to something that still names the failure.

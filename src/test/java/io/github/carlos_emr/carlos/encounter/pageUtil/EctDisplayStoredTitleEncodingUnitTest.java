@@ -463,6 +463,7 @@ class EctDisplayStoredTitleEncodingUnitTest extends CarlosUnitTestBase {
         when(readLog.findReadContentIds(eq("999998"), eq("lab"), org.mockito.ArgumentMatchers.anyCollection()))
                 .thenReturn(java.util.Set.of("8"));
         var unread = mdsLab("7", label);
+        unread.setDateObj(java.sql.Date.valueOf("2026-10-19"));
         var read = mdsLab("8", label);
         EctDisplayAction action = "EctDisplayLabAction2".equals(producer)
                 ? spy(new EctDisplayLabAction2())
@@ -482,7 +483,7 @@ class EctDisplayStoredTitleEncodingUnitTest extends CarlosUnitTestBase {
             boolean isUnread = item.getURL().contains("segmentID=7&");
             assertThat(isUnread || item.getURL().contains("segmentID=8&")).isTrue();
             assertRendersAsText(item.getTitle(), isUnread ? "*" + label + "*" : label);
-            assertThat(item.getLinkTitle()).isEqualTo(label + " ");
+            assertThat(item.getLinkTitle()).isEqualTo(isUnread ? label + " 2026-10-19" : label);
         }
     }
 
@@ -506,7 +507,7 @@ class EctDisplayStoredTitleEncodingUnitTest extends CarlosUnitTestBase {
             assertThat(action.getInfo(bean, request, panel)).isTrue();
         }
 
-        assertThat(panel.getItem(0).getLinkTitle()).isEqualTo("Rapport non disponible ");
+        assertThat(panel.getItem(0).getLinkTitle()).isEqualTo("Rapport non disponible");
     }
 
     /**

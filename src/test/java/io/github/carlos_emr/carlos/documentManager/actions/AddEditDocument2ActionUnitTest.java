@@ -84,6 +84,7 @@ import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
@@ -1031,33 +1032,61 @@ class AddEditDocument2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should strip the oscar_error header to ASCII while the body keeps the localized message")
-    void shouldStripErrorHeaderToAscii_forNonLatin1Locale() throws Exception {
-        // Servlet headers are ISO-8859-1: a message with characters outside it reaches the
-        // browser mangled, and a CR/LF in one would split the header. The action strips its
-        // HEADER copy to printable ASCII and leaves the BODY -- which the uploader displays --
-        // intact. Polish is the bundle that actually carries non-ASCII, so it is the locale
-        // that can tell the two apart; under the en default both copies are identical and
-        // nothing here is being tested.
-        Locale original = Locale.getDefault();
-        try {
-            Locale.setDefault(Locale.of("pl"));
-            ResourceBundle.clearCache();
-            String localized = ResourceBundle.getBundle("oscarResources")
-                    .getString("dms.addDocument.errorZeroSize");
-            assertThat(localized).matches(".*[^\\x20-\\x7E].*");
+    void shouldRejectInvalidHtml5FilenameAtBinding_whenNoQueueIsSelected() throws Exception {
+        request.setParameter("queue", "-1");
+        tempUploadFile = File.createTempFile("add-edit-document", ".pdf");
+        Files.writeString(tempUploadFile.toPath(), "FAKE content");
+        bindDocFileUpload(tempUploadFile, ".hidden.pdf");
+        assertThat(action.getDocFile()).isNull();
 
-            String result = action.html5MultiUpload();
+        assertInvalidHtml5FilenameWithoutStorage();
+    }
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
-            assertThat(response.getHeader("oscar_error"))
-                    .doesNotMatch(".*[^\\x20-\\x7E].*")
-                    .isEqualTo(localized.replaceAll("[^\\x20-\\x7E]", "?"));
-            assertThat(response.getErrorMessage()).isEqualTo(localized);
-        } finally {
-            Locale.setDefault(original);
-            ResourceBundle.clearCache();
+    @Test
+    void shouldRejectInvalidHtml5FilenameAfterBinding_whenQueueIsAuthorized() throws Exception {
+        request.setParameter("queue", "981");
+        when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_queue.981", "r", (String) null)).thenReturn(true);
+        tempUploadFile = File.createTempFile("add-edit-document", ".pdf");
+        Files.writeString(tempUploadFile.toPath(), "FAKE content");
+        bindDocFileUpload(tempUploadFile, "FAKE-report.pdf");
+        assertThat(action.getDocFile()).isNotNull();
+        action.setDocFileFileName(".hidden.pdf");
+
+        assertInvalidHtml5FilenameWithoutStorage();
+        verify(mockSecurityInfoManager).hasPrivilege(mockLoggedInInfo, "_queue.981", "r", (String) null);
+    }
+
+    private void assertInvalidHtml5FilenameWithoutStorage() throws Exception {
+        request.addHeader("Accept-Language", "pl");
+        request.addPreferredLocale(Locale.of("pl"));
+        String reason = ResourceBundle.getBundle("oscarResources", Locale.of("pl")).getString("dms.error.invalidFilename");
+        try (MockedStatic<AddEditDocument2Action> files = mockStatic(AddEditDocument2Action.class);
+                MockedStatic<EDocUtil> documents = mockStatic(EDocUtil.class)) {
+            assertThat(action.html5MultiUpload()).isEqualTo(ActionSupport.NONE);
+            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+            assertThat(URLDecoder.decode(response.getHeader("oscar_error_utf8"), StandardCharsets.UTF_8)).isEqualTo(reason);
+            assertThat(response.getErrorMessage()).isEqualTo(reason);
+            assertThat(request.getSession().getAttribute("preferredQueue")).isNull();
+            files.verifyNoInteractions();
+            documents.verifyNoInteractions();
         }
+    }
+
+    @Test
+    @DisplayName("should preserve localized errors in an ASCII-safe response header")
+    void shouldPreserveUploadError_whenBrowserRequestsPolish() throws Exception {
+        request.addHeader("Accept-Language", "pl");
+        request.addPreferredLocale(Locale.of("pl"));
+        String localized = ResourceBundle.getBundle("oscarResources", Locale.of("pl"))
+                .getString("dms.addDocument.errorZeroSize");
+        assertThat(localized).matches(".*[^\\x20-\\x7E].*");
+
+        assertThat(action.html5MultiUpload()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getHeader("oscar_error")).matches("[\\x20-\\x7E]+");
+        String encoded = response.getHeader("oscar_error_utf8");
+        assertThat(encoded).matches("[\\x21-\\x7E]+");
+        assertThat(URLDecoder.decode(encoded, StandardCharsets.UTF_8)).isEqualTo(localized);
+        assertThat(response.getErrorMessage()).isEqualTo(localized);
     }
 
     @Test
@@ -1910,20 +1939,9 @@ class AddEditDocument2ActionUnitTest extends CarlosUnitTestBase {
         return fileName != null && fileName.endsWith(sanitizedBaseName) && !fileName.equals(sanitizedBaseName);
     }
 
-    /**
-     * The value the {@code oscar_error} HEADER is expected to carry for a bundle key.
-     *
-     * <p>Servlet headers are ISO-8859-1, so the action strips its header copy to printable
-     * ASCII; the response BODY keeps the message intact. Asserting the raw bundle string
-     * would pass only where the default locale's message happens to be ASCII (it is in
-     * {@code en}, it is not in {@code pl}) and would pin nothing about that stripping.</p>
-     *
-     * @param bundleKey String the oscarResources key the action reports
-     * @return String the message as it must appear in the header
-     */
+    /** The legacy fallback for requests without an Accept-Language header. */
     private static String expectedHeaderFor(String bundleKey) {
-        return ResourceBundle.getBundle("oscarResources").getString(bundleKey)
-                .replaceAll("[^\\x20-\\x7E]", "?");
+        return ResourceBundle.getBundle("oscarResources", Locale.ENGLISH).getString(bundleKey);
     }
 
     private static class FailingUploadInputStream extends InputStream {
@@ -1950,12 +1968,19 @@ class AddEditDocument2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldRequireQueueAccess_beforeReadingTheUploadedFile() {
+    void shouldRequireQueueAccess_beforeReadingTheUploadedFile() throws Exception {
         request.setMethod("POST");
         request.setParameter("queue", "981");
         var guarded = org.mockito.Mockito.spy(action);
-        org.assertj.core.api.Assertions.assertThatThrownBy(guarded::html5MultiUpload)
-                .isInstanceOf(SecurityException.class);
+        request.addHeader("Accept-Language", "de-DE,fr;q=0.8");
+        request.addPreferredLocale(Locale.FRENCH);
+        request.addPreferredLocale(Locale.GERMANY);
+        assertThat(guarded.html5MultiUpload()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
+        String reason = ResourceBundle.getBundle("oscarResources", Locale.FRENCH).getString("dms.error.queueAccessDenied");
+        assertThat(response.getHeader("oscar_error")).isNotBlank();
+        assertThat(URLDecoder.decode(response.getHeader("oscar_error_utf8"), StandardCharsets.UTF_8)).isEqualTo(reason);
+        assertThat(response.getErrorMessage()).isEqualTo(reason);
         org.mockito.Mockito.verify(guarded, org.mockito.Mockito.never()).getDocFile();
         org.mockito.Mockito.verify(mockSecurityInfoManager).hasPrivilege(
                 mockLoggedInInfo, "_queue.981", "r", (String) null);

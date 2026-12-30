@@ -23,7 +23,8 @@
  *   2. With the MRP changed to a real provider, the same box on the same page is answered 200, stays
  *      ticked and is disabled, the failure marker is hidden again, and the document is New in that
  *      provider's Inbox. The test login's own routing is unchanged.
- *   3. The page reported no script error and no console error other than the browser's one line for
+ *   3. Forward opens the provider picker for this document and Cancel leaves routing unchanged.
+ *   4. The page reported no script error and no console error other than the browser's one line for
  *      the deliberate 409, which the check removes by count after asserting it.
  *
  * Fixtures: the owned FAKE- patient (runWorkflow) and one owned PDF in DOCUMENT_DIR
@@ -152,6 +153,17 @@ async function workflow(s) {
         'The document\'s page does not name the owned patient');
       h.assert(!(await page.locator(`#mrp_${doc.id}`).isChecked()), 'The Send to MRP box starts ticked');
       h.assert(!(await page.locator(`#mrp_fail_${doc.id}`).isVisible()), 'The failure marker shows before anything was sent');
+    });
+
+    await s.step('Forward opens the provider picker for the current document', async () => {
+      const before = routing(sql, doc);
+      await page.locator('input[onclick*="ForwardSelectedRows"]').click();
+      const dialog = page.getByRole('dialog', { name: 'Forward Documents', exact: true });
+      await dialog.locator('#autocompleteprov').waitFor({ state: 'visible', timeout: TIMEOUT });
+      h.assert(await dialog.locator('#forwardList').inputValue() === `${doc.id}:DOC`,
+        'The picker did not receive the current document');
+      await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+      h.assert(routing(sql, doc) === before, 'Cancelling Forward changed document routing');
     });
 
     await s.step('Send to MRP for a patient whose MRP number names no provider is refused, and the page says so', async () => {

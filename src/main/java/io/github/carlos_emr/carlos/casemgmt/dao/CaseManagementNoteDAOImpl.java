@@ -42,6 +42,7 @@ import java.util.Date;
 import java.util.GregorianCalendar;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -53,6 +54,7 @@ import org.apache.logging.log4j.Logger;
 import org.hibernate.Hibernate;
 
 import jakarta.persistence.Query;
+import jakarta.persistence.Tuple;
 import jakarta.persistence.TypedQuery;
 
 import io.github.carlos_emr.carlos.PMmodule.model.Program;
@@ -257,13 +259,13 @@ public class CaseManagementNoteDAOImpl extends AbstractJpaDao implements CaseMan
      * @param note the non-null note whose revision UUID identifies its history
      * @return a {@code List<CaseManagementNote>} in revision order, or empty when no UUID is recorded
      */
-    @SuppressWarnings("unchecked")
     @Override
     public List<CaseManagementNote> getHistory(CaseManagementNote note) {
         String uuid = note.getUuid();
         if (uuid == null || uuid.isBlank()) return Collections.emptyList();
-        return (List<CaseManagementNote>) JpqlQueryHelper.find(entityManager(),
-                "from CaseManagementNote cmn where cmn.uuid = ?1 order by cmn.update_date asc, cmn.id asc", uuid);
+        return notesWithAuthors(entityManager().createQuery(DISPLAY_NOTES
+                        + "where cmn.uuid = :uuid order by cmn.update_date asc, cmn.id asc", Tuple.class)
+                .setParameter("uuid", uuid).getResultList());
     }
 
     @SuppressWarnings("unchecked")
@@ -289,16 +291,17 @@ public class CaseManagementNoteDAOImpl extends AbstractJpaDao implements CaseMan
             }
         }
 
-        return issueListReturn;
+        return completeDisplayPage(issueListReturn);
     }
 
     @Override
     public CaseManagementNote getNote(Long id) {
         CaseManagementNote note = entityManager().find(CaseManagementNote.class, id);
-        // entityManager().find() returns null when no record exists for the given id;
-        // guard prevents NPE on lazy-collection initialization for deleted or missing notes
+        // Keep find() here. A query could flush the caller's submitted changes
+        // before a legacy revision has locked and re-read the stored note.
         if (note != null) {
-            Hibernate.initialize(note.getIssues());
+            note.setProvider(note.getProviderNo() == null ? null : entityManager().find(Provider.class, note.getProviderNo()));
+            for (CaseManagementIssue link : note.getIssues()) Hibernate.initialize(link.getIssue());
         }
         return note;
     }
@@ -319,34 +322,55 @@ public class CaseManagementNoteDAOImpl extends AbstractJpaDao implements CaseMan
 
     @Override
     public List<CaseManagementNote> getNotes(List<Long> ids) {
-        if (ids.size() == 0)
-            return new ArrayList<CaseManagementNote>();
-        // A single collection join avoids multiplying extensions by issue links. Hibernate
-        // fetches the eager issue collections together for the selected body query.
-        String hql = "select n from CaseManagementNote n left join fetch n.provider "
-                + "left join fetch n.extend where n.id in (:ids)";
-        Map<String, Object> params = new HashMap<>();
-        params.put("ids", ids);
-        @SuppressWarnings("unchecked")
-        List<CaseManagementNote> notes = (List<CaseManagementNote>) JpqlQueryHelper.find(entityManager(), hql, params);
+        if (ids.isEmpty()) return new ArrayList<>();
+        // The timeline reads issue links once for the visible page, after filtering
+        // group notes. It does not render CPP extensions.
+        return notesWithAuthors(entityManager().createQuery("""
+                select n, p from CaseManagementNote n left join Provider p on p.providerNo = n.providerNo
+                where n.id in :ids
+                """, Tuple.class).setParameter("ids", ids).getResultList());
+    }
+
+    private static List<CaseManagementNote> notesWithAuthors(List<Tuple> rows) {
+        // A fetch join returns one tuple per link. Keep root order, including
+        // unlinked notes and authors that have disappeared from the directory.
+        Map<Long, CaseManagementNote> notes = new LinkedHashMap<>();
+        for (Tuple row : rows) {
+            CaseManagementNote note = row.get(0, CaseManagementNote.class);
+            note.setProvider(row.get(1, Provider.class));
+            notes.put(note.getId(), note);
+        }
+        return new ArrayList<>(notes.values());
+    }
+
+    private static final String DISPLAY_NOTES = """
+            select cmn, p from CaseManagementNote cmn
+            left join Provider p on p.providerNo = cmn.providerNo
+            left join fetch cmn.issues link left join fetch link.issue
+            """;
+
+    /**
+     * Keep limits and issue filters on the original roots. Loading links in a
+     * separate query also prevents a Cartesian product with CPP extensions.
+     * Both queries run in this transaction and share the managed note instances.
+     */
+    private List<CaseManagementNote> completeDisplayPage(List<CaseManagementNote> notes) {
+        List<Long> ids = notes.stream().map(CaseManagementNote::getId).distinct().toList();
+        for (int start = 0; start < ids.size(); start += TIMELINE_BATCH_SIZE) {
+            List<Long> batch = ids.subList(start, Math.min(start + TIMELINE_BATCH_SIZE, ids.size()));
+            notesWithAuthors(entityManager().createQuery(DISPLAY_NOTES + "where cmn.id in :ids", Tuple.class)
+                    .setParameter("ids", batch).getResultList());
+        }
         return notes;
     }
 
     @Override
     public CaseManagementNote getMostRecentNote(String uuid) {
-        String hql = "select cmn from CaseManagementNote cmn " +
-                    "where cmn.uuid = :uuid and cmn.id = (" +
-                    "select max(cmn2.id) from CaseManagementNote cmn2 where cmn2.uuid = :uuid)";
-
-        Map<String, Object> params = new HashMap<>();
-        params.put("uuid", uuid);
-        @SuppressWarnings("unchecked")
-        List<CaseManagementNote> tmp = (List<CaseManagementNote>) JpqlQueryHelper.find(entityManager(), hql, params);
-
-        if (tmp == null || tmp.isEmpty())
-            return null;
-
-        return tmp.get(0);
+        List<CaseManagementNote> notes = notesWithAuthors(entityManager().createQuery(DISPLAY_NOTES + """
+                where cmn.uuid = :uuid and cmn.id = (
+                    select max(cmn2.id) from CaseManagementNote cmn2 where cmn2.uuid = :uuid)
+                """, Tuple.class).setParameter("uuid", uuid).getResultList());
+        return notes.isEmpty() ? null : notes.getFirst();
     }
 
     @Override
@@ -363,10 +387,9 @@ public class CaseManagementNoteDAOImpl extends AbstractJpaDao implements CaseMan
 
     @Override
     public List<CaseManagementNote> getNotesByUUID(String uuid) {
-        String hql = "select cmn from CaseManagementNote cmn where cmn.uuid = ?1 order by cmn.id";
-        @SuppressWarnings("unchecked")
-        List<CaseManagementNote> ret = (List<CaseManagementNote>) JpqlQueryHelper.find(entityManager(), hql, uuid);
-        return ret;
+        return notesWithAuthors(entityManager().createQuery(DISPLAY_NOTES
+                        + "where cmn.uuid = :uuid order by cmn.id", Tuple.class)
+                .setParameter("uuid", uuid).getResultList());
     }
 
     @Override
@@ -391,7 +414,7 @@ public class CaseManagementNoteDAOImpl extends AbstractJpaDao implements CaseMan
         @SuppressWarnings("unchecked")
         List<CaseManagementNote> result = (List<CaseManagementNote>) JpqlQueryHelper.find(entityManager(), hql,
                 issueId, demoNo, d, demoNo);
-        return result;
+        return completeDisplayPage(result);
     }
 
     @Override
@@ -420,7 +443,7 @@ public class CaseManagementNoteDAOImpl extends AbstractJpaDao implements CaseMan
 
         @SuppressWarnings("unchecked")
         List<CaseManagementNote> result = (List<CaseManagementNote>) JpqlQueryHelper.find(entityManager(), hql, params);
-        return result;
+        return completeDisplayPage(result);
     }
 
     @SuppressWarnings("unchecked")
@@ -429,16 +452,18 @@ public class CaseManagementNoteDAOImpl extends AbstractJpaDao implements CaseMan
         Query q = entityManager().createNamedQuery("mostRecentTime");
         q.setParameter("demographicNo", demographic_no);
         q.setParameter("staleDate", staleDate);
-        return (List<CaseManagementNote>) q.getResultList();
+        return completeDisplayPage((List<CaseManagementNote>) q.getResultList());
     }
 
     // A revision can move a note to another patient. Find the latest ID across the entire
     // UUID chain before filtering by patient, or a superseded note reappears on the old chart.
-    @SuppressWarnings("unchecked")
     @Override
     public List<CaseManagementNote> getNotesByDemographic(String demographic_no) {
-        String hql = "select cmn from CaseManagementNote cmn where cmn.demographic_no = ?1 and cmn.id = (select max(cmn2.id) from CaseManagementNote cmn2 where cmn2.uuid = cmn.uuid) order by cmn.observation_date";
-        return (List<CaseManagementNote>) JpqlQueryHelper.find(entityManager(), hql, demographic_no);
+        return notesWithAuthors(entityManager().createQuery(DISPLAY_NOTES + """
+                where cmn.demographic_no = :patient and cmn.id = (
+                    select max(cmn2.id) from CaseManagementNote cmn2 where cmn2.uuid = cmn.uuid)
+                order by cmn.observation_date
+                """, Tuple.class).setParameter("patient", demographic_no).getResultList());
     }
 
     @Override
@@ -488,14 +513,12 @@ public class CaseManagementNoteDAOImpl extends AbstractJpaDao implements CaseMan
     @Override
     public List<CaseManagementNote> getNotesByDemographic(String demographic_no, Integer maxNotes) {
         String hql = "select cmn from CaseManagementNote cmn where cmn.demographic_no = ?1 and cmn.id = (select max(cmn2.id) from CaseManagementNote cmn2 where cmn2.uuid = cmn.uuid) order by cmn.observation_date desc";
-        return (List<CaseManagementNote>) JpqlQueryHelper.findWithLimit(entityManager(), hql, maxNotes, demographic_no);
+        return completeDisplayPage((List<CaseManagementNote>) JpqlQueryHelper.findWithLimit(entityManager(), hql, maxNotes, demographic_no));
     }
 
     // Test membership separately so matching two issues cannot multiply extension rows.
-    // The eager issue sets are batch-loaded with all their members.
     private static final String ACTIVE_NOTES = """
             select n from CaseManagementNote n
-            left join fetch n.provider
             left join fetch n.extend
             where n.demographic_no = :demoNo and n.archived = false
               and exists (select 1 from CaseManagementNote linked join linked.issues i
@@ -520,10 +543,10 @@ public class CaseManagementNoteDAOImpl extends AbstractJpaDao implements CaseMan
         var query = issues.length == 1
                 ? entityManager().createQuery(ACTIVE_NOTES_SINGLE_ISSUE, CaseManagementNote.class)
                 : entityManager().createQuery(ACTIVE_NOTES_MULTIPLE_ISSUES, CaseManagementNote.class);
-        return query
+        return completeDisplayPage(query
                 .setParameter("demoNo", demographic_no)
                 .setParameter("issueIds", parseIssueIds(issues))
-                .getResultList();
+                .getResultList());
     }
 
     @SuppressWarnings("unchecked")
@@ -538,7 +561,7 @@ public class CaseManagementNoteDAOImpl extends AbstractJpaDao implements CaseMan
         Map<String, Object> params = new HashMap<>();
         params.put("issueIds", issueIdList);
         params.put("demoNo", demographic_no);
-        return (List<CaseManagementNote>) JpqlQueryHelper.findWithLimit(entityManager(), hql, maxNotes, params);
+        return completeDisplayPage((List<CaseManagementNote>) JpqlQueryHelper.findWithLimit(entityManager(), hql, maxNotes, params));
     }
 
     @SuppressWarnings("unchecked")
@@ -553,7 +576,7 @@ public class CaseManagementNoteDAOImpl extends AbstractJpaDao implements CaseMan
         Map<String, Object> params = new HashMap<>();
         params.put("issueIds", issueIdList);
         params.put("demoNo", demographic_no);
-        return (List<CaseManagementNote>) JpqlQueryHelper.find(entityManager(), hql, params);
+        return completeDisplayPage((List<CaseManagementNote>) JpqlQueryHelper.find(entityManager(), hql, params));
     }
 
     @Override
@@ -599,17 +622,18 @@ public class CaseManagementNoteDAOImpl extends AbstractJpaDao implements CaseMan
             // An old issue link survives a chart transfer. Check the note itself
             // and exclude chains moved away since that link, even when the new
             // revision no longer carries the issue. Legacy blank UUIDs are local.
-            List<CaseManagementNote> loaded = entityManager().createQuery("""
-                    select distinct n from CaseManagementNote n left join fetch n.issues
+            List<CaseManagementNote> loaded = notesWithAuthors(entityManager().createQuery("""
+                    select n, p from CaseManagementNote n left join Provider p on p.providerNo = n.providerNo
+                    left join fetch n.issues i left join fetch i.issue
                     where n.id in (:ids) and n.demographic_no = :patient
                       and (n.uuid is null or trim(n.uuid) = '' or not exists (
                           select 1 from CaseManagementNote later
                           where later.uuid = n.uuid and later.id > n.id
                             and (later.demographic_no is null or later.demographic_no <> :patient)))
-                    """, CaseManagementNote.class)
+                    """, Tuple.class)
                     .setParameter("ids", chunk)
                     .setParameter("patient", String.valueOf(demographic_no))
-                    .getResultList();
+                    .getResultList());
             notes.addAll(loaded);
         }
 
@@ -640,7 +664,7 @@ public class CaseManagementNoteDAOImpl extends AbstractJpaDao implements CaseMan
         q.setParameter("demographicNo", demographic_no);
         q.setParameter("startDate", startDate);
         q.setParameter("endDate", endDate);
-        return (List<CaseManagementNote>) q.getResultList();
+        return completeDisplayPage((List<CaseManagementNote>) q.getResultList());
     }
 
     @SuppressWarnings("unchecked")
@@ -651,7 +675,7 @@ public class CaseManagementNoteDAOImpl extends AbstractJpaDao implements CaseMan
         q.setParameter("demographicNo", demographic_no);
         q.setFirstResult(offset);
         q.setMaxResults(numToReturn);
-        return (List<CaseManagementNote>) q.getResultList();
+        return completeDisplayPage((List<CaseManagementNote>) q.getResultList());
     }
 
     @Override
@@ -760,7 +784,7 @@ public class CaseManagementNoteDAOImpl extends AbstractJpaDao implements CaseMan
             @SuppressWarnings("unchecked")
             List<CaseManagementNote> results = (List<CaseManagementNote>) JpqlQueryHelper.find(
                     entityManager(), hql, params);
-            return results;
+            return completeDisplayPage(results);
 
         } catch (ParseException e) {
             log.warn("search: failed to parse date range from search bean", e);
@@ -925,14 +949,16 @@ public class CaseManagementNoteDAOImpl extends AbstractJpaDao implements CaseMan
     public List<CaseManagementNote> getMostRecentNotes(Integer demographicNo) {
         // Print legacy entries individually. A missing UUID cannot identify a
         // revision chain, even if another chart has the same blank value.
-        return entityManager().createQuery("""
-                select n from CaseManagementNote n where n.demographic_no = :patient
+        return notesWithAuthors(entityManager().createQuery("""
+                select n, p from CaseManagementNote n left join Provider p on p.providerNo = n.providerNo
+                left join fetch n.issues i left join fetch i.issue
+                where n.demographic_no = :patient
                   and (n.uuid is null or trim(n.uuid) = ''
                     or n.id = (select max(r.id) from CaseManagementNote r where r.uuid = n.uuid))
                 order by n.observation_date asc nulls last, n.id
-                """, CaseManagementNote.class)
+                """, Tuple.class)
                 .setParameter("patient", String.valueOf(demographicNo))
-                .getResultList();
+                .getResultList());
     }
 
     @Override
@@ -982,9 +1008,8 @@ public class CaseManagementNoteDAOImpl extends AbstractJpaDao implements CaseMan
 
     /**
      * Returns lightweight case management note list DTOs for a demographic, ordered by
-     * observation date descending. Pre-joins provider name (HBM PascalCase:
-     * {@code p.lastName}, {@code p.firstName}) via LEFT JOIN. Eliminates 3 {@code lazy=false}
-     * collections on the full {@code CaseManagementNote} entity.
+     * observation date descending. The projection includes the optional author
+     * without the note body, extension rows or linked issues.
      *
      * @param demographicNo String the demographic number
      * @return List&lt;CaseManagementNoteListDTO&gt; ordered by observation_date descending; empty if none found

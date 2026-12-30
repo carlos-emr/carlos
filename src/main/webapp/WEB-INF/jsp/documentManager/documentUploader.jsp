@@ -34,12 +34,14 @@
 <fmt:message key="eform.errors.upload.failed" var="msgUploadFailed"/>
 <fmt:message key="REMOVE" var="msgRemove"/>
 <fmt:message key="dms.documentUploader.fileError" var="msgFileError"/>
+<fmt:message key="dms.documentUploader.uploaded" var="msgUploaded"/>
+<fmt:message key="dms.documentUploader.selectPdfs" var="msgSelectPdfs"/>
 <!DOCTYPE html>
 <html lang="${carlos:forHtmlAttribute(pageContext.request.locale.language)}">
 <head>
     <meta charset="UTF-8"/>
     <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-    <title>Document Uploader</title>
+    <title><fmt:message key="inboxmanager.document.title"/></title>
     <link rel="stylesheet" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
     <link rel="stylesheet" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/css/global.css"/>
     <link rel="stylesheet" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/css/OscarStandardLayout.css"/>
@@ -51,7 +53,6 @@
             padding: 28px 16px;
             text-align: center;
             background-color: #f8f9fa;
-            cursor: pointer;
             transition: background-color 0.15s ease, border-color 0.15s ease;
         }
         #drop-area.drag-over {
@@ -62,7 +63,7 @@
 </head>
 <body class="p-3">
 <div class="container-fluid">
-    <h1 class="h4 mb-3">Document Uploader</h1>
+    <h1 class="h4 mb-3"><fmt:message key="inboxmanager.document.title"/></h1>
 
     <form id="fileupload"
           action="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/documentManager/documentUpload?method=executeUpload"
@@ -78,8 +79,8 @@
             <div class="col-md-4">
                 <label for="destinationDrop" class="form-label"><fmt:message key="dms.documentUploader.destination"/></label>
                 <select id="destinationDrop" name="destinationDrop" class="form-select">
-                    <option value="pendingDocs" <c:if test="${uploaderViewModel.uploadDestination() eq 'pendingDocs'}">selected="selected"</c:if>>Pending Docs</option>
-                    <option value="incomingDocs" <c:if test="${uploaderViewModel.uploadDestination() eq 'incomingDocs'}">selected="selected"</c:if>>Incoming Docs</option>
+                    <option value="pendingDocs" <c:if test="${uploaderViewModel.uploadDestination() eq 'pendingDocs'}">selected="selected"</c:if>><fmt:message key="inboxmanager.document.pendingDocs"/></option>
+                    <option value="incomingDocs" <c:if test="${uploaderViewModel.uploadDestination() eq 'incomingDocs'}">selected="selected"</c:if>><fmt:message key="inboxmanager.document.incomingDocs"/></option>
                 </select>
             </div>
 
@@ -115,21 +116,22 @@
             </div>
         </div>
 
-        <div id="drop-area" class="mb-3" tabindex="0" role="button" aria-label="Select or drop PDF files to upload">
+        <div id="drop-area" class="mb-3">
             <i class="fa-solid fa-cloud-arrow-up fa-2x text-secondary mb-2" aria-hidden="true"></i>
-            <p class="mb-2">Drop PDF files here or click to select files</p>
-            <input type="file" id="fileInput" name="filedata" multiple="multiple" accept=".pdf,application/pdf" class="form-control"/>
+            <p id="drop-hint" class="mb-2"><fmt:message key="dms.documentUploader.dropHint"/></p>
+            <input type="file" id="fileInput" name="filedata" multiple="multiple" accept=".pdf,application/pdf" class="form-control"
+                   aria-label="${carlos:forHtmlAttribute(msgSelectPdfs)}" aria-describedby="drop-hint"/>
         </div>
 
         <div class="fileupload-buttonbar d-flex gap-2 mb-3">
             <button type="button" id="btnAddFiles" class="btn btn-outline-primary">
-                <i class="fa-solid fa-plus me-1" aria-hidden="true"></i>Add Files
+                <i class="fa-solid fa-plus me-1" aria-hidden="true"></i><fmt:message key="inboxmanager.document.addMultipleDocuments"/>
             </button>
             <button type="button" id="btnUpload" class="btn btn-primary">
-                <i class="fa-solid fa-upload me-1" aria-hidden="true"></i>Upload
+                <i class="fa-solid fa-upload me-1" aria-hidden="true"></i><fmt:message key="dms.zadddocument.btnUpload"/>
             </button>
             <button type="button" id="btnReset" class="btn btn-outline-secondary">
-                <i class="fa-solid fa-rotate-left me-1" aria-hidden="true"></i>Reset
+                <i class="fa-solid fa-rotate-left me-1" aria-hidden="true"></i><fmt:message key="global.reset"/>
             </button>
         </div>
 
@@ -151,6 +153,7 @@
     var contextPath = "${carlos:forJavaScriptBlock(pageContext.request.contextPath)}";
     var MSG_ONLY_PDF = "${carlos:forJavaScriptBlock(msgOnlyPdf)}";
     var MSG_UPLOAD_FAILED = "${carlos:forJavaScriptBlock(msgUploadFailed)}";
+    var MSG_UPLOADED = "${carlos:forJavaScriptBlock(msgUploaded)}";
     var MSG_REMOVE = "${carlos:forJavaScriptBlock(msgRemove)}";
     var MSG_FILE_ERROR = "${carlos:forJavaScriptBlock(msgFileError)}";
 
@@ -293,7 +296,7 @@
                 msgEl.textContent = String(item.error);
             } else if (item && xhr.status >= 200 && xhr.status < 300) {
                 entry.uploaded = true;
-                entry.statusText = "Uploaded (" + String(item.name || entry.file.name) + ")";
+                entry.statusText = MSG_UPLOADED + " (" + String(item.name || entry.file.name) + ")";
                 msgUEl.textContent = String(item.name || entry.file.name);
                 if (item.warning) {
                     entry.statusText += ". " + String(item.warning);
@@ -332,6 +335,7 @@
     fileInput.addEventListener("change", function () {
         if (fileInput.files && fileInput.files.length > 0) {
             enqueueFiles(fileInput.files);
+            fileInput.value = "";
         }
     });
 

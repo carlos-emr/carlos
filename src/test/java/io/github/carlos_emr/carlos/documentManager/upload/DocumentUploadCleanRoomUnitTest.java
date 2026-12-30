@@ -311,10 +311,32 @@ class DocumentUploadCleanRoomUnitTest extends CarlosUnitTestBase {
             dupAction.withUploadedFiles(List.of(uploaded));
             dupAction.execute();
             JsonNode dupRoot = JSON.readTree(response.getContentAsString());
-            assertThat(dupRoot.get(0).get("error").asText()).contains("lab_scan_1.pdf");
+            assertThat(dupRoot.get(0).get("error").asText()).startsWith("lab_scan_1.pdf already exists");
         } finally {
             Files.deleteIfExists(stagedUpload);
         }
+    }
+
+    @Test
+    void shouldReportStorageFailure_whenIncomingRootMissing(@TempDir Path tempRoot) throws Exception {
+        Path missingRoot = tempRoot.resolve("unmounted");
+        CarlosProperties.getInstance().setProperty("INCOMINGDOCUMENT_DIR", missingRoot.toString());
+        Path staged = Files.write(tempRoot.resolve("scan.pdf"), MINIMAL_PDF);
+        request.setMethod("POST");
+        request.setParameter("destination", UserProperty.INCOMINGDOCS);
+        request.setParameter("destFolder", "Mail");
+        request.setParameter("queue", "1");
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_edoc", "w", null)).thenReturn(true);
+
+        DocumentIntakeUpload2Action action = new DocumentIntakeUpload2Action();
+        action.withUploadedFiles(List.of(mockUploadedFile("filedata", staged.toFile(), "scan.pdf")));
+        action.execute();
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(JSON.readTree(response.getContentAsString()).get(0).get("error").asText())
+                .isEqualTo("File could not be saved. Upload failed.");
+        assertThat(missingRoot).doesNotExist();
+        verify(nioFileManager).deleteTempFile(staged.toRealPath().toString());
     }
 
     @Test

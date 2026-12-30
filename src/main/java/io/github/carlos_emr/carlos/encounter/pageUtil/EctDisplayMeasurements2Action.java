@@ -105,8 +105,6 @@ public class EctDisplayMeasurements2Action extends EctDisplayAction {
             String winName = "measurements" + bean.demographicNo;
             Dao.setLeftPopup(600, 1000, winName, request.getContextPath() + "/encounter/oscarMeasurements/SetupHistoryIndex?demographicNo=" + bean.demographicNo);
 
-            String url;
-
             //we're going to display a pop up menu of measurement groups
             Dao.setRightHeadingID(menuId);
             Dao.setMenuHeader(getText("encounter.LeftNavBar.InputGrps"));
@@ -136,13 +134,14 @@ public class EctDisplayMeasurements2Action extends EctDisplayAction {
                 NavBarDisplayDAO.Item item = NavBarDisplayDAO.Item();
                 String dispname = getText("encounter.LeftNavBar.Tracker");
 
-                winName = "viewTracker" + bean.demographicNo;
-                // Mask the sign bit rather than Math.abs: hashCode() can return
-                // Integer.MIN_VALUE, which survives Math.abs as a negative number.
-                hash = winName.hashCode() & Integer.MAX_VALUE;
-                url = "popupPage(700,1000,'" + hash + "','" + request.getContextPath()
+                // EctDisplayAction checked this chart's visit. Opening another visit for the
+                // same patient must leave this tracker window and its unsaved values alone.
+                int appointmentNo = bean.appointmentNo == null ? 0 : Integer.parseInt(bean.appointmentNo);
+                winName = "viewTracker" + patient + "_" + appointmentNo;
+                String url = "popupPage(700,1000,'" + winName + "','" + request.getContextPath()
                         + "/encounter/oscarMeasurements/ViewHealthTracker?demographic_no="
-                        + Encode.forUriComponent(bean.demographicNo) + "&template=tracker');return false;";
+                        + Encode.forUriComponent(patient) + "&template=tracker&appointmentNo=" + appointmentNo
+                        + "');return false;";
                 item.setLinkTitle(dispname);
                 dispname = StringUtils.maxLenString(dispname, MAX_LEN_TITLE, CROP_LEN_TITLE, ELLIPSES);
                 item.setTitle(SafeEncode.forHtmlContent(dispname));

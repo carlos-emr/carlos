@@ -24,6 +24,7 @@
 package io.github.carlos_emr.carlos.hospitalReportManager;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -69,6 +70,7 @@ import java.util.GregorianCalendar;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -92,6 +94,51 @@ import org.springframework.transaction.support.SimpleTransactionStatus;
 @Tag("unit")
 @DisplayName("HRM routing service and display name resolver unit tests")
 class HrmRoutingAndDisplayUnitTest {
+
+    @ParameterizedTest
+    @ValueSource(strings = {"invalid", " 42a ", "2147483648"})
+    void shouldReturnNoReportsWithoutQueryingTheInbox_whenPatientNumberIsInvalid(String patientNumber) {
+        HRMResultsData inbox = new HRMResultsData();
+        assertThat(inbox.populateHRMdocumentsResultsData(mock(LoggedInInfo.class), "999998",
+                null, null, null, patientNumber, "N", null, null, true, 0, 20)).isEmpty();
+        assertThat(inbox.isPageOccupied()).isFalse();
+    }
+
+    @Test
+    void shouldQueryOnlyTheRequestedPatient_whenPatientNumberHasSurroundingSpaces() {
+        LoggedInInfo info = mock(LoggedInInfo.class);
+        HRMDocumentToProviderDao routes = mock(HRMDocumentToProviderDao.class);
+        HrmVersionService versions = mock(HrmVersionService.class);
+        when(versions.inboxVersions("999998", 0)).thenReturn(new HrmVersionService.InboxVersions(Map.of(), Set.of()));
+
+        try (MockedStatic<SpringUtils> spring = Mockito.mockStatic(SpringUtils.class)) {
+            spring.when(() -> SpringUtils.getBean(HRMDocumentToProviderDao.class)).thenReturn(routes);
+            spring.when(() -> SpringUtils.getBean(HrmVersionService.class)).thenReturn(versions);
+
+            new HRMResultsData().populateHRMdocumentsResultsData(info, "999998",
+                    null, null, null, " 42 ", "N", null, null, true, 0, 20);
+
+            verify(routes).findForInbox("999998", List.of(42), null, null, null, 2, 0, true, 0, 20, null, Set.of());
+        }
+    }
+
+    @Test
+    void shouldRequireDemographicReadBeforeSearchingByName_whenPatientNumberIsBlank() {
+        LoggedInInfo info = mock(LoggedInInfo.class);
+        DemographicManager patients = mock(DemographicManager.class);
+        HRMDocumentToProviderDao routes = mock(HRMDocumentToProviderDao.class);
+        SecurityException denied = new SecurityException("Demographic read denied");
+        Mockito.doThrow(denied).when(patients).checkPrivilege(info, SecurityInfoManager.READ);
+
+        try (MockedStatic<SpringUtils> spring = Mockito.mockStatic(SpringUtils.class)) {
+            spring.when(() -> SpringUtils.getBean(DemographicManager.class)).thenReturn(patients);
+            spring.when(() -> SpringUtils.getBean(HRMDocumentToProviderDao.class)).thenReturn(routes);
+
+            assertThatThrownBy(() -> new HRMResultsData().populateHRMdocumentsResultsData(info, "999998",
+                    "FAKE-Alice", null, null, "   ", "N", null, null, true, 0, 20)).isSameAs(denied);
+            Mockito.verifyNoInteractions(routes);
+        }
+    }
 
     @Test
     void shouldUseReadCommittedLockPreserveEightDigitCnoAndClearUnclaimedPlaceholder_whenDelivering() {

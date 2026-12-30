@@ -114,7 +114,7 @@ public class Prevention extends AbstractModel<Integer> implements Serializable, 
 
     // This is a bi-directional relationship
     @org.hibernate.annotations.BatchSize(size = 50)
-    @OneToMany(mappedBy = "prevention", fetch = FetchType.EAGER)
+    @OneToMany(mappedBy = "prevention", fetch = FetchType.LAZY)
     private List<PreventionExt> preventionExts;
 
     @Transient

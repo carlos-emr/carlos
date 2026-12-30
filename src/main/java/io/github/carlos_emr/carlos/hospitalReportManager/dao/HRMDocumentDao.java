@@ -23,6 +23,7 @@
  */
 package io.github.carlos_emr.carlos.hospitalReportManager.dao;
 
+import com.google.common.collect.Lists;
 import io.github.carlos_emr.carlos.commn.dao.AbstractDaoImpl;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocument;
 import io.github.carlos_emr.carlos.utility.LogSafe;
@@ -36,6 +37,7 @@ import jakarta.persistence.TypedQuery;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -53,6 +55,7 @@ import org.springframework.stereotype.Repository;
 public class HRMDocumentDao extends AbstractDaoImpl<HRMDocument> {
 
     private static final Logger logger = MiscUtils.getLogger();
+    private static final int ID_BATCH_SIZE = 500;
     private static final int REPAIR_PROBE_TIMEOUT_MS = 5000;
     private static final String UNCLAIMED_PROVIDER_NO = "-1";
 
@@ -117,16 +120,13 @@ public class HRMDocumentDao extends AbstractDaoImpl<HRMDocument> {
     }
 
     /**
-     * Returns a 0- or 1-element list containing the {@link HRMDocument} with primary key {@code id}.
+     * Loads a report and its subclasses for detached display and eNotification classification.
      *
      * @param id int HRM document ID
      * @return List containing the matching document or empty list
      */
     public List<HRMDocument> findById(int id) {
-        TypedQuery<HRMDocument> query = entityManager.createQuery(
-                "SELECT d FROM HRMDocument d WHERE d.id = :id", HRMDocument.class);
-        query.setParameter("id", Integer.valueOf(id));
-        return query.getResultList();
+        return findByIds(List.of(id));
     }
 
     /**
@@ -144,18 +144,12 @@ public class HRMDocumentDao extends AbstractDaoImpl<HRMDocument> {
         if (distinctIds.isEmpty()) {
             return Collections.emptyList();
         }
-        // Restrict this query's eager associations to avoid per-document routing queries.
-        var displayGraph = entityManager.createEntityGraph(HRMDocument.class);
-        displayGraph.addAttributeNodes("accompanyingSubClasses");
-        List<HRMDocument> results = new java.util.ArrayList<>();
-        final int batchSize = 500;
-        for (int start = 0; start < distinctIds.size(); start += batchSize) {
-            List<Integer> batch = distinctIds.subList(start, Math.min(start + batchSize, distinctIds.size()));
-            TypedQuery<HRMDocument> query = entityManager.createQuery(
-                    "SELECT d FROM HRMDocument d WHERE d.id IN :ids ORDER BY d.id ASC", HRMDocument.class);
-            query.setHint("jakarta.persistence.fetchgraph", displayGraph);
-            query.setParameter("ids", batch);
-            results.addAll(query.getResultList());
+        List<HRMDocument> results = new ArrayList<>();
+        for (List<Integer> batch : Lists.partition(distinctIds, ID_BATCH_SIZE)) {
+            results.addAll(entityManager.createQuery("""
+                    SELECT d FROM HRMDocument d LEFT JOIN FETCH d.accompanyingSubClasses
+                    WHERE d.id IN :ids ORDER BY d.id ASC
+                    """, HRMDocument.class).setParameter("ids", batch).getResultList());
         }
         return results;
     }
@@ -168,7 +162,7 @@ public class HRMDocumentDao extends AbstractDaoImpl<HRMDocument> {
      */
     public HRMDocument findForUpdate(int id) {
         // Lock only the single HRMDocument row first so MariaDB does not emit a multi-table
-        // LEFT JOIN ... FOR UPDATE across eager child associations.
+        // LEFT JOIN ... FOR UPDATE if callers request child associations.
         Query lockQuery = entityManager.createNativeQuery(
                 "SELECT id FROM HRMDocument WHERE id = :id FOR UPDATE");
         lockQuery.setParameter("id", Integer.valueOf(id));
@@ -233,11 +227,11 @@ public class HRMDocumentDao extends AbstractDaoImpl<HRMDocument> {
             int length,
             String orderColumn,
             String orderDirection) {
-        StringBuilder jpql = new StringBuilder("SELECT d FROM HRMDocument d WHERE ");
+        StringBuilder jpql = new StringBuilder("SELECT d.id FROM HRMDocument d WHERE ");
         appendInboxPredicates(jpql, providerNo, providerUnmatched, noSignOff, demographicUnmatched);
         appendSafeOrderBy(jpql, orderColumn, orderDirection);
 
-        TypedQuery<HRMDocument> query = entityManager.createQuery(jpql.toString(), HRMDocument.class);
+        TypedQuery<Integer> query = entityManager.createQuery(jpql.toString(), Integer.class);
         bindInboxParameters(query, providerNo, providerUnmatched);
         if (start > 0) {
             query.setFirstResult(start);
@@ -245,7 +239,24 @@ public class HRMDocumentDao extends AbstractDaoImpl<HRMDocument> {
         if (length > 0) {
             query.setMaxResults(length);
         }
-        return query.getResultList();
+        // Page before fetching collections. The three queries hydrate the same managed
+        // roots for detached access checks, routing and classification, without multiplying
+        // each provider by each demographic and each subclass in one result set.
+        List<Integer> ids = query.getResultList();
+        Map<Integer, HRMDocument> byId = new HashMap<>();
+        for (HRMDocument document : findByIds(ids)) {
+            byId.put(document.getId(), document);
+        }
+        for (List<Integer> batch : Lists.partition(ids, ID_BATCH_SIZE)) {
+            entityManager.createQuery("""
+                    SELECT d FROM HRMDocument d LEFT JOIN FETCH d.matchedDemographics WHERE d.id IN :ids
+                    """, HRMDocument.class).setParameter("ids", batch).getResultList();
+            entityManager.createQuery("""
+                    SELECT d FROM HRMDocument d LEFT JOIN FETCH d.matchedProviders WHERE d.id IN :ids
+                    """, HRMDocument.class).setParameter("ids", batch).getResultList();
+        }
+        // findByIds orders by primary key. Restore the requested inbox order.
+        return ids.stream().map(byId::get).filter(java.util.Objects::nonNull).toList();
     }
 
     /**

@@ -45,6 +45,10 @@ public interface PreventionDao extends AbstractDao<Prevention>, CdsExportPatient
      * prevention rows restricted to a program. No prevention type, date or value is read.
      */
     java.util.SortedMap<Integer, Integer> readCdsExportProgramRestrictions(int patient);
+
+    /** Loads a prevention and its complete extension list for detached clinical conversion. */
+    Prevention findWithExtensions(Integer id);
+
     List<Prevention> findByDemographicId(Integer demographicId);
 
     List<Prevention> findByUpdateDate(Date updatedAfterThisDateExclusive, int itemsToReturn);
@@ -81,7 +85,7 @@ public interface PreventionDao extends AbstractDao<Prevention>, CdsExportPatient
     boolean hasUncertainPreventionDates(Integer demographicId);
 
     /**
-     * Returns lightweight prevention DTOs for a demographic, bypassing the EAGER
+     * Returns lightweight prevention DTOs for a demographic, bypassing the
      * PreventionExt collection load. Uses JPQL constructor expression projection.
      *
      * @param demographicId Integer the patient demographic number

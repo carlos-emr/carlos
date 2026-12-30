@@ -57,14 +57,12 @@ public class CaseManagementIssueNotesDaoImpl implements CaseManagementIssueNotes
 
     @Override
     public List<CaseManagementIssue> getNoteIssues(Integer noteId) {
-        Query query = entityManager.createNativeQuery(
-                "select casemgmt_issue.* from casemgmt_issue_notes, casemgmt_issue where note_id=?1 and casemgmt_issue_notes.id=casemgmt_issue.id",
-                CaseManagementIssue.class);
-        query.setParameter(1, noteId);
-
-        @SuppressWarnings("unchecked")
-        List<CaseManagementIssue> results = query.getResultList();
-        return (results);
+        return entityManager.createQuery("""
+                select i from CaseManagementNote n join n.issues i
+                left join fetch i.issue where n.id = :id
+                """, CaseManagementIssue.class)
+                .setParameter("id", noteId == null ? null : noteId.longValue())
+                .getResultList();
     }
 
     @Override

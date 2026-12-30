@@ -249,11 +249,18 @@ public class DocumentUploadService {
             return new DocumentUploadOutcome.Rejected(bundle.getString("dms.error.uploadError"));
         }
 
+        File incomingRoot;
+        try {
+            incomingRoot = PathValidationUtils.validateConfiguredDirectory(
+                    CarlosProperties.getInstance().getProperty("INCOMINGDOCUMENT_DIR"), "INCOMINGDOCUMENT_DIR");
+        } catch (SecurityException ex) {
+            logger.error("Incoming document upload failed: INCOMINGDOCUMENT_DIR is missing or invalid");
+            return new DocumentUploadOutcome.Rejected(bundle.getString("dms.addDocument.errorNoWrite"));
+        }
+
         File targetFile;
         try {
             String dirPath = IncomingDocUtil.getAndCreateIncomingDocumentFilePath(trimmedQueue, destFolder);
-            File incomingRoot = PathValidationUtils.validateConfiguredDirectory(
-                    CarlosProperties.getInstance().getProperty("INCOMINGDOCUMENT_DIR"), "INCOMINGDOCUMENT_DIR");
             File targetDir = PathValidationUtils.validateExistingPath(new File(dirPath), incomingRoot);
             targetFile = PathValidationUtils.validateGeneratedChildPath(cleanFilename, targetDir);
         } catch (SecurityException ex) {
@@ -270,7 +277,7 @@ public class DocumentUploadService {
         } catch (FileAlreadyExistsException ex) {
             logger.warn("Incoming document upload rejected due to existing filename");
             return new DocumentUploadOutcome.Rejected(
-                    cleanFilename + bundle.getString("dms.documentUpload.alreadyExists"));
+                    cleanFilename + " " + bundle.getString("dms.documentUpload.alreadyExists"));
         } catch (IOException ex) {
             logger.error("Failed writing incoming document: {}", LogSafe.exceptionTrace(ex));
             return new DocumentUploadOutcome.Rejected(bundle.getString("dms.addDocument.errorNoWrite"));

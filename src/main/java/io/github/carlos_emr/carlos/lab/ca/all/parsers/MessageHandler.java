@@ -30,6 +30,7 @@
 
 package io.github.carlos_emr.carlos.lab.ca.all.parsers;
 
+import java.time.Instant;
 import java.util.ArrayList;
 
 import ca.uhn.hl7v2.HL7Exception;
@@ -130,6 +131,14 @@ public interface MessageHandler {
      * within the obx segment it should be specified within the obr segment.
      */
     public String getTimeStamp(int i, int j);
+
+    /**
+     * Exact time for filing when the source distinguishes instants that have the same local display
+     * time. Return null to use the existing observation and service date parsing rules.
+     */
+    default Instant getObservationInstant(int i, int j) {
+        return null;
+    }
 
     /**
      * Return true if an abnormal flag other than 'N' is returned by

@@ -75,7 +75,8 @@ class ImmunizationReportOriginIntegrationTest extends CarlosTestBase {
         entityManager.flush();
         entityManager.clear();
 
-        Prevention reloaded = preventionDao.find(prevention.getId());
+        Prevention reloaded = preventionDao.findWithExtensions(prevention.getId());
+        entityManager.clear();
         assertThat(reloaded).isNotSameAs(prevention);
         assertThat(reloaded.isCompletedExternally()).isTrue();
         Immunization<Prevention> resource = new Immunization<>(reloaded);

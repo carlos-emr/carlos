@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/inboxhub/display/ManageInboxhub2Action.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 108,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "executableLines": 12,
-    "sourceBlob": "3a0313097abdcf7020237f313dfb1e77091fd955"
+    "sourceBlob": "03dbbaa9a286852a7fdd058d7db88c6dc2af16eb"
   },
-  "evidenceSha256": "85b5d473ee3482a03b165f7e8866cc2ee37332a6639132fc1665b84b682d8068"
+  "evidenceSha256": "9be684212b6abf20b126b708057f13c8387c97ba362e24bf2da53b0f9915a330"
 }

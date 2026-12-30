@@ -409,10 +409,6 @@ public final class HRMUtil {
     }
 
     private static HRMDocument findDocumentById(HRMDocumentDao documentDao, Integer docId) {
-        HRMDocument doc = documentDao.find(docId.intValue());
-        if (doc != null) {
-            return doc;
-        }
         List<HRMDocument> list = documentDao.findById(docId.intValue());
         return (list == null || list.isEmpty()) ? null : list.get(0);
     }
