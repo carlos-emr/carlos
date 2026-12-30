@@ -572,7 +572,13 @@ public class CaseManagementNoteDAOImpl extends AbstractJpaDao implements CaseMan
         }
 
         List<Long> issueIdList = parseIssueIds(issueIds);
-        String hql = "select cmn from CaseManagementNote cmn join cmn.issues i where i.issue_id in (:issueIds) and cmn.demographic_no = :demoNo and cmn.id = (select max(cmn2.id) from CaseManagementNote cmn2 where cmn.uuid = cmn2.uuid)";
+        // Match the active CPP order, including legacy null positions, and break date ties by revision ID.
+        String hql = """
+                select cmn from CaseManagementNote cmn join cmn.issues i
+                where i.issue_id in (:issueIds) and cmn.demographic_no = :demoNo
+                  and cmn.id = (select max(cmn2.id) from CaseManagementNote cmn2 where cmn.uuid = cmn2.uuid)
+                order by cmn.position asc nulls first, cmn.observation_date desc nulls last, cmn.id desc
+                """;
         Map<String, Object> params = new HashMap<>();
         params.put("issueIds", issueIdList);
         params.put("demoNo", demographic_no);

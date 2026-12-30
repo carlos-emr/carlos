@@ -23,11 +23,9 @@
  */
 package io.github.carlos_emr.carlos.eform.util;
 
-import io.github.carlos_emr.carlos.commn.dao.EFormDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormValueDao;
 import io.github.carlos_emr.carlos.commn.model.EFormValue;
 import io.github.carlos_emr.carlos.eform.data.EForm;
-import io.github.carlos_emr.carlos.util.ConversionUtils;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import java.util.List;
@@ -107,7 +105,9 @@ final class EFormPdfHtmlPipeline {
             if (initialHtml == null) {
                 throw new IllegalStateException("Saved eForm HTML is absent");
             }
-            boolean originallyHadDoctype = hasDoctypeDeclaration(initialHtml);
+            // Reuse the same blank row for field layout and input asset matching. A replacement
+            // letter is a standalone document, independent of the editor template.
+            String template = letterValue == null ? EFormLegacyLayout.templateHtml(eForm.getFid()) : null;
 
             // Stage 3: Saved-view context & normalization strictly after Letter replacement
             eForm.setContextPath(effectiveContextPath);
@@ -121,15 +121,19 @@ final class EFormPdfHtmlPipeline {
             // Stage 4: Signature image splicing (fail-closed on an invalid URL; a place that cannot be read asks for approval)
             html = EFormPdfSignatureSplicer.spliceSignatures(html, values, effectiveContextPath);
 
-            // Stage 5: DOM-scoped legacy URL & image-marker rewrites preserving DOCTYPE/Quirks Mode
+            // Stage 5: DOM-scoped legacy URL & image-marker rewrites and shared screen/print layout
             html = EFormAssetReferences.normalizeBareAssetReferences(html);
             Document document = EFormRichTextLetterSanitizer.parseHtmlPreservingStructure(html);
-            if (!originallyHadDoctype) {
+            if (template == null && !hasDoctypeDeclaration(initialHtml)) {
+                // A historical record may outlive its template. Preserve its previous PDF mode.
                 removeSynthesizedDoctype(document);
             }
             EFormPdfAssetUrlRewriter.rewriteDocument(document, effectiveContextPath);
             Set<String> inputFiles = EFormPdfAssetUrlRewriter.rewriteTemplateInputValues(
-                    document, effectiveContextPath, () -> blankTemplateHtml(eForm));
+                    document, effectiveContextPath, () -> template);
+            if (EFormLegacyLayout.needsLayer(template)) {
+                EFormLegacyLayout.apply(document);
+            }
 
             // Stage 6: Passive renderer view profile & interactive script stripping
             EFormPdfPassiveViewProfile.apply(document, eForm, formDataId, effectiveContextPath);
@@ -157,13 +161,6 @@ final class EFormPdfHtmlPipeline {
                     e.getClass().getName(), RenderLogRedaction.stackSummary(e));
             throw new IllegalStateException("eForm PDF HTML composition failed", e);
         }
-    }
-
-    /** The HTML of the clinic's blank form, or {@code null} when it is no longer there. */
-    private static String blankTemplateHtml(EForm savedForm) {
-        var template = SpringUtils.getBean(EFormDao.class)
-                .findById(ConversionUtils.fromIntString(savedForm.getFid()));
-        return template == null ? null : template.getFormHtml();
     }
 
     private static EFormValue findFirstValueByName(List<EFormValue> values, String targetName) {

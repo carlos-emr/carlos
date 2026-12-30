@@ -89,7 +89,7 @@
 <%@ page import="io.github.carlos_emr.carlos.util.ConversionUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%
-    ResourceBundle bundle = ResourceBundle.getBundle("oscarResources", request.getLocale());
+    ResourceBundle bundle = io.github.carlos_emr.carlos.utility.LocaleUtils.getBundle(request.getLocale());
 %>
 <%
     ProviderDao providerDao = SpringUtils.getBean(ProviderDao.class);

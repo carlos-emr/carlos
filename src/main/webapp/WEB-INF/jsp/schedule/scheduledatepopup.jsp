@@ -60,7 +60,7 @@
     String day = MyDateFormat.getDigitalXX(Integer.parseInt(request.getParameter("day")));
 
     String available = "checked", strHour = "", strReason = "value=''", strCreator = "Me";
-    ResourceBundle scheduleBundle = ResourceBundle.getBundle("oscarResources", request.getLocale());
+    ResourceBundle scheduleBundle = io.github.carlos_emr.carlos.utility.LocaleUtils.getBundle(request.getLocale());
     strCreator = scheduleBundle.getString("schedule.scheduledatepopup.me");
     // The session map contains manual overrides only; read the active day for this provider.
     ScheduleDate scheduleDate = SpringUtils.getBean(ScheduleDateDao.class).findByProviderNoAndDate(

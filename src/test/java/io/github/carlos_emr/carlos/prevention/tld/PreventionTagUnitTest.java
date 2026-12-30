@@ -99,6 +99,18 @@ class PreventionTagUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldDisplayAnAlert_whenRuleEvaluationFails() throws Exception {
+        Prevention prevention = mock(Prevention.class);
+        preventionDataStatic.when(() -> PreventionData.getPrevention(any(), anyInt())).thenReturn(prevention);
+        when(preventionDS.getMessages(prevention)).thenThrow(new Exception("rule failure"));
+        PreventionTag tag = new PreventionTag();
+        tag.setPageContext(pageContext);
+        tag.setDemographicNo("42");
+        assertThat(tag.doStartTag()).isEqualTo(TagSupport.EVAL_BODY_INCLUDE);
+        assertThat(output.toString()).contains("role=\"alert\"", "Prevention warnings are unavailable");
+    }
+
+    @Test
     void shouldEncodeTitleAttribute_whenWarningContainsAttributeBreakout() throws Exception {
         Prevention prevention = mock(Prevention.class);
         ArrayList<String> warnings = new ArrayList<>();

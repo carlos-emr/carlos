@@ -44,12 +44,6 @@
       "disposition": "required installed retake; blocks release readiness"
     },
     {
-      "check": "admin-audit-log",
-      "finding": 365,
-      "step": "Log in stays selected after running the provider report",
-      "disposition": "A repeat test on an installed system is required before release."
-    },
-    {
       "check": "flowsheet-review-dates",
       "finding": 368,
       "step": "include timed readings on the last selected day",

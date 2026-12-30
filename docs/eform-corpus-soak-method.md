@@ -15,6 +15,46 @@ clinic forms — the ~1,350 published on oscargalaxy.org — are two decades of 
 exercise paths fixtures never reach. Measured against them, CARLOS started at **1 of 10 forms
 rendering**. Every subsequent fix came from this loop, not from reading code.
 
+## Document mode survey
+
+Before migration, export the clinic's blank `eform` rows locally. Write each
+`form_html` value verbatim to a separate directory as `<fid>.html` alongside
+the images, CSS and scripts it uses. Preserve any leading whitespace or byte
+order mark. Exclude saved patient instances (`eform_data`). Use an isolated
+test machine, keep the files and reports private, and run only reviewed forms
+with scripts enabled. The survey opens the HTML in Chromium and executes its
+JavaScript by default.
+
+From a CARLOS checkout with the project dependencies and Playwright Chromium
+installed, run the following commands. The same commands accept a checkout of
+`carlos-emr/eformbox` in place of the export.
+
+```sh
+node --test scripts/eform-quirks-mode-survey.test.js
+node scripts/eform-quirks-mode-survey.js /path/to/templates --media print --out print.json
+node scripts/eform-quirks-mode-survey.js /path/to/templates --media screen --out screen.json
+node scripts/eform-quirks-mode-survey.js /path/to/templates --js off --all --out controls.json
+```
+
+The survey deduplicates identical HTML and checks two known examples first.
+It compares the authored layout (A) with the generated doctype alone (B) and
+the [compatibility layer](eform-oscar19-compatibility.md#document-mode) (C).
+It models the CSS changes and shares the production stylesheet. It does not
+run jsoup, populate patient values or produce PDF files.
+
+For overlays, compare field positions relative to the scanned page. A change
+over 2 CSS pixels in position, width or height counts as movement. Review the
+paths with movement in `emulated`, especially `far` (over 10 pixels), and
+check flow layouts for changed heights and page breaks. Investigate errors,
+incomparable pages, missing assets and unstable repeat renders separately.
+With scripts off, expect zero movement in `declaredDoctype`. Forms that load
+their images from script need the scripted run for the overlay measurement.
+
+Open affected forms with synthetic values on the rehearsal system. Compare the
+screen and downloaded PDFs with OSCAR 19, including checkboxes, labels and the
+last field on each printed page. Record outstanding differences and the
+clinic's decision before cutover.
+
 ## The loop
 
 1. **Source packages.** The Galaxy library is a WordPress Download Manager site. Enumerate by date

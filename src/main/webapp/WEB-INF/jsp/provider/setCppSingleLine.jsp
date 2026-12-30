@@ -33,7 +33,7 @@
 <%@ include file="/WEB-INF/jsp/casemgmt/taglibs.jsp" %>
 <fmt:setBundle basename="oscarResources"/>
 <%@page import="java.util.*" %>
-<%@ page import="java.util.ResourceBundle"%>
+<%@ page import="java.util.ResourceBundle, io.github.carlos_emr.carlos.utility.LocaleUtils"%>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%
     if (session.getAttribute("user") == null)
@@ -41,7 +41,7 @@
     String curUser_no;
     curUser_no = (String) session.getAttribute("user");
     String tite = (String) request.getAttribute("provider.title");
-    ResourceBundle bundle = ResourceBundle.getBundle("oscarResources", request.getLocale());
+    ResourceBundle bundle = LocaleUtils.getBundle(request.getLocale());
 
     String providertitle = (String) request.getAttribute("providertitle");
     String providermsgPrefs = (String) request.getAttribute("providermsgPrefs");

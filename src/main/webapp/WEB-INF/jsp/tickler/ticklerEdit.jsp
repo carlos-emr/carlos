@@ -275,7 +275,7 @@
             }
         </style>
         <%
-            java.util.ResourceBundle oscarBundle = java.util.ResourceBundle.getBundle("oscarResources", request.getLocale());
+            java.util.ResourceBundle oscarBundle = LocaleUtils.getBundle(request.getLocale());
         %>
         <script src="${pageContext.request.contextPath}/share/javascript/tickler-validation.js"></script>
         <script src="${pageContext.request.contextPath}/share/javascript/tickler-calendar.js"></script>

@@ -218,7 +218,7 @@ async function workflow(s) {
     await popup.locator('#measuringInstrc').fill(created.instruction);
     await popup.locator('#validation').selectOption({label: 'Numeric Value: 0 to 300'});
     await landOn(popup, 'AddMeasurementType', () => popup.locator('input[type="submit"][name="submit"]').click());
-    await popup.getByText('Measurement type has been added successfully').waitFor();
+    await popup.getByText('Measurement type has been added successfully!', {exact: true}).waitFor();
     h.assert(JSON.stringify(typeRows(created)) === JSON.stringify([[created.type, created.display, created.desc, created.instruction, '5']]),
       'The saved measurementType row does not match the submitted (upper-cased) type');
     await popup.close();

@@ -45,7 +45,7 @@ function validate(html, ids, offset, count) {
   const marker = html.indexOf('data-note-batch');
   if (marker < 0 || marker !== html.lastIndexOf('data-note-batch')
       || !html.startsWith(`data-note-batch data-size="${expected.length}" data-offset="${offset}"`, marker)
-      || !html.trimEnd().endsWith('</div>')) {
+      || !html.trimEnd().endsWith('<!--carlos-note-batch-end-->')) {
     return 'incomplete';
   }
   // editWarn0 is the empty editor, never a saved note.

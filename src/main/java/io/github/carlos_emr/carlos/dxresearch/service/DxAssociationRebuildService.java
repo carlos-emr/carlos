@@ -20,6 +20,8 @@ import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.DxDao;
 import io.github.carlos_emr.carlos.commn.dao.DxresearchDAO;
 import io.github.carlos_emr.carlos.commn.model.DxAssociation;
+import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import java.util.ArrayList;
@@ -119,6 +121,8 @@ public class DxAssociationRebuildService {
                     }
                 }
             }
+            LogAction.addLogStrict(loggedInInfo, LogConst.UPDATE, "DxResearch", null, null,
+                    "rebuild associations matchedIssues=" + matches.matched());
         });
         return matches.matched();
     }

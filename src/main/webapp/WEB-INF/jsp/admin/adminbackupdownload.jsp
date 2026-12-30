@@ -70,7 +70,7 @@
 <%
     // Load backup_path
     Properties oscarVars = CarlosProperties.getInstance();
-    ResourceBundle backupBundle = ResourceBundle.getBundle("oscarResources", request.getLocale());
+    ResourceBundle backupBundle = io.github.carlos_emr.carlos.utility.LocaleUtils.getBundle(request.getLocale());
     String backuppath = oscarVars.getProperty("backup_path");
 
     File dir = new File(backuppath);

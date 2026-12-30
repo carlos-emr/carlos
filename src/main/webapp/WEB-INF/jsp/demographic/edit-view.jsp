@@ -219,7 +219,7 @@
 
     String roleName$ = session.getAttribute("userrole") + "," + session.getAttribute("user");
     LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-    java.util.ResourceBundle oscarResources = ResourceBundle.getBundle("oscarResources", request.getLocale());
+    java.util.ResourceBundle oscarResources = LocaleUtils.getBundle(request.getLocale());
 
     int nStrShowLen = 20;
 %>

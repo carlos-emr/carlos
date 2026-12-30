@@ -131,10 +131,9 @@ public class InboxResponse {
             resultData.priority = StringUtils.trimToEmpty(inboxItem.getPriority());
             resultData.requestingClient = StringUtils.trimToEmpty(inboxItem.getRequestingClient());
             resultData.discipline = StringUtils.trimToEmpty(inboxItem.getDiscipline());
-            resultData.reportStatus = inboxItem.getReportStatus();
             resultData.abn = inboxItem.getAbnormal() != null ? inboxItem.getAbnormal() : false;
             resultData.labType = inboxItem.getId().getLabType();
-            resultData.finalRes = (resultData.reportStatus != null && (resultData.reportStatus.equals("F") || resultData.reportStatus.equals("C"))) || "HRM".equals(resultData.labType);
+            resultData.applyListingReportStatus(inboxItem.getReportStatus());
             resultData.setLabel(inboxItem.getLabel());
             resultData.description = inboxItem.getReportDescription();
             resultData.setAckCount(inboxItem.getAcknowledgeCount());

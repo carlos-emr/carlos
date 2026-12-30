@@ -39,6 +39,9 @@ public interface SecRoleDao extends AbstractDao<SecRole> {
     /** Serializes edits to role assignments and privilege definitions in the surrounding transaction. */
     void lockRoleAdministration();
 
+    /** True if a provider, assignment or privilege already uses this security group name. */
+    boolean isRoleNameInUse(String name);
+
     public List<SecRole> findAll();
 
     public List<String> findAllNames();
