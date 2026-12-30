@@ -357,6 +357,16 @@ class EctDisplayPrevention2ActionUnitTest {
         private String fluResult;
         /** Makes the PAP read fail as an unavailable prevention source. */
         private boolean unavailablePap;
+        private final PreventionDS rules = mock(PreventionDS.class);
+
+        @Test
+        void shouldShowAWarning_whenDecisionSupportThrows() throws Exception {
+            when(rules.getMessages(any())).thenThrow(new Exception("Test rule failure"));
+            var panel = render(true, mock(CVCMappingDao.class));
+            assertThat(panel.numItems()).isOne();
+            assertThat(panel.getItem(0).getTitle()).startsWith("⚠ ");
+            assertThat(panel.getItem(0).getURL()).isEqualTo(LIST_HANDLER);
+        }
 
         @Test
         void shouldOmitOnlyTheHiddenItem_whenTheDisplayRuleDoesNotApply() throws Exception {
@@ -502,7 +512,7 @@ class EctDisplayPrevention2ActionUnitTest {
                         });
 
                 spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
-                spring.when(() -> SpringUtils.getBean(PreventionDS.class)).thenReturn(mock(PreventionDS.class));
+                spring.when(() -> SpringUtils.getBean(PreventionDS.class)).thenReturn(rules);
                 if (preloadedDemographic != null) {
                     var demoManager = mock(io.github.carlos_emr.carlos.managers.DemographicManager.class);
                     when(demoManager.getDemographic(loggedInInfo, "42")).thenReturn(preloadedDemographic);

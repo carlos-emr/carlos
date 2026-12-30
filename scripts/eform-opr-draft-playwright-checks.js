@@ -27,6 +27,7 @@ const formName = `PW7405 OPR ${Date.now()}_${process.pid}`;
 const template = `<html><head><title>OPR-2017</title></head><body>
 <form method="post" action="" name="OPR" id="OPR">
 <input type="hidden" name="frm_signSaved" id="frm_signSaved">
+<label for="physicalComments">Comments</label>
 <textarea name="physicalComments" id="physicalComments"></textarea>
 <input name="subject" id="subject" type="text">
 <input type="submit" value="Save Draft" id="SaveDraft" onclick="draftSave()">
@@ -54,7 +55,7 @@ async function run(config) {
   fid = insertId(sql, `INSERT INTO eform (form_name, file_name, subject, form_date, form_time,
     form_creator, status, form_html, showLatestFormOnly, patient_independent)
     VALUES (${sqlString(formName)}, 'OPR v1.55', 'Ontario Antenatal', CURDATE(), CURTIME(),
-      'pw7405', 1, ${sqlString(template)}, 0, 0)`, 'OPR template');
+      'pw7405', 1, ${sqlString(template)}, 1, 0)`, 'OPR template');
 
   const browser = await launchBrowser(config);
   const recorder = createRecorder();

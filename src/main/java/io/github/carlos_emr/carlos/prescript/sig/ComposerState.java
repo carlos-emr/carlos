@@ -322,7 +322,7 @@ final class ComposerState {
                 current.condition = condition.source();
             }
             case OMISSION, INITIATION -> { /* Neither changes the amount per administration. */ }
-            case UNRESOLVED -> addDoubt(new Doubtful(SigDoubt.CONDITION_SCOPE, condition.source().words()));
+            default -> addDoubt(new Doubtful(SigDoubt.CONDITION_SCOPE, condition.source().words()));
         }
     }
 

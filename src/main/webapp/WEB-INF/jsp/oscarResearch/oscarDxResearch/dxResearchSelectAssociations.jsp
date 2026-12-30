@@ -182,12 +182,14 @@
                         <input type="file" class="form-control form-control-sm" name="file" id="file" accept=".csv"/>
                     </div>
                     <div class="mb-2">
+                        <s:if test="bulkWriteAllowed">
+                            <div class="form-check form-check-inline">
+                                <input class="form-check-input" type="radio" name="replace" value="true" id="replaceRadio"/>
+                                <label class="form-check-label" for="replaceRadio"><fmt:message key="oscarResearch.oscarDxResearch.dxCustomization.replace"/></label>
+                            </div>
+                        </s:if>
                         <div class="form-check form-check-inline">
-                            <input class="form-check-input" type="radio" name="replace" value="true" id="replaceRadio"/>
-                            <label class="form-check-label" for="replaceRadio"><fmt:message key="oscarResearch.oscarDxResearch.dxCustomization.replace"/></label>
-                        </div>
-                        <div class="form-check form-check-inline">
-                            <input class="form-check-input" type="radio" name="replace" value="false" id="appendRadio"/>
+                            <input class="form-check-input" type="radio" name="replace" value="false" id="appendRadio" checked/>
                             <label class="form-check-label" for="appendRadio"><fmt:message key="oscarResearch.oscarDxResearch.dxCustomization.append"/></label>
                         </div>
                     </div>
@@ -199,10 +201,14 @@
 
         <%-- Action buttons --%>
         <div class="mt-3 d-flex flex-wrap gap-2">
-            <input id="automatch" type="button" class="btn btn-primary"
-                   value="<fmt:message key="oscarResearch.oscarDxResearch.dxCustomization.btnAutomatch"/>"/>
-            <input id="clear_list" type="button" class="btn btn-danger"
-                   value="<fmt:message key="oscarResearch.oscarDxResearch.dxCustomization.btnClearAssociations"/>"/>
+            <s:if test="bulkWriteAllowed">
+                <input id="automatch" type="button" class="btn btn-primary"
+                       value="<fmt:message key="oscarResearch.oscarDxResearch.dxCustomization.btnAutomatch"/>"/>
+            </s:if>
+            <s:if test="clearAllowed">
+                <input id="clear_list" type="button" class="btn btn-danger"
+                       value="<fmt:message key="oscarResearch.oscarDxResearch.dxCustomization.btnClearAssociations"/>"/>
+            </s:if>
             <input id="export" type="button" class="btn btn-secondary"
                    value="<fmt:message key="global.btnExport"/>"/>
             <input id="close" type="button" class="btn btn-secondary"

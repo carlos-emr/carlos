@@ -32,6 +32,7 @@ import java.util.List;
 
 import io.github.carlos_emr.carlos.billing.CA.model.BillingDetail;
 import io.github.carlos_emr.carlos.commn.model.Billing;
+import io.github.carlos_emr.carlos.entities.Billingmaster;
 
 /** Snapshot of the legacy billing and billingdetail rows replaced by an ON or BC correction. */
 public final class LegacyBillingCorrectionVersion {
@@ -53,6 +54,37 @@ public final class LegacyBillingCorrectionVersion {
                         appendField(state, field);
                     }
                 });
+        return digest(state);
+    }
+
+    /** BC Adjust Bill replaces claim fields, invoice fields and the latest notes. */
+    public static String bcAdjustment(Billing bill, Billingmaster line, String correspondence, String message) {
+        StringBuilder state = new StringBuilder();
+        for (Object field : new Object[] {
+                bill.getId(), bill.getDemographicNo(), bill.getBillingtype(), bill.getStatus(), bill.getBillingDate(),
+                bill.getProviderNo(), bill.getProviderOhipNo(), bill.getUpdateDate(), bill.getUpdateTime(),
+                bill.getTotal(), line.getBillingmasterNo(), line.getBillingNo(), line.getCreatedate(),
+                line.getBillingstatus(), line.getDemographicNo(), line.getAppointmentNo(), line.getClaimcode(),
+                line.getDatacenter(), line.getPayeeNo(), line.getPractitionerNo(), line.getPhn(),
+                line.getNameVerify(), line.getDependentNum(), line.getBillingUnit(), line.getClarificationCode(),
+                line.getAnatomicalArea(), line.getAfterHour(), line.getNewProgram(), line.getBillingCode(),
+                line.getBillAmount(), line.getPaymentMode(), line.getServiceDate(), line.getServiceToDay(),
+                line.getSubmissionCode(), line.getExtendedSubmissionCode(), line.getDxCode1(), line.getDxCode2(),
+                line.getDxCode3(), line.getDxExpansion(), line.getServiceLocation(), line.getReferralFlag1(),
+                line.getReferralNo1(), line.getReferralFlag2(), line.getReferralNo2(), line.getTimeCall(),
+                line.getServiceStartTime(), line.getServiceEndTime(), line.getBirthDate(), line.getOfficeNumber(),
+                line.getCorrespondenceCode(), line.getClaimComment(), line.getMvaClaimCode(), line.getIcbcClaimNo(),
+                line.getOriginalClaim(), line.getFacilityNo(), line.getFacilitySubNo(), line.getFillerClaim(),
+                line.getOinInsurerCode(), line.getOinRegistrationNo(), line.getOinBirthdate(), line.getOinFirstName(),
+                line.getOinSecondName(), line.getOinSurname(), line.getOinSexCode(), line.getOinAddress(),
+                line.getOinAddress2(), line.getOinAddress3(), line.getOinAddress4(), line.getOinPostalcode(),
+                line.getPaymentMethod(), line.getWcbId(), correspondence, message}) {
+            appendField(state, field);
+        }
+        return digest(state);
+    }
+
+    private static String digest(StringBuilder state) {
         try {
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
                     .digest(state.toString().getBytes(StandardCharsets.UTF_8)));
