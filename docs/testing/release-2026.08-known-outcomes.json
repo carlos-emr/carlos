@@ -68,12 +68,6 @@
       "disposition": "A repeat test on an installed system is required before release."
     },
     {
-      "check": "flowsheet-review-filters",
-      "finding": 369,
-      "step": "hide unrelated vaccines in restricted views",
-      "disposition": "A repeat test on an installed system is required before release."
-    },
-    {
       "check": "dashboard-display",
       "finding": 370,
       "step": "print navigation does not overlap the drilldown report heading",
