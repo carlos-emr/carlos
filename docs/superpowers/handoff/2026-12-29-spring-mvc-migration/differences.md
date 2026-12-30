@@ -9,7 +9,7 @@ Every change that a clinic, an administrator or a developer can notice is writte
 
 **How a number becomes a row there.** While a module is worked on, its differences have numbers of their own, such as `rx-1`, in `differences/<module>.md` and in `tables/later/<module>.tsv` (the
 comparison of both versions reads them there). When the module is merged, each entry that somebody can notice becomes a row of the page with the next free number; an entry that
-nobody can notice gets none. The rows are renumbered once, at the end. The older numbers with D come from one common list; the next free one is D143.
+nobody can notice gets none. The rows are renumbered once, at the end. The older numbers with D come from one common list; the next free one is D144.
 
 ## Numbers that are rows already (D-number → row)
 
@@ -117,6 +117,10 @@ D141. A missing or unusable sender registration could terminate an upload withou
 ## Account settings
 
 D142. The MFA address has no standalone page. An absent or unrecognized operation once caused a server error in Spring. It again returns 404 without opening a view or changing an account. `MfaControllerUnitTest` also checks the supported operation.
+
+## Prescription favourites and renewals
+
+D143. A favourite or renewal sent to a page that could not display the result could start work before the request failed. Both prescription interfaces reject those combinations before copying a favourite, staging a renewal or recording a print. `RxFavoriteWriteUnitTest` and `RxRePrescribeControllerUnitTest` also check the supported operations.
 
 ## Test fixtures
 

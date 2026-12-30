@@ -86,7 +86,14 @@ public final class RxAddFavoriteController extends PageSupport {
     @PostMapping({"/carlosrx/addFavorite2", "/rx/addFavorite2"})
     public String addFavorite2(HttpServletRequest request, HttpServletResponse response, @ModelAttribute RxAddFavoriteForm form)
             throws IOException, ServletException {
-        return execute(request, response, form);
+        if ("addFav2".equals(request.getParameter("parameterValue"))) {
+            return addFav2(request, response);
+        }
+        // A page favourite returns a view that this AJAX address cannot serve. Refuse before saving.
+        if (!validFavoriteName(response, form.favoriteName())) return NONE;
+        if (form.drugId() != null && !validSavedDrugId(response, form.drugId())) return NONE;
+        response.sendError(HttpServletResponse.SC_NOT_FOUND);
+        return NONE;
     }
 
     @PostMapping("/rx/addFavoriteStaticScript")
@@ -220,6 +227,14 @@ public final class RxAddFavoriteController extends PageSupport {
         return NONE;
     }
 
+    private static boolean validSavedDrugId(HttpServletResponse response, String rawDrugId) throws IOException {
+        if (rawDrugId == null || !rawDrugId.trim().matches("\\d{1,9}")) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+            return false;
+        }
+        return true;
+    }
+
     /**
      * Adds a saved drug to the logged-in provider's favourites. The drug id is request input, so
      * the drug is loaded first and the caller must hold the same write scope for its patient as the
@@ -235,10 +250,7 @@ public final class RxAddFavoriteController extends PageSupport {
      */
     private boolean favouriteSavedDrug(HttpServletRequest request, HttpServletResponse response,
             String rawDrugId, String favoriteName) throws IOException {
-        if (rawDrugId == null || !rawDrugId.trim().matches("\\d{1,9}")) {
-            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
-            return false;
-        }
+        if (!validSavedDrugId(response, rawDrugId)) return false;
         Drug drug = drugDao.find(Integer.parseInt(rawDrugId.trim()));
         if (drug == null || drug.getDemographicId() == null) {
             response.sendError(HttpServletResponse.SC_NOT_FOUND);

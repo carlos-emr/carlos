@@ -106,7 +106,7 @@ public final class RxRePrescribeController extends PageSupport {
     @Outcome(name = "represcribe", view = "/WEB-INF/jsp/carlosrx/prescribe.jsp")
     public String rePrescribe2(HttpServletRequest request, HttpServletResponse response,
             @RequestParam(required = false) String drugList) throws IOException {
-        return execute(request, response, drugList);
+        return renderCards(request, response, drugList);
     }
 
     @PostMapping("/rx/rePrescribe")
@@ -125,33 +125,46 @@ public final class RxRePrescribeController extends PageSupport {
     @Outcome(name = "represcribe", view = "/WEB-INF/jsp/rx/prescribe.jsp")
     public String rxRePrescribe2(HttpServletRequest request, HttpServletResponse response,
             @RequestParam(required = false) String drugList) throws IOException {
-        return execute(request, response, drugList);
+        return renderCards(request, response, drugList);
     }
 
-    /**
-     * Dispatches on {@code method}: reprints update the named patient's print audit trail, while
-     * re-prescribe methods stage copies into that patient's stash. Both require POST and
-     * {@code _rx} write for the explicitly named patient, as does {@code saveDigitalSignature}.
-     *
-     * @return the dispatched method's result
-     */
+    /** The full page can show a script or the search page, never a set of staged cards. */
     public String execute(HttpServletRequest request, HttpServletResponse response,
             String drugList) throws IOException {
-        String method = request.getParameter("method");
-        if ("reprint2".equals(method)) {
-            return reprint2(request, response);
-        } else if ("represcribe".equals(method)) {
-            return represcribe(request, response, drugList);
-        } else if ("saveReRxDrugIdToStash".equals(method)) {
-            return saveReRxDrugIdToStash(request, response);
-        } else if ("represcribe2".equals(method)) {
-            return represcribe2(request, response);
-        } else if ("repcbAllLongTerm".equals(method)) {
-            return repcbAllLongTerm(request, response);
-        } else if ("represcribeMultiple".equals(method)) {
-            return represcribeMultiple(request, response);
-        }
-        return reprint(request, response, drugList);
+        return switch (request.getParameter("method")) {
+            case "represcribe2", "represcribeMultiple", "repcbAllLongTerm" -> unavailableOperation(request, response);
+            case "represcribe" -> represcribe(request, response, drugList);
+            case "saveReRxDrugIdToStash" -> saveReRxDrugIdToStash(request, response);
+            case "reprint2" -> reprint2(request, response);
+            case null, default -> reprint(request, response, drugList);
+        };
+    }
+
+    /** The card endpoint has no view for a full-page reprint. Never print before detecting that error. */
+    private String renderCards(HttpServletRequest request, HttpServletResponse response,
+            String drugList) throws IOException {
+        return switch (request.getParameter("method")) {
+            case "represcribe2" -> represcribe2(request, response);
+            case "represcribeMultiple" -> represcribeMultiple(request, response);
+            case "repcbAllLongTerm" -> repcbAllLongTerm(request, response);
+            case "represcribe" -> represcribe(request, response, drugList);
+            case "saveReRxDrugIdToStash" -> saveReRxDrugIdToStash(request, response);
+            case "reprint2" -> reprint2(request, response);
+            case null, default -> validScriptNumber(drugList, response) ? unavailableOperation(request, response) : NONE;
+        };
+    }
+
+    /** Preserve the closed-window and patient refusals before reporting an operation on the wrong page. */
+    private String unavailableOperation(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        RxSessionBean bean = RxRequestedPatientAccess.resolveForWrite(securityInfoManager, request, "_rx", PRIVILEGE_WRITE);
+        response.sendError(bean == null ? HttpServletResponse.SC_CONFLICT : HttpServletResponse.SC_NOT_FOUND);
+        return NONE;
+    }
+
+    private static boolean validScriptNumber(String drugList, HttpServletResponse response) throws IOException {
+        if (drugList != null && drugList.matches("\\d{1,9}")) return true;
+        response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+        return false;
     }
 
     /**
@@ -162,10 +175,7 @@ public final class RxRePrescribeController extends PageSupport {
      */
     public String reprint(HttpServletRequest request, HttpServletResponse response,
             String drugList) throws IOException {
-        if (drugList == null || !drugList.matches("\\d{1,9}")) {
-            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
-            return NONE;
-        }
+        if (!validScriptNumber(drugList, response)) return NONE;
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 

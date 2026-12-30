@@ -875,6 +875,68 @@ class RxFavoriteWriteUnitTest extends CarlosUnitTestBase {
         assertThat(drug.getSpecial()).isEqualTo("Use as directed");
     }
 
+    @ParameterizedTest
+    @CsvSource({"rx,", "rx,''", "rx,nope", "carlosrx,", "carlosrx,''", "carlosrx,nope"})
+    void shouldRefuseUnknownFavoriteOperation_beforeSavingAStagedDrug(String page, String selector) throws Exception {
+        var bean = openRxForWrite(1001);
+        var card = reviewedFavoriteCard(page, bean);
+        if (selector != null) request.setParameter("parameterValue", selector);
+
+        String outcome = PageRequests.answer(newController(RxAddFavoriteController.class), "addFavorite2",
+                securityInfoManager, request, response);
+
+        assertThat(outcome).isEqualTo(PageSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(404);
+        verify(card, never()).AddToFavorites(anyString(), anyString());
+        assertThat(bean.getStashList()).containsExactly(card);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"rx,77,404", "carlosrx,77,404", "rx,abc,400", "carlosrx,1.5,400"})
+    void shouldRefuseUnsupportedFavoriteOperation_beforeLoadingASavedDrug(String page, String id, int status)
+            throws Exception {
+        var drugs = mock(DrugDao.class);
+        var controller = newController(RxAddFavoriteController.class, drugs);
+        when(securityInfoManager.hasPrivilege(any(), eq("_rx"), eq("w"), isNull())).thenReturn(true);
+        request.setRequestURI("/" + page + "/addFavorite2");
+        request.setParameter("parameterValue", "1");
+        request.setParameter("drugId", id);
+        request.setParameter("favoriteName", "FAKE favourite");
+
+        assertThat(PageRequests.answer(controller, "addFavorite2", securityInfoManager, request, response))
+                .isEqualTo(PageSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(status);
+        verifyNoInteractions(drugs, favoriteDao);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"rx", "carlosrx"})
+    void shouldSaveTheReviewedFavorite_onTheAjaxAddress(String page) throws Exception {
+        var bean = openRxForWrite(1001);
+        var card = reviewedFavoriteCard(page, bean);
+        request.setParameter("parameterValue", "addFav2");
+
+        assertThat(PageRequests.answer(newController(RxAddFavoriteController.class), "addFavorite2",
+                securityInfoManager, request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(200);
+        verify(card).AddToFavorites(PROVIDER_NO, "FAKE favourite");
+        assertThat(bean.getStashList()).containsExactly(card);
+    }
+
+    private RxPrescriptionData.Prescription reviewedFavoriteCard(String page, RxSessionBean bean) {
+        var card = mock(RxPrescriptionData.Prescription.class);
+        when(card.getRandomId()).thenReturn(42L);
+        when(card.getDraftRevision()).thenReturn("FAKE revision");
+        when(card.AddToFavorites(PROVIDER_NO, "FAKE favourite")).thenReturn(true);
+        bean.getStashList().add(card);
+        request.setRequestURI("/" + page + "/addFavorite2");
+        request.setParameter("randomId", "42");
+        request.setParameter("favoriteName", "FAKE favourite");
+        request.setParameter("draftRevision", "FAKE revision");
+        request.setParameter("calculationAck", "0");
+        return card;
+    }
+
     @ParameterizedTest(name = "AJAX={0}")
     @ValueSource(booleans = {true, false})
     @DisplayName("a concurrent close cannot change which medication is added to favourites")

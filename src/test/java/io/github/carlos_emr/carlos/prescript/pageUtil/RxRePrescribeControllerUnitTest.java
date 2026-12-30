@@ -165,6 +165,69 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
 
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.CsvSource({
+            "rePrescribe,represcribe2", "rxRePrescribe,represcribe2",
+            "rePrescribe,represcribeMultiple", "rxRePrescribe,represcribeMultiple",
+            "rePrescribe,repcbAllLongTerm", "rxRePrescribe,repcbAllLongTerm",
+            "rePrescribe2,reprint", "rxRePrescribe2,reprint"})
+    void shouldRefuseAnOperationForAnotherView_beforeLoadingOrChangingPrescriptions(String handler, String operation)
+            throws Exception {
+        request.setParameter("demographicNo", "1");
+        request.setParameter("demoNo", "1");
+        request.setParameter("method", operation);
+        if ("represcribeMultiple".equals(operation)) request.addParameter("method", "nope");
+        request.setParameter("drugList", "12");
+        request.setParameter("drugIds", "5");
+        request.setParameter("drugId", "5");
+        RxSessionBean bean = RxSessionBeanResolver.find(request.getSession(), 1);
+
+        try (var data = org.mockito.Mockito.mockConstruction(RxPrescriptionData.class)) {
+            assertThat(PageRequests.answer(action, handler, mockSecurityInfoManager, request, response))
+                    .isEqualTo(PageSupport.NONE);
+            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
+            assertThat(data.constructed()).isEmpty();
+        }
+        verify(mockSecurityInfoManager).hasPrivilege(mockLoggedInInfo, "_rx", "w", 1);
+        verify(mockSecurityInfoManager).isAllowedAccessToPatientRecord(mockLoggedInInfo, 1);
+        assertThat(bean.getStashSize()).isZero();
+        assertThat(bean.getReRxDrugIdList()).isEmpty();
+        assertThat(request.getAttribute("listRxDrugs")).isNull();
+        assertThat(RxReprintWorkspace.isReprinting(request.getSession(), 1)).isFalse();
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"rePrescribe", "rxRePrescribe"})
+    void shouldStillRefuseAClosedWindow_beforeReportingAMismatchedView(String handler) throws Exception {
+        request.setParameter("method", "represcribeMultiple");
+        request.setParameter("demographicNo", "9999");
+
+        try (var data = org.mockito.Mockito.mockConstruction(RxPrescriptionData.class)) {
+            assertThat(PageRequests.answer(action, handler, mockSecurityInfoManager, request, response))
+                    .isEqualTo(PageSupport.NONE);
+            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
+            assertThat(data.constructed()).isEmpty();
+        }
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"rePrescribe2", "rxRePrescribe2"})
+    void shouldStillRenderRenewalCards_onTheStagingAddress(String handler) throws Exception {
+        request.setParameter("method", "represcribeMultiple");
+        request.setParameter("demographicNo", "1");
+        request.setParameter("drugIds", "5");
+
+        try (var data = org.mockito.Mockito.mockConstruction(RxPrescriptionData.class,
+                (source, context) -> when(source.getRenewalSelection(1, java.util.List.of(5)))
+                        .thenReturn(java.util.Map.of()))) {
+            assertThat(PageRequests.answer(action, handler, mockSecurityInfoManager, request, response))
+                    .isEqualTo("represcribe");
+            assertThat(response.getStatus()).isEqualTo(200);
+            verify(data.constructed().getFirst()).getRenewalSelection(1, java.util.List.of(5));
+            assertThat(request.getAttribute("listRxDrugs")).isEqualTo(java.util.List.of());
+        }
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({
             "saveReRxDrugIdToStash,", "saveReRxDrugIdToStash,''", "saveReRxDrugIdToStash,abc",
             "saveReRxDrugIdToStash,0", "saveReRxDrugIdToStash,-1", "saveReRxDrugIdToStash,2147483648",
             "represcribe2,", "represcribe2,''", "represcribe2,abc",

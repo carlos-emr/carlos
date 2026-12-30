@@ -58,11 +58,6 @@ class ReturnedOutcomesUnitTest {
             integration.mcedt.mailbox.UploadController#autoUpload addNew
             integration.mcedt.mailbox.UploadController#mcedtAddUpload addNew
             integration.mcedt.mailbox.UploadController#upload addNew
-            prescript.pageUtil.RxAddFavoriteController#addFavorite2 success
-            prescript.pageUtil.RxRePrescribeController#rePrescribe repcbLongTerm, represcribe
-            prescript.pageUtil.RxRePrescribeController#rePrescribe2 reprint
-            prescript.pageUtil.RxRePrescribeController#rxRePrescribe repcbLongTerm, represcribe
-            prescript.pageUtil.RxRePrescribeController#rxRePrescribe2 reprint
             prescript.pageUtil.RxWriteScriptController#carlosrxWriteScript newRx
             prescript.pageUtil.RxWriteScriptController#rxWriteScriptPage newRx
             prescript.pageUtil.RxWriteScriptController#updateScript addAnother, newRx, refresh, viewScript
