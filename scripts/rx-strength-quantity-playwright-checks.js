@@ -234,6 +234,8 @@ async function workflow(s) {
     ['Lasix Furosemide 1 tablet daily x 7 days', 1, 1, '7', 'OD'],
     ['1 tab daily x 2 days, 1 day off x 3 cycles then 1 tab daily x 5 days, 2 days off x 2 cycles', 1, 1, '16', '', '23'],
     ['1 tab daily x 2 days, rest day 3, repeat this cycle twice more then 1 tab daily x 5 days', 1, 1, '11', '', '14'],
+    ['1 tab morning x 2 days and 1 tab night x 2 days, rest day 3, repeat this cycle twice more', 1, 1, '12', 'BID', '9'],
+    ['1 tab morning x 5 days and 1 tab night x 2 days, rest day 3, repeat this cycle twice more', 1, 1, '', '', null, null],
     ['1 tab each morning days 1-3. Also 1 at night days 2-4', 1, 1, '6', '', '4'],
     ['1 tab daily days 1-2, rest day 3, repeat this cycle twice more', 1, 1, '6', '2 DAYS OF 3', '9'],
     ['1 tab q8h for 36 h, first at start', 1, 1, '5', 'Q8H', '1.5'],

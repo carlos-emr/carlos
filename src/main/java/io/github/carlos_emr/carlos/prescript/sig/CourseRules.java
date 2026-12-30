@@ -176,7 +176,8 @@ final class CourseRules {
         if (!(scan.lastBeforeJoint() instanceof Course course)) {
             return NOT_MINE;
         }
-        if (tokens.is(i, "repeat") && tokens.is(i + 1, "this", "the") && tokens.is(i + 2, "cycle")) {
+        if (tokens.is(i, "repeat") && tokens.is(i + 1, "this", "the")
+                && (tokens.is(i + 2, "cycle") || tokens.is(i + 2, "course") && tokens.is(i + 4, "more"))) {
             scan.doubt(SigDoubt.BOUNDARY_WORDS, i, i + 3);
             return i + 3;
         }
@@ -185,8 +186,12 @@ final class CourseRules {
             scan.doubt(SigDoubt.BOUNDARY_WORDS, i, i + 2);
             return i + 2;
         }
-        if (!tokens.is(i, "rest") || !tokens.is(i + 1, "day") || !tokens.isNumber(i + 2)) {
+        if (!tokens.is(i, "rest") || !tokens.is(i + 1, "day")) {
             return NOT_MINE;
+        }
+        if (!tokens.isNumber(i + 2)) {
+            scan.doubt(SigDoubt.BOUNDARY_WORDS, i, i + 2);
+            return i + 2;
         }
         int at = tokens.skip(i + 3, ",");
         int more = extraCycles(tokens, at);
@@ -194,8 +199,9 @@ final class CourseRules {
         if (more > 0 && !scan.hasSteps()
                 && !scan.has(SigPhrase.Cycles.class)
                 && tokens.at(i + 2).wholeValue() == course.days().wholeValue() + 1
+                && sameActivePeriod(scan, course)
                 && (course.counted() == Course.Counted.TIME
-                    || course.eachDay() && scan.cycles.lastDayBefore(i) == course.days().wholeValue())) {
+                        || course.eachDay() && scan.cycles.lastDayBefore(i) == course.days().wholeValue())) {
             if (!terminal) {
                 return repeatPhase(scan, 1, 1 + more, i, at + 5);
             }
@@ -204,6 +210,12 @@ final class CourseRules {
         }
         scan.doubt(SigDoubt.BOUNDARY_WORDS, i, i + 3);
         return i + 3;
+    }
+
+    /** A morning and an evening dose joined by "and" can carry separate lengths within a single step. */
+    private static boolean sameActivePeriod(SigPhraseScan scan, Course last) {
+        return scan.phrases().stream().filter(Course.class::isInstance).map(Course.class::cast)
+                .allMatch(part -> part.offset() == 0 && part.days().sameValue(last.days()));
     }
 
     private static int extraCycles(SigTokens tokens, int at) {
