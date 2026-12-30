@@ -109,7 +109,9 @@ class SigInterpretationUnitTest {
     @Test
     void shouldWithholdDuration_whenAnEarlierStepHasNoEndOrRunsConcurrently() {
         for (String sig : new String[]{"1 tab daily then 2 tabs daily",
-                "1 tab daily x 3 days. Also 1 tab at night x 3 days then 1 tab daily"}) {
+                "1 tab daily x 3 days. Also 1 tab at night x 3 days then 1 tab daily",
+                "1 tab daily x 3 days and 1 tab at night x 3 days then 1 tab daily",
+                "1 tab daily x 3 days or 1 tab at night x 3 days then 1 tab daily"}) {
             assertThat(SigParser.lengthCoveredBy(sig, ProductContext.EMPTY, java.math.BigDecimal.TEN))
                     .as(sig).isNull();
         }
