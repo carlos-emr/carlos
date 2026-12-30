@@ -43,7 +43,6 @@ class DocumentListContentEndpointTest extends CarlosSoapTestBase {
     @BeforeEach void dependencies() {
         registerMock(DocumentManager.class, documents);
         metadata = unfiledDocumentFixtures();
-        when(SpringUtils.getBean(SecurityInfoManager.class).readOnlySnapshot(any(), any())).thenCallRealMethod();
     }
 
     /** A stored document whose file cannot be read; the failure message stands in for a private filename. */
