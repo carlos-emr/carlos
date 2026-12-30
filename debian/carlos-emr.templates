@@ -118,7 +118,10 @@ Description: Load the FICTITIOUS demonstration dataset into the new database?
  This fills an EMPTY CARLOS database with a fictitious practice for
  evaluation, training and development: about 3000 fake patients (every name
  carries a FAKE- prefix), demonstration providers, appointments, clinical
- notes, labs, prescriptions, and 60 clearly-fake referral specialists.
+ notes, labs, medications and fictional referral specialists.
+ .
+ Ontario and Other use 3,000 synthetic Ontario charts with prior histories,
+ PDF reports and saved referrals. British Columbia uses the BC demo.
  .
  The load refuses to run against a database that already contains patients,
  and it only adds to the reference data the schema migrations install — with

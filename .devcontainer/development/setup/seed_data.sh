@@ -44,10 +44,14 @@ mariadb -h db -u root carlos \
 # devcontainers can render lazily-created queue children as empty queues.
 mkdir -p /var/lib/CarlosDocument/carlos/incomingdocs
 
-# Seeding initial database files for documents
-cp -vn /db-data/documents/* /var/lib/CarlosDocument/carlos/document/
-# HRM reports live in the same document directory. The snapshot's HRM rows name
-# legacy filenames, including .xml.<timestamp>. Shipped synthetic reports cover
-# every reference; never overwrite an existing document when bootstrapping.
-cp -vn /db-data/hrm/*.xml* /var/lib/CarlosDocument/carlos/document/
+# Select files from the actual data, including on an older, persistent volume.
+documents=/var/lib/CarlosDocument/carlos/document
+mkdir -p "$documents"
+ontario=$(mariadb -h db -u root -N carlos -e \
+    "SELECT EXISTS(SELECT 1 FROM eform WHERE form_name='FAKE focused specialist referral')")
+if [ "$ontario" = 1 ]; then
+    cp -n /training/FAKE-*.pdf "$documents/"
+else
+    cp -n /db-data/documents/* /db-data/hrm/*.xml* "$documents/"
+fi
 echo "[Bootstrap] Finished copying documents."

@@ -821,8 +821,8 @@ docs/oscar19-legacy-adoption.md.
 The demonstration dataset. Answering yes to the carlos-emr/install-demo-data
 debconf question (default: no) loads a fictitious practice into the freshly
 migrated database — about 3000 fake patients whose names all carry a FAKE-
-prefix, demonstration providers, appointments, notes, labs, prescriptions,
-60 clearly-fake referral specialists, and a small set of synthetic
+prefix, demonstration providers, appointments, notes, labs, medications,
+fictional referral specialists and a small set of synthetic
 Administration fixtures (labelled "Local Test -": billing CSS styles, an
 inbox forwarding rule, patient-independent eForms, referral doctors, a
 report template, query favourites, appointment types and prevention lot
@@ -831,6 +831,14 @@ fixtures add no login: the demo load never introduces security rows. The
 postinst runs the same verb an administrator can run by hand:
 
   sudo carlos-ctl demo-data
+
+Ontario and Other use the generated Ontario practice with 3,000 patients,
+3,651 PDF reports (602 prior charts) and 1,154 referrals. CARLOS installs
+the native Rich Text Letter before loading the Ontario referral records.
+BC retains the provincial demo and its own document files. A completed
+demo is never replaced by an upgrade. Use a new, empty training installation
+to see the new dataset. Instructions and the generator are under
+/usr/share/carlos-emr/demo/.
 
 It refuses to run against any database that already holds a demographic
 record (no force flag), only ADDS to the reference data the migrations

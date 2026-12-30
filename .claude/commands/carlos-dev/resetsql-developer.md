@@ -38,7 +38,13 @@ allowed-tools:
 
 # Reset Developer Database Data
 
-This command resets the developer database data while preserving the schema, then reloads the development data and applies the FAKE name sanitization - mirroring the devcontainer initialization process (`.devcontainer/db/scripts/populate_db.sh`).
+The default [Ontario development dataset](../../../docs/ontario-demo.md)
+requires a fresh Compose project with new database and document volumes.
+Use the standard devcontainer initializer for that project. Never import
+`development.sql` into an Ontario training database.
+
+The in-place reset below is restricted to a disposable legacy regression
+database originally created with `CARLOS_DEMO_PROFILE=legacy`.
 
 ## What This Does
 

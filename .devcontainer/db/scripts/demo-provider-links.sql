@@ -18,4 +18,6 @@ INSERT IGNORE INTO provider_facility (provider_no, facility_id)
 SELECT p.provider_no, f.id
 FROM provider p
 JOIN Facility f ON f.id = 1
-WHERE p.provider_no IN ('5', '999998');
+WHERE p.provider_no IN ('5', '999998')
+   OR (p.provider_no IN ('810000','810001','810002','810003','810004','810005')
+       AND p.first_name = 'FAKE-River');

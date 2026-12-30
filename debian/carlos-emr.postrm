@@ -43,6 +43,17 @@ set -e
 CONF_DIR=/etc/carlos-emr
 STATE=/var/lib/carlos-emr
 
+# Remove only the package source selector created by postinst. The clinical
+# document store is elsewhere and is preserved on both remove and purge.
+case "$1" in
+    remove|purge)
+        demo_link=/usr/share/carlos-emr/demo/documents
+        case "$(readlink "$demo_link" 2>/dev/null || true)" in
+            documents-on|documents-bc) rm -f "$demo_link" ;;
+        esac
+        ;;
+esac
+
 case "$1" in
     purge)
         # debconf answers are the package's own state, not the site's data.
