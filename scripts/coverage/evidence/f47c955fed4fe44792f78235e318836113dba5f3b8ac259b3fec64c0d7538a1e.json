@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "ed683a8e8e7f7e8a442b4991a63dbe9a08207ce4",
+  "comparisonSha256": "041199ba676701ef7d62e47f4c3844581aa35e0d97430c4cdb9ff5b98d2b757b",
+  "baselineCommit": "0b79bc8513151ec56c530ba2ce1c5b65a9f71ee8",
+  "baselineSourceTree": "ed683a8e8e7f7e8a442b4991a63dbe9a08207ce4",
+  "baselineReportSha256": "2643c7146f1985e874f59611f3a5e9f94e56a2c3be27fb8e3e5e6573067e34db",
+  "baselineLane": "JDK 25, JaCoCo 0.8.16. RxChoosePatientProfileViewUnitTest, RxSessionBeanResolverUnitTest, RxWriteScript2ActionStrutsBindingIntegrationTest, RxPageOutputEncodingJspIntegrationTest, LabViewerAndPreviewJspIntegrationTest and LabRequestReportLinkDaoIntegrationTest after #7850 and #7809. Retain higher historical thresholds.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/lab/LabRequestReportLink.java": {
+      "executableLines": 95,
+      "lines": 22.105263157894736,
+      "instructions": 25.986078886310906,
+      "branches": 25.925925925925927,
+      "sourceBlob": "0fc6fc00f994739991feb075fd2a87add0676c14"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxChoosePatient2Action.java": {
+      "executableLines": 44,
+      "lines": 72.72727272727273,
+      "instructions": 81.9672131147541,
+      "branches": 78.57142857142857,
+      "sourceBlob": "049d77f6866dc2e884d4e9f759a963e8563e52f5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxSessionBeanResolver.java": {
+      "executableLines": 147,
+      "lines": 95.23809523809524,
+      "instructions": 94.0548780487805,
+      "branches": 74.56140350877193,
+      "sourceBlob": "850970f964dbdda07a8fe7da41eeca7e8bdeeaef"
+    }
+  }
+}

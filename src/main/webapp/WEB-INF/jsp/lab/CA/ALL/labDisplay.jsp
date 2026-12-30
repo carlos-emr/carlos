@@ -372,7 +372,7 @@
         // REQUESTED id recorded a lab the clinician never opened and, should an accession ever
         // be shared across patients, would have bound the page to the wrong chart.
         HashMap<String, Object> reqMap = LabRequestReportLink.getLinkByReport("hl7TextMessage", Long.valueOf(segmentID));
-        if (reqMap.get("id") != null) {
+        if (reqMap.get("id") != null && reqMap.get("request_id") != null) {
             reqID = reqMap.get("id").toString();
             reqTableID = reqMap.get("request_id").toString();
         } else {

@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "0a5c7b8136a00328b6bec3a38c38176de79c7b1e",
+  "comparisonSha256": "143f98b84d8dfb96a484261099cd30be78aaf46da0bda9f00009d2d37bca15cf",
+  "baselineCommit": "82009c68492d6b40ff1bb7c026094a5e3716299d",
+  "baselineSourceTree": "0a5c7b8136a00328b6bec3a38c38176de79c7b1e",
+  "baselineReportSha256": "9ada7eebbe500b98a31edcd36b7090d777536559f2ad4f656245eae4e9599766",
+  "baselineLane": "Focused JaCoCo 0.8.16 run for #7521, JDK 25, changed lines against the release comparison base. 867 H2 and unit cases passed, zero skipped. Excludes native and browser suites.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/MeasurementDaoImpl.java": {
+      "executableLines": 241,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "3d2d9b9d38901800acde7f8459b1e8cfa0db5364"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/AddEditDocument2Action.java": {
+      "executableLines": 139,
+      "lines": 100.0,
+      "instructions": 99.53051643192488,
+      "branches": 94.04761904761905,
+      "sourceBlob": "f70ce5dd90138d51891292af781aba28c51dab30"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/upload/DocumentUploadService.java": {
+      "executableLines": 222,
+      "lines": 71.62162162162163,
+      "instructions": 72.09554831704669,
+      "branches": 60.714285714285715,
+      "sourceBlob": "520e923a7c40dc0796f18cf813dbd7e941de056f"
+    }
+  }
+}
