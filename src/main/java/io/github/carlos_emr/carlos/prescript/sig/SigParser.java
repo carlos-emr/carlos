@@ -261,7 +261,7 @@ public final class SigParser {
             return !schedule.moments().isEmpty();
         }
         if (phrase instanceof SigPhrase.Doubtful doubt) {
-            return doubt.why().reason() == NoQuantityReason.MAY_CHANGE
+            return doubt.why().isUnresolvedCourseChange() || doubt.why().reason() == NoQuantityReason.MAY_CHANGE
                     || doubt.why().reason() == NoQuantityReason.DAYS_OFF;
         }
         // A saved daily total omits the division into doses. Conditions can also qualify that total.

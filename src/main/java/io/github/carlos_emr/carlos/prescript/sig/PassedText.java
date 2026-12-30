@@ -164,7 +164,7 @@ final class PassedText {
         int from = 0;
         for (int i = 0; i < started && !tokens.isEnd(started); i++) {
             if (tokens.endsSentence(i)) {
-                if (changesDoses(from, i)) {
+                if (!doubted.get(from) && changesDoses(from, i)) {
                     withhold(from, i);
                     return;
                 }

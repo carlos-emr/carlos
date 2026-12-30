@@ -386,6 +386,20 @@ final class SigPhraseParser {
     }
 
     private static int readAt(SigPhraseScan scan, int i, PassedText passed, boolean indexed) {
+        // A mandatory change can follow advice, a food remark or a reminder. Consume the
+        // complete phrase in every mode so the same words cannot also become an unread amount.
+        boolean stop = scan.tokens.is(i, "stop", "discontinue");
+        int end = stop ? scan.conditions.relativeStopEnd(i)
+                : scan.tokens.in(i, ConditionParser.HOLD_VERBS) ? scan.conditions.omissionEnd(i) : -1;
+        if (end > i) {
+            if (stop) {
+                scan.add(new SigPhrase.Stop());
+            }
+            scan.doubt(stop ? SigDoubt.RELATIVE_STOP : SigDoubt.UNRESOLVED_OMISSION, i, end);
+            scan.openNegatedNote();
+            passed.doubted(i);
+            return end;
+        }
         boolean note = scan.mode() == Mode.NOTE;
         boolean scheduled = scan.isScheduled();
         int read = scan.phraseCount();

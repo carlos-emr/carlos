@@ -471,12 +471,13 @@ final class ConditionParser {
         int at = tokens.skip(i + 1, "for", "the", "your", "this");
         int end = NONE;
         if (tokens.is(at, "every", "each") && (tokens.is(at + 1, "other") || schedules.ordinal(at + 1) > 0)
-                && tokens.is(at + 2, "dose", "doses")) {
+                && isDoseOrCountedUnit(at + 2)) {
             end = at + 3;
-        } else if (tokens.is(at, "alternate") && tokens.is(at + 1, "doses")) {
+        } else if (tokens.is(at, "alternate") && isDoseOrCountedUnit(at + 1)) {
             end = at + 2;
-        } else if (tokens.is(at, "first", "last", "final", "1st")) {
-            int unit = tokens.isNumber(at + 1) ? at + 2 : at + 1;
+        } else if (schedules.ordinal(at) > 0 || tokens.is(at, "last", "final")) {
+            AmountParser.Range count = amounts.range(at + 1);
+            int unit = count == null ? at + 1 : count.next();
             if (SigVocabulary.DAYS_IN.containsKey(tokens.at(unit).word())) {
                 end = unit + 1;
             }
@@ -487,21 +488,40 @@ final class ConditionParser {
     /** “Stop tomorrow” cannot be compared with a duration without knowing the start and final dose. */
     int relativeStopEnd(int i) {
         int at = tokens.skip(i + 1, "taking", "it", "this", "the", "medication", "drug");
-        return tokens.is(at, "now", "today", "tonight", "tomorrow") && isRequiredCourseChange(i, at + 1)
-                ? at + 1 : NONE;
+        if (tokens.is(at, "right", "after")) {
+            at++;
+        }
+        return tokens.is(at, "now", "today", "tonight", "tomorrow", "immediately", "stat")
+                && isRequiredCourseChange(i, at + 1) ? at + 1 : NONE;
+    }
+
+    private boolean isDoseOrCountedUnit(int at) {
+        return tokens.is(at, "dose", "doses") || amounts.isCountedUnit(at);
     }
 
     /** In “skip every other dose and call if dizzy” only the call depends on dizziness. */
     private boolean isRequiredCourseChange(int i, int end) {
-        if (isDenied(i) || tokens.is(i - 1, "may", "can", "could")) {
+        int start = tokens.clauseStart(i);
+        for (int at = i - 1; at >= start; at--) {
+            if (tokens.is(at, ")", ",")) {
+                // A leading condition can govern the next imperative across a comma.
+                // Conditions following a dose belong to that dose.
+                if (tokens.is(at, ",") && firstCondition(start) < at && firstCount(start) >= at) {
+                    return false;
+                }
+                start = at + 1;
+                break;
+            }
+        }
+        if (tokens.is(i - 1, "may", "can", "could", "not", "never", "don't", "dont", "avoid", "without")
+                || firstCondition(start) < i) {
             return false;
         }
         int next = tokens.skip(end, ",", "and", "then");
-        if (next > end && tokens.in(next, SigVocabulary.ADVICE) && clauseAround(i).condition() > next) {
-            return true;
+        if (doses.asNeeded(next) >= 0) {
+            return false;
         }
-        // PRN on the preceding dose does not give permission to ignore an instruction to stop.
-        return !isConditionalClause(i) && doses.asNeeded(next) < 0;
+        return firstCondition(end) == tokens.size() || next > end && tokens.in(next, SigVocabulary.ADVICE);
     }
 
     /**

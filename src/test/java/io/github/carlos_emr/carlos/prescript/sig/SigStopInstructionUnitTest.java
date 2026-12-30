@@ -79,6 +79,22 @@ class SigStopInstructionUnitTest {
 
     @ParameterizedTest
     @ValueSource(strings = {
+            "Take 1 tab daily with or without food x 4 weeks, stop tomorrow",
+            "Take 1 tab daily (do not crush) x 4 weeks, stop tomorrow",
+            "Take 1 tab daily if needed x 4 weeks, stop today",
+            "Take 1 tablet daily x 4 weeks if HR > 60, stop tomorrow",
+            "Take 1 tab daily x 4 weeks, store in fridge, hold the last week",
+            "Take 1 tab daily x 4 weeks, avoid alcohol, stop tomorrow",
+            "Take 1 tab daily x 4 weeks. Remember to skip every other dose.",
+            "Take 1 tab daily x 4 weeks with food discontinue immediately",
+            "Take 1 tab daily x 4 weeks. Stop stat",
+            "Take 1 tab daily x 4 weeks. Stop right now",
+            "Take 1 tab daily x 4 weeks. Stop after today",
+            "Take 1 tab daily x 4 weeks. Hold the last 1-2 weeks",
+            "Take 1 tab daily x 4 weeks. Skip every other tablet",
+            "Take 1 tab daily x 4 weeks. Skip alternate tablets",
+            "Take 1 tab daily x 4 weeks. Hold the second week",
+            "Prendre 1 comprimé par jour pendant 4 semaines. Arrêter immédiatement.",
             "Take 1 tab daily x 4 weeks (skip every other dose)",
             "Take 1 tab daily x 4 weeks. Skip every other dose and call if dizzy.",
             "Take 1 tab daily x 4 weeks, skip every other dose and call if dizzy.",
@@ -96,6 +112,19 @@ class SigStopInstructionUnitTest {
         assertThat(answer.suggestedQuantityText()).isEmpty();
         assertThat(answer.unreadText()).isNotBlank();
         assertThat(answer.saveBlocker()).isNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "Skip every other dose. Take 1 tab daily x 4 weeks.",
+            "Hold the first week. Take 1 tab daily x 4 weeks.",
+            "Take 1 tablet daily x 4 weeks. Discontinue today at bedtime.",
+            "Take 1 tablet daily x 4 weeks. Stop tomorrow on Monday."
+    })
+    void shouldKeepTheWrittenRegimenAndCheckIndependentCounts_whenTheCourseChanges(String directions) {
+        assertThat(SigParser.chartRegimen(directions)).isNotNull();
+        assertThat(SigParser.parse(directions + " Dispense 30 tablets.", TABLET).saveBlocker())
+                .isEqualTo(SigClarification.DISPENSING);
     }
 
     @Test
