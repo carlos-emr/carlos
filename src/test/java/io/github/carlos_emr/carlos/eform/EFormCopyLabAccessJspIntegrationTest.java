@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
 package io.github.carlos_emr.carlos.eform;
 
+import io.github.carlos_emr.carlos.commn.dao.EFormDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormDocsDao;
 import io.github.carlos_emr.carlos.commn.model.EFormData;
@@ -64,6 +65,7 @@ class EFormCopyLabAccessJspIntegrationTest {
         ReflectionTestUtils.setField(attachments, "eFormDocsDao", links);
         try (var server = JspRenderServer.builder(directory).jsp(PAGE)
                 .bean(SecurityInfoManager.class, security)
+                .bean(EFormDao.class, mock(EFormDao.class))
                 .bean(EFormDataDao.class, forms)
                 .bean(EmailComposeManager.class, mock(EmailComposeManager.class))
                 .bean(DocumentAttachmentManager.class, attachments).start()) {
