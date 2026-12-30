@@ -44,6 +44,7 @@ import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.model.Issue;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementNoteProgramResolver;
+import io.github.carlos_emr.carlos.commn.exception.AccessDeniedException;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Tickler;
 import io.github.carlos_emr.carlos.commn.model.enumerator.DocumentType;
@@ -128,7 +129,7 @@ public final class DbTicklerAddController extends PageSupport {
      * the message to the patient's encounter chart.
      *
      * @return {@link #SUCCESS} to forward to the view JSP, or {@link #NONE} on redirect/error
-     * @throws SecurityException if the user lacks {@code _tickler} write privilege
+     * @throws SecurityException if the manager refuses the tickler or patient write
      */
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @PostMapping("/tickler/DbTicklerAdd")
@@ -206,8 +207,12 @@ public final class DbTicklerAddController extends PageSupport {
             if (tickler.getId() == null || tickler.getId() <= 0) {
                 throw new IllegalStateException("Saved tickler has no identifier");
             }
+        } catch (AccessDeniedException denied) {
+            throw new SecurityException("missing required sec object (_tickler)", denied);
+        } catch (SecurityException denied) {
+            throw denied;
         } catch (Exception e) {
-            MiscUtils.getLogger().error("Failed to add tickler", e);
+            MiscUtils.getLogger().error("Failed to add tickler: {}", LogSafe.exceptionTrace(e));
             response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Failed to save tickler");
             return NONE;
         }

@@ -21,27 +21,35 @@
  */
 package io.github.carlos_emr.carlos.tickler.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.commn.exception.AccessDeniedException;
 import io.github.carlos_emr.carlos.commn.model.Tickler;
 import io.github.carlos_emr.carlos.commn.model.enumerator.DocumentType;
 import io.github.carlos_emr.carlos.documentManager.TicklerAttachmentService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.TicklerManager;
+import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
+import org.apache.logging.log4j.Level;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 import java.util.Collection;
 import java.util.Map;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -75,6 +83,7 @@ class DbTicklerAddControllerUnitTest extends CarlosUnitTestBase {
 
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
+    private SecurityInfoManager securityInfoManager;
     private TicklerManager ticklerManager;
     private TicklerAttachmentService ticklerAttachmentService;
     private LoggedInInfo loggedInInfo;
@@ -98,7 +107,7 @@ class DbTicklerAddControllerUnitTest extends CarlosUnitTestBase {
         when(providers.getProvider("999998")).thenReturn(recipient);
         ticklerManager = createAndRegisterMock(TicklerManager.class);
         ticklerAttachmentService = createAndRegisterMock(TicklerAttachmentService.class);
-        SecurityInfoManager securityInfoManager = createAndRegisterMock(SecurityInfoManager.class);
+        securityInfoManager = createAndRegisterMock(SecurityInfoManager.class);
         when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), anyString(), anyString(), (String) any()))
                 .thenReturn(true);
         doAnswer(invocation -> {
@@ -209,6 +218,59 @@ class DbTicklerAddControllerUnitTest extends CarlosUnitTestBase {
 
         verify(ticklerAttachmentService, never()).syncAttachments(any(), any(), any());
         assertThat(request.getAttribute("ticklerLinkFailed")).isEqualTo(true);
+    }
+
+    private static Stream<RuntimeException> addRefusals() {
+        return Stream.of(new AccessDeniedException("_tickler", SecurityInfoManager.WRITE, 1001),
+                new SecurityException("missing required sec object (_tickler)"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("addRefusals")
+    void shouldShowTheRefusalPage_whenTheManagerRefusesTheAdd(RuntimeException refusal) throws Exception {
+        MockHttpServletResponse reply = submitWithFailure(refusal);
+
+        assertThat(reply.getStatus()).isEqualTo(403);
+        assertThat(reply.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/error/securityError.jsp");
+    }
+
+    @Test
+    void shouldReportServerFailure_whenTheTicklerCannotBeStored() throws Exception {
+        var failure = new DataAccessResourceFailureException("FAKE write failure");
+        MockHttpServletResponse reply;
+        try (LogCapture logs = LogCapture.forLogger(DbTicklerAddController.class)) {
+            reply = submitWithFailure(failure);
+            assertThat(logs.events()).filteredOn(event -> event.getLevel() == Level.ERROR)
+                    .singleElement().satisfies(event -> {
+                        assertThat(event.getThrown()).isNull();
+                        assertThat(event.getMessage().getFormattedMessage())
+                                .contains(failure.getClass().getName(), "\n  at io.github.carlos_emr.carlos.")
+                                .doesNotContain(failure.getMessage());
+                    });
+        }
+
+        assertThat(reply.getStatus()).isEqualTo(500);
+        assertThat(reply.getErrorMessage()).isEqualTo("Failed to save tickler");
+        assertThat(reply.getForwardedUrl()).isNull();
+    }
+
+    private MockHttpServletResponse submitWithFailure(RuntimeException failure) throws Exception {
+        doThrow(failure).when(ticklerManager).addTickler(eq(loggedInInfo), any(Tickler.class));
+        try (PageServletFixture pages = PageServletFixture.with(securityInfoManager, DbTicklerAddController.class,
+                () -> newController(DbTicklerAddController.class))) {
+            MockHttpServletRequest form = pages.signedIn("POST", "/tickler/DbTicklerAdd");
+            form.setParameters(request.getParameterMap());
+            form.setParameter("priority", "Low");
+            form.setParameter("attachmentsSubmitted", "1");
+            form.setParameter("docNo", "11");
+
+            MockHttpServletResponse reply = pages.send(form);
+
+            verify(ticklerManager).addTickler(eq(loggedInInfo), any(Tickler.class));
+            verifyNoInteractions(ticklerAttachmentService);
+            assertThat(form.getAttribute("rowsAffected")).isNull();
+            return reply;
+        }
     }
 
     @Test
