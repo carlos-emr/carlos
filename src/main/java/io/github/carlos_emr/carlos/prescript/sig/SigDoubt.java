@@ -37,6 +37,10 @@ import java.util.Set;
  */
 enum SigDoubt {
     // ---- something was not read
+    /** Which doses are omitted is unresolved. The original frequency alone would overstate use. */
+    UNRESOLVED_OMISSION(NoQuantityReason.UNREAD_TEXT, Effect.CLEAR_FREQUENCY),
+    /** A relative stop date does not establish the last included dose. */
+    RELATIVE_STOP(NoQuantityReason.UNREAD_TEXT, Effect.CLEAR_LENGTH),
     /** A word in a dosing clause has no known meaning. */
     UNKNOWN_WORD(NoQuantityReason.UNREAD_TEXT),
     /** A number belongs to nothing: {@code Take 1 tab 9 BID}. */
@@ -237,6 +241,11 @@ enum SigDoubt {
      */
     SigClarification eyeQuestion() {
         return eyeQuestion;
+    }
+
+    /** A modifier to review separately from the written course and any explicit dispensing count. */
+    boolean isUnresolvedCourseChange() {
+        return this == UNRESOLVED_OMISSION || this == RELATIVE_STOP;
     }
 
     /** Whether this doubt leaves the saved dose blank on the card. */

@@ -438,8 +438,10 @@ final class SigPhraseParser {
             int start = scan.tokens.skip(mark.tokenIndex() + 1, ",", ":");
             boolean refers = scan.tokens.is(start, "as") && scan.tokens.is(start + 1, REFERS_TO_A_DOSE);
             // "then stop" is advice, but a later "Stop if rash" cannot complete "then as discussed".
+            // An unresolved change to an earlier course does not supply a missing step.
             boolean read = phrases.subList(mark.phraseCount(), end).stream()
                     .anyMatch(phrase -> SAID_OF_A_STEP.contains(phrase.getClass())
+                            && !(phrase instanceof SigPhrase.Doubtful doubt && doubt.why().isUnresolvedCourseChange())
                             && !(refers && phrase instanceof Course));
             if (!read && mentionsDosing(scan, mark.tokenIndex())) {
                 scan.doubt(SigDoubt.UNREAD_STEP, mark.tokenIndex());

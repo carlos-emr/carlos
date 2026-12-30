@@ -131,6 +131,11 @@ final class SigPhraseScan {
         add(new SigPhrase.Doubtful(why, tokens.at(i).text()));
     }
 
+    /** Quote the whole unresolved phrase, including the verb, in the card's existing unread-text notice. */
+    void doubt(SigDoubt why, int from, int next) {
+        add(new SigPhrase.Doubtful(why, tokens.text().substring(tokens.at(from).start(), tokens.at(next - 1).end())));
+    }
+
     void recordWithheld(SigDoubt why, String text) {
         buffer.append(new SigPhrase.Doubtful(why, text));
     }

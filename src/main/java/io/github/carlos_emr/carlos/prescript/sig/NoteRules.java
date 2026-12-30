@@ -677,7 +677,10 @@ final class NoteRules {
         }
         boolean stop = tokens.is(i, "stop", "discontinue");
         if (stop) {
-            if (ChangeRules.isTimedPause(scan, i) || conflictingStop(scan, i)) {
+            int end = scan.conditions.relativeStopEnd(i);
+            if (end > 0) {
+                scan.doubt(SigDoubt.RELATIVE_STOP, i, end);
+            } else if (ChangeRules.isTimedPause(scan, i) || conflictingStop(scan, i)) {
                 scan.doubt(SigDoubt.LENGTHS_DIFFER, i);
             }
             scan.add(new SigPhrase.Stop());
@@ -720,9 +723,7 @@ final class NoteRules {
             return false;
         }
         int number = tokens.skip(at + 1, "the");
-        SigToken token = tokens.at(number);
-        int ordinal = token.isWord() && token.wholeValue() > 0
-                ? token.wholeValue() : SigVocabulary.ORDINALS.getOrDefault(token.word(), 0);
+        int ordinal = scan.schedules.ordinal(number);
         Integer unitDays = SigVocabulary.DAYS_IN.get(tokens.at(number + 1).word());
         if (ordinal > 0 && unitDays != null) {
             return !matchesCourseDays(scan, ExactAmount.of(ordinal).times(unitDays));

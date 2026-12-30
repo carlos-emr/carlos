@@ -325,6 +325,10 @@ Reasons, warnings, monitoring and appointments do not change the quantity.
 | Take 1 tab BID x 7 days for infection. Avoid alcohol. Follow up in 2 weeks | 14 | |
 | Take 1 tab daily x 7 days. Check blood pressure 2-3 times daily | 7 | the 2-3 times are about blood pressure |
 | Take 1 tab daily x 30 days. Hold if HR < 60 | 30 | counted as written |
+| Take 1 tablet daily x 4 weeks. Skip every other dose | none | which dose is skipped first? |
+| Take 1 tablet daily x 4 weeks. Hold the last week | none | confirm the treatment window |
+| Take 1 tablet daily x 4 weeks. Stop tomorrow | none | confirm the last dose |
+| Take 1 tablet daily x 4 weeks. Stop tomorrow if dizzy | 28 | the full course remains possible |
 | Take 1 tab BID x 30 days. Reduce to 1/2 tab BID if drowsy | 60 | counted as written |
 | Take 2 tabs BID (may decrease to 1 tab BID) x 30 days | 120 | counted at the larger dose |
 | Take 1 tab daily x 7 days, including weekends | 7 | every day |
@@ -664,7 +668,7 @@ A `SigDoubt` is one exact way in which a quantity could be wrong. The prescriber
 
 | Reason on the card | Doubts | Directions | Product | Quantity |
 | --- | --- | --- | --- | --- |
-| `UNREAD_TEXT` | `UNKNOWN_WORD`, `UNREAD_NUMBER`, `NOT_A_NUMBER`, `UNREAD_AMOUNT`, `UNREAD_SCHEDULING_WORD`, `UNREAD_STEP`, `UNFINISHED` | Take 1 tab BID xyzzy x 7 days | tablet | none |
+| `UNREAD_TEXT` | `UNKNOWN_WORD`, `UNREAD_NUMBER`, `NOT_A_NUMBER`, `UNREAD_AMOUNT`, `UNREAD_SCHEDULING_WORD`, `UNREAD_STEP`, `UNFINISHED`, `UNRESOLVED_OMISSION`, `RELATIVE_STOP` | Take 1 tab BID xyzzy x 7 days | tablet | none |
 | `TWO_READINGS` | `REVERSED_RANGE`, `ALTERNATIVE_DOSE`, `ALTERNATIVE_SCHEDULE`, `TWO_DOSES`, `TWO_AMOUNTS`, `PACKAGE_SIZE`, `TWO_SCHEDULES`, `CONFLICTING_FREQUENCIES`, `SCHEDULES_DIFFER`, `TIMES_DIFFER`, `TIMES_UNCLEAR`, `COUNT_OPEN`, `NUMBER_UNCLEAR`, `SAME_TIME_TWICE`, `SAME_DAY_TWICE`, `BIWEEKLY`, `SCHEDULE_WITHOUT_DOSE`, `OTHER_DAYS`, `RIGHT_EYE_OR_DAILY`, `UNIT_MISSING` | Take 1 tab or 5 mL BID x 7 days | tablet | none |
 | `MAY_CHANGE` | `CONDITIONAL_DOSE`, `DOSE_CHANGE`, `FREQUENCY_CHANGE`, `DOSE_LEFT_OUT`, `EXTRA_DOSE`, `EXTRA_DOSE_AT_A_TIME`, `MAY_REPEAT`, `LIMITED_USE`, `HOURLY_WHILE_AWAKE` | Take 1 tab BID x 7 days. May take an extra tablet if needed | tablet | none |
 | `LENGTH_UNCLEAR` | `LENGTHS_DIFFER`, `LENGTH_OPEN` | Take 1 tab daily x 7 days for 2 weeks | tablet | none |
@@ -822,6 +826,8 @@ On a product label, `5/10 mg` names two ingredient strengths. Common fractions s
 **Notes.** Other people's schedules are not the patient's: “Check blood pressure twice weekly”, “Discard bottle 28 days after opening” and “Follow up in 2 weeks” supply neither a frequency nor a length. A hold or a smaller dose on a condition (“Hold if HR < 60”, “may decrease to 1 tab”) leaves the course as written. A planned reduction (“reduce when better”) and a possible increase leave it open. The dose up to then is still saved, and so is the frequency, unless the change names another one (“increase to BID”) or a dose depends on a condition (“2 tabs if BP is high”).
 
 Compare warnings against the completed schedule. “Daily on Mondays” describes a weekly dose. “NOT DAILY” conflicts with a daily dose, including twice a day, but agrees with that Monday schedule. The check applies to the entire direction, so spell out the scope of a warning in a multi-step course. An unconditional stop that disagrees with the stated duration leaves the duration and quantity blank. A conditional stop leaves the planned course intact.
+
+When a four-week course includes “omit every second dose” or “hold the first week”, the card quotes the unresolved words and leaves the quantity and frequency blank. It keeps the written four weeks. For “discontinue today” or “stop tomorrow”, it keeps the frequency and leaves the duration and quantity blank. Neither notice by itself prevents saving. The existing checks on an explicit dispensing count still apply, even when that count matches the original course and the prescriber enters a different quantity.
 
 ### Teaching it a new wording
 

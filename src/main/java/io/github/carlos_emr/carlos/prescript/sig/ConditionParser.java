@@ -92,11 +92,11 @@ final class ConditionParser {
     /**
      * What the rules ask about a clause for each of its words. It is read once.
      *
-     * @param conditional boolean whether the clause depends on a condition
+     * @param condition   int position of the first condition, or behind the direction
      * @param denied      int position of the first word such as {@code not}, or behind the direction
      * @param counted     int position of the first unit that follows a number, or behind the direction
      */
-    private record Clause(boolean conditional, int denied, int counted) {
+    private record Clause(int condition, int denied, int counted) {
     }
 
     /**
@@ -173,24 +173,24 @@ final class ConditionParser {
      * @return boolean {@code true} for {@code if}, {@code when}, a comparison and the like
      */
     boolean isConditionalClause(int i) {
-        return clauseAround(i).conditional();
+        return clauseAround(i).condition() < tokens.size();
     }
 
     private Clause clauseAround(int i) {
         return clauses.computeIfAbsent(tokens.clauseStart(i),
-                start -> new Clause(holdsCondition(start), firstDenial(start), firstCount(start)));
+                start -> new Clause(firstCondition(start), firstDenial(start), firstCount(start)));
     }
 
-    private boolean holdsCondition(int start) {
+    private int firstCondition(int start) {
         for (int at = start; !tokens.isEnd(at) && !tokens.endsSentence(at) && !tokens.is(at, ")"); at++) {
             if (isComparison(at)
                     || tokens.is(at, "if", "when", "unless", "otherwise", "instead", "greater",
                             "higher", "lower", "exceeds")
                     || tokens.is(at, "above", "below", "over", "under") && tokens.isNumber(at + 1)) {
-                return true;
+                return at;
             }
         }
-        return false;
+        return tokens.size();
     }
 
     /**
@@ -464,6 +464,44 @@ final class ConditionParser {
         boolean onDays = days != null && !days.phrase().weekdays().isEmpty();
         return ofDoses && (onDays || tokens.isEnd(next) || tokens.endsSentence(next)
                 || tokens.is(next, ",", "(", ")", "with", "without", "if", "when", "unless", "for"));
+    }
+
+    /** End of an omission such as “skip every second dose” or “hold the last week”, or -1. */
+    int omissionEnd(int i) {
+        int at = tokens.skip(i + 1, "for", "the", "your", "this");
+        int end = NONE;
+        if (tokens.is(at, "every", "each") && (tokens.is(at + 1, "other") || schedules.ordinal(at + 1) > 0)
+                && tokens.is(at + 2, "dose", "doses")) {
+            end = at + 3;
+        } else if (tokens.is(at, "alternate") && tokens.is(at + 1, "doses")) {
+            end = at + 2;
+        } else if (tokens.is(at, "first", "last", "final", "1st")) {
+            int unit = tokens.isNumber(at + 1) ? at + 2 : at + 1;
+            if (SigVocabulary.DAYS_IN.containsKey(tokens.at(unit).word())) {
+                end = unit + 1;
+            }
+        }
+        return end > 0 && isRequiredCourseChange(i, end) ? end : NONE;
+    }
+
+    /** “Stop tomorrow” cannot be compared with a duration without knowing the start and final dose. */
+    int relativeStopEnd(int i) {
+        int at = tokens.skip(i + 1, "taking", "it", "this", "the", "medication", "drug");
+        return tokens.is(at, "now", "today", "tonight", "tomorrow") && isRequiredCourseChange(i, at + 1)
+                ? at + 1 : NONE;
+    }
+
+    /** In “skip every other dose and call if dizzy” only the call depends on dizziness. */
+    private boolean isRequiredCourseChange(int i, int end) {
+        if (isDenied(i) || tokens.is(i - 1, "may", "can", "could")) {
+            return false;
+        }
+        int next = tokens.skip(end, ",", "and", "then");
+        if (next > end && tokens.in(next, SigVocabulary.ADVICE) && clauseAround(i).condition() > next) {
+            return true;
+        }
+        // PRN on the preceding dose does not give permission to ignore an instruction to stop.
+        return !isConditionalClause(i) && !tokens.is(next, "prn");
     }
 
     /**

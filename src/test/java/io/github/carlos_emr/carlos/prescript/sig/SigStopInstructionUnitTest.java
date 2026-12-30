@@ -29,6 +29,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import java.math.BigDecimal;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** Checks that a stop instruction cannot silently contradict the prescribed duration. */
@@ -38,6 +40,118 @@ import static org.assertj.core.api.Assertions.assertThat;
 class SigStopInstructionUnitTest {
 
     private static final ProductContext TABLET = ProductContext.ofForm("TABLET");
+    private static final String FOUR_WEEKS = "Take 1 tablet daily x 4 weeks. ";
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "Skip every other dose", "Omit every second dose", "Withhold every 3rd dose",
+            "Hold the first week", "Hold the last week", "Skip the first two weeks", "Omit the final 7 days",
+            "Skip alternate doses", "Hold for the 1st week"
+    })
+    void shouldQuoteUnresolvedOmission_withoutAssumingAFullOrShortenedSchedule(String omission) {
+        ParsedSig answer = SigParser.parse(FOUR_WEEKS + omission + ".", TABLET);
+
+        assertUnresolved(answer, omission);
+        assertThat(answer.frequencyCode()).isEmpty();
+        assertThat(answer.duration()).isEqualTo("4");
+        assertThat(answer.durationUnit()).isEqualTo("W");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Stop tomorrow", "Discontinue today", "Stop tonight", "Stop taking it tomorrow", "Stop now"})
+    void shouldQuoteRelativeStop_withoutAssumingAnEndDate(String stop) {
+        ParsedSig answer = SigParser.parse(FOUR_WEEKS + stop + ".", TABLET);
+
+        assertUnresolved(answer, stop);
+        assertThat(answer.durationSpecifiedByUser()).isFalse();
+        assertThat(answer.frequencyCode()).isEqualTo("OD");
+    }
+
+    private static void assertUnresolved(ParsedSig answer, String words) {
+        assertThat(answer.suggestedQuantityText()).isEmpty();
+        assertThat(answer.noQuantityReason()).isEqualTo(NoQuantityReason.UNREAD_TEXT);
+        assertThat(answer.unreadText()).isEqualTo(words);
+        assertThat(answer.suggestionSites()).isZero();
+        assertThat(answer.prn()).isFalse();
+        assertThat(answer.atMost()).isFalse();
+        assertThat(answer.saveBlocker()).isNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "Take 1 tab daily x 4 weeks (skip every other dose)",
+            "Take 1 tab daily x 4 weeks. Skip every other dose and call if dizzy.",
+            "Take 1 tab daily x 4 weeks, skip every other dose and call if dizzy.",
+            "Take 1 tab daily x 4 weeks. Stop tomorrow, then call if dizzy.",
+            "Take 1 tab BID x 28 doses, discontinue today",
+            "Take 1 tab daily x 4 weeks; hold the last week",
+            "Take 1 tab daily, stop tomorrow, x 4 weeks",
+            "Hold the last week. Take 1 tab daily x 4 weeks.",
+            "Stop tomorrow. Take 1 tab daily x 4 weeks.",
+            "Prendre 1 comprimé par jour pendant 4 semaines. Arrêter aujourd’hui."
+    })
+    void shouldWithholdDespitePunctuationOrPosition(String directions) {
+        ParsedSig answer = SigParser.parse(directions, TABLET);
+
+        assertThat(answer.suggestedQuantityText()).isEmpty();
+        assertThat(answer.unreadText()).isNotBlank();
+        assertThat(answer.saveBlocker()).isNull();
+    }
+
+    @Test
+    void shouldKeepPrnButWithholdBound_whenStopIsRequired() {
+        ParsedSig answer = SigParser.parse("Take 1 tab daily PRN x 4 weeks, stop today", TABLET);
+
+        assertThat(answer.prn()).isTrue();
+        assertThat(answer.atMost()).isFalse();
+        assertThat(answer.suggestedQuantityText()).isEmpty();
+        assertThat(answer.durationSpecifiedByUser()).isFalse();
+    }
+
+    @Test
+    void shouldKeepEyeTaperBlocker_whenAnOmissionFollowsAnUnresolvedStep() {
+        ParsedSig answer = SigParser.parse("1 drop OU daily x 4 weeks then skip every other dose",
+                ProductContext.ofForm("OPHTHALMIC SOLUTION"));
+
+        assertThat(answer.suggestedQuantityText()).isEmpty();
+        assertThat(answer.saveBlocker()).isEqualTo(SigClarification.TAPER);
+    }
+
+    @Test
+    void shouldDistinguishUnanchoredEyeStopFromConflictingLengths() {
+        ParsedSig answer = SigParser.parse("1 drop OU daily x 4 weeks. Stop tomorrow.",
+                ProductContext.ofForm("OPHTHALMIC SOLUTION"));
+
+        assertUnresolved(answer, "Stop tomorrow");
+        assertThat(answer.durationSpecifiedByUser()).isFalse();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Skip every other dose", "Hold the first week", "Stop tomorrow"})
+    void shouldPreserveDispensingChecks_withoutUsingTheWrittenCountAsASuggestion(String change) {
+        String directions = FOUR_WEEKS + change + ". Dispense 28 tablets.";
+
+        assertUnresolved(SigParser.parse(directions, TABLET), change);
+        assertThat(SigParser.parse(directions, TABLET, BigDecimal.TEN).saveBlocker())
+                .isEqualTo(SigClarification.DISPENSING);
+        assertThat(SigParser.parse(FOUR_WEEKS + change + ". Dispense 30 tablets.", TABLET).saveBlocker())
+                .isEqualTo(SigClarification.DISPENSING);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "Do not skip every other dose", "May omit every second dose", "If dizzy, hold the first week",
+            "Hold the last week if dizzy", "Stop tomorrow if dizzy", "Do not discontinue today",
+            "May stop tonight", "Hold the next dose before surgery",
+            "If BP is low, hold the last week and call if dizzy"
+    })
+    void shouldKeepPlannedCourse_whenTheChangeIsNotRequiredForThisDrug(String advice) {
+        ParsedSig answer = SigParser.parse(FOUR_WEEKS + advice + ".", TABLET);
+
+        assertThat(answer.suggestedQuantityText()).isEqualTo("28");
+        assertThat(answer.frequencyCode()).isEqualTo("OD");
+        assertThat(answer.saveBlocker()).isNull();
+    }
 
     @ParameterizedTest
     @ValueSource(strings = {

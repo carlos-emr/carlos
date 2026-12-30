@@ -79,13 +79,21 @@ final class SigAnswerComposer {
         checkPharmacyCount(doubt);
     }
 
+    /**
+     * An unresolved omission or stop must not hide an existing discrepancy with the written course.
+     * Agreement with that course still cannot settle the schedule or authorize a suggestion.
+     */
+    private boolean canCheckWrittenCount() {
+        return doubts.isEmpty() || doubts.stream().allMatch(doubt -> doubt.why().isUnresolvedCourseChange());
+    }
+
     /** Compares the counts written for the pharmacy with the product and with what the course comes to. */
     private void checkPharmacyCount(Consumer<SigDoubt> doubt) {
         SigPhrase.Dispensed count = reading.dispensed();
         if (count != null && !form.isTakenIn(count.unit())) {
             doubt.accept(SigDoubt.UNIT_OF_ANOTHER_FORM);                           // "Qty: 30 tablets" of eye drops
         }
-        if (!doubts.isEmpty()) {
+        if (!canCheckWrittenCount()) {
             return;
         }
         if (count != null && !agreesWithPharmacyCount() || !agreesWithCountsOfSteps()) {
@@ -199,7 +207,7 @@ final class SigAnswerComposer {
     /** A calculated suggestion alone cannot overrule the prescriber's quantity. */
     private boolean conflictsWithWrittenCount(BigDecimal proposed) {
         SigPhrase.Dispensed written = reading.dispensed();
-        if (proposed == null || written == null || written.beside() || !doubts.isEmpty()
+        if (proposed == null || written == null || written.beside() || !canCheckWrittenCount()
                 || !total.complete() || !total.quantityUnit().isEmpty() || !written.least().sameValue(written.amount())) {
             return false;
         }
@@ -226,7 +234,7 @@ final class SigAnswerComposer {
     private static int severityTier(SigDoubt doubt) {
         return switch (doubt) {
             case UNKNOWN_WORD, UNREAD_NUMBER, NOT_A_NUMBER, UNREAD_AMOUNT, UNREAD_SCHEDULING_WORD,
-                    UNREAD_STEP, UNFINISHED -> 1;
+                    UNREAD_STEP, UNFINISHED, UNRESOLVED_OMISSION, RELATIVE_STOP -> 1;
             case REVERSED_RANGE, RIGHT_EYE_OR_DAILY, SITE_OF_AN_ORAL_PRODUCT, SITES_DIFFER, TOTAL_DIFFERS,
                     CONFLICTING_FREQUENCIES, SCHEDULES_DIFFER, TIMES_DIFFER, SAME_TIME_TWICE, SAME_DAY_TWICE,
                     IMPLAUSIBLE_RATE, IMPLAUSIBLE_COUNT, COURSE_TOO_LONG, COURSE_TOO_SHORT, LENGTHS_DIFFER, OVER_MAXIMUM,

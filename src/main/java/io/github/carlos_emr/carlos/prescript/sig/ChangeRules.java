@@ -223,7 +223,10 @@ final class ChangeRules {
         if (!scan.tokens.in(i, ConditionParser.HOLD_VERBS)) {
             return NOT_MINE;
         }
-        if (isTimedPause(scan, i)) {
+        int end = scan.conditions.omissionEnd(i);
+        if (end > 0) {
+            scan.doubt(SigDoubt.UNRESOLVED_OMISSION, i, end);
+        } else if (isTimedPause(scan, i)) {
             scan.doubt(SigDoubt.LENGTHS_DIFFER, i);
         } else if (scan.hasStarted() && (scan.conditions.leavesOutPartOfTheDay(i)
                 || scan.conditions.leavesOutSpecificDose(i))) {
