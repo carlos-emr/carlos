@@ -61,6 +61,7 @@ final class SigTokens {
     private static final int MOST_SKIPPED = 8;
 
     private final SigText source;
+    private final String productConflict;
     private final String text;
     private final boolean french;
     private final List<SigToken> tokens;
@@ -86,6 +87,11 @@ final class SigTokens {
     }
 
     SigTokens(SigText source, boolean french, List<SigToken> tokens) {
+        this(source, french, tokens, "");
+    }
+
+    private SigTokens(SigText source, boolean french, List<SigToken> tokens, String productConflict) {
+        this.productConflict = productConflict;
         this.source = source;
         this.text = source.text();
         this.french = french;
@@ -258,7 +264,15 @@ final class SigTokens {
      * @return SigTokens the direction
      */
     SigTokens with(List<SigToken> read) {
-        return new SigTokens(source, french, read);
+        return new SigTokens(source, french, read, productConflict);
+    }
+
+    SigTokens withProductConflict(String words) {
+        return new SigTokens(source, french, tokens, words);
+    }
+
+    String productConflict() {
+        return productConflict;
     }
 
     /**
@@ -267,7 +281,7 @@ final class SigTokens {
      * @return SigTokens the direction
      */
     SigTokens inFrench() {
-        return new SigTokens(source, true, tokens);
+        return new SigTokens(source, true, tokens, productConflict);
     }
 
     /**

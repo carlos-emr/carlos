@@ -50,6 +50,45 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DisplayName("Product: form, strength and names")
 class ProductUnitTest {
 
+    @Test
+    void shouldWithholdForDistinctCatalogueIngredients_beforeStrippingTheSelectedName() {
+        for (String names : new String[]{"Lasix Norvasc", "Warfarin RAMIPRIL", "Ventolin HFA Lasix",
+                "Folic acid Norvasc", "Lasix\tAmlodipine"}) {
+            for (String selected : new String[]{"", "Lasix", "Norvasc", "Ventolin HFA"}) {
+                ProductContext context = new ProductContext("TABLET", "", "", "", false, selected);
+                String sig = names + " 1 tablet daily x 7 days";
+                ParsedSig result = SigParser.parse(sig, context);
+                assertThat(result.suggestedQuantityText()).as(sig).isEmpty();
+                assertThat(result.unreadText()).isEqualTo(names);
+                assertThat(result.action()).isEqualTo(ParsedSig.Action.REVIEW);
+                assertThat(result.administrationFrequency()).isEmpty();
+                assertThat(SigParser.lengthCoveredBy(names + " 1 tablet daily", context,
+                        java.math.BigDecimal.TEN)).isNull();
+            }
+        }
+    }
+
+    @Test
+    void shouldCompareTheWrittenHeadingWithTheSelectedDrug_andAcceptAliases() {
+        ProductContext lasix = new ProductContext("TABLET", "", "", "", false, "Lasix\nFurosemide");
+        String dose = " 1 tablet daily x 7 days";
+        ParsedSig wrong = SigParser.parse("Norvasc" + dose, lasix);
+        assertThat(wrong.suggestedQuantityText()).isEmpty();
+        assertThat(wrong.unreadText()).isEqualTo("Norvasc");
+        ProductContext label = new ProductContext("TABLET", "40 mg", "mg", "", false, "Lasix 40 mg");
+        assertThat(SigParser.parse("Norvasc" + dose, label).suggestedQuantityText()).isEmpty();
+        for (String qualified : new String[]{"rosuvastatin calcium", "timolol maleate", "glucophage air"}) {
+            assertThat(SigParser.parse(qualified + dose, ProductContext.EMPTY).unreadText())
+                    .doesNotContain(qualified);
+        }
+        for (String alias : new String[]{"Lasix Furosemide", "Coumadin warfarin", "Altace ramipril",
+                "Norvasc amlodipine", "Folic acid", "Ventolin HFA salbutamol", "acetaminophen Tylenol extra strength"}) {
+            assertThat(SigParser.parse(alias + dose, ProductContext.EMPTY).suggestedQuantityText())
+                    .as(alias).isEqualTo("7");
+        }
+    }
+
+
     @ParameterizedTest(name = "{0} -> {1}")
     @CsvSource(delimiter = '|', value = {
         "TABLET                         | ORAL_SOLID SPLITTABLE",

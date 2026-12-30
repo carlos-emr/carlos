@@ -356,8 +356,8 @@ final class SigPhraseParser {
         PassedText passed = new PassedText(scan);
         PhraseBorders borders = new PhraseBorders(scan);
         int i = 0;
-        if (ProductNames.competingNames(tokens)) {
-            scan.doubt(SigDoubt.UNCONFIRMED_AMOUNT, 0, 2);
+        if (!tokens.productConflict().isEmpty()) {
+            scan.recordWithheld(SigDoubt.UNCONFIRMED_AMOUNT, tokens.productConflict());
         }
         int started = tokens.size();
         while (!tokens.isEnd(i)) {
