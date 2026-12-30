@@ -49,7 +49,11 @@
 <%@page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 
 
-<%@include file="/WEB-INF/jsp/casemgmt/taglibs.jsp" %>
+<%-- Leave failures to Spring MVC. The shared taglibs.jsp installs its own generic error page. --%>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="/WEB-INF/oscar-tag.tld" prefix="oscar" %>
+<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <fmt:setLocale value="<%= LocaleUtils.resolveBundleLocale(request) %>"/>
 <fmt:setBundle basename="oscarResources"/>
 
@@ -88,6 +92,7 @@
 
 <%@page import="io.github.carlos_emr.carlos.casemgmt.web.CheckBoxBean" %>
 <%@page import="io.github.carlos_emr.carlos.managers.ProgramManager2" %>
+<%@ page import="io.github.carlos_emr.carlos.casemgmt.web.ChartNotesPatient" %>
 <%@ page import="io.github.carlos_emr.carlos.managers.DemographicManager" %>
 <%@ page import="io.github.carlos_emr.carlos.encounter.display.EchartCalculatorResolver" %>
 <%@ page import="io.github.carlos_emr.carlos.encounter.pageUtil.EctSessionBean" %>
@@ -125,9 +130,14 @@
     String demographicNo = chartPatientNo;
     String privateConsentEnabledProperty = CarlosProperties.getInstance().getProperty("privateConsentEnabled");
     boolean privateConsentEnabled = privateConsentEnabledProperty != null && privateConsentEnabledProperty.equals("true");
-    DemographicManager demographicManager = SpringUtils.getBean(DemographicManager.class);
-    Demographic demographic = demographicManager.getDemographic(loggedInInfo, Integer.parseInt(demoNo));
-    DemographicExt infoExt = demographicManager.getDemographicExt(loggedInInfo, Integer.parseInt(demoNo), "informedConsent");
+    int notesPatientNo = Integer.parseInt(demoNo);
+    ChartNotesPatient notesPatient = (ChartNotesPatient) request.getAttribute("chartNotesPatient");
+    if (notesPatient == null || notesPatient.patientNo() != notesPatientNo) {
+        // The direct ViewChartNotes route reaches its notes check only in the tag above.
+        notesPatient = ChartNotesPatient.load(SpringUtils.getBean(DemographicManager.class), loggedInInfo, notesPatientNo);
+    }
+    Demographic demographic = notesPatient.demographic();
+    DemographicExt infoExt = notesPatient.informedConsent();
     pageContext.setAttribute("demographic", demographic);
     // Calculators drop-down beside Filter: only the calculators the clinic has switched on
     // (Administration > eChart > eChart Display Settings). Sex and age go to CARLOS's own

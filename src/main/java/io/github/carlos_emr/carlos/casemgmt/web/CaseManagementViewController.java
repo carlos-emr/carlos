@@ -103,6 +103,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 public class CaseManagementViewController extends PageSupport {
 
     private static final String NEW_CHART = "page.newcasemgmt.view";
+    private static final String NOTES_FRAGMENT = "ajaxView";
     private static final Integer MAX_INVOICES = 20;
     private static Logger logger = MiscUtils.getLogger();
 
@@ -188,7 +189,7 @@ public class CaseManagementViewController extends PageSupport {
     
     @GetOrPostMapping("/CaseManagementView")
     @RequiresSignIn("checks _eChart, _casemgmt.notes and _dxresearch, for the patient when the request names one")
-    @Outcome(name = "ajaxView", view = "/WEB-INF/jsp/casemgmt/ChartNotes.jsp")
+    @Outcome(name = NOTES_FRAGMENT, view = "/WEB-INF/jsp/casemgmt/ChartNotes.jsp")
     @Outcome(name = "ajaxDisplayNotes", view = "/WEB-INF/jsp/casemgmt/ChartNotesAjax.jsp")
     @Outcome(name = "page.casemgmt.view", view = "/WEB-INF/jsp/casemgmt/encounterLayout.jsp")
     @Outcome(name = NEW_CHART, view = "/WEB-INF/jsp/casemgmt/newEncounterLayout.jsp")
@@ -407,6 +408,10 @@ public class CaseManagementViewController extends PageSupport {
                 return NONE;
             }
             request.setAttribute("chartHeaderPatient", demo);
+        } else if (NOTES_FRAGMENT.equals(page)) {
+            ChartNotesPatient notes = ChartNotesPatient.load(demographicManager, loggedInInfo, Integer.parseInt(demoNo));
+            request.setAttribute("chartNotesPatient", notes);
+            demo = notes.demographic();
         } else {
             demo = demographicDao.getClientByDemographicNo(Integer.valueOf(demoNo));
         }
@@ -575,8 +580,8 @@ public class CaseManagementViewController extends PageSupport {
         if (requested == null || requested.isEmpty() || "null".equals(requested)) {
             return NEW_CHART;
         }
-        if ("ajaxView".equals(requested)) {
-            return "ajaxView";
+        if (NOTES_FRAGMENT.equals(requested)) {
+            return NOTES_FRAGMENT;
         }
         response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Unknown part of the chart");
         return NONE;

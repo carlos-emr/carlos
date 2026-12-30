@@ -42,6 +42,7 @@ import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.GroupNoteDao;
 import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.commn.model.DemographicExt;
 import io.github.carlos_emr.carlos.eform.EFormUtil;
 import io.github.carlos_emr.carlos.encounter.data.EctFormData;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
@@ -480,12 +481,88 @@ class CaseManagementViewPatientIsolationUnitTest extends CarlosUnitTestBase {
         if (!"ajaxView".equals(part)) verifyNoInteractions(demographics);
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldAnswerTheNotesReadRefusalBeforeDispatchingTheFragment(boolean consent) throws Exception {
+        DemographicManager demographics = createAndRegisterMock(DemographicManager.class);
+        SecurityException refusal = new SecurityException("FAKE chart read refused");
+        if (consent) {
+            when(demographics.getDemographicExt(user, 101, "informedConsent")).thenThrow(refusal);
+        } else {
+            when(demographics.getDemographic(user, 101)).thenThrow(refusal);
+        }
+        request.setParameter("ajaxview", "ajaxView");
+
+        MockHttpServletResponse reply = openChart();
+
+        assertThat(reply.getStatus()).isEqualTo(403);
+        assertThat(reply.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/error/securityError.jsp");
+        assertThat(request.getAttribute("chartNotesPatient")).isNull();
+        verify(demographics).getDemographic(user, 101);
+        verify(demographics, consent ? times(1) : never()).getDemographicExt(user, 101, "informedConsent");
+        verify(patients, never()).getClientByDemographicNo(anyInt());
+        verifyNoInteractions(images);
+        verify(demographics, never()).getDemographicWithExt(any(), anyInt());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"demographicNo, YES", "demographic_no, no", "demographicNo, "})
+    void shouldPrepareOnlyThisPatientsNotes_beforeRenderingTheFragment(String alias, String answer)
+            throws Exception {
+        DemographicManager demographics = createAndRegisterMock(DemographicManager.class);
+        Demographic patient = new Demographic();
+        patient.setDemographicNo(101);
+        patient.setFirstName("FAKE");
+        patient.setLastName("Requested");
+        when(demographics.getDemographic(user, 101)).thenReturn(patient);
+        DemographicExt extension = null;
+        if (answer != null) {
+            extension = new DemographicExt();
+            extension.setValue(answer);
+            when(demographics.getDemographicExt(user, 101, "informedConsent")).thenReturn(extension);
+        }
+        request.setParameter("ajaxview", "ajaxView");
+
+        MockHttpServletResponse reply = openChart(alias, "00101");
+
+        assertThat(reply.getStatus()).isEqualTo(200);
+        assertThat(reply.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/casemgmt/ChartNotes.jsp");
+        assertThat(request.getAttribute("chartNotesPatient")).isNotNull()
+                .extracting("patientNo", "demographic", "informedConsent").containsExactly(101, patient, extension);
+        assertThat(request.getAttribute("casemgmt_demoName")).isEqualTo("FAKE Requested");
+        assertThat(session.getAttribute("chartNotesPatient")).isNull();
+        verify(patients, never()).getClientByDemographicNo(anyInt());
+        assertThat(session.getAttribute("casemgmt_DemoNo")).isEqualTo("202");
+        verify(demographics).getDemographic(user, 101);
+        verify(demographics).getDemographicExt(user, 101, "informedConsent");
+        verify(demographics, never()).getDemographicWithExt(any(), anyInt());
+    }
+
+    @Test
+    void shouldKeepAnUnexpectedNotesReadFailureAsAServerError() throws Exception {
+        DemographicManager demographics = createAndRegisterMock(DemographicManager.class);
+        when(demographics.getDemographic(user, 101)).thenThrow(new IllegalStateException("FAKE read failed"));
+        request.setParameter("ajaxview", "ajaxView");
+
+        MockHttpServletResponse reply = openChart();
+
+        assertThat(reply.getStatus()).isEqualTo(500);
+        assertThat(reply.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/error/errorpage.jsp");
+        assertThat(request.getAttribute("chartNotesPatient")).isNull();
+        verify(demographics).getDemographic(user, 101);
+        verify(demographics, never()).getDemographicExt(user, 101, "informedConsent");
+    }
+
     private MockHttpServletResponse openChart() throws Exception {
+        return openChart("demographicNo", "101");
+    }
+
+    private MockHttpServletResponse openChart(String alias, String patient) throws Exception {
         request.setMethod("POST");
         request.setContextPath(PageServletFixture.CONTEXT_PATH);
         request.setServletPath("/CaseManagementView");
         request.setRequestURI(PageServletFixture.CONTEXT_PATH + "/CaseManagementView");
-        request.setParameter("demographicNo", "101");
+        request.setParameter(alias, patient);
         request.setParameter("newCaseManagement", "true");
         request.setParameter("tab", "Allergies");
         CarlosProperties properties = mock(CarlosProperties.class);
