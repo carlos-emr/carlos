@@ -105,6 +105,9 @@ final class StepDraft {
 
     /** A bare conjunction cannot decide whether overlapping doses replace or add to each other. */
     SigReading.Relation relationTo(StepDraft before) {
+        if (course != null && course.offset() > 0) {
+            return SigReading.Relation.STAGGERED;
+        }
         if (opening == Link.THEN) {
             return SigReading.Relation.SUCCESSIVE;
         }

@@ -499,6 +499,28 @@ final class ConditionParser {
         return tokens.is(at, "dose", "doses") || amounts.isCountedUnit(at);
     }
 
+    /** A course trigger needs both instructions, when to start and to continue even without symptoms. */
+    boolean initiatesCourse(int at) {
+        int end = tokens.sentenceEnd(at);
+        return tokens.is(at, "begin") && tokens.is(at + 1, "the") && tokens.is(at + 2, "treatment")
+                && tokens.is(at + 3, "then") && tokens.is(at + 4, "take")
+                && tokens.is(end - 3, "same") && tokens.is(end - 2, "no") && tokens.is(end - 1, "symptoms");
+    }
+
+    /** A conditional omission of one specified daily dose can only reduce the full course. */
+    int conditionalDayOmission(int i, Course course, Schedule schedule) {
+        int at = tokens.skip(i + 1, "the");
+        if (course == null || schedule == null || schedule.days() != 1 || schedule.times() != 1
+                || !(schedule.isDailyRate() || schedule.isMoments())
+                || !tokens.is(at, "day") || !tokens.isNumber(at + 1) || !tokens.is(at + 2, "dose")
+                || !tokens.is(at + 3, "if") || !tokens.is(at + 4, "dizzy", "drowsy", "nauseated")
+                || tokens.sentenceEnd(i) != at + 5 || tokens.clauseStart(i) != i) {
+            return NONE;
+        }
+        int day = tokens.at(at + 1).wholeValue();
+        return day > 0 && day <= course.days().wholeValue() ? at + 5 : NONE;
+    }
+
     /** In “skip every other dose and call if dizzy” only the call depends on dizziness. */
     private boolean isRequiredCourseChange(int i, int end) {
         int start = tokens.clauseStart(i);
