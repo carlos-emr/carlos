@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "1f6790ececb72c438ab5a71ca2643e941997e722",
+  "comparisonSha256": "81bd1252165b3957e0767e5617b8792a59fbbcc8241081e88254cfa445421ff8",
+  "baselineCommit": "2d384f82751583cec19d8aca5035aa895ce65769",
+  "baselineSourceTree": "1f6790ececb72c438ab5a71ca2643e941997e722",
+  "baselineReportSha256": "8bd4f93279a727bd5acc9d16d95288be8c90ff2cac7fd47e8eb45cb91634b7ad",
+  "baselineLane": "JDK 25 Ontario MariaDB CDS tests and package, standalone export and asset verification tests",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/form/engine/plan/FormPlan.java": {
+      "executableLines": 54,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 91.66666666666667,
+      "sourceBlob": "65234bc21e6ebbb8994fbf4a347e6dcefcee427a"
+    }
+  }
+}
