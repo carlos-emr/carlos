@@ -12,13 +12,13 @@
 <head>
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title><fmt:message key="SearchDrug.patientUnavailable"/></title>
-    <link rel="stylesheet" href="<c:url value='/library/bootstrap/5.3.8/css/bootstrap.min.css'/>">
+    <link rel="stylesheet" href="<c:out value='${pageContext.request.contextPath}'/>/library/bootstrap/5.3.8/css/bootstrap.min.css">
 </head>
 <body>
 <main class="container py-5" id="rx-patient-unavailable">
     <h1 class="h4"><fmt:message key="SearchDrug.patientUnavailable"/></h1>
     <p><fmt:message key="SearchDrug.selectPatient"/></p>
-    <a class="btn btn-primary" href="<c:url value='/demographic/ViewSearch'/>">
+    <a class="btn btn-primary" href="<c:out value='${pageContext.request.contextPath}'/>/demographic/ViewSearch">
         <fmt:message key="demographic.search.msgSearchPatient"/>
     </a>
 </main>
