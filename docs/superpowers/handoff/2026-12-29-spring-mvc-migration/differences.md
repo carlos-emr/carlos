@@ -102,6 +102,8 @@ D136. A bulk message update warns about invalid selections without copying the s
 - The test route table keeps the full dispatch target for each outcome. When assembling the test web application, outcomes such as `setTicklerPreferences.jsp?error` refer to the same file as the plain JSP. The server used to look for a second file with a question mark in its name.
 - Test data generation uses Java reflection to leave static fields alone. Removing the validation and Struts dependencies also removed the transitive Javassist class that the test helper imported. `EntityDataGeneratorUnitTest` checks both the generated instance field and the shared default.
 - The prevention chart fixture runs the manager’s real `getHiddenItems()` method. A mock of the interface returned an empty set without reading the clinic setting. The test checks one bulk lookup and one setting read for several doses.
+- The servlet inventory now matches the DejaVu files shipped after release change #7708. It removes the 12 deleted packaging files. The 22 font files, AUTHORS and LICENSE remain. `WebXmlServletMappingUnitTest` still checks the exact list of files the application does not serve.
+- The shared CDS test group now includes `Cds4SigInterpretationUnitTest` from #7773. The inventory check caught its omission before the class could be left out of the native test run. The test covers four prescription directions.
 
 ## Coverage
 
