@@ -1,0 +1,54 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "1f6790ececb72c438ab5a71ca2643e941997e722",
+  "comparisonSha256": "81bd1252165b3957e0767e5617b8792a59fbbcc8241081e88254cfa445421ff8",
+  "baselineCommit": "53e8ac9e49ab5909e4d7f346020a311541af93f1",
+  "baselineSourceTree": "1f6790ececb72c438ab5a71ca2643e941997e722",
+  "baselineReportSha256": "b997615563ffe3785986c76f33f11cd36dbb6280bc3d6728b1da5f57a61f84f0",
+  "baselineLane": "JDK 25 and MariaDB 11.8: focused CDS export, form, ledger, roster and web tests",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DemographicDao.java": {
+      "executableLines": 5,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "d99f43b322ddb96ffa7e2ad635d7be1eec2fdb4b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/command/CdsExportCommand.java": {
+      "executableLines": 30,
+      "lines": 93.33333333333333,
+      "instructions": 92.2279792746114,
+      "branches": 59.25925925925926,
+      "sourceBlob": "96de55045fab3927ead4dfbaa25c2a81180e3083"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/dto/CdsExportJobDto.java": {
+      "executableLines": 16,
+      "lines": 93.75,
+      "instructions": 97.96747967479675,
+      "branches": 77.08333333333333,
+      "sourceBlob": "ea1a00d08cebf369d4cc9f863a9f5804803cd96e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportLedgerService.java": {
+      "executableLines": 1246,
+      "lines": 87.23916532905297,
+      "instructions": 86.02705589177643,
+      "branches": 62.29946524064171,
+      "sourceBlob": "536e589ab87fa30f22021ab5ba20bac546777597"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/web/CdsExportWebService.java": {
+      "executableLines": 171,
+      "lines": 94.15204678362574,
+      "instructions": 94.69914040114614,
+      "branches": 84.44444444444444,
+      "sourceBlob": "d3c1b147336617ef77d53bd691398f0545b01e4e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/web/ExportPatientSets.java": {
+      "executableLines": 13,
+      "lines": 100.0,
+      "instructions": 96.96969696969697,
+      "branches": 66.66666666666667,
+      "sourceBlob": "074bbfc040dc979a8dcd5c9461276441188ab620"
+    }
+  }
+}
