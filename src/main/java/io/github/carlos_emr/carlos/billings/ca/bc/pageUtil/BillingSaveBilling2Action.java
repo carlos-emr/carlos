@@ -101,6 +101,7 @@ public class BillingSaveBilling2Action extends ActionSupport {
     static final String SAVED_RESULT = "saved";
     /** Recorded for a repeat of a save that went on to the next bill of the same patient. */
     static final String ANOTHER_BILL_RESULT = "anotherBill";
+    private static final String NEWER_DRAFT_RESULT = "savedWithNewerDraft";
     /** Recorded, with the saved invoice numbers, for a repeat of a save that opened the receipt. */
     static final String RECEIPT_RESULT_PREFIX = "receipt:";
     /** The private bill review's receipt button (billingCreated.jsp). */
@@ -278,10 +279,11 @@ public class BillingSaveBilling2Action extends ActionSupport {
                 || RECEIPT_SUBMIT.equals(submit) || LEGACY_RECEIPT_SUBMIT.equals(submit));
         // Committed: a repeat of this review now ends where this request does.
         if (anotherBill) {
+            if (BcBillStaging.keepNewerDraftAfterSave(request, bean)) {
+                claim.saved(NEWER_DRAFT_RESULT);
+                return reportNewerDraft(request, response);
+            }
             claim.saved(ANOTHER_BILL_RESULT);
-            // The same bill stays open for the next one; store its updated state again. Storing it
-            // gives it a new revision, so no other review rendered before this save can bill it.
-            BcBillStaging.save(request, bean);
             return ANOTHER_BILL_RESULT;
         }
         claim.saved(receipt ? RECEIPT_RESULT_PREFIX + String.join(",", savedBillingIds) : SAVED_RESULT);
@@ -364,6 +366,9 @@ public class BillingSaveBilling2Action extends ActionSupport {
             sendReceiptRedirect(response, receiptRedirectUrl(request.getContextPath(), savedIds));
             return NONE;
         }
+        if (NEWER_DRAFT_RESULT.equals(result)) {
+            return reportNewerDraft(request, response);
+        }
         if (ANOTHER_BILL_RESULT.equals(result)) {
             // The bill was kept open for the next one; show its form again.
             if (billingSessionBean(request) == null) {
@@ -373,6 +378,14 @@ public class BillingSaveBilling2Action extends ActionSupport {
             return ANOTHER_BILL_RESULT;
         }
         return SUCCESS;
+    }
+
+    private static String reportNewerDraft(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        response.setStatus(HttpServletResponse.SC_CONFLICT);
+        preparePlainTextRejection(response);
+        writeBody(request, response, message(request.getLocale(), "billing.billingSave.newerDraft",
+                "Bill saved. Do not submit it again. A newer draft was kept in the other window."));
+        return NONE;
     }
 
     /**

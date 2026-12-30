@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "3f73a741022ba7696afb79b876d9dd0bfb0fa052",
+  "comparisonSha256": "d08bdd73ca2e8c632eff3a5932a93d0dc310019b3ad1bf735eb9d9ddb7e869fe",
+  "baselineCommit": "76e1fb4d86bdc4ba4b4c60a507e16cb6e26f7e5c",
+  "baselineSourceTree": "3f73a741022ba7696afb79b876d9dd0bfb0fa052",
+  "baselineReportSha256": "272664886cf504bda7a3790efa879f278149276ec7aa9f6acef7e8c738a9c1fb",
+  "baselineLane": "MariaDB 11.8.8 ON Flyway, JDK 25: CdsCliProtocolUnitTest, CdsExportCliBootstrapMariaDbIntegrationTest, CdsExportMergedChartMariaDbIntegrationTest, CdsExportResumeMariaDbIntegrationTest",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/cli/CdsExportCliSpringConfiguration.java": {
+      "executableLines": 15,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "d137211a5a69f00ac401d28e9391933f4f9187f6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/cli/CdsCliSpringConfiguration.java": {
+      "executableLines": 12,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "bedcc0d6c6c19d954a3d59aa6c8183e744ab5312"
+    }
+  }
+}

@@ -41,6 +41,61 @@ import static org.mockito.Mockito.when;
 class UnauthenticatedRejectionResolverUnitTest extends CarlosUnitTestBase {
 
     @Test
+    @DisplayName("An expired session at the context root goes to sign-in")
+    void shouldRedirectToSignIn_whenContextHasNoRemainingPath() throws Exception {
+        MockHttpServletRequest request = request("");
+        request.setRequestedSessionId("expired");
+        request.setRequestedSessionIdValid(false);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        UnauthenticatedRejectionResolver.rejectUnauthenticatedRequest(request, response);
+
+        assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/index");
+    }
+
+    @Test
+    @DisplayName("A download URI already stripped of its context still receives a status response")
+    void shouldKeepStatusRoute_whenContextAlreadyStripped() throws Exception {
+        MockHttpServletRequest request = request("/Download/report");
+        request.setRequestURI("/Download/report");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        UnauthenticatedRejectionResolver.rejectUnauthenticatedRequest(request, response);
+
+        assertTextUnauthorized(response);
+    }
+
+    @Test
+    @DisplayName("An invalid session ID goes to sign-in without logging out a newer session")
+    void shouldSkipLogout_whenRequestedSessionExpired() throws Exception {
+        MockHttpServletRequest request = request("/provider/providercontrol");
+        request.setRequestedSessionId("expired");
+        request.setRequestedSessionIdValid(false);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        UnauthenticatedRejectionResolver.rejectUnauthenticatedRequest(request, response);
+
+        assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/index");
+        request.addHeader("X-Requested-With", "XMLHttpRequest");
+        response = new MockHttpServletResponse();
+        UnauthenticatedRejectionResolver.rejectUnauthenticatedRequest(request, response);
+        assertTextUnauthorized(response);
+    }
+
+    @Test
+    @DisplayName("A valid session ID retains the ordinary unauthenticated page flow")
+    void shouldKeepLogout_whenRequestedSessionStillValid() throws Exception {
+        MockHttpServletRequest request = request("/provider/providercontrol");
+        request.setRequestedSessionId("current");
+        request.setRequestedSessionIdValid(true);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        UnauthenticatedRejectionResolver.rejectUnauthenticatedRequest(request, response);
+
+        assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/logoutPage");
+    }
+
+    @Test
     @DisplayName("should redirect browser page request when unauthenticated")
     void shouldRedirectBrowserPageRequest_whenUnauthenticated() throws Exception {
         MockHttpServletRequest request = request("/provider/providercontrol");

@@ -34,7 +34,10 @@ package io.github.carlos_emr.carlos.eform.util;
 
 import java.sql.SQLException;
 import java.time.DateTimeException;
+import java.time.Instant;
+import java.time.LocalDate;
 import java.time.YearMonth;
+import java.time.ZoneId;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.Enumeration;
@@ -59,8 +62,6 @@ import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 public final class EFormPrintPDFUtil {
     private static final String HEAD_CIRCUMFERENCE_GRAPH = "HEAD_CIRC";
     private static final String LENGTH_GRAPH = "LENGTH";
-
-    private static DemographicManager demographicManager = SpringUtils.getBean(DemographicManager.class);
 
     /** Heading of the notice shown when a growth graph cannot be drawn. */
     public static final String NOTICE_TITLE_KEY = "eform.growthChart.title";
@@ -111,7 +112,7 @@ public final class EFormPrintPDFUtil {
         }
         Integer demographicNo = Integer.valueOf(full_props.getProperty("demographic_no"));
 
-        Demographic demographic = demographicManager.getDemographic(loggedInInfo, demographicNo);
+        Demographic demographic = SpringUtils.getBean(DemographicManager.class).getDemographic(loggedInInfo, demographicNo);
         if (demographic == null) {
             throw new GrowthGraphUnavailableException(HttpServletResponse.SC_NOT_FOUND, NO_PATIENT_KEY, null);
         }
@@ -146,7 +147,10 @@ public final class EFormPrintPDFUtil {
         addMeasurementsInFormGrowth0_36(loggedInInfo, props, demographicNo);
 
         //now add measurements from Ht and Wt in measurements group
-        addMeasurementsGroupHtWt(props, dob, demographicNo, graphType);
+        // rbr2014.js posts the 2–19 year axes (Graphic7/8) as the sole page of this layout.
+        boolean olderOnly = LENGTH_GRAPH.equals(graphType) && "1".equals(full_props.getProperty("__numPages", "1"))
+                && full_props.getProperty("__template", "").trim().endsWith("2_19");
+        addMeasurementsGroupHtWt(props, dob, demographicNo, graphType, olderOnly);
 
         return props;
     }
@@ -182,61 +186,33 @@ public final class EFormPrintPDFUtil {
         return demographic.getBirthDay().getTime();
     }
 
-    private static void addMeasurementsGroupHtWt(Properties props, Date dob, Integer demographicNo, String graphType) {
-        //first set up cutoff for first page = 2 years of age
-        //then set up cutoff for second page = 19 years of age
-        //then we can compare measurement dates and slot them accordingly
-
-        MeasurementDao measurementDao = (MeasurementDao) SpringUtils.getBean(MeasurementDao.class);
-
-        Date mDateHt, mDateWt;
-        String date;
+    private static void addMeasurementsGroupHtWt(Properties props, Date dob, Integer demographicNo,
+                                                  String graphType, boolean olderOnly) {
+        MeasurementDao measurementDao = SpringUtils.getBean(MeasurementDao.class);
+        LocalDate birth = localDate(dob);
+        props.setProperty("__startDate", birth.plusYears(2).toString());
         int idx = 0;
-        String graphicPage;
-        float age = 0;
-
-        //set startdate for second page as defined in config file
-        Calendar cal = Calendar.getInstance();
-        cal.setTime(dob);
-        cal.add(Calendar.YEAR, 2);
-        Date startDate = cal.getTime();
-        date = UtilDateUtilities.DateToString(startDate, "yyyy-MM-dd");
-        props.setProperty("__startDate", date);
         List<Measurement> measurementsHt = measurementDao.findByType(demographicNo, "Ht");
         List<Measurement> measurementsWt = measurementDao.findByType(demographicNo, "Wt");
 
         for (Measurement mHt : measurementsHt) {
-            graphicPage = null;
-
-            if (mHt.getDateObserved() != null) {
-                mDateHt = mHt.getDateObserved();
-            } else {
-                mDateHt = mHt.getCreateDate();
+            Date mDateHt = measuredOn(mHt);
+            int graphicPage = graphicPage(birth, localDate(mDateHt), olderOnly);
+            if (graphicPage < 0) {
+                continue;
             }
-
-            age = calcYears(dob, mDateHt);
-
-            if (age <= 2) graphicPage = "0";
-            else if (age <= 19) graphicPage = "1";
-            else continue;
 
             if (graphType.equals(HEAD_CIRCUMFERENCE_GRAPH)) {
                 for (Measurement mWt : measurementsWt) {
-                    if (mWt.getDateObserved() != null) {
-                        mDateWt = mWt.getDateObserved();
-                    } else {
-                        mDateWt = mWt.getCreateDate();
-                    }
-
-                    if (mDateHt.compareTo(mDateWt) == 0) {
+                    if (mDateHt.compareTo(measuredOn(mWt)) == 0) {
                         //name = elementName_num_section_page
                         props.setProperty("xVal_" + idx + "_1_" + graphicPage, mHt.getDataField());
                         props.setProperty("yVal_" + idx + "_1_" + graphicPage, mWt.getDataField());
                         break;
                     }
                 }
-            } else if (graphType.equals(LENGTH_GRAPH)) {
-                date = UtilDateUtilities.DateToString(mDateHt, "yyyy-MM-dd"); //dd/MM/yyyy
+            } else {
+                String date = UtilDateUtilities.DateToString(mDateHt, "yyyy-MM-dd");
 
                 //name = elementName_num_section_page
                 props.setProperty("xVal_" + idx + "_1_" + graphicPage, date);
@@ -248,19 +224,13 @@ public final class EFormPrintPDFUtil {
 
         if (graphType.equals(LENGTH_GRAPH)) {
             for (Measurement m : measurementsWt) {
-                graphicPage = null;
-                if (m.getDateObserved() != null) {
-                    mDateWt = m.getDateObserved();
-                } else {
-                    mDateWt = m.getCreateDate();
+                Date mDateWt = measuredOn(m);
+                int graphicPage = graphicPage(birth, localDate(mDateWt), olderOnly);
+                if (graphicPage < 0) {
+                    continue;
                 }
 
-                age = calcYears(dob, mDateWt);
-                if (age <= 2) graphicPage = "0";
-                else if (age <= 19) graphicPage = "1";
-                else continue;
-
-                date = UtilDateUtilities.DateToString(mDateWt, "yyyy-MM-dd"); //dd/MM/yyyy
+                String date = UtilDateUtilities.DateToString(mDateWt, "yyyy-MM-dd");
                 props.setProperty("xVal_" + idx + "_0_" + graphicPage, date);
                 props.setProperty("yVal_" + idx + "_0_" + graphicPage, m.getDataField());
 
@@ -307,17 +277,23 @@ public final class EFormPrintPDFUtil {
         }
     }
 
-    private static float calcYears(Date startDate, Date endDate) {
-        Calendar startCalendar = Calendar.getInstance();
-        startCalendar.setTime(startDate);
+    private static Date measuredOn(Measurement measurement) {
+        return measurement.getDateObserved() != null ? measurement.getDateObserved() : measurement.getCreateDate();
+    }
 
-        Calendar endCalendar = Calendar.getInstance();
-        endCalendar.setTime(endDate);
+    private static LocalDate localDate(Date date) {
+        return Instant.ofEpochMilli(date.getTime()).atZone(ZoneId.systemDefault()).toLocalDate();
+    }
 
-        long time = endCalendar.getTimeInMillis() - startCalendar.getTimeInMillis();
-        float years = time / 1000.0f / 60.0f / 60.0f / 24.0f / 365.0f;
-
-        return years;
-
+    /** Zero-based page, or -1 outside the chart. Use birthdays so leap days do not move a point. */
+    private static int graphicPage(LocalDate birth, LocalDate measured, boolean olderOnly) {
+        if (measured.isAfter(birth.plusYears(19))) {
+            return -1;
+        }
+        LocalDate secondBirthday = birth.plusYears(2);
+        if (olderOnly) {
+            return measured.isBefore(secondBirthday) ? -1 : 0;
+        }
+        return measured.isAfter(secondBirthday) ? 1 : 0;
     }
 }

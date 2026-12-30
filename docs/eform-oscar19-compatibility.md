@@ -280,6 +280,9 @@ A growth button posts the whole form with a `__template` (a PDF), `__cfgfile` va
 (where to print text) and `__cfgGraphicFile` values (where to plot), all file names
 in the eForm image library. `EFormPDFServlet` reads them from that directory only.
 
+- The one-page Rourke `2_19` chart plots stored height and weight from the second through
+  the nineteenth birthday on its only page. The two-page chart keeps measurements through
+  the second birthday on the first page and later measurements through age 19 on the second.
 - A blank `__cfgGraphicFile` slot plots nothing, and a blank `__cfgfile` slot prints no
   text on its page. The Rourke form posts its unused slots empty.
 - A named layout or template that is not in the library is reported by name on the
@@ -310,6 +313,8 @@ fills in what the loaded jQuery lacks, and leaves everything else alone:
   add and fails if one replaces a member jQuery already has.
 - `$.ajax` is wrapped once to give its result `.success()`, `.error()` and
   `.complete()` when they are missing (the Rourke form's Sign & Save chains them).
+  Completion handlers receive `(jqXHR, textStatus)` after the registered success or error
+  handlers have run. A handler added after completion receives the same result immediately.
   The request itself is jQuery's own (`scripts/jquery-compat-jqxhr-callbacks.test.js`).
 
 A form could notice the change only by testing for one of these members to pick a

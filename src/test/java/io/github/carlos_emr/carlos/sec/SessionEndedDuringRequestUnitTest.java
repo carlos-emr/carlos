@@ -81,6 +81,16 @@ class SessionEndedDuringRequestUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("An expired ID alone cannot explain an error when neither exception is present")
+    void shouldLeaveErrorPageUnchanged_whenNoExceptionWasRecorded() throws Exception {
+        MockHttpServletRequest request = endedSessionRequest(SCHEDULE_URI);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        assertThat(SessionEndedDuringRequest.answer(null, request, response)).isFalse();
+        assertThat(response.isCommitted()).isFalse();
+    }
+
+    @Test
     @DisplayName("should read the recorded error exception when the page passes none")
     void shouldReadRecordedErrorException_whenPageExceptionIsNull() throws Exception {
         MockHttpServletRequest request = endedSessionRequest(SCHEDULE_URI);

@@ -2346,14 +2346,14 @@ function updateCPPNote() {
     }
 
     function decodeEncounterText(text) {
-        text = text.replace(/\\u000A/g, "\u000A");
-        text = text.replace(/\\u000D/g, "");
-        text = text.replace(/\\u003E/g, "\u003E");
-        text = text.replace(/\\u003C/g, "\u003C");
-        text = text.replace(/\\u005C/g, "\u005C");
-        text = text.replace(/\\u0022/g, "\u0022");
-        text = text.replace(/\\u0027/g, "\u0027");
-        return text;
+        // Preserve the legacy decoding order, including escaped backslashes.
+        return text.replaceAll("\\u000A", "\n")
+                .replaceAll("\\u000D", "")
+                .replaceAll("\\u003E", ">")
+                .replaceAll("\\u003C", "<")
+                .replaceAll("\\u005C", "\\")
+                .replaceAll("\\u0022", '"')
+                .replaceAll("\\u0027", "'");
     }
 
     var insertTemplateError;
@@ -2384,8 +2384,7 @@ function updateCPPNote() {
             else editor.setSelectionRange(start, end, direction);
             // Like noteFormatToolbar, use a native edit for Undo. Never fall back to
             // assigning .value over a selection: that clears the clinician's undo history.
-            if (document.activeElement !== editor || !document.execCommand ||
-                    !document.execCommand('insertText', false, text)) {
+            if (document.activeElement !== editor || !document.execCommand?.('insertText', false, text)) {
                 editor.setSelectionRange(start, end, direction);
                 alert(insertTemplateError);
                 return;

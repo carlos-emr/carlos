@@ -216,8 +216,12 @@ each save: `BcBillStaging.beginSave` lets one request at a time save it, and `en
 in a `finally`. Every store of the bill gives it a new revision, which the review page posts as
 `billRevision`. A save while another save of the bill runs is refused as in progress. A review
 older than the bill's last change is refused as stale (HTTP 409); that covers another review of it
-already saved with "Another Bill", and a review left open while Continue was pressed again. A
-final save (anything but "Another Bill") removes the bill from `BcBillStaging`; pressing Back and
+already saved with "Another Bill", and a review left open while Continue was pressed again.
+
+If Continue stores a newer draft while "Another Bill" is committing, the save keeps the newer
+draft. The original request and any repeat of its token return HTTP 409 with confirmation that
+the bill was saved and should not be submitted again. A final save always removes the bill
+from `BcBillStaging`, even when another window has edited it. Pressing Back and
 saving the bill form again is refused as an expired bill (HTTP 400) and bills nothing. The
 appointment status, every line's invoice header and claim line, their archive rows and the notes
 are written in one `TransactionTemplate` that calls `claim.storageStarted()` first.
