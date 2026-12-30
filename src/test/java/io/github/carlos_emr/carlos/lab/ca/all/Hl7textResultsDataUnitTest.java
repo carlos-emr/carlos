@@ -493,7 +493,7 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldLeaveSpecializedAndMissingSourcesForTheSingleReportResolver_whenPreloadingListingVersions() {
+    void shouldPreserveSpecializedTypesAndSkipMissingSources_whenPreloadingInboxVersions() {
         var messages = createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao.class);
         var infos = createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao.class);
         var ids = Set.of(10, 11, 12, 13, 14, 15, 16, 17);
@@ -540,6 +540,18 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
         }
         verify(routes).findDemographicNosByLabTypeAndLabNos("HL7", ids);
         verify(infos, never()).findByLabIdViaMagic(any());
+
+        var page = Set.of(20);
+        var messages = createAndRegisterMock(Hl7TextMessageDao.class);
+        when(messages.findTypesByIds(page)).thenReturn(Map.of(20, type));
+        when(infos.findByLabIdViaMagic(20)).thenReturn(rows.stream()
+                .map(row -> new Object[]{row.info(), rows.getFirst().info()}).toList());
+        var eligible = "GDML".equals(type) ? Set.of(20, 21, 22, 23, 24) : Set.of(20, 21, 22, 23, 24, 27);
+        when(routes.findDemographicNosByLabTypeAndLabNos("HL7", eligible)).thenReturn(Map.of(
+                20, Set.of(42), 21, Set.of(42), 22, Set.of(43), 23, Set.of(0), 27, Set.of(42)));
+        assertThat(Hl7textResultsData.preloadInboxVersions(page).history("20")).isEqualTo(chart.apply("20"));
+        verify(routes).findDemographicNosByLabTypeAndLabNos("HL7", eligible);
+        verify(routes, never()).findByLabNoAndLabType(anyInt(), any());
     }
 
     @ParameterizedTest
@@ -578,6 +590,12 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
             assertThat(chart.apply(Integer.toString(id))).as("chart %s", id).isEqualTo(expected.get(id));
             assertThat(listing.history(Integer.toString(id))).as("single %s", id).isEqualTo(expected.get(id));
         }
+
+        var messages = createAndRegisterMock(Hl7TextMessageDao.class);
+        when(messages.findTypesByIds(types.keySet())).thenReturn(types);
+        when(infos.findLabIdsWithRelatedRows(any())).thenReturn(List.copyOf(types.keySet()));
+        var inbox = Hl7textResultsData.preloadInboxVersions(types.keySet());
+        expected.forEach((id, chain) -> assertThat(inbox.history(id.toString())).as("inbox %s", id).isEqualTo(chain));
     }
 
     @ParameterizedTest
