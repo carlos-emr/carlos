@@ -55,6 +55,7 @@ import io.github.carlos_emr.carlos.event.EventService;
 import io.github.carlos_emr.carlos.form.BCAR2020FormSaveService;
 import io.github.carlos_emr.carlos.form.FrmBCAR20202Action;
 import io.github.carlos_emr.carlos.login.Login2Action;
+import io.github.carlos_emr.carlos.managers.CanadianVaccineCatalogueManager;
 import io.github.carlos_emr.carlos.managers.ConsultationManager;
 import io.github.carlos_emr.carlos.managers.FormsManager;
 import io.github.carlos_emr.carlos.managers.MessagingManager;
@@ -223,6 +224,7 @@ class Consolidated3043SpringLifecycleIntegrationTest extends CarlosWebTestBase {
         // and bind PMmodule SecUserRoleDao to its real Spring bean (pmSecUserRoleDao).
         replaceSpringUtilsBean(SecUserRoleDao.class, applicationContext.getBean("pmSecUserRoleDao", SecUserRoleDao.class));
         replaceSpringUtilsBean(TicklerAttachmentService.class, mock(TicklerAttachmentService.class));
+        replaceSpringUtilsBean(CanadianVaccineCatalogueManager.class, mock(CanadianVaccineCatalogueManager.class));
         replaceSpringUtilsBean(ScheduleManager.class, mock(ScheduleManager.class));
         replaceSpringUtilsBean(EventService.class, mock(EventService.class));
         replaceSpringUtilsBean(NoteService.class, mock(NoteService.class));
