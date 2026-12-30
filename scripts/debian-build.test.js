@@ -91,8 +91,11 @@ async function tomcatFixture(t) {
   // its startup checks and its exec of catalina.sh, inside this fixture.
   const source = fs.readFileSync(path.join(__dirname, '..', 'debian/assets/bin/carlos-emr-tomcat'), 'utf8');
   const launcher = path.join(root, 'carlos-emr-tomcat');
-  const packagePaths = /\/(?:etc\/carlos-emr|var\/lib\/carlos-emr|usr\/share\/tomcat11|usr\/share\/carlos-emr|usr\/lib\/carlos-emr|run\/carlos-emr)\b/g;
+  const packagePaths = /\/(?:etc\/carlos-emr|var\/lib\/carlos-emr|usr\/share\/(?:tomcat11|carlos-emr|java)|usr\/lib\/carlos-emr|run\/carlos-emr)\b/g;
   fs.writeFileSync(launcher, source.replace(packagePaths, directory => root + directory));
+  const hooks = path.join(root, 'carlos-emr-jsp-cache');
+  fs.writeFileSync(hooks, readRepo('debian/assets/bin/carlos-emr-jsp-cache')
+    .replace(packagePaths, directory => root + directory), { mode: 0o755 });
   for (const directory of [
     'etc/carlos-emr/tomcat', 'var/lib/carlos-emr/catalina', 'usr/share/tomcat11/bin', 'usr/share/tomcat11/lib', 'jdk/bin',
   ]) {
@@ -109,7 +112,7 @@ async function tomcatFixture(t) {
   const database = net.createServer(socket => socket.end());
   await once(database.listen(0, '127.0.0.1'), 'listening');
   t.after(() => new Promise(resolve => database.close(resolve)));
-  return { root, launcher, database };
+  return { root, launcher, database, hooks };
 }
 
 test('packaged Tomcat allows a compact headers opt-out but always disables the Base64 intrinsic', async (t) => {
@@ -152,8 +155,10 @@ test('development Tomcat enables compact object headers in its active CATALINA_O
 });
 
 test('Tomcat reuses complete JSPs only after a clean stop of the same installation', async t => {
-  const { root, launcher, database } = await tomcatFixture(t);
-  const work = path.join(root, 'var/lib/carlos-emr/catalina/work');
+  const { root, launcher, database, hooks } = await tomcatFixture(t);
+  const base = path.join(root, 'var/lib/carlos-emr/catalina');
+  const work = path.join(base, 'work');
+  const clean = path.join(base, '.jsp-cache-clean');
   const context = path.join(work, 'Catalina/localhost/carlos');
   const generated = path.join(context, 'org/apache/jsp');
   const lib = path.join(root, 'usr/lib/carlos-emr');
@@ -161,11 +166,18 @@ test('Tomcat reuses complete JSPs only after a clean stop of the same installati
   for (const dir of [generated, lib, path.dirname(stamp)]) fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(stamp, 'build.number=1\n');
   fs.writeFileSync(path.join(root, 'usr/share/tomcat11/lib/jasper.jar'), '');
-  const webXml = path.join(root, 'etc/carlos-emr/tomcat/web.xml');
+  const conf = path.join(root, 'etc/carlos-emr/tomcat');
+  const webXml = path.join(conf, 'web.xml');
+  const host = path.join(conf, 'Catalina/localhost');
+  fs.mkdirSync(host, { recursive: true });
+  for (const file of ['catalina.properties', 'context.xml', 'Catalina/localhost/carlos.xml']) {
+    fs.writeFileSync(path.join(conf, file), '');
+  }
   const settings = trim => `<init-param><param-name>trimSpaces</param-name><param-value>${trim}</param-value></init-param>`;
   fs.writeFileSync(webXml, settings(false));
   assert.match(readRepo('debian/carlos-emr.carlos-emr.service'),
-    /^ExecStopPost=-\/usr\/lib\/carlos-emr\/carlos-emr-tomcat jsp-cache-stop$/m);
+    /^ExecStopPost=-\+\/usr\/lib\/carlos-emr\/carlos-emr-jsp-cache stop$/m);
+  assert.match(readRepo('debian/rules'), /javac --release 25 -encoding UTF-8 .*CheckJspClasses\.java/);
 
   // Compile a servlet-shaped fixture including an anonymous companion.
   const source = path.join(root, 'page_jsp.java');
@@ -181,7 +193,7 @@ test('Tomcat reuses complete JSPs only after a clean stop of the same installati
 
   let invocation = 0;
   function invoke(action, extra = {}) {
-    const result = spawnSync('bash', [launcher, action], {
+    const result = spawnSync(action === 'run' ? 'bash' : hooks, action === 'run' ? [launcher, action] : [action], {
       env: {
         PATH: process.env.PATH, JAVA_HOME: path.join(root, 'jdk'), CARLOS_TZ: 'UTC',
         CARLOS_DB_PORT: String(database.address().port), INVOCATION_ID: String(invocation), ...extra,
@@ -191,10 +203,15 @@ test('Tomcat reuses complete JSPs only after a clean stop of the same installati
     assert.ifError(result.error);
     return result;
   }
-  function start(expectWarm, reason) {
+  function start(expectWarm, reason, extra = {}) {
     invocation++;
-    const result = invoke('run');
+    const pre = invoke('start');
+    assert.equal(pre.status, 0, pre.stderr);
+    assert.equal(fs.existsSync(clean), false, 'consume clean marker before Tomcat runs');
+    const result = invoke('run', extra);
     assert.equal(result.status, 0, result.stderr);
+    fs.mkdirSync(generated, { recursive: true });
+    assert.ok(fs.lstatSync(generated).isDirectory(), 'no link to a different JSP tree');
     for (const file of files) {
       assert.equal(fs.existsSync(file), expectWarm, `${reason}: ${file} ${result.stderr}`);
       fs.copyFileSync(file.endsWith('.class') ? path.join(lib, path.basename(file)) : source, file);
@@ -202,7 +219,7 @@ test('Tomcat reuses complete JSPs only after a clean stop of the same installati
     for (const file of retained) assert.equal(fs.readFileSync(file, 'utf8'), 'keep', file);
   }
   function stop(overrides = {}) {
-    const result = invoke('jsp-cache-stop', {
+    const result = invoke('stop', {
       SERVICE_RESULT: 'success', EXIT_CODE: 'exited', EXIT_STATUS: '143', ...overrides,
     });
     assert.equal(result.status, 0, result.stderr);
@@ -210,18 +227,31 @@ test('Tomcat reuses complete JSPs only after a clean stop of the same installati
 
   for (const file of files) fs.writeFileSync(file, 'stale');
   start(false, 'first start');
+  assert.equal(fs.existsSync(path.join(generated, 'linked')), false);
   stop();
-  start(true, 'normal SIGTERM');
+  start(true, 'normal SIGTERM with JVM options intended only for Tomcat', {
+    JAVA_TOOL_OPTIONS: '-XX:InvalidAgent', _JAVA_OPTIONS: '-XX:InvalidOption', JDK_JAVA_OPTIONS: '-XX:InvalidJdk',
+  });
   stop({ EXIT_STATUS: '0' });
   start(true, 'normal exit');
+  fs.unlinkSync(files[0]);
+  fs.symlinkSync(retained[3], files[0]);
+  stop();
+  start(false, 'symlinked class');
+  const outside = path.join(root, 'elsewhere');
+  fs.renameSync(generated, outside);
+  retained[2] = path.join(outside, 'image.png');
+  fs.symlinkSync(outside, generated);
+  stop();
+  start(false, 'symlinked JSP directory');
+  assert.ok(fs.existsSync(path.join(outside, 'page_jsp.class')), 'leave the link target alone');
   stop();
   fs.writeFileSync(webXml, settings(true));
   start(false, 'changed global JSP compiler settings');
   stop();
   start(true, 'unchanged global JSP compiler settings');
   stop();
-  const hostXml = path.join(root, 'etc/carlos-emr/tomcat/Catalina/localhost/web.xml.default');
-  fs.mkdirSync(path.dirname(hostXml), { recursive: true });
+  const hostXml = path.join(host, 'web.xml.default');
   fs.writeFileSync(hostXml, settings(false));
   start(false, 'created host JSP compiler settings');
   stop();
@@ -234,8 +264,36 @@ test('Tomcat reuses complete JSPs only after a clean stop of the same installati
   start(false, 'removed host JSP compiler settings');
   stop();
   start(true, 'unchanged configuration without a host descriptor');
+  for (const file of [path.join(conf, 'catalina.properties'), path.join(conf, 'context.xml'),
+    path.join(host, 'context.xml.default'), path.join(host, 'carlos.xml'), path.join(host, 'drugref2.xml'),
+    path.join(root, 'etc/carlos-emr/carlos-emr.env'), path.join(root, 'usr/share/java/eclipse-jdt-core.jar'),
+    path.join(root, 'usr/share/java/eclipse-jdt-core-compiler-batch.jar')]) {
+    stop();
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.appendFileSync(file, '\n');
+    start(false, 'changed ' + file);
+  }
+  const siteJar = path.join(base, 'lib/site.jar');
+  const target = path.join(root, 'site.jar');
+  stop();
+  fs.mkdirSync(path.dirname(siteJar));
+  fs.writeFileSync(target, 'v1');
+  fs.symlinkSync(target, siteJar);
+  start(false, 'new site library');
+  stop();
+  start(true, 'unchanged libraries');
+  stop();
+  fs.writeFileSync(target, 'v2');
+  start(false, 'replaced site library target');
+  stop();
+  fs.unlinkSync(siteJar);
+  start(false, 'removed site library');
+  const running = fs.readFileSync(path.join(base, '.jsp-cache-running'), 'utf8');
+  fs.writeFileSync(path.join(work, '.jsp-cache-clean'), running.slice(running.indexOf('\n') + 1));
   start(false, 'power loss without a stop hook');
+  fs.writeFileSync(clean, 'stale');
   stop({ SERVICE_RESULT: 'timeout' });
+  assert.equal(fs.existsSync(clean), false);
   start(false, 'stop timed out');
   stop({ EXIT_CODE: 'killed', EXIT_STATUS: 'TERM' });
   start(false, 'signal without JVM shutdown');
@@ -595,10 +653,11 @@ test('carlos-emr service reconciles configuration after the O19 guard and before
   const at = (re) => lines.findIndex(line => re.test(line));
   const guard = at(/^ExecCondition=\+\/usr\/lib\/carlos-emr\/carlos-emr-o19-guard$/);
   const reconcile = at(/^ExecStartPre=\+\/usr\/lib\/carlos-emr\/carlos-emr-config-preflight reconcile$/);
+  const cache = at(/^ExecStartPre=\+\/usr\/lib\/carlos-emr\/carlos-emr-jsp-cache start$/);
   const start = at(/^ExecStart=\/usr\/lib\/carlos-emr\/carlos-emr-tomcat run$/);
   assert.ok(guard >= 0 && reconcile >= 0 && start >= 0, 'guard, reconcile and start are all declared');
-  assert.ok(guard < reconcile && reconcile < start, 'order: O19 guard, preflight reconcile, ExecStart');
-  assert.equal(lines.filter(line => /^ExecStartPre=/.test(line)).length, 1);
+  assert.ok(guard < reconcile && reconcile < cache && cache < start, 'order: guard, reconcile, cache, ExecStart');
+  assert.equal(lines.filter(line => /^ExecStartPre=/.test(line)).length, 2);
 });
 
 // The migration README names files by path; each must exist and be in the merge ledger, in order.
