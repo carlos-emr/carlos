@@ -557,7 +557,6 @@
 5	2	src/main/webapp/WEB-INF/jsp/provider/providerencountersingle.jsp
 5	0	src/main/webapp/WEB-INF/jsp/provider/providernewgroup.jsp
 71	0	src/main/webapp/WEB-INF/jsp/provider/providerpreference.jsp
-7	0	src/main/webapp/WEB-INF/jsp/provider/providersavedemographicaccessory.jsp
 0	1	src/main/webapp/WEB-INF/jsp/provider/providerupdatepassword.jsp
 4	0	src/main/webapp/WEB-INF/jsp/provider/receptionistfindprovider.jsp
 3	0	src/main/webapp/WEB-INF/jsp/provider/schedulePage.js.jsp

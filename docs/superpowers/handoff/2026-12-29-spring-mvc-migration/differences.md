@@ -9,7 +9,7 @@ Every change that a clinic, an administrator or a developer can notice is writte
 
 **How a number becomes a row there.** While a module is worked on, its differences have numbers of their own, such as `rx-1`, in `differences/<module>.md` and in `tables/later/<module>.tsv` (the
 comparison of both versions reads them there). When the module is merged, each entry that somebody can notice becomes a row of the page with the next free number; an entry that
-nobody can notice gets none. The rows are renumbered once, at the end. The older numbers with D come from one common list; the next free one is D147.
+nobody can notice gets none. The rows are renumbered once, at the end. The older numbers with D come from one common list; the next free one is D148.
 
 ## Numbers that are rows already (D-number → row)
 
@@ -139,6 +139,10 @@ D87. Saving an immunization for registry review could store the dose and then sh
 ## Counselling form
 
 D146. When no clinician had validated the form, it posted a translation key as the clinician's name. It now posts the translated “Not validated” label in the chosen language. The name of a recorded clinician stays unchanged. `CounselingProviderJspIntegrationTest` covers the five languages and a named clinician.
+
+## Encounter accessory save
+
+D147. An incomplete form could erase a patient's stored encounter information before the confirmation window failed. Both the direct save and provider control refuse incomplete forms and invalid patient numbers before saving. A submitted empty field still clears that value. The chart and the saved record receive the first submitted value of each field. Extra XML fields are still stored. The popup preserves leading spaces and accented characters when returning text to the chart. `SaveDemographicAccessoryJspIntegrationTest` and `DemographicAccessoryDaoIntegrationTest` cover the two entry points and persistence.
 
 ## Test fixtures
 

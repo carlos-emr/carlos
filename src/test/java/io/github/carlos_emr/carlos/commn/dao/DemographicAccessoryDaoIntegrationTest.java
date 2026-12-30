@@ -24,9 +24,13 @@ package io.github.carlos_emr.carlos.commn.dao;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.commn.dao.utils.EntityDataGenerator;
 import io.github.carlos_emr.carlos.commn.model.DemographicAccessory;
+import io.github.carlos_emr.carlos.providers.service.DemographicAccessoryService;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.springframework.aop.support.AopUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -50,6 +54,31 @@ public class DemographicAccessoryDaoIntegrationTest extends CarlosTestBase {
 
     @Autowired
     private DemographicAccessoryDao dao;
+
+    @PersistenceContext(unitName = "entityManagerFactory")
+    private EntityManager entityManager;
+
+    @Test
+    @DisplayName("should insert and replace one encounter document through the transactional service")
+    void shouldReplaceTheSameAccessory_whenEncounterIsSavedAgain() {
+        var service = applicationContext.getAutowireCapableBeanFactory().createBean(DemographicAccessoryService.class);
+        assertThat(AopUtils.isAopProxy(service)).isTrue();
+        int patient = 731087;
+        String initial = "<xml_Alert>FAKEinitial</xml_Alert>";
+        String replacement = "<xml_Alert>FAKEreplacement</xml_Alert>";
+
+        service.save(patient, initial);
+        entityManager.flush();
+        entityManager.clear();
+        assertThat(dao.find(patient).getContent()).isEqualTo(initial);
+        entityManager.clear();
+
+        service.save(patient, replacement);
+        entityManager.flush();
+        entityManager.clear();
+        assertThat(dao.findCount(patient)).isOne();
+        assertThat(dao.find(patient).getContent()).isEqualTo(replacement);
+    }
 
     @Test
     @Tag("create")

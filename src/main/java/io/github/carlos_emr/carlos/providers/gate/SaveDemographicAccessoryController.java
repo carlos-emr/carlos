@@ -12,42 +12,47 @@
  */
 package io.github.carlos_emr.carlos.providers.gate;
 
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.SxmlMisc;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import org.springframework.web.bind.annotation.PostMapping;
-
+import io.github.carlos_emr.carlos.providers.service.DemographicAccessoryService;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Controller;
+import org.springframework.web.bind.annotation.ModelAttribute;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.server.ResponseStatusException;
 
-/**
- * Mutation gate for {@code provider/providersavedemographicaccessory.jsp}. The
- * JSP scriptlet performs {@code demographicAccessoryDao.persist/merge}.
- * Enforces POST-only (GET returns 405) and {@code _demographic} {@code w}
- * privilege.
- *
- * @since 2026-04-13
- */
-@PageController
-public final class SaveDemographicAccessoryController extends BaseProviderViewGateController {
+/** Saves the encounter window's fields and returns them to the chart that opened it. */
+@Controller
+public final class SaveDemographicAccessoryController {
+    private final SecurityInfoManager security;
+    private final DemographicAccessoryService accessories;
 
-    public SaveDemographicAccessoryController(SecurityInfoManager securityInfoManager) {
-        super(securityInfoManager);
-    }
-
-    @Override
-    protected String checkRequest(jakarta.servlet.http.HttpServletRequest request, jakarta.servlet.http.HttpServletResponse response,
-                                  io.github.carlos_emr.carlos.utility.LoggedInInfo actor) {
-        io.github.carlos_emr.carlos.utility.PatientRecordAccess.require(
-                securityInfoManager(), actor, request.getParameter("demographic_no"), "_demographic", "w");
-        return null;
+    public SaveDemographicAccessoryController(SecurityInfoManager security, DemographicAccessoryService accessories) {
+        this.security = security;
+        this.accessories = accessories;
     }
 
     @PostMapping("/provider/SaveDemographicAccessory")
     @RequiresPrivilege(value = "_demographic", level = SecurityInfoManager.WRITE)
-    @Outcome(view = "/WEB-INF/jsp/provider/providersavedemographicaccessory.jsp")
-    public String saveDemographicAccessory(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        return execute(request, response);
+    public String saveDemographicAccessory(HttpServletRequest request, LoggedInInfo actor,
+            @RequestParam(name = "demographic_no", required = false) String patientNumber,
+            @ModelAttribute DemographicAccessoryForm form) {
+        String patient = PatientRecordAccess.canonicalizePositiveDemographicNo(patientNumber);
+        if (patient == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        }
+        PatientRecordAccess.require(security, actor, patient, "_demographic", "w");
+        if (!form.complete()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        }
+
+        // In addition to the four callback fields, retain any other xml_ fields posted by this form.
+        accessories.save(Integer.parseInt(patient), SxmlMisc.createXmlDataString(request, "xml_"));
+        return "provider/providersavedemographicaccessory";
     }
 }

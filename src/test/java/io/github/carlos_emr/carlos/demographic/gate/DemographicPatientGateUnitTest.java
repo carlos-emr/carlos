@@ -3,6 +3,7 @@ package io.github.carlos_emr.carlos.demographic.gate;
 
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.commn.dao.DemographicAccessoryDao;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -40,12 +41,23 @@ class DemographicPatientGateUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(actor, "_demographic", operation, "42")).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(actor, 42)).thenReturn(true, false);
         var response = new MockHttpServletResponse();
-        String packageName = type.startsWith("Save") ? "io.github.carlos_emr.carlos.providers.gate" : getClass().getPackageName();
-        PageSupport gate = newController(Class.forName(packageName + "." + type).asSubclass(PageSupport.class));
+        boolean accessory = type.equals("SaveDemographicAccessoryController");
+        if (accessory) {
+            createAndRegisterMock(DemographicAccessoryDao.class);
+            request.setParameter("xml_Problem_List", "FAKE");
+            request.setParameter("xml_Medication", "");
+            request.setParameter("xml_Alert", "");
+            request.setParameter("xml_Family_Social_History", "");
+        }
+        String packageName = accessory ? "io.github.carlos_emr.carlos.providers.gate" : getClass().getPackageName();
+        Class<?> gateType = Class.forName(packageName + "." + type);
+        Object gate = accessory ? newController(gateType) : newController(gateType.asSubclass(PageSupport.class));
+        String handler = accessory ? "saveDemographicAccessory" : "execute";
+        String view = accessory ? "provider/providersavedemographicaccessory" : PageSupport.SUCCESS;
         request.setParameter(key, "42");
-        assertThat(PageRequests.call(gate, "execute", request, response)).isEqualTo(PageSupport.SUCCESS);
-        assertThatThrownBy(() -> PageRequests.call(gate, "execute", request, response)).isInstanceOf(SecurityException.class);
+        assertThat(PageRequests.call(gate, handler, request, response)).isEqualTo(view);
+        assertThatThrownBy(() -> PageRequests.call(gate, handler, request, response)).isInstanceOf(SecurityException.class);
         request.setParameter(key, "43");
-        assertThatThrownBy(() -> PageRequests.call(gate, "execute", request, response)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> PageRequests.call(gate, handler, request, response)).isInstanceOf(SecurityException.class);
     }
 }

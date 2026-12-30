@@ -1116,7 +1116,7 @@
 /provider/AddStatus	POST	io.github.carlos_emr.carlos.providers.gate.AddStatusController#addStatus	right:_appointment:w	success=view:/WEB-INF/jsp/provider/provideraddstatus.jsp
 /provider/CppPreferences	GET,POST	io.github.carlos_emr.carlos.provider.web.CppPreferencesController#execute	right:_pref:w	exit=view:/WEB-INF/jsp/encounter/close.jsp form=view:/WEB-INF/jsp/provider/cpp_preferences.jsp
 /provider/DeleteMyGroupMembers	POST	io.github.carlos_emr.carlos.providers.pageUtil.DeleteMyGroupMembersController#execute	right:_admin:w	-
-/provider/SaveDemographicAccessory	POST	io.github.carlos_emr.carlos.providers.gate.SaveDemographicAccessoryController#saveDemographicAccessory	right:_demographic:w	success=view:/WEB-INF/jsp/provider/providersavedemographicaccessory.jsp
+/provider/SaveDemographicAccessory	POST	io.github.carlos_emr.carlos.providers.gate.SaveDemographicAccessoryController#saveDemographicAccessory	right:_demographic:w	view:/WEB-INF/jsp/provider/providersavedemographicaccessory.jsp
 /provider/SaveMyGroup	POST	io.github.carlos_emr.carlos.providers.gate.SaveMyGroupController#saveMyGroup	right:_admin:w	success=view:/WEB-INF/jsp/provider/providersavemygroup.jsp
 /provider/SearchProvider	GET,POST	io.github.carlos_emr.carlos.commn.web.SearchProviderAutoCompleteController#execute	right:_admin:r	-
 /provider/UserPreference	GET,POST	io.github.carlos_emr.carlos.provider.web.UserPreferenceController#execute	right:_pref:w	form=view:/WEB-INF/jsp/provider/UserPreferences.jsp
