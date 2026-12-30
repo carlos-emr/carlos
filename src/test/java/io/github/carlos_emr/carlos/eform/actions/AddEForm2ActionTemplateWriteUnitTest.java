@@ -27,6 +27,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
 import org.mockito.MockitoAnnotations;
@@ -194,6 +196,40 @@ class AddEForm2ActionTemplateWriteUnitTest extends CarlosUnitTestBase {
         if (loggedInInfoMock != null) loggedInInfoMock.close();
         if (servletActionContextMock != null) servletActionContextMock.close();
         if (mockitoMocks != null) mockitoMocks.close();
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "OPR-2017, imported.html, Draft copy, ''",
+            "Renamed, OPR v1.55, Draft copy, ''",
+            "OPR-2017, OPR v1.55, Provider:MRP, Yes",
+            "Other, other.html, Draft copy, Yes"
+    })
+    void shouldClearInheritedSignatureOnly_whenSavingOprDraft(String name, String file, String subject,
+                                                             String expected) throws Exception {
+        HashMap<String, Object> template = new HashMap<>();
+        template.put("formName", name);
+        template.put("formFileName", file);
+        template.put("formHtml", "<form><input type='hidden' name='frm_signSaved' value='Yes'></form>");
+        eFormUtilMock.when(() -> EFormUtil.loadEForm(anyString())).thenReturn(template);
+        mockRequest.setParameter("subject", subject);
+        mockRequest.setParameter("frm_signSaved", "Yes");
+
+        new AddEForm2Action().execute();
+
+        var saved = org.mockito.ArgumentCaptor.forClass(io.github.carlos_emr.carlos.eform.data.EForm.class);
+        verify(mockEformDataManager).saveEformData(any(LoggedInInfo.class), saved.capture());
+        assertThat(saved.getValue().getFormSubject()).isEqualTo(subject);
+        assertThat(org.jsoup.Jsoup.parse(saved.getValue().getFormHtml())
+                .selectFirst("input[name=frm_signSaved]").val()).isEqualTo(expected);
+        var names = org.mockito.ArgumentCaptor.forClass(java.util.ArrayList.class);
+        var values = org.mockito.ArgumentCaptor.forClass(java.util.ArrayList.class);
+        eFormUtilMock.verify(() -> EFormUtil.addEFormValues(names.capture(), values.capture(), eq(42), eq(1), eq(123)));
+        if (expected.isEmpty()) {
+            assertThat(names.getValue()).doesNotContain("frm_signSaved");
+        } else {
+            assertThat(values.getValue().get(names.getValue().indexOf("frm_signSaved"))).isEqualTo(expected);
+        }
     }
 
     @Test

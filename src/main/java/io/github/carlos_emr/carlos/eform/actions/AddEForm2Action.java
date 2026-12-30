@@ -516,6 +516,17 @@ public class AddEForm2Action extends ActionSupport {
         //----names parsed
         //ActionMessages errors = curForm.setMeasurements(paramNames, paramValues);
         curForm.setFormSubject(subject);
+        // OSCAR 19 OPR-2017 v1.55 sets only the subject on Save Draft. Reopening a signed
+        // record therefore posts its hidden Yes again (#7405). Match the installed template
+        // (including renamed copies) and clear it before both HTML and value-row persistence.
+        if ("Draft copy".equals(subject)
+                && ("OPR-2017".equals(curForm.getFormName()) || "OPR v1.55".equals(curForm.getFormFileName()))) {
+            int signed = paramNames.indexOf("frm_signSaved");
+            if (signed >= 0) {
+                paramValues.set(signed, "");
+                submittedValues.remove("frm_signSaved");
+            }
+        }
         curForm.setValues(paramNames, paramValues, submittedValues, shownChoices);
         // Rendering must see explicit clears, while value rows and chart-template substitutions
         // retain the historical nonblank-only contract used by existing eForm consumers.

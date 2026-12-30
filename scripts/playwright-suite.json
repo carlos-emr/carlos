@@ -1620,6 +1620,21 @@
       ]
     },
     {
+      "name": "eform-opr-draft",
+      "script": "scripts/eform-opr-draft-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 300,
+      "env": [
+        "EFORM_OPR_DEMOGRAPHIC_NO"
+      ]
+    },
+    {
       "name": "eform-rtl-attachment-pdf",
       "script": "scripts/eform-rtl-attachment-pdf-playwright-checks.js",
       "tiers": [
