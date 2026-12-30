@@ -242,6 +242,9 @@ and CDS export:
   inputs keep their own sizing.
 - Tables reset inherited text settings. Forms get a 1em bottom margin and
   left- or right-aligned images get a 3px gap on the text side.
+- In a PDF sized to a scanned page, a jSignature canvas aligns to the top of
+  its line. This keeps space below the text baseline from pushing a signature
+  at the bottom of the page onto a separate sheet.
 - The first stylesheet uses `@layer carlos-quirks` and zero-specificity
   `:where()` selectors so the form's own unlayered rules win.
 - Nonzero unitless CSS lengths gain `px` in style attributes, style blocks and
