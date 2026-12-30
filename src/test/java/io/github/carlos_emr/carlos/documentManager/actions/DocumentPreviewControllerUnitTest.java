@@ -21,12 +21,14 @@
  */
 package io.github.carlos_emr.carlos.documentManager.actions;
 
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.model.EFormData;
 import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
 import io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManager;
+import io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManagerImpl;
 import io.github.carlos_emr.carlos.documentManager.PdfPreviewCapabilityService;
 import io.github.carlos_emr.carlos.documentManager.EDoc;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
@@ -39,6 +41,7 @@ import io.github.carlos_emr.carlos.encounter.data.EctFormData;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMUtil;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToDemographic;
+import io.github.carlos_emr.carlos.managers.DocumentManagerImpl;
 import io.github.carlos_emr.carlos.managers.FormsManager;
 import io.github.carlos_emr.carlos.managers.EformDataManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -934,6 +937,34 @@ class DocumentPreviewControllerUnitTest extends CarlosUnitTestBase {
         assertThat(response.getContentAsString())
                 .contains("\"base64Data\":\"QUJD\"")
                 .doesNotContain("advisoryIssues");
+    }
+
+    @Test
+    @DisplayName("should refuse a stored document preview when the renderer denies the read")
+    void shouldReturnForbidden_whenStoredDocumentRenderingIsDenied() throws Exception {
+        stubEDocDemographic(42, "123");
+        when(mockStoredDocumentDao.find(42)).thenReturn(new io.github.carlos_emr.carlos.commn.model.Document(42));
+        when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_newCasemgmt.documents",
+                SecurityInfoManager.READ, null)).thenReturn(false);
+
+        DocumentManagerImpl documents = new DocumentManagerImpl();
+        injectDependency(documents, "securityInfoManager", mockSecurityInfoManager);
+        DocumentAttachmentManagerImpl attachments = new DocumentAttachmentManagerImpl();
+        injectDependency(attachments, "documentManager", documents);
+        try (PageServletFixture pages = PageServletFixture.with(mockSecurityInfoManager, DocumentPreviewController.class,
+                () -> newController(DocumentPreviewController.class, attachments))) {
+            MockHttpServletRequest preview = pages.signedIn("POST", "/previewDocs");
+            preview.setParameter("method", "renderEDocPDF");
+            preview.setParameter("eDocId", "42");
+            preview.setParameter("demographicNo", "123");
+
+            MockHttpServletResponse result = pages.send(preview);
+
+            verify(mockSecurityInfoManager).hasPrivilege(mockLoggedInInfo, "_newCasemgmt.documents",
+                    SecurityInfoManager.READ, null);
+            assertThat(result.getStatus()).isEqualTo(403);
+            assertThat(result.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/error/securityError.jsp");
+        }
     }
 
     @Test

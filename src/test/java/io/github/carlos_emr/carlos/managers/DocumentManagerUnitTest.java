@@ -22,6 +22,7 @@ package io.github.carlos_emr.carlos.managers;
 
 import io.github.carlos_emr.carlos.commn.dao.*;
 import io.github.carlos_emr.carlos.commn.model.*;
+import io.github.carlos_emr.carlos.documentManager.EDoc;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
@@ -32,6 +33,7 @@ import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.access.AccessDeniedException;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -715,6 +717,18 @@ class DocumentManagerUnitTest extends CarlosUnitTestBase {
     @Nested
     @DisplayName("renderDocument security")
     class RenderDocumentSecurity {
+
+        @Test
+        @DisplayName("should refuse an attached document before rendering when denied")
+        void shouldRefuseBeforeRendering_whenAttachedDocumentReadIsDenied() {
+            denyDocumentsReadPrivilege();
+            EDoc document = mock(EDoc.class);
+
+            assertThatThrownBy(() -> manager.renderDocument(loggedInInfo, document))
+                    .isInstanceOf(AccessDeniedException.class)
+                    .hasMessage("Access Denied");
+            verifyNoInteractions(document);
+        }
 
         @Test
         @DisplayName("should throw RuntimeException when documents read privilege denied for render")

@@ -58,6 +58,7 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PDFGenerationException;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -677,19 +678,19 @@ public class DocumentManagerImpl implements DocumentManager {
         return providerList;
     }
 
-    public Path renderDocument(LoggedInInfo loggedInInfo, EDoc eDoc) throws PDFGenerationException {
+    private void requireDocumentRenderAccess(LoggedInInfo loggedInInfo) {
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_newCasemgmt.documents", SecurityInfoManager.READ, null)) {
-            throw new RuntimeException("Access Denied");
+            throw new AccessDeniedException("Access Denied");
         }
+    }
 
+    public Path renderDocument(LoggedInInfo loggedInInfo, EDoc eDoc) throws PDFGenerationException {
+        requireDocumentRenderAccess(loggedInInfo);
         return renderDocument(eDoc);
     }
 
     public Path renderDocument(LoggedInInfo loggedInInfo, String documentId) throws PDFGenerationException {
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_newCasemgmt.documents", SecurityInfoManager.READ, null)) {
-            throw new RuntimeException("Access Denied");
-        }
-
+        requireDocumentRenderAccess(loggedInInfo);
         EDoc eDoc = EDocUtil.getEDocFromDocId(String.valueOf(documentId));
         return renderDocument(eDoc);
     }
