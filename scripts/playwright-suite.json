@@ -5726,11 +5726,7 @@
       "timeoutSec": 180,
       "env": [],
       "fixtures": "Owned patient with triggering diagnoses, four A1C readings, four Flu doses and one pneumococcal vaccination.",
-      "notes": "Check vaccine dates on Diabetes and COPD and the COPD Add All form. Filter the Diabetes sheet by target, interval and selected items (#7767).",
-      "expectedFailure": {
-        "finding": 369,
-        "step": "hide unrelated vaccines in restricted views"
-      }
+      "notes": "Check Diabetes and COPD vaccine histories and the COPD Add All form. Verify Diabetes filters, comments and overdue Flu on screen and in browser print (#7767)."
     },
     {
       "name": "flowsheet-review-findings",
