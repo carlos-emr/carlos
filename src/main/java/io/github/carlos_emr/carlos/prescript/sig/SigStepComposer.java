@@ -150,8 +150,8 @@ final class SigStepComposer {
             case SigPhrase.RepeatedCourse repeated -> state.recordRepeatedCourse(repeated.course());
             case SigPhrase.Cycles count -> {
                 // A repetition left here is course-wide. A later treatment phase needs an explicit boundary.
-                if (cursor.following().stream().anyMatch(p -> p instanceof Dose || p instanceof Course
-                        || p instanceof SigPhrase.DayHeader)) {
+                if (state.step().course != null && cursor.following().stream().anyMatch(p -> p instanceof Dose
+                        || p instanceof Course || p instanceof SigPhrase.DayHeader || p instanceof Schedule)) {
                     state.doubt(SigDoubt.LENGTH_OPEN);
                 }
                 state.addCycles(count.count());
