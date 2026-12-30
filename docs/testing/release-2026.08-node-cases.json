@@ -701,7 +701,7 @@
     "scripts/stored-preview-capacity-check.test.js": "27a732217ee17aa2a3042c4a8acabf747002be57f02aef47687768e53eb5064c",
     "scripts/struts-action-validator.test.js": "53043a12afb471dfc21ef0445f559a9e34abf4c6a01f7ca73050a061bda0d7c3",
     "scripts/table-export.test.js": "b85cf704591403fb7165347c7224b46ed1e5477cdb29c525ff467364dc49c4e4",
-    "scripts/teleplan-send-once.test.js": "32aa1c700df9e1c292a839368af764e290ebc550a0964b526d996e31b6d341b4",
+    "scripts/teleplan-send-once.test.js": "81ca366f335043e24d08cfa8d90ed11953ba1a47d4e4269c82126a686f726d09",
     "scripts/test-chromium.test.js": "ebe618f1a6ad8a982e599aafc2d0bff32cdcf9dc72dae1cf83a4ceeb1d71fae5",
     "scripts/test-prerequisites.test.js": "4b0ed571e410365c5389f9b102956b79743f699f9b80966674e8b0ebb95cac1d",
     "scripts/text-counter.test.js": "504b2185ab8c0eb1517dc231b38d0d0913231212378e330e6eab46e8bee3e6d4",

@@ -43,10 +43,8 @@ public class TeleplanResponseLogDao extends AbstractDaoImpl<TeleplanResponseLog>
     }
 
     /**
-     * Stores a logged Teleplan reply in a transaction of its own. Replies are read while a Send is
-     * still inside {@code TeleplanBatchSendService.sendOnce}'s transaction. Joined to it, a failed
-     * log insert would mark it rollback-only, so a batch MSP had accepted could not be marked sent,
-     * and a rolled-back Send would take the record of MSP's reply with it.
+     * Stores a logged Teleplan reply independently of the caller. A failure to settle a Send must
+     * not roll back the record of MSP's reply.
      *
      * @param log TeleplanResponseLog the reply to store
      */
