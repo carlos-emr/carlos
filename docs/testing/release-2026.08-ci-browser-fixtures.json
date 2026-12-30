@@ -8,8 +8,8 @@
         "scripts/chart-draw-playwright-checks.js"
       ],
       "source": "scripts/chart-draw-playwright-checks.js",
-      "sourceSha256": "07dc0219acab34a38a113f235bd721b607eab30d4eb4078c43958df8c39c071d",
-      "minimumAssertions": 1775
+      "sourceSha256": "5cc094e8572dd15864237fadbffa6f826f1037b00ea373aa33dad7ce03c12cc8",
+      "minimumAssertions": 1805
     },
     {
       "id": "dependency-tables-playwright-checks",
@@ -273,8 +273,8 @@
         "scripts/inboxhub-pages-browser-check.js"
       ],
       "source": "scripts/inboxhub-pages-browser-check.js",
-      "sourceSha256": "0bcf1647193b47c869995e82a4bdc7ce963fa64cfe34c7bf0a284ac2ef2b030a",
-      "minimumAssertions": 56
+      "sourceSha256": "0305909679db91427ad29addba461629455b32040180fb46f2be273a884589ed",
+      "minimumAssertions": 57
     },
     {
       "id": "inboxhub-sort-browser-check",
