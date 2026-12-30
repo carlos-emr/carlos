@@ -3,54 +3,34 @@
 'use strict';
 
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const { chromium } = require('playwright');
-
-function section(file, from, to) {
-  const source = fs.readFileSync('src/main/webapp/' + file, 'utf8');
-  const start = source.indexOf(from);
-  const end = source.indexOf(to, start);
-  assert.ok(start >= 0 && end > start, file + ' contains ' + from);
-  return source.slice(start, end);
-}
-
-// Exercise both production menu paths and the real dialog. Only the network
-// response is controlled, so we can change notes before it arrives.
-async function fixture(page) {
-  const english = fs.readFileSync('src/main/resources/oscarResources_en.properties', 'utf8');
-  const dialog = section('WEB-INF/jsp/casemgmt/ChartNotes.jsp', '<dialog id="templatePlacement"', '</dialog>')
-    .replace(/<fmt:message key="([^"]+)"\/>/g, (_, key) => {
-      const line = english.split('\n').find(row => row.startsWith(key + '='));
-      assert.ok(line, key);
-      return line.slice(key.length + 1);
-    });
-  await page.setContent(`<!doctype html><textarea id="note"></textarea>
-    <input id="enTemplate"><div id="enTemplate_list"></div>
-    <div data-template="FAKE &amp; &lt;test&gt;"></div>${dialog}</dialog>`);
-  await page.addStyleTag({path: 'src/main/webapp/css/encounterStyles.css'});
-  await page.addScriptTag({path: 'src/main/webapp/share/javascript/select.js'});
-  const chart = 'js/newCaseManagementView.js';
-  await page.addScriptTag({content: `
-    var caseNote = 'note', lostNoteLock = false, ctx = '', batch = document;
-    var autoCompList = [], autoCompleted = {}, itemColours = {};
-    var templateSearchPlaceholder = 'Search', templateSearchNoMatches = 'None';
-    var requests = [], errors = [], insertTemplateError = 'Failed';
-    var CarlosAjax = { request: (url, options) => requests.push(options) };
-    window.alert = message => errors.push(message);
-    ${section(chart, 'var noteSignPreflightPending', 'function grabEnterGetTemplate(')}
-    ${section(chart, 'function adjustCaseNote()', 'function autoCompleteHideMenu(')}
-    ${section('js/newEncounterLayout.js', 'var smartTmplVM = {', '// Encounter scroll routing:')}
-    ${section('js/chartNotes.js', 'for (const element of batch.querySelectorAll(\'[data-template]\'))', '//start timer for autosave')}
-  `});
-}
+const {launchTestChromium} = require('./lib/test-chromium');
+const {openChart, firstNotes, messages} = require('./lib/echart-notes-page');
 
 (async () => {
-  const browser = await chromium.launch({executablePath: process.env.CHROME_PATH});
+  const browser = await launchTestChromium();
   try {
-    const page = await browser.newPage();
-    page.setDefaultTimeout(4000);
-    await fixture(page);
-    const editor = page.locator('#note');
+    let answer;
+    const {page, errors, dialogs} = await openChart(browser, {
+      notes: () => ({body: firstNotes().replace(/<\/div>$/, '<span data-template="FAKE &amp; &lt;test&gt;"></span></div>')}),
+      entry: params => params.has('templateName') ? new Promise(resolve => { answer = resolve; }) : {body: ''}
+    });
+    const editor = page.locator('#caseNote_note0');
+    await editor.waitFor();
+    await page.addScriptTag({url: '/js/newEncounterLayout.js'});
+    // Observe the real transport through loadend so a negative assertion
+    // cannot pass simply because the post-response callback hasn't run.
+    await page.evaluate(message => {
+      window.insertTemplateError = message;
+      const request = CarlosAjax.request;
+      CarlosAjax.request = function (url, options) {
+        const xhr = request(url, options);
+        if (url.endsWith('/encounter/InsertTemplate')) {
+          window.templatePending = true;
+          xhr.addEventListener('loadend', () => { window.templatePending = false; });
+        }
+        return xhr;
+      };
+    }, messages['encounter.templateError.msg']);
     const original = 'A [replace] B';
     async function choose(start, end = start, value = original) {
       await editor.fill(value);
@@ -61,12 +41,13 @@ async function fixture(page) {
       await page.locator('#enTemplate_list li').click();
     }
     async function respond(text = 'X', type = 'text/plain; charset=UTF-8') {
-      await page.waitForFunction(() => requests.length === 1);
-      await page.evaluate(([body, mime]) => {
-        const request = requests.shift();
-        if (body === null) request.onFailure();
-        else request.onSuccess({responseText: body, getResponseHeader: () => mime});
-      }, [text, type]);
+      await page.waitForFunction(() => window.templatePending);
+      const deadline = Date.now() + 10000;
+      while (!answer && Date.now() < deadline) await page.waitForTimeout(10);
+      assert.ok(answer, 'template request reached the chart server');
+      answer(text === null ? {status: 500, body: ''} : {body: text, contentType: type});
+      answer = null;
+      await page.waitForFunction(() => !window.templatePending);
     }
     async function check(text, position) {
       assert.deepEqual(await editor.evaluate(el =>
@@ -114,8 +95,8 @@ async function fixture(page) {
       await choose(2, 11);
       if (cancel === 'Escape') await page.keyboard.press('Escape');
       else await button('Cancel').click();
-      await page.waitForFunction(() => document.activeElement.id === 'note');
-      assert.equal(await page.evaluate(() => requests.length), 0);
+      await page.waitForFunction(() => document.activeElement.id === caseNote);
+      assert.equal(await page.evaluate(() => window.templatePending), false);
       assert.equal(await editor.inputValue(), original);
     }
     for (const [text, type] of [[null], ['\n\n'], ['Login', 'text/html']]) {
@@ -126,14 +107,14 @@ async function fixture(page) {
     }
     await choose(2, 11);
     await button('Replace selection').click();
-    await page.waitForFunction(() => requests.length === 1);
+    await page.waitForFunction(() => window.templatePending);
     await editor.press('Y');
     await respond();
     await check('A Y B', 3);
 
     await choose(2);
     await button('Insert at cursor').click();
-    await page.waitForFunction(() => requests.length === 1);
+    await page.waitForFunction(() => window.templatePending);
     await editor.press('End');
     await respond();
     await check(original, original.length);
@@ -155,7 +136,8 @@ async function fixture(page) {
     await editor.evaluate(el => el.setSelectionRange(2, 11));
     assert.equal(await page.evaluate(() => releaseHeldNoteInsertions()), 1);
     assert.equal(await editor.inputValue(), original);
-    assert.deepEqual(await page.evaluate(() => errors), Array(6).fill('Failed'));
+    assert.deepEqual(errors, []);
+    assert.deepEqual(dialogs, Array(6).fill(messages['encounter.templateError.msg']));
     console.log('PASS classic eChart template placement, undo, cancellation and stale responses');
   } finally {
     await browser.close();

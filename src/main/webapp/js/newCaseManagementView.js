@@ -2347,7 +2347,7 @@ function updateCPPNote() {
     }
 
     var insertTemplateError;
-    function ajaxInsertTemplate(name) {
+    function chooseTemplatePlacement(name) {
         if (name === 'null') return;
         const editor = document.getElementById(caseNote);
         if (!editor || editor.disabled || editor.readOnly || lostNoteLock) {
@@ -2383,27 +2383,8 @@ function updateCPPNote() {
             adjustCaseNote();
         }
 
-        function loadTemplate(append) {
-            CarlosAjax.request(ctx + "/encounter/InsertTemplate", {
-                method: 'post',
-                postBody: "templateName=" + encodeURIComponent(name) + "&version=2",
-                onSuccess: function (response) {
-                    // A missing template can return only JSP whitespace. A session
-                    // redirect can return a login page with a successful HTTP status.
-                    const type = response.getResponseHeader('Content-Type');
-                    const text = decodeEncounterText(response.responseText);
-                    if (!/^text\/plain(?:;|$)/i.test(type) || !text.trim()) {
-                        alert(insertTemplateError);
-                        return;
-                    }
-                    applyTemplate(text, append);
-                },
-                onFailure: function () { alert(insertTemplateError); }
-            });
-        }
-
         if (start === original.length) {
-            loadTemplate(true);
+            ajaxInsertTemplate(name, text => applyTemplate(text, true));
             return;
         }
         const dialog = document.getElementById('templatePlacement');
@@ -2417,10 +2398,31 @@ function updateCPPNote() {
             // textarea selection. Restore it before starting the asynchronous load.
             editor.focus();
             editor.setSelectionRange(start, end, direction);
-            if (dialog.returnValue === 'append') loadTemplate(true);
-            else if (dialog.returnValue === 'insert' || dialog.returnValue === 'replace') loadTemplate(false);
+            const action = dialog.returnValue;
+            if (action === 'append' || action === 'insert' || action === 'replace') {
+                ajaxInsertTemplate(name, text => applyTemplate(text, action === 'append'));
+            }
         }, {once: true});
         dialog.showModal();
+    }
+
+    function ajaxInsertTemplate(name, onLoaded) {
+        CarlosAjax.request(ctx + "/encounter/InsertTemplate", {
+            method: 'post',
+            postBody: "templateName=" + encodeURIComponent(name) + "&version=2",
+            onSuccess: function (response) {
+                // A missing template can return only JSP whitespace. A session
+                // redirect can return a login page with a successful HTTP status.
+                const type = response.getResponseHeader('Content-Type');
+                const text = decodeEncounterText(response.responseText);
+                if (!/^text\/plain(?:;|$)/i.test(type) || !text.trim()) {
+                    alert(insertTemplateError);
+                    return;
+                }
+                onLoaded(text);
+            },
+            onFailure: function () { alert(insertTemplateError); }
+        });
     }
 
     /**
