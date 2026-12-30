@@ -54,6 +54,7 @@ import io.github.carlos_emr.carlos.utility.PDFGenerationException;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -991,7 +992,7 @@ public class FaxManagerImpl implements FaxManager {
     @Override
     public List<FaxConfig> getFaxConfigurationAccounts(LoggedInInfo loggedInInfo) {
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_fax", SecurityInfoManager.READ, null)) {
-            throw new RuntimeException("missing required sec object (_fax)");
+            throw new AccessDeniedException("missing required sec object (_fax)");
         }
 
         return faxConfigDao.findAll(0, null);

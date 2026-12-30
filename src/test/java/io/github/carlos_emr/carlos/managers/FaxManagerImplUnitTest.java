@@ -66,6 +66,7 @@ import org.mockito.Mock;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
 import org.mockito.MockitoAnnotations;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.transaction.annotation.Transactional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -130,6 +131,34 @@ class FaxManagerImplUnitTest extends CarlosUnitTestBase {
 
         eDocUtilMock = Mockito.mockStatic(io.github.carlos_emr.carlos.documentManager.EDocUtil.class);
         eDocUtilMock.when(() -> io.github.carlos_emr.carlos.documentManager.EDocUtil.getPDFPageCount(any(String.class))).thenReturn(1);
+    }
+
+    @Test
+    void shouldRefuseConfigurationAccounts_beforeReadingWithoutFaxReadAccess() {
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_fax", SecurityInfoManager.READ, null)).thenReturn(false);
+
+        assertThatThrownBy(() -> manager.getFaxConfigurationAccounts(loggedInInfo))
+                .isInstanceOf(AccessDeniedException.class)
+                .hasMessage("missing required sec object (_fax)");
+        verifyNoInteractions(faxConfigDao);
+    }
+
+    @Test
+    void shouldReturnConfigurationAccounts_withFaxReadAccess() {
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_fax", SecurityInfoManager.READ, null)).thenReturn(true);
+        FaxConfig account = new FaxConfig();
+        when(faxConfigDao.findAll(0, null)).thenReturn(List.of(account));
+
+        assertThat(manager.getFaxConfigurationAccounts(loggedInInfo)).containsExactly(account);
+    }
+
+    @Test
+    void shouldPropagateConfigurationStorageFailures_afterFaxReadAccess() {
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_fax", SecurityInfoManager.READ, null)).thenReturn(true);
+        IllegalStateException unavailable = new IllegalStateException("FAKE account storage failure");
+        when(faxConfigDao.findAll(0, null)).thenThrow(unavailable);
+
+        assertThatThrownBy(() -> manager.getFaxConfigurationAccounts(loggedInInfo)).isSameAs(unavailable);
     }
 
     @Test
