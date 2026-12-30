@@ -114,4 +114,7 @@ public interface TicklerDocsDao extends AbstractDao<TicklerDocs> {
      * @return List&lt;TicklerDocs&gt; matching rows ordered by id, empty when none
      */
     List<TicklerDocs> findByLab(Integer labNo, String labType);
+
+    /** Distinct tickler IDs attached to any of the supplied lab versions by a live link of this source. */
+    List<Integer> findTicklerIdsByLabs(List<Integer> labNos, String labType);
 }

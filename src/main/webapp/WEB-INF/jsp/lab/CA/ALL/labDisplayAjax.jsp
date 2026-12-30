@@ -841,12 +841,11 @@
                         </tr>
                         <tr>
                             <td align="center" bgcolor="white" colspan="2">
-                                <% if (demographicID != null && !demographicID.equals("")) {
-
+                                <% if (isLinkedToDemographic) {
                                     TicklerManager ticklerManager = SpringUtils.getBean(TicklerManager.class);
-                                    List<Tickler> LabTicklers = ticklerManager.getTicklerByLabId(loggedInInfo, Integer.valueOf(segmentID), Integer.valueOf(demographicID));
-
-                                    if (LabTicklers != null && LabTicklers.size() > 0) {
+                                    List<Tickler> labTicklers = ticklerManager.getTicklersForLabDisplay(loggedInInfo,
+                                            Integer.parseInt(segmentID), displayVersions.labIds(), Integer.valueOf(demographicID));
+                                    if (!labTicklers.isEmpty()) {
                                 %>
                                 <div id="ticklerWrap" class="DoNotPrint">
                                     <h3 style="color:#fff"><a href="javascript:void(0)" id="open-ticklers"
@@ -858,7 +857,7 @@
                                             String flag;
                                             String ticklerClass;
                                             String ticklerStatus;
-                                            for (Tickler tickler : LabTicklers) {
+                                            for (Tickler tickler : labTicklers) {
 
                                                 ticklerStatus = tickler.getStatus().toString();
                                                 if (!ticklerStatus.equals("C") && tickler.getPriority().toString().equals("High")) {

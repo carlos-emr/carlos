@@ -11,9 +11,11 @@
  * vaccination recorded from the catalogue is how a clinician reaches the catalogue's lot list there. That record is
  * an owned fixture, as are the synthetic brand, its medication and its lots; every lot choice is made in the form.
  * Asserts: the brand's lots are offered with no lot chosen and no expiry invented; choosing the first lot fills its
- * expiry date, and the save stores exactly that lot and date with the brand; the record reopens on that lot and date
+ * expiry date. Moving the administration past expiry blocks the save until corrected. On the expiry day,
+ * the save stores exactly that lot and date with the brand; the record reopens on that lot and date
  * (its summary too); choosing the second lot replaces the date in the form and in the replacement record, which holds
- * one expiry row, while the archived record keeps the first lot and date. When the catalogue no longer lists the
+ * one expiry row, while the archived record keeps the first lot and date. An amendment after a catalogue correction
+ * keeps the originally recorded lot and date. When the catalogue no longer lists the
  * recorded lot, the record reopens with that lot and its recorded expiry in plain fields and an unchanged save keeps
  * both: a refreshed catalogue never erases or re-dates what was given.
  * Fixtures: the runWorkflow FAKE- patient and its recorded Tdap; a synthetic catalogue brand (not a generic, so the
@@ -38,7 +40,7 @@ async function workflow(s) {
   const generic = `8${digits}`;
   const brand = `8${digits}1`;
   const brandName = `PWCVC${stamp} brand`;
-  const first = { lot: `PWCVC${stamp}A`, expiry: '2027-03-31' };
+  const first = { lot: `PWCVC${stamp}A`, expiry: GIVEN_ON };
   const second = { lot: `PWCVC${stamp}B`, expiry: '2027-09-30' };
   // Registered before the first INSERT, so a failed seed is still removed.
   s.cleanup(() => {
@@ -84,7 +86,24 @@ async function workflow(s) {
       `The form offers the lots ${offered.join(', ')}`);
     h.assert(await editor.locator('#cvcLot').inputValue() === '' && await editor.locator('#expiryDate').inputValue() === '',
       'A lot or an expiry date was chosen before the clinician chose one');
-    await editor.locator('#cvcLot').selectOption(first.lot);
+    const date = editor.locator('#prevDate');
+    const picker = editor.locator('#cvcLot');
+    const firstChoice = picker.locator('option').nth(1);
+    await date.fill('2026-04-08');
+    h.assert(await firstChoice.isDisabled() && await picker.locator('option').first().isEnabled()
+      && await picker.locator('option').last().isEnabled(), 'Only the expired lot should be disabled');
+    await date.fill('2026-04-06');
+    h.assert(await firstChoice.isEnabled(), 'The historical lot is unavailable before expiry');
+    await picker.selectOption(first.lot);
+    await date.fill('2026-04-08');
+    // Click Save with a previously valid selection. A blocked submit leaves the editor open for correction.
+    await editor.locator('input[type="submit"][name="action"]').first().click();
+    h.assert(await editor.locator('#cvcLotWarning').isVisible() && await picker.inputValue() === first.lot,
+      'A date change silently dropped or accepted the expired selection');
+    h.assert(forms.active() === id, 'The blocked save replaced the original record');
+    await date.fill(GIVEN_ON);
+    h.assert(await firstChoice.isEnabled() && await editor.locator('#cvcLotWarning').isHidden(),
+      'The lot must be usable through its expiry day');
     h.assert(await editor.locator('#expiryDate').inputValue() === first.expiry,
       `Choosing ${first.lot} filled the expiry date ${await editor.locator('#expiryDate').inputValue()}`);
     const previous = id;
@@ -116,6 +135,21 @@ async function workflow(s) {
     await editor.waitForFunction(lot => document.getElementById('cvcLot').value === lot, second.lot);
     h.assert(await editor.locator('#expiryDate').inputValue() === second.expiry, 'The record reopened with another expiry date');
     await editor.close();
+  });
+
+  await s.step('a corrected catalogue expiry does not re-date or block an unchanged historical record', async () => {
+    sql.execute(`UPDATE CVCMedicationLotNumber l JOIN CVCMedication m ON m.id=l.cvcMedicationId
+      SET l.expiryDate='2022-01-31' WHERE m.snomedCode=${q(brand)} AND l.lotNumber=${q(second.lot)}`);
+    editor = await forms.open(id);
+    await lotsLoaded(editor, 3);
+    h.assert(await editor.locator('#cvcLot').inputValue() === second.lot
+      && await editor.locator('#expiryDate').inputValue() === second.expiry, 'The catalogue replaced the recorded expiry');
+    await editor.locator('#prevDate').fill('2026-04-08');
+    h.assert(await editor.locator('#cvcLotWarning').isVisible(), 'Changing the recorded date ignored the new expiry');
+    await editor.locator('#prevDate').fill(GIVEN_ON);
+    id = await forms.saveAmendment(editor, id);
+    const ext = forms.exts(id);
+    h.assert(ext.lot === second.lot && ext.expiryDate === second.expiry, 'The amendment changed the recorded lot or expiry');
   });
 
   await s.step('a recorded lot the refreshed catalogue no longer lists keeps its lot and expiry date through a save', async () => {

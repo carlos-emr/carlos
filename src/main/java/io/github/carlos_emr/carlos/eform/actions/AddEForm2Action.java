@@ -513,9 +513,18 @@ public class AddEForm2Action extends ActionSupport {
             if (val != null) usedOpenerValues.put(lnk, val);
         }
 
-        //----names parsed
-        //ActionMessages errors = curForm.setMeasurements(paramNames, paramValues);
         curForm.setFormSubject(subject);
+        // OSCAR 19 OPR-2017 v1.55 sets only the subject on Save Draft. Reopening a signed
+        // record therefore posts its hidden Yes again (#7405). Match the installed template
+        // (including renamed copies) and clear it before both HTML and value-row persistence.
+        if ("Draft copy".equals(subject)
+                && ("OPR-2017".equals(curForm.getFormName()) || "OPR v1.55".equals(curForm.getFormFileName()))) {
+            int signed = paramNames.indexOf("frm_signSaved");
+            if (signed >= 0) {
+                paramValues.set(signed, "");
+                submittedValues.remove("frm_signSaved");
+            }
+        }
         curForm.setValues(paramNames, paramValues, submittedValues, shownChoices);
         // Rendering must see explicit clears, while value rows and chart-template substitutions
         // retain the historical nonblank-only contract used by existing eForm consumers.
@@ -530,13 +539,6 @@ public class AddEForm2Action extends ActionSupport {
         if (eform_link != null) curForm.setEformLink(eform_link);
         curForm.setAction();
         curForm.setNowDateTime();
-//TODO        if (!errors.isEmpty()) {
-//            saveErrors(request, errors);
-//            request.setAttribute("curform", curForm);
-//            request.setAttribute("page_errors", "true");
-//            return mapping.getInputForward();
-//        }
-
         /*
          * Part 2 of "counter hack for a hack" initialized in Javascript file
          * eform_floating_toolbar.js
@@ -553,9 +555,19 @@ public class AddEForm2Action extends ActionSupport {
 
         String fdid;
         try {
+            List<EFormMeasurement> readings = printPreviewOnly ? List.of()
+                    : EFormMeasurement.changes(claim.measurements(), paramNames, paramValues, submittedValues);
+            // Patient record access was checked at entry. Both measurement privileges are additional.
+            if (!readings.isEmpty() && (!securityInfoManager.hasPrivilege(loggedInInfo, "_measurement", "w", null)
+                    || !securityInfoManager.hasPrivilege(loggedInInfo, "_measurement", "w", demographicNo))) {
+                return answerPlainText(HttpServletResponse.SC_FORBIDDEN, getText("eform.measurementDenied"));
+            }
             fdid = new org.springframework.transaction.support.TransactionTemplate(
                     SpringUtils.getBean(org.springframework.transaction.PlatformTransactionManager.class)).execute(tx -> {
                 claim.storageStarted();
+                for (EFormMeasurement reading : readings) {
+                    reading.persist(patientId, providerNo);
+                }
                 var retained = documentAttachmentManager.prepareLabCopy(loggedInInfo, claim.copySource(),
                         patientId, formId, attachedLabs);
                 consumeOpenersOnCommit(se, usedOpenerValues);
@@ -566,6 +578,10 @@ public class AddEForm2Action extends ActionSupport {
                         attachedForms, savedFdid, patientId, providerNo);
                 return Integer.toString(savedFdid);
             });
+        } catch (EFormMeasurement.InvalidReading e) {
+            if (!claim.canRetry()) throw e;
+            return answerPlainText(HttpServletResponse.SC_BAD_REQUEST,
+                    getText("eform.measurementInvalid", new String[] {e.getMessage()}));
         } catch (IllegalArgumentException e) {
             if (!claim.canRetry()) throw e;
             if (e instanceof DocumentAttachmentManager.UnresolvedFormLinksException) {
@@ -588,6 +604,8 @@ public class AddEForm2Action extends ActionSupport {
                     "The eForm was not saved because you do not have permission to use one or more selected attachments.");
             return ERROR;
         }
+
+        if (printPreviewOnly) claim.previewStored(Integer.parseInt(fdid));
 
         //post fdid to {eform_link} attribute
         if (eform_link != null) {

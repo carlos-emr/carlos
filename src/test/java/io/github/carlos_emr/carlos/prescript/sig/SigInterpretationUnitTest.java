@@ -32,6 +32,201 @@ import static org.assertj.core.api.Assertions.assertThat;
 class SigInterpretationUnitTest {
 
     @Test
+    void shouldNotMultiplyALaterStep_whenOnlyTheRestCycleRepeats() {
+        String cycle = "1 tab daily days 1-2, rest day 3, repeat this cycle twice more";
+        for (String link : new String[]{". Then ", " then ", ", then "}) {
+            ParsedSig mixed = SigParser.parse(cycle + link + "1 tab daily x 5 days", ProductContext.EMPTY);
+            assertThat(mixed.suggestedQuantityText()).as(link).isEmpty();
+            assertThat(mixed.duration()).isEqualTo("0");
+        }
+        assertThat(SigParser.parse(cycle + ".", ProductContext.EMPTY).suggestedQuantityText()).isEqualTo("6");
+    }
+
+    @Test
+    void shouldCountOverlappingDaysOnlyOnce_whenInferringAnEndFromQuantity() {
+        String sig = "1 tab each morning days 1-3. Also 1 at night days 2-4 then 1 tab daily";
+        assertThat(SigParser.lengthCoveredBy(sig, ProductContext.EMPTY, java.math.BigDecimal.TEN))
+                .isEqualTo(new SigParser.Length("8", "D"));
+        assertThat(SigParser.lengthCoveredBy(sig, ProductContext.EMPTY, java.math.BigDecimal.valueOf(5))).isNull();
+    }
+
+
+    @Test
+    void shouldWithholdAnUnresolvedOrdinalEnd_evenWithoutAnExplicitThen() {
+        String first = "1 comprimé le premier jour ";
+        String second = "2 comprimés le deuxième jour";
+        for (String link : new String[]{"", "et "}) {
+            ParsedSig unresolved = SigParser.parse(first + link + second + " pendant 3 semaines", ProductContext.EMPTY);
+            assertThat(unresolved.suggestedQuantityText()).isEmpty();
+            assertThat(unresolved.duration()).isEqualTo("0");
+            assertThat(unresolved.unreadText()).contains("deuxième jour");
+        }
+        ParsedSig clear = SigParser.parse(first + "puis " + second, ProductContext.EMPTY);
+        assertThat(clear.suggestedQuantityText()).isEqualTo("3");
+        assertThat(clear.duration()).isEqualTo("2");
+    }
+
+    @Test
+    void shouldKeepAnExplicitCourseTriggerDistinctFromASymptomAtEachDose() {
+        String trigger = "en cas d’angoisse commencer le traitement puis ";
+        String course = "prendre 1 comprimé le matin 1 comprimé le soir pendant 3 mois";
+        ParsedSig initiated = SigParser.parse(trigger + course + " même sans symptômes", ProductContext.EMPTY);
+        assertThat(initiated.suggestedQuantityText()).isEqualTo("180");
+        assertThat(initiated.quantityKind()).isEqualTo(ParsedSig.QuantityKind.FIXED);
+        assertThat(initiated.prn()).isFalse();
+        assertThat(SigParser.parse(trigger + course, ProductContext.EMPTY).suggestedQuantityText()).isEmpty();
+        ParsedSig rescue = SigParser.parse(course + " seulement si besoin à chaque prise", ProductContext.EMPTY);
+        assertThat(rescue.prn()).isTrue();
+        assertThat(rescue.quantityKind()).isEqualTo(ParsedSig.QuantityKind.BOUND);
+        ParsedSig symptom = SigParser.parse("1 tab each morning x 7 days. Hold the day 1 dose if dizzy",
+                ProductContext.EMPTY);
+        assertThat(symptom.suggestedQuantityText()).isEqualTo("7");
+        assertThat(symptom.quantityKind()).isEqualTo(ParsedSig.QuantityKind.BOUND);
+        assertThat(symptom.prn()).isFalse();
+    }
+
+    @Test
+    void shouldNotLoseTheWrittenFrequency_forAnIntervalBetweenRescueDoses() {
+        String sig = "5 gouttes en cas de douleur à renouveler toutes les 4 heures pendant 6 mois";
+        ParsedSig rescue = SigParser.parse(sig, ProductContext.EMPTY);
+        assertThat(rescue.frequencyCode()).isEqualToIgnoringCase("Q4H");
+        assertThat(rescue.suggestedQuantityText()).isEmpty();
+    }
+
+    @Test
+    void shouldRequireCompatibleStrengthAndForm_forBareCountsAndMeasuredConcentrations() {
+        for (String strength : new String[]{"500", "125"}) {
+            boolean single = strength.equals("500");
+            String sig = strength + " milligrammes " + (single ? "1 par jour pendant 7 jours"
+                    : "2 le matin 1 à midi 2 le soir pendant 4 semaines");
+            ProductContext matching = new ProductContext("TABLET", strength + " mg", "mg", "", false, "");
+            assertThat(SigParser.parse(sig, matching).suggestedQuantity()).isEqualTo(single ? 7 : 140);
+            for (ProductContext other : new ProductContext[]{ProductContext.EMPTY,
+                    new ProductContext("TABLET", "250 mg", "mg", "", false, ""),
+                    new ProductContext("TABLET", "100 mg/25 mg", "mg", "", false, ""),
+                    new ProductContext("SOLUTION", strength + " mg", "mg", "", false, "")}) {
+                assertThat(SigParser.parse(sig, other).suggestedQuantityText()).as(sig).isEmpty();
+            }
+        }
+        ProductContext liquid = new ProductContext("ORAL SOLUTION", "100 mg/ml", "ml", "", false, "");
+        ParsedSig small = SigParser.parse("1 mg par prise 3 fois par jour pendant 1 mois", liquid);
+        assertThat(small.suggestedQuantityText()).isEmpty();
+    }
+
+    @Test
+    void shouldAlignOverlappingDays_onlyWhenTheAdditionalDoseIsExplicit() {
+        String before = "1 tab each morning days 1-3. ";
+        String later = "1 at night days 2-4";
+        ParsedSig combined = SigParser.parse(before + "Also " + later, ProductContext.EMPTY);
+        assertThat(combined.suggestedQuantityText()).isEqualTo("6");
+        assertThat(combined.duration()).isEqualTo("4");
+        assertThat(combined.administrationFrequency()).isEmpty();
+        ParsedSig follow = SigParser.parse(before + "Also " + later + " then 1 tab daily for a total of 8 days",
+                ProductContext.EMPTY);
+        assertThat(follow.suggestedQuantityText()).isEqualTo("10");
+        assertThat(follow.duration()).isEqualTo("8");
+        assertThat(SigParser.parse(before + "Also " + later + ". Max 2 tablets daily", ProductContext.EMPTY)
+                .suggestedQuantityText()).isEqualTo("6");
+        assertThat(SigParser.parse(before + later, ProductContext.EMPTY).suggestedQuantityText()).isEmpty();
+        assertThat(SigParser.parse(before + "Also " + later + ". Max 1 tab per day", ProductContext.EMPTY)
+                .suggestedQuantityText()).isEmpty();
+    }
+
+    @Test
+    void shouldPreserveRestAndElapsedTime_whenTheScheduleDeterminesAllEvents() {
+        String course = "1 tab daily days 1-2, rest day ";
+        String cycles = ", repeat this cycle twice more";
+        ParsedSig rest = SigParser.parse(course + "3" + cycles, ProductContext.EMPTY);
+        assertThat(rest.suggestedQuantityText()).isEqualTo("6");
+        assertThat(rest.duration()).isEqualTo("9");
+        assertThat(SigParser.parse("1 tab daily days 1-2" + cycles, ProductContext.EMPTY)
+                .suggestedQuantityText()).isEmpty();
+        assertThat(SigParser.parse(course + "4" + cycles, ProductContext.EMPTY).suggestedQuantityText()).isEmpty();
+        ParsedSig hourly = SigParser.parse("1 tab q8h for 36 h, first at start", ProductContext.EMPTY);
+        assertThat(hourly.suggestedQuantityText()).isEqualTo("5");
+        assertThat(hourly.duration()).isEqualTo("1.5");
+        assertThat(SigParser.parse("1 tab morning and evening for 36 h", ProductContext.EMPTY)
+                .suggestedQuantityText()).isEmpty();
+    }
+
+    @Test
+    void shouldPreserveCompetingNames_whenEitherProductIsSelected() {
+        String dose = " 5 milligrammes 1 comprimé chaque matin pendant 3 mois";
+        for (String name : new String[]{"", "Corvasal", "Coversyl", "other"}) {
+            ProductContext product = name.isEmpty() ? ProductContext.EMPTY
+                    : new ProductContext("TABLET", "5 mg", "mg", "", false, name);
+            ParsedSig answer = SigParser.parse("Corvasal\tCoversyl" + dose, product);
+            assertThat(answer.suggestedQuantityText()).as(name).isEmpty();
+            assertThat(answer.unreadText()).isEqualTo("Corvasal\tCoversyl");
+            assertThat(answer.action()).isEqualTo(ParsedSig.Action.REVIEW);
+            assertThat(answer.administrationFrequency()).isEmpty();
+            assertThat(answer.administrationMax().isZero()).isTrue();
+        }
+        for (String name : new String[]{"Coversyl", "acide folique", "Coversyl perindopril"}) {
+            assertThat(SigParser.parse(name + dose, ProductContext.EMPTY).suggestedQuantity()).as(name).isEqualTo(90);
+        }
+        assertThat(SigParser.parse("Coversyl molsidomine" + dose, ProductContext.EMPTY)
+                .suggestedQuantityText()).isEmpty();
+    }
+
+    @Test
+    void shouldCountVolumeOnly_whenASeparateBottleLabelPrecedesTheDose() {
+        String sig = "solution buvable flacon de 60 millilitres 1 millilitre par jour pendant 3 semaines";
+        for (ProductContext product : new ProductContext[]{ProductContext.EMPTY,
+                new ProductContext("ORAL SOLUTION", "1 mg/ml", "ml", "", false, "Risperdal")}) {
+            ParsedSig answer = SigParser.parse(sig, product);
+            assertThat(answer.suggestedQuantityText()).isEqualTo("21");
+            assertThat(answer.quantityUnit()).isEqualToIgnoringCase("ml");
+            assertThat(answer.administrationMin().sameValue(ExactAmount.ONE)).isTrue();
+        }
+        for (String label : new String[]{"flacon de 60 ml par jour pendant 3 semaines", "bottle of 60 ml daily x 7 days"}) {
+            assertThat(SigParser.parse(label, ProductContext.EMPTY).suggestedQuantityText()).as(label).isEmpty();
+        }
+        assertThat(SigParser.parse("60 ml 1 ml par jour pendant 3 semaines", ProductContext.EMPTY)
+                .suggestedQuantityText()).isEmpty();
+        assertThat(SigParser.parse(sig, new ProductContext("ORAL SOLUTION", "1 mg/ml", "ml", "bottle", false, ""))
+                .suggestedQuantityText()).isEmpty();
+    }
+
+    @Test
+    void shouldDistinguishASeparateRenewalFromASecondAdministration() {
+        String course = "1 sachet le soir 1 mois à renouveler ";
+        for (String number : new String[]{"1", "2"}) {
+            ParsedSig supply = SigParser.parse(course + number + " fois", ProductContext.EMPTY);
+            assertThat(supply.suggestedQuantityText()).isEqualTo("30");
+            assertThat(supply.duration()).isEqualTo("1");
+            assertThat(supply.durationUnit()).isEqualTo("M");
+        }
+        ParsedSig repeat = SigParser.parse("1 injection aujourd’hui à renouveler dans 6 mois", ProductContext.EMPTY);
+        assertThat(repeat.suggestedQuantityText()).isEmpty();
+        assertThat(repeat.unreadText()).isEqualTo("à renouveler dans 6 mois");
+        assertThat(SigParser.parse("1 spray à renouveler toutes les 2 minutes si la crise", ProductContext.EMPTY)
+                .suggestedQuantityText()).isEmpty();
+    }
+
+    @Test
+    void shouldCountOnlyTheDaysLeft_whenTheOrdinalStartAndCourseEndAgree() {
+        String first = "1 comprimé matin midi et soir le premier jour puis 1 comprimé matin et soir le deuxième jour puis ";
+        String last = "à partir du troisième jour 1 comprimé par jour pour un total de 10 jours";
+        ParsedSig whole = SigParser.parse(first + last, ProductContext.EMPTY);
+        assertThat(whole.suggestedQuantityText()).isEqualTo("13");
+        assertThat(whole.duration()).isEqualTo("10");
+        assertThat(whole.durationUnit()).isEqualTo("D");
+        ParsedSig inclusive = SigParser.parse(first + "du jour 3 au jour 12 inclus 1 comprimé par jour", ProductContext.EMPTY);
+        assertThat(inclusive.suggestedQuantityText()).isEqualTo("15");
+        assertThat(inclusive.duration()).isEqualTo("12");
+
+        for (String unresolved : new String[]{"1 comprimé par jour tous les jours pendant 10 jours",
+                last.replace("troisième", "quatrième"), last.replace("10 jours", "2 jours"),
+                "du jour 4 au jour 12 inclus 1 comprimé par jour", "du jour 3 au jour 2 inclus 1 comprimé par jour"}) {
+            ParsedSig answer = SigParser.parse(first + unresolved, ProductContext.EMPTY);
+            assertThat(answer.suggestedQuantityText()).as(unresolved).isEmpty();
+            assertThat(answer.duration()).as(unresolved).isEqualTo("0");
+            assertThat(answer.saveBlocker()).isNull();
+        }
+    }
+
+    @Test
     void shouldUseTheExplicitDailyCount_whenTimesHasALeadingQ() {
         for (String frequency : new String[]{"q4 times per day", "q4times per day", "Q4 TIMES DAILY", "q 4 times a day"}) {
             ParsedSig answer = SigParser.parse("Percocet 1-2 tab po " + frequency + " mitte 7 days", ProductContext.EMPTY);
@@ -221,7 +416,6 @@ class SigInterpretationUnitTest {
         assertThat(reading("1 tablet daily x 7 days then 2 tablets daily x 14 days").steps().getLast().relation())
                 .isEqualTo(SigReading.Relation.SUCCESSIVE);
     }
-
 
     @Test
     void shouldRetainExplicitFrequency_whenAConditionQualifiesACountableDose() {

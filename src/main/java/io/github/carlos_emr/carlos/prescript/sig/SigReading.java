@@ -68,7 +68,7 @@ record SigReading(List<Step> steps, Method method, List<String> routes, boolean 
             Method.NONE, List.of(), false, false, false, 0, 0, false, null, List.of(), null, List.of(), List.of());
 
     /** How the step starts relative to the preceding one. Within-day slots share one step. */
-    enum Relation { FIRST, SUCCESSIVE, CONCURRENT, ALTERNATIVE, POSSIBLE_RESTATEMENT, UNRESOLVED }
+    enum Relation { FIRST, SUCCESSIVE, CONCURRENT, STAGGERED, ALTERNATIVE, POSSIBLE_RESTATEMENT, UNRESOLVED }
 
     /**
      * One step of a course.
@@ -210,7 +210,8 @@ record SigReading(List<Step> steps, Method method, List<String> routes, boolean 
     }
 
     boolean variableUse() {
-        return asNeeded || !conditions.isEmpty() || steps.stream().flatMap(step -> step.doses().stream())
+        return asNeeded || conditions.stream().anyMatch(c -> c.target() != SigPhrase.OnCondition.Target.INITIATION)
+                || steps.stream().flatMap(step -> step.doses().stream())
                 .anyMatch(dose -> dose.dose() != null && !dose.dose().isFixed());
     }
 
