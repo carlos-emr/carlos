@@ -72,3 +72,97 @@ test('the frame\'s first about:blank, or a page still loading, waits for its own
   const loading = attachLoaded({ href: 'https://emr.example/carlos/login', pathname: '/carlos/login', readyState: 'interactive' });
   assert.deepEqual(loading.assigned, []);
 });
+
+function cppFrame() {
+  const doc = new FakeDocument();
+  make(doc, doc.body, 'div', { id: 'cs-config', 'data-chart-context': 'signed' });
+  const frame = make(doc, doc.body, 'iframe', { id: 'cs-notes-frame' });
+  const page = frame.contentDocument = new FakeDocument();
+  const top = make(page, page.body, 'div', { id: 'topContent', 'data-patient': '42' });
+  const editor = make(page, page.body, 'div', { id: 'showEditNote' });
+  editor.style = {};
+  const events = [];
+  const requests = [];
+  const win = frame.contentWindow = {
+    demographicNo: '42', providerNo: 'a+b', appointmentNo: 27, chartSpaceNotesOnly: true, chartContext: 'signed',
+    chartActionUrl: path => '/carlos' + path + '&chartContext=signed',
+    loadDiv(id, url, limit, done) {
+      const panel = page.getElementById(id);
+      assert.equal(panel.hidden, true);
+      const request = { panel, url: new URL(url, 'https://emr.example'), done, canAdd: true };
+      panel.querySelector = selector => {
+        assert.equal(selector, '.nav-menu-add-button a');
+        return request.canAdd && { click() { events.push('opened'); editor.style.display = 'table'; } };
+      };
+      requests.push(request);
+    },
+    MutationObserver: class {
+      constructor(fn) { this.callback = fn; }
+      observe(panel) { this.panel = panel; panel.replaceListing = this.callback; }
+      disconnect() { delete this.panel.replaceListing; }
+    }
+  };
+  const add = (id = 'socialHistory') => notes.addCpp(doc, 42, id, () => events.push('saved'), () => events.push('failed'));
+  return { frame, page, win, editor, top, events, requests, add };
+}
+
+test('each CPP add uses the matching legacy panel and refreshes only when the editor replaces its listing', () => {
+  for (const [block, code, label] of [
+    ['socialHistory', 'SocHistory', 'socHistory'], ['medicalHistory', 'MedHistory', 'medHistory'],
+    ['concerns', 'Concerns', 'onGoing'], ['reminders', 'Reminders', 'reminders'],
+    ['familyHistory', 'FamHistory', 'famHistory'], ['riskFactors', 'RiskFactors', 'riskFactors'],
+    ['otherMeds', 'OMeds', 'oMeds']
+  ]) {
+    const { add, requests, events, editor } = cppFrame();
+    add(block);
+    const { panel, url, done } = requests[0];
+    assert.equal(url.pathname, '/carlos/CaseManagementView');
+    assert.deepEqual(Object.fromEntries(url.searchParams), {
+      method: 'listNotes', cmd: panel.id, issue_code: code, title: 'encounter.' + label + '.title',
+      demographicNo: '42', appointment_no: '27', providerNo: 'a+b', chartContext: 'signed'
+    });
+    done(true);
+    assert.equal(editor.style.overflow, 'auto');
+    assert.deepEqual(events, ['opened']);
+    panel.replaceListing();
+    assert.deepEqual(events, ['opened', 'saved']);
+    assert.equal(panel.parentNode, null);
+  }
+});
+
+test('CPP rejects the wrong patient, another window context, a missing editor, or a pending save', () => {
+  for (const change of [
+    f => { f.win.demographicNo = '99'; }, f => f.top.setAttribute('data-patient', '99'),
+    f => { f.win.chartContext = 'other'; }, f => { f.frame.contentDocument = null; },
+    f => { f.win.issueUpdatesPending = 1; }, f => { f.win.noteSwitchSavePending = true; },
+    f => { f.win.lostNoteLock = true; }, f => { f.win.chartSpaceNotesOnly = false; }
+  ]) {
+    const fixture = cppFrame();
+    change(fixture);
+    fixture.add();
+    assert.deepEqual(fixture.events, ['failed']);
+    assert.equal(fixture.requests.length, 0);
+  }
+});
+
+test('CPP refuses a stale or denied response and preserves an open editor across repeated clicks', () => {
+  const { win, requests, editor, add, events } = cppFrame();
+  add();
+  add('concerns');
+  win.issueUpdatesPending = 1;
+  requests[0].done(true);
+  win.issueUpdatesPending = 0;
+  add();
+  requests[1].canAdd = false;
+  requests[1].done(true);
+  add();
+  requests[2].done(false);
+  add();
+  requests[3].done(true);
+  add('concerns');
+  editor.style.display = 'none'; // Cancel
+  add('concerns');
+  requests[4].done(true);
+  assert.deepEqual(events, ['failed', 'failed', 'failed', 'failed', 'opened', 'failed', 'opened']);
+  assert.equal(requests[3].panel.parentNode, null);
+});

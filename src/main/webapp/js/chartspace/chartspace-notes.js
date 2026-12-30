@@ -47,6 +47,89 @@
   var BOTTOM_GAP = 16;
   // Pages of the legacy chart itself; anything else replaces the whole window.
   var CHART_PATHS = [/\/CaseManagementEntry$/, /\/CaseManagementView$/, /\/casemgmt\//, /\/encounter\//];
+  // The legacy issue codes and message keys accepted by CaseManagementView.listNotes.
+  var CPP = new Map([
+    ['socialHistory', ['SocHistory', 'socHistory']],
+    ['medicalHistory', ['MedHistory', 'medHistory']],
+    ['concerns', ['Concerns', 'onGoing']],
+    ['reminders', ['Reminders', 'reminders']],
+    ['familyHistory', ['FamHistory', 'famHistory']],
+    ['otherMeds', ['OMeds', 'oMeds']],
+    ['riskFactors', ['RiskFactors', 'riskFactors']]
+  ]);
+
+  /**
+   * Load one legacy CPP panel on demand in the notes frame. Its authorized add link supplies
+   * the issue ids, position count and save URL to the chart's own editor. The existing chart
+   * keeps its note lock, signed program context, date validation and issue refreshes.
+   */
+  function addCpp(doc, demographicNo, blockId, onSaved, onFailure) {
+    var issue = CPP.get(blockId);
+    var frame = doc.getElementById('cs-notes-frame');
+    var page = frame && frame.contentDocument;
+    var win = frame && frame.contentWindow;
+    var notes = page && page.getElementById('topContent');
+    var editor = page && page.getElementById('showEditNote');
+    var config = doc.getElementById('cs-config');
+    var patient = String(demographicNo);
+    var panelId = 'csCppPanel';
+    var previous = page && page.getElementById(panelId);
+
+    function ready() {
+      return notes && editor && config && doc.getElementById('cs-notes-frame') === frame
+        && frame.contentDocument === page && win.chartSpaceNotesOnly
+        && notes === page.getElementById('topContent') && notes.getAttribute('data-patient') === patient
+        && String(win.demographicNo) === patient && win.chartContext === config.getAttribute('data-chart-context')
+        && !win.issueUpdatesPending && !win.noteSwitchSavePending && !win.noteSignPreflightPending
+        && !win.noteSaveAwaitingConfirmation && !win.autoSaveOperation && !win.lostNoteLock
+        && (!editor.style.display || editor.style.display === 'none');
+    }
+
+    if (!issue || !ready() || (previous && previous.hasAttribute('aria-busy'))) {
+      return onFailure();
+    }
+    if (previous) previous.remove();
+    var panel = page.createElement('div');
+    panel.setAttribute('id', panelId);
+    panel.setAttribute('aria-busy', 'true');
+    panel.hidden = true;
+    page.body.appendChild(panel);
+    function loaded(ok) {
+      if (!panel.hasAttribute('aria-busy')) return;
+      panel.removeAttribute('aria-busy');
+      var add = ok && ready() && panel.querySelector('.nav-menu-add-button a');
+      if (!add) {
+        panel.remove();
+        return onFailure();
+      }
+      add.click();
+      if (editor.style.display !== 'table') {
+        panel.remove();
+        return onFailure();
+      }
+      // The legacy chart offsets this editor by the width of its sidebars. The notes frame
+      // has neither sidebar and can be as short as 300px. Keep every field and Save reachable.
+      Object.assign(editor.style, { display: 'block', position: 'fixed', inset: '8px', overflow: 'auto' });
+      panel.textContent = '';
+      // updateCPPNote replaces just this panel with the saved listing. Cancel and rejected
+      // saves leave it alone. Each invocation owns a new panel, so a retry cannot notify twice.
+      var observer = new win.MutationObserver(function () {
+        observer.disconnect();
+        panel.remove();
+        if (frame.contentDocument === page) onSaved();
+      });
+      observer.observe(panel, { childList: true });
+    }
+    try {
+      var url = win.chartActionUrl('/CaseManagementView?method=listNotes&cmd=' + panelId
+        + '&providerNo=' + encodeURIComponent(win.providerNo) + '&demographicNo=' + encodeURIComponent(patient)
+        + '&appointment_no=' + encodeURIComponent(win.appointmentNo || 0)
+        + '&issue_code=' + issue[0] + '&title=encounter.' + issue[1] + '.title');
+      win.loadDiv(panelId, url, 0, loaded);
+    } catch (error) {
+      loaded(false);
+    }
+  }
 
   /**
    * What a page loaded in the notes frame is.
@@ -155,7 +238,8 @@
     }
   }
 
-  var api = { MIN_HEIGHT: MIN_HEIGHT, BOTTOM_GAP: BOTTOM_GAP, classify: classify, frameHeight: frameHeight, attach: attach };
+  var api = { MIN_HEIGHT: MIN_HEIGHT, BOTTOM_GAP: BOTTOM_GAP, classify: classify, frameHeight: frameHeight,
+    attach: attach, addCpp: addCpp };
 
   if (typeof module === 'object' && module.exports) {
     module.exports = api;
