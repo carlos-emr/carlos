@@ -1,0 +1,75 @@
+{
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "36fb49127dcf17f1879bd2e82c6ecdf763052194",
+  "comparisonSha256": "23e3b20e0a123f74bb1aabc14b654b744375f7d296a0f2f7082b778721cf2e80",
+  "schemaVersion": 1,
+  "baselineCommit": "f081cd827a6168d9ba791698e6de7417704ee776",
+  "baselineSourceTree": "36fb49127dcf17f1879bd2e82c6ecdf763052194",
+  "baselineReportSha256": "f4de7b04851979ef5b27e7cbe685c045bcffe99346725c1239b6d5e34fd14a57",
+  "baselineLane": "Focused release/2026.08 JaCoCo 0.8.16 changed-line percentages and whole-file executableLines, JDK 25, 4220 tests passed, AddEForm2ActionDataUriCarrierUnitTest,AddEForm2ActionEformLinkValidationTest,AddEForm2ActionEmailStagingUnitTest,AddEForm2ActionExecuteEformLinkTest,AddEForm2ActionFaxRedirectTest,AddEForm2ActionFilenameValidationTest,AddEForm2ActionFollowUpTicklerUnitTest,AddEForm2ActionPdfWarningTest,AddEForm2ActionPostSaveFailureUnitTest,AddEForm2ActionPrintAliasUnitTest,AddEForm2ActionTemplateWriteUnitTest,AddPrevention2ActionUnitTest,AddPreventionDataBrandCatalogueUnitTest,AddPreventionDataDisambiguateEncodingUnitTest,AddPreventionDataDisambiguateJspIntegrationTest,AdjustBillJspIntegrationTest,AutoDownloadJspIntegrationTest,BcBillStagingUnitTest,BcCorrectionStagingUnitTest,BillingBCSetup2ActionUnitTest,BillingCreateBilling2ActionUnitTest,BillingDocumentErrorReportUpload2ActionUnitTest,BillingEdtObecOutputSpecificationParserUnitTest,BillingOnRaServiceUnitTest,BillingReProcessBill2ActionUnitTest,BillingSaveBilling2ActionUnitTest,CMLHandlerUnitTest,CaseManagementManagerEditorsBatchUnitTest,CaseManagementManagerImplAmendmentAuditTrailUnitTest,CaseManagementPrintVisibilityIntegrationTest,Cds4SigInterpretationUnitTest,ClinicalProseWafExclusionRegressionTest,CmlNoteFormattingUnitTest,CommonLabTestValuesUnitTest,ConvertToEdocIntegrationTest,ConvertToEdocRenderIntegrationTest,ConvertToEdocRenderUnitTest,ConvertToEdocUnitTest,DemographicAddRecord2ActionSubmissionUnitTest,DemographicAddRecord2ActionTest,DisplayImage2ActionUnitTest,DisplayLabValueJspRegressionTest,Download2ActionAutomaticDownloadUnitTest,DownloadEFormPdf2ActionUnitTest,DxAssociationControlsJspIntegrationTest,DxAssociationRebuildDaoIntegrationTest,DxAssociationRebuildServiceUnitTest,DxResearchLoadAssociations2ActionUnitTest,DxresearchDAOImplUnitTest,DxresearchDaoIntegrationTest,DxresearchReport2ActionTest,EDocUtilDocumentInfoHtmlUnitTest,EDocUtilDocumentProviderNamesUnitTest,EDocUtilEditDocumentPageCountUnitTest,EDocUtilRefileQueueUnitTest,EDocUtilTempPathLogUnitTest,EDocUtilTicklerHtmlUnitTest,EFormAssetReferencesUnitTest,EFormImageFileNameEncodingUnitTest,EFormLegacyLayoutUnitTest,EFormMeasurementIntegrationTest,EFormPDFServletUnitTest,EFormPdfPagesUnitTest,EFormPrintPDFUtilUnitTest,EFormRenderAssetServletUnitTest,EFormRenderPdfHtmlPipelineUnitTest,EFormSubmissionGuardUnitTest,EctAddMeasurementType2ActionFieldLengthUnitTest,EctAddMeasurementType2ActionUnitTest,EctDisplayAllergy2ActionTest,EctDisplayDocs2ActionUnitTest,EctDisplayPrevention2ActionUnitTest,EctDisplayRx2ActionTitleUnitTest,EctDisplayStoredTitleEncodingUnitTest,EditDocumentJspIntegrationTest,ExcellerisOntarioUploadUnitTest,FrmPdfGraphicRourkeUnitTest,GenericLabVersionFilingIntegrationTest,HealthTrackerMeasurementPersisterUnitTest,Hl7textResultsDataUnitTest,IHAPOIUploadHandlerUnitTest,InboxBatchDaosIntegrationTest,InboxBatchLoadingUnitTest,InboxPopulatingIntegrationTest,InboxResponseUnitTest,IncomingDocsJspIntegrationTest,IncomingDocumentCapacityResponseUnitTest,LabDisplayHelperUnitTest,LabResultDataAcknowledgementCountUnitTest,LabResultDataTimestampUnitTest,LabResultDataUnitTest,LabViewerAndPreviewJspIntegrationTest,LegacyLabInboxDaoUnitTest,LocaleUtilsDefaultBundleUnitTest,LocaleUtilsResolveBundleLocaleUnitTest,LogReportJspIntegrationTest,LoginFilterUnitTest,MEDITECHHandlerUnitTest,MSPReconcileHistoryUnitTest,MSPReconcileUpdateStatUnitTest,ManageDocument2ActionTest,MessageHandlerUnitTest,NotesServiceDraftAccessUnitTest,NotesServiceEncounterTypeIsolationUnitTest,NotesServiceEndpointTest,NotesServiceNewNoteResponseUnitTest,NotesServiceUnitTest,OnRaSummaryViewModelAssemblerUnitTest,PatientSearchPrefillJspIntegrationTest,PreventionDataExtLookupUnitTest,PreventionDataExtensionLookupUnitTest,PreventionDataRetiredCodeLookupUnitTest,PreventionDataTypeCheckUnitTest,PreventionDataWriteIntegrationTest,PreventionManagerUnitTest,PreventionPageDataUnitTest,PreventionReportingJspIntegrationTest,PreventionTagUnitTest,PreventionsSummaryPrecisionUnitTest,PreventionsSummaryUnreadableUnitTest,PrintPDF2ActionTest,ProEditColour2ActionUnitTest,ProEditFaxNum2ActionUnitTest,ProviderAddRoleJspButtonValuesUnitTest,ProviderAddRoleJspIntegrationTest,ProviderAddRoleWriteUnitTest,ProviderInboxRoutingDaoIntegrationTest,RenalDosingInputUnitTest,RxDrugDataAllergyResultUnitTest,RxDrugDataAtcClassAllergyUnitTest,RxDrugDataComponentStrengthUnitTest,RxDrugDataMonographNullUnitTest,ScheduleSessionEndedRegressionTest,SessionEndedDuringRequestUnitTest,SigInterpretationUnitTest,StagedSigStateMachineUnitTest,TicklerDocsDaoIntegrationTest,TicklerManagerUnitTest,UnauthenticatedRejectionResolverUnitTest,UserAdminTargetValidatorIntegrationTest,VaccineCatalogue2ActionUnitTest,ViewOnGenRaSummary2ActionUnitTest,WLWaitingListConcurrencyUnitTest,WLWaitingListNoteLengthActionUnitTest,WLWaitingListUpdateRecordUnitTest,WLWaitingListUtilNoteLengthUnitTest",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BcBillStaging.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 94.73684210526316,
+      "executableLines": 165,
+      "sourceBlob": "5377553b9eb98db7a7cd9939f528c3d16068c1e2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BcCorrectionStaging.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 94.44444444444444,
+      "executableLines": 42,
+      "sourceBlob": "330e946efca8a18eac9c239b6ecc12c80e024b21"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BillingCreateBilling2Action.java": {
+      "lines": 59.45945945945946,
+      "instructions": 49.30232558139535,
+      "branches": 36.36363636363637,
+      "executableLines": 454,
+      "sourceBlob": "bb4b08f6d91d160f0584f8a75993f6fd39aa2f9d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BillingSaveBilling2Action.java": {
+      "lines": 100.0,
+      "instructions": 99.4579945799458,
+      "branches": 90.0,
+      "executableLines": 443,
+      "sourceBlob": "8a354c430921c8a54adf7192426b7c2429980c09"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormPrintPDFUtil.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 102,
+      "sourceBlob": "c4c9ed68b56ca1613fb7e816c9a17ebe9c2fff18"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayAllergy2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 44,
+      "sourceBlob": "da559fa5f4c4e58012bf063554d77cc88fd1eb21"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayDocs2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 94,
+      "sourceBlob": "b202a95a74be9ab472f3ebb44af5e89a432d8fb6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/sec/SessionEndedDuringRequest.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 26,
+      "sourceBlob": "5eebfdd431cb28049e673616a3cee08547c3057a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/sec/UnauthenticatedRejectionResolver.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 78,
+      "sourceBlob": "5cb59f8e0d242a88cf7f0fc6e9247781ead6da50"
+    }
+  }
+}

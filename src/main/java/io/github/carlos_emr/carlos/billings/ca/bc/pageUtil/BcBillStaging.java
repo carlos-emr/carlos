@@ -198,10 +198,24 @@ public final class BcBillStaging {
      * bill's key, or when its session has ended.
      */
     public static void save(HttpServletRequest request, BillingSessionBean bill) {
+        storeStep(request, bill, false);
+    }
+
+    /**
+     * Restages an "Another Bill" after commit only if Continue has not replaced the reviewed
+     * revision. The check and store share the session mutex. A plain final save still calls finish.
+     *
+     * @return true if a newer draft was preserved
+     */
+    static boolean keepNewerDraftAfterSave(HttpServletRequest request, BillingSessionBean bill) {
+        return storeStep(request, bill, true);
+    }
+
+    private static boolean storeStep(HttpServletRequest request, BillingSessionBean bill, boolean afterCommit) {
         Object key = request.getAttribute(KEY_ATTRIBUTE);
         HttpSession session = request.getSession(false);
         if (session == null || !(key instanceof String k) || !isKey(k)) {
-            return;
+            return false;
         }
         try {
             synchronized (WebUtils.getSessionMutex(session)) {
@@ -209,6 +223,10 @@ public final class BcBillStaging {
                 // request dropped in the meantime stays dropped instead of coming back.
                 String held = heldKey(bills(session), k);
                 if (held != null) {
+                    if (afterCommit && !Long.valueOf(saveStates(session).getOrDefault(held, NEVER_STORED).revision())
+                            .equals(request.getAttribute(REVISION_ATTRIBUTE))) {
+                        return true;
+                    }
                     request.setAttribute(REVISION_ATTRIBUTE, store(session, held, bill));
                 }
             }
@@ -217,6 +235,7 @@ public final class BcBillStaging {
             // with it. After an "Another Bill" save this runs once the bill is committed, so that
             // save must not be turned into an error page.
         }
+        return false;
     }
 
     /**

@@ -28,6 +28,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingHistoryDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
@@ -987,6 +988,24 @@ class BillingSaveBilling2ActionUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldRefuseAnotherBill_whenMandatoryRuleListIsMissing(boolean missingTimeRules) throws Exception {
+        stageSavableBill(1);
+        reviewToken();
+        var rules = createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.BillingServiceDao.class);
+        if (missingTimeRules) {
+            when(rules.findTimeRules()).thenReturn(null);
+        } else {
+            when(rules.findAllConditionRules()).thenReturn(null);
+        }
+
+        assertThat(saveAs("Another Bill")).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(503);
+        verifyNoInteractions(billingmasterDAO, appointmentDao, appointmentArchiveDao);
+        assertThat(revisionOfNamedBill()).isEqualTo(request.getParameter(BcBillStaging.REVISION_PARAMETER));
+    }
+
     @Test
     void shouldRefuseFinalSave_whenMandatoryRulesCannotBeRead() throws Exception {
         request.setMethod("POST");
@@ -1044,6 +1063,36 @@ class BillingSaveBilling2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(receipt).isEqualTo("/carlos/billing/CA/BC/billingView?billing_no=456&billing_no=457&receipt=yes");
         assertThat(response.getRedirectedUrl()).isEqualTo(receipt);
         verify(billingmasterDAO, times(2)).save(any(Billing.class));
+    }
+
+    @Test
+    @DisplayName("Another Bill preserves a concurrent Continue and reports the committed save even on replay")
+    void shouldKeepNewerDraft_whenContinueRunsDuringAnotherBill() throws Exception {
+        stageSavableBill(1);
+        reviewToken();
+        MockHttpServletRequest edit = new MockHttpServletRequest();
+        edit.setSession(request.getSession());
+        edit.setParameter(BcBillStaging.KEY_PARAMETER, request.getParameter(BcBillStaging.KEY_PARAMETER));
+        AtomicReference<String> draftRevision = new AtomicReference<>();
+        doAnswer(invocation -> {
+            BillingSessionBean draft = BcBillStaging.resume(edit);
+            draft.setDx1("FAKE-401");
+            BcBillStaging.save(edit, draft);
+            draftRevision.set(BcBillStaging.revision(edit));
+            ReflectionTestUtils.setField(invocation.getArgument(0, Billing.class), "id", 456);
+            return null;
+        }).when(billingmasterDAO).save(any(Billing.class));
+
+        assertThat(saveAs("Another Bill")).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(revisionOfNamedBill()).isEqualTo(draftRevision.get());
+        assertThat(response.getContentAsString()).contains("Bill saved", "newer draft");
+        nextRequest();
+        assertThat(saveAs("Another Bill")).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(revisionOfNamedBill()).isEqualTo(draftRevision.get());
+        verify(billingmasterDAO, times(1)).save(any(Billing.class));
+        assertThat(BcBillStaging.resume(edit).getDx1()).isEqualTo("FAKE-401");
     }
 
     @Test

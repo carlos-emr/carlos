@@ -294,6 +294,15 @@ class BcBillStagingUnitTest {
     }
 
     @Test
+    void shouldNotReportDraftConflict_whenSessionDisappearsAfterCommit() {
+        MockHttpServletRequest save = new MockHttpServletRequest();
+        save.setAttribute(BcBillStaging.KEY_ATTRIBUTE, open(bill("101")));
+
+        assertThat(BcBillStaging.keepNewerDraftAfterSave(save, bill("101"))).isFalse();
+        assertThat(save.getSession(false)).isNull();
+    }
+
+    @Test
     void shouldStoreAndCloseQuietly_whenTheSessionEndedAfterTheBillWasCommitted() {
         String key = open(bill("101"));
         // A logout in another tab ended the session after the save committed the bill.
