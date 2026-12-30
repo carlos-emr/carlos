@@ -10,6 +10,8 @@ import io.github.carlos_emr.carlos.commn.model.LabPatientPhysicianInfo;
 import io.github.carlos_emr.carlos.commn.model.LabTestResults;
 import io.github.carlos_emr.carlos.commn.model.MdsMSH;
 import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
+import io.github.carlos_emr.carlos.lab.ca.all.parsers.Factory;
+import io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandler;
 import io.github.carlos_emr.carlos.prescript.util.RenalDosingInput;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import java.nio.charset.StandardCharsets;
@@ -303,8 +305,95 @@ class CommonLabTestValuesUnitTest extends CarlosUnitTestBase {
                 .extracting(row -> row.get("result")).containsExactly("4.1");
         assertThat(CommonLabTestValues.findValuesForTest("HL7", 17, "Unnamed test", "")).isEmpty();
         assertThat(CommonLabTestValues.findValuesForTest("HL7", 17, "", "")).isEmpty();
-        // A code is enough: the laboratory may have renamed the test.
-        assertThat(CommonLabTestValues.findValuesForTest("HL7", 17, "Sodium serum", "NA"))
+        // A shared code alone cannot establish a rename, even with just one candidate report.
+        assertThat(CommonLabTestValues.findValuesForTest("HL7", 17, "Sodium serum", "NA")).isEmpty();
+        assertThat(CommonLabTestValues.findValuesForTest("HL7", 17, "Sodium", "NA"))
                 .extracting(row -> row.get("result")).containsExactly("139");
+    }
+
+    private static Hl7TextMessage pathReport(String observations) {
+        var message = new Hl7TextMessage();
+        message.setType("PATHL7");
+        message.setBase64EncodedeMessage(Base64.getEncoder().encodeToString((
+                "MSH|^~\\&|PATHL7|FAKELAB|CARLOS|CLINIC|20261001101500||ORU^R01|FAKE8|P|2.3\r"
+                + "PID|1||9999999999||FAKE^PATIENT||19800102|F\r"
+                + "OBR|1||FAKE8|CHEM^Chemistry|||20261001100000\r"
+                + observations).getBytes(StandardCharsets.UTF_8)));
+        return message;
+    }
+
+    @Test
+    void shouldKeepEachReadingWithItsOwnTimeAndFlag_whenCodesAreReusedAcrossReportsAndOrders() {
+        var messages = createAndRegisterMock(Hl7TextMessageDao.class);
+        when(messages.find(901)).thenReturn(pathReport(
+                "OBX|1|NM|LOC01^Panel B^L||22|y|10-20|H|||F|||20261003101500\r"
+                + "OBX|2|NM|LOC01^Panel A^L||11|x|1-50|N|||F\r"
+                + "OBX|3|NM|LOC02^Panel B^L||99|x|1-50|H|||F\r"
+                + "OBR|2||FAKE9|CHEM^Chemistry|||20261001103000\r"
+                + "OBX|1|NM|LOC01^Panel B^L||17|y|10-20|N|||F|||20261001103000\r"));
+        when(messages.find(902)).thenReturn(pathReport("OBX|1|NM|LOC01^Panel A^L||15|x|1-50|N|||F\r"));
+        when(createAndRegisterMock(MeasurementDao.class).findLabNumbers(17, "LOC01"))
+                .thenReturn(List.of("902", "901"));
+
+        var history = CommonLabTestValues.findTestHistory("HL7", 17, "Panel B", "LOC01");
+        assertThat(history.hasUnmatchedResults()).isTrue();
+        assertThat(history.values()).extracting(row -> row.get("result")).containsExactly("17", "22");
+        assertThat(history.values().getFirst()).containsEntry("lab_no", "901").containsEntry("abn", "N")
+                .containsEntry("collDate", "2026-10-01 10:30:00");
+        assertThat(history.values().getLast()).containsEntry("lab_no", "901").containsEntry("abn", "H")
+                .containsEntry("collDate", "2026-10-01 10:00:00");
+
+        var unknown = CommonLabTestValues.findTestHistory("HL7", 17, "Panel C", "LOC01");
+        assertThat(unknown.hasUnmatchedResults()).isTrue();
+        assertThat(unknown.values()).isEmpty();
+    }
+
+    @Test
+    void shouldUseTheViewerCodeFallbackOnlyForUnnamedResults_whenOtherTestsUseThatCode() {
+        var message = pathReport("OBX|1|NM|LOC01||11|x|1-50|N|||F\r"
+                + "OBX|2|NM|LOC01^Panel B||22|y|10-20|H|||F\r");
+        when(createAndRegisterMock(Hl7TextMessageDao.class).find(901)).thenReturn(message);
+        when(createAndRegisterMock(MeasurementDao.class).findLabNumbers(17, "LOC01")).thenReturn(List.of("901"));
+
+        when(createAndRegisterMock(PatientLabRoutingDao.class).findByDemographicAndLabType(17, "HL7"))
+                .thenReturn(List.of(new PatientLabRouting(901, "HL7", 17)));
+        var choices = CommonLabTestValues.findUniqueLabsForPatientHL7Text("17");
+        assertThat(choices).extracting(choice -> choice.get("testName")).containsExactly("LOC01", "Panel B");
+        var selected = choices.getFirst();
+        var history = CommonLabTestValues.findTestHistory("HL7", 17,
+                (String) selected.get("testName"), (String) selected.get("identCode"));
+        assertThat(history.hasUnmatchedResults()).isTrue();
+        assertThat(history.values()).extracting(row -> row.get("result")).containsExactly("11");
+        assertThat(CommonLabTestValues.findValuesForTest("HL7", 17, "Panel B", "LOC01"))
+                .extracting(row -> row.get("result")).containsExactly("22");
+        assertThat(CommonLabTestValues.findValuesForTest("HL7", 17, "", "LOC01")).isEmpty();
+    }
+
+    @Test
+    void shouldKeepSourceLabels_whenCodedNamesVaryOnlyByTheAutoSuffix() {
+        var messages = createAndRegisterMock(Hl7TextMessageDao.class);
+        when(messages.find(901)).thenReturn(pathReport("OBX|1|NM|NE#^NEUTROPHILS # - AUTO||3|x|1-5|N|||F\r"));
+        when(messages.find(902)).thenReturn(pathReport("OBX|1|NM|NE#^NEUTROPHILS #||4|x|1-5|N|||F\r"));
+        when(createAndRegisterMock(MeasurementDao.class).findLabNumbers(17, "NE#")).thenReturn(List.of("901", "902"));
+        for (String name : List.of("NEUTROPHILS #", "NEUTROPHILS # - AUTO")) {
+            var history = CommonLabTestValues.findTestHistory("HL7", 17, name, "NE#");
+            assertThat(history.hasUnmatchedResults()).isFalse();
+            assertThat(history.values()).extracting(row -> row.get("testName"))
+                    .containsExactly("NEUTROPHILS # - AUTO", "NEUTROPHILS #");
+        }
+    }
+
+    @Test
+    void shouldDistinguishLiteralPlusAndKeepBothLinks_whenAdjacentTestsShareACode() {
+        var message = pathReport("OBX|1|NM|LOC01^K||11|x|1-50|N|||F\r"
+                + "OBX|2|NM|LOC01^K+||4|y|3-5|N|||F\r"
+                + "OBX|3|NM|LOC01^K+||5|y|3-5|N|||F\r");
+        when(createAndRegisterMock(Hl7TextMessageDao.class).find(901)).thenReturn(message);
+        when(createAndRegisterMock(MeasurementDao.class).findLabNumbers(17, "LOC01")).thenReturn(List.of("901"));
+        var handler = Factory.getHandler(message);
+        assertThat(MessageHandler.isSameTestAsRowBefore(handler, 0, 1, "Unnamed test")).isFalse();
+        assertThat(MessageHandler.isSameTestAsRowBefore(handler, 0, 2, "Unnamed test")).isTrue();
+        assertThat(CommonLabTestValues.findValuesForTest("HL7", 17, "K+", "LOC01"))
+                .extracting(row -> row.get("result")).containsExactly("4", "5");
     }
 }

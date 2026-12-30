@@ -1001,17 +1001,18 @@ for (const outcome of ['refused', 'deferred', 'failed', 'no replacement', 'activ
     h.elements.notCPP = {update() {
       if (outcome === 'activated') forms.caseManagementEntryForm = {noteId: {value: '0'}};
     }};
-    Object.assign(h.context, {lostNoteLock: true, fullChart: 'false',
+    Object.assign(h.context, {lostNoteLock: true, fullChart: 'false', ctx: '', chartContext: 'valid',
       changeToView: () => outcome !== 'refused', deferNoteSaveUntilIssues: () => outcome === 'deferred',
       Form: {serialize: () => 'fixture=valid'}, showChartLoadError() {},
     });
+    vm.runInContext(require('./lib/chart-action-url-source').chartActionUrlSource(modernSource), h.context);
     const from = modernSource.indexOf('    function filter(');
     vm.runInContext(modernSource.slice(from, modernSource.indexOf('\n    function ', from + 1)), h.context);
 
     h.context.filter(false, false);
     if (outcome === 'refused' || outcome === 'deferred') assert.equal(h.requests.length, 0);
     else if (outcome === 'failed') h.requests[0].options.onFailure({status: 500});
-    else h.requests[0].options.onSuccess({responseText: 'FAKE chart'});
+    else h.requests[0].options.onSuccess({responseText: 'FAKE chart<!--carlos-chart-panel-end-->'});
 
     assert.equal(h.context.lostNoteLock, outcome !== 'activated');
     assert.equal(forms.caseManagementEntryForm === previous, outcome !== 'activated');

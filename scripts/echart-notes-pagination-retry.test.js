@@ -148,7 +148,7 @@ function setup() {
       dataset: {size: String(notes), offset: String(offset)},
       remove() { delete fragment.marker; },
     };
-    request.options.onComplete();
+    request.options.onComplete({responseText: '<!--carlos-note-batch-end-->\n'});
   }
 
   /** Nothing rendered: a non-2xx (error page, CSRF rejection, 401), or a dropped connection. */

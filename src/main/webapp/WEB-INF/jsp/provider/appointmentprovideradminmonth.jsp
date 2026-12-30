@@ -263,7 +263,7 @@
     int day = Integer.parseInt((request.getParameter("day")).trim());
     String strYear = null, strMonth = null, strDay = null;
     String strDayOfWeek = null;
-    java.util.ResourceBundle prop = ResourceBundle.getBundle("oscarResources", request.getLocale());
+    java.util.ResourceBundle prop = io.github.carlos_emr.carlos.utility.LocaleUtils.getBundle(request.getLocale());
     String[] arrayDayOfWeek = new String[]{prop.getString("provider.appointmentprovideradminmonth.msgSun"),
             prop.getString("provider.appointmentprovideradminmonth.msgMon"),
             prop.getString("provider.appointmentprovideradminmonth.msgTue"),

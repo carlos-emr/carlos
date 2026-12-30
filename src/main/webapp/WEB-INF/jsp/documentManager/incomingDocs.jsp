@@ -226,7 +226,7 @@
                 request, response, out, queueIdStr, pdfDir, request.getParameter("pdfNo"));
         return;
     } catch (io.github.carlos_emr.carlos.documentManager.annotation.BoundedPdfTask.BusyException busy) {
-        errorMessage = java.util.ResourceBundle.getBundle("oscarResources", request.getLocale())
+        errorMessage = io.github.carlos_emr.carlos.utility.LocaleUtils.getBundle(request.getLocale())
                 .getString("dms.incomingDocs.editNotApplied");
     } catch (Exception e) {
         errorMessage = e.getMessage();

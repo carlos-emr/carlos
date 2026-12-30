@@ -5,10 +5,12 @@
 package io.github.carlos_emr.carlos.admin.web;
 
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
+import jakarta.servlet.http.HttpServletRequest;
 import java.nio.file.Path;
 import java.util.Properties;
 import java.util.Vector;
 import org.jsoup.nodes.Document;
+import org.jsoup.nodes.FormElement;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
@@ -20,7 +22,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** The Log Admin Report must not show a failed query as a period without activity. */
+/** Rendering and resubmission of the Security Log Report. */
 @Tag("integration")
 @Tag("admin")
 @DisplayName("Log Admin Report page")
@@ -43,12 +45,16 @@ class LogReportJspIntegrationTest {
         }
     }
 
+    private static void setAdminSession(HttpServletRequest request) {
+        request.getSession().setAttribute("user", "999998");
+        request.getSession().setAttribute("userrole", "admin");
+    }
+
     private static Document page(String language, boolean failed) throws Exception {
         return server.request(PAGE).header("Accept-Language", language)
                 .parameter("startDate", "2026-01-01").parameter("endDate", "2026-01-31")
                 .render(request -> {
-                    request.getSession().setAttribute("user", "999998");
-                    request.getSession().setAttribute("userrole", "admin");
+                    setAdminSession(request);
                     if (failed) {
                         request.setAttribute("reportFailed", Boolean.TRUE);
                     } else {
@@ -70,6 +76,21 @@ class LogReportJspIntegrationTest {
         assertThat(html.select("[role=alert]").text()).contains(words).doesNotContain("???").doesNotContain("''");
         assertThat(html.select("table")).isEmpty();
         assertThat(html.select("form[name=myform] input[name=submit]")).as("the report can be run again").hasSize(1);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"login, login", "admin, admin", "unknown, admin", ", admin"})
+    @DisplayName("an unchanged form submits the same content filter, defaulting to Admin")
+    void shouldPreserveContentType_whenResubmittingTheReport(String content, String expected) throws Exception {
+        var report = server.request(PAGE);
+        if (content != null) {
+            report.post().parameter("content", content);
+        }
+        Document html = report.render(LogReportJspIntegrationTest::setAdminSession).assertOk().document();
+
+        FormElement form = html.expectFirstNode("form[name=myform]", FormElement.class);
+        assertThat(form.formData().stream().filter(field -> field.key().equals("content"))
+                .map(field -> field.value())).containsExactly(expected);
     }
 
     @Test

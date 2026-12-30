@@ -25,9 +25,11 @@ import java.io.File;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
@@ -275,6 +277,73 @@ public final class EFormAssetReferences {
             }
         }
         return names;
+    }
+
+    /**
+     * A save made while bare twins were rewritten (#7128) can contain two expanded routes
+     * for one helper. Remove only the later script's source range so reopening a saved form
+     * does not reserialize unrelated markup or field values.
+     *
+     * @param html saved viewer HTML
+     * @param routePrefix viewer asset route through {@code ?imagefile=}
+     * @return the viewer HTML with duplicate routed scripts removed
+     */
+    public static String withoutDuplicateViewerScripts(String html, String routePrefix) {
+        int first = html.indexOf(routePrefix);
+        if (first < 0 || html.indexOf(routePrefix, first + routePrefix.length()) < 0) {
+            return html;
+        }
+        Document document = Jsoup.parse(html, "", Parser.htmlParser().setTrackPosition(true));
+        List<Element> duplicates = duplicateRouteScripts(document, routePrefix);
+        if (duplicates.isEmpty()) {
+            return html;
+        }
+        StringBuilder result = new StringBuilder(html.length());
+        int previous = 0;
+        for (Element script : duplicates) {
+            Range start = script.sourceRange();
+            Range end = script.endSourceRange();
+            if (start.isTracked() && end.isTracked() && !end.isImplicit() && start.startPos() >= previous) {
+                result.append(html, previous, start.startPos());
+                previous = end.endPos();
+            }
+        }
+        return previous == 0 ? html : result.append(html, previous, html.length()).toString();
+    }
+
+    /** Compare only classic scripts on the current render surface's own asset route. */
+    static List<Element> duplicateRouteScripts(Document document, String routePrefix) {
+        Set<String> loaded = new HashSet<>();
+        List<Element> duplicates = new ArrayList<>();
+        for (Element script : document.select("script[src]")) {
+            String src = script.attr("src").trim();
+            if (!src.startsWith(routePrefix) || !isExecutableScript(script) || script.hasAttr("nomodule")
+                    || script.closest("template, noscript") != null) {
+                continue;
+            }
+            String name = routedScriptName(src.substring(routePrefix.length()));
+            if (!name.isEmpty() && !loaded.add(name)) {
+                duplicates.add(script);
+            }
+        }
+        return duplicates;
+    }
+
+    /**
+     * Match the servlet's imagefile parameter. Unlike a marker, a resolved query spells a
+     * space as + or %20 and a literal plus as %2B. Leave ambiguous addresses alone.
+     */
+    private static String routedScriptName(String reference) {
+        int fragment = reference.indexOf('#');
+        String value = fragment < 0 ? reference : reference.substring(0, fragment);
+        if (value.contains("&")) {
+            return "";
+        }
+        try {
+            return URLDecoder.decode(value, StandardCharsets.UTF_8);
+        } catch (IllegalArgumentException _) {
+            return "";
+        }
     }
 
     /**
