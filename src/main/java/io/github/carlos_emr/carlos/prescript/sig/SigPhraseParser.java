@@ -59,6 +59,8 @@ final class SigPhraseParser {
     private static final List<Entry> DIRECTION_BOUNDARIES_AND_REMARKS = List.of(
             SeparatorRules.SENTENCE_END_SPEC.in(Phase.DIRECTION_BOUNDARIES_AND_REMARKS),
             SeparatorRules.LIST_NUMBER_SPEC.in(Phase.DIRECTION_BOUNDARIES_AND_REMARKS),
+            PharmacyRules.PACKAGE_LABEL_SPEC.in(Phase.DIRECTION_BOUNDARIES_AND_REMARKS),
+            PharmacyRules.RENEWAL_SPEC.in(Phase.DIRECTION_BOUNDARIES_AND_REMARKS),
             PharmacyRules.REGISTRATION_NUMBER_SPEC.in(Phase.DIRECTION_BOUNDARIES_AND_REMARKS),
             ChangeRules.ON_AND_OFF_SPEC.in(Phase.DIRECTION_BOUNDARIES_AND_REMARKS),
             SeparatorRules.LIST_IN_REMARK_SPEC.in(Phase.DIRECTION_BOUNDARIES_AND_REMARKS),
@@ -353,6 +355,9 @@ final class SigPhraseParser {
         PassedText passed = new PassedText(scan);
         PhraseBorders borders = new PhraseBorders(scan);
         int i = 0;
+        if (ProductNames.competingNames(tokens)) {
+            scan.doubt(SigDoubt.UNCONFIRMED_AMOUNT, 0, 2);
+        }
         int started = tokens.size();
         while (!tokens.isEnd(i)) {
             scan.moveTo(i);

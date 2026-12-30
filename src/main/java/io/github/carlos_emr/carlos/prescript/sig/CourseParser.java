@@ -365,6 +365,7 @@ final class CourseParser {
                 || !introduced && tokens.is(at, "before", "after", "prior")
                 || !introduced && tokens.is(at, "on") && (tokens.isEnd(at + 1) || tokens.is(at + 1, "."));
         return !other && (introduced || tokens.isEnd(at) || tokens.in(at, AFTER_BARE_LENGTH) || afterRemaining(at) > at
+                || tokens.isFrench() && tokens.is(at, "at") && tokens.is(at + 1, "renew")
                 || tokens.is(at, "x") && course(at, false) != null                  // "1 week x 84 days"
                 // "7 days 30 days", "7 days 2 refills"
                 || tokens.isNumber(at) && length(at, true) != null

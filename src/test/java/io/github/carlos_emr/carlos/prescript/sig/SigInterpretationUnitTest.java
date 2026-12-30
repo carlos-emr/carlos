@@ -32,6 +32,59 @@ import static org.assertj.core.api.Assertions.assertThat;
 class SigInterpretationUnitTest {
 
     @Test
+    void shouldPreserveCompetingNames_whenEitherProductIsSelected() {
+        String dose = " 5 milligrammes 1 comprimé chaque matin pendant 3 mois";
+        for (String name : new String[]{"", "Corvasal", "Coversyl", "other"}) {
+            ProductContext product = name.isEmpty() ? ProductContext.EMPTY
+                    : new ProductContext("TABLET", "5 mg", "mg", "", false, name);
+            ParsedSig answer = SigParser.parse("Corvasal\tCoversyl" + dose, product);
+            assertThat(answer.suggestedQuantityText()).as(name).isEmpty();
+            assertThat(answer.unreadText()).isEqualTo("Corvasal\tCoversyl");
+            assertThat(answer.action()).isEqualTo(ParsedSig.Action.REVIEW);
+            assertThat(answer.administrationFrequency()).isEmpty();
+            assertThat(answer.administrationMax().isZero()).isTrue();
+        }
+        for (String name : new String[]{"Coversyl", "acide folique", "Coversyl perindopril"}) {
+            assertThat(SigParser.parse(name + dose, ProductContext.EMPTY).suggestedQuantity()).as(name).isEqualTo(90);
+        }
+        assertThat(SigParser.parse("Coversyl molsidomine" + dose, ProductContext.EMPTY)
+                .suggestedQuantityText()).isEmpty();
+    }
+
+    @Test
+    void shouldCountVolumeOnly_whenASeparateBottleLabelPrecedesTheDose() {
+        String sig = "solution buvable flacon de 60 millilitres 1 millilitre par jour pendant 3 semaines";
+        for (ProductContext product : new ProductContext[]{ProductContext.EMPTY,
+                new ProductContext("ORAL SOLUTION", "1 mg/ml", "ml", "", false, "Risperdal")}) {
+            ParsedSig answer = SigParser.parse(sig, product);
+            assertThat(answer.suggestedQuantityText()).isEqualTo("21");
+            assertThat(answer.quantityUnit()).isEqualToIgnoringCase("ml");
+            assertThat(answer.administrationMin().sameValue(ExactAmount.ONE)).isTrue();
+        }
+        assertThat(SigParser.parse("60 ml 1 ml par jour pendant 3 semaines", ProductContext.EMPTY)
+                .suggestedQuantityText()).isEmpty();
+        assertThat(SigParser.parse(sig, new ProductContext("ORAL SOLUTION", "1 mg/ml", "ml", "bottle", false, ""))
+                .suggestedQuantityText()).isEmpty();
+    }
+
+    @Test
+    void shouldDistinguishASeparateRenewalFromASecondAdministration() {
+        String course = "1 sachet le soir 1 mois à renouveler ";
+        for (String number : new String[]{"1", "2"}) {
+            ParsedSig supply = SigParser.parse(course + number + " fois", ProductContext.EMPTY);
+            assertThat(supply.suggestedQuantityText()).isEqualTo("30");
+            assertThat(supply.duration()).isEqualTo("1");
+            assertThat(supply.durationUnit()).isEqualTo("M");
+        }
+        ParsedSig repeat = SigParser.parse("1 injection aujourd’hui à renouveler dans 6 mois", ProductContext.EMPTY);
+        assertThat(repeat.suggestedQuantityText()).isEmpty();
+        assertThat(repeat.unreadText()).isEqualTo("à renouveler dans 6 mois");
+        assertThat(SigParser.parse("1 spray à renouveler toutes les 2 minutes si la crise", ProductContext.EMPTY)
+                .suggestedQuantityText()).isEmpty();
+    }
+
+
+    @Test
     void shouldCountOnlyTheDaysLeft_whenTheOrdinalStartAndCourseEndAgree() {
         String first = "1 comprimé matin midi et soir le premier jour puis 1 comprimé matin et soir le deuxième jour puis ";
         String last = "à partir du troisième jour 1 comprimé par jour pour un total de 10 jours";

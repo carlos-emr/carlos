@@ -269,6 +269,9 @@ final class FrenchWords {
         if (word.equals("inclus") && tokens.is(i - 2, "jour") && tokens.isNumber(i - 1)) {
             return "inclusive";
         }
+        if (word.equals("renouveler") && tokens.is(i - 1, "à")) {
+            return "renew";
+        }
         if (word.equals("tout") && tokens.is(i + 1, "le") && tokens.is(i + 2, "traitement")) {
             return "all";
         }

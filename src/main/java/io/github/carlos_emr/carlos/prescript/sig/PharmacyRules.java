@@ -47,6 +47,10 @@ final class PharmacyRules {
             "repeat", "r", "code");
     private static final Set<String> GIVE_WORDS = Set.of("give", "provide", "prescribe");
 
+    static final Spec PACKAGE_LABEL_SPEC = PhraseRuleTable.specOn("PharmacyRules.packageLabel",
+            PharmacyRules::packageLabel, SigToken.Kind.NUMBER);
+    static final Spec RENEWAL_SPEC = PhraseRuleTable.specWords("PharmacyRules.renewal",
+            PharmacyRules::renewal, "at");
     static final Spec REGISTRATION_NUMBER_SPEC = PhraseRuleTable.specWords("PharmacyRules.registrationNumber",
             PharmacyRules::registrationNumber, REGISTRATION_WORDS);
     static final Spec TOTAL_COUNT_SPEC = PhraseRuleTable.specWordsAnd("PharmacyRules.totalCount",
@@ -390,6 +394,39 @@ final class PharmacyRules {
         }
         scan.openNegatedNote();
         return number + 1;
+    }
+
+    /** A bottle label may precede a distinct measured dose. Never turn package capacity into a dose. */
+    static int packageLabel(SigPhraseScan scan, int i) {
+        SigTokens tokens = scan.tokens;
+        if (scan.hasStarted() || !tokens.is(i - 2, "flacon", "bottle") || !tokens.is(i - 1, "of")
+                || !tokens.isNumber(i) || tokens.at(i).value().isZero() || tokens.isNumber(i - 3)) {
+            return NOT_MINE;
+        }
+        DoseUnit.Written size = DoseUnit.of(tokens.at(i + 1).word());
+        int at = tokens.skip(i + 2, ",", "take", "give");
+        PhraseMatch<Dose> dose = scan.doses.dose(at);
+        return size != null && size.unit() == DoseUnit.MILLILITRE && size.scale() == 1 && dose != null
+                && dose.phrase().unit() == DoseUnit.MILLILITRE ? i + 2 : NOT_MINE;
+    }
+
+    /** Only a terminal refill count on a scheduled month-long course describes a later fill. */
+    static int renewal(SigPhraseScan scan, int i) {
+        SigTokens tokens = scan.tokens;
+        if (!tokens.isFrench() || !tokens.is(i, "at") || !tokens.is(i + 1, "renew") || !scan.hasStarted()) {
+            return NOT_MINE;
+        }
+        Course course = scan.last(Course.class);
+        boolean scheduled = course != null && course.unitDays() == 30 && !scan.hasSteps()
+                && scan.has(Schedule.class) && !scan.has(SigPhrase.AsNeeded.class) && !scan.isConditional();
+        if (scheduled && tokens.isNumber(i + 2) && tokens.at(i + 2).wholeValue() > 0 && tokens.is(i + 3, "times")
+                && (tokens.isEnd(i + 4) || tokens.endsSentence(i + 4))) {
+            return i + 4;
+        }
+        int next = tokens.is(i + 2, "in") && tokens.isNumber(i + 3)
+                && tokens.in(i + 4, SigVocabulary.DAYS_IN.keySet()) ? i + 5 : i + 2;
+        scan.doubt(SigDoubt.BOUNDARY_WORDS, i, next);
+        return next;
     }
 
     /** {@code dispense weekly}, {@code blister pack}: words for the pharmacy. */
