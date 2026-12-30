@@ -271,21 +271,18 @@ public class Download2Action extends ActionSupport {
 
     public String download() throws Exception {
         List<BigInteger> ids = getResourceIds(request);
-        Collections.sort(ids);
-        if (ids.isEmpty()) {
-            addActionError(getText("resourceAction.getResourceList.fault", new String[]{"No resource selected for download."}));
-            return SUCCESS;
-        }
-
         shownUntilFinished(SESSION_KEY_AUTO_ERRORS).forEach(this::addActionError);
         shownUntilFinished(SESSION_KEY_AUTO_NOTICES).forEach(this::addActionMessage);
         List<DetailDataCustom> resourceList = ActionUtils.getResourceList(request);
-        DetailDataCustom requested = resourceList == null ? null : resourceList.stream()
+        // The automatic page posts one file per checkpoint. Only userDownload supports a selection.
+        DetailDataCustom requested = resourceList == null || ids.size() != 1 ? null : resourceList.stream()
                 .filter(resource -> resource.getResourceID().equals(ids.getFirst())).findFirst().orElse(null);
         if (requested == null) {
-            // The list ended with its last file, an error or the session. Without it nothing says for
-            // which billing number the file is.
-            endAutomaticDownload();
+            if (resourceList == null) {
+                endAutomaticDownload();
+            } else {
+                reportAndEndAutomaticDownload(resourceList, null);
+            }
             addActionError(getText("resourceAction.download.listEnded"));
             return ERROR;
         }
@@ -298,11 +295,11 @@ public class Download2Action extends ActionSupport {
 
             //----------start to save file
             for (DownloadData d : downloadResult.getData()) {
-                if (d == null || d.getContent() == null) continue;
-                String notice = saveInInbox(d);
-                if (requested.getResourceID().equals(d.getResourceID())) {
-                    savedThisStep = requested;
+                if (d == null || d.getContent() == null || !requested.getResourceID().equals(d.getResourceID())) {
+                    continue;
                 }
+                String notice = saveInInbox(d);
+                savedThisStep = requested;
                 if (notice != null) {
                     addActionMessage(notice);
                     showUntilFinished(SESSION_KEY_AUTO_NOTICES, notice);

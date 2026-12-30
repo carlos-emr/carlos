@@ -214,6 +214,48 @@ class Download2ActionAutomaticDownloadUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldRejectMultipleIdsBeforeSaving_whenAnAutomaticStepPostsSeveralFiles() throws Exception {
+        mailboxes.get(FIRST_NUMBER).holds(3, 2, 1);
+        post(open().next());
+
+        Page failed = submit(Map.of("method", "download", "resourceId", "2"),
+                action -> ((MockHttpServletRequest) action.request).addParameter("resourceId", "3"));
+
+        assertThat(failed.errors()).containsExactly(texts.getProperty("resourceAction.download.listEnded"));
+        assertThat(failed.next()).isNull();
+        assertThat(failed.saved()).isEqualTo(1L);
+        assertThat(failed.remaining()).isEqualTo(2L);
+        assertThat(inboxFiles()).containsExactly("FAKE1.txt");
+        assertThat(Files.readAllLines(inbox.resolve(CHECKPOINT))).containsExactly(FIRST_NUMBER + "=1");
+        assertThat(openAndDownloadAll().saved()).isEqualTo(2L);
+    }
+
+    @Test
+    void shouldSaveOnlyTheRequestedFile_whenTheReplyIncludesAnUnexpectedDocument() throws Exception {
+        Mailbox mailbox = mailboxes.get(FIRST_NUMBER).holds(1);
+        when(mailbox.delegate.download(List.of(BigInteger.ONE)))
+                .thenReturn(mailbox.download(List.of(BigInteger.TWO, BigInteger.ONE)));
+
+        Page last = openAndDownloadAll();
+
+        assertThat(last.saved()).isEqualTo(1L);
+        assertThat(inboxFiles()).containsExactly("FAKE1.txt");
+        assertThat(Files.readAllLines(inbox.resolve(CHECKPOINT))).containsExactly(FIRST_NUMBER + "=1");
+    }
+
+    @Test
+    void shouldAllowMultipleIds_whenTheUserSelectsSeveralFilesManually() throws Exception {
+        mailboxes.get(FIRST_NUMBER).holds(2, 1);
+
+        Page last = submit(Map.of("method", "userDownload", "resourceId", "1"),
+                action -> ((MockHttpServletRequest) action.request).addParameter("resourceId", "2"));
+
+        assertThat(last.errors()).isEmpty();
+        assertThat(last.saved()).isNull();
+        assertThat(inboxFiles()).containsExactly("FAKE1.txt", "FAKE2.txt");
+    }
+
+    @Test
     void shouldStillDownloadTheNextFile_whenAPageIsSentTwice() throws Exception {
         mailboxes.get(FIRST_NUMBER).holds(3, 2, 1);
         open();
@@ -350,6 +392,7 @@ class Download2ActionAutomaticDownloadUnitTest extends CarlosUnitTestBase {
                     .thenAnswer(call -> mailboxes.get(call.<String>getArgument(0)).delegate);
             var action = spy(new Download2Action());
             configureAction.accept(action);
+            doAnswer(call -> texts.getProperty(call.getArgument(0))).when(action).getText(anyString());
             doAnswer(call -> new MessageFormat(texts.getProperty(call.getArgument(0)))
                     .format(call.<String[]>getArgument(1))).when(action).getText(anyString(), any(String[].class));
             action.execute();
