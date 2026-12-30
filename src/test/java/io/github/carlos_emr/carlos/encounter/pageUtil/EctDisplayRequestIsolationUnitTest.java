@@ -372,6 +372,30 @@ class EctDisplayRequestIsolationUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    @Test
+    void shouldDropDeletedVisitOnRefreshAndKeepThePanelHeading() throws Exception {
+        when(security.hasPrivilege(login, "_eChart", "r", "101")).thenReturn(true);
+        Appointment visit = appointment(101, "A11111");
+        when(appointments.find(Integer.valueOf(9001))).thenReturn(visit);
+        MockHttpServletRequest first = request("101", "9001");
+        first.setParameter("hC", "ABCDEF");
+        first.setParameter("userName", "invalid\nname");
+        try (var moduleSecurity = mockConstruction(SecurityManager.class,
+                (mock, context) -> when(mock.hasReadAccess(anyString(), anyString())).thenReturn(true))) {
+            assertThat(execute(first, new MockHttpServletResponse()).loaded.appointmentNo).isEqualTo("9001");
+            visit.setStatus("D");
+
+            MockHttpServletRequest refresh = reloadRequest(((NavBarDisplayDAO) first.getAttribute("DAO")).getReloadUrl());
+            refresh.setParameter("cmd", "measurements");
+            assertThat(refresh.getParameter("appointmentNo")).isEqualTo("9001");
+            RecordingDisplay panel = execute(refresh, new MockHttpServletResponse());
+            assertThat(panel.loaded.appointmentNo).isEqualTo("0");
+            assertThat(panel.loaded.curProviderNo).isEqualTo("999998");
+            assertThat(panel.loaded.userName).isEqualTo("Synthetic Provider");
+            assertThat(((NavBarDisplayDAO) refresh.getAttribute("DAO")).getHeadingColour()).isEqualTo("ABCDEF");
+        }
+    }
+
     @ParameterizedTest
     @CsvSource({"missing,false", "missing,true", "foreign,false", "foreign,true", "deleted,false", "deleted,true"})
     void shouldDropTheAppointment_whenItIsUnavailable(String reason, boolean explicit) throws Exception {
