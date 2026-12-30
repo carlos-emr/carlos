@@ -127,7 +127,9 @@ function checkBalance(report, format, repType, claim, name, expected) {
     h.assert(balance === expected, `${label}: expected balance ${expected}, got ${balance}`);
   } else {
     // Compare both currency fields so the billed amount cannot stand in for a missing balance.
-    const amounts = row.trim().split(/\s+/).filter(field => /\.\d{2}$/.test(field)).map(field => field.replace(/^\$/, ''));
+    // Java prints ¤ when the default locale has no country. Strip only the currency symbol, keeping any sign.
+    const amounts = row.trim().split(/\s+/).filter(field => /\.\d{2}$/.test(field))
+      .map(field => field.replace(/^\p{Sc}/u, ''));
     const wanted = invoice ? [CLAIMS[name].amount, expected] : [expected];
     h.assert(amounts.join(' ') === wanted.join(' '), `${label}: expected amounts ${wanted}, got ${amounts}`);
   }
