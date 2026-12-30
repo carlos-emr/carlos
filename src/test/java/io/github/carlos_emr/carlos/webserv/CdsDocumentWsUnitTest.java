@@ -47,6 +47,7 @@ class CdsDocumentWsUnitTest extends CarlosSoapTestBase {
     protected Object getServiceBean() {
         metadata = unfiledDocumentFixtures();
         var security = mock(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class);
+        when(security.readOnlySnapshot(any(), any())).thenCallRealMethod();
         when(security.hasPrivilege(
                         any(LoggedInInfo.class), eq("_edoc"), eq("r"), nullable(String.class)))
                 .thenReturn(true);
