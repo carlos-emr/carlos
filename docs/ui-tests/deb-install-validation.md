@@ -984,10 +984,15 @@ medication list remains a FAIL. The Docker helper writes this export to
 `/root/suite-env.sh`. Keep the package default off; on an existing manual
 validation install, restore the original property value and restart when done.
 
-Restart once after loading so nothing serves from a pre-load cache:
+Restart once after loading so nothing serves from a pre-load cache. Once CARLOS
+is serving again, repeat the health check. Its live lookup initializes DrugRef
+after the restart. On a cold install this can take longer than the five seconds
+allowed by the browser page's verify request. The Docker helper makes a bounded
+read-only DrugRef call before starting the same browser check.
 
 ```bash
 lxc exec carlos-test -- carlos-ctl restart
+lxc exec carlos-test -- carlos-ctl check
 ```
 
 ### Checks that need their own fixture
