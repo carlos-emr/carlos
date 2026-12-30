@@ -391,8 +391,15 @@ final class CourseParser {
      * @param i int position
      * @return PhraseMatch the length, or {@code null}
      */
-    PhraseMatch<Course> hours(int i) {
+    PhraseMatch<Course> hours(int i, boolean hourly) {
         AmountParser.Range count = tokens.is(i, "x", "for", "over", "during") ? amounts.range(i + 1) : null;
+        if (hourly && count != null && count.whole() > 0 && tokens.in(count.next(), SigVocabulary.HOUR_WORDS)) {
+            int at = tokens.skip(count.next() + 1, ",");
+            if (tokens.is(at, "first") && tokens.is(at + 1, "at") && tokens.is(at + 2, "start")) {
+                ExactAmount days = ExactAmount.of(count.whole()).dividedBy(ExactAmount.of(HOURS_A_DAY));
+                return new PhraseMatch<>(Course.of(days, 1), at + 3);
+            }
+        }
         boolean days = count != null && tokens.in(count.next(), SigVocabulary.HOUR_WORDS)
                 && count.whole() >= HOURS_A_DAY
                 && count.whole() % HOURS_A_DAY == 0;

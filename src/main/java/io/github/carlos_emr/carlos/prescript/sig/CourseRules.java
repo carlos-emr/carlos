@@ -54,6 +54,8 @@ final class CourseRules {
     private static final Set<String> FIRST_DAY_WORDS = Set.of("on", "the", "for");
     private static final Set<String> DIVIDED_WORDS = Set.of("divided", "split", "div");
 
+    static final Spec REST_DAY_SPEC = PhraseRuleTable.specWords("CourseRules.restDay",
+            CourseRules::restDay, "rest");
     static final Spec ORDINAL_DAY_SPEC = PhraseRuleTable.specWords("CourseRules.ordinalDay",
             CourseRules::ordinalDay, "the", "at", "of");
     static final Spec LENGTH_OF_ALL_STEPS_SPEC = PhraseRuleTable.specAny("CourseRules.lengthOfAllSteps",
@@ -153,6 +155,27 @@ final class CourseRules {
         }
         scan.enter(Mode.DOSING);
         return length;
+    }
+
+    /** A numbered rest day completes each cycle, including the final one. "Twice more" excludes the first. */
+    static int restDay(SigPhraseScan scan, int i) {
+        SigTokens tokens = scan.tokens;
+        if (!tokens.is(i, "rest") || !tokens.is(i + 1, "day") || !tokens.isNumber(i + 2)
+                || !(scan.lastBeforeJoint() instanceof Course course) || !course.eachDay()) {
+            return NOT_MINE;
+        }
+        int at = tokens.skip(i + 3, ",");
+        int more = tokens.is(at + 3, "twice") ? 2 : tokens.is(at + 3, "once") ? 1 : 0;
+        boolean repeat = tokens.is(at, "repeat") && tokens.is(at + 1, "this", "the") && tokens.is(at + 2, "cycle")
+                && more > 0 && tokens.is(at + 4, "more");
+        if (repeat && !scan.hasSteps() && !scan.has(SigPhrase.Cycles.class)
+                && tokens.at(i + 2).wholeValue() == course.days().wholeValue() + 1
+                && scan.cycles.lastDayBefore(i) == course.days().wholeValue()) {
+            scan.add(new SigPhrase.DaysOff(1));
+            return scan.dosing(new SigPhrase.Cycles(1 + more), at + 5);
+        }
+        scan.doubt(SigDoubt.BOUNDARY_WORDS, i, i + 3);
+        return i + 3;
     }
 
     /** {@code then 7 days off}. */
@@ -349,6 +372,19 @@ final class CourseRules {
             scan.doubt(SigDoubt.LENGTH_OPEN, i);                                   // "x 3 days, then daily until day 10"
         }
         int leftOut = last ? 0 : scan.cycles.daysLeftOut(i);
+        if (leftOut < 0 && leftOut != CycleParser.NOT_COUNTED && scan.last(Course.class) != null) {
+            int first = scan.tokens.is(i, "on") ? i + 2 : i + 1;
+            int offset = scan.tokens.at(first).wholeValue() - 1;
+            int start = scan.tokens.clauseStart(i);
+            Course before = scan.last(Course.class);
+            if (offset > 0 && before.eachDay() && before.days().wholeValue() == offset - leftOut) {
+                // "days 1-3. Also ... days 2-4" has four elapsed days. The overlap is deliberate only with addition.
+                if (scan.tokens.is(start, "also") && scan.doses.opensDose(start + 1) && !scan.hasSteps()) {
+                    return scan.dosing(days.phrase().startingAfter(offset), days.next());
+                }
+                scan.doubt(SigDoubt.BOUNDARY_WORDS, i, days.next());
+            }
+        }
         if (Math.abs(leftOut) == 1) {
             scan.doubt(SigDoubt.LENGTHS_DIFFER, i);                                // "days 1-3, 1 tab BID days 5-7"
         }
@@ -569,7 +605,8 @@ final class CourseRules {
         course = course == null ? shortLength(scan, i) : course;
         // "q6h x 48 hours", "q6h prn x 48 hours"
         boolean hours = course == null && isAfterSchedule(scan) && !scan.product.is(ProductForm.Trait.PATCH);
-        course = hours ? scan.courses.hours(i) : course;
+        Schedule schedule = hours ? scan.last(Schedule.class) : null;
+        course = hours ? scan.courses.hours(i, schedule != null && schedule.isHourly()) : course;
         if (course != null && scan.tokens.is(i - 1, "until", "till", "til")) {
             scan.doubt(SigDoubt.LENGTH_OPEN, i);                                   // "until 36 weeks"
             return course.next();

@@ -32,6 +32,35 @@ import static org.assertj.core.api.Assertions.assertThat;
 class SigInterpretationUnitTest {
 
     @Test
+    void shouldAlignOverlappingDays_onlyWhenTheAdditionalDoseIsExplicit() {
+        String before = "1 tab each morning days 1-3. ";
+        String later = "1 at night days 2-4";
+        ParsedSig combined = SigParser.parse(before + "Also " + later, ProductContext.EMPTY);
+        assertThat(combined.suggestedQuantityText()).isEqualTo("6");
+        assertThat(combined.duration()).isEqualTo("4");
+        assertThat(combined.administrationFrequency()).isEmpty();
+        assertThat(SigParser.parse(before + later, ProductContext.EMPTY).suggestedQuantityText()).isEmpty();
+        assertThat(SigParser.parse(before + "Also " + later + ". Max 1 tab per day", ProductContext.EMPTY)
+                .suggestedQuantityText()).isEmpty();
+    }
+
+    @Test
+    void shouldPreserveRestAndElapsedTime_whenTheScheduleDeterminesAllEvents() {
+        String course = "1 tab daily days 1-2, rest day ";
+        String cycles = ", repeat this cycle twice more";
+        ParsedSig rest = SigParser.parse(course + "3" + cycles, ProductContext.EMPTY);
+        assertThat(rest.suggestedQuantityText()).isEqualTo("6");
+        assertThat(rest.duration()).isEqualTo("9");
+        assertThat(SigParser.parse(course + "4" + cycles, ProductContext.EMPTY).suggestedQuantityText()).isEmpty();
+        ParsedSig hourly = SigParser.parse("1 tab q8h for 36 h, first at start", ProductContext.EMPTY);
+        assertThat(hourly.suggestedQuantityText()).isEqualTo("5");
+        assertThat(hourly.duration()).isEqualTo("1.5");
+        assertThat(SigParser.parse("1 tab morning and evening for 36 h", ProductContext.EMPTY)
+                .suggestedQuantityText()).isEmpty();
+    }
+
+
+    @Test
     void shouldPreserveCompetingNames_whenEitherProductIsSelected() {
         String dose = " 5 milligrammes 1 comprimé chaque matin pendant 3 mois";
         for (String name : new String[]{"", "Corvasal", "Coversyl", "other"}) {

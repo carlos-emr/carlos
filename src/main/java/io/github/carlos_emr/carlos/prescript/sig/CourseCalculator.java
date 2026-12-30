@@ -111,7 +111,8 @@ final class CourseCalculator {
         List<ExactAmount> ends = new ArrayList<>();
         DayOfWeek firstDay = null;
         for (SigReading.Step step : reading.steps()) {
-            start = step.alongside() ? start : days;
+            start = step.course() != null && step.course().offset() > 0 ? ExactAmount.of(step.course().offset())
+                    : step.alongside() ? start : days;
             int offset = start.wholeValue();
             offsets.add(offset);
             starts.add(start);
