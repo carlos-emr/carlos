@@ -51,7 +51,7 @@
     </c:if>
 
     <form action="${pageContext.request.contextPath}/admin/GstControl" method="post">
-        GST:<br>
+        <label for="gstPercent">GST:</label><br>
         <div class="input-group">
             <%-- Submit the full value for validation. Truncating 100.5 would save 100. --%>
             <input type="text" class="form-control" inputmode="numeric" id="gstPercent" name="gstPercent"

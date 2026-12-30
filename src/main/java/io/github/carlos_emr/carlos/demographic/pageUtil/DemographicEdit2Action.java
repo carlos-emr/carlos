@@ -35,6 +35,7 @@ import io.github.carlos_emr.carlos.commn.dao.DemographicCustDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtArchiveDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
+import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.dao.ScheduleTemplateCodeDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
@@ -49,6 +50,7 @@ import io.github.carlos_emr.carlos.commn.model.LookupListItem;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.ProviderPreference;
 import io.github.carlos_emr.carlos.demographic.data.ProvinceNames;
+import io.github.carlos_emr.carlos.encounter.pageUtil.EncounterPatientContext;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
@@ -162,6 +164,18 @@ public class DemographicEdit2Action extends ActionSupport {
             }
         }
         return NONE;
+    }
+
+    /** A stale schedule link should still open the chart, without a visit. */
+    private static String appointmentForChart(HttpServletRequest request, String demographicNo) {
+        String[] values = request.getParameterValues("appointment");
+        // IncomingEncounter accepts at most nine digits.
+        if (values == null || values.length != 1 || !values[0].matches("[1-9][0-9]{0,8}")) {
+            return "";
+        }
+        OscarAppointmentDao appointments = SpringUtils.getBean(OscarAppointmentDao.class);
+        return EncounterPatientContext.isAvailableVisit(appointments.find(Integer.valueOf(values[0])), demographicNo)
+                ? values[0] : "";
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
@@ -413,7 +427,7 @@ public class DemographicEdit2Action extends ActionSupport {
         request.setAttribute("userfirstname", session.getAttribute("userfirstname"));
         request.setAttribute("userlastname", session.getAttribute("userlastname"));
         request.setAttribute("apptProvider", request.getParameter("apptProvider"));
-        request.setAttribute("appointment", request.getParameter("appointment"));
+        request.setAttribute("appointment", appointmentForChart(request, canonicalDemographicNo));
         request.setAttribute("oscarProps", oscarProps);
         request.setAttribute("firstNationCommunities", firstNationCommunities);
         request.setAttribute("phuLookupList", phuLookupList);

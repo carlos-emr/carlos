@@ -229,14 +229,17 @@ free, and it is not shown at all.
   close it, and the appointment cannot be dragged or changed until the schedule has been read. After a
   move without an answer, those links stay away until the schedule shows the appointment's new version
   or you close the message: CARLOS may still be about to store the move. Check the appointment first.
-- **E**, **M** and **Rx** open once CARLOS has noted which appointment they are for, because Health
-  Tracker and the prescription page work on that appointment. An hourglass covers the link until then. All
+- **E**, **M** and **Rx** open once CARLOS has noted which appointment they are for, so the prescription
+  page can select the clinic site. An hourglass covers the link until then. All
   appointments share one window for each of the three, so of two you click in a row only the later one opens
   there; for a login that opens tabs, each opens in its own. When CARLOS does not confirm it, nothing
   opens and the page says so; click again. When your browser blocks the window because the answer took a while, the page
   says so and **Retry** opens it. If the appointment was moved while you waited, the link opens for its new time, or the
   page says that the schedule is still loading. **Open link in new tab** in the browser's own menu cannot wait: CARLOS
   notes the appointment when the menu comes up, and the page says so if that failed. Close such a tab and open it again.
+- Health Tracker uses the appointment of the chart you opened it from. If you open another visit
+  for the same patient, each tracker keeps its own measurements and note linked to its own visit.
+  A chart opened without an appointment saves without a visit link.
 - When the page has to be opened again (another site, or preferences you have just saved), it waits for
   a move or a status change that has not been answered. If that change is refused, the page stays until
   you have closed the message, or pressed **Reload page** on it.

@@ -18,58 +18,6 @@ CATALINA_BASE=/var/lib/carlos-emr/catalina
 CONF_DIR=/etc/carlos-emr
 PROPERTIES="${CONF_DIR}/carlos.properties"
 
-# dpkg clamps JSP mtimes. Key the cache to the installation instead: dpkg
-# replaces the build stamp even on same-version reinstalls. Include Jasper
-# and the optional DrugRef context, which can be upgraded independently.
-readonly JSP_WORK="${CATALINA_BASE}/work"
-readonly JSP_CLEAN="${JSP_WORK}/.jsp-cache-clean"
-readonly JSP_RUNNING="${JSP_WORK}/.jsp-cache-running"
-
-jsp_identity() {
-    local apps=/usr/share/carlos-emr/webapp
-    local host_defaults="${CATALINA_BASE}/conf/Catalina/localhost/web.xml.default"
-    # Global and host-level Jasper settings such as trimSpaces can change
-    # the generated servlet even when the JSP and packages are unchanged.
-    local files=(
-        "${apps}/carlos/WEB-INF/classes/carlos-build.properties"
-        "${CATALINA_HOME}/lib/jasper.jar"
-        "${CATALINA_BASE}/conf/web.xml"
-    )
-    if [ -e "${host_defaults}" ] || [ -L "${host_defaults}" ]; then
-        files+=("${host_defaults}")
-    fi
-    if [ -d "${apps}/drugref2" ]; then
-        files+=("${apps}/drugref2/WEB-INF/web.xml")
-    fi
-    TZ=UTC LC_ALL=C stat -Lc '%n:%d:%i:%z' -- "${files[@]}"
-}
-
-write_marker() {
-    local tmp
-    tmp="$(mktemp "${JSP_WORK}/.jsp-cache.XXXXXXXX")" || return 1
-    if ! printf '%s\n' "$2" > "${tmp}" || ! mv -fT -- "${tmp}" "$1"; then
-        rm -f -- "${tmp}"
-        return 1
-    fi
-}
-
-# ExecStopPost can run even after a failed start. Only certify this invocation
-# and only if the files it started with are still installed. A missing marker
-# (including after a power cut or a failed write) means a cold start.
-if [ "${1:-}" = jsp-cache-stop ]; then
-    case "${SERVICE_RESULT:-}:${EXIT_CODE:-}:${EXIT_STATUS:-}" in
-        success:exited:0|success:exited:143) ;;
-        *) exit 0 ;;
-    esac
-    [ -n "${INVOCATION_ID:-}" ] && [ ! -L "${CATALINA_BASE}" ] && [ ! -L "${JSP_WORK}" ] &&
-        [ ! -L "${JSP_RUNNING}" ] && [ -f "${JSP_RUNNING}" ] || exit 0
-    identity="$(jsp_identity)"
-    cmp -s "${JSP_RUNNING}" - <<< "${INVOCATION_ID}:${identity}" || exit 0
-    rm -f -- "${JSP_RUNNING}"
-    write_marker "${JSP_CLEAN}" "${identity}"
-    exit 0
-fi
-
 # --- settings ---------------------------------------------------------------
 # systemd already sourced this through EnvironmentFile=, but sourcing it again
 # makes a manual run behave identically to the service.
@@ -270,34 +218,30 @@ export CATALINA_PID="/run/carlos-emr/tomcat.pid"
 export TZ="${CARLOS_TZ}"
 
 prepare_jsp_cache() {
-    local identity reuse=false
-    if [ -L "${JSP_WORK}" ]; then
+    local work="${CATALINA_BASE}/work" running="${CATALINA_BASE}/.jsp-cache-running"
+    local decision='' links
+    if [ -L "${work}" ]; then
         echo "carlos-emr: refusing a symlinked Tomcat work directory" >&2
         return 1
     fi
-    [ -d "${JSP_WORK}" ] || return 0
+    [ -d "${work}" ] || return 0
 
-    identity="$(jsp_identity)" || identity=''
-    if [ -n "${identity}" ] && [ ! -L "${JSP_CLEAN}" ] && [ -f "${JSP_CLEAN}" ] &&
-        cmp -s "${JSP_CLEAN}" - <<< "${identity}"; then
-        reuse=true
+    # Only the privileged pre-start hook can grant reuse for this invocation.
+    if [ ! -L "${running}" ] && [ -f "${running}" ]; then
+        IFS= read -r decision < "${running}" || decision=''
     fi
-    # Consume the clean marker durably before Jasper can write anything.
-    rm -f -- "${JSP_CLEAN}" "${JSP_RUNNING}"
-    sync "${JSP_WORK}"
-
-    # Jasper can log a short class write (e.g. ENOSPC) yet exit normally.
-    # Check the class structure before reuse, without loading cached code.
-    if [ "${reuse}" != true ] || ! find -P "${JSP_WORK}" -type f -path '*/org/apache/jsp/*.class' \
-        -exec "${JAVA_HOME}/bin/java" -cp /usr/lib/carlos-emr io.github.carlos_emr.carlos.deb.CheckJspClasses {} +; then
-        # Preserve sessions and all other work files. A failed purge must
-        # prevent launch, otherwise the stale files could be certified later.
-        find -P "${JSP_WORK}" -type f -path '*/org/apache/jsp/*' \
-            \( -name '*.class' -o -name '*.java' \) -delete
-    fi
-    if [ -n "${INVOCATION_ID:-}" ] && [ -n "${identity}" ]; then
-        write_marker "${JSP_RUNNING}" "${INVOCATION_ID}:${identity}" ||
-            echo "carlos-emr: cannot record JSP cache identity; next start will be cold" >&2
+    # Jasper follows links, including intermediate directories. Reject the
+    # whole cache if one is present and unlink it without visiting its target.
+    links="$(find -P "${work}" -type l -printf x -quit)"
+    # A short class write (e.g. ENOSPC) can still be followed by a clean stop.
+    # Validate as carlos, without loading cached code or Tomcat's JVM agents.
+    if [ -z "${INVOCATION_ID:-}" ] || [ "${decision}" != "${INVOCATION_ID:-}:warm" ] || [ -n "${links}" ] ||
+        ! find -P "${work}" -type f -path '*/org/apache/jsp/*.class' \
+            -exec env -u JAVA_TOOL_OPTIONS -u _JAVA_OPTIONS -u JDK_JAVA_OPTIONS \
+            "${JAVA_HOME}/bin/java" -cp /usr/lib/carlos-emr io.github.carlos_emr.carlos.deb.CheckJspClasses {} +; then
+        # Fail the start if cleanup fails, so stale code cannot be certified.
+        find -P "${work}" \( -type l -o \( -type f -path '*/org/apache/jsp/*' \
+            \( -name '*.class' -o -name '*.java' \) \) \) -delete
     fi
 }
 
