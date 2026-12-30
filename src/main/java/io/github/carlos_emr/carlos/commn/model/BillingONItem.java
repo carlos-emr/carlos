@@ -108,6 +108,9 @@ public class BillingONItem extends AbstractModel<Integer> implements Serializabl
     @Column(name = "status")
     private String status;
 
+    @Column(name = "status_before_bill_delete")
+    private String statusBeforeBillDelete;
+
     @Temporal(TemporalType.TIMESTAMP)
     @Column(name = "timestamp")
     @JsonFormat(shape = JsonFormat.Shape.NUMBER)
@@ -288,6 +291,7 @@ public class BillingONItem extends AbstractModel<Integer> implements Serializabl
                     status, KNOWN_STATUSES);
         }
         this.status = status;
+        statusBeforeBillDelete = null;
     }
 
     /**
@@ -307,6 +311,7 @@ public class BillingONItem extends AbstractModel<Integer> implements Serializabl
                     "BillingONItem status is not in the known set; see logs for the offending value");
         }
         this.status = status;
+        statusBeforeBillDelete = null;
     }
 
     /**
@@ -334,6 +339,19 @@ public class BillingONItem extends AbstractModel<Integer> implements Serializabl
      */
     public void markDeleted() {
         setStatus(DELETED);
+    }
+
+    /** Only lines removed with the bill can return when the bill is reopened. */
+    public void deleteWithBill() {
+        if (isActive()) {
+            statusBeforeBillDelete = status == null ? OPEN : status;
+            status = DELETED;
+        }
+    }
+
+    /** The correction page must preserve the settlement checkbox while a bill is deleted. */
+    public String correctionStatus() {
+        return statusBeforeBillDelete == null ? status : statusBeforeBillDelete;
     }
 
     public Date getLastEditDT() {

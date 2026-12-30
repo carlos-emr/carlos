@@ -93,7 +93,7 @@ public final class BillingOnCorrectionVersion {
                 .sorted(Comparator.comparing(BillingONItem::getId, Comparator.nullsFirst(Comparator.naturalOrder())))
                 .forEach(item -> {
                     for (Object field : new Object[] {item.getId(), item.getServiceCode(), item.getServiceCount(),
-                            item.getFee(), item.getDx(), item.getServiceDate(), item.getStatus()}) {
+                            item.getFee(), item.getDx(), item.getServiceDate(), item.getStatus(), item.correctionStatus()}) {
                         appendField(state, field);
                     }
                 });

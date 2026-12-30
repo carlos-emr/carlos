@@ -67,6 +67,18 @@ public final class HrmReportStatusBanner {
             boolean bannerRequired,
             String alertLevel,
             String messageKey) {
+
+        /** Short label for the list and report details, independent of whether a warning is needed. */
+        public String labelKey() {
+            return switch (kind) {
+                case FINAL -> "hrm.status.label.signed";
+                case AMENDED -> "hrm.status.label.amended";
+                case CANCELLED -> "hrm.status.label.cancelled";
+                case PRELIMINARY -> "hrm.status.label.preliminary";
+                case UNDEFINED -> "hrm.status.label.undefined";
+                case UNKNOWN -> "hrm.status.label.unknown";
+            };
+        }
     }
 
     private HrmReportStatusBanner() {

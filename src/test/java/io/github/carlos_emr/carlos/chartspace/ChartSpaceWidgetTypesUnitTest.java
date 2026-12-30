@@ -273,6 +273,7 @@ class ChartSpaceWidgetTypesUnitTest {
         @Test
         @DisplayName("should link each chosen eForm to a new form for the patient, leaving out a form the role may not use")
         void shouldLinkChosenForms_respectingRoles() throws Exception {
+            assertThat(widget.recordBlockId()).contains(EFormBlockLoader.BLOCK_ID);
             assertThat(widget.cleanSettings(json("{\"eforms\":[3,4,3,5]}"))).contains(Map.of("eforms", List.of(3, 5)));
             when(roles.canSeeEFormRole(info, "admin")).thenReturn(false);
 
@@ -290,6 +291,10 @@ class ChartSpaceWidgetTypesUnitTest {
             var chart = new ChartSpaceBlockContext(info, 2, null, 17);
             assertThat(widget.load(chart, Map.of("eforms", List.of(3))).items().getFirst().path())
                     .endsWith("&demographic_no=2&appointment=17");
+            visit.setStatus("D");
+            assertThat(widget.load(chart, Map.of("eforms", List.of(3))).items().getFirst().path())
+                    .endsWith("&demographic_no=2");
+            visit.setStatus("t");
             visit.setDemographicNo(3);
             assertThat(widget.load(chart, Map.of("eforms", List.of(3))).items().getFirst().path())
                     .endsWith("&demographic_no=2");

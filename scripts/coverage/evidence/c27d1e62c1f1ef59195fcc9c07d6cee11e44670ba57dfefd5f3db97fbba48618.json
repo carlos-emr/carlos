@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "add52a5e386ff09c1e92029bd5cf6634371ec36a",
+  "comparisonSha256": "4b2d94271757ef8d303e1af9906c35557120956d7a5f413ec12e61509a33bc5e",
+  "baselineCommit": "2e24dbe6965fafbe8650304075f81388b37c266c",
+  "baselineSourceTree": "add52a5e386ff09c1e92029bd5cf6634371ec36a",
+  "baselineReportSha256": "c288f6b6aa3d17de75c0f879e68b474d4a186e329ba0921b600f6b175fb10781",
+  "baselineLane": "Issue #7312 focused JDK 25 JaCoCo 0.8.16 run of AllergyServiceEndpointTest,DemographicServiceEndpointTest,CdsTemporalReadServiceUnitTest (107 passed, none skipped). Retain higher existing floors.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/AllergyConverter.java": {
+      "executableLines": 38,
+      "lines": 97.36842105263158,
+      "instructions": 95.28795811518324,
+      "branches": 76.92307692307692,
+      "sourceBlob": "82befe6b0e4d5a2ae4bb7dea09ab83f26e377d67"
+    }
+  }
+}

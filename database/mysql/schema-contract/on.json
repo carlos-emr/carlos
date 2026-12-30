@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "3d6fafd2488ef09e070a7a73cb0d54ea55eba35cc239be279d376793e343c328",
+ "migration_sha256": "7dfe09a85f76fbc6f4b62dc46f74ead92859d6aefd759a8ea5d1ad32ee0153c9",
  "province": "on",
  "schema": {
   "checks": [
@@ -11591,6 +11591,18 @@
     "utf8mb4_general_ci",
     null,
     12
+   ],
+   [
+    "billing_on_item",
+    "status_before_bill_delete",
+    "char(1)",
+    "YES",
+    "NULL",
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    14
    ],
    [
     "billing_on_item",
@@ -147433,10 +147445,32 @@
    ],
    [
     "demographic",
+    "idx_demographic_patient_status",
+    1,
+    1,
+    "patient_status",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "demographic",
     "idx_demographic_provider_no",
     1,
     1,
     "provider_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "demographic",
+    "idx_demographic_roster_status",
+    1,
+    1,
+    "roster_status",
     "A",
     null,
     "BTREE",

@@ -1,0 +1,103 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "48264aa45fe41e214d1ccfd9a776414fa22521c9",
+  "comparisonSha256": "863234a1d94c0242f6b951f54b9de395faee3fc2505c4b32ba4b024e08ce2b0e",
+  "baselineCommit": "72b12b0380e2eeffb2b04975577b8300aba82fb9",
+  "baselineSourceTree": "48264aa45fe41e214d1ccfd9a776414fa22521c9",
+  "baselineReportSha256": "49285a0c4cc45f26f364129cd5cc299ac6c776719960c6c236cef3156a6b347a",
+  "baselineLane": "Focused ChartSpace, chart history, privilege and eConsult tests on JDK 25 (898 passed, 0 failed, 0 skipped)",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/ChartSpaceAddActions.java": {
+      "executableLines": 69,
+      "lines": 98.55072463768116,
+      "instructions": 99.74424552429667,
+      "branches": 95.74468085106383,
+      "sourceBlob": "e6c3fbf01271f5d800c3328853e7e3f880b2236f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/ChartSpaceBlockAction.java": {
+      "executableLines": 101,
+      "lines": 99.00990099009901,
+      "instructions": 99.27927927927928,
+      "branches": 100.0,
+      "sourceBlob": "b8bb64786aaa2785f19675a84685b9bdc6588744"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/ChartSpaceBlockContext.java": {
+      "executableLines": 10,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "490bea347a928e79e7913b88860d682fe175b439"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/EFormBlockLoader.java": {
+      "executableLines": 32,
+      "lines": 93.75,
+      "instructions": 89.94082840236686,
+      "branches": 77.27272727272727,
+      "sourceBlob": "6e3ab461c2bc5e7ea671881cdb26dfc60e1f1b8d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/EconsultBlockLoader.java": {
+      "executableLines": 15,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "e94881e5b92a8da9ad18f2e2a00523207ceb1f76"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/FormBlockLoader.java": {
+      "executableLines": 36,
+      "lines": 100.0,
+      "instructions": 97.68518518518519,
+      "branches": 89.47368421052632,
+      "sourceBlob": "383c1f3672268407d194bf9678b6d0d13f8b929b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/HealthCareTeamBlockLoader.java": {
+      "executableLines": 61,
+      "lines": 75.40983606557377,
+      "instructions": 76.92307692307692,
+      "branches": 53.7037037037037,
+      "sourceBlob": "942c1a4fac6345eb308e8e45c38953b499f1ac27"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/LinksWidgetType.java": {
+      "executableLines": 48,
+      "lines": 89.58333333333333,
+      "instructions": 90.47619047619048,
+      "branches": 79.16666666666667,
+      "sourceBlob": "0061868a636340d42b9ca9b1a3bad8c69c6e1721"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/MeasurementBlockLoader.java": {
+      "executableLines": 28,
+      "lines": 71.42857142857143,
+      "instructions": 69.81132075471699,
+      "branches": 58.333333333333336,
+      "sourceBlob": "953b37842c68d48921057ba2e03e986702a8151b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayEconsult2Action.java": {
+      "executableLines": 81,
+      "lines": 90.12345679012346,
+      "instructions": 95.59228650137742,
+      "branches": 97.36842105263158,
+      "sourceBlob": "62561c3124370f29d96a5897b1a9c41852e952e4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/engine/history/ChartForms.java": {
+      "executableLines": 16,
+      "lines": 87.5,
+      "instructions": 80.0,
+      "branches": 100.0,
+      "sourceBlob": "bc65a29af225fef2f269dd9c63f793199b440212"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/engine/history/ChartHistory.java": {
+      "executableLines": 244,
+      "lines": 98.77049180327869,
+      "instructions": 97.42424242424242,
+      "branches": 92.60700389105058,
+      "sourceBlob": "1327627e9e44c1fd9ed85881ccaff412a4e4959b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/util/OscarRoleObjectPrivilege.java": {
+      "executableLines": 570,
+      "lines": 99.12280701754386,
+      "instructions": 99.07373101148573,
+      "branches": 92.4914675767918,
+      "sourceBlob": "ea4bf90072a308572ffd9da9c0c65f149b50e3e3"
+    }
+  }
+}

@@ -71,5 +71,5 @@ public record ChartForms(List<Offer> offered, List<HistoryEntry> records, List<H
     }
 
     /** {@code url} is relative to the context path unless the site registered another address. */
-    public record Offer(String formId, String entry, String label, int order, String url) { }
+    public record Offer(String formId, String entry, String label, int order, String url, boolean writable) { }
 }

@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
+import io.github.carlos_emr.carlos.billing.web.BillingFormAddInput;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.struts2.ActionSupport;
@@ -38,12 +39,6 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
-import java.util.Set;
-import java.util.regex.Pattern;
-
-import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
@@ -60,19 +55,6 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 public class ManageBillingFormAdd2Action extends ActionSupport {
 
     private static final long serialVersionUID = 1L;
-
-    /** A service type id is stored in a short column and is shown in URLs: 1 to 3 letters or digits. */
-    private static final Pattern TYPE_ID = Pattern.compile("[A-Za-z0-9]{1,3}");
-    private static final Pattern CONTROL_CHARACTER = Pattern.compile("\\p{Cntrl}");
-    private static final int MAX_TYPE_DESCRIPTION_LENGTH = 150;
-    private static final int MAX_GROUP_DESCRIPTION_LENGTH = 30;
-    /** The bill types the Manage Billing Form page offers ("no" means none). */
-    private static final Set<String> ALLOWED_BILL_TYPES =
-            Set.of("no", "ODP", "WCB", "NOT", "IFH", "PAT", "OCF", "ODS", "CPP", "STD");
-    private static final String MSG_BAD_TYPE_ID = "Error: Service Type ID must be 1 to 3 letters or digits.";
-    private static final String MSG_BAD_DESCRIPTION = "Error: Type Description must be at most 150 characters and "
-            + "Group Descriptions at most 30, without line breaks or other control characters.";
-    private static final String MSG_BAD_BILL_TYPE = "Error: Invalid bill type.";
 
     HttpServletRequest request = ServletActionContext.getRequest();
     HttpServletResponse response = ServletActionContext.getResponse();
@@ -125,49 +107,26 @@ public class ManageBillingFormAdd2Action extends ActionSupport {
             throw new SecurityException("missing required sec object (_admin.billing)");
         }
 
-        String typeid = Objects.toString(request.getParameter("typeid"), "");
-        String type = Objects.toString(request.getParameter("type"), "");
-        String group1 = Objects.toString(request.getParameter("group1"), "");
-        String group2 = Objects.toString(request.getParameter("group2"), "");
-        String group3 = Objects.toString(request.getParameter("group3"), "");
-        String billtype = Objects.toString(request.getParameter("billtype"), "");
-
-        // Validate required fields
-        if (type.isEmpty() || group1.isEmpty() || group2.isEmpty() || group3.isEmpty()) {
-            String errMessage = "Error: Type Description, Groups Description must be entered.";
-            redirectWithError(errMessage, typeid, type, group1, group2, group3);
-            return NONE;
-        }
-
-        if (!TYPE_ID.matcher(typeid).matches()) {
-            redirectWithError(MSG_BAD_TYPE_ID, typeid, type, group1, group2, group3);
-            return NONE;
-        }
-
-        if (!fits(type, MAX_TYPE_DESCRIPTION_LENGTH) || !fits(group1, MAX_GROUP_DESCRIPTION_LENGTH)
-                || !fits(group2, MAX_GROUP_DESCRIPTION_LENGTH) || !fits(group3, MAX_GROUP_DESCRIPTION_LENGTH)) {
-            redirectWithError(MSG_BAD_DESCRIPTION, typeid, type, group1, group2, group3);
-            return NONE;
-        }
-
-        if (!ALLOWED_BILL_TYPES.contains(billtype)) {
-            redirectWithError(MSG_BAD_BILL_TYPE, typeid, type, group1, group2, group3);
+        BillingFormAddInput input = BillingFormAddInput.read(request);
+        String error = input.validationError();
+        if (error != null) {
+            response.sendRedirect(input.errorRedirect(request.getContextPath(), error));
             return NONE;
         }
 
         // Check for duplicate service type ID
-        if (ctlBillingServiceDao.findByServiceTypeId(typeid).size() > 0) {
-            String errMessage = "Error: Service Type ID '" + typeid + "' already exists.";
-            redirectWithError(errMessage, typeid, type, group1, group2, group3);
+        if (ctlBillingServiceDao.findByServiceTypeId(input.typeId()).size() > 0) {
+            String errMessage = "Error: Service Type ID '" + input.typeId() + "' already exists.";
+            response.sendRedirect(input.errorRedirect(request.getContextPath(), errMessage));
             return NONE;
         }
 
         List<CtlBillingService> services = new ArrayList<>();
-        String[] groupNames = { group1, group2, group3 };
+        String[] groupNames = { input.group1(), input.group2(), input.group3() };
         for (int i = 0; i < groupNames.length; i++) {
             CtlBillingService cbs = new CtlBillingService();
-            cbs.setServiceTypeName(type);
-            cbs.setServiceType(typeid);
+            cbs.setServiceTypeName(input.type());
+            cbs.setServiceType(input.typeId());
             cbs.setServiceCode("A007A");
             cbs.setServiceGroupName(groupNames[i]);
             cbs.setServiceGroup("Group" + (i + 1));
@@ -177,57 +136,26 @@ public class ManageBillingFormAdd2Action extends ActionSupport {
         }
 
         CtlDiagCode seedDiagCode = new CtlDiagCode();
-        seedDiagCode.setServiceType(typeid);
+        seedDiagCode.setServiceType(input.typeId());
         seedDiagCode.setDiagnosticCode("000");
         seedDiagCode.setStatus("A");
 
         CtlBillingType optionalBillingType = null;
-        if (!billtype.equals("no")) {
+        if (!input.billType().equals("no")) {
             optionalBillingType = new CtlBillingType();
-            optionalBillingType.setId(typeid);
-            optionalBillingType.setBillType(billtype);
+            optionalBillingType.setId(input.typeId());
+            optionalBillingType.setBillType(input.billType());
         }
 
         try {
             billingFormConfigurationService.addBillingForm(services, seedDiagCode, optionalBillingType);
         } catch (Exception e) {
-            MiscUtils.getLogger().error("Failed to add billing form for typeid={}", LogSafe.sanitize(typeid), e);
+            MiscUtils.getLogger().error("Failed to add billing form for typeid={}", LogSafe.sanitize(input.typeId()), e);
             response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Failed to add billing form");
             return NONE;
         }
 
         response.sendRedirect(request.getContextPath() + "/billing/CA/ON/ManageBillingform");
         return NONE;
-    }
-
-    private static boolean fits(String value, int maxLength) {
-        return value.length() <= maxLength && !CONTROL_CHARACTER.matcher(value).find();
-    }
-
-    /**
-     * Redirects back to {@code manageBillingform.jsp} with the error message and
-     * current field values encoded as query parameters so the UI can repopulate them.
-     *
-     * @param errMessage human-readable validation error
-     * @param typeid     service type ID entered by the user
-     * @param type       service type description
-     * @param group1     group 1 description
-     * @param group2     group 2 description
-     * @param group3     group 3 description
-     * @throws Exception if the redirect fails
-     */
-    // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
-    @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
-    private void redirectWithError(String errMessage, String typeid, String type,
-                                   String group1, String group2, String group3) throws Exception {
-        String url = request.getContextPath() + "/billing/CA/ON/ManageBillingform"
-                + "?errorMessage=" + URLEncoder.encode(errMessage, StandardCharsets.UTF_8)
-                + "&type=" + URLEncoder.encode(type, StandardCharsets.UTF_8)
-                + "&typeid=" + URLEncoder.encode(typeid, StandardCharsets.UTF_8)
-                + "&group1=" + URLEncoder.encode(group1, StandardCharsets.UTF_8)
-                + "&group2=" + URLEncoder.encode(group2, StandardCharsets.UTF_8)
-                + "&group3=" + URLEncoder.encode(group3, StandardCharsets.UTF_8)
-                + "&billingform=000";
-        response.sendRedirect(url);
     }
 }

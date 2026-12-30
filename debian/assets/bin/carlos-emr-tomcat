@@ -217,24 +217,37 @@ export CATALINA_TMPDIR="${CATALINA_BASE}/temp"
 export CATALINA_PID="/run/carlos-emr/tomcat.pid"
 export TZ="${CARLOS_TZ}"
 
-# Debian normalizes packaged JSP timestamps for reproducible builds. Jasper can
-# therefore consider a cached class newer than a changed JSP after an upgrade.
-# Clear only generated JSP source/classes before starting the JVM; retain saved
-# sessions and other application state. Run as carlos and never follow symlinks.
-clear_jsp_cache() {
-    if [ -L "${CATALINA_BASE}/work" ]; then
+prepare_jsp_cache() {
+    local work="${CATALINA_BASE}/work" running="${CATALINA_BASE}/.jsp-cache-running"
+    local decision='' links
+    if [ -L "${work}" ]; then
         echo "carlos-emr: refusing a symlinked Tomcat work directory" >&2
         return 1
     fi
-    if [ -d "${CATALINA_BASE}/work" ]; then
-        find -P "${CATALINA_BASE}/work" -type f -path '*/org/apache/jsp/*' \
-            \( -name '*.class' -o -name '*.java' \) -delete
+    [ -d "${work}" ] || return 0
+
+    # Only the privileged pre-start hook can grant reuse for this invocation.
+    if [ ! -L "${running}" ] && [ -f "${running}" ]; then
+        IFS= read -r decision < "${running}" || decision=''
+    fi
+    # Jasper follows links, including intermediate directories. Reject the
+    # whole cache if one is present and unlink it without visiting its target.
+    links="$(find -P "${work}" -type l -printf x -quit)"
+    # A short class write (e.g. ENOSPC) can still be followed by a clean stop.
+    # Validate as carlos, without loading cached code or Tomcat's JVM agents.
+    if [ -z "${INVOCATION_ID:-}" ] || [ "${decision}" != "${INVOCATION_ID:-}:warm" ] || [ -n "${links}" ] ||
+        ! find -P "${work}" -type f -path '*/org/apache/jsp/*.class' \
+            -exec env -u JAVA_TOOL_OPTIONS -u _JAVA_OPTIONS -u JDK_JAVA_OPTIONS \
+            "${JAVA_HOME}/bin/java" -cp /usr/lib/carlos-emr io.github.carlos_emr.carlos.deb.CheckJspClasses {} +; then
+        # Fail the start if cleanup fails, so stale code cannot be certified.
+        find -P "${work}" \( -type l -o \( -type f -path '*/org/apache/jsp/*' \
+            \( -name '*.class' -o -name '*.java' \) \) \) -delete
     fi
 }
 
 case "${1:-run}" in
     run)
-        clear_jsp_cache
+        prepare_jsp_cache
         cd "${CATALINA_BASE}"
         # exec so the JVM becomes the unit's main process: systemd's SIGTERM
         # then reaches Tomcat directly and it shuts down cleanly, instead of

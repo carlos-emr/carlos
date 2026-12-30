@@ -65,6 +65,13 @@ public class ConsultationRequestDaoImpl extends AbstractDaoImpl<ConsultationRequ
      */
     static final int MAX_CONSULTANT_SEARCH_TOKENS = 4;
 
+    // Full entity results must be safe for detached rendering, including the legacy getConsults APIs.
+    private static final String REQUEST_DETAILS = """
+            select cr from ConsultationRequest cr
+            left join fetch cr.professionalSpecialist
+            left join fetch cr.demographicContact
+            """;
+
     public ConsultationRequestDaoImpl() {
         super(ConsultationRequest.class);
     }
@@ -92,8 +99,7 @@ public class ConsultationRequestDaoImpl extends AbstractDaoImpl<ConsultationRequ
     public List<ConsultationRequest> getConsults(Integer demoNo) {
         // Compatibility entity lookup. Production lists use getConsultationListRows instead;
         // retain this patient-only query and the merged override for external callers.
-        Query query = entityManager.createQuery(
-                "select cr from ConsultationRequest cr where cr.demographicId = ?1");
+        Query query = entityManager.createQuery(REQUEST_DETAILS + "where cr.demographicId = ?1");
         query.setParameter(1, demoNo);
 
         List<ConsultationRequest> results = query.getResultList();
@@ -168,7 +174,9 @@ public class ConsultationRequestDaoImpl extends AbstractDaoImpl<ConsultationRequ
 
         StringBuilder sql = new StringBuilder("SELECT " + selection + " " +
 					"FROM ConsultationRequest cr " +
-                    "LEFT JOIN cr.professionalSpecialist specialist " +
+                    ("cr".equals(selection)
+                            ? "LEFT JOIN FETCH cr.professionalSpecialist specialist LEFT JOIN FETCH cr.demographicContact "
+                            : "LEFT JOIN cr.professionalSpecialist specialist ") +
                     "LEFT JOIN ConsultationServices service ON cr.serviceId = service.serviceId " +
 					"LEFT JOIN Demographic d on cr.demographicId = d.demographicNo " +
 					"LEFT JOIN Provider p on d.providerNo = p.providerNo WHERE 1=1 ");
@@ -271,7 +279,7 @@ public class ConsultationRequestDaoImpl extends AbstractDaoImpl<ConsultationRequ
 
 
     public List<ConsultationRequest> getConsultationsByStatus(Integer demographicNo, String status) {
-        Query query = entityManager.createQuery("SELECT c FROM ConsultationRequest c where c.demographicId = ?1 and c.status = ?2");
+        Query query = entityManager.createQuery(REQUEST_DETAILS + "where cr.demographicId = ?1 and cr.status = ?2");
         query.setParameter(1, demographicNo);
         query.setParameter(2, status);
 
@@ -280,13 +288,16 @@ public class ConsultationRequestDaoImpl extends AbstractDaoImpl<ConsultationRequ
         return results;
     }
 
+    @Override
     public ConsultationRequest getConsultation(Integer requestId) {
-        return this.find(requestId);
+        return entityManager.createQuery(REQUEST_DETAILS + "where cr.id = :requestId", ConsultationRequest.class)
+                .setParameter("requestId", requestId).getSingleResultOrNull();
     }
 
 
     public List<ConsultationRequest> getReferrals(String providerId, Date cutoffDate) {
-        Query query = createQuery("cr", "cr.referralDate <= ?1 AND cr.status = '1' and cr.providerNo = ?2");
+        Query query = entityManager.createQuery(REQUEST_DETAILS
+                + "where cr.referralDate <= ?1 AND cr.status = '1' and cr.providerNo = ?2");
         query.setParameter(1, cutoffDate);
         query.setParameter(2, providerId);
         return query.getResultList();
@@ -429,7 +440,7 @@ public class ConsultationRequestDaoImpl extends AbstractDaoImpl<ConsultationRequ
     }
 
     /**
-     * Locks only {@code consultationRequests} with {@code FOR UPDATE}, so eager {@code professionalSpecialists}
+     * Locks only {@code consultationRequests} with {@code FOR UPDATE}, so {@code professionalSpecialists}
      * and {@code DemographicContact} associations are not joined into the locking read. A request this
      * transaction already holds stays the managed one: the query first writes its pending changes.
      */

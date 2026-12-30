@@ -16,12 +16,15 @@ import io.github.carlos_emr.carlos.eform.util.EFormRenderMessage;
 import io.github.carlos_emr.carlos.managers.FaxManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.utility.EformTextOverflowException;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -314,9 +317,10 @@ class Fax2ActionIncompleteRenderUnitTest extends CarlosUnitTestBase {
         return action;
     }
 
-    @Test
-    @DisplayName("should hide eForm renderer details from the browser and logs")
-    void shouldHideRendererDetails_whenEFormPdfGenerationFails() throws Exception {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    @DisplayName("explain clipped text without staging a fax or disclosing renderer details")
+    void shouldHideRendererDetails_whenEFormPdfGenerationFails(boolean clipped) throws Exception {
         FaxManager faxManager = mock(FaxManager.class);
         DocumentAttachmentManager attachments = mock(DocumentAttachmentManager.class);
         SecurityInfoManager security = mock(SecurityInfoManager.class);
@@ -333,7 +337,8 @@ class Fax2ActionIncompleteRenderUnitTest extends CarlosUnitTestBase {
         when(dao.find(42)).thenReturn(form);
         when(faxManager.getFaxGatewayAccounts(user)).thenReturn(List.of(mock(FaxConfig.class)));
         when(attachments.stageEFormPacketForFaxPreview(eq(request), eq(response), any()))
-                .thenThrow(new io.github.carlos_emr.carlos.utility.PDFGenerationException(
+                .thenThrow(clipped ? new EformTextOverflowException()
+                        : new io.github.carlos_emr.carlos.utility.PDFGenerationException(
                         "SensitiveFixturePatient /private/attachment.pdf token=fixture-secret"));
         registerMock(FaxManager.class, faxManager);
         registerMock(DocumentAttachmentManager.class, attachments);
@@ -348,6 +353,8 @@ class Fax2ActionIncompleteRenderUnitTest extends CarlosUnitTestBase {
             assertThat(eFormAction().prepareFax()).isEqualTo("eFormError");
             assertThat(request.getAttribute("errorMessage")).asString().contains("No fax was queued")
                     .doesNotContain("SensitiveFixturePatient", "/private/", "attachment.pdf", "fixture-secret");
+            assertThat(request.getAttribute("errorMessage").toString().contains("multiline field")).isEqualTo(clipped);
+            assertThat(request.getAttribute("renderApproval")).isNull();
             assertThat(capture.messages().toString()).doesNotContain("SensitiveFixturePatient", "/private/", "attachment.pdf", "fixture-secret");
             assertThat(capture.events()).allMatch(event -> event.getThrown() == null);
             verify(faxManager, org.mockito.Mockito.never()).persistAndLogFaxJobs(any(), any(), any(), any());

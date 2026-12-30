@@ -100,7 +100,7 @@ class GstControl2ActionUnitTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"101", "-1", "5.5", "1000", "1e2", "\u0663"})
+    @ValueSource(strings = {"101", "-1", "5.5", "100.5", " 13.5", "1000", "1e2", "\u0663"})
     void shouldAddErrorAndNotPersist_whenPercentIsNotWholeNumberFromZeroToHundred(String value) {
         GstSettingsService service = newService();
         GstControl2Action action = newAction(service, "POST", value);
@@ -126,7 +126,7 @@ class GstControl2ActionUnitTest {
     void shouldNotRewriteEnteredPercent_forPageContract() throws Exception {
         String jsp = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/admin/gstControl.jsp"));
 
-        assertThat(jsp).doesNotContain("extractNums", "submitcheck", "replace(/\\D/g");
+        assertThat(jsp).doesNotContain("extractNums", "submitcheck", "replace(/\\D/g", "maxlength=");
         assertThat(jsp).contains("inputmode=\"numeric\"");
     }
 

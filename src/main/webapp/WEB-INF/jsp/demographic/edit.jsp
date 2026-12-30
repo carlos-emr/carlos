@@ -426,7 +426,7 @@
                                     <td>
                                         <c:url var="masterRecordLink5" value="/encounter/IncomingEncounter">
                                         <c:param name="providerNo" value='<%= curProvider_no %>'/>
-                                        <c:param name="appointmentNo" value=""/>
+                                        <c:param name="appointmentNo" value="${requestScope.appointment}"/>
                                         <c:param name="demographicNo" value='<%= demographic_no %>'/>
                                         <c:param name="curProviderNo" value=""/>
                                         <c:param name="reason" value='<%= noteReason %>'/>

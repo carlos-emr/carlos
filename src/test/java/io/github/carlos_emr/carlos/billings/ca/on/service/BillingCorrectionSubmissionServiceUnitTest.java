@@ -82,6 +82,7 @@ class BillingCorrectionSubmissionServiceUnitTest extends CarlosUnitTestBase {
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
         when(billingDetailDao.findAllIncludingDeletedByBillingNo(42)).thenReturn(List.of(oldDetail));
         when(billingDao.find(42)).thenReturn(existing);
+        when(billingDao.findForUpdate(42)).thenReturn(existing);
 
         BillingCorrectionSubmitCommand command = new BillingCorrectionSubmitCommand(
                 "42",
@@ -98,7 +99,7 @@ class BillingCorrectionSubmissionServiceUnitTest extends CarlosUnitTestBase {
                 List.of(new BillingCorrectionSubmitItemCommand(
                         "A001A", "Minor assessment", "2000", "250", "2")));
 
-        service.submit(loggedInInfo, command);
+        service.submit(loggedInInfo, command, service.versionForReview("42"));
 
         ArgumentCaptor<RecycleBin> recycleBin = ArgumentCaptor.forClass(RecycleBin.class);
         verify(recycleBinDao).persist(recycleBin.capture());
@@ -122,28 +123,57 @@ class BillingCorrectionSubmissionServiceUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldRejectMissingOrStaleReviewBeforeWriting_whenInvoiceChangesOnTheSameDay() {
+        Billing existing = new Billing();
+        BillingDetail detail = new BillingDetail();
+        detail.setStatus("O");
+        when(billingDao.find(42)).thenReturn(existing);
+        when(billingDao.findForUpdate(42)).thenReturn(existing);
+        when(billingDetailDao.findAllIncludingDeletedByBillingNo(42)).thenReturn(List.of(detail));
+        BillingCorrectionSubmitCommand command = command("42", List.of());
+
+        String version = service.versionForReview("42");
+        assertThatThrownBy(() -> service.submit(loggedInInfo, command, null))
+                .isInstanceOf(BillingValidationException.class).hasMessageContaining("Reopen");
+        existing.setTotal("10.00");
+        assertThatThrownBy(() -> service.submit(loggedInInfo, command, version))
+                .isInstanceOf(BillingValidationException.class).hasMessageContaining("Reopen");
+        String next = service.versionForReview("42");
+        detail.setBillingAmount("1234");
+        assertThatThrownBy(() -> service.submit(loggedInInfo, command, next))
+                .isInstanceOf(BillingValidationException.class).hasMessageContaining("Reopen");
+
+        verify(billingDao, org.mockito.Mockito.times(3)).findForUpdate(42);
+        verify(recycleBinDao, never()).persist(any(RecycleBin.class));
+        verify(billingDao, never()).merge(any(Billing.class));
+        verify(billingDetailDao, never()).merge(any(BillingDetail.class));
+        assertThat(detail.getStatus()).isEqualTo("O");
+    }
+
+    @Test
     void shouldThrowValidationException_whenBillingNumberIsMalformed() {
         BillingCorrectionSubmitCommand command = command("not-a-number",
                 List.of(new BillingCorrectionSubmitItemCommand(
                         "A001A", "Minor assessment", "2000", "250", "1")));
 
-        assertThatThrownBy(() -> service.submit(loggedInInfo, command))
+        assertThatThrownBy(() -> service.submit(loggedInInfo, command, null))
                 .isInstanceOf(BillingValidationException.class)
                 .hasMessageContaining("invalid billing number");
 
         verify(recycleBinDao, never()).persist(any(RecycleBin.class));
-        verify(billingDao, never()).find(any());
+        verify(billingDao, never()).findForUpdate(42);
         verify(billingDetailDao, never()).persist(any(BillingDetail.class));
     }
 
     @Test
     void shouldThrowAndSkipWrites_whenBillingHeaderIsMissing() {
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
-        when(billingDao.find(42)).thenReturn(null);
+        assertThatThrownBy(() -> service.versionForReview("42"))
+                .isInstanceOf(BillingValidationException.class).hasMessageContaining("billing record not found");
 
         assertThatThrownBy(() -> service.submit(loggedInInfo, command("42",
                         List.of(new BillingCorrectionSubmitItemCommand(
-                                "A001A", "Minor assessment", "2000", "250", "1")))))
+                                "A001A", "Minor assessment", "2000", "250", "1"))), null))
                 .isInstanceOf(BillingValidationException.class)
                 .hasMessageContaining("billing record not found")
                 .hasMessageContaining("42");
@@ -172,7 +202,7 @@ class BillingCorrectionSubmissionServiceUnitTest extends CarlosUnitTestBase {
                 "2026-04-28",
                 List.of());
 
-        assertThatThrownBy(() -> service.submit(loggedInInfo, command))
+        assertThatThrownBy(() -> service.submit(loggedInInfo, command, null))
                 .isInstanceOf(BillingValidationException.class)
                 .hasMessageContaining("Referral doctor OHIP number");
 
@@ -188,11 +218,11 @@ class BillingCorrectionSubmissionServiceUnitTest extends CarlosUnitTestBase {
                 "<rd>Ref Doctor</rd><script>alert</script>",
                 List.of());
 
-        assertThatThrownBy(() -> service.submit(loggedInInfo, command))
+        assertThatThrownBy(() -> service.submit(loggedInInfo, command, null))
                 .isInstanceOf(BillingValidationException.class)
                 .hasMessageContaining("unsupported element");
 
-        verify(billingDao, never()).find(any());
+        verify(billingDao, never()).findForUpdate(42);
         verify(recycleBinDao, never()).persist(any(RecycleBin.class));
         verify(billingDao, never()).merge(any(Billing.class));
         verify(billingDetailDao, never()).persist(any(BillingDetail.class));
@@ -204,8 +234,9 @@ class BillingCorrectionSubmissionServiceUnitTest extends CarlosUnitTestBase {
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
         when(billingDetailDao.findAllIncludingDeletedByBillingNo(42)).thenReturn(List.of());
         when(billingDao.find(42)).thenReturn(existing);
+        when(billingDao.findForUpdate(42)).thenReturn(existing);
 
-        service.submit(loggedInInfo, command("42", List.of()));
+        service.submit(loggedInInfo, command("42", List.of()), service.versionForReview("42"));
 
         verify(billingDao).merge(existing);
         verify(billingDetailDao, never()).persist(any(BillingDetail.class));

@@ -108,12 +108,13 @@ class BillingCorrectionSubmit2ActionUnitTest {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_billing"), eq("w"), isNull()))
                 .thenReturn(true);
         setValidCorrectionSubmitParameters();
+        mockRequest.setParameter("correctionVersion", "original");
 
         BillingCorrectionSubmit2Action action = new BillingCorrectionSubmit2Action(
                 mockSecurityInfoManager, mockSubmissionService);
 
         assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
-        verify(mockSubmissionService).submit(eq(mockLoggedInInfo), any(BillingCorrectionSubmitCommand.class));
+        verify(mockSubmissionService).submit(eq(mockLoggedInInfo), any(BillingCorrectionSubmitCommand.class), eq("original"));
     }
 
     @Test
@@ -127,7 +128,7 @@ class BillingCorrectionSubmit2ActionUnitTest {
         assertThatThrownBy(action::execute)
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_billing");
-        verify(mockSubmissionService, never()).submit(any(LoggedInInfo.class), any(BillingCorrectionSubmitCommand.class));
+        verify(mockSubmissionService, never()).submit(any(LoggedInInfo.class), any(BillingCorrectionSubmitCommand.class), any());
     }
 
     @Test
@@ -136,7 +137,7 @@ class BillingCorrectionSubmit2ActionUnitTest {
                 .thenReturn(true);
         setValidCorrectionSubmitParameters();
         doThrow(new BillingValidationException("billing_date is missing or not yyyy-MM-dd"))
-                .when(mockSubmissionService).submit(any(LoggedInInfo.class), any(BillingCorrectionSubmitCommand.class));
+                .when(mockSubmissionService).submit(any(LoggedInInfo.class), any(BillingCorrectionSubmitCommand.class), any());
 
         BillingCorrectionSubmit2Action action = new BillingCorrectionSubmit2Action(
                 mockSecurityInfoManager, mockSubmissionService);
@@ -160,7 +161,7 @@ class BillingCorrectionSubmit2ActionUnitTest {
 
         assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-        verify(mockSubmissionService, never()).submit(any(LoggedInInfo.class), any(BillingCorrectionSubmitCommand.class));
+        verify(mockSubmissionService, never()).submit(any(LoggedInInfo.class), any(BillingCorrectionSubmitCommand.class), any());
     }
 
     @Test
@@ -178,7 +179,7 @@ class BillingCorrectionSubmit2ActionUnitTest {
                 .contains("invalid item count")
                 .doesNotContain("\n")
                 .doesNotContain("\r");
-        verify(mockSubmissionService, never()).submit(any(LoggedInInfo.class), any(BillingCorrectionSubmitCommand.class));
+        verify(mockSubmissionService, never()).submit(any(LoggedInInfo.class), any(BillingCorrectionSubmitCommand.class), any());
     }
 
     private void setValidCorrectionSubmitParameters() {

@@ -1926,6 +1926,10 @@
             {
               "name": "shouldCountBrokenPictures_whenSameFileLoadedEarlier",
               "container": "EFormBrowserPdfService browser smoke test"
+            },
+            {
+              "name": "shouldCheckVisibleTextareas_inPrintLayout",
+              "container": "EFormBrowserPdfService browser smoke test"
             }
           ]
         },
@@ -6156,6 +6160,10 @@
             },
             {
               "name": "shouldKeepTheSqlMode_ofTheConnection",
+              "container": ""
+            },
+            {
+              "name": "shouldKeepTheOriginalMigrationResult_whenNewUploadsConvertTheOffsetToServerTime",
               "container": ""
             },
             {
@@ -11111,7 +11119,7 @@
         "all"
       ],
       "repetitions": 1,
-      "minimumCases": 7,
+      "minimumCases": 8,
       "command": [
         "mvn",
         "-B",

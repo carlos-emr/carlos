@@ -28,6 +28,7 @@ import io.github.carlos_emr.carlos.billings.ca.on.command.BillingCorrectionSubmi
 import io.github.carlos_emr.carlos.billings.ca.on.command.BillingCorrectionSubmitItemCommand;
 import io.github.carlos_emr.carlos.billings.ca.on.validator.BillingCorrectionCodedTokenValidator;
 import io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationException;
+import io.github.carlos_emr.carlos.billings.ca.service.LegacyBillingCorrectionVersion;
 import io.github.carlos_emr.carlos.commn.dao.BillingDao;
 import io.github.carlos_emr.carlos.commn.dao.RecycleBinDao;
 import io.github.carlos_emr.carlos.commn.model.Billing;
@@ -40,6 +41,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Calendar;
 import java.util.GregorianCalendar;
+import java.util.List;
 
 /**
  * Persists a reviewed ON billing correction from typed submit data.
@@ -60,25 +62,44 @@ public class BillingCorrectionSubmissionService {
         this.billingDao = billingDao;
     }
 
+    /** Capture the invoice at the first legacy review, before it round-trips through the browser. */
+    @Transactional(readOnly = true)
+    public String versionForReview(String billingNo) {
+        int id = parseBillingNo(billingNo);
+        Billing bill = billingDao.find(id);
+        if (bill == null) {
+            throw new BillingValidationException("Billing correction rejected: billing record not found");
+        }
+        return LegacyBillingCorrectionVersion.of(bill, billingDetailDao.findAllIncludingDeletedByBillingNo(id));
+    }
+
     /**
      * Persists the reviewed correction.
      *
      * @param loggedInInfo the authenticated provider context used for recycle-bin ownership
      * @param command the reviewed correction payload, including the hidden stored-content blob
+     * @param expectedVersion the original review snapshot
      * @throws BillingValidationException if the billing number is malformed, the
      *         billing record is missing, or the content blob structure/tokens fail
      *         validation (the blob round-trips through a browser hidden field, so
      *         review-time validation alone is bypassable)
      */
-    public void submit(LoggedInInfo loggedInInfo, BillingCorrectionSubmitCommand command) {
+    public void submit(LoggedInInfo loggedInInfo, BillingCorrectionSubmitCommand command,
+                       String expectedVersion) {
         // Re-check the hidden stored content before persistence; a tampered
         // browser field must not bypass review-time XML and coded-token guards.
         BillingCorrectionCodedTokenValidator.validateStoredContent(command.content());
         int billingNo = parseBillingNo(command.billingNo());
-        Billing billing = billingDao.find(billingNo);
+        Billing billing = billingDao.findForUpdate(billingNo);
         if (billing == null) {
             throw new BillingValidationException("Billing correction rejected: billing record not found [billingNo="
                     + LogSafe.sanitize(command.billingNo()) + "]");
+        }
+
+        List<BillingDetail> details = billingDetailDao.findAllIncludingDeletedByBillingNo(billingNo);
+        if (!LegacyBillingCorrectionVersion.of(billing, details).equals(expectedVersion)) {
+            throw new BillingValidationException("The invoice changed or its review has expired. "
+                    + "Reopen the invoice and review your changes before saving.");
         }
 
         GregorianCalendar now = new GregorianCalendar();
@@ -90,7 +111,7 @@ public class BillingCorrectionSubmissionService {
         recycleBin.setUpdateDateTime(new java.util.Date());
         recycleBinDao.persist(recycleBin);
 
-        for (BillingDetail bd : billingDetailDao.findAllIncludingDeletedByBillingNo(billingNo)) {
+        for (BillingDetail bd : details) {
             bd.setStatus("D");
             billingDetailDao.merge(bd);
         }

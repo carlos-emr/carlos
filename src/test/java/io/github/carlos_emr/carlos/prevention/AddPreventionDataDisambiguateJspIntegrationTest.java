@@ -7,7 +7,10 @@ package io.github.carlos_emr.carlos.prevention;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.when;
@@ -514,6 +517,38 @@ class AddPreventionDataDisambiguateJspIntegrationTest {
             assertThat(saved.getFirst().getSnomedId()).isEqualTo("123");
         }
 
+        @Test
+        void shouldReusePageLookupsAndShowOnlyMatchingBadges_whenThereAreSeveralDoses() throws Exception {
+            var mappings = SpringUtils.getBean(CVCMappingDao.class);
+            var settings = SpringUtils.getBean(PreventionManager.class);
+            var submissions = SpringUtils.getBean(DHIRSubmissionManager.class);
+            ReflectionTestUtils.setField(PreventionDisplayConfig.class, "preventionDisplayConfig", preferredConfig(mappings));
+            saveDose("Td", null);
+            saveDose("Td", null);
+            when(submissions.findLatestStatuses(any())).thenReturn(Map.of(18, "Submitted"));
+            clearInvocations(settings, submissions, mappings, extensions, dao);
+            CarlosProperties properties = CarlosProperties.getInstance();
+            String before = (String) properties.setProperty("PREVENTION_CLASSIC_VIEW", "no");
+            try {
+                Document chart = openChart();
+                assertThat(entry(chart, 18).text()).contains("Submitted");
+                assertThat(entry(chart, 19).text()).doesNotContain("Submitted");
+                verify(settings).getCustomPreventionItems();
+                verify(settings, never()).hideItem(any());
+                verify(dao).findNotDeletedByDemographicId(CHART_PATIENT);
+                verify(dao, never()).findByTypeAndDemoNo(any(), any());
+                verify(mappings).findAmbiguousPreventionTypes();
+                verify(submissions).findLatestStatuses(org.mockito.ArgumentMatchers.argThat(
+                        ids -> ids.size() == 2 && ids.containsAll(List.of(18, 19))));
+                verify(submissions, never()).findByPreventionId(any());
+                verify(extensions, never()).findByPreventionId(any());
+            } finally {
+                reset(submissions);
+                if (before == null) properties.remove("PREVENTION_CLASSIC_VIEW");
+                else properties.setProperty("PREVENTION_CLASSIC_VIEW", before);
+            }
+        }
+
         @ParameterizedTest
         @ValueSource(strings = {"listed", "among the hidden types", "in the classic view"})
         void shouldNameTheVaccine_whenItsEntryIsFiledUnderTheCatchAllType(String place) throws Exception {
@@ -525,8 +560,8 @@ class AddPreventionDataDisambiguateJspIntegrationTest {
             saveDose("OtherA", null);
             saveDose("OtherA", null);
             // The import stores the name under cdsName only; the prevention form stores name.
-            when(extensions.findByPreventionId(18)).thenReturn(List.of(extension("cdsName", "FAKE Spikevax <b>[XBB]</b>")));
-            when(extensions.findByPreventionId(19)).thenReturn(List.of(extension("name", "FAKE Clinic brand")));
+            saved.getFirst().setPreventionExts(List.of(extension("cdsName", "FAKE Spikevax <b>[XBB]</b>")));
+            saved.getLast().setPreventionExts(List.of(extension("name", "FAKE Clinic brand")));
             CarlosProperties properties = CarlosProperties.getInstance();
             String before = (String) properties.setProperty("PREVENTION_CLASSIC_VIEW",
                     "in the classic view".equals(place) ? "yes" : "no");
@@ -555,9 +590,9 @@ class AddPreventionDataDisambiguateJspIntegrationTest {
             }
             saveDose("Td", null);
             saveDose("Td", null);
-            when(extensions.findByPreventionId(18)).thenReturn(List.of(
+            saved.getFirst().setPreventionExts(List.of(
                     extension("cdsName", "FAKE Td <b>[adsorbed]</b>"), extension("comments", "FAKE comment")));
-            when(extensions.findByPreventionId(19)).thenReturn(List.of(extension("comments", "FAKE comment")));
+            saved.getLast().setPreventionExts(List.of(extension("comments", "FAKE comment")));
 
             Document chart = openChart();
 

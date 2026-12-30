@@ -21,8 +21,10 @@ package io.github.carlos_emr.carlos.commn.dao;
 
 import io.github.carlos_emr.carlos.commn.model.EmailLog;
 
+import java.util.Collection;
 import java.util.Date;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Data Access Object for managing email log records in OpenO EMR.
@@ -62,6 +64,9 @@ public interface EmailLogDao extends AbstractDao<EmailLog> {
 
     /** Recheck the current patient address list under lock and record the outbox entry atomically. */
     void persistForCurrentRecipients(EmailLog log);
+
+    /** Return only the requested IDs that exist, without loading message bodies or attachments. */
+    Set<Integer> findExistingIds(Collection<Integer> ids);
 
     /**
      * Retrieves email log records filtered by date range, patient, sender, and delivery status.

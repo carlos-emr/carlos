@@ -286,6 +286,23 @@ public class OscarRoleObjectPrivilege {
     }
 
     /**
+     * A configured role owns its group even if a legacy provider has the same identifier.
+     * Only an active assignment can then match the row, at role priority. Keep unambiguous
+     * legacy provider identifiers (including letters and leading zeros) for individual rules.
+     *
+     * @param security live role catalogue lookup
+     * @param providerNo authenticated provider number
+     * @return provider group, or the empty string when there is no separate provider group
+     */
+    public static String providerGroup(SecurityInfoManager security, String providerNo) {
+        if (StringUtils.isBlank(providerNo) || providerNo.indexOf(',') >= 0
+                || security == null || security.isRoleGroup(providerNo)) {
+            return "";
+        }
+        return providerNo;
+    }
+
+    /**
      * Returns the normalized identities a privilege row can name for this login: its provider
      * number and each live active role name, as {@link #normalizeRole(String)} produces them.
      *
@@ -299,7 +316,7 @@ public class OscarRoleObjectPrivilege {
         if (loggedInInfo == null) {
             return tokens;
         }
-        String providerNo = normalizeRole(loggedInInfo.getLoggedInProviderNo());
+        String providerNo = normalizeRole(providerGroup(securityInfoManager, loggedInInfo.getLoggedInProviderNo()));
         if (!providerNo.isEmpty()) {
             tokens.add(providerNo);
         }
@@ -388,6 +405,19 @@ public class OscarRoleObjectPrivilege {
                                                            String overrideObjectName,
                                                            String privilege,
                                                            String demographicNo) {
+        return checkWithOptionalOverride(securityInfoManager, loggedInInfo, baseObjectName, overrideObjectName,
+                privilege, demographicNo, false);
+    }
+
+    /** Discover a chart action without changing the session's account-lock state. */
+    public static boolean mayOfferWrite(SecurityInfoManager security, LoggedInInfo login, String baseObject,
+                                        String overrideObject, String patient) {
+        return checkWithOptionalOverride(security, login, baseObject, overrideObject, SecurityInfoManager.WRITE, patient, true);
+    }
+
+    private static boolean checkWithOptionalOverride(SecurityInfoManager securityInfoManager, LoggedInInfo loggedInInfo,
+                                                      String baseObjectName, String overrideObjectName, String privilege,
+                                                      String demographicNo, boolean readOnly) {
         if (securityInfoManager == null || loggedInInfo == null
                 || StringUtils.isBlank(baseObjectName) || StringUtils.isBlank(privilege)) {
             return false;
@@ -397,12 +427,14 @@ public class OscarRoleObjectPrivilege {
         if (hasPatient && patient == null) {
             return false;
         }
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, baseObjectName, privilege, patient)) {
+        Predicate<String> granted = object -> readOnly
+                ? securityInfoManager.hasPrivilegeReadOnly(loggedInInfo, object, privilege, patient)
+                : securityInfoManager.hasPrivilege(loggedInInfo, object, privilege, patient);
+        if (!granted.test(baseObjectName)) {
             return false;
         }
         return checkOptionalOverride(overrideObjectName, privilege, patient,
-                () -> resolveCallerTokens(securityInfoManager, loggedInInfo),
-                object -> securityInfoManager.hasPrivilege(loggedInInfo, object, privilege, patient));
+                () -> resolveCallerTokens(securityInfoManager, loggedInInfo), granted);
     }
 
     /**

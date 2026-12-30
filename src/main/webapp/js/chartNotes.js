@@ -1,7 +1,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
 // Shared state of the classic chart scripts. Declare it without resetting an open editor.
 var ctx, providerNo, demographicNo, case_program_id, requireIssue, requireObsDate, strToday;
-var notesIncrement, maxNcId, notesLastBatchSize, savedNoteId, caseNote, origCaseNote, noteIssuesChanged;
+var notesIncrement, maxNcId, savedNoteId, caseNote, origCaseNote, noteIssuesChanged;
 var tmpSaveNeeded, pendingEncounterMessage, reason, updatedNoteId, origObservationDate;
 
 /* The chart replaces its form on filter/save. Use the same initializer for
@@ -125,17 +125,12 @@ document.addEventListener('click', function (event) {
     }
 }, true);
 
-function initializeNoteBatch(container) {
-    const batch = container.querySelector('[data-note-batch]');
-    if (!batch) return;
-    batch.remove();
+// notesLoader passes the marker from the batch it just installed.
+function initializeNoteBatch(batch) {
     const data = batch.dataset;
-    const size = Number(data.size);
-    if (!Number.isSafeInteger(size) || size < 0) return;
     const maximum = Number(data.maxId);
     maxNcId = Number(data.offset) > 0 && Number.isFinite(window.maxNcId)
         ? Math.max(maxNcId, maximum) : maximum;
-    notesLastBatchSize = size;
     if (data.found === 'true') savedNoteId = Number(data.savedId);
     for (const item of batch.querySelectorAll('[data-unlocked]')) {
         const note = document.getElementById('n' + item.dataset.unlocked);

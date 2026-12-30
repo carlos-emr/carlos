@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "7f9576ca3d1f468dea07c96bc8a1d3bf2f0baa8a",
+  "comparisonSha256": "fd47b2c9108c79c6ea311c0b187719b18748382d07de136f6ea40e6bf7cd0adc",
+  "baselineCommit": "bec153c73450a45ca56ab0be254d069143a40a21",
+  "baselineSourceTree": "7f9576ca3d1f468dea07c96bc8a1d3bf2f0baa8a",
+  "baselineReportSha256": "b36701a44820a916b9d46cc0feaf36460e620b0d501dcd74af09bb273b839f0a",
+  "baselineLane": "PR #7711 merge with #7710. Focused Java 25 chart note, timeline, embedded JSP, email, document, questionnaire and Rx web service tests with H2 and JaCoCo 0.8.16 (288 passed, none skipped).",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/model/CaseManagementNote.java": {
+      "executableLines": 266,
+      "lines": 56.766917293233085,
+      "instructions": 44.99514091350826,
+      "branches": 34.78260869565217,
+      "sourceBlob": "d6b317e48eb282da5ab010c5f825cce37cbace84"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/web/NoteDisplayLocal.java": {
+      "executableLines": 106,
+      "lines": 73.58490566037736,
+      "instructions": 75.21186440677967,
+      "branches": 77.41935483870968,
+      "sourceBlob": "99e0cd44a48ffe9d7fbdde671f49ab17d311e185"
+    }
+  }
+}

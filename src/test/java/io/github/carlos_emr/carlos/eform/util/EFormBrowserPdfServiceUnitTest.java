@@ -51,6 +51,7 @@ import java.util.logging.Level;
 import org.springframework.mock.web.MockHttpServletRequest;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.utility.EformTextOverflowException;
 import io.github.carlos_emr.carlos.utility.PDFGenerationException;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -2217,5 +2218,22 @@ class EFormBrowserPdfServiceUnitTest {
             assertThat(EFormBrowserPdfService.describeConsoleError("something broke somewhere"))
                     .isEqualTo("Script error");
         }
+    }
+
+    @Test
+    @DisplayName("only an affirmative text fit check permits printing")
+    void shouldRefuseOverflowOrMissingEvidence_whenCheckingPrintableText() throws Exception {
+        RenderBrowser browser = mock(RenderBrowser.class);
+        when(browser.executeAsyncScript(EFormBrowserPdfService.TEXT_FITS_ASYNC_JS))
+                .thenReturn(false, null, "unexpected renderer response", true);
+
+        assertThatThrownBy(() -> EFormBrowserPdfService.requirePrintableText(browser))
+                .isExactlyInstanceOf(EformTextOverflowException.class);
+        for (int attempt = 0; attempt < 2; attempt++) {
+            assertThatThrownBy(() -> EFormBrowserPdfService.requirePrintableText(browser))
+                    .isExactlyInstanceOf(PDFGenerationException.class)
+                    .hasMessage("The browser could not check the eForm text layout.");
+        }
+        EFormBrowserPdfService.requirePrintableText(browser);
     }
 }

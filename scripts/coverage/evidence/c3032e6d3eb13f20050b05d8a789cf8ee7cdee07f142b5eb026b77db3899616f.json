@@ -1,0 +1,103 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "c12e52bddaadfcaa5bb713e6fea68a4e3874caf1",
+  "comparisonSha256": "51e68b28a695146e15f8eb804aac5292f9951fe7c60304ee7c82e3a431388ae9",
+  "baselineCommit": "9257fe306f42ba8fe48944a024e9ff9797cb558e",
+  "baselineSourceTree": "c12e52bddaadfcaa5bb713e6fea68a4e3874caf1",
+  "baselineReportSha256": "04bbad84ff740234f73c48f1087037fe90fcebbd9a8bc182bb77b7175ecc142b",
+  "baselineLane": "Focused JaCoCo 0.8.16 run for #7521, JDK 25, changed lines against the release comparison base. 1200 H2 and unit cases passed, zero skipped. Excludes native and browser suites.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/IncomingDocumentCapacityResponse.java": {
+      "executableLines": 35,
+      "lines": 57.142857142857146,
+      "instructions": 53.57142857142857,
+      "branches": 55.55555555555556,
+      "sourceBlob": "71444232575e76736d6e62b9722b4bf78cfa2516"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/AddEditDocument2Action.java": {
+      "executableLines": 131,
+      "lines": 97.70992366412214,
+      "instructions": 97.31993299832496,
+      "branches": 90.47619047619048,
+      "sourceBlob": "1c743a6ad8dd26a28e38afafbe0d074100381b22"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/upload/DocumentUploadService.java": {
+      "executableLines": 222,
+      "lines": 63.513513513513516,
+      "instructions": 63.952225841476654,
+      "branches": 48.214285714285715,
+      "sourceBlob": "c755a61f7c7078faca043ae0f44b01a05bd0a8e4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayHRM2Action.java": {
+      "executableLines": 130,
+      "lines": 86.92307692307692,
+      "instructions": 89.77469670710572,
+      "branches": 69.49152542372882,
+      "sourceBlob": "6de700d0c2d74ea4295fff3c4fa0a7ddf7d6e2c7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayLabAction2.java": {
+      "executableLines": 34,
+      "lines": 97.05882352941177,
+      "instructions": 95.93023255813954,
+      "branches": 81.81818181818181,
+      "sourceBlob": "96884d6d92b195d2fb34b1ff412c9614ab70240b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayLabAction22Action.java": {
+      "executableLines": 52,
+      "lines": 94.23076923076923,
+      "instructions": 90.9090909090909,
+      "branches": 80.0,
+      "sourceBlob": "deb29ea8cf618ed6cca74cffc4720e2a0da652d7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/view/HrmDocumentListViewModel.java": {
+      "executableLines": 7,
+      "lines": 100.0,
+      "instructions": 94.20289855072464,
+      "branches": 66.66666666666667,
+      "sourceBlob": "1830b555f86172c6fcad34b77816bef7af51b59a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/view/HrmReportDisplayViewModel.java": {
+      "executableLines": 27,
+      "lines": 100.0,
+      "instructions": 97.02127659574468,
+      "branches": 50.0,
+      "sourceBlob": "ed46593ceb28b6ad3e81fc7766b28f1244a5be36"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/hrm/service/HrmReportStatusBanner.java": {
+      "executableLines": 25,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "81d5cb22f5073f825420d0af2221b45c456a71a0"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/DefaultGenericHandler.java": {
+      "executableLines": 91,
+      "lines": 95.6043956043956,
+      "instructions": 97.51693002257336,
+      "branches": 97.05882352941177,
+      "sourceBlob": "86abd4ac79862e6a50a694b3110ec0131ec9e7ec"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/on/HRMResultsData.java": {
+      "executableLines": 242,
+      "lines": 81.81818181818181,
+      "instructions": 82.6453243470935,
+      "branches": 65.0,
+      "sourceBlob": "21f5902da6558e1027e0f1ef44ed473b42e2ca78"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/mds/pageUtil/ReportStatusUpdate2Action.java": {
+      "executableLines": 25,
+      "lines": 80.0,
+      "instructions": 82.01438848920863,
+      "branches": 50.0,
+      "sourceBlob": "ea04c3fd7045091a748668463f3526290b383123"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/DocumentService.java": {
+      "executableLines": 38,
+      "lines": 97.36842105263158,
+      "instructions": 94.58333333333333,
+      "branches": 83.33333333333333,
+      "sourceBlob": "5142e624acad97c66840a663945b9a7ce286123e"
+    }
+  }
+}

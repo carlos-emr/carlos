@@ -90,6 +90,13 @@ class PreventionDataExtLookupUnitTest extends CarlosUnitTestBase {
         ReflectionTestUtils.setField(PreventionData.class, "preventionExtDao", originalPreventionExtDao);
     }
 
+    @Test
+    void shouldSkipExtensionQueries_whenNoPreventionIdIsSelected() {
+        assertThat(PreventionData.getPreventionKeyValues(null)).isEmpty();
+        assertThat(PreventionData.getPreventionKeyValues("")).isEmpty();
+        verifyNoInteractions(preventionExtDao);
+    }
+
     private static PreventionExt ext(Integer preventionId) {
         PreventionExt ext = new PreventionExt();
         ext.setPreventionId(preventionId);

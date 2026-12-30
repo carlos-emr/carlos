@@ -94,9 +94,9 @@ class ShippedBonusIndicatorTemplateSqlUnitTest extends CarlosUnitTestBase {
 
         assertThat(sql).doesNotContain("IFNULL(dxr.dxresearch_code,-1)>0");
         assertThat(sql).doesNotContain("IFNULL(dxr.dxresearch_code,-1)ASdxexclusion");
-        assertThat(sql).contains("IF(dxr.dxresearch_codeISNULL,0,1)ASdxexclusion");
+        assertThat(sql).contains("IF(DX.demographic_noISNULL,0,1)ASdxexclusion");
         // One in the status display column and one in the drill-down select.
-        assertThat(count(sql, "ORdxr.dxresearch_codeISNOTNULL")).isEqualTo(2);
+        assertThat(count(sql, "ORDX.demographic_noISNOTNULL")).isEqualTo(2);
         assertThat(count(sql, "IFNULL(dxr.status,'A')!='D'")).isEqualTo(2);
         assertThat(count(sql, "THEN'Ineligible'")).isEqualTo(2);
         // Both status CASE expressions must test exclusions before any completed-test result.
@@ -168,14 +168,14 @@ class ShippedBonusIndicatorTemplateSqlUnitTest extends CarlosUnitTestBase {
                 insert.setString(2, diagnosisStatus);
                 insert.executeUpdate();
             }
-            var registryJoin = Pattern.compile("LEFT JOIN dxresearch dxr ON (.+?) LEFT JOIN").matcher(summary);
+            var registryJoin = Pattern.compile("FROM demographic d (LEFT JOIN .+?) LEFT JOIN").matcher(summary);
             assertThat(registryJoin.find()).isTrue();
-            String on = registryJoin.group(1);
+            String join = registryJoin.group(1);
             for (String parameter : List.of("dxexclusion", "dxexclusionCrohn", "dxexclusionColitis", "dxexclusionHistory")) {
                 String value = valueOf(xml.getIndicatorParameters(), parameter);
-                if (value != null) on = on.replace("${" + parameter + "}", value);
+                if (value != null) join = join.replace("${" + parameter + "}", value);
             }
-            String joins = " FROM (SELECT 1 AS demographic_no) d LEFT JOIN dxresearch dxr ON " + on
+            String joins = " FROM (SELECT 1 AS demographic_no) d " + join
                     + " CROSS JOIN (SELECT " + refused + " AS refused, DATE '2025-03-01' AS prevention_date) " + alias
                     + " CROSS JOIN (SELECT CAST(NULL AS VARCHAR) AS service_code, CAST(NULL AS DATE) AS exclusion_date) TRACK";
             if (colorectal) {
@@ -189,7 +189,7 @@ class ShippedBonusIndicatorTemplateSqlUnitTest extends CarlosUnitTestBase {
             }
             String fields = "1 AS mam, 1 AS pap, 1 AS colo, 0 AS fobt, 0 AS fobtm, "
                     + refused + " AS refused, " + refused + " AS coloRefused, -1 AS fobtRefused, "
-                    + "CASE WHEN dxr.dxresearch_code IS NULL THEN 0 ELSE 1 END AS dxexclusion, 'NONE' AS bexclusion";
+                    + "CASE WHEN DX.demographic_no IS NULL THEN 0 ELSE 1 END AS dxexclusion, 'NONE' AS bexclusion";
             try (var rows = statement.executeQuery(
                     "SELECT CASE WHEN " + condition + " THEN 1 ELSE 0 END FROM (SELECT " + fields + joins + ") fin")) {
                 assertThat(rows.next()).isTrue();
@@ -304,10 +304,11 @@ class ShippedBonusIndicatorTemplateSqlUnitTest extends CarlosUnitTestBase {
         assertThat(offenders).as("templates with INTERVAL DATE_ADD(").isEmpty();
     }
 
-    @Test
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"colorectal_cancer.xml", "colorectal_cancer_bonus.xml"})
     @DisplayName("should bind the colorectal dx exclusions as LIKE patterns in the indicator query")
-    void shouldBindColorectalExclusionsAsLikePatterns_whenBuildingBoundQuery() throws Exception {
-        IndicatorTemplateXML xml = load("colorectal_cancer_bonus.xml");
+    void shouldBindColorectalExclusionsAsLikePatterns_whenBuildingBoundQuery(String template) throws Exception {
+        IndicatorTemplateXML xml = load(template);
         IndicatorQueryHandler handler = new IndicatorQueryHandler();
         handler.setParameters(xml.getIndicatorParameters());
         handler.setRanges(xml.getIndicatorRanges());
@@ -321,10 +322,11 @@ class ShippedBonusIndicatorTemplateSqlUnitTest extends CarlosUnitTestBase {
         assertThat(sql).doesNotContain("dxr.dxresearch_code IN");
     }
 
-    @Test
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"colorectal_cancer.xml", "colorectal_cancer_bonus.xml"})
     @DisplayName("should bind the colorectal dx exclusions as LIKE patterns in the drill-down query too")
-    void shouldBindColorectalExclusionsAsLikePatterns_whenBuildingDrilldownQuery() throws Exception {
-        IndicatorTemplateXML xml = load("colorectal_cancer_bonus.xml");
+    void shouldBindColorectalExclusionsAsLikePatterns_whenBuildingDrilldownQuery(String template) throws Exception {
+        IndicatorTemplateXML xml = load(template);
         DrilldownQueryHandler handler = new DrilldownQueryHandler();
         handler.setColumns(xml.getDrilldownDisplayColumns());
         handler.setParameters(xml.getDrilldownParameters(null));

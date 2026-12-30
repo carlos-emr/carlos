@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "c549207bb8e45cce81c0d89d35fba3404a2ea3e6",
+  "comparisonSha256": "045fbda215aba3cf1998f79b9ac600d8b6e9aa1feffbdeafc3b099135e8f4225",
+  "baselineCommit": "b8b21eb4fc1351bbd87eaec00b527f268227267c",
+  "baselineSourceTree": "c549207bb8e45cce81c0d89d35fba3404a2ea3e6",
+  "baselineReportSha256": "851f63cb13b61a3da393f13b0d4d0a4e1a3ad11de0eb757c3d82c314c640a29d",
+  "baselineLane": "JDK 25, JaCoCo 0.8.16, ImmunizationSchedulePatientIsolationUnitTest,ImmunizationScheduleViewPatientIsolationUnitTest,EncounterPatientContextUnitTest,ImmunizationsDaoIntegrationTest, 101 passed, 0 skipped",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/encounter/immunization/pageUtil/EctImmDeleteImmSchedule2Action.java": {
+      "executableLines": 55,
+      "lines": 70.9090909090909,
+      "instructions": 74.42922374429224,
+      "branches": 69.23076923076923,
+      "sourceBlob": "b8e223ee80fbd15fe527a4c9e7deb24b5bec8d2d"
+    }
+  }
+}

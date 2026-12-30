@@ -65,7 +65,7 @@ public class BillingCorrectionSubmit2Action extends ActionSupport {
         }
 
         try {
-            submissionService.submit(loggedInInfo, toCommand(request));
+            submissionService.submit(loggedInInfo, toCommand(request), request.getParameter("correctionVersion"));
             return SUCCESS;
         } catch (BillingValidationException e) {
             // Surface the validation message to the JSP, but do not log the

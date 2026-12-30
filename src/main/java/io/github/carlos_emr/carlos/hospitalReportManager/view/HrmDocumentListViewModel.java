@@ -23,6 +23,7 @@
  */
 package io.github.carlos_emr.carlos.hospitalReportManager.view;
 
+import io.github.carlos_emr.carlos.integration.hrm.service.HrmReportStatusBanner;
 import java.util.List;
 
 /**
@@ -68,5 +69,8 @@ public record HrmDocumentListViewModel(
             String category,
             String classSubClass,
             String duplicateLabIds) {
+        public String statusLabelKey() {
+            return HrmReportStatusBanner.classify(reportStatus).labelKey();
+        }
     }
 }

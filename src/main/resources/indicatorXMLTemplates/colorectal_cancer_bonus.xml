@@ -12,7 +12,7 @@
 		<notes>Excluded patients are counted neither in % Eligible nor in % Ineligible, as in the coverage rate of the bonus. The patient list shows them with the status Ineligible.</notes>
 	</heading>
 	<indicatorQuery>
-		<version>12-25-2026</version>
+		<version>12-29-2026</version>
 		<params>
 			<!-- 
 				Required parameter providers. Value options are:
@@ -68,14 +68,18 @@
 					IFNULL(COLO.refused, -1) AS coloRefused,
 					IFNULL(FOBT.refused, -1) AS fobtRefused,
 					IFNULL(TRACK.service_code,'') AS bexclusion,
-					IF(dxr.dxresearch_code IS NULL, 0, 1) AS dxexclusion,
+					IF(DX.demographic_no IS NULL, 0, 1) AS dxexclusion,
 					IFNULL(COLO.id,0) AS colo,
 					IFNULL(FOBT.id,0) AS fobt,
 					IFNULL(FOBTM.id,0) AS fobtm
 			
 				FROM demographic d
-				LEFT JOIN dxresearch dxr 
-				ON ( d.demographic_no = dxr.demographic_no AND IFNULL(dxr.status, 'A') != 'D' AND ( dxr.dxresearch_code LIKE ${dxexclusionCrohn} OR dxr.dxresearch_code LIKE ${dxexclusionColitis} OR dxr.dxresearch_code LIKE ${dxexclusionHistory} ) )
+				LEFT JOIN (
+					SELECT DISTINCT dxr.demographic_no
+					FROM dxresearch dxr
+					WHERE IFNULL(dxr.status, 'A') != 'D'
+					AND ( dxr.dxresearch_code LIKE ${dxexclusionCrohn} OR dxr.dxresearch_code LIKE ${dxexclusionColitis} OR dxr.dxresearch_code LIKE ${dxexclusionHistory} )
+				) DX ON (d.demographic_no = DX.demographic_no)
 			
 				-- LOOK FOR CURRENT COLONOSCOPY
 				LEFT JOIN ( 
@@ -162,13 +166,12 @@
 				AND d.demographic_no > 0
 				AND FLOOR( ABS( DATEDIFF( DATE( CONCAT(d.year_of_birth,"-",d.month_of_birth,"-",d.date_of_birth) ), NOW() ) / 365.25 ) ) 
 					BETWEEN ${lowerLimit.age} AND ${upperLimit.age}
-				GROUP BY d.demographic_no HAVING COUNT(d.demographic_no) > -1
 			
 			) fin
 		</query>
 	</indicatorQuery>
 	<drillDownQuery>
-		<version>12-25-2026</version>
+		<version>12-29-2026</version>
 		<params>
 			<parameter id="provider" name="provider_no" value="loggedInProvider" />
 			<parameter id="pstatus" name="Patient Status" value="'%AC%'" />
@@ -252,7 +255,7 @@
 				END" title="Current" primary="false" />
 			<column id="status" name="CASE
 					WHEN IFNULL(COLO.refused, -1) = 2 OR IFNULL(FOBT.refused, -1) = 2
-						OR dxr.dxresearch_code IS NOT NULL
+						OR DX.demographic_no IS NOT NULL
 						OR IFNULL(TRACK.service_code, '') LIKE ${exclusionCode}
 					THEN 'Ineligible'
 					WHEN RECENT.prevention_date IS NOT NULL
@@ -343,7 +346,7 @@
 		
 				CASE
 					WHEN IFNULL(COLO.refused, -1) = 2 OR IFNULL(FOBT.refused, -1) = 2
-						OR dxr.dxresearch_code IS NOT NULL
+						OR DX.demographic_no IS NOT NULL
 						OR IFNULL(TRACK.service_code, '') LIKE ${exclusionCode}
 					THEN 'Ineligible'
 					WHEN RECENT.prevention_date IS NOT NULL
@@ -368,8 +371,12 @@
 				IFNULL(BILL.service_code,0) AS 'Service Code'
 		
 			FROM demographic d
-			LEFT JOIN dxresearch dxr 
-			ON ( d.demographic_no = dxr.demographic_no AND IFNULL(dxr.status, 'A') != 'D' AND ( dxr.dxresearch_code LIKE ${dxexclusionCrohn} OR dxr.dxresearch_code LIKE ${dxexclusionColitis} OR dxr.dxresearch_code LIKE ${dxexclusionHistory} ) )
+			LEFT JOIN (
+				SELECT DISTINCT dxr.demographic_no
+				FROM dxresearch dxr
+				WHERE IFNULL(dxr.status, 'A') != 'D'
+				AND ( dxr.dxresearch_code LIKE ${dxexclusionCrohn} OR dxr.dxresearch_code LIKE ${dxexclusionColitis} OR dxr.dxresearch_code LIKE ${dxexclusionHistory} )
+			) DX ON (d.demographic_no = DX.demographic_no)
 		
 			-- The list shows one test: of the latest colonoscopy, FOBT and FOBT measurement the one with the
 			-- highest precedence, a refusal below everything else and then the later date.
@@ -511,7 +518,7 @@
 			AND d.demographic_no > 0
 			AND FLOOR( ABS( DATEDIFF( DATE( CONCAT(d.year_of_birth,"-",d.month_of_birth,"-",d.date_of_birth) ), NOW() ) / 365.25 ) ) 
 				BETWEEN ${lowerLimit.age} AND ${upperLimit.age}
-			GROUP BY d.demographic_no HAVING COUNT(d.demographic_no) > -1	
+			ORDER BY d.demographic_no
 		</query>
 	</drillDownQuery>
 	<shared>true</shared>

@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "bd8c525e9e31fb84166ca38007c32197c814ff33",
+  "comparisonSha256": "5b23bf638b10cf128667473ae10ad1c28403459c3dacd1c5c81c07930a0373ab",
+  "baselineCommit": "ce3418259e47294bfd5a757711f062af84cd7195",
+  "baselineSourceTree": "bd8c525e9e31fb84166ca38007c32197c814ff33",
+  "baselineReportSha256": "34ce4d85b47804ee2688227b600f73755dc7a79f862fca1bd15ca69b182c30e4",
+  "baselineLane": "Changed lines against the release comparison base, focused Java 25 and JaCoCo 0.8.16, navbar panels, encounter context, Health Tracker and rendered JSPs, 381 tests passed, no skips or failures",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayAction.java": {
+      "executableLines": 58,
+      "lines": 100.0,
+      "instructions": 99.6742671009772,
+      "branches": 93.47826086956522,
+      "sourceBlob": "b15a3cc9348aa8c4e9e82074d1ccad120f41701b"
+    }
+  }
+}

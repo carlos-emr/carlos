@@ -116,9 +116,9 @@ test('every review status this check drives is one the form renders, with its va
 test('the completion signal is the one the page actually uses', () => {
   // Reading rows before the paged load finishes returns a partial set, which
   // would fail the union assertion for a reason that is not a defect.
-  assert.match(FORM_JSP, /stopInboxhubListProgress[\s\S]{0,400}?inboxhubFormSearchBtn'\)\.prop\('disabled', false\)/);
-  assert.match(SOURCE, /#inboxhubFormSearchBtn/);
-  assert.match(SOURCE, /element && !element\.disabled/);
+  assert.match(LIST_JSP, /id="loadMoreInboxList" onclick="fetchInboxhubListData\(\)"/);
+  assert.match(SOURCE, /#loadMoreInboxList/);
+  assert.match(SOURCE, /window\.hasMoreData === false/);
 });
 
 test('the check reads row identity, not a row count', () => {

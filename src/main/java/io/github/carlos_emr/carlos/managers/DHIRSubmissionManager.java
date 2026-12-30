@@ -30,6 +30,7 @@ package io.github.carlos_emr.carlos.managers;
 
 import com.google.common.base.Ascii;
 import java.util.List;
+import java.util.Map;
 import java.util.Comparator;
 
 import io.github.carlos_emr.carlos.commn.dao.ConsentDao;
@@ -154,4 +155,8 @@ public class DHIRSubmissionManager {
         return dhirSubmissionDao.findByPreventionId(preventionId);
     }
 
+    /** Returns just the latest badge text for each listed prevention with a submission. */
+    public Map<Integer, String> findLatestStatuses(List<Integer> preventionIds) {
+        return dhirSubmissionDao.findLatestStatuses(preventionIds);
+    }
 }

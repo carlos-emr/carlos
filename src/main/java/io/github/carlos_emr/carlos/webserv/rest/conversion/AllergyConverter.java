@@ -38,8 +38,6 @@ import io.github.carlos_emr.carlos.commn.model.Allergy;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.AllergyTo1;
 
-import io.github.carlos_emr.carlos.util.StringUtils;
-
 public class AllergyConverter extends AbstractConverter<Allergy, AllergyTo1> {
     private final CdsTemporalReadService dates;
     private final boolean precisionAware;
@@ -91,8 +89,7 @@ public class AllergyConverter extends AbstractConverter<Allergy, AllergyTo1> {
         t.setOnsetOfReaction(d.getOnsetOfReaction());
         t.setPosition(d.getPosition());
         t.setProviderNo(d.getProviderNo());
-        t.setReaction(precisionAware ? d.getReaction()
-                : StringUtils.isNullOrEmpty(d.getReaction()) ? "No reaction noted" : d.getReaction());
+        t.setReaction(d.getReaction());
         t.setRegionalIdentifier(d.getRegionalIdentifier());
         t.setSeverityOfReaction(d.getSeverityOfReaction());
         t.setStartDate(precisionAware && !start.isExact() ? null : d.getStartDate());

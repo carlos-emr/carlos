@@ -1643,10 +1643,97 @@ test('declining lock transfer closes the chart and leaves the form inactive even
     setupNotes: () => assert.fail('do not start an editor after Cancel')
   });
   require('node:vm').runInContext(fs.readFileSync(path.join(JS_DIR, '../chartNotes.js'), 'utf8'), frame);
-  frame.initializeNoteBatch({ querySelector: () => batch });
+  frame.initializeNoteBatch(batch);
   assert.equal(form.inert, true);
   assert.equal(form.notice, status);
   assert.equal(frame.lostNoteLock, true);
   assert.equal(frame.needToReleaseLock, false);
   assert.deepEqual(calls, ['stop autosave', 'conflict', 'close chart']);
+});
+
+test('the add control follows the latest successful patient read, including permission loss', async () => {
+  const shell = await startRefreshShell();
+  const add = [{ path: '/prevention/ViewPreventionIndex?demographic_no=2' }];
+  async function refresh(answer) {
+    shell.window.reloadNav('allergies');
+    shell.win.flush();
+    await settleAll();
+    shell.answers.shift()(answer);
+    await settleAll();
+    return byClass(shell.card, 'cs-add');
+  }
+  assert.equal(byClass(shell.card, 'cs-add').length, 0);
+  const [link] = await refresh({ status: 'EMPTY', items: [], add });
+  assert.equal(link.textContent, '+');
+  assert.equal(link.getAttribute('href'), '/carlos' + add[0].path);
+  assert.equal(link.getAttribute('rel'), 'noopener');
+  assert.equal(shell.card.parentNode, shell.$('cs-right'));
+  assert.equal((await refresh({ ...OK_JSON, add })).length, 1);
+  assert.equal((await refresh({ status: 'NO_ACCESS', add })).length, 0);
+  assert.equal((await refresh({ status: 'ERROR', add })).length, 0);
+  assert.equal((await refresh({ ...OK_JSON, add: [{ path: '//outside.invalid' }] })).length, 0);
+  assert.equal((await refresh({ status: 'EMPTY', items: [] })).length, 0);
+  assert.equal(shell.card.parentNode, shell.$('cs-hidden-body'));
+});
+
+test('Rx plus uses the existing provider choice and chart context, never in the sample editor', async () => {
+  const data = { status: 'EMPTY', items: [], add: [{ editor: 'rx' }] };
+  for (const carlosRx of [true, false]) {
+    const { card } = await startShell(data, undefined, { carlosRx, chartContext: 'test.ctx' });
+    const plus = byClass(card, 'cs-add')[0];
+    assert.equal(plus.getAttribute('href'), byClass(card, 'cs-rx-link')[0].getAttribute('href'));
+    assert.equal(plus.getAttribute('rel'), 'opener');
+    assert.match(plus.getAttribute('aria-label'), /Allergies/);
+  }
+  const { doc } = await startShell(data, undefined, { carlosRx: true, template: { sample: 'test' } });
+  assert.equal(byClass(doc.body, 'cs-add').length, 0);
+});
+
+test('the form chooser labels choices as text and uses the patient frame duplicate check', async () => {
+  const opened = [];
+  const path = '/form/native?form=test&demographic_no=2&formId=new';
+  const label = 'FAKE <form>';
+  const block = { id: 'forms', load: async () => ({ state: 'EMPTY', items: [], add: [{ path, label }] }),
+    toViewModel: answer => answer, render() {} };
+  const { doc, card } = await startShell(null, undefined, {
+    layout: { version: 2, right: ['forms'] }
+  }, { chartSpace: { blocks: { forms: block } } }, page => {
+    const frame = make(page, page.body, 'iframe', { id: 'cs-notes-frame' });
+    frame.contentDocument = {};
+    frame.contentWindow = { demographicNo: '2', openEncounterForm: (...args) => opened.push(args) };
+    const create = page.createElement.bind(page);
+    page.createElement = tag => Object.assign(create(tag), { showModal() {}, close() {} });
+  });
+  const button = byClass(card, 'cs-add')[0];
+  assert.equal(button.getAttribute('aria-haspopup'), 'dialog');
+  button.dispatch('click');
+  const choice = byClass(doc.body, 'cs-option')[0];
+  assert.equal(choice.textContent, label);
+  assert.equal(choice.children.length, 0);
+  choice.dispatch('click');
+  assert.equal(opened[0][0], '/carlos' + path);
+  assert.equal(opened[0][2], label);
+});
+
+test('a late notes batch leaves keyboard focus on the ChartSpace add control', () => {
+  const { frame, fields, calls } = encounterFrame();
+  const source = fs.readFileSync(path.join(JS_DIR, '../newCaseManagementView.js.jsp'), 'utf8');
+  const chart = { activeElement: { className: 'cs-add' }, body: {}, hasFocus: () => true };
+  fields.editor.setSelectionRange = (start, end) => calls.push([start, end]);
+  Object.assign(frame, {
+    chartSpaceNotesOnly: true, window: { frameElement: { ownerDocument: chart } },
+    document: { getElementById: id => fields[id] },
+    adjustCaseNote() {}, scrollToNote() {}, enableNotePassthroughScroll() {},
+    setCaretPosition: () => calls.push('caret focus'),
+    jQuery: () => ({ off() { return this; }, on() {}, focus() { calls.push('editor focus'); } })
+  });
+  vm.runInContext(source.slice(source.indexOf('    function setupNotes()'),
+    source.indexOf('    function scrollToNote()')), frame);
+  frame.setupNotes();
+  const end = fields.editor.value.length;
+  assert.deepEqual(calls, [[end, end]]);
+  // Keep the normal initial focus when the provider has yet to choose a control.
+  chart.activeElement = chart.body;
+  frame.setupNotes();
+  assert.deepEqual(calls.slice(1), ['caret focus', 'editor focus']);
 });

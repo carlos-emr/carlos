@@ -1051,6 +1051,24 @@ the restart runs after every package in the transaction is configured. apt
 returns only after the application (and DrugRef, if installed) answers, so a
 `carlos-ctl check` straight afterwards reflects the finished system.
 
+An ordinary systemctl restart reuses compiled JSPs after a clean shutdown.
+The first start after installation, upgrade, downgrade or reinstallation
+clears generated JSP sources and classes. Changes to Tomcat's global, host
+or application descriptors, catalina.properties, carlos-emr.env, or Tomcat,
+compiler or site JARs also force recompilation. An unclean shutdown, missing
+marker, incomplete class or symlink in the work tree discards the cache.
+
+Root-owned start and stop hooks record the installation and clean exit.
+Tomcat writes compiled classes as carlos. The launcher checks their structure
+and removes symlinks without following them. It cannot prove the origin of
+valid bytecode. A process with access as carlos could replace a class before
+a clean stop and have it reused on restart. Shipping precompiled JSPs in
+root-owned package files would avoid that reliance on the runtime account.
+
+To force a cold start manually, stop carlos-emr, remove only
+/var/lib/carlos-emr/catalina/.jsp-cache-clean as root, then start carlos-emr.
+Leave the work directory in place. Session persistence is disabled.
+
 Tomcat itself is NOT part of this package and is not updated by it. The EMR
 runs on Ubuntu's own Tomcat 11 libraries (libtomcat11-java, tomcat11-common),
 so Tomcat security fixes reach you through Ubuntu's security updates, not

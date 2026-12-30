@@ -55,7 +55,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 /**
  * Real JPA/Hibernate 7 + H2 integration test verifying spec-authorized fix
  * {@code #6928 W2B-D10-06}: {@link HrmReportMutationService#removeProvider} deletes the
- * target {@link HRMDocumentToProvider} row via bulk JPQL while {@link HRMDocument}'s eager
+ * target {@link HRMDocumentToProvider} row via bulk JPQL while {@link HRMDocument}'s
  * {@code matchedProviders} collection is managed in the persistence context, and inserts
  * the {@code "-1"} unclaimed placeholder row when the last provider is removed.
  *
@@ -103,7 +103,7 @@ class HrmBatch7RemoveProviderH2IntegrationTest extends CarlosTestBase {
     private PlatformTransactionManager transactionManager;
 
     @Test
-    @DisplayName("removeProvider deletes only the targeted provider alongside eager matchedProviders and inserts -1 when last provider is removed")
+    @DisplayName("removeProvider deletes only the targeted provider with matchedProviders loaded and inserts -1 when last provider is removed")
     void shouldDeleteViaBulkJpqlAndPreserveUnclaimedPlaceholderOnLastRemoval() {
         TransactionTemplate tx = new TransactionTemplate(transactionManager);
         int[] ids = tx.execute(status -> {
@@ -159,7 +159,9 @@ class HrmBatch7RemoveProviderH2IntegrationTest extends CarlosTestBase {
                 transactionManager);
 
         try {
-            // 1. Remove second provider while HRMDocument (with eager matchedProviders) is locked via findForUpdate
+            // Exercise the bulk delete with routes already loaded in the caller's transaction.
+            entityManager.clear();
+            assertThat(hrmDocumentDao.find(docId).getMatchedProviders()).hasSize(2);
             HrmReportMutationOutcome firstRemoval = service.removeProvider(caller, String.valueOf(secondMappingId));
             assertThat(firstRemoval.httpStatus()).isEqualTo(200);
             assertThat(firstRemoval.success()).isTrue();

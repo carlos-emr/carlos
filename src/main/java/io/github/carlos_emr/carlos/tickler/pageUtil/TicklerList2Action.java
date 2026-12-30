@@ -53,6 +53,7 @@ import org.slf4j.LoggerFactory;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.model.CustomFilter;
+import io.github.carlos_emr.carlos.commn.model.OscarLog;
 import io.github.carlos_emr.carlos.commn.model.enumerator.DocumentType;
 import io.github.carlos_emr.carlos.documentManager.TicklerAttachmentService;
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -172,9 +173,12 @@ public class TicklerList2Action extends ActionSupport {
                     ? ticklerManager.getNumTicklersFiltered(loggedInInfo, filter)
                     : totalRecords;
 
-            List<TicklerListDTO> ticklerDTOs = ticklerManager.getTicklerDTOs(loggedInInfo, filter, start, length);
+            // Zero is a count-only request. The DAO interprets a zero limit as unbounded.
+            List<TicklerListDTO> ticklerDTOs = length == 0 ? List.of()
+                    : ticklerManager.getTicklerDTOs(loggedInInfo, filter, start, length);
 
             List<Map<String, Object>> rows = new ArrayList<>();
+            List<OscarLog> reads = new ArrayList<>(ticklerDTOs.size());
             Map<String, List<Map<String, Object>>> commentsMap = new HashMap<>();
             SimpleDateFormat dateFormat = new SimpleDateFormat(DATE_FORMAT_PATTERN);
             SimpleDateFormat timeFormat = new SimpleDateFormat(TIME_FORMAT_PATTERN);
@@ -202,6 +206,12 @@ public class TicklerList2Action extends ActionSupport {
                         link -> isLinkReadable(securityInfoManager, ticklerAttachmentService,
                                 loggedInInfo, dto, link, readableByTypeAndPatient)));
 
+                // Audit only the rows actually shown, after the patient exclusions above.
+                // A task can be unassigned. Never infer its patient from the request filter.
+                reads.add(LogAction.buildEntry(loggedInInfo, "read", "tickler",
+                        java.util.Objects.toString(dto.getId(), null),
+                        java.util.Objects.toString(dto.getDemographicNo(), null), null));
+
                 if (dto.getComments() != null && !dto.getComments().isEmpty()) {
                     commentsMap.put(String.valueOf(dto.getId()), buildCommentsArray(dto.getComments(), dateFormat, timeFormat, today));
                 }
@@ -218,6 +228,7 @@ public class TicklerList2Action extends ActionSupport {
 
             LogAction.addLogSynchronous(loggedInInfo, "TicklerList2Action",
                     "draw=" + draw + ",start=" + start + ",length=" + length + ",total=" + totalRecords);
+            LogAction.addLogsSynchronous(reads);
 
         } catch (Exception e) {
             logger.error("Error loading ticklers", e);

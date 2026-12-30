@@ -68,6 +68,7 @@ import io.github.carlos_emr.carlos.commn.dao.TicklerDao;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.TicklerManager;
 import io.github.carlos_emr.carlos.provider.web.CppPreferencesUIBean;
+import io.github.carlos_emr.carlos.form.engine.history.ChartOpening;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.RequestNegotiation;
@@ -1075,6 +1076,9 @@ public class CaseManagementView2Action extends ActionSupport {
 
     protected void addLocalIssues(String providerNo, ArrayList<CheckBoxBean> checkBoxBeanList, Integer demographicNo, boolean hideInactiveIssues, Integer programId) {
         List<CaseManagementIssue> localIssues = caseManagementMgr.getIssues(demographicNo, hideInactiveIssues ? false : null);
+        if (localIssues.isEmpty()) return;
+        Set<Long> usedIssueIds = caseManagementNoteDao.findUsedIssueIds(demographicNo,
+                localIssues.stream().map(CaseManagementIssue::getId).toList());
 
         for (CaseManagementIssue cmi : localIssues) {
             CheckBoxBean checkBoxBean = new CheckBoxBean();
@@ -1084,7 +1088,7 @@ public class CaseManagementView2Action extends ActionSupport {
             IssueDisplay issueDisplay = getIssueDisplay(providerNo, programId, cmi);
             checkBoxBean.setIssueDisplay(issueDisplay);
 
-            checkBoxBean.setUsed(caseManagementNoteDao.haveIssue(cmi.getIssue().getCode(), demographicNo));
+            checkBoxBean.setUsed(usedIssueIds.contains(cmi.getId()));
 
             checkBoxBeanList.add(checkBoxBean);
         }
@@ -2099,7 +2103,8 @@ public class CaseManagementView2Action extends ActionSupport {
             logger.debug("SEARCHING FOR NOTES WITH CRITERIA: {}", LogSafe.sanitize(String.valueOf(criteria)));
         }
 
-        NoteSelectionResult result = noteService.findNotes(loggedInInfo, criteria);
+        NoteSelectionResult result = ChartOpening.TIMELINE.read(request.getParameter("formOpening"),
+                () -> noteService.findNotes(loggedInInfo, criteria));
 
         if (logger.isDebugEnabled()) {
             logger.debug("FOUND: {}", LogSafe.sanitize(String.valueOf(result)));

@@ -392,4 +392,4 @@ async function workflow(s) {
 }
 
 if (require.main === module) runWorkflow('lab-manual-entry-cumulative', workflow, { contextOptions: { locale: 'en-US' } });
-module.exports = { workflow, submitCreateLab };
+module.exports = { workflow, submitCreateLab, openLabMenuItem };

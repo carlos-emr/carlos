@@ -359,6 +359,8 @@ override_dh_auto_install:
 	# kept copies of earlier conf.d files cannot leave the variables undeclared).
 	install -m 0644 debian/assets/nginx/conf.d/carlos-emr-static-http.conf \
 	    $(STAGE)/etc/nginx/conf.d/carlos-emr-static-http.conf
+	install -m 0644 debian/assets/nginx/conf.d/carlos-emr-camera-http.conf \
+	    $(STAGE)/etc/nginx/conf.d/carlos-emr-camera-http.conf
 	install -d $(STAGE)/etc/carlos-emr/modsecurity
 	install -m 0644 debian/assets/modsecurity/main.conf $(STAGE)/etc/carlos-emr/modsecurity/main.conf
 	install -m 0644 debian/assets/modsecurity/crs-overrides.conf $(STAGE)/etc/carlos-emr/modsecurity/crs-overrides.conf
@@ -388,6 +390,8 @@ override_dh_auto_install:
 	install -m 0755 debian/assets/bin/carlos-emr-mariadb-init $(STAGE)/$(LIBDIR)/
 	install -m 0755 debian/assets/bin/carlos-emr-backup $(STAGE)/$(LIBDIR)/carlos-emr-backup
 	install -m 0755 debian/assets/bin/carlos-emr-cert $(STAGE)/$(LIBDIR)/carlos-emr-cert
+	$(JAVA_HOME)/bin/javac --release 25 -encoding UTF-8 -d $(STAGE)/$(LIBDIR) debian/assets/CheckJspClasses.java
+	install -m 0755 debian/assets/bin/carlos-emr-jsp-cache $(STAGE)/$(LIBDIR)/carlos-emr-jsp-cache
 	install -m 0755 debian/assets/bin/carlos-emr-tomcat $(STAGE)/$(LIBDIR)/carlos-emr-tomcat
 	install -m 0755 debian/assets/bin/carlos-emr-config-preflight $(STAGE)/$(LIBDIR)/
 	install -m 0644 $(BUILDDIR)/carlos-configuration-preflight.jar $(STAGE)/$(SHAREDIR)/lib/

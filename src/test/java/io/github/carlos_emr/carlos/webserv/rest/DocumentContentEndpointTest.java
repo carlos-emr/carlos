@@ -13,6 +13,7 @@ import io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao;
 import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao;
+import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.DocumentManager;
 import io.github.carlos_emr.carlos.managers.ProgramManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -96,6 +97,25 @@ class DocumentContentEndpointTest extends CarlosRestTestBase {
         }
         verify(row,never()).getDocumentFileContentsAsBytes();
     }
+    @Test void shouldAuditEachAuthorizedChartOnce_whenAFileHasBothLinksAndRoutes() throws Exception {
+        file("synthetic.pdf", new byte[]{1});
+        route(43);
+        when(security.isAllowedAccessToPatientRecord(mockLoggedInInfo, 43)).thenReturn(true);
+        when(security.hasPrivilege(mockLoggedInInfo, "_edoc", "r", "43")).thenReturn(true);
+        var duplicate = new PatientLabRouting();
+        duplicate.setDemographicNo(42);
+        var other = new PatientLabRouting();
+        other.setDemographicNo(43);
+        when(routes.findDocByDemographic(7)).thenReturn(List.of(duplicate, other));
+
+        try (RestTestResponse response = content()) {
+            assertThat(response.getStatus()).isEqualTo(200);
+        }
+        for (String patient : List.of("42", "43")) {
+            logActionMock.verify(() -> LogAction.addLog(mockLoggedInInfo, "DocumentService.getContent", "id=7", "", patient, ""));
+        }
+    }
+
     @Test void shouldDenyGlobalRead_beforeAnyDocumentLookup() {
         when(security.hasPrivilege(mockLoggedInInfo,"_edoc","r","")).thenReturn(false);
         assertThat(content().getStatus()).isEqualTo(403); verifyNoInteractions(documents);

@@ -73,6 +73,7 @@ public class ChartHistory implements FormHistory {
             .thenComparing(entry -> entry.ref().source())
             .thenComparing(entry -> entry.ref().id(), Comparator.reverseOrder());
 
+    private final ChartOpening.Scans scans = new ChartOpening.Scans();
     private final FormCatalog catalog;
     private final FormAvailability availability;
     private final RecordDirectory directory;
@@ -249,7 +250,9 @@ public class ChartHistory implements FormHistory {
                     .filter(source -> only == null ? listed(source) : only.sources().contains(source.key()))
                     .filter(source -> withheld != null || mayList(source, chartRights) || mayList(source, rights))
                     .toList();
-            attempt("form relations", () -> directory.chartRecords(readable, chart), Map.<String, RecordDirectory.SourceRecords>of()).forEach((key, records) -> {
+            attempt("form relations", () -> only == null
+                    ? scans.read(user, demographicNo, chart, readable, directory)
+                    : directory.chartRecords(readable, chart), Map.<String, RecordDirectory.SourceRecords>of()).forEach((key, records) -> {
                 HistorySource source = sources.get(key);
                 if (records.latestUnclear()) unclear.add(List.of(chart, key));
                 records.records().forEach(record -> add(record, source, chart, chartRights));
@@ -427,7 +430,8 @@ public class ChartHistory implements FormHistory {
                     Registration.Menu menu = row != null ? new Registration.Menu(row.order() > 0, row.order()) : entry.menuByProvince().getOrDefault(here, entry.menu());
                     if (menu != null && !menu.offerNew()) continue;
                     entries.add(new ChartForms.Offer(plan.id(), entry.id(), row != null ? row.name() : entry.label(), menu == null ? 0 : menu.order(),
-                            "/form/native?form=" + encoded(plan.id()) + "&entry=" + encoded(entry.id()) + "&demographic_no=" + demographicNo + "&formId=new"));
+                            "/form/native?form=" + encoded(plan.id()) + "&entry=" + encoded(entry.id()) + "&demographic_no=" + demographicNo + "&formId=new",
+                            rights.mayWrite(plan, null)));
                 }
                 HandlerProblem problem = entries.isEmpty() ? null : availability.toStart(plan.id()).problem();
                 if (problem == null) offers.addAll(entries);
@@ -446,7 +450,7 @@ public class ChartHistory implements FormHistory {
                     report(problem.in(locale, row.name()));
                 } else if (row.builtIn() != null || row.external()) {
                     String address = row.builtIn() != null ? row.builtIn() : row.address();
-                    offers.add(new ChartForms.Offer(null, null, row.name(), row.order(), address + demographicNo + "&formId=0"));
+                    offers.add(new ChartForms.Offer(null, null, row.name(), row.order(), address + demographicNo + "&formId=0", rights.writable(right)));
                 }
             }
             offers.sort(Comparator.comparingInt(ChartForms.Offer::order).thenComparing(ChartForms.Offer::label, String.CASE_INSENSITIVE_ORDER)

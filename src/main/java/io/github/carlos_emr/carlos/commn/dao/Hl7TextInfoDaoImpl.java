@@ -419,6 +419,24 @@ public class Hl7TextInfoDaoImpl extends AbstractDaoImpl<Hl7TextInfo> implements 
     }
 
     @Override
+    public List<ChartVersion> findChartVersions(Collection<Integer> visibleIds) {
+        if (visibleIds.isEmpty()) return List.of();
+        // Blank accessions cannot form a chain. GDML and ExcellerisON also require a
+        // nonempty facility. Partitioning avoids a quadratic join on long histories.
+        return entityManager.createQuery("""
+                select a,
+                       case when a.accessionNumber <> '' and a.sendingFacility <> ''
+                            then cast(min(a.id) over (partition by a.accessionNumber, m.type, a.sendingFacility) as Long)
+                            else cast(a.id as Long) end,
+                       case when a.accessionNumber <> '' then count(*) over (partition by a.accessionNumber) else 1L end,
+                       case when a.fillerOrderNum <> '' then count(*) over (partition by a.fillerOrderNum) else 1L end
+                  from Hl7TextInfo a left join Hl7TextMessage m on m.id = a.labNumber
+                 where a.labNumber in :visibleIds
+                 order by a.finalResultCount, a.obrDate, a.labNumber
+                """, ChartVersion.class).setParameter("visibleIds", visibleIds).getResultList();
+    }
+
+    @Override
     public List<Integer> findLabIdsWithMultipleVersionRows(Collection<Integer> labNos) {
         if (labNos.isEmpty()) return List.of();
         return entityManager.createQuery("""
@@ -447,22 +465,19 @@ public class Hl7TextInfoDaoImpl extends AbstractDaoImpl<Hl7TextInfo> implements 
         return q.getResultList();
     }
 
-    @SuppressWarnings("unchecked")
     @Override
     public List<Hl7TextInfo> findByLabIdList(List<Integer> labIds) {
-
-        StringBuilder stringBuilder = new StringBuilder();
-        for (Integer labId : labIds) {
-            stringBuilder.append("'" + labId + "'");
+        if (labIds == null || labIds.isEmpty()) {
+            return Collections.emptyList();
         }
 
-        String sql = "SELECT x FROM " + modelClass.getName() + " x WHERE x.labNumber IN (" + stringBuilder.toString() + ") ORDER BY x.labNumber DESC";
-        Query query = entityManager.createQuery(sql);
-        List<Hl7TextInfo> resultList = query.getResultList();
-        if (resultList == null) {
-            resultList = Collections.emptyList();
-        }
-        return resultList;
+        return entityManager.createQuery("""
+                SELECT h FROM Hl7TextInfo h
+                WHERE h.labNumber IN :labIds
+                ORDER BY h.labNumber DESC
+                """, Hl7TextInfo.class)
+                .setParameter("labIds", labIds)
+                .getResultList();
     }
 
     @Override

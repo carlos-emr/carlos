@@ -45,7 +45,7 @@ class LaboratoryTimesUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest(name = "{0}")
-    @ValueSource(strings = {"BIOTEST", "CLS", "CML", "HHSEMR", "HL7", "IHAPOI", "MDS", "MEDITECH", "PATHL7", "Spire", "TRUENORTH"})
+    @ValueSource(strings = {"ALPHA", "BIOTEST", "CDL", "CLS", "CML", "HHSEMR", "HL7", "IHAPOI", "MDS", "MEDITECH", "PATHL7", "Spire", "TRUENORTH"})
     void shouldShowTheMomentOnTheServersClock_whenAnOffsetIsSent(String feed) {
         // Half past nine in the evening here. A laboratory with the first offset writes the next day.
         LocalDateTime shown = LocalDateTime.of(2026, 3, 10, 21, 30);
@@ -67,12 +67,11 @@ class LaboratoryTimesUnitTest extends CarlosUnitTestBase {
                 .isEqualTo(times(report(feed, "20260310213000", "19800102")));
     }
 
-    @ParameterizedTest(name = "{0}")
-    @ValueSource(strings = {"ALPHA", "CDL", "EPSILON"})
-    void shouldReadTheLaboratorysClock_whenTheReaderPassesOverTheOffset(String feed) {
+    @Test
+    void shouldReadTheLaboratorysClock_whenEpsilonPassesOverTheOffset() {
         for (String sent : List.of("20260310213000-0400", "20260310213000.5", "20260310213000.123-0400",
                 "202603102130-0400", "202603102130+0000")) {
-            assertThat(ObservationTime.parse(report(feed, sent, "19800102").getTimeStamp(0, 0))).as(sent)
+            assertThat(ObservationTime.parse(report("EPSILON", sent, "19800102").getTimeStamp(0, 0))).as(sent)
                     .isEqualTo(ObservationTime.parse("2026-03-10 21:30:00"));
         }
     }
@@ -80,12 +79,20 @@ class LaboratoryTimesUnitTest extends CarlosUnitTestBase {
     /** HL7 shows how precise a time is by the number of its digits. */
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {"ALPHA", "CDL"})
-    void shouldShowATimeAsPreciselyAsItWasSent_whenTheReaderPassesOverTheOffset(String feed) {
+    void shouldShowATimeAsPreciselyAsItWasSent_whenConvertingTheOffset(String feed) {
         Map.of("2026", "2026", "202603", "2026-03", "20260310", "2026-03-10", "2026031021", "2026-03-10 21",
                 "202603102130", "2026-03-10 21:30", "20260310213045", "2026-03-10 21:30:45").forEach((sent, shown) -> {
             for (String suffix : List.of("", "-0400", "+0530")) {
                 MessageHandler report = report(feed, sent + suffix, "19800102");
-                assertThat(List.of(report.getTimeStamp(0, 0), report.getRequestDate(0))).as(sent + suffix).containsOnly(shown);
+                String expected = shown;
+                if (!suffix.isEmpty() && sent.length() > 8) {
+                    String full = sent + "0".repeat(14 - sent.length());
+                    expected = LocalDateTime.parse(full, DateTimeFormatter.ofPattern("yyyyMMddHHmmss"))
+                            .atOffset(ZoneOffset.of(suffix)).atZoneSameInstant(ZoneId.systemDefault())
+                            .format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss".substring(0, shown.length())));
+                }
+                assertThat(List.of(report.getTimeStamp(0, 0), report.getRequestDate(0), report.getServiceDate()))
+                        .as(sent + suffix).containsOnly(expected);
             }
         });
         // An unknown month (00), a half-sent digit, or end-of-day 24:00 is normalized without rolling invalid dates.
@@ -93,7 +100,7 @@ class LaboratoryTimesUnitTest extends CarlosUnitTestBase {
                 assertThat(report(feed, sent, "19800102").getTimeStamp(0, 0)).as(sent).isEqualTo(shown));
         // Text that is not a valid calendar HL7 time (including impossible dates, months 13-99, invalid hours, or garbage tails) is not shown.
         for (String sent : List.of("", "202", "0000", "000000", "2026-03-10", "10/03/2026", "unknown",
-                "202613-0400", "2026031099", "20260230", "20260600", "20260310XYZ")) {
+                "202613-0400", "202603102130+1960", "2026031099", "20260230", "20260600", "20260310XYZ")) {
             assertThat(report(feed, sent, "19800102").getTimeStamp(0, 0)).as(sent).isEmpty();
         }
     }

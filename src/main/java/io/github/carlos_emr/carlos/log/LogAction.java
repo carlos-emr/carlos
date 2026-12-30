@@ -264,11 +264,14 @@ public class LogAction {
     }
 
     /**
+     * Builds an attributed entry for {@link #addLogsSynchronous(List)} without persisting it.
+     * Use the same actor and patient columns for list results as for a single record.
+     *
      * @throws IllegalStateException when there is no signed-in user to record the entry for, as
      *         when a caller asks the session for its user after the session has ended. The entry
      *         is not written: a row that names nobody answers no audit question.
      */
-    private static OscarLog buildEntry(LoggedInInfo loggedInInfo, String action, String content, String contentId,
+    public static OscarLog buildEntry(LoggedInInfo loggedInInfo, String action, String content, String contentId,
             String demographicNo, String data) {
         if (loggedInInfo == null) {
             throw new IllegalStateException("An audit entry needs the signed-in user it is recorded for");

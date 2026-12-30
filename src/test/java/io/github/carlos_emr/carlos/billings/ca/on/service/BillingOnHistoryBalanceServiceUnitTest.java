@@ -59,7 +59,7 @@ class BillingOnHistoryBalanceServiceUnitTest {
                 payment("50.00", "10.00", "5.00"),
                 payment("25.00", null, "2.50")));
 
-        BillingOnHistoryBalanceCalculator.Result result = service.calculate("42");
+        BillingOnHistoryBalanceService.Result result = service.calculate("42");
 
         assertThat(result.partial()).isFalse();
         assertThat(result.balance()).isEqualByComparingTo("122.50");
@@ -72,22 +72,22 @@ class BillingOnHistoryBalanceServiceUnitTest {
         header.setTotal(null);
         when(headerDao.find(43)).thenReturn(header);
 
-        BillingOnHistoryBalanceCalculator.Result result = service.calculate("43");
+        BillingOnHistoryBalanceService.Result result = service.calculate("43");
 
         assertThat(result.balance()).isEqualTo(new BigDecimal("0.00"));
         assertThat(result.partial()).isTrue();
-        verify(paymentDao, never()).find3rdPartyPaymentsByBillingNo(43);
+        verify(paymentDao, never()).find3rdPartyPaymentsByBillingNoWithExtItems(43);
     }
 
     @Test
     void shouldReturnZero_whenHeaderIsMissing() {
         when(headerDao.find(44)).thenReturn(null);
 
-        BillingOnHistoryBalanceCalculator.Result result = service.calculate("44");
+        BillingOnHistoryBalanceService.Result result = service.calculate("44");
 
         assertThat(result.balance()).isEqualTo(new BigDecimal("0.00"));
         assertThat(result.partial()).isTrue();
-        verify(paymentDao, never()).find3rdPartyPaymentsByBillingNo(44);
+        verify(paymentDao, never()).find3rdPartyPaymentsByBillingNoWithExtItems(44);
     }
 
     @Test
@@ -95,9 +95,9 @@ class BillingOnHistoryBalanceServiceUnitTest {
         BillingONCHeader1 header = new BillingONCHeader1();
         header.setTotal(new BigDecimal("123.40"));
         when(headerDao.find(45)).thenReturn(header);
-        when(paymentDao.find3rdPartyPaymentsByBillingNo(45)).thenReturn(List.of());
+        when(paymentDao.find3rdPartyPaymentsByBillingNoWithExtItems(45)).thenReturn(List.of());
 
-        BillingOnHistoryBalanceCalculator.Result result = service.calculate("45");
+        BillingOnHistoryBalanceService.Result result = service.calculate("45");
 
         assertThat(result.partial()).isFalse();
         assertThat(result.balance()).isEqualTo(new BigDecimal("123.40"));
@@ -105,7 +105,7 @@ class BillingOnHistoryBalanceServiceUnitTest {
 
     @Test
     void shouldReturnPartialZero_whenBillingIdIsNotNumeric() {
-        BillingOnHistoryBalanceCalculator.Result result = service.calculate("not-a-number");
+        BillingOnHistoryBalanceService.Result result = service.calculate("not-a-number");
 
         assertThat(result.balance()).isEqualTo(new BigDecimal("0.00"));
         assertThat(result.partial()).isTrue();
@@ -123,7 +123,7 @@ class BillingOnHistoryBalanceServiceUnitTest {
         when(paymentDao.find3rdPartyPaymentsByBillingNoWithExtItems(42)).thenReturn(List.of(
                 payment("60.00", "5.00", null), refund));
 
-        BillingOnHistoryBalanceCalculator.Result result = service.calculate("42");
+        BillingOnHistoryBalanceService.Result result = service.calculate("42");
 
         assertThat(result.partial()).isFalse();
         assertThat(result.balance()).isEqualTo(new BigDecimal("45.00"));

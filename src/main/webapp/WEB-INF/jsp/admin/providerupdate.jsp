@@ -126,10 +126,6 @@
         </table>
 
         <%
-            ProviderBillCenter billCenter = new ProviderBillCenter();
-            billCenter.updateBillCenter(request.getParameter("provider_no"), request.getParameter("billcenter"));
-
-
 //multi-office provide id formalize check, can be turn off on properties multioffice.formalize.providers.id
             boolean isProviderFormalize = true;
             String errMsgProviderFormalize = "admin.provideraddrecord.msgAdditionFailure";
@@ -138,7 +134,7 @@
 
             if (IsPropertiesOn.isProviderFormalizeEnable()) {
 
-                String StrProviderId = request.getParameter("provider_no");
+                String StrProviderId = phoneForm.provider().getProviderNo();
                 CarlosProperties props = CarlosProperties.getInstance();
 
                 String[] provider_sites = {};
@@ -262,6 +258,8 @@
                             // withdraw the interceptor notice so ONE ID is not invalidated twice.
                             OneIdProviderChangeInterceptor.withdraw(request);
                         }
+                        ProviderBillCenter billCenter = new ProviderBillCenter();
+                        billCenter.updateBillCenter(p.getProviderNo(), request.getParameter("billcenter"));
                         UserPropertyDAO userPropertyDAO = (UserPropertyDAO) SpringUtils.getBean(UserPropertyDAO.class);
 
                         String officialFirstName = request.getParameter("officialFirstName");
@@ -275,7 +273,7 @@
 
                         if (IsPropertiesOn.isMultisitesEnable()) {
                             String[] sites = request.getParameterValues("sites");
-                            String provider_no = request.getParameter("provider_no");
+                            String provider_no = p.getProviderNo();
                             List<ProviderSite> pss = providerSiteDao.findByProviderNo(provider_no);
                             for (ProviderSite ps : pss) {
                                 if (!siteScopedActor || allowedActorSiteIds.contains(ps.getId().getSiteId())) {

@@ -35,6 +35,7 @@ import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentSubCla
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToDemographic;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToProvider;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HrmFacilitySubClassRule;
+import io.github.carlos_emr.carlos.integration.hrm.service.HrmENotificationClassifier;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -42,14 +43,19 @@ import java.util.Date;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
+import org.hibernate.Hibernate;
+import org.hibernate.SessionFactory;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * H2 integration tests verifying Batch 3a HRM JPA entities, repositories, pessimistic locking
+ * Integration tests verifying Batch 3a HRM JPA entities, repositories, pessimistic locking
  * with bulk deletes, DataTables allowlist filtering, and {@code ANY_PROVIDER} inbox paging
  * deduplication (#6928 / W2B-D10-07).
  *
@@ -59,7 +65,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Tag("dao")
 @Tag("hrm")
 @Transactional
-@DisplayName("HRM Data Layer H2 integration tests")
+@DisplayName("HRM Data Layer integration tests")
 class HrmDataLayerIntegrationTest extends CarlosTestBase {
 
     @PersistenceContext(unitName = "entityManagerFactory")
@@ -112,6 +118,68 @@ class HrmDataLayerIntegrationTest extends CarlosTestBase {
         List<HRMDocument> safeFallback = hrmDocumentDao.query(
                 "999001", false, true, true, 0, 50, "reportDate; DROP TABLE HRMDocument--", "DESC");
         assertThat(safeFallback).extracting(HRMDocument::getId).containsExactly(rootNullParent.getId());
+    }
+
+    @Test
+    void shouldLoadOnlyDisplaySubclasses_whenReadingADetachedReport() {
+        HRMDocument doc = persistDocument("FAKE-A", "event.xml", new Date(), null);
+        persistNotification(doc.getId());
+        entityManager.flush();
+        entityManager.clear();
+
+        HRMDocument metadata = hrmDocumentDao.find(doc.getId());
+        assertThat(Hibernate.isInitialized(metadata.getAccompanyingSubClasses())).isFalse();
+        assertThat(Hibernate.isInitialized(metadata.getMatchedDemographics())).isFalse();
+        assertThat(Hibernate.isInitialized(metadata.getMatchedProviders())).isFalse();
+
+        HRMDocument displayed = hrmDocumentDao.findById(doc.getId()).getFirst();
+        entityManager.clear();
+        assertThat(HrmENotificationClassifier.classify(displayed, true).eventType())
+                .isEqualTo(HrmENotificationClassifier.EventType.ADMISSION);
+        assertThat(Hibernate.isInitialized(displayed.getMatchedDemographics())).isFalse();
+        assertThat(Hibernate.isInitialized(displayed.getMatchedProviders())).isFalse();
+    }
+
+    @Test
+    void shouldFetchAllDetachedInboxLinksInFourStatements_whenPagingAcrossMultipleRoutes() {
+        persistDocument("FAKE-A", "first.xml", new Date(100_000L), null);
+        HRMDocument linked = persistDocument("FAKE-B", "linked.xml", new Date(300_000L), null);
+        HRMDocument empty = persistDocument("FAKE-C", "empty.xml", new Date(200_000L), null);
+        persistDemographicLink(linked.getId(), 501);
+        persistDemographicLink(linked.getId(), 502);
+        persistProviderRoute(linked.getId(), "999001", 0, null);
+        persistProviderRoute(linked.getId(), "999002", 0, null);
+        persistNotification(linked.getId());
+        entityManager.flush();
+        entityManager.clear();
+
+        var stats = entityManager.getEntityManagerFactory().unwrap(SessionFactory.class).getStatistics();
+        boolean enabled = stats.isStatisticsEnabled();
+        stats.setStatisticsEnabled(true);
+        try {
+            long before = stats.getPrepareStatementCount();
+            var page = hrmDocumentDao.query(null, false, false, false, 1, 2, "reportDate", "ASC");
+            entityManager.clear();
+            assertThat(page).extracting(HRMDocument::getId).containsExactly(empty.getId(), linked.getId());
+            assertThat(page.getLast().getMatchedDemographics()).extracting(HRMDocumentToDemographic::getDemographicNo)
+                    .containsExactlyInAnyOrder(501, 502);
+            assertThat(page.getLast().getMatchedProviders()).extracting(HRMDocumentToProvider::getProviderNo)
+                    .containsExactlyInAnyOrder("999001", "999002");
+            assertThat(HrmENotificationClassifier.classify(page.getLast(), true).eNotification()).isTrue();
+            assertThat(page.getFirst().getAccompanyingSubClasses()).isEmpty();
+            assertThat(page.getFirst().getMatchedDemographics()).isEmpty();
+            assertThat(page.getFirst().getMatchedProviders()).isEmpty();
+            assertThat(stats.getPrepareStatementCount() - before).isEqualTo(4);
+        } finally {
+            stats.setStatisticsEnabled(enabled);
+        }
+    }
+
+    private void persistNotification(Integer documentId) {
+        HRMDocumentSubClass event = new HRMDocumentSubClass();
+        event.setHrmDocumentId(documentId);
+        event.setSubClass("ADT^A01");
+        entityManager.persist(event);
     }
 
     @Test
@@ -356,7 +424,38 @@ class HrmDataLayerIntegrationTest extends CarlosTestBase {
                 .extracting(HrmFacilitySubClassRule::getSubClassDescription).isEqualTo("FAKE general rule of B");
         assertThat(facilitySubClassRuleRepository.findApplicable("Diagnostic Imaging", "CT", "FAKE-C", "HD"))
                 .extracting(HrmFacilitySubClassRule::getSubClassDescription).isEqualTo("FAKE rule for all with mnemonic");
+        assertThat(facilitySubClassRuleRepository.findApplicable("Diagnostic Imaging", "CT", " ", "HD"))
+                .extracting(HrmFacilitySubClassRule::getSubClassDescription).isEqualTo("FAKE rule for all with mnemonic");
         assertThat(facilitySubClassRuleRepository.findApplicable("Diagnostic Imaging", "CT", "FAKE-C", "ZZ"))
+                .extracting(HrmFacilitySubClassRule::getSubClassDescription).isEqualTo("FAKE general rule for all");
+    }
+
+    @Test
+    void shouldKeepTheLowestIdExactRule_whenItsDescriptionIsBlank() {
+        persistRule("*", "HD", "FAKE wildcard rule");
+        persistRule("FAKE-A", null, "FAKE general rule of A");
+        persistRule("FAKE-A", "HD", " ");
+        persistRule("FAKE-A", "HD", "FAKE later duplicate");
+        entityManager.flush();
+
+        assertThat(facilitySubClassRuleRepository.findApplicable("Diagnostic Imaging", "CT", "FAKE-A", "HD"))
+                .extracting(HrmFacilitySubClassRule::getSubClassDescription).isEqualTo(" ");
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = "   ")
+    void shouldMatchOnlyGeneralRules_whenMnemonicIsMissing(String mnemonic) {
+        persistRule("FAKE-A", "HD", "FAKE specific rule of A");
+        persistRule("*", "HD", "FAKE specific rule for all");
+        persistRule(" ", "", "FAKE general rule for all");
+        persistRule("*", null, "FAKE later general rule for all");
+        persistRule("FAKE-A", " ", "FAKE general rule of A");
+        entityManager.flush();
+
+        assertThat(facilitySubClassRuleRepository.findApplicable("Diagnostic Imaging", "CT", "FAKE-A", mnemonic))
+                .extracting(HrmFacilitySubClassRule::getSubClassDescription).isEqualTo("FAKE general rule of A");
+        assertThat(facilitySubClassRuleRepository.findApplicable("Diagnostic Imaging", "CT", null, mnemonic))
                 .extracting(HrmFacilitySubClassRule::getSubClassDescription).isEqualTo("FAKE general rule for all");
     }
 

@@ -2,6 +2,8 @@
 package io.github.carlos_emr.carlos.mds.data;
 
 import io.github.carlos_emr.carlos.commn.dao.InboxCategoryDao;
+import io.github.carlos_emr.carlos.hospitalReportManager.HrmVersionService;
+import io.github.carlos_emr.carlos.inboxhub.inboxdata.InboxPatientFilter;
 import io.github.carlos_emr.carlos.commn.dao.InboxCategoryDao.Counts;
 import io.github.carlos_emr.carlos.commn.dao.InboxCategoryDao.DateSearchType;
 import io.github.carlos_emr.carlos.commn.dao.InboxCategoryDao.Operation;
@@ -45,6 +47,61 @@ class CategoryDataLazyCountsUnitTest extends CarlosUnitTestBase {
         when(dao.count(any(), eq(Operation.ABNORMAL), isNull())).thenReturn(new Counts(2, List.of()));
         data = new CategoryData("Synthetic", "", "", true, true, "999998", "N", "all",
                 "2026-01-01", "2026-01-31");
+    }
+
+    @Test
+    void shouldExcludeUnreadableAndSupersededHrmReports_whenComputingTotalsWithoutSummaries() throws SQLException {
+        assertThatThrownBy(() -> data.populateCountsOnly(false)).isInstanceOf(IllegalStateException.class);
+        data.setPatientFilter(mock(InboxPatientFilter.class));
+        assertThatThrownBy(() -> data.populateCountsOnly(false)).isInstanceOf(IllegalStateException.class);
+        data.setHrmPatientReadable(patient -> patient == 42);
+        var versions = mock(HrmVersionService.class);
+        when(versions.inboxVersions(any(), any())).thenReturn(new HrmVersionService.InboxVersions(
+                java.util.Map.of(10, List.of(9)), java.util.Set.of()));
+        data.setHrmVersions(versions);
+        when(dao.countVisibleTotal(any(), eq(Operation.DOCUMENT_PATIENT), any())).thenReturn(2);
+        when(dao.countVisibleTotal(any(), eq(Operation.LAB_PATIENT), any())).thenReturn(3);
+        when(dao.countVisibleTotal(any(), eq(Operation.HRM_PATIENT), any())).thenAnswer(call -> {
+            InboxCategoryDao.ReportVisibility visibility = call.getArgument(2);
+            var allowed = visibility.prepare(List.of(9, 10, 11));
+            assertThat(allowed.test(42, 9)).isFalse();
+            assertThat(allowed.test(42, 10)).isTrue();
+            assertThat(allowed.test(43, 11)).isFalse();
+            return 1;
+        });
+
+        data.populateCountsOnly(false);
+        assertThat(data.getTotalDocs()).isEqualTo(3);
+        assertThat(data.getTotalLabs()).isEqualTo(3);
+        assertThat(data.getMatchedHRMCount()).isOne();
+        assertThat(data.getTotalNumDocs()).isEqualTo(6);
+        assertThat(data.getPatientList()).isEmpty();
+    }
+
+    @Test
+    void shouldSkipMatchedReports_whenOnlyUnmatchedCountsAreNeeded() throws SQLException {
+        var categories = new CategoryData("", "", "", false, true, "999998", "N", "all", "", "");
+        categories.setPatientFilter(mock(InboxPatientFilter.class));
+        categories.setHrmPatientReadable(patient -> false);
+        when(dao.count(any(), eq(Operation.DOCUMENT_UNMATCHED), isNull(), any())).thenReturn(new Counts(2, List.of()));
+        when(dao.count(any(), eq(Operation.LAB_UNMATCHED), isNull(), any())).thenReturn(new Counts(3, List.of()));
+        when(dao.count(any(), eq(Operation.HRM_UNMATCHED), isNull())).thenReturn(new Counts(1, List.of()));
+
+        categories.populateCountsOnly(true);
+        assertThat(categories.getUnmatchedDocs()).isEqualTo(2);
+        assertThat(categories.getUnmatchedLabs()).isEqualTo(3);
+        assertThat(categories.getUnmatchedHRMCount()).isOne();
+        assertThat(categories.getTotalNumDocs()).isEqualTo(6);
+        verify(dao, never()).countVisibleTotal(any(), any(), any());
+    }
+
+    @Test
+    void shouldBreakPatientNameTiesById_whenBuildingSidebarPages() throws SQLException {
+        when(dao.count(any(), eq(Operation.LAB_PATIENT), isNull())).thenReturn(new Counts(2, List.of(
+                new InboxCategoryDao.PatientCount(33, "Sam", "Example", 1, 0, 0),
+                new InboxCategoryDao.PatientCount(17, "Sam", "Example", 1, 0, 0))));
+        data.populateCountsAndPatients();
+        assertThat(data.getPatientList()).extracting(PatientInfo::getId).containsExactly(17, 33);
     }
 
     @Test

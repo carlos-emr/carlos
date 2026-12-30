@@ -147,6 +147,16 @@ class TestPackagedTargetSchemaColumns(unittest.TestCase):
                 self.assertIn("observationdate", document["cols"])
                 self.assertIn("contentdatetime", document["cols"])
 
+    def test_ontario_import_does_not_infer_which_lines_were_deleted_with_a_bill(self):
+        profile = profile_data("on")
+        items = profile["TABLES"]["billing_on_item"]
+        marker = "status_before_bill_delete"
+        self.assertIn(marker, profile["CARLOS_COLUMNS"]["billing_on_item"])
+        self.assertIn(marker, items["held"])
+        self.assertIn("status", items["cols"])
+        self.assertNotIn(marker, items["cols"])
+        self.assertNotIn(marker, items.get("value_exprs", {}))
+
     def test_target_column_inventory_matches_current_migrations_for_every_profile(self):
         # The pinned upstream checkout is unavailable in normal CI. The target side
         # is local, so a new common/province migration must never leave the packaged
@@ -849,6 +859,9 @@ class TestPreflightDriftLock(unittest.TestCase):
                 # The review branch had that column but lacked the native form mappings.
                 prior_versions.append({"on": "o19map-11+9886470c", "bc": "o19map-11+af451c3b"}[
                     profile["O19_PROFILE"]])
+                # The previous Ontario map omitted the billing item deletion marker.
+                if profile["O19_PROFILE"] == "on":
+                    prior_versions.append("o19map-14+03e94ac3")
                 for previous in prior_versions:
                     state = {"inputs": {"schema_map_version": previous},
                              "phases": {"etl": {"status": "done"}}}

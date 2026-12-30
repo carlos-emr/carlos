@@ -372,16 +372,46 @@ class EctDisplayRequestIsolationUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    @Test
+    void shouldDropDeletedVisitOnRefreshAndKeepThePanelHeading() throws Exception {
+        when(security.hasPrivilege(login, "_eChart", "r", "101")).thenReturn(true);
+        Appointment visit = appointment(101, "A11111");
+        when(appointments.find(Integer.valueOf(9001))).thenReturn(visit);
+        MockHttpServletRequest first = request("101", "9001");
+        first.setParameter("hC", "ABCDEF");
+        first.setParameter("userName", "invalid\nname");
+        try (var moduleSecurity = mockConstruction(SecurityManager.class,
+                (mock, context) -> when(mock.hasReadAccess(anyString(), anyString())).thenReturn(true))) {
+            assertThat(execute(first, new MockHttpServletResponse()).loaded.appointmentNo).isEqualTo("9001");
+            visit.setStatus("D");
+
+            MockHttpServletRequest refresh = reloadRequest(((NavBarDisplayDAO) first.getAttribute("DAO")).getReloadUrl());
+            refresh.setParameter("cmd", "measurements");
+            assertThat(refresh.getParameter("appointmentNo")).isEqualTo("9001");
+            RecordingDisplay panel = execute(refresh, new MockHttpServletResponse());
+            assertThat(panel.loaded.appointmentNo).isEqualTo("0");
+            assertThat(panel.loaded.curProviderNo).isEqualTo("999998");
+            assertThat(panel.loaded.userName).isEqualTo("Synthetic Provider");
+            assertThat(((NavBarDisplayDAO) refresh.getAttribute("DAO")).getHeadingColour()).isEqualTo("ABCDEF");
+        }
+    }
+
     @ParameterizedTest
-    @CsvSource({"false,false", "false,true", "true,false", "true,true"})
-    void shouldDropTheAppointment_whenItIsMissingOrBelongsToAnotherPatient(boolean foreign, boolean explicit) throws Exception {
+    @CsvSource({"missing,false", "missing,true", "foreign,false", "foreign,true", "deleted,false", "deleted,true"})
+    void shouldDropTheAppointment_whenItIsUnavailable(String reason, boolean explicit) throws Exception {
         // A visit deleted, or moved by cut and paste, while its chart is open leaves the window with a
         // stale appointment number; a forged request can name another patient's visit. Either way the
         // module renders as a chart without an appointment instead of failing, and neither the foreign
         // visit's provider nor the cached provider of the dropped visit is used.
         remember("101", "9003", "A11111");
         remember("202", "9002", "B22222");
-        if (foreign) when(appointments.find(Integer.valueOf(9003))).thenReturn(appointment(202, "B22222"));
+        if ("foreign".equals(reason)) {
+            when(appointments.find(Integer.valueOf(9003))).thenReturn(appointment(202, "B22222"));
+        } else if ("deleted".equals(reason)) {
+            Appointment deleted = appointment(101, "B22222");
+            deleted.setStatus("D");
+            when(appointments.find(Integer.valueOf(9003))).thenReturn(deleted);
+        }
         MockHttpServletRequest request = request("101", "9003");
         if (explicit) request.setParameter("curProviderNo", "C33333");
         else request.removeParameter("curProviderNo");

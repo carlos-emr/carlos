@@ -1,11 +1,16 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
 package io.github.carlos_emr.carlos.casemgmt.dao;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementIssue;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNoteExt;
+import io.github.carlos_emr.carlos.casemgmt.model.Issue;
+import io.github.carlos_emr.carlos.casemgmt.web.NoteDisplayLocal;
 import io.github.carlos_emr.carlos.commn.dao.CaseManagementIssueNotesDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.webserv.rest.to.model.NoteTo1;
+import org.hibernate.Hibernate;
 import org.hibernate.SessionFactory;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -73,6 +78,59 @@ class TimelineNoteDaoIntegrationTest extends CaseManagementNoteDaoBaseIntegratio
     }
 
     @Test
+    void shouldFetchOnlyDisplayAssociations_whenNotesAndIssuesAreDetached() {
+        var linked = note("tl-detach", FIRST);
+        var issue = linkedIssue("TLD");
+        linked.getIssues().add(issue);
+        var missing = note("tl-missing", "t67x99");
+        var blank = note("tl-blank", "");
+        entityManager.flush();
+        entityManager.clear();
+
+        var raw = entityManager.find(CaseManagementNote.class, linked.getId());
+        assertThat(Hibernate.isInitialized(raw.getIssues())).isFalse();
+        assertThat(Hibernate.isInitialized(raw.getExtend())).isFalse();
+        assertThat(raw.getProvider()).isNull();
+        var rawLink = entityManager.find(CaseManagementIssue.class, issue.getId());
+        assertThat(Hibernate.isInitialized(rawLink.getIssue())).isFalse();
+        Hibernate.initialize(rawLink.getIssue());
+        entityManager.clear();
+        assertThat(Issue.copyOf(rawLink.getIssue()).getCode()).isEqualTo("TLD");
+
+        var detail = caseManagementNoteDAO.getNote(linked.getId());
+        entityManager.clear();
+        assertThat(detail.getProviderName()).contains("Timeline");
+        assertThat(detail.getAuditString()).contains("Synthetic timeline issue");
+        var response = new NoteTo1();
+        response.setIssues(detail.getIssues());
+        var json = new ObjectMapper().valueToTree(response);
+        assertThat(json.at("/issues/0/issue/code").asText()).isEqualTo("TLD");
+        assertThat(json.at("/issues/0/notes").isNull()).isTrue();
+        assertThat(Hibernate.isInitialized(detail.getExtend())).isFalse();
+
+        var issues = caseManagementIssueDAO.getIssuesByDemographic(PATIENT);
+        entityManager.clear();
+        assertThat(issues).singleElement().satisfies(i -> assertThat(i.getIssue().getCode()).isEqualTo("TLD"));
+        var forDisplay = issueReader.getNoteIssues(linked.getId().intValue());
+        entityManager.clear();
+        assertThat(forDisplay).singleElement().satisfies(i -> assertThat(i.getIssue().getCode()).isEqualTo("TLD"));
+        var duplicate = new NoteDisplayLocal(null, detail, List.of(forDisplay.getFirst(), forDisplay.getFirst()));
+        assertThat(duplicate.getIssueDescriptions()).containsExactly("Synthetic timeline issue");
+
+        var notes = caseManagementNoteDAO.getNotesByDemographic(PATIENT);
+        entityManager.clear();
+        assertThat(notes).hasSize(3);
+        assertThat(notes).filteredOn(n -> n.getId().equals(missing.getId())).singleElement().satisfies(n -> {
+            assertThat(n.getProviderName()).isEqualTo("DELETED");
+            assertThat(n.getProviderNo()).isEqualTo("t67x99");
+        });
+        assertThat(notes).filteredOn(n -> n.getId().equals(blank.getId())).singleElement()
+                .satisfies(n -> assertThat(n.getProviderName()).isEqualTo("UNKNOWN"));
+        assertThat(notes).filteredOn(n -> n.getId().equals(linked.getId())).singleElement()
+                .satisfies(n -> assertThat(n.getAuditString()).contains("Synthetic timeline issue"));
+    }
+
+    @Test
     void shouldKeepIssueLinks_whenNoteIdsSpanMultipleBatches() {
         var first = note("tl-batch-first", FIRST);
         var second = note("tl-batch-second", SECOND);
@@ -132,12 +190,15 @@ class TimelineNoteDaoIntegrationTest extends CaseManagementNoteDaoBaseIntegratio
         try {
             stats.clear();
             var notes = caseManagementNoteDAO.getActiveNotesByDemographic(PATIENT, selected);
+            entityManager.clear();
             assertThat(notes).extracting(CaseManagementNote::getId).containsExactlyElementsOf(expected);
             for (var current : notes) {
                 if (current.getId().equals(empty.getId())) {
                     assertThat(current.getExtend()).isEmpty();
                 } else {
-                    assertThat(current.getIssues()).hasSize(2);
+                    assertThat(current.getIssues()).extracting(link -> link.getIssue().getCode())
+                            .containsExactlyInAnyOrder("TLA1", "TLA2");
+                    assertThat(current.getProvider().getLastName()).isEqualTo("Timeline");
                     assertThat(current.getExtend()).extracting(CaseManagementNoteExt::getValue)
                             .containsExactlyInAnyOrder("older", "newer");
                 }
@@ -254,6 +315,7 @@ class TimelineNoteDaoIntegrationTest extends CaseManagementNoteDaoBaseIntegratio
         try {
             stats.clear();
             var notes = caseManagementNoteDAO.getNotesByDemographic(PATIENT, 2);
+            entityManager.clear();
             assertThat(notes).extracting(CaseManagementNote::getId).containsExactlyElementsOf(expected.subList(0, 2));
             assertThat(notes).allSatisfy(note -> {
                 assertThat(org.hibernate.Hibernate.isInitialized(note.getIssues())).isTrue();
@@ -303,34 +365,29 @@ class TimelineNoteDaoIntegrationTest extends CaseManagementNoteDaoBaseIntegratio
             var bodies = caseManagementNoteDAO.getNotes(ids);
             var editors = caseManagementNoteDAO.getTimelineEditors(bodies);
             var pageIssues = caseManagementNoteDAO.getTimelineIssues(ids);
+            entityManager.clear();
             assertThat(bodies).extracting(CaseManagementNote::getId).containsExactlyInAnyOrderElementsOf(ids);
             assertThat(editors).doesNotContainKey(unrelated.getId());
             assertThat(pageIssues).containsOnlyKeys(expected.keySet());
             for (var body : bodies) {
                 assertThat(body.getProvider().getProviderNo()).isEqualTo(body.getProviderNo());
                 assertThat(editors(editors.get(body.getId()))).containsExactly(body.getProviderNo());
+                assertThat(Hibernate.isInitialized(body.getIssues())).isFalse();
+                assertThat(Hibernate.isInitialized(body.getExtend())).isFalse();
+                var display = new NoteDisplayLocal(null, body, pageIssues.getOrDefault(body.getId(), List.of()));
                 if (body.getId().equals(empty.getId())) {
-                    assertThat(body.getIssues()).isEmpty();
-                    assertThat(body.getExtend()).isEmpty();
+                    assertThat(display.getIssueDescriptions()).isEmpty();
                 } else {
-                    var values = body.getExtend().stream().map(CaseManagementNoteExt::getValue).toList();
-                    if (body.getId().equals(doubleExtensionId)) {
-                        assertThat(values).containsExactlyInAnyOrder("Synthetic extension", "Additional extension");
-                    } else {
-                        assertThat(values).containsExactly("Synthetic extension");
-                    }
-                    assertThat(body.getIssues()).singleElement().satisfies(issue ->
-                            assertThat(issue.getIssue().getCode()).isEqualTo(expected.get(body.getId())));
-                    assertThat(pageIssues.get(body.getId())).singleElement().satisfies(issue ->
-                            assertThat(issue.getIssue().getCode()).isEqualTo(expected.get(body.getId())));
+                    assertThat(display.getIssueDescriptions()).containsExactly("Synthetic timeline issue");
+                    assertThat(display.containsIssue(expected.get(body.getId()))).isTrue();
                 }
             }
             long issueFetches = stats.getCollectionStatistics(CaseManagementNote.class.getName() + ".issues").getFetchCount();
             reporter.publishEntry("Cold timeline statements", Long.toString(stats.getPrepareStatementCount()));
             reporter.publishEntry("Cold timeline issue collection fetches", Long.toString(issueFetches));
             assertThat(issueFetches).as("Cold issue collection fetches; %d total statements", stats.getPrepareStatementCount())
-                    .isLessThanOrEqualTo(1);
-            assertThat(stats.getPrepareStatementCount()).isLessThanOrEqualTo(4);
+                    .isZero();
+            assertThat(stats.getPrepareStatementCount()).isEqualTo(3);
         } finally {
             stats.setStatisticsEnabled(wasEnabled);
         }

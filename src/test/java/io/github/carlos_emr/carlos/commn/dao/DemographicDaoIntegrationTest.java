@@ -107,6 +107,22 @@ public class DemographicDaoIntegrationTest extends CarlosTestBase {
 
     @Test
     @Tag("query")
+    void shouldKeepRosterInFirstPatientOrderAndPatientStatusesSorted_whenCustomStatusesRepeat() {
+        demo1.setRosterStatus("ZZ");
+        demo2.setRosterStatus("AA");
+        demo3.setRosterStatus("ZZ");
+        demo4.setRosterStatus("RO");
+        demo1.setPatientStatus("ZZ");
+        demo2.setPatientStatus("AA");
+        demo3.setPatientStatus("ZZ");
+        patientEntityManager.flush();
+
+        assertThat(demographicDao.getRosterStatuses()).containsExactly("ZZ", "AA");
+        assertThat(demographicDao.search_ptstatus()).containsExactly("AA", "ZZ");
+    }
+
+    @Test
+    @Tag("query")
     void shouldLoadFullDemographicsInOneStatement_whenChartsHaveMergesOrMissingProviders() {
         Provider provider = new Provider("754501", "Clinician", "doctor", "F", "00", "Synthetic");
         patientEntityManager.persist(provider);
@@ -123,6 +139,15 @@ public class DemographicDaoIntegrationTest extends CarlosTestBase {
         }
         patientEntityManager.flush();
         patientEntityManager.clear();
+
+        Demographic basic = patientEntityManager.find(Demographic.class, parent);
+        assertThat(org.hibernate.Hibernate.isInitialized(basic.getSubRecord())).isFalse();
+        assertThat(basic.getProvider()).isNull();
+        patientEntityManager.clear();
+        Demographic detail = demographicDao.getDemographicById(parent);
+        patientEntityManager.clear();
+        assertThat(detail.getProvider().getLastName()).isEqualTo("Clinician");
+        assertThat(detail.getSubRecord()).containsExactlyInAnyOrder(demo2.getDemographicNo(), demo3.getDemographicNo());
 
         var stats = patientEntityManager.getEntityManagerFactory().unwrap(SessionFactory.class).getStatistics();
         boolean enabled = stats.isStatisticsEnabled();

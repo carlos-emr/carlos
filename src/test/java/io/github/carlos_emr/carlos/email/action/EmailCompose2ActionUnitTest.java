@@ -17,6 +17,7 @@ import io.github.carlos_emr.carlos.managers.EmailComposeManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.utility.EformTextOverflowException;
 import io.github.carlos_emr.carlos.utility.PDFGenerationException;
 
 import org.apache.struts2.ServletActionContext;
@@ -507,5 +508,19 @@ class EmailCompose2ActionUnitTest extends CarlosUnitTestBase {
             assertThat(logged).doesNotContain("\r").doesNotContain("\n");
             assertThat(logged).doesNotContain("forged-fid");
         }
+    }
+
+    @Test
+    @DisplayName("explain clipped eForm text and restore the draft without attaching an incomplete PDF")
+    void shouldRestoreDraft_whenAnEformFieldOverflows() throws Exception {
+        String key = EmailComposeStaging.stage(session, "40001", draft("10001", "20001", false, "A"));
+        when(emailComposeManager.prepareEFormAttachments(any(), eq("20001"), any(), any()))
+                .thenThrow(new EformTextOverflowException())
+                .thenReturn(file("A"));
+
+        MockHttpServletRequest failed = prepare(key);
+        assertThat(failed.getAttribute("FAKE-result")).isEqualTo("eFormError");
+        assertThat(failed.getAttribute("errorMessage")).asString().contains("multiline field", "enlarge");
+        assertShowsWindow(prepare(key), "10001", "20001", false, "A");
     }
 }

@@ -75,11 +75,14 @@ public class HealthCareTeamBlockLoader implements ChartSpaceBlockLoader {
         return BLOCK_ID;
     }
 
+    static boolean usesCareTeamEditor() {
+        return !Ascii.equalsIgnoreCase("false",
+                CarlosProperties.getInstance().getProperty("DEMOGRAPHIC_PATIENT_HEALTH_CARE_TEAM", "true").trim());
+    }
+
     @Override
     public RowBlockDto load(LoggedInInfo info, int demographicNo) {
-        // The legacy box switches its links on this flag (default on): the health care team editor.
-        boolean careTeam = !Ascii.equalsIgnoreCase("false",
-                CarlosProperties.getInstance().getProperty("DEMOGRAPHIC_PATIENT_HEALTH_CARE_TEAM", "true").trim());
+        boolean careTeam = usesCareTeamEditor();
         List<RowBlockDto.Row> rows = new ArrayList<>();
         for (DemographicContact contact : demographicContacts.findActiveByDemographicNo(demographicNo)) {
             if (DemographicContact.CATEGORY_PERSONAL.equals(contact.getCategory())) {

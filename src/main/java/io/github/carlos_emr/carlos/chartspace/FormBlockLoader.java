@@ -21,6 +21,8 @@
  */
 package io.github.carlos_emr.carlos.chartspace;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonUnwrapped;
 import java.sql.Timestamp;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -48,7 +50,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
  * recently edited first. A lab requisition with no report linked yet is flagged
  * {@link RowFlag#NO_REPORT} (the legacy {@code *name*}), one of which nobody knows it
  * {@link RowFlag#REPORT_UNKNOWN}, and a form that this installation cannot open
- * {@link RowFlag#UNAVAILABLE}. The legacy box's menu of new forms is not reproduced yet.</p>
+ * {@link RowFlag#UNAVAILABLE}. The same read supplies the menu of new forms.</p>
  *
  * @since 2026-11-30
  */
@@ -86,14 +88,29 @@ public class FormBlockLoader implements ChartSpaceBlockLoader {
 
     @Override
     public RowBlockDto load(LoggedInInfo info, int demographicNo) {
+        return load(new ChartSpaceBlockContext(info, demographicNo)).rows();
+    }
+
+    /** Retain the offers for the write check without a second chart read or exposing the raw menu. */
+    record Loaded(@JsonUnwrapped RowBlockDto rows, @JsonIgnore List<ChartForms.Offer> offers) implements ChartSpaceBlockData {
+        @Override
+        public BlockStatus status() {
+            return rows.status();
+        }
+    }
+
+    @Override
+    public Loaded load(ChartSpaceBlockContext context) {
+        LoggedInInfo info = context.loggedInInfo();
+        int demographicNo = context.demographicNo();
         ChartForms forms;
         try {
             if (!FormAccess.mayOpenSome(securityInfoManager, info, String.valueOf(demographicNo))) {
-                return new RowBlockDto(BlockStatus.NO_ACCESS, List.of());
+                return new Loaded(new RowBlockDto(BlockStatus.NO_ACCESS, List.of()), List.of());
             }
             forms = history.chart(info, demographicNo);
         } catch (SecurityException noAccess) {
-            return new RowBlockDto(BlockStatus.NO_ACCESS, List.of());
+            return new Loaded(new RowBlockDto(BlockStatus.NO_ACCESS, List.of()), List.of());
         }
         List<RowBlockDto.Row> rows = new ArrayList<>();
         // The legacy order (NavBarDisplayDAO.DATESORT_ASC): undated first, then most recent first.
@@ -106,7 +123,8 @@ public class FormBlockLoader implements ChartSpaceBlockLoader {
             rows.add(new RowBlockDto.Row(problem.label() == null ? problem.clinical() : problem.label(), "", "", problem.clinical(), "/encounter/ViewFormlist?demographic_no=" + demographicNo,
                     List.of(RowFlag.UNAVAILABLE)));
         }
-        return rows.isEmpty() ? RowBlockDto.of(rows) : new RowBlockDto(BlockStatus.OK, rows, !forms.problems().isEmpty());
+        RowBlockDto data = rows.isEmpty() ? RowBlockDto.of(rows) : new RowBlockDto(BlockStatus.OK, rows, !forms.problems().isEmpty());
+        return new Loaded(data, forms.offered());
     }
 
     private List<RowFlag> flags(LoggedInInfo info, HistoryEntry form) {
