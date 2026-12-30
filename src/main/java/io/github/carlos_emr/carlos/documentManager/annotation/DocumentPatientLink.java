@@ -117,6 +117,18 @@ public final class DocumentPatientLink {
                 () -> isWithinReadersPrograms(info, document));
     }
 
+    /** As above, over permission rows already read for the whole batch. */
+    public static Set<Integer> requireAccess(LoggedInInfo info, Document document, PrivilegeSnapshot access,
+            List<CtlDocument> links, List<PatientLabRouting> routes, List<QueueDocumentLink> queues) {
+        if (info == null || document == null || document.getId() == null || document.getId() <= 0) {
+            throw new AccessDenied("Document access denied");
+        }
+        return requireStoredAccess(links, routes, queues,
+                access::isAllowedAccessToPatientRecord,
+                queue -> access.hasPrivilegeOrThrow("_queue." + queue, SecurityInfoManager.READ, null),
+                () -> isWithinReadersPrograms(info, document));
+    }
+
     /** One page of the provider inbox. A direct delivery still needs the stored source checks. */
     public static final class InboxPolicy {
         private final PrivilegeSnapshot privileges;

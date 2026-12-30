@@ -31,7 +31,9 @@
 
 package io.github.carlos_emr.carlos.casemgmt.dao;
 
+import java.util.Collection;
 import java.util.List;
+import java.util.Set;
 
 import io.github.carlos_emr.carlos.PMmodule.model.DefaultRoleAccess;
 
@@ -42,4 +44,10 @@ public interface RoleProgramAccessDAO {
     public List<DefaultRoleAccess> getDefaultSpecificAccessRightByRole(Long roleId, String accessType);
 
     public boolean hasAccess(String accessName, Long roleId);
+
+    /**
+     * The clinic roles whose issues at least one of the given roles may write (or also read), decided in one
+     * query with the same database comparison as {@link #hasAccess}.
+     */
+    Set<Long> findIssueRolesGrantedTo(Collection<Long> roleIds, boolean includeRead);
 }

@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.utility;
 import java.util.Objects;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 import java.util.function.LongSupplier;
@@ -124,6 +125,24 @@ public final class ClinicalStartupCoordinator implements AutoCloseable {
         if (state != State.CLOSED) { state = State.PENDING; retryAt = clock.getAsLong() + RETRY_NANOS; }
     }
     public synchronized State state() { return state; }
+
+    /** Use the context-owned daemon so shutdown also interrupts and awaits the optional load. */
+    void preloadFlowsheets(Runnable load) {
+        try {
+            executor.execute(() -> {
+                try {
+                    if (state() != State.CLOSED && !blocked.getAsBoolean() && !Thread.currentThread().isInterrupted()) {
+                        load.run();
+                    }
+                } catch (RuntimeException failure) {
+                    MiscUtils.getLogger().warn("Flowsheet preload failed ({}), will retry on first use",
+                            failure.getClass().getName());
+                }
+            });
+        } catch (RejectedExecutionException stopped) {
+            MiscUtils.getLogger().debug("Skipping flowsheet preload during shutdown");
+        }
+    }
 
     @Override public void close() {
         synchronized (this) { state = State.CLOSED; }

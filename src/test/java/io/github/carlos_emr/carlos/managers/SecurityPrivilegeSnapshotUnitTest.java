@@ -19,14 +19,24 @@ import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.commn.dao.ConsultRequestDao;
 import io.github.carlos_emr.carlos.commn.dao.ConsultResponseDao;
+import io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao;
+import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
+import io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao;
 import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
 import io.github.carlos_emr.carlos.commn.dao.SecRoleDao;
 import io.github.carlos_emr.carlos.consultations.ConsultationRequestSearchFilter;
 import io.github.carlos_emr.carlos.consultations.ConsultationResponseSearchFilter;
 import io.github.carlos_emr.carlos.commn.exception.PatientDirectiveException;
+import io.github.carlos_emr.carlos.commn.model.CtlDocument;
+import io.github.carlos_emr.carlos.commn.model.CtlDocumentPK;
+import io.github.carlos_emr.carlos.commn.model.Document;
+import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
+import io.github.carlos_emr.carlos.commn.model.QueueDocumentLink;
 import io.github.carlos_emr.carlos.commn.model.SecObjPrivilege;
 import io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey;
 import io.github.carlos_emr.carlos.daos.security.SecuserroleDao;
+import io.github.carlos_emr.carlos.documentManager.DocumentListAccess;
+import io.github.carlos_emr.carlos.inboxhub.inboxdata.InboxPatientFilter;
 import io.github.carlos_emr.carlos.model.security.Secuserrole;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -35,6 +45,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -396,5 +407,81 @@ class SecurityPrivilegeSnapshotUnitTest extends CarlosUnitTestBase {
             verify(roles, times(4)).findActiveByProviderNo("900001");
             verify(privileges, times(4)).findByObjectNames(any());
         }
+    }
+
+    @Test
+    void shouldHideEveryLockedOwner_andReadPermissionsOncePerLabWindow() {
+        grant("_lab", "doctor", "r", 0);
+        grant("_lab$2", "doctor", "o", 0);
+        grant("_eChart$3", "doctor", "o", 0);
+        grant("_demographic$4", "nurse", "o", 0);
+        grant("_demographic$5", "900001", "o", 0);
+        grant("_lab$6", "doctor", "r", 1);
+        grant("_lab$6", "nurse", "o", 0);
+        grant("_lab$7", "nurse", "o", 1);
+        grant("_lab$7", "doctor", "r", 0);
+        var ids = IntStream.rangeClosed(1, 100).boxed().toList();
+        var links = new ArrayList<PatientLabRouting>();
+        for (int id : ids) links.add(new PatientLabRouting(id, "HL7", id));
+        links.add(new PatientLabRouting(8, "HL7", 2));
+        var filter = new InboxPatientFilter(security, info, ignored -> links, ignored -> List.of());
+        var page = filter.prepareLabs(ids);
+        var hidden = ids.stream().filter(id -> !page.test(id, id)).toList();
+        verify(roles).findActiveByProviderNo("900001");
+        verify(privileges).findByObjectNames(any());
+        assertThat(hidden).containsExactly(2, 3, 4, 5, 7, 8);
+        for (int id : ids) {
+            boolean expected = links.stream().filter(link -> link.getLabNo() == id)
+                    .map(PatientLabRouting::getDemographicNo)
+                    .allMatch(patient -> security.hasPrivilegeReadOnly(info, "_lab", "r", patient.toString())
+                            && security.isAllowedAccessToPatientRecord(info, patient));
+            assertThat(page.test(id, id)).isEqualTo(expected);
+        }
+
+        grant("_lab$1", "doctor", "o", 0);
+        var next = new InboxPatientFilter(security, info, ignored -> links, ignored -> List.of());
+        assertThat(next.prepareLabs(ids).test(1, 1)).isFalse();
+        when(roles.findActiveByProviderNo("900001")).thenReturn(List.of(role("receptionist")));
+        var reception = new InboxPatientFilter(security, info, ignored -> links, ignored -> List.of());
+        assertThat(reception.prepareLabs(ids).test(9, 9)).isFalse();
+    }
+
+    @Test
+    void shouldCheckAllDocumentPatientsAndAnyActiveQueue_withOneBatchOfPermissionRows() {
+        grant("_edoc", "doctor", "r", 0);
+        grant("_edoc$2", "doctor", "o", 0);
+        grant("_eChart$3", "doctor", "o", 0);
+        grant("_demographic$4", "nurse", "o", 0);
+        grant("_demographic$5", "900001", "o", 0);
+        grant("_queue.22", "doctor", "r", 0);
+        var ids = IntStream.rangeClosed(1, 100).boxed().toList();
+        var links = createAndRegisterMock(CtlDocumentDao.class);
+        var routes = createAndRegisterMock(PatientLabRoutingDao.class);
+        var queues = createAndRegisterMock(QueueDocumentLinkDao.class);
+        when(links.findDemographicLinksByDocumentNos(ids)).thenReturn(ids.stream().map(id -> {
+            var link = new CtlDocument();
+            link.setId(new CtlDocumentPK("demographic", id, id));
+            return link;
+        }).toList());
+        when(routes.findDocRoutesByDocumentNos(ids)).thenReturn(List.of(new PatientLabRouting(6, "DOC", 2)));
+        when(queues.findQueueLinksByDocumentIds(ids)).thenReturn(List.of(
+                queue(7, 21), queue(8, 21), queue(8, 22), queue(9, 22)));
+        var documents = ids.stream().map(Document::new).toList();
+        var visible = DocumentListAccess.readableStoredDocuments(info, security, documents);
+        // One global access check followed by one snapshot for all patients and queues.
+        verify(privileges, times(2)).findByObjectNames(any());
+        assertThat(visible).extracting(Document::getId)
+                .containsExactlyElementsOf(ids.stream().filter(id -> id == 1 || id >= 8).toList());
+        grant("_edoc$1", "doctor", "o", 0);
+        assertThat(DocumentListAccess.readableStoredDocuments(info, security, documents))
+                .extracting(Document::getId).doesNotContain(1);
+    }
+
+    private static QueueDocumentLink queue(int document, int queue) {
+        var link = new QueueDocumentLink();
+        link.setStatus("A");
+        link.setDocId(document);
+        link.setQueueId(queue);
+        return link;
     }
 }

@@ -29,6 +29,7 @@
 
 package io.github.carlos_emr.carlos.lab.ca.all;
 
+import com.google.common.collect.Lists;
 import io.github.carlos_emr.carlos.util.NativeQueryValues;
 
 import java.text.SimpleDateFormat;
@@ -874,19 +875,28 @@ public class Hl7textResultsData {
      *         Missing or blank types require the single-report resolver.
      */
     public static ListingVersions preloadListingVersions(Set<Integer> labNos) {
+        return preloadListingVersions(labNos, false);
+    }
+
+    /** Inbox histories include off-page reports. The chart has its own visible-only batch resolver. */
+    public static ListingVersions preloadInboxVersions(Set<Integer> labNos) {
+        return preloadListingVersions(labNos, true);
+    }
+
+    private static ListingVersions preloadListingVersions(Set<Integer> labNos, boolean inbox) {
         if (labNos.size() < 2) return ListingVersions.EMPTY;
         try {
-            return loadListingVersions(labNos);
+            return loadListingVersions(labNos, inbox);
         } catch (RuntimeException failure) {
             logger.warn("Unable to preload HL7 histories, retrying per report: {}", LogSafe.exceptionTrace(failure));
             return ListingVersions.EMPTY;
         }
     }
 
-    private static ListingVersions loadListingVersions(Set<Integer> labNos) {
+    private static ListingVersions loadListingVersions(Set<Integer> labNos, boolean inbox) {
         Set<Integer> ordinary = new java.util.LinkedHashSet<>();
         Map<Integer, String> specializedTypes = new HashMap<>();
-        for (var batch : com.google.common.collect.Lists.partition(List.copyOf(labNos), TYPE_BATCH_SIZE)) {
+        for (var batch : Lists.partition(List.copyOf(labNos), TYPE_BATCH_SIZE)) {
             var types = currentMessageDao().findTypesByIds(Set.copyOf(batch));
             for (Integer id : batch) {
                 String type = types.get(id);
@@ -901,13 +911,32 @@ public class Hl7textResultsData {
                 }
             }
         }
-        return new ListingVersions(loadOrdinaryHistories(ordinary), specializedTypes);
+        Map<Integer, OrdinaryHistory> histories = loadOrdinaryHistories(ordinary);
+        if (inbox) settleLoneReports(specializedTypes, histories);
+        return new ListingVersions(histories, specializedTypes);
+    }
+
+    // The source-specific rules only choose between reports sharing an accession. A report that shares
+    // its accession with no other stored row is its own history whatever they say.
+    private static void settleLoneReports(Map<Integer, String> specializedTypes, Map<Integer, OrdinaryHistory> histories) {
+        List<Integer> candidates = specializedTypes.entrySet().stream()
+                .filter(entry -> ListingVersions.isRoutedFeed(entry.getValue()))
+                .map(Map.Entry::getKey).toList();
+        for (var batch : Lists.partition(candidates, LISTING_BATCH_SIZE)) {
+            Set<Integer> related = Set.copyOf(currentInfoDao().findLabIdsWithRelatedRows(batch));
+            for (Integer id : batch) {
+                if (!related.contains(id)) {
+                    specializedTypes.remove(id);
+                    histories.put(id, OrdinaryHistory.SINGLE);
+                }
+            }
+        }
     }
 
     private static Map<Integer, OrdinaryHistory> loadOrdinaryHistories(Set<Integer> ordinary) {
         Map<Integer, OrdinaryHistory> versions = new HashMap<>();
         Set<Integer> multiple = new java.util.HashSet<>();
-        for (var batch : com.google.common.collect.Lists.partition(List.copyOf(ordinary), LISTING_BATCH_SIZE)) {
+        for (var batch : Lists.partition(List.copyOf(ordinary), LISTING_BATCH_SIZE)) {
             // An earlier accession query may already have returned this entire batch as siblings.
             // Only those siblings need a separate check for another, as yet unseen accession.
             var reused = batch.stream().filter(versions::containsKey).toList();

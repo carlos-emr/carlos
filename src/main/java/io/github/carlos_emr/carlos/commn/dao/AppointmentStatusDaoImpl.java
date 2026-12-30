@@ -45,6 +45,8 @@ import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 @Repository
 public class AppointmentStatusDaoImpl extends AbstractDaoImpl<AppointmentStatus> implements AppointmentStatusDao {
@@ -105,6 +107,7 @@ public class AppointmentStatusDaoImpl extends AbstractDaoImpl<AppointmentStatus>
      */
     @SuppressWarnings("unchecked")
     @Override
+    @Transactional(propagation = Propagation.SUPPORTS)
     public List<AppointmentStatus> findAll() {
         List<AppointmentStatus> cached = getCachedList(ALL_KEY);
         if (cached != null) {
@@ -125,6 +128,7 @@ public class AppointmentStatusDaoImpl extends AbstractDaoImpl<AppointmentStatus>
      *         caller's copy and writes nothing to the database
      */
     @Override
+    @Transactional(propagation = Propagation.SUPPORTS)
     public List<AppointmentStatus> findActive() {
         List<AppointmentStatus> cached = getCachedList(ACTIVE_KEY);
         if (cached != null) {

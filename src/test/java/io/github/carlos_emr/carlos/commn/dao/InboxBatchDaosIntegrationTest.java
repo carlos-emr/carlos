@@ -285,7 +285,7 @@ class InboxBatchDaosIntegrationTest extends CarlosTestBase {
     }
 
     @Test
-    void shouldLoadOrdinaryHistoriesInTwoQueriesAndReuseSpecializedTypes_whenInboxRowsShareAnAccession() {
+    void shouldBatchHistoriesAndReuseSpecializedTypes_whenInboxRowsShareAnAccession() {
         String accession = "FAKE-INBOX-VERSIONS";
         int first = persistReport("MDS", accession, "2026-12-01 09:00:00", 2);
         int correction = persistReport("MDS", accession, "2026-12-02 09:00:00", 1);
@@ -300,9 +300,9 @@ class InboxBatchDaosIntegrationTest extends CarlosTestBase {
         stats.setStatisticsEnabled(true);
         try {
             long before = stats.getPrepareStatementCount();
-            var batch = Hl7textResultsData.preloadListingVersions(
+            var batch = Hl7textResultsData.preloadInboxVersions(
                     Set.of(first, correction, recycled, noAccession, otherFeed));
-            assertThat(stats.getPrepareStatementCount() - before).isEqualTo(2);
+            assertThat(stats.getPrepareStatementCount() - before).isEqualTo(3);
             var versions = batch.ordinary();
             assertThat(versions).containsOnlyKeys(first, correction, recycled, noAccession);
             assertThat(batch.specializedTypes()).containsExactlyEntriesOf(Map.of(otherFeed, "GDML"));
@@ -527,5 +527,31 @@ class InboxBatchDaosIntegrationTest extends CarlosTestBase {
         for (int i = 1; i < 500; i++) ids.add(-i);
         ids.add(first);
         return ids;
+    }
+
+    @Test
+    void shouldSkipOnlyLoneRoutedReports_evenWithOffPageSiblingsAndDuplicateRows() {
+        String date = "2026-12-01 09:00:00";
+        int shared = persistReport("GDML", "FAKE-SHARED", date, 1);
+        persistReport("GDML", "FAKE-SHARED", date, 2);
+        int empty = persistReport("GDML", "", date, 1);
+        persistReport("GDML", "", date, 2);
+        int lone = persistReport("ExcellerisON", "FAKE-LONE", date, 1);
+        int duplicate = persistReport("ExcellerisON", null, date, 1);
+        var extra = new Hl7TextInfo();
+        extra.setLabNumber(duplicate);
+        extra.setAccessionNumber("FAKE-OTHER");
+        extra.setObrDate(date);
+        extra.setReportStatus("F");
+        entityManager.persist(extra);
+        entityManager.flush();
+        entityManager.clear();
+        var ids = Set.of(shared, empty, lone, duplicate);
+        assertThat(hl7TextInfoDao.findLabIdsWithRelatedRows(ids)).containsExactlyInAnyOrder(shared, duplicate);
+        assertThat(hl7TextInfoDao.findLabIdsWithRelatedRows(List.of())).isEmpty();
+        var versions = Hl7textResultsData.preloadInboxVersions(ids);
+        assertThat(versions.ordinaryIds(empty)).containsExactly(empty);
+        assertThat(versions.ordinaryIds(lone)).containsExactly(lone);
+        assertThat(versions.specializedTypes()).containsOnlyKeys(shared, duplicate);
     }
 }
