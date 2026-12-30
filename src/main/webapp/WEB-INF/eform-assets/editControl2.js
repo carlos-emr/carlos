@@ -1028,19 +1028,13 @@ function usecss(source) {
 // end of traditional editControl.js functions
 // page loading
 
-function addJavascript(jsname,pos) {
-	var th = document.getElementsByTagName(pos)[0];
-	var s = document.createElement('script');
-	s.setAttribute('type','text/javascript');
-	s.setAttribute('src',jsname);
-	th.appendChild(s);
+function addJavascript(jsname, pos, loaded, failed) {
+    var script = document.createElement('script');
+    script.src = jsname;
+    if (loaded) { script.onload = loaded; }
+    if (failed) { script.onerror = failed; }
+    document.getElementsByTagName(pos)[0].appendChild(script);
 }
-
-jQuery(document).ready(function(){
-	if (jQuery.fn.convertImagePaths === undefined) {
-		addJavascript("../share/javascript/eforms/imageControl.js", "head");
-	}
-});
 
 function popup(location) {
     var DocPopup = window.open(location,"_blank","height=380,width=580");
@@ -1483,7 +1477,7 @@ function submitFaxButton() {
 	 * Initializes the Rich Text Letter editor on page load.
 	 * Called from <body onload="Start()"> in the DB-stored form_html.
 	 *
-	 * Performs three setup tasks:
+	 * Sets up the editor after the image helper is available:
 	 * 1. Loads available letter templates via AJAX from efmformrtl_templates
 	 * 2. Populates the AP cache from hidden .cacheInit fields injected by the JSP
 	 * 3. Initializes gender pronouns from the cached sex field
@@ -1496,6 +1490,27 @@ function submitFaxButton() {
 			measureInitialTemplateLoading = true;
 			measureTemplateCatalogLoading = true;
 
+            // Some imported forms omit the helper. Keep the save and print guards
+            // active until the editor can restore the saved letter and its images.
+            if (typeof jQuery.fn.convertImagePaths === 'function') {
+                initializeLetterEditor();
+                return;
+            }
+            if (letterImageHelperRequested) { return; }
+            letterImageHelperRequested = true;
+            function failed() {
+                showLetterStatus('rtl-image-helper-status',
+                    'The letter could not be loaded. Reopen the form before editing or saving.', true);
+            }
+            addJavascript('../library/eforms/imageControl.js', 'head', function () {
+                if (typeof jQuery.fn.convertImagePaths === 'function') { initializeLetterEditor(); }
+                else { failed(); }
+            }, failed);
+    }
+
+    var letterImageHelperRequested = false;
+
+    function initializeLetterEditor() {
             function catalogFailed() {
                 var templateSelect = document.getElementById('template');
                 if (templateSelect) {
