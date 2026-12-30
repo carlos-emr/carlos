@@ -40,15 +40,19 @@ import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao;
 import io.github.carlos_emr.carlos.commn.dao.CaseManagementIssueNotesDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.GroupNoteDao;
+import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
 import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.DemographicExt;
+import io.github.carlos_emr.carlos.commn.model.SecObjPrivilege;
+import io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey;
 import io.github.carlos_emr.carlos.eform.EFormUtil;
 import io.github.carlos_emr.carlos.encounter.data.EctFormData;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.DemographicManagerImpl;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.TicklerManager;
+import io.github.carlos_emr.carlos.model.security.Secuserrole;
 import io.github.carlos_emr.carlos.services.security.RolesManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -483,6 +487,35 @@ class CaseManagementViewPatientIsolationUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
+    void shouldRedirectBeforeReadingThePatientOrConsent_whenTheSelectedRoleCannotOpenNotes(boolean consentRefused)
+            throws Exception {
+        // Both roles are active. Only doctor has the notes grant, and it is not selected for this session.
+        var doctor = new Secuserrole();
+        doctor.setRoleName("doctor");
+        var receptionist = new Secuserrole();
+        receptionist.setRoleName("receptionist");
+        when(security.getRoles(user)).thenReturn(List.of(doctor, receptionist));
+        session.setAttribute("userrole", "receptionist");
+        request.setParameter("ajaxview", "ajaxView");
+        DemographicManager demographics = createAndRegisterMock(DemographicManager.class);
+        if (consentRefused) {
+            when(demographics.getDemographicExt(user, 101, "informedConsent"))
+                    .thenThrow(new SecurityException("FAKE consent read refused"));
+        }
+
+        MockHttpServletResponse reply = openChart();
+
+        assertThat(reply.getStatus()).isEqualTo(302);
+        assertThat(reply.getRedirectedUrl()).isEqualTo(PageServletFixture.CONTEXT_PATH + "/securityError?type=_casemgmt.notes");
+        assertThat(reply.getForwardedUrl()).isNull();
+        assertThat(request.getAttribute("chartNotesPatient")).isNull();
+        verify(security).hasPrivilege(user, "_casemgmt.notes", "r", "101");
+        verify(manager).isClientInProgramDomain("4249", "101");
+        verifyNoInteractions(demographics, patients, images);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
     void shouldAnswerTheNotesReadRefusalBeforeDispatchingTheFragment(boolean consent) throws Exception {
         DemographicManager demographics = createAndRegisterMock(DemographicManager.class);
         SecurityException refusal = new SecurityException("FAKE chart read refused");
@@ -558,6 +591,11 @@ class CaseManagementViewPatientIsolationUnitTest extends CarlosUnitTestBase {
     }
 
     private MockHttpServletResponse openChart(String alias, String patient) throws Exception {
+        var notesGrant = new SecObjPrivilege();
+        notesGrant.setId(new SecObjPrivilegePrimaryKey("doctor", "_casemgmt.notes"));
+        notesGrant.setPrivilege("r");
+        var privileges = createAndRegisterMock(SecObjPrivilegeDao.class);
+        when(privileges.findByObjectNames(List.of("_casemgmt.notes"))).thenReturn(List.of(notesGrant));
         request.setMethod("POST");
         request.setContextPath(PageServletFixture.CONTEXT_PATH);
         request.setServletPath("/CaseManagementView");

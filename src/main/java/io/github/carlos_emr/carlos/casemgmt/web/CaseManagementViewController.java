@@ -70,6 +70,7 @@ import io.github.carlos_emr.carlos.commn.dao.TicklerDao;
 import io.github.carlos_emr.carlos.form.engine.history.ChartOpening;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.managers.SelectedRoleAccess;
 import io.github.carlos_emr.carlos.managers.TicklerManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -126,6 +127,7 @@ public class CaseManagementViewController extends PageSupport {
     private final ProgramManager programMgr;
     private final RolesManager roleMgr;
     private final SecurityInfoManager securityInfoManager;
+    private final SelectedRoleAccess selectedRoles;
     private final CaseManagementIssueListLoader issueList;
     private final CdsTemporalReadService cdsTemporalReadService;
     private final EchartDisplayPreferenceResolver echartDisplayPreferenceResolver;
@@ -145,6 +147,7 @@ public class CaseManagementViewController extends PageSupport {
             ProgramManager programMgr,
             RolesManager roleMgr,
             SecurityInfoManager securityInfoManager,
+            SelectedRoleAccess selectedRoles,
             CaseManagementIssueListLoader issueList,
             CdsTemporalReadService cdsTemporalReadService,
             EchartDisplayPreferenceResolver echartDisplayPreferenceResolver,
@@ -162,6 +165,7 @@ public class CaseManagementViewController extends PageSupport {
         this.programMgr = programMgr;
         this.roleMgr = roleMgr;
         this.securityInfoManager = securityInfoManager;
+        this.selectedRoles = selectedRoles;
         this.issueList = issueList;
         this.cdsTemporalReadService = cdsTemporalReadService;
         this.echartDisplayPreferenceResolver = echartDisplayPreferenceResolver;
@@ -409,6 +413,12 @@ public class CaseManagementViewController extends PageSupport {
             }
             request.setAttribute("chartHeaderPatient", demo);
         } else if (NOTES_FRAGMENT.equals(page)) {
+            // ChartNotes.jsp checks the roles selected for this session before the audited consent read.
+            if (!selectedRoles.allows(loggedInInfo, (String) se.getAttribute("userrole"),
+                    (String) se.getAttribute("user"), "_casemgmt.notes", SecurityInfoManager.READ)) {
+                response.sendRedirect(ContainerRequestPath.localPath(request, "/securityError?type=_casemgmt.notes"));
+                return NONE;
+            }
             ChartNotesPatient notes = ChartNotesPatient.load(demographicManager, loggedInInfo, Integer.parseInt(demoNo));
             request.setAttribute("chartNotesPatient", notes);
             demo = notes.demographic();

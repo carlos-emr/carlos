@@ -82,6 +82,19 @@ class ChartNotesReadJspIntegrationTest {
         reset(demographics);
     }
 
+    @Test
+    void shouldRedirectBeforeReadingThePatientOrConsent_whenTheSelectedRoleCannotOpenNotes() throws Exception {
+        var page = server.open(ADDRESS).parameter("demographicNo", "101")
+                .render(request -> {
+                    signIn(request);
+                    request.getSession().setAttribute("userrole", "receptionist");
+                });
+
+        assertThat(page.status()).isEqualTo(302);
+        assertThat(page.header("Location")).hasValue(JspRenderServer.CONTEXT_PATH + "/securityError?type=_casemgmt.notes");
+        verifyNoInteractions(demographics);
+    }
+
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldShowTheMvcRefusal_whenThePatientOrConsentReadIsRefused(boolean consent) throws Exception {

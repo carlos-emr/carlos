@@ -217,7 +217,7 @@ D164. A new chart property could compare unequal to itself and disappear from a 
 
 ## Opening the chart notes panel
 
-D165. The notes panel could show a server error when the demographic service refused to read the patient or a consent setting. The chart prepares the panel before rendering. The direct `/casemgmt/ViewChartNotes` page still checks access to notes before reading the patient. Both paths now show the standard 403 response for a refused read. `CaseManagementViewPatientIsolationUnitTest` and `ChartNotesReadJspIntegrationTest` cover refusals, both patient field names and unexpected storage errors.
+D165. The notes panel could show a server error when the demographic service refused to read the patient or a consent setting. Both the chart panel and the direct `/casemgmt/ViewChartNotes` page keep the existing redirect when the selected role cannot open notes. This happens before reading the patient or recording a consent lookup. If the role permits notes but the demographic service refuses the read, both paths now show the standard 403 response. `CaseManagementViewPatientIsolationUnitTest` and `ChartNotesReadJspIntegrationTest` cover the redirect, read refusals, both patient field names and unexpected storage errors.
 
 ## Test fixtures
 

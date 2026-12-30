@@ -712,7 +712,8 @@ public class OscarRoleObjectPrivilege {
         return buildRowsFromLegacy(props, roles, priorities, fallbackObjectName);
     }
 
-    private static PrivilegeRow toPrivilegeRow(SecObjPrivilege entity) {
+    /** Converts one stored grant to the value accepted by {@link #evaluateRows}. */
+    public static PrivilegeRow toPrivilegeRow(SecObjPrivilege entity) {
         String obj = entity.getId() != null && entity.getId().getObjectName() != null
                 ? entity.getId().getObjectName() : "";
         String role = entity.getId() != null && entity.getId().getRoleUserGroup() != null
@@ -781,7 +782,8 @@ public class OscarRoleObjectPrivilege {
         return rows;
     }
 
-    private static Set<String> parseRoleSet(String roleName) {
+    /** The normalized, nonempty names in the role list supplied by a page. */
+    public static Set<String> parseRoleSet(String roleName) {
         Set<String> roles = new LinkedHashSet<>();
         for (String token : roleName.split(",")) {
             String normalized = normalizeRole(token);
