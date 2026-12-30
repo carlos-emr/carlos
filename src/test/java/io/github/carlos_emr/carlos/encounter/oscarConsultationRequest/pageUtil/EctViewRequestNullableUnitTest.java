@@ -20,6 +20,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import java.util.List;
 import java.util.Map;
+import java.util.TimeZone;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
@@ -28,6 +29,38 @@ import static org.mockito.Mockito.*;
 @Tag("unit")
 @Tag("fast")
 class EctViewRequestNullableUnitTest extends CarlosUnitTestBase {
+    private void registerStoredValueDependencies() {
+        createAndRegisterMock(SecurityInfoManager.class);
+        createAndRegisterMock(ConsultationManager.class);
+        when(createAndRegisterMock(DemographicManager.class).getDemographic(any(), eq(42))).thenReturn(mock(Demographic.class));
+        createAndRegisterMock(ProviderDao.class);
+    }
+
+    @Test
+    void shouldPreserveStoredCalendarDates_whenTheDefaultTimeZoneChanges() {
+        registerStoredValueDependencies();
+        var previous = TimeZone.getDefault();
+        try {
+            for (String zone : List.of("Pacific/Honolulu", "Pacific/Kiritimati")) {
+                TimeZone.setDefault(TimeZone.getTimeZone(zone));
+                var consult = new ConsultationRequest();
+                consult.setDemographicId(42);
+                consult.setReferralDate(java.sql.Date.valueOf("2026-03-04"));
+                consult.setAppointmentDate(java.sql.Date.valueOf("2026-12-30"));
+                consult.setFollowUpDate(new java.util.Date(java.sql.Date.valueOf("2027-01-06").getTime()));
+                var form = new EctConsultationFormRequest2Form();
+
+                EctViewRequest2Action.fillStoredValues(mock(LoggedInInfo.class), form, consult, List.of());
+
+                assertThat(form.getReferalDate()).as(zone).isEqualTo("2026-03-04");
+                assertThat(form.getAppointmentDate()).as(zone).isEqualTo("2026-12-30");
+                assertThat(form.getFollowUpDate()).as(zone).isEqualTo("2027-01-06");
+            }
+        } finally {
+            TimeZone.setDefault(previous);
+        }
+    }
+
     @ParameterizedTest
     @CsvSource(nullValues = "none", value = {
             "2026-12-30, none, 2026-12-30, '', ''",
@@ -36,9 +69,7 @@ class EctViewRequestNullableUnitTest extends CarlosUnitTestBase {
             "none, none, '', '', ''"})
     void shouldShowTheStoredAppointment_withAsMuchAsIsKnown(String date, String time, String shownDate, String hour,
             String minute) {
-        createAndRegisterMock(ConsultationManager.class);
-        when(createAndRegisterMock(DemographicManager.class).getDemographic(any(), eq(42))).thenReturn(mock(Demographic.class));
-        createAndRegisterMock(ProviderDao.class);
+        registerStoredValueDependencies();
         var consult = new ConsultationRequest();
         consult.setDemographicId(42);
         consult.setAppointmentDate(date == null ? null : java.sql.Date.valueOf(date));
