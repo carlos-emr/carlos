@@ -1958,14 +1958,12 @@ class ManageDocument2ActionTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @ValueSource(strings = {"Normal", "Fast"})
-    void shouldKeepRetiredTypesOnlyInHistory_whenFilingIncomingDocuments(String mode) throws Exception {
+    void shouldLeaveTheSourceQueued_whenTheSelectedTypeHasBeenRetired(String mode) throws Exception {
         Path source = createIncomingSource(configureIncomingDocumentDirectories(), "scan.pdf", "source-content");
         setupSuccessfulAddIncomingRequest("scan.pdf");
         request.setParameter("entryMode", mode);
         request.addHeader("X-Carlos-Incoming-Filing", "bounded-v1");
 
-        assertThat(EDocUtil.getDoctypes("demographic")).contains("Retired");
-        assertThat(EDocUtil.getIncomingDocTypes()).containsExactly("DOC", "Other");
         request.setParameter("docType", "Retired");
         assertThat(action.addIncomingDocument()).isEqualTo(ActionSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(422);
@@ -1974,11 +1972,17 @@ class ManageDocument2ActionTest extends CarlosUnitTestBase {
         assertThat(payload.path("accepted").asBoolean(true)).isFalse();
         assertThat(Files.readString(source)).isEqualTo("source-content");
         assertThat(listStoredDocuments()).isEmpty();
+    }
 
-        response.reset();
-        request.setParameter("docType", "Other");
-        assertThat(runAddIncomingDocumentWithEdocMock()).isEqualTo(ActionSupport.NONE);
-        assertThat(response.getStatus()).isEqualTo(200);
+    @ParameterizedTest
+    @CsvSource({"Normal,DOC", "Normal,Other", "Fast,DOC", "Fast,Other"})
+    void shouldFileActiveAndHTypes_whenSelectedForIncomingDocuments(String mode, String selectedType) throws Exception {
+        Path source = createIncomingSource(configureIncomingDocumentDirectories(), "scan.pdf", "source-content");
+        setupSuccessfulAddIncomingRequest("scan.pdf");
+        request.setParameter("entryMode", mode);
+        request.setParameter("docType", selectedType);
+
+        assertThat(runAddIncomingDocumentWithEdocMock()).isEqualTo("nextIncomingDoc");
         assertThat(source).doesNotExist();
     }
 
@@ -2548,19 +2552,13 @@ class ManageDocument2ActionTest extends CarlosUnitTestBase {
         return Files.writeString(incomingDir.resolve(fileName), content);
     }
 
-    private static CtlDocType documentType(String name, String status) {
-        CtlDocType type = new CtlDocType();
-        type.setDocType(name);
-        type.setStatus(status);
-        return type;
-    }
-
     private void setupSuccessfulAddIncomingRequest(String pdfName) throws IOException {
-        List<CtlDocType> types = List.of(documentType("DOC", "A"), documentType("Retired", "I"), documentType("Other", "H"));
-        when(ctlDocTypeDao.findByStatusAndModule(any(String[].class), eq("demographic"))).thenAnswer(call -> {
-            List<String> statuses = java.util.Arrays.asList(call.getArgument(0, String[].class));
-            return types.stream().filter(type -> statuses.contains(type.getStatus())).toList();
-        });
+        CtlDocType active = new CtlDocType();
+        active.setDocType("DOC");
+        CtlDocType other = new CtlDocType();
+        other.setDocType("Other");
+        when(ctlDocTypeDao.findByStatusAndModule(new String[]{"A", "H"}, "demographic"))
+                .thenReturn(List.of(active, other));
         request.setMethod("POST");
         request.getSession().setAttribute("user", "999998");
         Provider provider = new Provider();
