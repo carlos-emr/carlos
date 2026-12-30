@@ -36,6 +36,11 @@ import java.util.List;
 public class MockSecurityInfoManager implements SecurityInfoManager {
 
     @Override
+    public boolean isRoleGroup(String group) {
+        return false;
+    }
+
+    @Override
     public List<Secuserrole> getRoles(LoggedInInfo loggedInInfo) {
         return Collections.emptyList();
     }

@@ -14,6 +14,7 @@ import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.commn.dao.EpisodeDao;
 import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
+import io.github.carlos_emr.carlos.commn.dao.SecRoleDao;
 import io.github.carlos_emr.carlos.commn.model.Episode;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.SecObjPrivilege;
@@ -71,6 +72,7 @@ class EpisodeAccessJspIntegrationTest {
         });
         SecurityInfoManagerImpl security = new SecurityInfoManagerImpl();
         ReflectionTestUtils.setField(security, "secUserRoleDao", roles);
+        ReflectionTestUtils.setField(security, "secRoleDao", mock(SecRoleDao.class));
 
         server = JspRenderServer.builder(directory)
                 .jsp(StrutsRouteServlet.results("struts-scheduling.xml", "Episode").values().toArray(String[]::new))
