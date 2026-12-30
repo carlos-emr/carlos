@@ -50,12 +50,6 @@
       "disposition": "A repeat test on an installed system is required before release."
     },
     {
-      "check": "billing-on-super-codes",
-      "finding": 366,
-      "step": "Super Codes applies all diagnoses at ten through twelve services",
-      "disposition": "A repeat test on an installed system is required before release."
-    },
-    {
       "check": "gap-records-usage-report",
       "finding": 367,
       "step": "Labs counts only electronic labs received inside the selected dates",

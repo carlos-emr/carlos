@@ -26,6 +26,34 @@ function load(source, names, context) {
   return context;
 }
 
+test('Super Codes restore saved diagnoses independently of the twelve service rows', () => {
+  const services = Array.from({ length: 12 }, (_, i) => [
+    'A' + String(i + 1).padStart(3, '0') + 'A', String(i + 1), i % 2 ? '0.5' : '1',
+  ]);
+  const defaults = ['001', '002', '003'];
+  const diagnoses = ['dxCode', 'dxCode1', 'dxCode2'];
+  const columns = ['serviceCode', 'serviceUnit', 'serviceAt'];
+  const elements = {};
+  diagnoses.forEach((name, i) => { elements[name] = { defaultValue: defaults[i] }; });
+  services.forEach((_, i) => {
+    for (const column of columns) elements[column + i] = { value: '' };
+  });
+  const { changeCut } = load(form, ['changeCut'], {});
+  for (const count of [12, 11, 10, 9]) {
+    for (const saved of [['401', '250', '493'], ['401'], []]) {
+      const rows = services.slice(0, count);
+      const value = [...rows.flat(), ...saved, ''].join('|');
+      changeCut({ form: { elements }, value });
+      const expected = saved.length ? saved.concat(Array(3 - saved.length).fill('')) : defaults;
+      assert.deepEqual(diagnoses.map(name => elements[name].value), expected,
+        count + ' services with ' + saved.length + ' saved diagnoses');
+      for (const i of services.keys()) {
+        assert.deepEqual(columns.map(column => elements[column + i].value), rows[i] || ['', '', '']);
+      }
+    }
+  }
+});
+
 test('service percent validates live named inputs, including previously empty boxes', () => {
   const fields = [{ value: '' }, { value: '' }];
   const context = load(form, ['checkServicePercent'], {
