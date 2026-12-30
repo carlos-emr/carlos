@@ -104,6 +104,7 @@ D136. A bulk message update warns about invalid selections without copying the s
 - The prevention chart fixture runs the manager’s real `getHiddenItems()` method. A mock of the interface returned an empty set without reading the clinic setting. The test checks one bulk lookup and one setting read for several doses.
 - The servlet inventory now matches the DejaVu files shipped after release change #7708. It removes the 12 deleted packaging files. The 22 font files, AUTHORS and LICENSE remain. `WebXmlServletMappingUnitTest` still checks the exact list of files the application does not serve.
 - The shared CDS test group now includes `Cds4SigInterpretationUnitTest` from #7773. The inventory check caught its omission before the class could be left out of the native test run. The test covers four prescription directions.
+- The release audit now counts the Ontario training files that the Debian package ships after #7793. It had missed the generator, supporting scripts, guides and license. `ScopeInventoryTest` checks the packaged file patterns and keeps unrelated test files out of the release inventory.
 
 ## Coverage
 
