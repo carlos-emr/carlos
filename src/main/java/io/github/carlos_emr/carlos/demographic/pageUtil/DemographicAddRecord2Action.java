@@ -101,9 +101,6 @@ public class DemographicAddRecord2Action extends ActionSupport {
     private final transient DemographicArchiveDao demographicArchiveDao = SpringUtils.getBean(DemographicArchiveDao.class);
     private final transient DemographicExtArchiveDao demographicExtArchiveDao = SpringUtils.getBean(DemographicExtArchiveDao.class);
 
-    /** Set once the patient row has committed, so a later failure can be told apart from one before it. */
-    private boolean patientRegistered;
-
     /**
      * Processes a demographic add form POST, persisting all related records and
      * setting response attributes for the view template.
@@ -155,15 +152,6 @@ public class DemographicAddRecord2Action extends ActionSupport {
             request.setAttribute("invalidConsent", Boolean.TRUE);
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
             return refuse("validationError");
-        } catch (RuntimeException e) {
-            // The patient row is already committed and the form is spent, so a reload shows the
-            // registered patient rather than adding another; record that the rest may be missing.
-            // The exception itself is logged with its incident id by the exception interceptor.
-            if (patientRegistered) {
-                logger.error("DemographicAddRecord2Action: patient was registered, but a later registration step failed;"
-                        + " its custom, consent, extension, archive or admission rows may be incomplete");
-            }
-            throw e;
         }
     }
 
@@ -177,10 +165,8 @@ public class DemographicAddRecord2Action extends ActionSupport {
     }
 
     /**
-     * Builds, validates and stores the new patient and its related rows. The patient, consent,
-     * contact fields and original phone values commit together. The claim is told the
-     * patient was saved as soon as that row exists: a later failure must not let a repeat of the
-     * form register the patient a second time.
+     * Builds, validates and stores the new patient and its related rows.
+     * Spend the form token only after the entire registration commits.
      */
     private String addRecord(LoggedInInfo loggedInInfo, FormSubmissionGuard.Claim claim) throws IOException {
         String curUser_no = (String) request.getSession().getAttribute("user"); // NOSONAR javabugs:S2259 - getSession() never returns null
@@ -189,9 +175,8 @@ public class DemographicAddRecord2Action extends ActionSupport {
         // A chosen waiting list must still be offered to this provider now, before any write.
         String submittedListId = StringUtils.trimToNull(request.getParameter("list_id"));
         boolean waitingListChosen = submittedListId != null && !"0".equals(submittedListId);
-        int waitingListId = 0;
+        int waitingListId = waitingListChosen ? DemographicUpdate2Action.parseListId(submittedListId) : 0;
         if (waitingListChosen) {
-            waitingListId = DemographicUpdate2Action.parseListId(submittedListId);
             ProviderPreference providerPreference = (ProviderPreference) request.getSession() // NOSONAR javabugs:S2259 - getSession() never returns null
                     .getAttribute(SessionConstants.LOGGED_IN_PROVIDER_PREFERENCE); // NOSONAR javabugs:S2259 - getSession() never returns null
             if (!SpringUtils.getBean(WaitingListAvailabilityService.class)
@@ -376,7 +361,7 @@ public class DemographicAddRecord2Action extends ActionSupport {
 
         // The patient row commits in a transaction the claim observes: a save that rolled back
         // leaves the form submittable, and one whose commit could not be confirmed never does.
-        new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class)).executeWithoutResult(status -> {
+        Runnable register = () -> new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class)).executeWithoutResult(status -> {
             if (claim != null) {
                 claim.storageStarted();
             }
@@ -389,14 +374,24 @@ public class DemographicAddRecord2Action extends ActionSupport {
             }
             DemographicPhoneForm.saveExtrasAndOriginals(request, demographic, proNo, new LinkedHashMap<>(),
                     phones, demographicExtDao);
+            saveRelatedRows(demographic, demographicCust, proNo, waitingListId);
         });
+        if (waitingListId > 0) {
+            WLWaitingListUtil.withMutationLock(register);
+        } else {
+            register.run();
+        }
 
         String dem = demographic.getDemographicNo().toString();
-        patientRegistered = true;
         if (claim != null) {
             claim.saved(dem);
         }
+        LogAction.addLog(curUser_no, "add", "demographic", dem, request.getRemoteAddr(), dem);
+        return showAdded(dem, demographic);
+    }
 
+    private void saveRelatedRows(Demographic demographic, DemographicCust demographicCust, String proNo, int waitingListId) {
+        String dem = demographic.getDemographicNo().toString();
         // --- DemographicCust (built and checked before the save above) ---
         demographicCust.setId(demographic.getDemographicNo());
         demographicCustDao.persist(demographicCust);
@@ -436,10 +431,6 @@ public class DemographicAddRecord2Action extends ActionSupport {
             }
         }
 
-        // --- Audit log ---
-        String ip = request.getRemoteAddr();
-        LogAction.addLog(curUser_no, "add", "demographic", dem, ip, dem);
-
         // --- Archive the initial record ---
         Long archiveId = demographicArchiveDao.archiveRecord(demographicDao.getDemographic(dem));
         List<DemographicExt> extensions = demographicExtDao.getDemographicExtByDemographicNo(demographic.getDemographicNo());
@@ -450,15 +441,13 @@ public class DemographicAddRecord2Action extends ActionSupport {
         }
 
         // --- Waiting list ---
-        if (waitingListChosen) {
+        if (waitingListId > 0) {
             WLWaitingListUtil.add2WaitingList(
                     String.valueOf(waitingListId),
                     request.getParameter("waiting_list_note"),
                     dem,
                     request.getParameter("waiting_list_referral_date"));
         }
-
-        return showAdded(dem, demographic);
     }
 
     /**
