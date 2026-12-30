@@ -334,6 +334,68 @@ The 3.0.6 check used the incremental test WAR
 `25c07b166529798b27daea3940e9dc21152a565cf0f0c11fb903823250303de1`
 with the updated XML compiler, writer, action, schema and translations.
 
+### Missing XML elements and saved FHIR answers
+
+The [standalone download](https://github.com/carlos-emr/carlos/pull/7676) offers two
+independent options. Both start unchecked. The operator can include either file,
+both, or just the review reports for an incomplete record.
+
+![Unchecked options in a rendered selection page for a synthetic form](xml-download-options.png)
+
+| Selection for incomplete records | XML under `incomplete/` | Saved answer file under `source/` |
+| --- | --- | --- |
+| Neither | No | No |
+| Incomplete XML for review | Yes | No |
+| Saved form as FHIR R4 | No | Yes |
+| Both | Yes | Yes |
+
+The FHIR file is the full authorized revision. It may contain identifiers and answers
+outside the XML. Download it only when authorized to handle that information.
+A refused record contributes neither file. The authorized reports contain field and
+question identifiers without answer values.
+
+[Desktop, both options selected](xml-download-desktop.png) · [Phone](xml-download-mobile.png)
+
+The review reports agreed across Ontario and BC. We compared each missing destination
+and its source identifiers with the installed 3.0.6 package. All 62 and 65 links
+matched. Five destinations share one screening question. A missing destination
+does not establish that the information is absent elsewhere in the system.
+
+| Reason | Two items | Recorded range |
+| --- | ---: | ---: |
+| No recorded answer on the saved form | 53 | 53 |
+| No mapped option selected | 5 | 5 |
+| Requested demographic detail unavailable | 1 | 2 |
+| Numbered slots left over after writing the list | 3 | 0 |
+| Numbered slots where the range cannot be converted safely | 0 | 5 |
+| **Missing required elements** | **62** | **65** |
+| Present using the declared unassessed code | 35 | 35 |
+
+The screenshots show sections of the actual plain text files in Chromium.
+The first record has two screening numbers and the second has a free-text range.
+
+![The question supplies two of the five requested slots](xml-review-short.png)
+
+![The recorded range cannot be expanded safely into five selections](xml-review-range.png)
+
+On each province, Chromium exercised all four combinations with one invented
+record and then a two-person set. Each companion response matched the standalone
+FHIR response, including the exact screening text. Standalone PDF and FHIR also
+returned one and two documents as requested. The 24 downloads used the
+incremental JDK 25 test WAR for CARLOS `065eb43d561`, SHA-256
+`766b704ec52a3b5a1d5fd0a554d4d46c0e73ce48e812a6b94058aa4efc99edee`.
+The installed catalogue contained 61 test-approved packages.
+
+The final browser change in `fe36b4c7da0` clears both choices after submission.
+Chromium checked the rendered JSP separately with empty and populated catalogues.
+Two consecutive downloads against a test endpoint included both options on the
+first POST and neither on the second. The server-side implementation passed
+606 focused tests on JDK 25 with no skips.
+
+The 2011 XML schema still requires five integers. Keeping the saved text in FHIR
+does not make incomplete XML acceptable for import. The existing legacy export and
+the clinic release requirements remain in place.
+
 ### Chart archives with the 3.0.6 package
 
 | Stock schema | Forms printed | Summaries with embedded FHIR | Distinct PDFs | Printed pages | Summary pages |

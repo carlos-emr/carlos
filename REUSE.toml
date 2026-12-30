@@ -14,6 +14,11 @@ path = [
   "on-outside.png",
   "provincial-comparison.png",
   "xml-comparison.png",
+  "xml-download-desktop.png",
+  "xml-download-mobile.png",
+  "xml-download-options.png",
+  "xml-review-range.png",
+  "xml-review-short.png",
 ]
 SPDX-FileCopyrightText = "2026 CARLOS Contributors"
 SPDX-License-Identifier = "AGPL-3.0-or-later"
