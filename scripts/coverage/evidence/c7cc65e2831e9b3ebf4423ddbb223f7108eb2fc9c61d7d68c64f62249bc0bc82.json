@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "1b61c40c2f3647bec01b617900a3a746bee857f4",
+  "comparisonSha256": "f9c6d7b0b9e777a61c2ef2ab8d13b265b61bc32e27aed6c63c2dcb2d9b666bcf",
+  "baselineCommit": "cdd0cb215dbf211c10b392a8e861283b5ca14002",
+  "baselineSourceTree": "1b61c40c2f3647bec01b617900a3a746bee857f4",
+  "baselineReportSha256": "b626a74d7639a96aeaa567f3a5b9ddb5d9defb3fa7df5afd9aea59deea913422",
+  "baselineLane": "Focused Java 25 integration of #7780\u20137783 on release/2026.08 (1b395050b1f), 318 tests plus 48 MeasurementGraphErrorResponseUnitTest cases after adding daily A1C coverage. Both #7780 Java sources verified byte-identical to this commit.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/MeasurementChart.java": {
+      "executableLines": 152,
+      "lines": 99.34210526315789,
+      "instructions": 99.43235572374645,
+      "branches": 94.73684210526316,
+      "sourceBlob": "3a293f851187148157f5189d955456e6bd1e46c2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/MeasurementGraphAction22Action.java": {
+      "executableLines": 343,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 97.46835443037975,
+      "sourceBlob": "7d73159e0a5c4376a4807f5816024bea9b950ab8"
+    }
+  }
+}
