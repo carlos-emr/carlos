@@ -110,6 +110,7 @@ checkbox adds `source/record-N.fhir.json` for the same eligible revision, even w
 its incomplete XML is withheld. A refused record supplies no source file. Leave the
 box unchecked to limit disclosure. The file can contain answers the XML omits,
 patient and record identifiers, and the author. Choose standalone FHIR R4 for all revisions.
+Both XML options reset after submission. Select them again for each download.
 
 **The ZIP is unencrypted.** Acknowledge the protection requirements and use secure
 storage and transfer.

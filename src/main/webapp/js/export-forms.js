@@ -32,6 +32,8 @@
         options.hidden = !xml;
     }
     choice.addEventListener('change', updateXmlOptions);
+    // A ZIP download leaves this page open. Reset only after the browser has collected this submission.
+    choice.form.addEventListener('formdata', updateXmlOptions);
     window.addEventListener('pageshow', updateXmlOptions);
     updateXmlOptions();
 })();

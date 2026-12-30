@@ -36,7 +36,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title><fmt:message key="forms.title"/></title>
     <link rel="stylesheet" href="${carlos:forHtmlAttribute(ctx)}/library/bootstrap/5.3.8/css/bootstrap.min.css">
-    <script defer src="${carlos:forHtmlAttribute(ctx)}/js/export-forms.js" integrity="sha384-ZKkK/EepSxHo4hXFsmo9wb4oDOBSVuk+Zzw0ZCm77+eFsnYliTvTP5CmifDC+6kA"></script>
+    <script defer src="${carlos:forHtmlAttribute(ctx)}/js/export-forms.js" integrity="sha384-EiiCRSePqggSmC8CrXGXV/pRrdXdCGGYl6oLWxInWXilh6NNHbTa76gpNjQQRHXN"></script>
 </head>
 <body class="bg-body-tertiary">
 <main class="container py-4">

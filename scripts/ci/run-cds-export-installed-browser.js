@@ -43,6 +43,26 @@ async function main() {
         await page.waitForFunction(() => document.querySelector('form[method="post"] input[name="CSRF-TOKEN"]')?.value);
         assert.equal(await page.locator('form[method="post"] input[name="CSRF-TOKEN"]').count(), 1);
 
+        stage = 'XML_DOWNLOAD_OPTIONS';
+        // This installation need not have an XML package. Exercise the browser's form data
+        // collection with a synthetic choice and no request or selected patient.
+        const selections = await page.evaluate(() => {
+            const choice = document.getElementById('choice');
+            const form = choice.form;
+            const options = [...form.querySelectorAll('#xmlOptions input')];
+            const initial = options.every(input => input.disabled && !input.checked);
+            form.querySelector('fieldset').disabled = false;
+            choice.add(new Option('Synthetic', 'example/xml-trip'));
+            choice.value = 'example/xml-trip';
+            choice.dispatchEvent(new Event('change'));
+            for (const option of options) option.checked = true;
+            const first = new FormData(form);
+            const next = new FormData(form);
+            const keys = ['includeIncompleteXml', 'includeSourceFhir'];
+            return [initial, ...keys.map(key => first.get(key)), ...keys.map(key => next.has(key))];
+        });
+        assert.deepEqual(selections, [true, 'yes', 'yes', false, false]);
+
         stage = 'AUTHENTICATED_EXPORT_PAGE';
         await page.goto(options.base + '/form/cdsExport', {waitUntil: 'domcontentloaded'});
         await page.locator('#cdsExport').waitFor();
