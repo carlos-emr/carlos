@@ -99,7 +99,6 @@ blank section or an error page:
 - The prevention record popup shows a "not found" message when no record has the requested id,
   instead of failing.
 - The REST Preventions summary keeps its shape and holds one highlighted item that says so.
-- The legacy CDS 4 export is refused as a whole with the `preventionSourceUnavailable` reason.
 
 ## Extended legacy reader coverage
 
