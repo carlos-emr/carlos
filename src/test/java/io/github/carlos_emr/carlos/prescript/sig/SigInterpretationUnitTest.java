@@ -32,6 +32,79 @@ import static org.assertj.core.api.Assertions.assertThat;
 class SigInterpretationUnitTest {
 
     @Test
+    void shouldBoundOnlyAnIdentifiableDose_whenAskedToHoldOneDay() {
+        ParsedSig last = SigParser.parse("1 tab daily x 7 days. Hold day 7 dose if drowsy", ProductContext.EMPTY);
+        assertThat(last.suggestedQuantityText()).isEqualTo("7");
+        assertThat(last.quantityKind()).isEqualTo(ParsedSig.QuantityKind.BOUND);
+
+        for (String sig : new String[]{"1 tab daily x 7 days. Hold day 0 dose if dizzy",
+                "1 tab daily x 7 days. Hold day 8 dose if dizzy",
+                "1 tab bid x 7 days. Hold day 1 dose if dizzy",
+                "1 tab every other day x 7 days. Hold day 1 dose if dizzy"}) {
+            ParsedSig answer = SigParser.parse(sig, ProductContext.EMPTY);
+            assertThat(answer.suggestedQuantityText()).as(sig).isEmpty();
+            assertThat(answer.unreadText()).as(sig).isEqualTo(sig.substring(sig.indexOf("Hold")));
+        }
+    }
+
+    @Test
+    void shouldCountTheFinalRestDayOnlyWithAnExplicitRepeatCount() {
+        String cycle = "1 tab daily days 1-2, rest day 3, repeat the cycle";
+        ParsedSig repeated = SigParser.parse(cycle + " once more.", ProductContext.EMPTY);
+        assertThat(repeated.suggestedQuantityText()).isEqualTo("4");
+        assertThat(repeated.duration()).isEqualTo("6");
+        for (String suffix : new String[]{"", " once"}) {
+            ParsedSig unclear = SigParser.parse(cycle + suffix, ProductContext.EMPTY);
+            assertThat(unclear.suggestedQuantityText()).as(suffix).isEmpty();
+            assertThat(unclear.unreadText()).contains("rest day 3");
+        }
+    }
+
+    @Test
+    void shouldRequireAnExactWindowAndFirstEvent_forPartialDays() {
+        ParsedSig exact = SigParser.parse("1 tab q8h for 36 h, first at start.", ProductContext.EMPTY);
+        assertThat(exact.suggestedQuantityText()).isEqualTo("5");
+        assertThat(exact.duration()).isEqualTo("1.5");
+        for (String window : new String[]{"30-36 h, first at start", "35 h, first at start",
+                "36 h, first at bedtime", "36 h, first dose now", "36 h, first at start unless dizzy"}) {
+            ParsedSig unclear = SigParser.parse("1 tab q8h for " + window, ProductContext.EMPTY);
+            assertThat(unclear.suggestedQuantityText()).as(window).isEmpty();
+            assertThat(unclear.duration()).as(window).isEqualTo("0");
+        }
+    }
+
+    @Test
+    void shouldRequireAnUnconditionalPositiveRefillCount_forASeparateRenewal() {
+        String course = "1 sachet le soir 1 mois à renouveler ";
+        assertThat(SigParser.parse(course + "2 fois.", ProductContext.EMPTY).suggestedQuantityText()).isEqualTo("30");
+        for (String suffix : new String[]{"0 fois", "2 fois si besoin", "dans 2 heures"}) {
+            ParsedSig answer = SigParser.parse(course + suffix, ProductContext.EMPTY);
+            assertThat(answer.suggestedQuantityText()).as(suffix).isEmpty();
+            assertThat(answer.unreadText()).as(suffix).contains("à renouveler");
+        }
+    }
+
+    @Test
+    void shouldRetainBothNames_whenBrandAndIngredientIdentifyDifferentMedicines() {
+        for (String names : new String[]{"Lipitor metformine", "Glucophage atorvastatine"}) {
+            ParsedSig answer = SigParser.parse(names + " 5 milligrammes 1 comprimé chaque matin pendant 3 mois",
+                    ProductContext.EMPTY);
+            assertThat(answer.suggestedQuantityText()).as(names).isEmpty();
+            assertThat(answer.unreadText()).isEqualTo(names);
+            assertThat(answer.action()).isEqualTo(ParsedSig.Action.REVIEW);
+        }
+    }
+
+    @Test
+    void shouldSumFiveConsecutiveOrdinalDays_withoutExtendingTheLastStep() {
+        ParsedSig course = SigParser.parse("1 comprimé le premier jour puis 2 comprimés le deuxième jour "
+                + "puis 1 comprimé le troisième jour puis 2 comprimés le quatrième jour puis 1 comprimé le cinquième jour",
+                ProductContext.EMPTY);
+        assertThat(course.suggestedQuantityText()).isEqualTo("7");
+        assertThat(course.duration()).isEqualTo("5");
+    }
+
+    @Test
     void shouldNotMultiplyALaterStep_whenOnlyTheRestCycleRepeats() {
         String cycle = "1 tab daily days 1-2, rest day 3, repeat this cycle twice more";
         for (String link : new String[]{". Then ", " then ", ", then "}) {
