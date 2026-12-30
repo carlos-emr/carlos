@@ -44,7 +44,7 @@
  * FIXTURE. The template is inserted with a FAKE-PW run-marker name and the form is opened for, and
  * saved by the download for, an owned FAKE patient (lib/owned-patient.js). Cleanup deletes the
  * instance, its values and attachment rows by the patient's key, the template by its unique name,
- * and the patient, and asserts each gone. Requires pdftotext (poppler-utils) and MYSQL_*.
+ * and the patient, and asserts each gone. Requires pdftotext and pdfinfo (poppler-utils) and MYSQL_*.
  *
  *   npm run test:eform-bootstrap-print-fidelity-playwright
  *
@@ -60,6 +60,7 @@ const { execFileSync } = require('node:child_process');
 const h = require('./lib/playwright-harness');
 const { createOwnedPatient, eformRows, newOwnedMarker, removeOwnedPatient } = require('./lib/owned-patient');
 const fixture = require('./lib/eform-legacy-layout-fixture');
+const { pageCount } = require('./lib/pdf-graph');
 
 /** Chromium prints 96 CSS pixels to the inch, PDF has 72 points: one pixel is 0.75 pt. */
 const PT_PER_PX = 0.75;
@@ -68,6 +69,27 @@ const X_TOLERANCE_PT = 1;
 /** pdftotext's word box top is font-metric based, the browser's is line-box based. */
 const Y_TOLERANCE_PT = 3;
 const artifactDir = process.env.EFORM_SCREENSHOT_DIR || '';
+
+/** A signature reaching the measured edge of the Fraser referral must stay on the scan. */
+async function checkSignatureAtPageEdge(context) {
+  const page = await context.newPage();
+  try {
+    await page.setContent(`<!doctype html><style id="eform-browser-pdf-page-size">
+      @page { size: 750px 1005px; margin: 0 }
+      body { margin: 0 }
+      #page1 { position: relative; height: 1005px; break-inside: avoid }
+      #signature { position: absolute; top: 939px; left: 235px; width: 250px; height: 39px; border: 3px solid transparent }
+      </style><form><div id="page1">Referral<div id="signature"><canvas class="jSignature"
+        width="250" height="63"></canvas></div></div></form>`);
+    await page.addStyleTag({ path: path.join(__dirname, '../src/main/resources/eform/legacy-layout.css') });
+    await page.evaluate(() => document.querySelector('canvas').getContext('2d').fillRect(30, 0, 100, 55));
+    await page.emulateMedia({ media: 'print' });
+    const pdf = await page.pdf({ preferCSSPageSize: true, printBackground: true });
+    h.assert(pageCount(pdf) === 1, 'the signature canvas added an extra PDF page');
+  } finally {
+    await page.close();
+  }
+}
 
 /** The bare form, laid out with nothing CARLOS adds, in the given media. */
 async function bareLayout(context, media, { zeroBodyMargin = false } = {}) {
@@ -237,6 +259,7 @@ async function main() {
       browser = await h.launchBrowser(config);
       const context = await h.newContext(browser, config, { acceptDownloads: true, viewport: { width: 1100, height: 900 } });
       context.setDefaultTimeout(30000);
+      await checkSignatureAtPageEdge(context);
       await (await h.login(context, config, recorder)).close();
       await workflow({ config, context, recorder, fid, patient });
     },

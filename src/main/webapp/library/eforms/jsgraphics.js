@@ -558,7 +558,8 @@ function jsGraphics(cnv, wnd) {
     };
 
     this.drawPolyline = this.drawPolyLine = function (x, y) {
-        for (var i = x.length - 1; i;) {
+        // CARLOS #7367: a growth chart with no measurements has no segments.
+        for (var i = x.length - 1; i > 0;) {
             --i;
             this.drawLine(x[i], y[i], x[i + 1], y[i + 1]);
         }

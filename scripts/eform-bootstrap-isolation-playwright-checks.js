@@ -300,6 +300,23 @@ async function checkRenderer(page, origin, renderer, expected) {
   await page.locator('.ui-dialog').waitFor({ state: 'hidden' });
 }
 
+/** The WHO growth chart plots both series on load, even with no measurements. */
+async function checkGrowthChart(page) {
+  await page.addScriptTag({ path: path.join(WEB, 'library/eforms/jsgraphics.js') });
+  const lines = await page.evaluate(() => {
+    const chart = new window.jsGraphics(document.createElement('div'));
+    // Fail on the first invalid call so a regression cannot lock the renderer.
+    chart.drawLine = () => { throw new Error('fewer than two points cannot form a segment'); };
+    chart.drawPolyline([], []);
+    chart.drawPolyLine([10], [20]);
+    const segments = [];
+    chart.drawLine = (...points) => segments.push(points);
+    chart.drawPolyline([10, 30, 50], [20, 40, 60]);
+    return segments;
+  });
+  assert.deepEqual(lines, [[30, 40, 50, 60], [10, 20, 30, 40]], 'growth chart segments changed');
+}
+
 legacyHarness.runLegacyCheck('eform-bootstrap-isolation',async({cancellation})=>{
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const origin = `http://127.0.0.1:${server.address().port}`;
@@ -315,6 +332,7 @@ legacyHarness.runLegacyCheck('eform-bootstrap-isolation',async({cancellation})=>
     page.on('response', (response) => {
       if (response.status() >= 400) pageErrors.push(`${response.status()} ${new URL(response.url()).pathname}`);
     });
+    await checkGrowthChart(page);
     const expected = await baseline(page, origin);
     cancellation?.throwIfCancelled();
     // Guard the comparison itself: the fixture must show the defaults Bootstrap's reboot overrides.
