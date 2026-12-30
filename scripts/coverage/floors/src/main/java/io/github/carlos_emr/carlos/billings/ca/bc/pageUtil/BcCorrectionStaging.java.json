@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BcCorrectionStaging.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 42,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 94.44444444444444,
+    "executableLines": 42,
     "sourceBlob": "330e946efca8a18eac9c239b6ecc12c80e024b21"
   },
-  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+  "evidenceSha256": "9038fd1d5997f06bca3036831d6f582d242a7537e459f05f6a1061fc4c985a74"
 }
