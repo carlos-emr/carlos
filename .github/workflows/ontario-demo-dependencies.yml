@@ -1,0 +1,38 @@
+# SPDX-FileCopyrightText: 2026 CARLOS Contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
+name: Ontario PDF audit dependencies
+
+on:
+  pull_request:
+    paths:
+      - 'scripts/ontario-clinic/**'
+      - '.github/workflows/ontario-demo-dependencies.yml'
+  push:
+    branches: [main, develop, 'release/**']
+    tags: ['20*']
+    paths:
+      - 'scripts/ontario-clinic/**'
+      - '.github/workflows/ontario-demo-dependencies.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Check the PDF audit environment against published advisories
+        uses: pypa/gh-action-pip-audit@1220774d901786e6f652ae159f7b6bc8fea6d266 # v1.1.0
+        env:
+          PIP_ONLY_BINARY: ':all:'
+        with:
+          inputs: scripts/ontario-clinic/requirements-audit.txt
+          internal-be-careful-extra-flags: --strict
