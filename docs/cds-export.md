@@ -3028,11 +3028,13 @@ one form can be told apart. A revision whose save time is absent or zero is labe
 **Retirement checks.** The [Ontario and BC comparison](cds-chart-comparison.md) records
 field and attachment differences for the same synthetic clinical records. Keep the legacy
 chart and 2009 XML routes available. A package can declare every XML destination and still
-lack required clinical data for an individual record. When an outside format declares
-`allFieldsRequired`, the standalone ZIP lists missing elements in `record-N-missing.txt`
-and counts the chart as incomplete. Chart summaries and printing are independent of
-this check. The [outside format rules](native-forms/spec/README.md)
-describe reconciliation, including contradictory marks and ambiguous units.
+lack required clinical data for an individual record. If either compatible package
+release declares `allFieldsRequired`, the standalone export withholds XML with missing
+elements by default. **Include incomplete XML for review** puts those files under
+`incomplete/` in the ZIP. Both choices report the missing elements and their causes.
+The check covers element presence only. Chart summaries, printing and access checks
+are unchanged. See the [operator procedure](cds-export-operator-guide.md#export-a-form-separately)
+and [outside format rules](native-forms/spec/README.md#outside-formats).
 
 **Printed forms beside data summaries.** A `CdsExportDataSummaryOccurrenceService.Printer` adds the
 record as CARLOS EMR prints it as a second Reports entry, after the record's data summary, which

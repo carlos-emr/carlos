@@ -453,20 +453,16 @@ they do the other companions. The format name is local to a package.
 }}}
 ```
 
-Each saved record yields a UTF-8 document in field order. Use `namespace` for a default XML namespace.
+The writer emits UTF-8 XML in field order. Use `namespace` for a default XML namespace.
 `latestOfEach` includes the current record of each history and `all` includes earlier records too.
 When the recipient requires every element, put `"allFieldsRequired":true` beside `records`.
-The default is false. With this flag, each absent element, including an unused numbered
-slot, appears in order in `record-N-missing.txt`. The XML still contains only the values the
-rules can supply. An emitted empty string counts as present. The ZIP counts a chart with
-one or more such gaps once in `incompleteCharts`. The separate `record-N-omitted.txt`
-identifies saved answers that could not be represented. A rejected answer may appear there
-while its destination appears in the missing list. These checks do not validate an XSD.
+The default is false. With this flag, an absent element, including an unused numbered
+slot, makes the XML incomplete. An emitted empty string counts as present.
 
 The approved reader for each saved record supplies its XML rules. The selected and saved
 formats must match in title, root element, namespace, record selection and ordered field
 rules. A difference in `allFieldsRequired` alone is compatible. If either release requires
-all elements, the ZIP reports missing names. This flag never changes the XML values.
+all elements, the stricter check applies. This flag never changes the XML values.
 
 An `answer` copies a scalar response. ISO dates require a date question and rounding to a whole
 number (nearest, ties away from zero) requires a decimal. For older measurements stored as
@@ -513,3 +509,38 @@ are supported. The compiler rejects unknown questions, repeating answers, duplic
 and incompatible conversions. The reconciliation list identifies recorded answers with no
 destination, including additional ticks, repeating answers and retained columns. Keep the complete
 record alongside lossy formats.
+
+#### XML review reasons
+
+The standalone `POST /form/exportForms` withholds incomplete XML by default. The optional
+parameter `includeIncompleteXml=yes` (**Include incomplete XML for review**) includes
+those documents unchanged as `incomplete/record-N.xml`. Omit the parameter to withhold
+them. Repeated or unexpected values return HTTP 400. Documents with no missing required
+elements remain at `record-N.xml`. This option leaves PDF, FHIR, access checks and
+record refusals unchanged. The writer does not validate an external XSD.
+
+The ZIP numbers eligible records in review order, including withheld records. For
+either choice, `record-N-missing.txt` lists missing required elements in declaration
+order and `record-N-omitted.txt` lists identifiers of saved answers the format could
+not carry. A rejected answer and its destination can appear in the respective lists.
+Each nonempty list goes in the ZIP root. See the [operator guide](../../cds-export-operator-guide.md#export-a-form-separately)
+for the counts in `result.txt`.
+
+When required elements are missing or the format supplies explicit `unassessed`
+defaults, `record-N-review.txt` in the ZIP root groups destinations by reason.
+It names source question or patient fact identifiers where applicable and includes
+no saved values. The check covers the authorized revision and declared patient
+facts only. It cannot establish whether information exists elsewhere in the system.
+
+| Reason | Meaning |
+|---|---|
+| `NOT_RECORDED` | The saved revision has no recorded answer for this source. |
+| `PATIENT_FACT_UNAVAILABLE` | The requested demographic fact was unavailable or incomplete at export time. |
+| `UNREADABLE` | The reader could not recover the stored answer. |
+| `UNSET_CODE` | The saved choice matches the format's explicit `omitCode`. |
+| `RECORDED_NOT_USABLE` | The format cannot safely represent the recorded value. |
+| `NO_SELECTION` | No selected option supplied a code for this element. |
+| `CONFLICTING_SELECTION` | Conflicting selections prevent a reliable code. |
+| `LIST_TOO_SHORT` | A valid list supplied fewer items than the required slots. |
+| `LIST_NOT_USABLE` | The recorded list failed the format's rules. The writer omits every slot. |
+| `NO_SOURCE_QUESTION` | The package supplies an explicit `unassessed` default for a destination without a question. The element counts as present. |

@@ -20,7 +20,7 @@
 <%--
     Export an installed form as PDF, FHIR R4 or package-defined XML. The plans and
     patientSets request attributes populate the selectors. POST sends apiVersion, choice,
-    either patient or patientSet, and acknowledged for the unprotected download.
+    either patient or patientSet, optional includeIncompleteXml, and acknowledged for the unprotected download.
     @since 2026-12-29
 --%>
 <%@ page contentType="text/html; charset=UTF-8" %>
@@ -36,6 +36,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title><fmt:message key="forms.title"/></title>
     <link rel="stylesheet" href="${carlos:forHtmlAttribute(ctx)}/library/bootstrap/5.3.8/css/bootstrap.min.css">
+    <script defer src="${carlos:forHtmlAttribute(ctx)}/js/export-forms.js" integrity="sha384-oBcwk1h7zh+WQMY8zaW76uzwDxBB4S8zWl6lwp5599mJsLrHMnXYT2/8Z9rXFwsH"></script>
 </head>
 <body class="bg-body-tertiary">
 <main class="container py-4">
@@ -71,6 +72,14 @@
                             <option value="${carlos:forHtmlAttribute(group)}"><carlos:encode value="${group}"/></option>
                         </c:forEach>
                     </select></div>
+            </div>
+            <div id="xmlOptions" class="border rounded p-3 mb-4">
+                <div class="form-check">
+                    <input type="checkbox" class="form-check-input" id="includeIncompleteXml" name="includeIncompleteXml"
+                           value="yes" autocomplete="off" aria-describedby="xmlHelp">
+                    <label class="form-check-label fw-semibold" for="includeIncompleteXml"><fmt:message key="forms.includeIncompleteXml"/></label>
+                </div>
+                <p id="xmlHelp" class="form-text mb-0"><fmt:message key="forms.xmlHelp"/></p>
             </div>
             <div class="alert alert-warning"><label class="form-check">
                 <input type="checkbox" class="form-check-input" name="acknowledged" value="yes" required>

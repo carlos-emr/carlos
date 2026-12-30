@@ -24,7 +24,7 @@ import java.util.List;
 /** Checked flat XML. The package cannot supply an expression, executable template or file path. */
 public record ExportFormat(String title, String element, String namespace, boolean latestOnly,
                            boolean allFieldsRequired, List<Field> fields) {
-    /** Identical document and record rules. Required-element reporting only affects the ZIP sidecar. */
+    /** Identical document and record rules. Apply the stricter required-element policy when delivering the ZIP. */
     public boolean sameMapping(ExportFormat other) {
         return other != null && latestOnly == other.latestOnly && title.equals(other.title)
                 && element.equals(other.element) && java.util.Objects.equals(namespace, other.namespace)

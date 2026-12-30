@@ -96,16 +96,30 @@ confirm a grant from systemd. Retain the original store and keys for existing jo
 
 ### Export a form separately
 
-Use **Export forms** on the CDS page. Select one installed form and format, then one patient
-number or one patient set. PDF takes the current record, FHIR R4 includes all versions, and outside
-XML follows the package. This standalone ZIP is unencrypted. Acknowledge the protection
-requirements and use secure storage and transfer. Check `result.txt` for the number of records
-and incomplete charts. Files ending in `-omitted.txt` list identifiers of answers an XML format
-cannot carry. If the package requires every XML element, `record-N-missing.txt` lists any
-missing elements in order. That chart counts once as incomplete even if several elements
-are missing. Review both files with the source record before delivery. A zero count does
-not establish schema validity. This selection uses authorized saved records and does not
-submit a chart job.
+Use **Export forms** on the CDS page. Choose an installed form and format, then one
+patient number or one patient set. PDF takes the current record, FHIR R4 includes all
+versions and XML follows the package. This download is separate from chart export jobs.
+
+By default, the ZIP withholds XML with missing required elements. To inspect those
+files, select **Include incomplete XML for review** before downloading. The ZIP puts
+them in `incomplete/record-N.xml`. XML with no missing required elements stays at the
+root as `record-N.xml`. The option leaves PDF, FHIR and record refusals unchanged.
+**The ZIP is unencrypted.** Acknowledge the protection requirements and use secure
+storage and transfer.
+
+1. Check `result.txt`. `records` counts exported form documents, including review XML.
+   The accompanying text files do not count.
+   `incompleteCharts` counts each affected chart once. When required elements are
+   missing, `incompleteXmlIncluded` and `incompleteXmlWithheld` count those XML files.
+2. Match files by `N`. Each eligible record gets a number, including withheld records,
+   so the XML filenames can skip numbers. With either choice, look in the ZIP root
+   for `record-N-missing.txt` listing absent required elements and `record-N-omitted.txt`
+   listing saved answers the format could not carry. Each list appears when needed.
+3. If present, open `record-N-review.txt` for [reasons and source identifiers](native-forms/spec/README.md#xml-review-reasons).
+   Compare them with the saved revision and the requested demographics. A value may
+   exist elsewhere in the chart or be unusable in this format. The report also flags
+   explicit unassessed defaults where the edition has no corresponding question.
+   Those elements count as present.
 
 When reviewing history, keep the package that saved each record installed. A change
 to the missing-element check alone leaves the XML rules compatible. The stricter
@@ -114,9 +128,8 @@ rules, the ZIP skips that record, counts the chart as incomplete and checks the
 remaining eligible records individually. A change to the installed generation
 during the export stops further reads for that chart.
 
-A generated XML file can still be incomplete for its recipient. An unclear measurement, a
-contradictory choice or an ambiguous list can leave required elements absent. Check the
-omissions and compare them with the complete record. Use only packages released for your
+The download does not validate the recipient's XML schema (XSD). Check conformance
+before delivery, even if every element is present. Use only packages released for your
 clinic and validated with your recipient. Keep the legacy 2009 export available while the
 [synthetic XML review](https://github.com/carlos-emr/carlos-forms-rourke/pull/3) is open.
 See the [Ontario and BC comparison](cds-chart-comparison.md) before changing chart workflows.

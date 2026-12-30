@@ -114,6 +114,10 @@ class NativeFormListsJspIntegrationTest {
         assertThat(page.select("#patientSet option").last().val()).isEqualTo(HOSTILE);
         assertThat(page.select("form input[name=CSRF-TOKEN]")).isEmpty();
         assertThat(page.select("form input[name=acknowledged][required]")).hasSize(1);
+        assertThat(page.select("form input[name=includeIncompleteXml][type=checkbox][value=yes]")).hasSize(1);
+        assertThat(page.select("form input[name=includeIncompleteXml][checked]")).isEmpty();
+        assertThat(page.select("label[for=includeIncompleteXml]").text()).contains("Include incomplete XML for review");
+        assertThat(page.select("#xmlHelp").text()).contains("incomplete/", "-review.txt");
     }
 
     @Test

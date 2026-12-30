@@ -43,6 +43,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.ResourceBundle;
 import java.util.Set;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
@@ -55,7 +56,8 @@ import org.apache.struts2.ServletActionContext;
  * @since 2026-12-29
  */
 public class ExportForms2Action extends ActionSupport {
-    private static final Set<String> POST_PARAMETERS = Set.of("choice", "patient", "patientSet", "acknowledged");
+    private static final Set<String> POST_PARAMETERS = Set.of("choice", "patient", "patientSet", "acknowledged",
+            "includeIncompleteXml");
     private final transient CdsExportWebService web;
     private final transient SecurityInfoManager security;
     private final transient ExportPatientSets sets;
@@ -126,6 +128,8 @@ public class ExportForms2Action extends ActionSupport {
             }
             web.parameters(request, POST_PARAMETERS, false);
             if (!"yes".equals(request.getParameter("acknowledged"))) throw new IllegalArgumentException();
+            String include = request.getParameter("includeIncompleteXml");
+            if (include != null && !"yes".equals(include)) throw new IllegalArgumentException();
             String[] choice = Objects.toString(request.getParameter("choice"), "").split("/", -1);
             if (choice.length != 2) throw new IllegalArgumentException();
             var plan = catalog.active().get(choice[0]);
@@ -133,7 +137,8 @@ public class ExportForms2Action extends ActionSupport {
                     !(choice[1].startsWith("xml-") && plan.exports().containsKey(choice[1].substring(4))))
                 throw new IllegalArgumentException();
             var ids = sets.patients(request.getParameter("patient"), request.getParameter("patientSet"));
-            write(user, plan, choice[1], ids, response);
+            response.setLocale(request.getLocale());
+            write(user, plan, choice[1], ids, "yes".equals(include), response);
         } catch (SecurityException denied) {
             if (!response.isCommitted()) response.sendError(HttpServletResponse.SC_FORBIDDEN);
         } catch (IllegalArgumentException invalid) {
@@ -144,13 +149,18 @@ public class ExportForms2Action extends ActionSupport {
         return NONE;
     }
 
-    void write(LoggedInInfo user, FormPlan plan, String format, List<Integer> ids, HttpServletResponse response) throws IOException {
+    void write(LoggedInInfo user, FormPlan plan, String format, List<Integer> ids,
+               boolean includeIncompleteXml, HttpServletResponse response) throws IOException {
         response.setContentType("application/zip");
         response.setHeader("Content-Disposition", "attachment; filename=exports.zip");
         response.setHeader("X-Content-Type-Options", "nosniff");
         String generation = catalog.generation();
         boolean latest = format.equals("pdf") || format.startsWith("xml-") && plan.exports().get(format.substring(4)).latestOnly();
+        var xmlPolicy = new XmlPolicy(includeIncompleteXml, ResourceBundle.getBundle("cdsExportMessages",
+                response.getLocale(), ResourceBundle.Control.getNoFallbackControl(ResourceBundle.Control.FORMAT_PROPERTIES)));
         int written = 0;
+        int included = 0;
+        int withheld = 0;
         int incomplete = 0;
         try (var zip = new ZipOutputStream(response.getOutputStream())) {
             for (int patient : ids) {
@@ -173,9 +183,12 @@ public class ExportForms2Action extends ActionSupport {
                             if (saved.record().demographicNo() != patient || !saved.record().ref().equals(ref)
                                     || latest && !saved.record().latest() || !Objects.equals(generation, catalog.generation()))
                                 throw new SecurityException();
-                            if (writeRecord(zip, "record-" + (written + 1), user, address, saved, plan, format, generation))
-                                gap = true;
-                            written++;
+                            String path = "record-" + (written + withheld + 1);
+                            var delivery = writeRecord(zip, path, user, address, saved, plan, format, generation, xmlPolicy);
+                            if (delivery != Delivery.COMPLETE) gap = true;
+                            if (delivery == Delivery.INCLUDED_FOR_REVIEW) included++;
+                            if (delivery == Delivery.WITHHELD) withheld++;
+                            else written++;
                         } catch (FormRefusal refused) {
                             // A release can lack this format while a later record is still eligible.
                             audit.write(user, FormAudit.Event.of(refused), address, FormAudit.detail(refused));
@@ -188,18 +201,26 @@ public class ExportForms2Action extends ActionSupport {
                     incomplete++;
                 }
             }
-            add(zip, "result.txt", bytes("records=" + written + "\nincompleteCharts=" + incomplete + "\n"));
+            String result = "records=" + written + "\nincompleteCharts=" + incomplete + "\n";
+            if (included + withheld > 0)
+                result += "incompleteXmlIncluded=" + included + "\nincompleteXmlWithheld=" + withheld + "\n";
+            add(zip, "result.txt", bytes(result));
         }
     }
 
+    private enum Delivery { COMPLETE, INCLUDED_FOR_REVIEW, WITHHELD }
+
+    private record XmlPolicy(boolean include, ResourceBundle messages) { }
+
     /** Write one authorized record. A missing required element makes its chart incomplete. */
-    private boolean writeRecord(ZipOutputStream zip, String path, LoggedInInfo user, FormAddress address,
-                                ExportedForm saved, FormPlan selected, String format, String generation)
+    private Delivery writeRecord(ZipOutputStream zip, String path, LoggedInInfo user, FormAddress address,
+                                ExportedForm saved, FormPlan selected, String format, String generation, XmlPolicy policy)
             throws FormRefusal, IOException {
         byte[] data;
         String extension;
         List<String> omitted = List.of();
         List<String> missing = List.of();
+        String review = "";
         switch (format) {
             case "pdf" -> {
                 data = reports.paper(user, saved);
@@ -218,15 +239,28 @@ public class ExportForms2Action extends ActionSupport {
                 data = xml.content();
                 omitted = xml.omitted();
                 missing = xml.missing();
+                review = XmlExportReview.describe(saved, saved.plan().exports().get(key), missing, policy.include(), policy.messages());
                 extension = ".xml";
             }
         }
         if (!Objects.equals(generation, catalog.generation())) throw new SecurityException();
-        audit.write(user, FormAudit.Event.EXPORTED, address, format);
-        add(zip, path + extension, data);
+        Delivery delivery;
+        if (missing.isEmpty()) {
+            delivery = Delivery.COMPLETE;
+            audit.write(user, FormAudit.Event.EXPORTED, address, format);
+            add(zip, path + extension, data);
+        } else if (policy.include()) {
+            delivery = Delivery.INCLUDED_FOR_REVIEW;
+            audit.write(user, FormAudit.Event.EXPORTED, address, format + "-incomplete");
+            add(zip, "incomplete/" + path + extension, data);
+        } else {
+            delivery = Delivery.WITHHELD;
+            audit.write(user, FormAudit.Event.REFUSED, address, format + "-withheld");
+        }
         if (!omitted.isEmpty()) add(zip, path + "-omitted.txt", bytes(String.join("\n", omitted)));
         if (!missing.isEmpty()) add(zip, path + "-missing.txt", bytes(String.join("\n", missing)));
-        return !missing.isEmpty();
+        if (!review.isEmpty()) add(zip, path + "-review.txt", bytes(review));
+        return delivery;
     }
 
     private Map<String, String> facts(ExportedForm saved, String key) throws FormRefusal {

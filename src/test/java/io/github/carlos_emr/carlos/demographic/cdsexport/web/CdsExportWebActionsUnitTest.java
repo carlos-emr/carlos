@@ -525,7 +525,7 @@ class CdsExportWebActionsUnitTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"GET,choice", "GET,patient", "GET,patientSet", "GET,acknowledged", "HEAD,", "PUT,", "DELETE,"})
+    @CsvSource({"GET,choice", "GET,patient", "GET,patientSet", "GET,acknowledged", "GET,includeIncompleteXml", "HEAD,", "PUT,", "DELETE,"})
     void shouldRejectFormExportsWithoutPost_beforeResolvingPatients(String method, String field)
             throws Exception {
         request.setMethod(method);
@@ -542,6 +542,21 @@ class CdsExportWebActionsUnitTest {
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("GET, POST");
         verifyNoInteractions(sets, catalog, history, forms, reports, patients, audit, access, security);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "no", "true", "yes,yes"})
+    void shouldRejectMalformedOrRepeatedXmlOptions_beforeReadingPatients(String option) throws Exception {
+        request.setMethod("POST");
+        request.addParameter("acknowledged", "yes");
+        request.addParameter("choice", "example/xml-trip");
+        request.addParameter("includeIncompleteXml", option.split(",", -1));
+        var catalog = mock(FormCatalog.class);
+        var action = new ExportForms2Action(web, security, sets, catalog, null, null, null, null, null);
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(400);
+        verifyNoInteractions(sets, catalog);
     }
 
     @Test

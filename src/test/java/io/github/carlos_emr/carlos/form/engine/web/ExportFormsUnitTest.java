@@ -134,14 +134,18 @@ class ExportFormsUnitTest {
                 new PdfReportRenderer(HtmlPdfTestServices.newService()), new MessageComposer(), null, null);
         var action = new ExportForms2Action(null, null, null, catalog, history, forms, reports, null, mock(FormAudit.class));
         var response = new MockHttpServletResponse();
-        action.write(user, plan, format, List.of(9, 7), response);
+        action.write(user, plan, format, List.of(9, 7), true, response);
         verify(forms).export(user, plan.id(), 7, 1, ref.source());
         var files = unpack(response);
-        assertThat(files.get("record-1" + suffix)).contains(expected);
+        String prefix = format.equals("xml-required") ? "incomplete/" : "";
+        assertThat(files.get(prefix + "record-1" + suffix)).contains(expected);
         if (format.startsWith("xml-")) assertThat(files.get("record-1-omitted.txt")).isEqualTo("remarks");
         if (format.equals("xml-required")) {
-            assertThat(files.get("result.txt")).isEqualTo("records=1\nincompleteCharts=2\n");
-            assertThat(files.get("record-1.xml")).doesNotContain("FAKE");
+            assertThat(files.get("result.txt")).isEqualTo("records=1\nincompleteCharts=2\nincompleteXmlIncluded=1\nincompleteXmlWithheld=0\n");
+            assertThat(files).doesNotContainKeys("record-1.xml", "record-2-review.txt");
+            assertThat(files.get("incomplete/record-1.xml")).doesNotContain("FAKE");
+            assertThat(files.get("record-1-review.txt")).contains("NOT_RECORDED (2)", "date <- visitDate", "place <- painWhere")
+                    .doesNotContain("FAKE", "6.5");
             assertThat(files.get("record-1-missing.txt")).isEqualTo("date\nplace");
         } else {
             assertThat(files.get("result.txt")).isEqualTo("records=1\nincompleteCharts=1\n");
@@ -199,10 +203,14 @@ class ExportFormsUnitTest {
         }
 
         Map<String, String> download() throws Exception {
+            return download(true);
+        }
+
+        Map<String, String> download(boolean includeIncompleteXml) throws Exception {
             when(history.form(WebFixture.USER, 7, active.id()))
                     .thenReturn(new ChartForms(List.of(), entries, List.of()));
             var response = new MockHttpServletResponse();
-            action.write(WebFixture.USER, active, "xml-trip", List.of(7), response);
+            action.write(WebFixture.USER, active, "xml-trip", List.of(7), includeIncompleteXml, response);
             return unpack(response);
         }
     }
@@ -219,9 +227,46 @@ class ExportFormsUnitTest {
         run.person.setYearOfBirth("2024");
         run.add(saved, "Synthetic trail");
         var files = run.download();
-        assertThat(files.get("record-1.xml")).contains("<note>Synthetic trail</note>").doesNotContain("<who>", "<month>", "<day>");
+        assertThat(files.get("incomplete/record-1.xml")).contains("<note>Synthetic trail</note>").doesNotContain("<who>", "<month>", "<day>");
         assertThat(files.get("record-1-missing.txt")).isEqualTo("who\nmonth\nday");
-        assertThat(files.get("result.txt")).isEqualTo("records=1\nincompleteCharts=1\n");
+        assertThat(files.get("record-1-review.txt")).contains("PATIENT_FACT_UNAVAILABLE (3)", "who <- name",
+                "month <- birthMonth", "day <- birthDate").doesNotContain("Synthetic trail");
+        assertThat(files.get("result.txt")).isEqualTo("records=1\nincompleteCharts=1\nincompleteXmlIncluded=1\nincompleteXmlWithheld=0\n");
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
+    void shouldExplainEveryGap_andKeepLaterCompleteXml(boolean include, @TempDir Path folder) throws Exception {
+        var active = trail(folder, true, "note");
+        var run = new History(active);
+        run.person.setFirstName("Synthetic");
+        run.person.setYearOfBirth("2021");
+        run.person.setMonthOfBirth("1");
+        run.person.setDateOfBirth("2");
+        run.add(active, "");
+        run.add(active, "");
+        run.add(active, "saved text");
+        var files = run.download(include);
+        assertThat(files.get("record-3.xml")).contains("<note>saved text</note>");
+        assertThat(files).doesNotContainKeys("record-1.xml", "record-2.xml", "record-3-review.txt");
+        for (int id : List.of(1, 2)) {
+            String path = "record-" + id;
+            var address = new FormAddress(active.id(), active.numbering(), 7, Integer.toString(id));
+            assertThat(files.get(path + "-missing.txt")).isEqualTo("note");
+            assertThat(files.get(path + "-review.txt"))
+                    .contains(include ? "included for review" : "withheld", "NOT_RECORDED (1)", "note <- remarks")
+                    .doesNotContain("saved text", "Synthetic", "2021");
+            if (include) {
+                assertThat(files.get("incomplete/" + path + ".xml")).contains("<who>Synthetic</who>").doesNotContain("<note>");
+                verify(run.audit).write(WebFixture.USER, FormAudit.Event.EXPORTED, address, "xml-trip-incomplete");
+            } else {
+                assertThat(files).doesNotContainKey("incomplete/" + path + ".xml");
+                verify(run.audit).write(WebFixture.USER, FormAudit.Event.REFUSED, address, "xml-trip-withheld");
+            }
+        }
+        assertThat(files.get("result.txt")).isEqualTo(include
+                ? "records=3\nincompleteCharts=1\nincompleteXmlIncluded=2\nincompleteXmlWithheld=0\n"
+                : "records=1\nincompleteCharts=1\nincompleteXmlIncluded=0\nincompleteXmlWithheld=2\n");
     }
 
     @Test
@@ -261,9 +306,9 @@ class ExportFormsUnitTest {
         run.person.setMonthOfBirth("2");
         run.person.setDateOfBirth("7");
         var files = run.download();
-        assertThat(files.get("record-1.xml")).contains("<who>Synthetic</who>").doesNotContain("<month>", "<day>");
+        assertThat(files.get("incomplete/record-1.xml")).contains("<who>Synthetic</who>").doesNotContain("<month>", "<day>");
         assertThat(files.get("record-1-missing.txt")).isEqualTo("month\nday");
-        assertThat(files.get("result.txt")).isEqualTo("records=1\nincompleteCharts=1\n");
+        assertThat(files.get("result.txt")).isEqualTo("records=1\nincompleteCharts=1\nincompleteXmlIncluded=1\nincompleteXmlWithheld=0\n");
     }
 
     @Test
@@ -275,7 +320,7 @@ class ExportFormsUnitTest {
         run.person.setYearOfBirth("2025");
         run.person.setMonthOfBirth("2");
         var files = run.download();
-        assertThat(files.get("record-1.xml")).contains("<who>Synthetic</who>", "<month>2025-02</month>").doesNotContain("<day>");
+        assertThat(files.get("incomplete/record-1.xml")).contains("<who>Synthetic</who>", "<month>2025-02</month>").doesNotContain("<day>");
         assertThat(files.get("record-1-missing.txt")).isEqualTo("day");
         run.person.setDateOfBirth("29");
         files = run.download();
