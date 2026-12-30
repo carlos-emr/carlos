@@ -1,4 +1,5 @@
 # SPDX-FileCopyrightText: 2026 CARLOS Contributors
 # SPDX-License-Identifier: AGPL-3.0-or-later
+# Combined install for generating and verifying the standalone export.
 reportlab==4.4.9
-pypdf==6.10.0
+-r requirements-audit.txt
