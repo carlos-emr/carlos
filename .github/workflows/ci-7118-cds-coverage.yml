@@ -24,6 +24,8 @@ jobs:
           ref: 4d6ffdaa2d2007e7b1c6d85318ddd874aa0014ab
           fetch-depth: 0
           persist-credentials: false
+      - name: Confirm the checkout matches the reviewed PR source
+        run: test "$(git rev-parse HEAD)" = 4d6ffdaa2d2007e7b1c6d85318ddd874aa0014ab
       - name: Start Java 25 build container
         uses: ./.github/actions/dev-container
         with:
