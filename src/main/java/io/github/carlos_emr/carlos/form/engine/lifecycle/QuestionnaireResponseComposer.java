@@ -80,6 +80,20 @@ public final class QuestionnaireResponseComposer {
      * @return byte[] containing the UTF-8 R4 QuestionnaireResponse JSON
      */
     public static byte[] captured(ExportedForm exported) {
+        return FhirJsonCompatibility.encode(FHIR, capturedResponse(exported)).getBytes(StandardCharsets.UTF_8);
+    }
+
+    /**
+     * Encode the same authorized revision and release checksums as {@link #captured(ExportedForm)} in FHIR XML.
+     *
+     * @param exported ExportedForm from the authorized mapped record or engine snapshot
+     * @return byte[] containing the UTF-8 R4 QuestionnaireResponse XML
+     */
+    public static byte[] capturedXml(ExportedForm exported) {
+        return FHIR.newXmlParser().encodeResourceToString(capturedResponse(exported)).getBytes(StandardCharsets.UTF_8);
+    }
+
+    private static QuestionnaireResponse capturedResponse(ExportedForm exported) {
         var plan = exported.plan();
         var record = exported.record();
         var response = compose(plan, plan.alternate(), record, exported.zone(), exported.amended());
@@ -89,7 +103,7 @@ public final class QuestionnaireResponseComposer {
         source.addExtension("manifestSha256", new StringType(plan.manifest()));
         if (record.manifest() != null) source.addExtension("savedManifestSha256", new StringType(record.manifest()));
         response.addExtension(source);
-        return FhirJsonCompatibility.encode(FHIR, response).getBytes(StandardCharsets.UTF_8);
+        return response;
     }
 
     /**

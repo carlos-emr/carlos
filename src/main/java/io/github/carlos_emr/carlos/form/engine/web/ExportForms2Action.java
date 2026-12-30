@@ -133,7 +133,7 @@ public class ExportForms2Action extends ActionSupport {
             String[] choice = Objects.toString(request.getParameter("choice"), "").split("/", -1);
             if (choice.length != 2) throw new IllegalArgumentException();
             var plan = catalog.active().get(choice[0]);
-            if (plan == null || !Set.of("pdf", "fhir").contains(choice[1]) &&
+            if (plan == null || !Set.of("pdf", "fhir", "fhir-xml").contains(choice[1]) &&
                     !(choice[1].startsWith("xml-") && plan.exports().containsKey(choice[1].substring(4))))
                 throw new IllegalArgumentException();
             var ids = sets.patients(request.getParameter("patient"), request.getParameter("patientSet"));
@@ -161,8 +161,9 @@ public class ExportForms2Action extends ActionSupport {
         response.setHeader("Content-Disposition", "attachment; filename=exports.zip");
         response.setHeader("X-Content-Type-Options", "nosniff");
         String generation = catalog.generation();
-        boolean latest = format.equals("pdf") || format.startsWith("xml-") && plan.exports().get(format.substring(4)).latestOnly();
-        var xmlPolicy = new XmlPolicy(includeIncompleteXml, includeSourceFhir && format.startsWith("xml-"),
+        boolean packageXml = format.startsWith("xml-");
+        boolean latest = format.equals("pdf") || packageXml && plan.exports().get(format.substring(4)).latestOnly();
+        var xmlPolicy = new XmlPolicy(packageXml && includeIncompleteXml, packageXml && includeSourceFhir,
                 ResourceBundle.getBundle("cdsExportMessages", response.getLocale(),
                         ResourceBundle.Control.getNoFallbackControl(ResourceBundle.Control.FORMAT_PROPERTIES)));
         int reviewed = 0;
@@ -208,7 +209,7 @@ public class ExportForms2Action extends ActionSupport {
                     incomplete++;
                 }
             }
-            int withheld = includeIncompleteXml ? 0 : missing;
+            int withheld = xmlPolicy.include() ? 0 : missing;
             String result = "records=" + (reviewed - withheld) + "\nincompleteCharts=" + incomplete + "\n";
             if (missing > 0)
                 result += "incompleteXmlIncluded=" + (missing - withheld) + "\nincompleteXmlWithheld=" + withheld + "\n";
@@ -239,6 +240,10 @@ public class ExportForms2Action extends ActionSupport {
             case "fhir" -> {
                 data = QuestionnaireResponseComposer.captured(saved);
                 extension = ".fhir.json";
+            }
+            case "fhir-xml" -> {
+                data = QuestionnaireResponseComposer.capturedXml(saved);
+                extension = ".fhir.xml";
             }
             default -> {
                 String key = format.substring(4);

@@ -3120,6 +3120,15 @@ stays the lossless accounting. Two printers are registered (web context by compo
   ambiguous, and forms without reports print ordered questions and answers. A renderer failure
   keeps the data summary and a code. Package artwork stays outside CARLOS. See the
   [operator procedure](cds-export-operator-guide.md#rourke-package-rollout-and-recovery).
+- The first summary PDF for an eligible revision carries `saved-form.xml` in the
+  [CARLOS saved-fields format](native-forms/spec/README.md#saved-form-xml).
+  The writer receives the reassembled captured rows from the same read as FHIR.
+  An authorized pre-tracking record without a package can supply the XML alone
+  when its capture and current resolution both say `FORM_PACKAGE_NOT_INSTALLED`.
+  A denied, missing tracked, revoked, broken, ambiguous or changed reader cannot
+  qualify through that exception. A failed XML attachment leaves any FHIR file and
+  the summary intact and records `FORM_XML_FAILED`. Rendering the summary as HTML
+  still supplies the exact record as a separate text report.
 - Each eligible revision, including earlier ones, embeds `answers.fhir.json` in the first PDF of the
   data summary. This R4 QuestionnaireResponse uses the captured clinical time zone and records the
   form name, edition, presenting manifest SHA-256 and, when known, the saving manifest SHA-256.

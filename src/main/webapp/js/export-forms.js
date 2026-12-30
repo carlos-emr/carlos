@@ -21,7 +21,36 @@
 /** Reset the opt-in when the operator changes format or returns to this page. */
 (() => {
     'use strict';
+    const patient = document.getElementById('patient');
+    const group = document.getElementById('patientSet');
+    const error = document.getElementById('chartSelectionError');
     const choice = document.getElementById('choice');
+
+    function openChart() {
+        const number = patient.value;
+        const name = group.value;
+        const validPatient = !name && /^[1-9][0-9]{0,9}$/.test(number) && Number(number) <= 2147483647;
+        const validSet = !number && name.trim() && !/[\u0000-\u001F\u007F]/.test(name)
+            && Array.from(group.options).some(option => option.value === name && !option.disabled);
+        if (!validPatient && !validSet) {
+            error.hidden = false;
+            patient.focus();
+            return;
+        }
+        // Only the fragment carries the choice. It never goes in the request or referrer.
+        const target = new URL(document.getElementById('chartLink').href);
+        if (target.origin !== window.location.origin || target.search || target.hash) return;
+        target.hash = new URLSearchParams(validPatient ? {reportsForPatient: number} : {reportsForSet: name});
+        window.location.assign(target.href);
+    }
+    document.getElementById('chartExport').addEventListener('click', openChart);
+    patient.addEventListener('input', () => { error.hidden = true; });
+    group.addEventListener('change', () => { error.hidden = true; });
+    if (!choice) {
+        // Enter in the patient field must not post an incomplete standalone download.
+        patient.form.addEventListener('submit', event => { event.preventDefault(); openChart(); });
+        return;
+    }
     const options = document.getElementById('xmlOptions');
     function updateXmlOptions() {
         const xml = choice.value.includes('/xml-');

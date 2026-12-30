@@ -1525,21 +1525,41 @@ public class CdsExportDataSummaryOccurrenceService {
         }
     }
 
-    /** Only a successful, authorized decode may add an attachment. The original PDF survives every form refusal. */
+    /**
+     * The saved-field XML and FHIR use one authorized capture, including all parts and child rows.
+     * An untracked record with no installed reader can supply the original fields alone. Never
+     * treat a denied, ambiguous, broken or changed package as an unclaimed table.
+     */
     Renderer.Rendered attachAnswers(byte[] pdf, Printer printer, CdsExportDataSummaryPlanner.Group group,
                                     Plan plan, int patient, CdsExportRunControl control) {
         if (!control.recordReadable(patient, printer.readObject())) return missingAnswers(pdf, NOT_AUTHORIZED);
         var reader = control.authorizeRendering(patient);
         try {
-            byte[] answers = printer.answers(plan.whole(group), plan, reader);
-            return new Renderer.Rendered(CdsExportDataSummaryPdfService.withAnswers(pdf, answers),
-                    " Form answers are attached as answers.fhir.json (FHIR R4).");
-        } catch (PrintRefusal refused) {
-            return missingAnswers(pdf, refused.reason());
+            var whole = plan.whole(group);
+            Renderer.Rendered result;
+            try {
+                byte[] answers = printer.answers(whole, plan, reader);
+                result = new Renderer.Rendered(CdsExportDataSummaryPdfService.withAnswers(pdf, answers),
+                        " Form answers are attached as answers.fhir.json (FHIR R4).");
+            } catch (PrintRefusal refused) {
+                result = missingAnswers(pdf, refused.reason());
+                if (!CdsExportEngineFormComposer.PACKAGE_NOT_INSTALLED.equals(refused.reason())) return result;
+            }
+            return attachSavedForm(result, whole);
         } catch (SecurityException denied) {
             return missingAnswers(pdf, NOT_AUTHORIZED);
         } catch (IOException | RuntimeException failure) {
             return missingAnswers(pdf, RENDER_FAILED);
+        }
+    }
+
+    private static Renderer.Rendered attachSavedForm(Renderer.Rendered summary, CdsExportDataSummaryPlanner.Group whole) {
+        try {
+            var xml = CdsExportSavedFormXml.write(whole);
+            return new Renderer.Rendered(CdsExportDataSummaryPdfService.withSavedForm(summary.pdf(), xml),
+                    summary.notice() + " Saved fields and related rows are attached as saved-form.xml (CARLOS XML).");
+        } catch (IOException | RuntimeException failure) {
+            return new Renderer.Rendered(summary.pdf(), summary.notice() + " Saved fields XML unavailable (FORM_XML_FAILED).");
         }
     }
 

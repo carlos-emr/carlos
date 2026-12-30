@@ -510,6 +510,33 @@ and incompatible conversions. The reconciliation list identifies recorded answer
 destination, including additional ticks, repeating answers and retained columns. Keep the complete
 record alongside lossy formats.
 
+#### Saved form XML
+
+The standalone `POST /form/exportForms` accepts `choice=<id>/fhir-xml` for
+all eligible saved revisions. Each `record-N.fhir.xml` is the XML serialization
+of the same R4 QuestionnaireResponse as `<id>/fhir`. It uses the same reader,
+release, patient checks, question identifiers and extensions. It requires no
+`exports.json` and does not apply options reserved for outside formats.
+
+Chart exports also provide original storage fields when no question mapping
+exists. In the first summary PDF of an eligible revision, `saved-form.xml` is
+UTF-8 with root `savedForm` in namespace `urn:carlos-emr:saved-form:1`. The
+attributes `revision`, `revisions`, `part` and `parts` use summary numbering.
+The complete reassembled record has zero for both part attributes. The root
+`table` and `id` identify the stored record. Each `row` contains its `table`
+and ordered `field` children with a `name` and one of the following values.
+
+- `text` preserves the stored string, including an empty string.
+- `null` indicates a database null. `withheld` keeps protected values out of the file.
+- `binary` records `bytes` and `sha256`, plus `decodedText` when the registry
+  declares a text encoding. Consult the summary for separate images.
+
+For any text marked `encoding="base64-utf16be"`, decode Base64 and read the
+original UTF-16 code units in big-endian order without a byte order mark.
+This preserves carriage returns, forbidden XML characters and unpaired surrogates.
+The file makes no clinical interpretation. Use the package format for a receiver
+that requires a specific external schema.
+
 #### XML review reasons
 
 The standalone exporter uses the approved package for each eligible record.

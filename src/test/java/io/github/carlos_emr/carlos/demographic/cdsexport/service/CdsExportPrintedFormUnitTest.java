@@ -24,6 +24,11 @@ package io.github.carlos_emr.carlos.demographic.cdsexport.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import io.github.carlos_emr.carlos.form.engine.catalog.FormCatalog;
+import io.github.carlos_emr.carlos.form.engine.lifecycle.CapturedReportService;
+import io.github.carlos_emr.carlos.form.engine.store.RecordDirectory;
 
 import io.github.carlos_emr.carlos.commn.dao.CdsExportPrintedFormReadDao;
 import io.github.carlos_emr.carlos.commn.dto.CdsExportDemographicRowDto;
@@ -326,5 +331,59 @@ class CdsExportPrintedFormUnitTest {
         assertThat(CdsExportDataSummaryOccurrenceService.notes(revision, null))
                 .isEqualTo(CdsExportDataSummaryOccurrenceService.NOTES + " Revision 2 of 3, saved 2024-05-06 07:08:09.");
         assertThat(revision.subClass()).isEqualTo("formRourke2020 revision 2 of 3");
+    }
+
+    @Test
+    void shouldAttachCapturedFields_onlyForAnAuthorizedUnclaimedRecord() throws Exception {
+        var catalog = mock(FormCatalog.class);
+        var engine = CdsExportEngineFormComposerUnitTest.engine(
+                mock(CapturedReportService.class), catalog, mock(RecordDirectory.class));
+        var printer = new CdsExportEncounterFormComposer(mock(CdsExportPrintedFormReadDao.class), engine);
+        var summaries = service(printer);
+        String table = "formInvoice";
+        var group = new Group(Kind.ENCOUNTER_FORM, table, "12",
+                List.of(row(table, 12, "ID", "12", "demographic_no", "27", "answer", "Stored & unchanged")), 1, 1, null, false);
+        var visit = new ReportRevision(27, table, 12, null, null, null);
+        var captured = visit.withRendering(engine.resolve(visit));
+        var plan = new CdsExportDataSummaryOccurrenceService.Plan(List.of(group),
+                CdsExportDataSummaryHtmlComposer.Patient.of(Map.of()), List.of(), Map.of(), Map.of("demographic_no", "27"),
+                null, Map.of(table, captured));
+        var control = mock(CdsExportRunControl.class);
+        var pdf = letter();
+        assertThat(summaries.attachAnswers(pdf, printer, group, plan, 27, control).pdf()).isSameAs(pdf);
+        when(control.recordReadable(27, "_form")).thenReturn(true);
+        var result = summaries.attachAnswers(pdf, printer, group, plan, 27, control);
+        assertThat(result.notice()).contains("FORM_PACKAGE_NOT_INSTALLED", "saved-form.xml");
+        var attachments = CdsExportDataSummaryPdfService.attachments(result.pdf());
+        assertThat(attachments).containsOnlyKeys("saved-form.xml");
+        assertThat(new String(attachments.get("saved-form.xml"), java.nio.charset.StandardCharsets.UTF_8))
+                .contains("urn:carlos-emr:saved-form:1", "Stored &amp; unchanged");
+        when(catalog.generation()).thenThrow(new IllegalStateException("synthetic private detail"));
+        var changed = summaries.attachAnswers(pdf, printer, group, plan, 27, control);
+        assertThat(changed.pdf()).isSameAs(pdf);
+        assertThat(changed.notice()).contains("FORM_RELEASE_UNAVAILABLE").doesNotContain("private detail");
+    }
+
+    @Test
+    void shouldKeepBothFormats_onSuccessAndNeverBypassARefusal() throws Exception {
+        var printer = mock(Printer.class);
+        var summaries = service(printer);
+        var group = new Group(Kind.ENCOUNTER_FORM, "formInvoice", "12",
+                List.of(row("formInvoice", 12, "ID", "12", "demographic_no", "27")), 1, 1, null, false);
+        var plan = plan(group);
+        var control = mock(CdsExportRunControl.class);
+        when(printer.readObject()).thenReturn("_form");
+        when(control.recordReadable(27, "_form")).thenReturn(true);
+        var pdf = letter();
+        byte[] fhir = "{}".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        when(printer.answers(group, plan, null)).thenReturn(fhir)
+                .thenThrow(new PrintRefusal("FORM_RELEASE_UNAVAILABLE"))
+                .thenThrow(new SecurityException("synthetic private detail"));
+        var result = summaries.attachAnswers(pdf, printer, group, plan, 27, control);
+        var files = CdsExportDataSummaryPdfService.attachments(result.pdf());
+        assertThat(files).containsOnlyKeys("answers.fhir.json", "saved-form.xml");
+        assertThat(files.get("answers.fhir.json")).isEqualTo(fhir);
+        assertThat(summaries.attachAnswers(pdf, printer, group, plan, 27, control).pdf()).isSameAs(pdf);
+        assertThat(summaries.attachAnswers(pdf, printer, group, plan, 27, control).pdf()).isSameAs(pdf);
     }
 }

@@ -103,6 +103,19 @@ class NativeFormListsJspIntegrationTest {
     }
 
     @Test
+    void shouldOfferSavedFields_withoutAnInstalledPackage() throws Exception {
+        var page = server.render(EXPORT, request -> {
+            request.setAttribute("plans", List.of());
+            request.setAttribute("patientSets", List.of(HOSTILE));
+        }).assertOk().document();
+        assertThat(page.select("#choice, button[type=submit], #xmlOptions, img")).isEmpty();
+        assertThat(page.select("#chartExport[type=button]")).hasSize(1);
+        assertThat(page.select("#chartScope").text()).contains("Reports", "saved-form.xml");
+        assertThat(page.select("#patient")).hasSize(1);
+        assertThat(page.select("#patientSet option").last().val()).isEqualTo(HOSTILE);
+    }
+
+    @Test
     void shouldEncodeFormNamesAndPatientSets_onTheExportScreen() throws Exception {
         var page = server.render(EXPORT, request -> {
             request.setAttribute("plans", List.of(java.util.Map.of("id", "trail", "title", HOSTILE, "edition", "1",
@@ -110,7 +123,7 @@ class NativeFormListsJspIntegrationTest {
             request.setAttribute("patientSets", List.of(HOSTILE));
         }).assertOk().document();
         assertThat(page.select("img")).isEmpty();
-        assertThat(page.select("#choice optgroup option").eachAttr("value")).containsExactly("trail/pdf", "trail/fhir", "trail/xml-trip");
+        assertThat(page.select("#choice optgroup option").eachAttr("value")).containsExactly("trail/pdf", "trail/fhir", "trail/fhir-xml", "trail/xml-trip");
         assertThat(page.select("#patientSet option").last().val()).isEqualTo(HOSTILE);
         assertThat(page.select("form input[name=CSRF-TOKEN]")).isEmpty();
         assertThat(page.select("form input[name=acknowledged][required]")).hasSize(1);

@@ -28,23 +28,23 @@ import org.junit.jupiter.api.Test;
 /** The demographics UI and clinical notes still share these utilities after export retirement. */
 class DemographicPageUtilUnitTest {
     @Test
-    void shouldKeepTheDemographicChoiceLists() {
+    void shouldKeepTheDemographicChoiceLists_afterRetiringTheExport() {
         assertThat(Util.spokenLangProperties).isNotNull().isSameAs(SpokenLangProperties.getInstance());
         assertThat(Util.rosterTermReasonProperties).isNotNull().isSameAs(RosterTermReasonProperties.getInstance());
     }
 
     @Test
-    void shouldShowOnlyTheYearForYearPrecision() {
+    void shouldShowOnlyTheYear_forYearPrecision() {
         assertThat(readDate(PartialDate.YEARONLY)).isEqualTo("2025");
     }
 
     @Test
-    void shouldShowOnlyTheYearAndMonthForMonthPrecision() {
+    void shouldShowOnlyTheYearAndMonth_forMonthPrecision() {
         assertThat(readDate(PartialDate.YEARMONTH)).isEqualTo("2025-05");
     }
 
     @Test
-    void shouldKeepFullNoteDatesWhenPrecisionIsUnspecifiedOrUnrecognized() {
+    void shouldKeepFullNoteDates_whenPrecisionIsUnspecifiedOrUnrecognized() {
         assertThat(readDate(null)).isEqualTo("2025-05-06");
         assertThat(readDate("")).isEqualTo("2025-05-06");
         assertThat(readDate("YYYY-MM-DD")).isEqualTo("2025-05-06");

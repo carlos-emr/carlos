@@ -167,7 +167,14 @@ public class CdsExportEngineFormComposer {
     byte[] answers(LoggedInInfo user, ReportRevision revision, CapturedRecord rows, java.time.ZoneId zone) throws PrintRefusal {
         var pin = revision.rendering();
         if (pin == null) throw new PrintRefusal(RELEASE_UNAVAILABLE);
-        if (pin.refusal() != null) throw new PrintRefusal(pin.refusal());
+        if (pin.refusal() != null) {
+            // Only a still-unclaimed, untracked table may supply stored fields without a
+            // package. A new reader could impose narrower rights than the chart's form right.
+            if (PACKAGE_NOT_INSTALLED.equals(pin.refusal())
+                    && (revision.digest() != null || !pin.equals(resolve(revision))))
+                throw new PrintRefusal(RELEASE_UNAVAILABLE);
+            throw new PrintRefusal(pin.refusal());
+        }
         var approved = presenter(revision);
         if (!approved.rendering().equals(pin)) throw new PrintRefusal(RELEASE_UNAVAILABLE);
         var command = new ReportCommand(pin.form(), revision.patient(), Integer.toString(revision.record()), pin.source(),

@@ -31,10 +31,12 @@ import io.github.carlos_emr.carlos.form.engine.store.Answer;
 import io.github.carlos_emr.carlos.form.engine.store.Answers;
 import io.github.carlos_emr.carlos.form.engine.store.RecordRef;
 import io.github.carlos_emr.carlos.form.engine.store.StoredRecord;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import org.hl7.fhir.r4.model.QuestionnaireResponse;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
@@ -123,6 +125,23 @@ class QuestionnaireResponseComposerUnitTest {
 
         assertThat(result.isSuccessful()).as("%s", result.getMessages()).isTrue();
         assertThat(wrong.isSuccessful()).as("the schema is really applied").isFalse();
+    }
+
+    @Test
+    void shouldKeepTheSameAnswersAndReleaseMetadata_inCapturedFhirXmlAndJson() {
+        var context = FhirContext.forR4Cached();
+        var saved = new ExportedForm(plan, full(), WebFixture.ZONE, true);
+        var xml = new String(QuestionnaireResponseComposer.capturedXml(saved), StandardCharsets.UTF_8);
+        var json = new String(QuestionnaireResponseComposer.captured(saved), StandardCharsets.UTF_8);
+        var checker = context.newValidator().registerValidatorModule(new SchemaBaseValidator(context));
+        var result = checker.validateWithResult(xml);
+        assertThat(result.isSuccessful()).as("%s", result.getMessages()).isTrue();
+        var actual = context.newXmlParser().parseResource(QuestionnaireResponse.class, xml);
+        var expected = context.newJsonParser().parseResource(QuestionnaireResponse.class, json);
+        assertThat(actual.equalsDeep(expected)).isTrue();
+        assertThat(actual.getStatus()).isEqualTo(QuestionnaireResponse.QuestionnaireResponseStatus.AMENDED);
+        assertThat(xml).contains("manifestSha256", "savedManifestSha256", plan.manifest(),
+                "undisplayed-value", "stored-value", "value=\"-0.50\"");
     }
 
     @Test

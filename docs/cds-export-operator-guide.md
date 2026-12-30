@@ -96,9 +96,24 @@ confirm a grant from systemd. Retain the original store and keys for existing jo
 
 ### Export a form separately
 
-Open **Export forms** under **Administration** → **Data Management** or on the CDS page. Choose an installed form and format, then one
-patient number or one patient set. PDF takes the current record, FHIR R4 includes all
-versions and XML follows the package. This download is separate from chart export jobs.
+Open **Export forms** under **Administration** → **Data Management** or on the CDS page.
+Enter one patient number or choose one patient set. Choose the output for your recipient.
+
+| Need | Choose | What you receive |
+| --- | --- | --- |
+| A specific outside format such as Rourke 2009 | The XML format named by the approved package | Package-defined elements, selected revisions and a list of missing or omitted fields when applicable |
+| All recorded answers in a standard XML format | **FHIR R4 XML** | A `record-N.fhir.xml` QuestionnaireResponse for each eligible revision, including earlier saves. **FHIR R4 JSON** carries the same information |
+| The latest printable version | **PDF** | The latest eligible record for each form instance |
+| Original saved fields without a form package | **Export saved forms in a chart** | The CDS chart with Reports and required demographics preselected. Review the selection before submitting. Reports can contain other documents |
+
+The first three downloads are independent of the chart job. In the chart, open the
+first summary PDF of an eligible form revision and save **saved-form.xml** from
+its attachments. This CARLOS XML preserves field names, values and related rows.
+It also works for a record saved before package tracking when no package claims
+its table. Check Reports Notes for any refusal. A chart summary remains available
+even if the attachment cannot be included. Confirm which XML format your recipient
+accepts. A receiver expecting a 2011 patient document cannot use a FHIR response
+or the saved fields file as a drop-in replacement.
 
 By default, the ZIP withholds XML with missing required elements. To inspect those
 files, select **Include incomplete XML for review** before downloading. The ZIP puts
@@ -141,11 +156,10 @@ during the export stops further reads for that chart.
 
 The download does not validate the recipient's XML schema (XSD). Check conformance
 before delivery, even if every element is present. Use only packages released for your
-clinic and validated with your recipient. If your clinic must deliver Rourke
-2009 XML, **defer the upgrade** until the clinic has an approved package release
-and your clinical lead and recipient accept the [documented differences](https://github.com/carlos-emr/carlos-forms-rourke/pull/3).
-The chart summary and optional FHIR file preserve information for review. Neither
-guarantees that the recipient can import a complete XML record.
+clinic and validated with your recipient. For a recipient that needs Rourke 2009 XML, use the
+[package and approval instructions](https://github.com/carlos-emr/carlos-forms-rourke/pull/3)
+and verify a synthetic import. If the recipient accepts saved answers instead,
+choose the FHIR or chart option above. Neither alternative invents missing values.
 
 ### Check export access before upgrading
 

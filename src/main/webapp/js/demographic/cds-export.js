@@ -1,6 +1,10 @@
 /* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 (function (global) {
     'use strict';
+    // Remove selection data before any page initialization, including on a refused link.
+    const fragment = global.document && global.location?.hash;
+    if (fragment) global.history.replaceState(null, '', global.location.pathname + global.location.search);
+
     const API_VERSION = 1;
     const API_HEADER = 'X-CARLOS-CDS-Export-API-Version';
     const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -66,6 +70,8 @@
         confirmCancelKept: 'Cancel this export? The {0} finished chart(s) it keeps are erased now, so Resume export would build every chart again.',
         cancelErased: 'Cancellation recorded. The kept charts were erased.',
         resumeKept: 'Resume requested. Each of the {0} kept chart(s) is adopted only if its records are unchanged; the others are built again. Processing may still be waiting.',
+        chartSelectionInvalid: 'The patient or patient set could not be selected. Choose the intended charts before submitting.',
+        chartReports: 'Reports and required demographics are selected. Reports include saved form summaries and other documents for each chart. Review the selection before submitting.',
         legacyLabReports: '{0} older-format laboratory report(s) (MDS, CML or BC PathNet) were exported as Lab Report entries in Reports, because Laboratory Results was selected without Reports.'
     };
     /** Replaces known keys with page text; unknown keys and non-text values are ignored. */
@@ -496,12 +502,26 @@
         if (!generated) {
             byId('exportOptions').disabled = true; notice(text('noRandomUuid'), true);
         } else store(/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(saved) ? saved : generated);
-        // A chart link keeps the number in the fragment, outside request logs and referrers.
-        const patient = new URLSearchParams((global.location.hash || '').slice(1)).get('patient');
-        if (patient !== null) {
-            byId('selection').value = 'SELECTED_PATIENTS';
-            byId('patientNos').value = /^[1-9][0-9]{0,9}$/.test(patient) ? patient : '';
-            global.history.replaceState(null, '', global.location.pathname + global.location.search);
+        if (fragment) {
+            const raw = fragment.slice(1);
+            const params = new URLSearchParams(raw);
+            const [[key, value] = []] = params;
+            const single = params.size === 1 && params.toString() === raw;
+            const patient = single && (key === 'patient' || key === 'reportsForPatient')
+                && /^[1-9][0-9]{0,9}$/.test(value) && Number(value) <= 2147483647;
+            const group = single && key === 'reportsForSet' && value.trim() && !/[\u0000-\u001F\u007F]/.test(value)
+                && Array.from(byId('patientSet').options).some(option => option.value === value && !option.disabled);
+            // An invalid or stale group must never fall through to a roster or the first available set.
+            byId('selection').value = group ? 'PATIENT_SET' : 'SELECTED_PATIENTS';
+            byId('patientNos').value = patient ? value : '';
+            byId('patientSet').value = group ? value : '';
+            if (key !== 'patient') {
+                for (const box of root.querySelectorAll('.export-category')) {
+                    box.checked = box.value === 'Demographics' || box.value === 'Reports';
+                }
+            }
+            if (!group && !patient) notice(text('chartSelectionInvalid'), true);
+            else if (key !== 'patient') notice(text('chartReports'));
         }
         selection(); history();
         const initial = new URLSearchParams(global.location.search).get('runId'); if (initial) open(initial);

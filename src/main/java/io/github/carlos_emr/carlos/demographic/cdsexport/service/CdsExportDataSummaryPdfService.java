@@ -453,6 +453,15 @@ public class CdsExportDataSummaryPdfService {
 
     /** Add one FHIR response without replacing a lossless row or image attachment. */
     static byte[] withAnswers(byte[] pdf, byte[] response) throws IOException {
+        return withFile(pdf, "answers.fhir.json", "application/fhir+json", response);
+    }
+
+    /** The captured field export has its own name and media type, independent of FHIR. */
+    static byte[] withSavedForm(byte[] pdf, byte[] xml) throws IOException {
+        return withFile(pdf, "saved-form.xml", "application/xml", xml);
+    }
+
+    private static byte[] withFile(byte[] pdf, String filename, String type, byte[] response) throws IOException {
         if (response == null || response.length == 0) throw new IOException(FAILED);
         try (var document = Loader.loadPDF(pdf)) {
             var catalog = document.getDocumentCatalog();
@@ -463,9 +472,8 @@ public class CdsExportDataSummaryPdfService {
             if (tree.getKids() != null) throw new IOException(FAILED);
             var files = new java.util.TreeMap<String, PDComplexFileSpecification>();
             if (tree.getNames() != null) files.putAll(tree.getNames());
-            String filename = "answers.fhir.json";
             if (files.containsKey(filename)) throw new IOException(FAILED);
-            files.put(filename, file(document, filename, "application/fhir+json", response));
+            files.put(filename, file(document, filename, type, response));
             tree.setNames(files);
             names.setEmbeddedFiles(tree);
             catalog.setNames(names);

@@ -105,7 +105,8 @@ class ExportFormsUnitTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"pdf,.pdf,%PDF", "fhir,.fhir.json,QuestionnaireResponse", "xml-trip,.xml,<distance>7</distance>",
+    @CsvSource({"pdf,.pdf,%PDF", "fhir,.fhir.json,QuestionnaireResponse", "fhir-xml,.fhir.xml,<QuestionnaireResponse",
+            "xml-trip,.xml,<distance>7</distance>",
             "xml-required,.xml,<distance>7</distance>"})
     void shouldExportOneRecord_withAnotherChartRefused(String format, String suffix, String expected,
                                                         @TempDir Path folder) throws Exception {
@@ -220,6 +221,60 @@ class ExportFormsUnitTest {
             action.write(WebFixture.USER, active, "xml-trip", List.of(7), includeIncompleteXml, includeSourceFhir, response);
             return unpack(response);
         }
+    }
+
+    @Test
+    void shouldDownloadEveryAuthorizedRevisionAsFhirXml_withoutPackageXmlOrItsOptions(@TempDir Path folder) throws Exception {
+        SamplePackage.of("first-form").write(folder);
+        var plan = SamplePackage.compiler().compile(folder);
+        assertThat(plan.exports()).isEmpty();
+        var run = new History(plan);
+        for (int id : List.of(1, 2, 3)) {
+            var ref = new RecordRef(plan.numbering(), id);
+            run.entries.add(new HistoryEntry(ref, 7, plan.id(), "", null, null, "5", id == 3, true, null, ""));
+            var reader = when(run.forms.export(WebFixture.USER, plan.id(), 7, id, ref.source()));
+            if (id == 2) {
+                reader.thenThrow(new FormRefusal(FormRefusal.Code.REPORT, "withheld"));
+            } else {
+                var record = new StoredRecord(ref, 7, "5", null, null, plan.manifest(), "unknown",
+                        new Answers(Map.of("remarks", Answer.of("synthetic " + id)), Map.of()),
+                        List.of(), "fake", id == 3, false, true);
+                reader.thenReturn(new ExportedForm(plan, record, WebFixture.ZONE));
+            }
+        }
+        when(run.history.form(WebFixture.USER, 7, plan.id())).thenReturn(new ChartForms(List.of(), run.entries, List.of()));
+        var web = mock(CdsExportWebService.class);
+        var sets = mock(ExportPatientSets.class);
+        var request = new MockHttpServletRequest("POST", "/form/exportForms");
+        var response = new MockHttpServletResponse();
+        request.addParameter("apiVersion", "1");
+        request.addParameter("choice", plan.id() + "/fhir-xml");
+        request.addParameter("acknowledged", "yes");
+        request.addParameter("patient", "7");
+        request.addParameter("includeIncompleteXml", "yes");
+        request.addParameter("includeSourceFhir", "yes");
+        when(web.authorize(request, null)).thenReturn(WebFixture.USER);
+        when(sets.patients("7", null)).thenReturn(List.of(7));
+        var action = new ExportForms2Action(web, null, sets, run.catalog, run.history, run.forms, null, run.patients, run.audit);
+        org.apache.struts2.ActionContext.of().withServletRequest(request).withServletResponse(response).bind();
+        try {
+            assertThat(action.execute()).isEqualTo(ExportForms2Action.NONE);
+        } finally {
+            org.apache.struts2.ActionContext.clear();
+        }
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
+        var files = unpack(response);
+        assertThat(files).containsOnlyKeys("record-1.fhir.xml", "record-2.fhir.xml", "result.txt");
+        assertThat(files.get("result.txt")).isEqualTo("records=2\nincompleteCharts=1\n");
+        assertThat(files.get("record-1.fhir.xml")).contains("synthetic 1");
+        assertThat(files.get("record-2.fhir.xml")).contains("synthetic 3");
+        for (int id : List.of(1, 2, 3)) {
+            verify(run.forms).export(WebFixture.USER, plan.id(), 7, id, plan.numbering());
+            if (id != 2) verify(run.audit).write(WebFixture.USER, FormAudit.Event.EXPORTED,
+                    new FormAddress(plan.id(), plan.numbering(), 7, Integer.toString(id)), "fhir-xml");
+        }
+        org.mockito.Mockito.verifyNoInteractions(run.patients);
     }
 
     @ParameterizedTest

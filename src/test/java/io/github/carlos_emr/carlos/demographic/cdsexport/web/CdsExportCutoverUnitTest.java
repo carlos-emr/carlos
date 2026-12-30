@@ -35,7 +35,7 @@ class CdsExportCutoverUnitTest {
     private static final String OLD_FORM = "demographic/eRourkeExport";
 
     @Test
-    void shouldRegisterOnlyCurrentExportActions() throws IOException {
+    void shouldRegisterOnlyCurrentExports_inTheActionMappings() throws IOException {
         var classes = WEB.resolve("classes");
         assertThat(Files.readString(classes.resolve("struts-demographic.xml")))
                 .containsOnlyOnce("name=\"form/cdsExport\"")
@@ -51,7 +51,7 @@ class CdsExportCutoverUnitTest {
     }
 
     @Test
-    void shouldOfferBothReplacementsFromEachAdministrationMenu() throws IOException {
+    void shouldOfferBothReplacements_inEachAdministrationMenu() throws IOException {
         for (var menu : List.of("admin/admin.jsp", "administration/leftNav.jspf")) {
             assertThat(Files.readString(WEB.resolve("jsp").resolve(menu))).as(menu)
                     .containsOnlyOnce("/form/cdsExport\"")
@@ -61,7 +61,7 @@ class CdsExportCutoverUnitTest {
     }
 
     @Test
-    void shouldNeverFallBackToAnOldExportFromEitherPatientPage() throws IOException {
+    void shouldNeverFallBackToAnOldExport_onEitherPatientPage() throws IOException {
         for (var page : List.of("edit.jsp", "edit-form-clinical.jsp")) {
             assertThat(Files.readString(WEB.resolve("jsp/demographic").resolve(page))).as(page)
                     .contains("CdsExportWebService.maySubmitFromChart(", "/form/cdsExport#patient=")
@@ -70,7 +70,7 @@ class CdsExportCutoverUnitTest {
     }
 
     @Test
-    void shouldRemoveRetiredViewsAndCompiledActions() {
+    void shouldRemoveRetiredViews_andCompiledActions() {
         for (var view : List.of("demographicExport.jsp", "rourkeExport.jsp")) {
             assertThat(WEB.resolve("jsp/demographic").resolve(view)).doesNotExist();
         }
@@ -81,13 +81,13 @@ class CdsExportCutoverUnitTest {
     }
 
     @Test
-    void shouldRemoveTheRetiredEncryptionSetting() throws IOException {
+    void shouldRemoveTheRetiredEncryptionSetting_fromTheApplicationDefaults() throws IOException {
         assertThat(Files.readString(Path.of("src/main/resources/carlos.properties")))
                 .doesNotContain("demographic.export.encryptedOnly");
     }
 
     @Test
-    void shouldExcludeRetiredXmlBindingsFromTheBuildAndLocalRepository() throws IOException {
+    void shouldExcludeRetiredXmlBindings_fromTheBuildAndLocalRepository() throws IOException {
         assertThat(Files.readString(Path.of("pom.xml"))).doesNotContainPattern("<groupId>\\s*cds\\s*</groupId>");
         assertThat(Files.readString(Path.of("dependencies-lock.json")))
                 .doesNotContainPattern("\"groupId\"\\s*:\\s*\"cds\"");
