@@ -1141,12 +1141,25 @@ if [ -z "$TEST_USER" ] || [ -z "$TEST_PASSWORD" ] \
   echo "FAIL initial administrator handoff credentials are incomplete or invalid"
   exit 1
 fi
-if ! RESET_PASSWORD='Carlos2026!Verify' DRUGREF_UPDATE_REQUIRE_STATUS=true \
-    node scripts/drugref-update-playwright-checks.js; then
-  echo "FAIL mandatory first-login password reset"
+if ! ADMIN_FILE=/etc/carlos-emr/initial-admin.txt NEW_PASSWORD='Carlos2026!Verify' \
+    node scripts/deb-login-playwright-checks.js; then
+  echo "FAIL packaged login checks (check reset outcome before retrying)"
   exit 1
 fi
 export TEST_PASSWORD='Carlos2026!Verify'
+# A separate session uses the new password. Patient Search supplies an active chart
+# with Rx access for both searches. On an intentionally empty install, expect
+# SKIP (exit 2) for a missing patient after the read-only status checks. A seeded
+# installation must pass. A rebuild requires a successful baseline search.
+if DRUGREF_UPDATE_TRIGGER=false DRUGREF_UPDATE_REQUIRE_STATUS=true \
+    node scripts/drugref-update-playwright-checks.js; then
+  echo "DrugRef smoke check passed"
+elif [ "$?" = 2 ] && [ "${INSTALL_DEMO_DATA:-true}" = false ]; then
+  echo "SKIP prescribing on the intentionally unseeded installation"
+else
+  echo "FAIL DrugRef smoke check after successful first login"
+  exit 1
+fi
 # DB-backed checks: root over the MariaDB unix socket (the password value is
 # ignored by unix_socket auth but the scripts require it to be set).
 export MYSQL_HOST=localhost MYSQL_USER=root MYSQL_PASSWORD=dummy MYSQL_DATABASE=carlos

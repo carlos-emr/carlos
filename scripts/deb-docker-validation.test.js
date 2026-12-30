@@ -532,3 +532,39 @@ test('unrestricted or disabled AppArmor requires no kernel interface change',t=>
 test('securityfs preparation refuses a target without the disposable declaration',t=>{
   const {result,calls}=securityfsFixture(t,{disposable:false});assert.notEqual(result.status,0);assert.equal(calls,'');
 });
+
+test('packaged login and DrugRef report independent outcomes', t => {
+  const box = sandbox(t);
+  const source = fs.readFileSync(SCRIPT, 'utf8');
+  assert.match(source, /first_login_reset\n  write_suite_env\n  drugref_smoke/);
+  const phases = source.slice(source.indexOf('first_login_reset()'), source.indexOf('# The environment block'));
+  const runPhases = (login, smoke, demo, message = '') => spawnSync('bash', ['-ec', `
+    say() { echo "$*"; }
+    die() { echo "$*" >&2; exit 1; }
+    in_container() {
+      case "$1" in
+        *deb-login-playwright-checks.js*) return "$LOGIN" ;;
+        *drugref-update-playwright-checks.js*) echo "$MESSAGE"; return "$SMOKE" ;;
+        *) return 99 ;;
+      esac
+    }
+    ${phases}
+    first_login_reset
+    drugref_smoke
+  `], { encoding: 'utf8', env: { ...box.env, LOG_DIR: box.dir, INSTALL_DEMO_DATA: String(demo),
+    LOGIN: String(login), SMOKE: String(smoke), MESSAGE: message } });
+  const loginFailure = runPhases(1, 0, false);
+  assert.equal(loginFailure.status, 1);
+  assert.match(loginFailure.stderr, /first-login-reset.log/);
+  assert.doesNotMatch(loginFailure.stdout, /DrugRef/);
+  const smokeFailure = runPhases(0, 1, false);
+  assert.equal(smokeFailure.status, 1);
+  assert.match(smokeFailure.stderr, /DrugRef.*successful first login.*drugref-smoke.log/);
+  const missing = 'SKIP drugref-update -- no active patient fixture for prescribing';
+  assert.equal(runPhases(0, 2, true, missing).status, 1);
+  assert.equal(runPhases(0, 2, false, 'unrelated skip').status, 1);
+  const empty = runPhases(0, 2, false, missing);
+  assert.equal(empty.status, 0);
+  assert.match(empty.stdout, /SKIP prescribing/);
+  assert.equal(runPhases(0, 0, true).status, 0);
+});
