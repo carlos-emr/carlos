@@ -2,7 +2,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 'use strict';
 
-// Ontario PC05.05–07. Enter two CML reports through the Inbox, then follow the
+// Ontario PC05.05–07. Enter three CML reports through the Inbox, then follow the
 // latest result from the chart to the printable table, plot and medication overlay.
 // LAB_UPLOAD_DOCUMENT_STORE points to the disposable install's lab archive directory.
 const assert = require('node:assert/strict');
@@ -17,11 +17,12 @@ const { removeOwnedHl7Labs } = require('./lab-forwarding-rules-playwright-checks
 const DIN = '00123456';
 const TEST = { code: '2013', name: 'HEMATOCRIT', unit: 'L/L', low: '0.36', high: '0.46' };
 const RESULTS = [
-  { date: '2026-09-30', value: '0.52', flag: 'A' },
-  { date: '2026-09-03', value: '0.42', flag: 'N' },
+  { date: '2026-09-30', time: '16:30', value: '0.52', flag: 'A' },
+  { date: '2026-09-30', time: '09:10', value: '0.39', flag: 'N' },
+  { date: '2026-09-03', time: '09:00', value: '0.42', flag: 'N' },
 ];
 
-async function enterLab(s, { date, value, flag }) {
+async function enterLab(s, { date, time, value, flag }) {
   const { sql, patient } = s;
   const accession = 'LH' + randomBytes(6).toString('hex').toUpperCase();
   const ids = () => sql.rows('SELECT lab_no FROM hl7TextInfo WHERE accessionNum=?', [accession]).flat();
@@ -39,7 +40,7 @@ async function enterLab(s, { date, value, flag }) {
     assert.deepEqual(ids(), []);
   });
   const { form, inbox } = await submitCreateLab(s, {
-    accession, date, label: 'lab-history-' + date, tests: [{ ...TEST, value, flag }],
+    accession, date, time, label: 'lab-history-' + date + '-' + time.replace(':', ''), tests: [{ ...TEST, value, flag }],
   });
   await form.close();
   if (inbox !== s.schedule) await inbox.close();
@@ -81,7 +82,7 @@ async function checkPrintPlot(page, patient, withMedication) {
     const ctx = canvas.getContext('2d');
     ctx.drawImage(img, 0, 0);
     const pixels = ctx.getImageData(0, 0, width, height).data;
-    let first = width, last = -1, firstY, lastY, green = 0;
+    let first = width, last = -1, firstY, lastY, lowestX, lowestY = -1, green = 0;
     let leftLimit = width, rightLimit = -1, blue = 0;
     for (let y = 0; y < height * 0.9; y++) {
       for (let x = 0; x < width; x++) {
@@ -90,6 +91,7 @@ async function checkPrintPlot(page, patient, withMedication) {
         if (r > g + 60 && r > b + 60) {
           if (x < first) { first = x; firstY = y; }
           if (x > last) { last = x; lastY = y; }
+          if (y > lowestY) { lowestX = x; lowestY = y; }
         }
         if (b > r + 40 && b > g + 40) {
           leftLimit = Math.min(leftLimit, x);
@@ -101,16 +103,17 @@ async function checkPrintPlot(page, patient, withMedication) {
     }
     return {
       resultSpan: (last - first) / width,
-      rising: firstY > lastY,
-      limitsAtBothResults: blue > 20 && Math.abs(first - leftLimit) < width * 0.02
+      // A screen y coordinate increases downwards. The morning dip and subsequent high
+      // must both be near the right-hand date. Keeping either one alone fails this check.
+      dipThenRise: lowestX > first + (last - first) * 0.9 && lowestY > firstY && firstY > lastY,
+      limitsAtBothDates: blue > 20 && Math.abs(first - leftLimit) < width * 0.02
         && Math.abs(last - rightLimit) < width * 0.02,
       medicationArea: green / (width * height),
     };
   });
-  // The date margins leave roughly one third of the unmedicated plot for the
-  // series. The newer reading is higher, with a reference bar at each endpoint.
-  assert.ok(plot.resultSpan > 0.25 && plot.rising, `The printed lab series does not span the two collection dates (span ${plot.resultSpan})`);
-  assert.ok(plot.limitsAtBothResults, 'Expected a reference range at each plotted result');
+  assert.ok(plot.resultSpan > 0.25, `The printed lab series does not span the two collection dates (span ${plot.resultSpan})`);
+  assert.ok(plot.dipThenRise, 'Expected 0.42, then the same-day dip to 0.39 and rise to 0.52 in print');
+  assert.ok(plot.limitsAtBothDates, 'Expected reference ranges at both collection dates');
   assert.ok(withMedication ? plot.medicationArea > 0.05 : plot.medicationArea < 0.001,
     `The printed medication bar does not match the selection (area ${plot.medicationArea})`);
   await page.emulateMedia({ media: 'screen' });
@@ -118,27 +121,28 @@ async function checkPrintPlot(page, patient, withMedication) {
 
 async function workflow(s) {
   let latest, values;
-  await s.step('file two dated results and add a prescription covering both collection dates', async () => {
+  await s.step('file three results across two dates and add a prescription covering both dates', async () => {
     latest = await enterLab(s, RESULTS[0]);
-    await enterLab(s, RESULTS[1]);
+    for (const result of RESULTS.slice(1)) await enterLab(s, result);
     prescribe(s);
   });
-  await s.step('the printable history shows both results with their dates, flags, units and limits', async () => {
+  await s.step('the printable history shows all three results with their timestamps, flags, units and limits', async () => {
     const grid = await openLabMenuItem(s, await s.chart(), 'Grid Display', 'lab-history-grid');
     const report = await s.popup(grid, grid.locator(`#cumulativeLabTable thead a[data-seg-id="${latest}"]`), 'lab-report');
     values = await s.popup(report, report.locator('a[href*="CA/ON/ViewLabValues"]').filter({ hasText: TEST.name }), 'lab-history');
     await values.emulateMedia({ media: 'print' });
     const rows = values.locator('#tblDiscs tbody tr:visible');
     assert.equal(await rows.count(), RESULTS.length);
-    for (const { date, value, flag } of RESULTS) {
-      const row = rows.filter({ hasText: date });
+    for (const { date, time, value, flag } of RESULTS) {
+      const timestamp = date + ' ' + time;
+      const row = rows.filter({ hasText: timestamp });
       const cells = (await row.locator('td:visible').allInnerTexts()).map(text => text.trim());
       assert.deepEqual(cells.slice(0, 5), [TEST.name, value, flag, '0.36 - 0.46', TEST.unit]);
-      assert.ok(cells[5].startsWith(date));
+      assert.ok(cells[5].startsWith(timestamp));
     }
     await values.emulateMedia({ media: 'screen' });
   });
-  await s.step('Plot includes both collection dates and the reference range in print', async () => {
+  await s.step('Plot retains both same-day results and the reference range in print', async () => {
     await clickAndAwaitReload(values, values.getByRole('button', { name: 'Plot' }));
     await checkPrintPlot(values, s.patient, false);
   });

@@ -40,6 +40,7 @@ import io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.Measurem
 import java.io.OutputStream;
 import java.io.Serializable;
 import java.text.ParseException;
+import java.time.Instant;
 import java.util.*;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -517,8 +518,8 @@ public class MeasurementGraphAction22Action extends ActionSupport {
     }
 
     /** {@code labelBand}: the former lab-only chart chose item labels by tens of points, the lab-plus-medication chart by sixes. */
-    private static MeasurementChart actualLabChart(List<Map<String, Serializable>> values, String fallbackName,
-                                                   String chartTitle, int labelBand) throws ParseException {
+    static MeasurementChart actualLabChart(List<Map<String, Serializable>> values, String fallbackName,
+                                            String chartTitle, int labelBand) {
         String units = "type Y";
         String name = "Lab Value";
         if (!values.isEmpty()) {
@@ -531,9 +532,15 @@ public class MeasurementGraphAction22Action extends ActionSupport {
         Series series = new Series(name);
         List<ReferenceRange> ranges = new ArrayList<>();
         for (Map<String, Serializable> value : values) {
-            addLabValue(series, value, name);
-            addLabReferenceRange(ranges, value, name);
+            Instant collected = collectionTime(value, name);
+            if (collected == null) continue;
+            // The history lookup has already resolved revisions. Keep separate observations even
+            // when a source supplies only the date, or two accessions share a timestamp (#7780).
+            String result = numericResult((String) value.get("result"));
+            if (result != null) series.add(collected.toEpochMilli(), Double.parseDouble(result));
+            addLabReferenceRange(ranges, (String) value.get("range"), collected, name);
         }
+        ranges.sort(Comparator.comparing(ReferenceRange::date));
         SeriesCollection dataset = new SeriesCollection();
         dataset.addSeries(series);
         return MeasurementChart.lines(chartTitle, "Days", units, dataset)
@@ -542,20 +549,9 @@ public class MeasurementGraphAction22Action extends ActionSupport {
                 .withReferenceRanges("Normal Reference Range", ranges);
     }
 
-    private static void addLabValue(Series series, Map<String, Serializable> value, String testName)
-            throws ParseException {
-        String result = numericResult((String) value.get("result"));
-        Day collectionDate = collectionDay(value, testName);
-        if (result != null && collectionDate != null) {
-            series.addOrUpdate(collectionDate, Double.parseDouble(result));
-        }
-    }
-
-    private static void addLabReferenceRange(List<ReferenceRange> ranges, Map<String, Serializable> value,
-                                             String testName) throws ParseException {
-        String range = (String) value.get("range");
-        Day collectionDate = collectionDay(value, testName);
-        if (range == null || !range.contains("-") || collectionDate == null) {
+    private static void addLabReferenceRange(List<ReferenceRange> ranges, String range, Instant collected,
+                                             String testName) {
+        if (range == null || !range.contains("-")) {
             return;
         }
         // A comparison operator marks a single threshold.
@@ -576,7 +572,7 @@ public class MeasurementGraphAction22Action extends ActionSupport {
             throw new GraphDataException(GraphDataException.Problem.REFERENCE_RANGE, testName,
                     "Invalid laboratory reference range", notANumber);
         }
-        ranges.add(new ReferenceRange(collectionDate.getStart(), low, high));
+        ranges.add(new ReferenceRange(collected, low, high));
     }
 
     /** Finds the sole separator in one pass, keeping a bound's leading sign and exponent sign. */
@@ -598,12 +594,12 @@ public class MeasurementGraphAction22Action extends ActionSupport {
         return separator;
     }
 
-    private static Day collectionDay(Map<String, Serializable> value, String testName) throws ParseException {
+    static Instant collectionTime(Map<String, Serializable> value, String testName) {
         // CML and HL7 already supply a normalized Date; LOINC supplies its timestamp as text.
         // Prefer the typed date because the provider's display date may use a different format.
         Serializable normalized = value.get("collDateDate");
         if (normalized instanceof Date observed) {
-            return new Day(observed.toInstant());
+            return observed.toInstant();
         }
         String collectionDate = (String) value.get("collDate");
         if (collectionDate == null && normalized instanceof String observed) {
@@ -615,8 +611,8 @@ public class MeasurementGraphAction22Action extends ActionSupport {
         try {
             // CDS timestamps can carry explicit offsets and nanosecond fractions.
             // Use their instant, just as for a normalized Date supplied by a handler.
-            return new Day(java.time.OffsetDateTime.parse(collectionDate.replace(' ', 'T'),
-                    java.time.format.DateTimeFormatter.ISO_OFFSET_DATE_TIME).toInstant());
+            return java.time.OffsetDateTime.parse(collectionDate.replace(' ', 'T'),
+                    java.time.format.DateTimeFormatter.ISO_OFFSET_DATE_TIME).toInstant();
         } catch (java.time.format.DateTimeParseException ignored) {
             // Offset-free producer formats below still require a strict, full-input match.
         }
@@ -633,8 +629,8 @@ public class MeasurementGraphAction22Action extends ActionSupport {
                     .parseDefaulting(java.time.temporal.ChronoField.SECOND_OF_MINUTE, 0)
                     .toFormatter(java.util.Locale.ROOT).withResolverStyle(java.time.format.ResolverStyle.STRICT);
             // Resolve offset-free wall times with the server zone, including DST gaps as before.
-            return new Day(java.time.LocalDateTime.parse(collectionDate.replace(' ', 'T'), format)
-                    .atZone(java.time.ZoneId.systemDefault()).toInstant());
+            return java.time.LocalDateTime.parse(collectionDate.replace(' ', 'T'), format)
+                    .atZone(java.time.ZoneId.systemDefault()).toInstant();
         } catch (java.time.format.DateTimeParseException invalid) {
             throw new GraphDataException(GraphDataException.Problem.UNREADABLE_DATE, testName,
                     "Unsupported observation date", invalid);
