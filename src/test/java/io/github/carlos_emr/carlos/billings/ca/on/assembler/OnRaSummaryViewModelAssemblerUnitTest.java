@@ -33,6 +33,7 @@ import org.mockito.ArgumentCaptor;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
+import java.util.Properties;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -53,7 +54,7 @@ class OnRaSummaryViewModelAssemblerUnitTest extends CarlosUnitTestBase {
     @SuppressWarnings("unchecked")
     void shouldPassTheObAndColposcopyCodesAsSeparateElements_whenAssemblingASummary() {
         BillingRaReportService report = mock(BillingRaReportService.class);
-        when(report.getProviderListFromRAReport("5")).thenReturn(List.of());
+        when(report.getProviderListFromRAReport("5")).thenReturn(List.of(provider("123456")));
         when(report.getRASummary(eq("5"), any(), anyList(), anyList(), any(Map.class))).thenReturn(List.of());
         OnRaSummaryViewModelAssembler assembler = new OnRaSummaryViewModelAssembler(report);
 
@@ -71,7 +72,7 @@ class OnRaSummaryViewModelAssemblerUnitTest extends CarlosUnitTestBase {
     @SuppressWarnings({"unchecked", "rawtypes"})
     void shouldShowTheObTotal_whenTheReportServiceFindsObClaims() {
         BillingRaReportService report = mock(BillingRaReportService.class);
-        when(report.getProviderListFromRAReport("5")).thenReturn(List.of());
+        when(report.getProviderListFromRAReport("5")).thenReturn(List.of(provider("123456")));
         when(report.getRASummary(eq("5"), any(), anyList(), anyList(), any(Map.class))).thenAnswer(invocation -> {
             Map totals = invocation.getArgument(4);
             totals.put("xml_ob_total", new BigDecimal("12.50"));
@@ -84,5 +85,37 @@ class OnRaSummaryViewModelAssemblerUnitTest extends CarlosUnitTestBase {
 
         assertThat(model.getObTotal()).isEqualByComparingTo("12.50");
         assertThat(model.getCoTotal()).isEqualByComparingTo("3.00");
+    }
+
+    private static Properties provider(String ohip) {
+        Properties row = new Properties();
+        row.setProperty("providerohip_no", ohip);
+        return row;
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void shouldQueryOnlyTheSelectedProvider_whenOpeningOrFilteringTheSummary() {
+        BillingRaReportService report = mock(BillingRaReportService.class);
+        when(report.getProviderListFromRAReport("5"))
+                .thenReturn(List.of(provider(" "), provider("123456"), provider("234567")));
+        OnRaSummaryViewModelAssembler assembler = new OnRaSummaryViewModelAssembler(report);
+
+        for (String choice : new String[]{null, "", "  ", "all", " all "}) {
+            OnRaSummaryViewModel model = assembler.assemble("5", choice);
+            assertThat(model.getSelectedProviderOhip()).isEqualTo("123456");
+            assertThat(model.getProviderOptions()).hasSize(2);
+        }
+        assertThat(assembler.assemble("5", "234567").getSelectedProviderOhip()).isEqualTo("234567");
+        verify(report, times(5)).getRASummary(eq("5"), eq("123456"), anyList(), anyList(), any(Map.class));
+        verify(report).getRASummary(eq("5"), eq("234567"), anyList(), anyList(), any(Map.class));
+    }
+
+    @Test
+    void shouldReturnAnEmptySummary_whenNoProviderHasDetailRows() {
+        BillingRaReportService report = mock(BillingRaReportService.class);
+        OnRaSummaryViewModel model = new OnRaSummaryViewModelAssembler(report).assemble("5", null);
+        assertThat(model.getProviderOptions()).isEmpty();
+        assertThat(model.getSummaryRows()).isEmpty();
     }
 }
