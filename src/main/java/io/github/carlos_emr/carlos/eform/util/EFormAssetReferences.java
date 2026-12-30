@@ -398,7 +398,7 @@ public final class EFormAssetReferences {
         }
     }
 
-    private static boolean isStylesheetRelation(String relation) {
+    static boolean isStylesheetRelation(String relation) {
         for (String token : relation.split("[\\t\\n\\f\\r ]+")) {
             if (Ascii.equalsIgnoreCase("stylesheet", token)) {
                 return true;

@@ -51,15 +51,21 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 public class ProviderAddRole2Action extends ActionSupport {
 
     private final transient SecurityInfoManager securityInfoManager;
-
     private final transient SecRoleDao roles;
     private final transient RoleCatalogueService catalogue;
 
     /** Creates the action with Spring-managed collaborators for Struts. */
     public ProviderAddRole2Action() {
-        securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-        roles = SpringUtils.getBean(SecRoleDao.class);
-        catalogue = SpringUtils.getBean(RoleCatalogueService.class);
+        this(SpringUtils.getBean(SecurityInfoManager.class), SpringUtils.getBean(SecRoleDao.class),
+                SpringUtils.getBean(RoleCatalogueService.class));
+    }
+
+    /** Creates the action with explicit collaborators for dependency injection and testing. */
+    public ProviderAddRole2Action(SecurityInfoManager securityInfoManager, SecRoleDao roles,
+                                  RoleCatalogueService catalogue) {
+        this.securityInfoManager = securityInfoManager;
+        this.roles = roles;
+        this.catalogue = catalogue;
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
@@ -81,7 +87,8 @@ public class ProviderAddRole2Action extends ActionSupport {
         String submit = request.getParameter("submit");
         boolean isSave = "Save".equals(submit);
         boolean canSave = (securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "w", null)
-                || securityInfoManager.hasPrivilege(loggedInInfo, "_admin.userAdmin", "w", null)) && !catalogue.isSiteScoped(loggedInInfo);
+                || securityInfoManager.hasPrivilege(loggedInInfo, "_admin.userAdmin", "w", null))
+                && !catalogue.isSiteScoped(loggedInInfo);
         if (isSave && !canSave) {
             throw new SecurityException("missing required sec object (_admin or _admin.userAdmin)");
         }

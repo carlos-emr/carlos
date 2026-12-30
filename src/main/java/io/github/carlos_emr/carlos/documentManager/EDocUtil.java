@@ -323,6 +323,11 @@ public final class EDocUtil {
         return getDoctypesByStatus(module, new String[]{"A", "H", "I"});
     }
 
+    /** Incoming filing includes H types, but retired types remain available only in the full lookup. */
+    public static List<String> getIncomingDocTypes() {
+        return getDoctypesByStatus("demographic", new String[]{"A", "H"});
+    }
+
     public static ArrayList<String> getActiveDocTypes(String module) {
         return getDoctypesByStatus(module, new String[]{"A"});
     }

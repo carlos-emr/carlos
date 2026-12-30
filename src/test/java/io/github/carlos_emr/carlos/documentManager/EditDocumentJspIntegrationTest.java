@@ -18,6 +18,7 @@ import io.github.carlos_emr.carlos.commn.dao.CtlDocTypeDao;
 import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
 import io.github.carlos_emr.carlos.commn.dao.DocumentExtraReviewerDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
+import io.github.carlos_emr.carlos.commn.model.CtlDocType;
 import io.github.carlos_emr.carlos.commn.model.CtlDocument;
 import io.github.carlos_emr.carlos.commn.model.CtlDocumentPK;
 import io.github.carlos_emr.carlos.commn.model.Document;
@@ -79,6 +80,11 @@ class EditDocumentJspIntegrationTest {
                 .thenReturn(new DocumentReviewService.Baseline("FAKE-content-rev-42", "FAKE-metadata-rev-42"));
         when(REVIEWS.baseline(any(), eq(SOURCE_UNAVAILABLE)))
                 .thenReturn(new DocumentReviewService.Baseline("", "FAKE-metadata-rev-43"));
+        CtlDocType retired = new CtlDocType();
+        retired.setDocType("lab");
+        retired.setStatus("I");
+        CtlDocTypeDao types = mock(CtlDocTypeDao.class);
+        when(types.findByStatusAndModule(new String[]{"A", "H", "I"}, "demographic")).thenReturn(List.of(retired));
         server = JspRenderServer.builder(directory)
                 .jsp(PAGE)
                 .grantRole("doctor", "x")
@@ -86,7 +92,7 @@ class EditDocumentJspIntegrationTest {
                 .bean(DocumentDao.class, documents)
                 .bean(DocumentExtraReviewerDao.class, mock(DocumentExtraReviewerDao.class))
                 .bean(ProviderDataDao.class, mock(ProviderDataDao.class))
-                .bean(CtlDocTypeDao.class, mock(CtlDocTypeDao.class))
+                .bean(CtlDocTypeDao.class, types)
                 .bean(CtlDocClassDao.class, mock(CtlDocClassDao.class))
                 .bean(ProviderDao.class, mock(ProviderDao.class))
                 .start();
@@ -107,6 +113,7 @@ class EditDocumentJspIntegrationTest {
                 .assertOk();
 
         Element form = page.document().selectFirst("form[action$=/documentManager/addEditDocument]");
+        assertThat(only(form, "#docType option[selected]").val()).isEqualTo("lab");
         assertThat(form.attr("method")).isEqualToIgnoringCase("post");
         assertThat(only(form, "input[name=contentRevision]").val()).isEqualTo("FAKE-content-rev-42");
         assertThat(only(form, "input[name=metadataRevision]").val()).isEqualTo("FAKE-metadata-rev-42");
