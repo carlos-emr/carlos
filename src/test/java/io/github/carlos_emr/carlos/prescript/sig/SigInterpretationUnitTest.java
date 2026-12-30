@@ -22,6 +22,10 @@
  */
 package io.github.carlos_emr.carlos.prescript.sig;
 
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.List;
+
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
@@ -30,6 +34,195 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Tag("unit")
 @Tag("prescription")
 class SigInterpretationUnitTest {
+
+    @Test
+    void shouldCompareTheTypedFillWithAnExactTotal_whenOnlyOnePhaseRepeats() {
+        ProductContext product = ProductContext.ofForm("TABLET");
+        String course = "1 tab daily x 2 days, 1 day off x 3 cycles then 1 tab daily x 6 days.";
+        String exact = course + " Dispense 12 tablets.";
+        assertThat(SigParser.parse(exact, product, BigDecimal.valueOf(4)).saveBlocker())
+                .isEqualTo(SigClarification.DISPENSING);
+        assertThat(SigParser.parse(exact, product, BigDecimal.valueOf(12)).saveBlocker()).isNull();
+        ParsedSig range = SigParser.parse(course + " Dispense 10-12 tablets.", product, BigDecimal.TEN);
+        assertThat(range.saveBlocker()).isNull();
+
+        String conflict = "1 tab morning x 5 days and 1 tab night x 2 days, rest day 3, "
+                + "repeat this cycle twice more. Dispense 21 tablets.";
+        ParsedSig disputed = SigParser.parse(conflict, product, BigDecimal.valueOf(21));
+        assertThat(disputed.suggestedQuantityText()).isEmpty();
+        assertThat(disputed.unreadText()).contains("rest day 3");
+    }
+
+    @Test
+    void shouldDistinguishStepCountsFromTheCourseTotal_whenCheckingAQuantity() {
+        ProductContext product = ProductContext.ofForm("TABLET");
+        String phases = "1 tab daily x 2 days (2 tablets) then 1 tab daily x 6 days (6 tablets)";
+        assertThat(SigParser.parse(phases, product, BigDecimal.valueOf(8)).suggestedQuantityText())
+                .isEqualTo("8");
+        String mismatched = "1 tab daily x 2 days (1 tablet) then 1 tab daily x 6 days. Dispense 8 tablets.";
+        assertThat(SigParser.parse(mismatched, product, BigDecimal.valueOf(8)).saveBlocker())
+                .isEqualTo(SigClarification.DISPENSING);
+    }
+
+    @Test
+    void shouldCheckTheDropTotalAcrossEveryPhase_onlyForADispensedProduct() {
+        String sig = "1 drop in each eye daily x 2 days, rest day 3, repeat this cycle twice more "
+                + "then 1 drop in each eye daily x 6 days (12 drops total)";
+        ProductContext drops = ProductContext.ofForm("OPHTHALMIC SOLUTION");
+        ProductContext note = new ProductContext("OPHTHALMIC SOLUTION", "", "", "", true, "");
+        assertThat(SigParser.parse(sig, drops).saveBlocker()).isEqualTo(SigClarification.COURSE);
+        ParsedSig annotation = SigParser.parse(sig, note);
+        assertThat(annotation.saveBlocker()).isNull();
+        assertThat(annotation.suggestedQuantityText()).isEmpty();
+        String beside = "1 drop in each eye BID x 7 days (14 drops total)";
+        assertThat(SigParser.parse(beside, note, BigDecimal.valueOf(14)).saveBlocker()).isNull();
+        assertThat(SigParser.parse(beside, drops, BigDecimal.valueOf(14)).saveBlocker())
+                .isEqualTo(SigClarification.COURSE);
+        String stepCount = "1 drop in the left eye BID x 2 days (4 drops) then 1 drop daily x 3 days (5 drops)";
+        assertThat(SigParser.parse(stepCount, drops, BigDecimal.valueOf(5)).saveBlocker())
+                .isEqualTo(SigClarification.COURSE);
+    }
+
+    @Test
+    void shouldCheckEveryActiveLength_whenANumberedRestDayClosesTheCourse() {
+        String end = " and 1 tab night x 2 days, rest day 3, repeat this cycle twice more";
+        ParsedSig matching = SigParser.parse("1 tab morning x 2 days" + end, ProductContext.EMPTY);
+        assertThat(matching.suggestedQuantityText()).isEqualTo("12");
+        assertThat(matching.duration()).isEqualTo("9");
+        for (String first : new String[]{"1 tab morning x 5 days", "1 tab morning x 1 day"}) {
+            String sig = first + end;
+            ParsedSig conflict = SigParser.parse(sig, ProductContext.EMPTY);
+            assertThat(conflict.suggestedQuantityText()).as(sig).isEmpty();
+            assertThat(conflict.unreadText()).as(sig).contains("rest day 3");
+            assertThat(SigParser.lengthCoveredBy(sig, ProductContext.EMPTY, BigDecimal.valueOf(21))).isNull();
+        }
+    }
+
+    @Test
+    void shouldDistinguishProductSwitchesFromUnfinishedSteps_afterTheLastRepeat() {
+        String start = "1 tab daily x 2 days, 1 day off x 3 cycles then ";
+        ParsedSig switched = SigParser.parse(start + "switch to Lasix", ProductContext.EMPTY);
+        assertThat(switched.suggestedQuantityText()).isEqualTo("6");
+        assertThat(switched.duration()).isEqualTo("9");
+        for (String last : new String[]{"switch", "switch to daily", "switch to Lasix 20", "as discussed"}) {
+            ParsedSig unclear = SigParser.parse(start + last, ProductContext.EMPTY);
+            assertThat(unclear.suggestedQuantityText()).as(last).isEmpty();
+            assertThat(unclear.unreadText()).as(last).contains("then");
+        }
+    }
+
+    @Test
+    void shouldRequireTheCompleteRestPattern_beforeRepeatingAnotherPhase() {
+        String dose = "1 tab daily x 2 days, ";
+        String next = " then 1 tab daily x 5 days";
+        for (String repeat : new String[]{"rest 1 day, repeat this cycle twice more",
+                "rest for 1 day, repeat the cycle twice more"}) {
+            assertThat(SigParser.parse(dose + repeat + next, ProductContext.EMPTY)
+                    .suggestedQuantityText()).as(repeat).isEqualTo("11");
+        }
+        for (String repeat : new String[]{"repeat this cycle twice more", "repeat the course twice more",
+                "rest day off, repeat this cycle twice more",
+                "rest day 3, repeat the cycle three more", "rest day 3, repeat this course twice more",
+                "1 day off, repeat this dose twice more", "repeat this dose twice more",
+                "then 1 tab daily days 1-2, rest day 3, repeat this cycle twice more"}) {
+            assertThat(SigParser.parse(dose + repeat + next, ProductContext.EMPTY)
+                    .suggestedQuantityText()).as(repeat).isEmpty();
+        }
+        assertThat(SigParser.parse("1 tab daily days 2-3, rest day 3, repeat the cycle twice more" + next,
+                ProductContext.EMPTY).suggestedQuantityText()).isEmpty();
+    }
+
+    @Test
+    void shouldKeepTheRefillOrderSeparate_fromRepeatedTreatmentDays() {
+        ProductContext product = ProductContext.ofForm("TABLET");
+        String directions = "1 tab daily x 2 days, 1 day off x 3 cycles then 1 tab daily x 6 days.";
+        String order = directions + " Dispense 4 tablets with 2 refills.";
+        BigDecimal fill = BigDecimal.valueOf(4);
+        BigDecimal days = BigDecimal.valueOf(15);
+        assertThat(SigParser.confirmsRefillOrder(order, product, fill, 2, days)).isTrue();
+        assertThat(SigParser.confirmsRefillOrder(order, product, fill, 2, BigDecimal.valueOf(12))).isFalse();
+        assertThat(SigParser.confirmsRefillOrder(directions + " Dispense 5 tablets with 2 refills.",
+                product, BigDecimal.valueOf(5), 2, days)).isFalse();
+    }
+
+    @Test
+    void shouldRequireOneFixedOrder_whenCheckingAPerFillAmountAgainstAllCycles() {
+        ProductContext product = ProductContext.ofForm("TABLET");
+        ProductForm form = ProductForm.of(product);
+        ProductStrength strength = ProductStrength.of(product);
+        SigTokens tokens = SigLexer.tokenize("1 tab daily x 2 days, 1 day off x 3 cycles");
+        List<SigPhrase> course = SigPhraseParser.parse(tokens, form);
+        ExactAmount fill = ExactAmount.of(2);
+        BigDecimal days = BigDecimal.valueOf(9);
+        SigPhrase.Dispensed order = new SigPhrase.Dispensed(fill, fill, DoseUnit.TABLET, false);
+        assertThat(SigAnswerComposer.confirmsRefillOrder(tokens, SigStepComposer.compose(course),
+                product, form, strength, fill, 2, days)).isFalse();
+        for (SigPhrase.Dispensed count : List.of(order.besideAStep(),
+                new SigPhrase.Dispensed(ExactAmount.ONE, fill, DoseUnit.TABLET, false),
+                new SigPhrase.Dispensed(fill, ExactAmount.of(3), DoseUnit.TABLET, false),
+                new SigPhrase.Dispensed(fill, fill, DoseUnit.DROP, false))) {
+            List<SigPhrase> phrases = new ArrayList<>(course);
+            phrases.add(count);
+            assertThat(SigAnswerComposer.confirmsRefillOrder(tokens, SigStepComposer.compose(phrases),
+                    product, form, strength, fill, 2, days)).as(count.toString()).isFalse();
+        }
+        for (SigPhrase qualifier : List.of(new SigPhrase.AsNeeded(false), new SigPhrase.OnOccasion(),
+                new SigPhrase.Doubtful(SigDoubt.BOUNDARY_WORDS, "then"))) {
+            List<SigPhrase> phrases = new ArrayList<>(course);
+            phrases.add(1, qualifier);
+            phrases.add(order);
+            assertThat(SigAnswerComposer.confirmsRefillOrder(tokens, SigStepComposer.compose(phrases),
+                    product, form, strength, fill, 2, days)).as(qualifier.toString()).isFalse();
+        }
+    }
+
+    @Test
+    void shouldWithholdACourseWideCount_whenAnotherTreatmentPhraseFollowsIt() {
+        List<SigPhrase> first = SigPhraseParser.parse(SigLexer.tokenize("1 tab daily x 2 days"),
+                ProductForm.of("TABLET"));
+        Course days = Course.of(ExactAmount.of(5), 1);
+        for (SigPhrase next : List.of(first.getFirst(), days, new SigPhrase.DayHeader(days), Schedule.everyDays(1))) {
+            List<SigPhrase> phrases = new ArrayList<>(first);
+            phrases.add(new SigPhrase.Cycles(3));
+            phrases.add(new SigPhrase.Joint(SigPhrase.Link.THEN));
+            phrases.add(next);
+            assertThat(SigStepComposer.compose(phrases).doubts()).as(next.toString())
+                    .extracting(SigPhrase.Doubtful::why).contains(SigDoubt.LENGTH_OPEN);
+        }
+    }
+
+    @Test
+    void shouldRequireASingleScheduledPhase_whenBindingACycleCount() {
+        String next = " then 1 tab daily x 5 days";
+        String repeat = ", 1 day off x 3 cycles";
+        for (String phase : new String[]{"1 tab x 2 days", "1 tab every other day x 2 days",
+                "1 tab daily", "1 tab daily x 2 doses", "1 tab daily x 2 nights",
+                "1 tab daily prn x 2 days", "1 tab daily x 1.5 days",
+                "1 tab daily x 2 days then 1 tab daily x 4 days"}) {
+            assertThat(SigParser.parse(phase + repeat + next, ProductContext.EMPTY).suggestedQuantityText())
+                    .as(phase).isEmpty();
+        }
+        assertThat(SigParser.parse("1 tab every morning x 2 days" + repeat + next, ProductContext.EMPTY)
+                .suggestedQuantityText()).isEqualTo("11");
+        String on = "1 tab daily x 2 days, 1 day off repeat every ";
+        assertThat(SigParser.parse(on + "3 days for 12 weeks", ProductContext.EMPTY)
+                .suggestedQuantityText()).isEqualTo("56");
+        assertThat(SigParser.parse(on + "7 days for 12 weeks", ProductContext.EMPTY)
+                .suggestedQuantityText()).isEmpty();
+        String missingRest = "1 tab daily x 2 days, repeat this course every 7 days for 4 weeks";
+        assertThat(SigParser.parse(missingRest, ProductContext.EMPTY).suggestedQuantityText()).isEmpty();
+    }
+
+    @Test
+    void shouldCheckTheNumberedRestDay_whenTheActiveLengthIsWrittenInDays() {
+        String next = ", repeat this cycle twice more then 1 tab daily x 5 days";
+        for (String unclear : new String[]{"1 tab daily x 2 days, rest day 4",
+                "1 tab daily days 1-2, rest 3", "1 tab daily x 2 days, rest day three or four",
+                "1 tab daily x 3 cycles x 2 days, rest day 3"}) {
+            assertThat(SigParser.parse(unclear + next, ProductContext.EMPTY).suggestedQuantityText())
+                    .as(unclear).isEmpty();
+        }
+    }
 
     @Test
     void shouldBoundOnlyAnIdentifiableDose_whenAskedToHoldOneDay() {
@@ -162,6 +355,7 @@ class SigInterpretationUnitTest {
         String cycle = "1 tab daily days 1-2, rest day 3, repeat this cycle twice more";
         for (String start : new String[]{cycle, "1 tab daily x 2 days, 1 day off x 3 cycles",
                 "1 tab daily x 2 days then 1 day off x 3 cycles",
+                "1 tab daily x 2 days, rest day 3, repeat this cycle twice more",
                 "1 tab daily x 2 days, 1 day off, repeat this cycle twice more"}) {
             for (String link : new String[]{". Then ", " then ", ", then "}) {
                 String next = start + link + "1 tab daily";
@@ -199,7 +393,6 @@ class SigInterpretationUnitTest {
                 .isEqualTo(new SigParser.Length("8", "D"));
         assertThat(SigParser.lengthCoveredBy(sig, ProductContext.EMPTY, java.math.BigDecimal.valueOf(5))).isNull();
     }
-
 
     @Test
     void shouldWithholdAnUnresolvedOrdinalEnd_evenWithoutAnExplicitThen() {

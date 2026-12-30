@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/Course.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 33,
+    "executableLines": 34,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "15cf41ffea263fdfd62eee88940ff6794a97faa5"
+    "sourceBlob": "a1739734f1a448f36723c71b1ed1d883a5e8d33c"
   },
-  "evidenceSha256": "7e780ba30b1d5313dfba520bbc4475ef98720ad3981e121523285bb252c704d1"
+  "evidenceSha256": "a8650ea86e4506cb9f2fcf0a766bb97c6180ab8c397657ed8474b234abc666c0"
 }

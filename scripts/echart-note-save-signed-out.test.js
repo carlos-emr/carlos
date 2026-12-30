@@ -320,6 +320,22 @@ test('Sign & Save asks the session heartbeat without following a redirect, then 
   assert.deepEqual(h.alerts, []);
 });
 
+test('a failed submission after the heartbeat is reported once and never retried', async () => {
+  const h = harness();
+  let attempts = 0;
+  h.entryForm.submit = () => {
+    attempts++;
+    throw new Error('submission failed');
+  };
+  signAndSave(h);
+  await settled();
+  assert.equal(attempts, 1);
+  assert.equal(h.timers[0].cleared, true);
+  assert.equal(h.editor.disabled, false);
+  assert.equal(h.editor.value, TYPED);
+  assert.deepEqual(h.alerts, [h.context.savingNoteError]);
+});
+
 test('while the sign-in check runs, autosave is paused and the note controls and toolbar wait', async () => {
   let answer;
   const h = harness(() => new Promise(resolve => { answer = resolve; }));

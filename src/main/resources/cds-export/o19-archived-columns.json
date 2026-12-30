@@ -120,6 +120,9 @@
     "teleplan_html_practitioners",
     "teleplan_msp_practitioners"
   ],
+  "billing_on_item": [
+    "status_before_bill_delete"
+  ],
   "consentType": [
     "providerNo",
     "remoteEnabled"

@@ -17700,9 +17700,11 @@
       ]
     },
     "src/main/webapp/js/newCaseManagementView.js": {
-      "reason": "A failed or superseded signing action leaves the next ordinary encounter save unsigned. Successful deferred signing retains its own flags. The script reads from the rendered tag to show the localized warning for a save interrupted by sign-in.",
+      "reason": "A failed or superseded signing action leaves the next ordinary encounter save unsigned. Successful deferred signing retains its own flags. The script reads from the rendered tag to show the localized warning for a save interrupted by sign-in. A failed submission is never repeated. Chart autocomplete uses template callbacks and reads form and popup arguments as data.",
       "tests": [
         "scripts/echart-note-save-signed-out.test.js",
+        "scripts/echart-autosave-status.test.js",
+        "scripts/echart-template-dispatch.test.js",
         "src/test/java/io/github/carlos_emr/carlos/casemgmt/web/EncounterLayoutSessionEndedMessageJspIntegrationTest.java",
         "scripts/chart-downloads.test.js"
       ],

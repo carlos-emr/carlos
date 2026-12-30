@@ -480,7 +480,21 @@ first_login_reset() {
 drugref_smoke() {
   local rc=0 log="$LOG_DIR/drugref-smoke.log"
   say "checking DrugRef and prescribing with the new password"
-  in_container ". /root/suite-env.sh && node scripts/drugref-update-playwright-checks.js" >"$log" 2>&1 || rc=$?
+  # stage_fixtures restarted Tomcat after carlos-ctl check. DrugRef builds its
+  # Hibernate session factory on the first XML-RPC call, which can outlast
+  # RxDrugRef's five-second verify deadline. Wait for that read-only call once.
+  # Playwright still verifies the date, status and actual prescribing results.
+  in_container '
+    set -o pipefail
+    if ! curl --noproxy "*" -fsS --max-time 60 -H "Content-Type: text/xml" \
+        --data "<methodCall><methodName>getLastUpdateTime</methodName><params/></methodCall>" \
+        http://127.0.0.1:18080/drugref2/DrugrefService \
+        | xmllint --nonet --xpath "/methodResponse/params/param/value" - >/dev/null; then
+      echo "FAIL DrugRef readiness after fixture restart"
+      exit 1
+    fi
+    . /root/suite-env.sh && node scripts/drugref-update-playwright-checks.js
+  ' >"$log" 2>&1 || rc=$?
   if [ "$rc" = 2 ] && [ "$INSTALL_DEMO_DATA" = false ] && grep -q '^SKIP drugref-update -- no active patient' "$log"; then
     say "SKIP prescribing: no active patient fixture; see $log"
   elif [ "$rc" != 0 ]; then
