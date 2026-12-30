@@ -176,3 +176,44 @@ test('eform_page_jquery.js leaves the name unset on a page without jQuery', () =
   vm.runInContext(capture, vm.createContext(window));
   assert.equal('__carlosEformJQuery' in window, false);
 });
+
+test('letter paperclip ignores delegate order but blocks changed or repeated attachments', () => {
+  const inputs = [
+    { name: 'labNo', value: 'HL7:7' },
+    { name: 'labNo', value: 'MDS:7' },
+    { name: 'docNo', value: '7' },
+    // Distinct pairs can have the same comma-joined representation.
+    { name: 'custom', value: 'a,b' },
+    { name: 'custom,a', value: 'b' },
+  ];
+  const fields = {
+    tdAttachedDocs: {}, demographicNo: { value: '1' }, fdid: { value: '2' },
+    context: { value: '/carlos' }, error: { value: 'false' },
+    attachDocumentList: { querySelectorAll: () => inputs },
+  };
+  const opened = [];
+  const alerts = [];
+  const window = { popupEformUpload() {}, fetchAttached() {}, open: url => opened.push(url) };
+  const context = vm.createContext({
+    window, alert: message => alerts.push(message),
+    document: { getElementById: id => fields[id], querySelector: () => null },
+    fetch: async () => ({ ok: true, text: async () => '' }),
+    DOMPurify: { sanitize: html => html },
+  });
+  vm.runInContext(slice('function installLetterAttachments()', 'function addEFormAttachments()'), context);
+  context.installLetterAttachments();
+
+  inputs.reverse();
+  window.popupEformUpload();
+  assert.deepEqual(opened, ['/carlos/eform/attachEform?demo=1&requestId=2']);
+  assert.deepEqual(alerts, []);
+
+  inputs.push({ name: 'docNo', value: '7' });
+  window.popupEformUpload();
+  inputs.pop();
+  inputs.find(input => input.value === 'HL7:7').value = 'MDS:7';
+  window.popupEformUpload();
+  assert.equal(opened.length, 1);
+  assert.equal(alerts.length, 2);
+  for (const message of alerts) assert.match(message, /Save your toolbar attachment changes/);
+});

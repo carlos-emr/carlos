@@ -167,7 +167,8 @@ async function checkLetter(context, recorder, cancellation, fid, isImport) {
     const posted = new URLSearchParams(saved.request().postData());
     assert(saved.ok() && posted.get('requestId') === fdid && posted.get('demoNo') === config.demographicNo, 'Wrong attachment POST');
     assert(refresh.ok() && new URL(refresh.url()).searchParams.get('requestId') === fdid, 'Wrong sidebar refresh');
-    const visibleDoc = page => page.locator('#tdAttachedDocs .doc', {hasText: new RegExp('^Doc #' + selectedDocValue + '$')});
+    const visibleDoc = page => page.locator('#tdAttachedDocs .doc')
+      .and(page.getByText(`Doc #${selectedDocValue}`, {exact: true}));
     await visibleDoc(addPage).waitFor();
     assert(await token.inputValue() !== originalToken, 'Next save would reuse a stale attachment snapshot');
     assert(count() === '1', 'Expected exactly one active document');
