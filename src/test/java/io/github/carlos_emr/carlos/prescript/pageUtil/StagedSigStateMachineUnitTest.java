@@ -81,6 +81,61 @@ class StagedSigStateMachineUnitTest {
     }
 
     @Test
+    void shouldClearAStaleSupplyAndPreserveManualUnits_whenTheProductEvidenceChanges() {
+        Prescription card = newTabletCard("Coversyl", "5 mg", null);
+        String dose = " 5 milligrammes 1 comprimé le matin pendant 3 mois";
+        editDirections(card, "Coversyl" + dose);
+        assertThat(card.getDispenseQuantityText()).isEqualTo("90");
+        editDirections(card, "Corvasal Coversyl" + dose);
+        assertThat(card.getDispenseQuantityText()).isEmpty();
+        assertThat(card.getTakeMax()).isZero();
+        assertThat(card.getFrequencyCode()).isEmpty();
+        assertThat(StagedSigNoticeFormatter.notice(card, request)).contains("Corvasal Coversyl");
+        editQuantity(card, "90");
+        Prescription selected = StagedSigCalculator.applyProductChange(card, "Corvasal 5 mg");
+        assertThat(selected.getDispenseQuantityText()).isEqualTo("90");
+        assertThat(selected.getTakeMin()).isZero();
+
+        Prescription liquid = newTabletCard("Risperdal", "1 mg/ml", null);
+        liquid.setDrugForm("ORAL SOLUTION");
+        String label = "flacon de 60 ml 1 ml par jour pendant 3 semaines";
+        editDirections(liquid, label);
+        assertThat(liquid.getDispenseQuantityText()).isEqualTo("21");
+        editQuantity(liquid, "1 bottle");
+        editDirections(liquid, label.replace("3 semaines", "4 semaines"));
+        assertThat(liquid.getDispenseQuantityText()).isEqualTo("1 bottle");
+        assertThat(liquid.getTakeMax()).isEqualTo(1);
+    }
+
+    @Test
+    void shouldKeepTheWrittenSteps_whenReopeningTheLegacyPreview() {
+        for (String text : new String[]{"1 tab each morning days 1-3. Also 1 at night days 2-4",
+                "1 comprimé matin midi et soir le premier jour puis 1 comprimé matin et soir le deuxième jour "
+                        + "puis à partir du troisième jour 1 comprimé par jour pour un total de 10 jours"}) {
+            Prescription card = newTabletCard("TEST", "10 mg", null);
+            editDirections(card, text);
+            String quantity = card.getDispenseQuantityText();
+            var stored = io.github.carlos_emr.carlos.prescript.util.RxUtil.readStoredDirections(card);
+            assertThat(LegacySigPreviewService.legacyEditorView(card, stored, request).canRedrawFromFields()).isFalse();
+            assertThat(card.getSpecial()).isEqualTo(text);
+            assertThat(card.getDispenseQuantityText()).isEqualTo(quantity).isNotBlank();
+        }
+    }
+
+    @Test
+    void shouldKeepASeparateInitialFill_whenTheRenewalTextChanges() {
+        Prescription card = newTabletCard("Montelukast", "4 mg", null);
+        card.setDrugForm("SACHET");
+        editDirections(card, "1 sachet le soir 1 mois à renouveler 1 fois");
+        assertThat(card.getDispenseQuantityText()).isEqualTo("30");
+        editDirections(card, "1 sachet le soir 1 mois à renouveler 3 fois");
+        assertThat(card.getDispenseQuantityText()).isEqualTo("30");
+        assertThat(card.getDurationUnit()).isEqualTo("M");
+        assertThat(card.getDuration()).isEqualTo("1");
+        assertThat(card.getRepeat()).isZero();
+    }
+
+    @Test
     void shouldKeepTheTimeBasedMitte_whenRenewingWithADailyRange() {
         Prescription renewal = newTabletCard("PERCOCET", "5 mg/325 mg", null);
         renewal.setSpecial("Percocet 1 tab po 6 times per day - may release today");
