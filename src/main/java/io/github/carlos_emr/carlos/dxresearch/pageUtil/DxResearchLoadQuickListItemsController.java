@@ -45,7 +45,9 @@ import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.dxresearch.bean.dxQuickListItemsHandler;
 import io.github.carlos_emr.carlos.dxresearch.util.dxResearchCodingSystem;
 
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.server.ResponseStatusException;
 
 @PageController
 public class DxResearchLoadQuickListItemsController extends PageSupport {
@@ -60,7 +62,7 @@ public class DxResearchLoadQuickListItemsController extends PageSupport {
         // CWE-501: validate quickListName at trust boundary -- reject control chars and excessive length
         if (quickListName == null || quickListName.isEmpty() || quickListName.length() > 100
                 || !quickListName.matches("[^\\p{Cntrl}]+")) {
-            throw new RuntimeException("Invalid quick list name");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         }
 
         dxResearchCodingSystem codingSys = new dxResearchCodingSystem();

@@ -46,9 +46,12 @@ import io.github.carlos_emr.carlos.commn.model.AbstractCodeSystemModel;
 import io.github.carlos_emr.carlos.commn.model.QuickList;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
+import org.apache.commons.lang3.EnumUtils;
+import org.springframework.http.HttpStatus;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Struts2 action for adding or removing diagnosis research codes from a provider's quick list.
@@ -115,6 +118,9 @@ public class DxResearchUpdateQuickListController extends PageSupport {
 
     private boolean doAdd(DxResearchUpdateQuickListForm form,
             PageMessages messages, String quickListName, String codingSystem, String curUser) {
+        if (!EnumUtils.isValidEnum(AbstractCodeSystemDao.codingSystem.class, codingSystem)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        }
         boolean valid = true;
         String[] xml_research = form.getXmlResearch();
         AbstractCodeSystemDao<AbstractCodeSystemModel<?>> dao = codeSystemDaoResolver.resolve(codingSystem);
