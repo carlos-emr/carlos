@@ -489,6 +489,8 @@ The guide [Checking prescription quantities](rx/prescribing-quantities.md) shows
 
 ## Part 2. For developers
 
+For proposed rules and unscored cases, see [Which dose does a phrase modify?](rx/sig-interpretation.md). Keep these design examples separate from the tested behaviour on this page.
+
 ### Where things are
 
 | What | Where |

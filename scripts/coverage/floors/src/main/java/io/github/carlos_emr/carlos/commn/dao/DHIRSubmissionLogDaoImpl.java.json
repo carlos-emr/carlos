@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/DHIRSubmissionLogDaoImpl.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 19,
+    "executableLines": 30,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "2c30d7fc74289ef075ba7e6792fdb13a02a58f23"
+    "sourceBlob": "fde5e8a97d3e00cf2776b779537cfa8d5aee2e0c"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "a034b26831e2679c04b7834cc0dc57706edea0e6fff53cdb3d5f9abfee38f5c8"
 }

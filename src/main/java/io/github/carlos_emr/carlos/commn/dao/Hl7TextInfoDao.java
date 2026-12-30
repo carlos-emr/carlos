@@ -135,6 +135,20 @@ public interface Hl7TextInfoDao extends AbstractDao<Hl7TextInfo>, CdsExportPatie
      */
     List<VersionCandidate> findVersionCandidatesByLabIds(Collection<Integer> labNos);
 
+    /** The chart only collapses visible versions. Group by database equality, including collation. */
+    record ChartVersion(Hl7TextInfo info, Long feedGroup, Long accessionCount, Long fillerCount) { }
+
+    /**
+     * Read chart rows in display chain order. The feed group, accession count and filler
+     * count cover only the supplied visible IDs. A count of one says nothing about hidden
+     * siblings, so these rows cannot establish a complete history for filing.
+     *
+     * @param visibleIds {@code Collection<Integer>} of visible HL7 report numbers
+     * @return {@code List<ChartVersion>} with one entry per matching information row
+     * @since 2026-12-29
+     */
+    List<ChartVersion> findChartVersions(Collection<Integer> visibleIds);
+
     /** Reports with multiple nonempty accession rows require the original per-report join. */
     List<Integer> findLabIdsWithMultipleVersionRows(Collection<Integer> labNos);
 

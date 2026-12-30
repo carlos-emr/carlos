@@ -1465,6 +1465,14 @@
     "integrity" : "sha512:YzCO/D8zNoQZjDkdoSSlCkP+SG0Wx0NiFdTGJFHwWmcOhw5iY1gQFD6QacjLRz9Y6JT2FLaEqYmguG2z0OOjjg==",
     "classifier" : "jakarta"
   }, {
+    "groupId" : "org.fhir",
+    "artifactId" : "ucum",
+    "version" : "1.0.9",
+    "scope" : "test",
+    "type" : "jar",
+    "optional" : false,
+    "integrity" : "sha512:P+lWnqNgzWgwjRwFkYLnNGuuBuby1fyo2b8PPJOX5AVwAOWBt9NFEBrMq9DQG5i9r0xdGCuxl88s8xHQonWvDw=="
+  }, {
     "groupId" : "org.flywaydb",
     "artifactId" : "flyway-core",
     "version" : "13.12.0",

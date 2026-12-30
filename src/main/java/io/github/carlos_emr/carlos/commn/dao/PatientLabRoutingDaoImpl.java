@@ -375,7 +375,7 @@ public class PatientLabRoutingDaoImpl extends AbstractDaoImpl<PatientLabRouting>
     }
 
     @Override
-    public Map<Integer, Integer> findFirstDemographicNosByLabTypeAndLabNos(
+    public Map<Integer, Set<Integer>> findDemographicNosByLabTypeAndLabNos(
             String labType, Collection<Integer> labNos) {
         if (labType == null || labNos == null || labNos.isEmpty()) {
             return Collections.emptyMap();
@@ -384,9 +384,9 @@ public class PatientLabRoutingDaoImpl extends AbstractDaoImpl<PatientLabRouting>
         if (distinctIds.isEmpty()) {
             return Collections.emptyMap();
         }
-        Map<Integer, Integer> firstDemoByLabNo = new HashMap<>();
-        Set<Integer> conflicting = new HashSet<>();
-        final int batchSize = 500;
+        Map<Integer, Set<Integer>> owners = new HashMap<>();
+        // Only two integers per distinct route, no message bodies or report entities.
+        final int batchSize = 2_000;
         for (int start = 0; start < distinctIds.size(); start += batchSize) {
             List<Integer> batch = distinctIds.subList(start, Math.min(start + batchSize, distinctIds.size()));
             List<Object[]> rows = entityManager.createQuery(
@@ -397,22 +397,26 @@ public class PatientLabRoutingDaoImpl extends AbstractDaoImpl<PatientLabRouting>
                     .setParameter("labNos", batch)
                     .getResultList();
             for (Object[] row : rows) {
-                Integer labNo = (Integer) row[0];
-                if (firstDemoByLabNo.containsKey(labNo)) {
-                    conflicting.add(labNo);
-                } else {
-                    firstDemoByLabNo.put(labNo, (Integer) row[1]);
-                }
+                owners.computeIfAbsent((Integer) row[0], ignored -> new HashSet<>()).add((Integer) row[1]);
             }
         }
+        return owners;
+    }
 
-        // The legacy lookup has no ordering. A different index can put a zero route before
-        // an older patient route, so only use the projection when all routes agree.
-        for (Integer labNo : conflicting) {
-            firstDemoByLabNo.remove(labNo);
-            Optional.ofNullable(findDemographics(labType, labNo))
-                    .ifPresent(route -> firstDemoByLabNo.put(labNo, route.getDemographicNo()));
-        }
+    @Override
+    public Map<Integer, Integer> findFirstDemographicNosByLabTypeAndLabNos(
+            String labType, Collection<Integer> labNos) {
+        Map<Integer, Integer> firstDemoByLabNo = new HashMap<>();
+        findDemographicNosByLabTypeAndLabNos(labType, labNos).forEach((labNo, owners) -> {
+            // The legacy lookup has no ordering. A different index can put a zero route before
+            // an older patient route, so only use the projection when all routes agree.
+            if (owners.size() == 1) {
+                firstDemoByLabNo.put(labNo, owners.iterator().next());
+            } else {
+                Optional.ofNullable(findDemographics(labType, labNo))
+                        .ifPresent(route -> firstDemoByLabNo.put(labNo, route.getDemographicNo()));
+            }
+        });
         return firstDemoByLabNo;
     }
 

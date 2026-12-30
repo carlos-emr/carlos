@@ -32,6 +32,7 @@
 package io.github.carlos_emr.carlos.commn.dao;
 
 import java.util.List;
+import java.util.Set;
 
 import io.github.carlos_emr.carlos.commn.model.CVCMapping;
 
@@ -46,6 +47,9 @@ public interface CVCMappingDao extends AbstractDao<CVCMapping>, CdsExportPatient
      * choice, with the requested name preferred. Preserve conflicts for review.
      */
     List<CVCMapping> findMultipleByOscarName(String oscarName);
+
+    /** Current and retired type names with conflicting codes or preferences in the clinic catalogue. */
+    Set<String> findAmbiguousPreventionTypes();
 
     /** For interactive prevention selection, use aliases only if the candidates agree. */
     default CVCMapping findByPreventionType(String oscarName) {

@@ -32,6 +32,7 @@
 package io.github.carlos_emr.carlos.prevention;
 
 import java.util.*;
+import java.util.function.Function;
 
 import jakarta.annotation.Nonnull;
 
@@ -68,7 +69,7 @@ public class PreventionData {
         // prevent instantiation
     }
 
-    private static PreventionSourceUnavailableException sourceUnavailable(Exception failure) {
+    static PreventionSourceUnavailableException sourceUnavailable(Exception failure) {
         if (failure instanceof PreventionSourceUnavailableException alreadyReported) {
             // One reader calling another (the extension lookup reads each record by id): the
             // failure was wrapped and logged where it happened, so it is passed on as it is.
@@ -98,7 +99,7 @@ public class PreventionData {
                 : partialDateDao.getFormat(PartialDate.PREVENTION, prevention.getId(), PartialDate.PREVENTION_PREVENTIONDATE));
     }
 
-    private static Map<Integer, String> formatsOf(List<Prevention> preventions) {
+    static Map<Integer, String> formatsOf(List<Prevention> preventions) {
         if (preventions == null || preventions.isEmpty()) {
             return Map.of();
         }
@@ -231,14 +232,14 @@ public class PreventionData {
      * for the screens and the printout, and is not written back.
      */
     public static Map<String, String> getPreventionKeyValues(String preventionId) {
-        Map<String, String> h = new HashMap<String, String>();
-
         if (preventionId == null || preventionId.isEmpty()) {
-            return h;
+            return new HashMap<>();
         }
+        return extensionValues(preventionExtDao.findByPreventionId(Integer.valueOf(preventionId)));
+    }
 
-        List<PreventionExt> preventionExts = preventionExtDao.findByPreventionId(Integer.valueOf(preventionId));
-
+    static Map<String, String> extensionValues(List<PreventionExt> preventionExts) {
+        Map<String, String> h = new HashMap<>();
         if (preventionExts != null) {
             for (PreventionExt preventionExt : preventionExts) {
                 h.put(preventionExt.getkeyval(), preventionExt.getVal());
@@ -433,7 +434,7 @@ public class PreventionData {
     }
 
     /** Oldest first, as {@code PreventionDao.findByTypeAndDemoNo} orders one type's rows. */
-    private static final Comparator<Prevention> OLDEST_FIRST = Comparator
+    static final Comparator<Prevention> OLDEST_FIRST = Comparator
             .comparing(Prevention::getPreventionDate, Comparator.nullsFirst(Comparator.naturalOrder()))
             .thenComparing(Prevention::getId, Comparator.nullsFirst(Comparator.naturalOrder()));
 
@@ -558,8 +559,7 @@ public class PreventionData {
      * {@link #getPreventionData(LoggedInInfo, String, Integer)} does, for a date of birth the
      * caller has already looked up. It makes no privilege check of its own, so it stays
      * package-private, and its name says so: call it only for a patient the caller has already
-     * looked up through a privilege-checked call. {@link PreventionPageData} calls it after its own
-     * checked lookup of the same patient.
+     * looked up through a privilege-checked call.
      */
     @Nonnull
     static ArrayList<Map<String, Object>> listForCheckedPatient(String preventionType, Integer demographicId, Date dob) {
@@ -568,56 +568,58 @@ public class PreventionData {
 
     private static ArrayList<Map<String, Object>> listForCheckedPatient(String preventionType, Integer demographicId,
                                                                          Date dob, boolean clinical) {
-        ArrayList<Map<String, Object>> list = new ArrayList<Map<String, Object>>();
-
         try {
             List<Prevention> preventions = preventionType == null
                     ? preventionDao.findNotDeletedByDemographicId(demographicId)
                     : findHistory(preventionType, demographicId, clinical);
-            Map<Integer, String> partialDateFormats = formatsOf(preventions);
-            for (Prevention prevention : preventions) {
-                Map<String, Object> h = new HashMap<String, Object>();
-                h.put("id", prevention.getId().toString());
-                h.put("refused", prevention.isRefused() ? "1" : prevention.isIneligible() ? "2" : prevention.isCompletedExternally() ? "3" : "0");
-                h.put("type", prevention.getPreventionType());
-                h.put("provider_no", prevention.getProviderNo());
-                if (!StringUtils.isEmpty(prevention.getProviderNo())) {
-                    if ("-1".equals(prevention.getProviderNo())) {
-                        prevention.setPreventionExtendedProperties();
-                        h.put("provider_name", prevention.getPreventionExtendedProperties().get("providerName"));
-                    } else {
-                        h.put("provider_name", ProviderData.getProviderName(prevention.getProviderNo()));
-                    }
-                }
-
-
-                PreventionDateDTO date = dateOf(prevention, partialDateFormats);
-                Date pDate = !prevention.isCdsImported() || date.isExact() ? prevention.getPreventionDate() : null;
-                String d1 = date.isExact() ? UtilDateUtilities.DateToString(pDate, "yyyy-MM-dd HH:mm")
-                        : date.getOriginalValue() == null ? "Unknown" : date.getOriginalValue();
-                String d2 = date.getOriginalValue() == null ? "Unknown" : date.getOriginalValue();
-
-
-                h.put("prevention_date", blankIfNull(d1));
-                h.put("prevention_date_asDate", pDate);
-                h.put("prevention_date_no_time", blankIfNull(d2));
-                h.put("prevention_date_info", date);
-                h.put("cds_imported", prevention.isCdsImported());
-                // A dose given or a test done, not a refusal, an ineligible patient or "never remind".
-                h.put("complete", prevention.isComplete());
-
-                h.put("comments", "");
-                String age = date.isExact() ? "N/A" : "Unknown";
-                if (pDate != null) {
-                    age = UtilDateUtilities.calcAgeAtDate(dob, pDate);
-                }
-                h.put("age", age);
-                list.add(h);
-            }
+            return displayRows(preventions, dob, formatsOf(preventions), ProviderData::getProviderName);
         } catch (PreventionDatePrecisionException unsafeDate) {
             throw unsafeDate;
         } catch (Exception e) {
             throw sourceUnavailable(e);
+        }
+    }
+
+    /** Both the standalone reader and the page render the same fields and date precision. */
+    static ArrayList<Map<String, Object>> displayRows(List<Prevention> preventions, Date dob,
+            Map<Integer, String> partialDateFormats, Function<String, String> providerName) {
+        ArrayList<Map<String, Object>> list = new ArrayList<>(preventions.size());
+        for (Prevention prevention : preventions) {
+            Map<String, Object> h = new HashMap<String, Object>();
+            h.put("id", prevention.getId().toString());
+            h.put("refused", prevention.isRefused() ? "1" : prevention.isIneligible() ? "2" : prevention.isCompletedExternally() ? "3" : "0");
+            h.put("type", prevention.getPreventionType());
+            h.put("provider_no", prevention.getProviderNo());
+            if (!StringUtils.isEmpty(prevention.getProviderNo())) {
+                if ("-1".equals(prevention.getProviderNo())) {
+                    prevention.setPreventionExtendedProperties();
+                    h.put("provider_name", prevention.getPreventionExtendedProperties().get("providerName"));
+                } else {
+                    h.put("provider_name", providerName.apply(prevention.getProviderNo()));
+                }
+            }
+
+            PreventionDateDTO date = dateOf(prevention, partialDateFormats);
+            Date pDate = !prevention.isCdsImported() || date.isExact() ? prevention.getPreventionDate() : null;
+            String d1 = date.isExact() ? UtilDateUtilities.DateToString(pDate, "yyyy-MM-dd HH:mm")
+                    : date.getOriginalValue() == null ? "Unknown" : date.getOriginalValue();
+            String d2 = date.getOriginalValue() == null ? "Unknown" : date.getOriginalValue();
+
+            h.put("prevention_date", blankIfNull(d1));
+            h.put("prevention_date_asDate", pDate);
+            h.put("prevention_date_no_time", blankIfNull(d2));
+            h.put("prevention_date_info", date);
+            h.put("cds_imported", prevention.isCdsImported());
+            // A dose given or a test done, not a refusal, an ineligible patient or "never remind".
+            h.put("complete", prevention.isComplete());
+
+            h.put("comments", "");
+            String age = date.isExact() ? "N/A" : "Unknown";
+            if (pDate != null) {
+                age = UtilDateUtilities.calcAgeAtDate(dob, pDate);
+            }
+            h.put("age", age);
+            list.add(h);
         }
         return list;
     }

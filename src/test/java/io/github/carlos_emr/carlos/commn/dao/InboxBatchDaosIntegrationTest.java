@@ -153,6 +153,71 @@ class InboxBatchDaosIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    void shouldSkipMetadataQueries_whenNoReportsAreVisible() {
+        var stats = entityManager.getEntityManagerFactory().unwrap(SessionFactory.class).getStatistics();
+        boolean enabled = stats.isStatisticsEnabled();
+        stats.setStatisticsEnabled(true);
+        try {
+            long before = stats.getPrepareStatementCount();
+            assertThat(hl7TextMessageDao.findEncodedLengths(List.of())).isEmpty();
+            assertThat(hl7TextMessageDao.findTypesByIds(List.of())).isEmpty();
+            assertThat(hl7TextMessageDao.findTypesByIds(null)).isEmpty();
+            assertThat(hl7TextInfoDao.findChartVersions(Set.of())).isEmpty();
+            assertThat(hl7TextInfoDao.findVersionCandidatesByLabIds(List.of())).isEmpty();
+            assertThat(hl7TextInfoDao.findLabIdsWithMultipleVersionRows(List.of())).isEmpty();
+            assertThat(stats.getPrepareStatementCount()).isEqualTo(before);
+        } finally {
+            stats.setStatisticsEnabled(enabled);
+        }
+    }
+
+    @Test
+    void shouldUseBoundedQueriesAndPreserveRoutedChains_whenChartGrowsTenfold() {
+        String date = "2026-12-01 09:00:00";
+        List<LabResultData> visible = new java.util.ArrayList<>();
+        for (int i = 0; i < 1_200; i++) {
+            String type = i % 2 == 0 ? "GDML" : "ExcellerisON";
+            int id = persistReport(type, "FAKE-GROUP-" + (i / 10), date, i % 10);
+            var info = hl7TextInfoDao.findLabId(id);
+            info.setSendingFacility(i % 10 == 6 ? "OTHER" : "FAKE");
+            info.setHealthNumber(i % 10 == 4 ? "9999999998" : "9999999999");
+            entityManager.persist(new PatientLabRouting(id, PatientLabRoutingDao.HL7, 111));
+            if (i % 10 == 8) entityManager.persist(new PatientLabRouting(id, PatientLabRoutingDao.HL7, 222));
+            var lab = new LabResultData(LabResultData.HL7TEXT);
+            lab.setSegmentID(Integer.toString(id));
+            visible.add(lab);
+        }
+        entityManager.flush();
+        entityManager.clear();
+
+        var stats = entityManager.getEntityManagerFactory().unwrap(SessionFactory.class).getStatistics();
+        boolean enabled = stats.isStatisticsEnabled();
+        stats.setStatisticsEnabled(true);
+        try {
+            var messageIds = visible.stream().map(lab -> Integer.valueOf(lab.getSegmentID())).toList();
+            assertThat(hl7TextMessageDao.findEncodedLengths(messageIds).values()).hasSize(visible.size())
+                    .containsOnly("RkFLRS1ITDc=".length());
+            for (int size : List.of(120, 1_200)) {
+                long before = stats.getPrepareStatementCount();
+                var latest = CommonLabResultData.latestVisibleVersions(visible.subList(0, size));
+                assertThat(stats.getPrepareStatementCount() - before).isEqualTo(3);
+                // Two feeds, one other health number, one other facility and one shared report.
+                assertThat(latest).hasSize(size / 2);
+                assertThat(latest.subList(0, 5)).containsExactly(visible.get(2), visible.get(9),
+                        visible.get(4), visible.get(6), visible.get(8));
+            }
+            var ids = visible.stream().map(lab -> Integer.valueOf(lab.getSegmentID()))
+                    .collect(java.util.stream.Collectors.toSet());
+            var chart = Hl7textResultsData.preloadListingVersions(ids).forChart(ids);
+            for (LabResultData lab : visible.subList(0, 10)) {
+                assertThat(chart.apply(lab.getSegmentID())).isEqualTo(Hl7textResultsData.getMatchingLabs(lab.getSegmentID()));
+            }
+        } finally {
+            stats.setStatisticsEnabled(enabled);
+        }
+    }
+
+    @Test
     void shouldReadOneRowPerRevision_whenManyVisibleReportsHaveTheSameAccession() {
         var ids = new java.util.LinkedHashSet<Integer>();
         for (int i = 0; i < 32; i++) {
