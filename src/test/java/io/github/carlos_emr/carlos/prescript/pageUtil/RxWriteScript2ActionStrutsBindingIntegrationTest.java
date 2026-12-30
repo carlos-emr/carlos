@@ -22,6 +22,8 @@
  */
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
+import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.RxManager;
 import io.github.carlos_emr.carlos.managers.RxSubmissionReceiptService;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
@@ -136,16 +138,56 @@ class RxWriteScript2ActionStrutsBindingIntegrationTest extends CarlosWebTestBase
         assertThat(result.code()).isNull();
     }
 
+    private void installCharts(Demographic... charts) {
+        DemographicManager manager = mock(DemographicManager.class);
+        for (Demographic chart : charts) {
+            when(manager.getDemographic(mockLoggedInInfo, chart.getDemographicNo())).thenReturn(chart);
+        }
+        replaceSpringUtilsBean(DemographicManager.class, manager);
+        mockSession.setAttribute("user", "999998");
+    }
+
+    private static Demographic syntheticChart() {
+        Demographic chart = new Demographic();
+        chart.setDemographicNo(1001);
+        return chart;
+    }
+
+    @Test
+    void shouldOfferPatientSearch_whenNoChartsExist() throws Exception {
+        installCharts();
+        BindingResult result = bindThroughStruts("rx-choosepatient-binding-test", Map.of(
+                "demographicNo", new String[]{"1"}));
+
+        assertThat(result.failure()).isNull();
+        assertThat(result.code()).isEqualTo("patientUnavailable");
+        assertThat(RxSessionBeanResolver.find(mockSession, 1)).isNull();
+        assertThat(mockSession.getAttribute("profileViewSpec")).isNull();
+    }
+
+    @Test
+    void shouldLeaveOpenChartAlone_whenRequestedChartIsAbsent() throws Exception {
+        installCharts(syntheticChart());
+        RxSessionBean existing = RxSessionBeanResolver.activate(mockRequest, 1001, "999998");
+        BindingResult result = bindThroughStruts("rx-choosepatient-binding-test", Map.of(
+                "demographicNo", new String[]{"1002"}));
+
+        assertThat(result.failure()).isNull();
+        assertThat(result.code()).isEqualTo("patientUnavailable");
+        assertThat(RxSessionBeanResolver.find(mockSession, 1002)).isNull();
+        assertThat(RxSessionBeanResolver.find(mockSession, 1001)).isSameAs(existing);
+    }
+
     @Test
     @DisplayName("should open Rx for the patient when choosePatient receives demographicNo twice")
     void shouldOpenRxForPatient_whenChoosePatientReceivesRepeatedDemographicNo() throws Exception {
-        mockSession.setAttribute("user", "999998");
+        installCharts(syntheticChart());
         BindingResult result = bindThroughStruts("rx-choosepatient-binding-test", Map.of(
                 "demographicNo", new String[]{"1001", "1001"}));
 
         assertThat(result.failure()).isNull();
         assertThat(result.action().hasFieldErrors()).isFalse();
-        // The bean is opened for 1001 whatever the patient lookup then finds in the test database.
+        assertThat(result.code()).isEqualTo("success");
         assertThat(((RxChoosePatient2Action) result.action()).getDemographicNo()).isEqualTo("1001");
         assertThat(RxSessionBeanResolver.find(mockRequest.getSession(false), 1001)).isNotNull();
     }

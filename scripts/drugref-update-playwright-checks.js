@@ -49,6 +49,8 @@
  * that reset once and then logs in with it.
  * Optional: DRUGREF_UPDATE_TRIGGER (default false), DRUGREF_UPDATE_TIMEOUT_SEC
  *   (default 3600), DRUGREF_UPDATE_REQUIRE_STATUS (default false), CHROME_PATH,
+ *   DRUGREF_DEMOGRAPHIC_NO (synthetic chart, default 1, or "none" for an empty install),
+ *   DRUGREF_MISSING_DEMOGRAPHIC_NO (optional absent ID to test before the valid chart),
  *   DRUGREF_UPDATE_SCREENSHOT_DIR (default /tmp), DRUG_SEARCH_TERM (default "amox").
  */
 
@@ -93,6 +95,13 @@ if (trigger) {
       + `non-loopback target ${host}. Run it against a disposable local install.`,
   );
 }
+const chart = process.env.DRUGREF_DEMOGRAPHIC_NO ?? '1';
+const missingChart = process.env.DRUGREF_MISSING_DEMOGRAPHIC_NO ?? (chart === 'none' ? '1' : '');
+const validId = (id) => /^[1-9]\d*$/.test(id) && Number(id) <= 2147483647;
+assert(validId(chart) || (chart === 'none' && !trigger),
+  'DRUGREF_DEMOGRAPHIC_NO must be a positive chart number (or "none" for read-only checks)');
+assert((!missingChart && chart !== 'none') || (validId(missingChart) && missingChart !== chart),
+  'DRUGREF_MISSING_DEMOGRAPHIC_NO must name a different, absent chart');
 const requireStatus = process.env.DRUGREF_UPDATE_REQUIRE_STATUS === 'true';
 const timeoutSec = Number(process.env.DRUGREF_UPDATE_TIMEOUT_SEC || '3600');
 const searchTerm = process.env.DRUG_SEARCH_TERM || 'amox';
@@ -108,6 +117,24 @@ function postedMethod(response) {
   return match ? decodeURIComponent(match[1]) : '';
 }
 
+async function checkMissingChart(context, recorder) {
+  const page = await context.newPage();
+  wirePage(page, 'rx-unavailable', recorder);
+  try {
+    const response = await gotoApp(page, config.baseUrl, `/rx/choosePatient?demographicNo=${missingChart}`);
+    assert(response?.ok(), `Absent chart returned HTTP ${response?.status()}`);
+    const link = page.locator('#rx-patient-unavailable a');
+    assert(await link.isVisible(), 'Missing Patient Search link for unavailable chart');
+    assert(await page.locator('form, #searchString, #searchDrug3Wrapper').count() === 0,
+      'Prescribing controls rendered for an unavailable chart');
+    await link.click();
+    await assertNotErrorPage(page, 'Return to Patient Search');
+    assert(await page.locator('input[name="keyword"]').isVisible(), 'Patient Search did not open');
+  } finally {
+    await page.close();
+  }
+}
+
 /**
  * Searches for a drug through the prescribing UI, the way a clinician does, and returns the
  * number of matches. Deliberately not an XML-RPC call: what matters is that a prescriber can
@@ -117,7 +144,10 @@ async function searchDrugs(context, config, recorder, term, label) {
   const rxPage = await context.newPage();
   wirePage(rxPage, label, recorder);
   try {
-    await gotoApp(rxPage, config.baseUrl, '/rx/choosePatient?demographicNo=1');
+    const response = await gotoApp(rxPage, config.baseUrl, `/rx/choosePatient?demographicNo=${chart}`);
+    assert(response?.ok(), `Rx picker returned HTTP ${response?.status()}`);
+    assert(!await rxPage.locator('#rx-patient-unavailable').isVisible(),
+      'Synthetic chart unavailable. Set DRUGREF_DEMOGRAPHIC_NO to an existing synthetic chart or "none" on an empty install.');
     await rxPage.waitForLoadState('networkidle', { timeout: 30000 }).catch(() => {});
     const searchBox = rxPage.locator('#searchString');
     await searchBox.waitFor({ state: 'visible', timeout: 20000 });
@@ -339,11 +369,17 @@ legacyHarness.runLegacyCheck('drugref-update',async({cancellation})=>{
     // which is the whole question an operator is asking when they press the button.
     // The Rx picker has minLength: 3 (SearchDrug3.jsp), so a shorter term emits no POST at all
     // and searchDrugs would sit out its 60s timeout instead of saying why.
-    assert(searchTerm.length >= 3, `DRUG_SEARCH_TERM must be at least 3 characters, got "${searchTerm}"`);
-    const foundBefore = await searchDrugs(context, config, recorder, searchTerm, 'drug-search-before');
-    cancellation?.throwIfCancelled();
-    assert(foundBefore > 0, `drug search for "${searchTerm}" found nothing BEFORE any update: the installed dataset is already unusable`);
-    console.log(`STEP 1b search (before): PASS ("${searchTerm}" -> ${foundBefore} result(s))`);
+    if (missingChart) await checkMissingChart(context, recorder);
+    let foundBefore;
+    if (chart === 'none') {
+      console.log('STEP 1b unavailable chart: PASS (empty install, drug search not exercised)');
+    } else {
+      assert(searchTerm.length >= 3, `DRUG_SEARCH_TERM must be at least 3 characters, got "${searchTerm}"`);
+      foundBefore = await searchDrugs(context, config, recorder, searchTerm, 'drug-search-before');
+      cancellation?.throwIfCancelled();
+      assert(foundBefore > 0, `drug search for "${searchTerm}" found nothing BEFORE any update: the installed dataset is already unusable`);
+      console.log(`STEP 1b search (before): PASS ("${searchTerm}" -> ${foundBefore} result(s))`);
+    }
 
     // Step 2: the status relay answers JSON with a state the page can act on.
     const statusReply = await callStatus(popup);
