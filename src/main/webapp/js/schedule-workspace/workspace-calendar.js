@@ -652,9 +652,9 @@
 
     /**
      * Opens a chart, master record or prescription page once the server has stored which visit it is
-     * for (/provider/ViewStoreApptInSession). Health Tracker saves to that visit and the prescription
-     * page takes its site from it: opened sooner, or after a failure, they would find the visit that
-     * the same patient was opened for before. So a failure opens nothing, and its notice says why.
+     * for (/provider/ViewStoreApptInSession). The prescription page uses that visit for its site.
+     * Opening it sooner could select the previous visit's site. Health Tracker carries the chart's
+     * own appointment on save. A failure opens nothing, and its notice says why.
      *
      * @param {function(Object)} open opens the link it is given, and answers the window or null
      * @param {?string} windowName the window it opens in, or null for a tab of its own

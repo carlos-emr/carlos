@@ -464,7 +464,7 @@ public class EctIncomingEncounter2Action extends ActionSupport {
      * @param demographicNo the request's canonical patient number
      * @param appointmentNo the requested appointment number, already checked to be 1 to 9 digits
      * @return {@code "0"} when the request names no appointment, the appointment's own number when
-     *         it is booked for this patient, or null when it does not exist or is another patient's
+     *         it is available for this patient, or null for a missing, deleted or foreign visit
      */
     private String ownAppointment(String demographicNo, String appointmentNo) {
         int id = Integer.parseInt(appointmentNo);
@@ -472,7 +472,7 @@ public class EctIncomingEncounter2Action extends ActionSupport {
             return "0";
         }
         Appointment appointment = appointmentDao.find(id);
-        return appointment != null && Integer.toString(appointment.getDemographicNo()).equals(demographicNo)
+        return EncounterPatientContext.isAvailableVisit(appointment, demographicNo)
                 ? Integer.toString(appointment.getId()) : null;
     }
 

@@ -239,7 +239,7 @@ const callers = [
   ['echart-note-verify-appointment-status-playwright-checks.js', '', 2],
   ['echart-note-verify-appointment-status-playwright-checks.js', 'archive', 2],
   ['echart-note-verify-appointment-status-playwright-checks.js', 'billing', 2],
-  ['session-state-two-window-isolation-playwright-checks.js', '', 2],
+  ['session-state-two-window-isolation-playwright-checks.js', '', 3],
 ];
 for (const [file, pin, count] of callers) test(`actual ${file} ${pin} binds native date/provider/site and reaches its real owned link`, async () => {
   const c = composition(file, pin);
