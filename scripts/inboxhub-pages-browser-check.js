@@ -435,7 +435,7 @@ async function check() {
             const all = last().params;
             return [doc.get('demographicFilter'), doc.get('typeFilter'), doc.has('query.doc'), doc.has('query.lab'),
                 all.get('demographicFilter'), all.get('typeFilter')];
-        }), ['42', 'doc', true, false, '42', 'all']);
+        }), ['42', 'all', true, false, '42', 'all']);
 
         // A form edit made before preview must refresh the counts on returning
         // to list. A second round-trip with no edits can reuse them.
@@ -458,6 +458,30 @@ async function check() {
             last().send(first(labs));
             return [edited, unchanged, totalLabsCount.value, totalResultsCount.value, ids().length];
         }), ['true', null, '3', '5', 3]);
+        // A badge must not turn a patient selected by name into a type-specific
+        // category. A direct click on that patient's Documents link is different.
+        for (const category of ['all', 'doc']) {
+            const requests = await tab.evaluate(category => {
+                filter = '&demographicFilter=42&typeFilter=' + category;
+                filterByType('DOC');
+                last().send(first(row('DOC', 7)));
+                btnLab.checked = true;
+                const scope = () => {
+                    const params = last().params;
+                    return [params.get('demographicFilter'), params.get('typeFilter'),
+                        params.has('query.doc'), params.has('query.lab'), activeTypeFilter];
+                };
+                fetchInboxhubDataByMode({checked: true});
+                const preview = scope();
+                last().reply('<div id="inboxViewItems"></div><script>hasMoreData = false;</script>');
+                fetchInboxhubDataByMode({checked: false});
+                last().send(first(row('DOC', 7) + (category === 'all' ? row('HL7', 8) : '')));
+                return [preview, scope()];
+            }, category);
+            const expected = ['42', category, true, true, null];
+            assert.deepEqual(requests, [expected, expected]);
+        }
+
         // An existing patient category cannot override a manually edited type
         // selection when a view switch applies the new form values.
         assert.deepEqual(await tab.evaluate(() => {

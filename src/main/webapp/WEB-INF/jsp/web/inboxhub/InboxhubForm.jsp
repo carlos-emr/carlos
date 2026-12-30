@@ -433,20 +433,21 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA
             .filter(field => field.startsWith('query.') && !field.startsWith('query.viewMode=')).join('&');
         if (inboxSearchFormData && countFilters(submitted) !== countFilters(inboxSearchFormData)) {
             inboxhubTotalsDirty = true;
-            // Manual checkbox edits can also exclude a previously selected
-            // patient category. Never let it override the submitted types.
-            if (filter || globalThis.activeTypeFilter) {
-                const query = new URLSearchParams(submitted);
-                const types = ['doc', 'lab', 'hrm'].filter(type => query.has('query.' + type));
-                const category = new URLSearchParams(filter);
-                const selected = category.get('typeFilter');
-                if (selected && types.length && !types.includes(selected)) {
-                    category.set('typeFilter', 'all');
-                    filter = '&' + category.toString();
-                }
-                if (globalThis.activeTypeFilter) {
-                    activeTypeFilter = types.length === 1 ? {doc: 'DOC', lab: 'HL7', hrm: 'HRM'}[types[0]] : null;
-                }
+        }
+        // A badge changes the form types, never the patient's category.
+        // Keep an independently chosen category when compatible. Otherwise
+        // fall back to the same patient's All link, including on manual edits.
+        if (filter || globalThis.activeTypeFilter) {
+            const query = new URLSearchParams(submitted);
+            const types = ['doc', 'lab', 'hrm'].filter(type => query.has('query.' + type));
+            const category = new URLSearchParams(filter);
+            const selected = category.get('typeFilter');
+            if (selected && selected !== 'all' && types.length && !types.includes(selected)) {
+                category.set('typeFilter', 'all');
+                filter = '&' + category.toString();
+            }
+            if (globalThis.activeTypeFilter) {
+                activeTypeFilter = types.length === 1 ? {doc: 'DOC', lab: 'HL7', hrm: 'HRM'}[types[0]] : null;
             }
         }
         inboxSearchFormData = submitted;
@@ -1392,15 +1393,6 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA
             if (btnLab) btnLab.checked = (type === 'HL7');
             if (btnHRM) btnHRM.checked = (type === 'HRM');
             activeTypeFilter = type;
-        }
-        // A patient drill-down is applied after the query on the server.
-        // Keep that patient, but replace the previous type override so the
-        // badge, results and selected patient link agree.
-        if (filter) {
-            const category = new URLSearchParams(filter);
-            const types = {DOC: 'doc', HL7: 'lab', HRM: 'hrm'};
-            category.set('typeFilter', types[activeTypeFilter] || 'all');
-            filter = '&' + category.toString();
         }
         highlightActiveTypeFilter();
         fetchInboxhubData();
