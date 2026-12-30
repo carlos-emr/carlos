@@ -125,6 +125,24 @@ public final class ClinicalStartupCoordinator implements AutoCloseable {
     }
     public synchronized State state() { return state; }
 
+    /** Use the context-owned daemon so shutdown also interrupts and awaits the optional load. */
+    void preloadFlowsheets(Runnable load) {
+        try {
+            executor.execute(() -> {
+                try {
+                    if (state() != State.CLOSED && !blocked.getAsBoolean() && !Thread.currentThread().isInterrupted()) {
+                        load.run();
+                    }
+                } catch (RuntimeException failure) {
+                    MiscUtils.getLogger().warn("Flowsheet preload failed ({}), will retry on first use",
+                            failure.getClass().getName());
+                }
+            });
+        } catch (java.util.concurrent.RejectedExecutionException stopped) {
+            MiscUtils.getLogger().debug("Skipping flowsheet preload during shutdown");
+        }
+    }
+
     @Override public void close() {
         synchronized (this) { state = State.CLOSED; }
         executor.shutdownNow();

@@ -1,6 +1,8 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.casemgmt.service;
 
+import static org.mockito.Mockito.verify;
+import java.util.Set;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramProviderDAO;
 import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
@@ -54,9 +56,9 @@ class CaseManagementClinicIssueAccessUnitTest {
         try (var properties = mockStatic(CarlosProperties.class)) {
             properties.when(CarlosProperties::getInstance).thenReturn(settings);
             assertThat(manager.canWriteIssue(actor, issue("doctor"), 0)).isTrue();
-            when(grants.hasAccess("read nurse issues", 1L)).thenReturn(true);
+            when(grants.findIssueRolesGrantedTo(List.of(1L), true)).thenReturn(Set.of(2L));
             assertThat(manager.canWriteIssue(actor, issue("nurse"), 0)).isFalse();
-            when(grants.hasAccess("write nurse issues", 1L)).thenReturn(true);
+            when(grants.findIssueRolesGrantedTo(List.of(1L), false)).thenReturn(Set.of(2L));
             assertThat(manager.canWriteIssue(actor, issue("nurse"), 0)).isTrue();
             verifyNoInteractions(memberships, programs);
         }
@@ -76,5 +78,21 @@ class CaseManagementClinicIssueAccessUnitTest {
         role.setId(id);
         role.setName(name);
         return role;
+    }
+
+    @Test
+    void shouldReadGrantsOncePerDisplay_andRecheckOnSave() {
+        try (var properties = mockStatic(CarlosProperties.class)) {
+            properties.when(CarlosProperties::getInstance).thenReturn(settings);
+            when(grants.findIssueRolesGrantedTo(List.of(1L), false)).thenReturn(Set.of(2L)).thenReturn(Set.of());
+            var display = manager.issueWriteAccessForDisplay(actor, 0);
+            for (int i = 0; i < 40; i++) {
+                assertThat(display.test(issue("NURSE"))).isTrue();
+                assertThat(display.test(issue("doctor"))).isTrue();
+                assertThat(display.test(issue("unknown"))).isFalse();
+            }
+            verify(grants).findIssueRolesGrantedTo(List.of(1L), false);
+            assertThat(manager.canWriteIssue(actor, issue("nurse"), 0)).isFalse();
+        }
     }
 }

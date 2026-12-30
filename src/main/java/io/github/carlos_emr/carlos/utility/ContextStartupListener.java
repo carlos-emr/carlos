@@ -28,6 +28,7 @@
 
 package io.github.carlos_emr.carlos.utility;
 
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig;
 import io.github.carlos_emr.carlos.commn.dao.ProviderSiteDao;
 import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.commn.model.ProviderSite;
@@ -120,6 +121,7 @@ public class ContextStartupListener implements jakarta.servlet.ServletContextLis
         initializeDefaultData(SpringUtils.getBean(PlatformTransactionManager.class));
         requireClinicalAccessOpen();
         loadCaches();
+        clinicalStartup.preloadFlowsheets(MeasurementTemplateFlowSheetConfig::getInstance);
         requireClinicalAccessOpen();
         OscarJobUtils.initializeJobExecutionFramework();
         requireClinicalAccessOpen();

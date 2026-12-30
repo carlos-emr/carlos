@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.utility;
 
+import java.util.concurrent.CountDownLatch;
 import java.util.ArrayDeque;
 import java.util.List;
 import java.util.Queue;
@@ -145,5 +146,46 @@ class ClinicalStartupCoordinatorUnitTest {
         @Override public boolean isShutdown() { return shutdown; }
         @Override public boolean isTerminated() { return shutdown && tasks.isEmpty(); }
         @Override public boolean awaitTermination(long timeout, TimeUnit unit) { return isTerminated(); }
+    }
+
+    @Test void shouldCheckMaintenanceOnTheWorker_andLeaveStartupReadyAfterPreloadFailure() throws Exception {
+        var blocked = new AtomicBoolean();
+        var executor = new QueuedExecutor();
+        var attempts = new AtomicInteger();
+        try (var coordinator = new ClinicalStartupCoordinator(blocked::get, () -> {}, executor, () -> 0)) {
+            coordinator.start();
+            coordinator.preloadFlowsheets(attempts::incrementAndGet);
+            blocked.set(true);
+            executor.next();
+            assertThat(attempts).hasValue(0);
+            blocked.set(false);
+            coordinator.preloadFlowsheets(() -> {
+                attempts.incrementAndGet();
+                throw new IllegalStateException("synthetic load failure");
+            });
+            executor.next();
+            assertThat(attempts).hasValue(1);
+            assertThat(coordinator.isReady()).isTrue();
+        }
+    }
+
+    @Test void shouldStopThePreloadDaemon_onContextClose() throws Exception {
+        var started = new CountDownLatch(1);
+        var ended = new AtomicBoolean();
+        try (var coordinator = new ClinicalStartupCoordinator(() -> false, () -> {})) {
+            coordinator.start();
+            coordinator.preloadFlowsheets(() -> {
+                if (Thread.currentThread().isDaemon()) started.countDown();
+                try {
+                    new CountDownLatch(1).await();
+                } catch (InterruptedException shutdown) {
+                    Thread.currentThread().interrupt();
+                } finally {
+                    ended.set(true);
+                }
+            });
+            assertThat(started.await(5, TimeUnit.SECONDS)).isTrue();
+        }
+        assertThat(ended).isTrue();
     }
 }

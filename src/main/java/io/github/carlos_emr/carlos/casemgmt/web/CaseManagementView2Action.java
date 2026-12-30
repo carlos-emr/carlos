@@ -30,6 +30,7 @@
 
 package io.github.carlos_emr.carlos.casemgmt.web;
 
+import java.util.function.Predicate;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsTemporalReadService;
 
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
@@ -1080,12 +1081,15 @@ public class CaseManagementView2Action extends ActionSupport {
         Set<Long> usedIssueIds = caseManagementNoteDao.findUsedIssueIds(demographicNo,
                 localIssues.stream().map(CaseManagementIssue::getId).toList());
 
+        var actor = request == null ? null : LoggedInInfo.getLoggedInInfoFromSession(request);
+        Predicate<CaseManagementIssue> writable = actor != null && providerNo.equals(actor.getLoggedInProviderNo())
+                ? caseManagementMgr.issueWriteAccessForDisplay(actor, programId) : issue -> false;
         for (CaseManagementIssue cmi : localIssues) {
             CheckBoxBean checkBoxBean = new CheckBoxBean();
 
             checkBoxBean.setIssue(cmi);
 
-            IssueDisplay issueDisplay = getIssueDisplay(providerNo, programId, cmi);
+            IssueDisplay issueDisplay = getIssueDisplay(cmi, writable.test(cmi));
             checkBoxBean.setIssueDisplay(issueDisplay);
 
             checkBoxBean.setUsed(usedIssueIds.contains(cmi.getId()));
@@ -1095,11 +1099,14 @@ public class CaseManagementView2Action extends ActionSupport {
     }
 
     protected IssueDisplay getIssueDisplay(String providerNo, Integer programId, CaseManagementIssue cmi) {
-        IssueDisplay issueDisplay = new IssueDisplay();
-
         var actor = request == null ? null : LoggedInInfo.getLoggedInInfoFromSession(request);
-        issueDisplay.writeAccess = actor != null && providerNo.equals(actor.getLoggedInProviderNo())
-                && caseManagementMgr.canWriteIssue(actor, cmi, programId);
+        return getIssueDisplay(cmi, actor != null && providerNo.equals(actor.getLoggedInProviderNo())
+                && caseManagementMgr.canWriteIssue(actor, cmi, programId));
+    }
+
+    private IssueDisplay getIssueDisplay(CaseManagementIssue cmi, boolean writable) {
+        IssueDisplay issueDisplay = new IssueDisplay();
+        issueDisplay.writeAccess = writable;
 
         issueDisplay.acute = cmi.isAcute() ? "acute" : "chronic";
         issueDisplay.certain = cmi.isCertain() ? "certain" : "uncertain";

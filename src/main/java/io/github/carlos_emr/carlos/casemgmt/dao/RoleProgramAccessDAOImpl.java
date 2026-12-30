@@ -31,6 +31,9 @@
 
 package io.github.carlos_emr.carlos.casemgmt.dao;
 
+import java.util.HashSet;
+import java.util.Set;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 
@@ -63,5 +66,16 @@ public class RoleProgramAccessDAOImpl extends AbstractJpaDao implements RoleProg
         if (accessName == null || roleId == null) return false;
         String q = "from DefaultRoleAccess da where da.caisi_role.id=?1 and da.access_type.name=?2";
         return !JpqlQueryHelper.find(entityManager(), q, roleId, accessName).isEmpty();
+    }
+
+    @Override
+    public Set<Long> findIssueRolesGrantedTo(Collection<Long> roleIds, boolean includeRead) {
+        if (roleIds.isEmpty()) return Set.of();
+        String granted = "da.access_type.name = concat('write ', lower(r.roleName), ' issues')"
+                + (includeRead ? " or da.access_type.name = concat('read ', lower(r.roleName), ' issues')" : "");
+        return new HashSet<>(entityManager().createQuery(
+                "select r.id from Secrole r where exists (select da.id from DefaultRoleAccess da"
+                        + " where da.caisi_role.id in (:roles) and (" + granted + "))", Long.class)
+                .setParameter("roles", roleIds).getResultList());
     }
 }

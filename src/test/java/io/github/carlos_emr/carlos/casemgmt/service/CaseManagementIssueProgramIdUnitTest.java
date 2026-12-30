@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.casemgmt.service;
 
+import io.github.carlos_emr.carlos.casemgmt.dao.RoleProgramAccessDAO;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramProviderDAO;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementIssue;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -84,6 +85,8 @@ class CaseManagementIssueProgramIdUnitTest extends CarlosUnitTestBase {
         manager.setIssueDAO(dao);
         org.springframework.test.util.ReflectionTestUtils.setField(manager, "secUserRoleDao", assignments);
         org.springframework.test.util.ReflectionTestUtils.setField(manager, "roleManager", roles);
+        manager.setRoleProgramAccessDAO(mock(RoleProgramAccessDAO.class));
+        role.setId(1L);
         when(assignments.getUserRoles("999998")).thenReturn(List.of(assignment));
         when(roles.getRoles()).thenReturn(List.of(role));
         when(dao.searchCount("headache", List.of(role))).thenReturn(2);

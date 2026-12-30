@@ -72,8 +72,7 @@ class CaseManagementViewIssueUsageUnitTest extends CarlosUnitTestBase {
         var used = issue(92L, 7L);
         var unused = issue(91L, 8L);
         when(manager.getIssues(101, false)).thenReturn(List.of(used, unused, used));
-        when(manager.canWriteIssue(actor, used, 3)).thenReturn(writable);
-        when(manager.canWriteIssue(actor, unused, 3)).thenReturn(writable);
+        when(manager.issueWriteAccessForDisplay(actor, 3)).thenReturn(issue -> writable);
 
         var rows = new ArrayList<CheckBoxBean>();
         load(view, () -> view.addLocalIssues(provider, rows, 101, true, 3));

@@ -29,6 +29,7 @@
 
 package io.github.carlos_emr.carlos.daos.security;
 
+import org.springframework.transaction.annotation.Propagation;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
@@ -304,6 +305,7 @@ public class SecuserroleDaoImpl extends AbstractJpaDao implements SecuserroleDao
 
     @Override
     @SuppressWarnings("unchecked")
+    @Transactional(propagation = Propagation.SUPPORTS)
     public List findActiveByProviderNo(Object providerNo) {
         logger.debug("finding active Secuserrole instances by providerNo");
         Cache cache = authCache();

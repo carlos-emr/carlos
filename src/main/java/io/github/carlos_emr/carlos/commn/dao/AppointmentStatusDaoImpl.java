@@ -31,6 +31,8 @@
  */
 package io.github.carlos_emr.carlos.commn.dao;
 
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.annotation.Propagation;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -105,6 +107,7 @@ public class AppointmentStatusDaoImpl extends AbstractDaoImpl<AppointmentStatus>
      */
     @SuppressWarnings("unchecked")
     @Override
+    @Transactional(propagation = Propagation.SUPPORTS)
     public List<AppointmentStatus> findAll() {
         List<AppointmentStatus> cached = getCachedList(ALL_KEY);
         if (cached != null) {
@@ -125,6 +128,7 @@ public class AppointmentStatusDaoImpl extends AbstractDaoImpl<AppointmentStatus>
      *         caller's copy and writes nothing to the database
      */
     @Override
+    @Transactional(propagation = Propagation.SUPPORTS)
     public List<AppointmentStatus> findActive() {
         List<AppointmentStatus> cached = getCachedList(ACTIVE_KEY);
         if (cached != null) {

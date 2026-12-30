@@ -33,6 +33,8 @@
 
 package io.github.carlos_emr.carlos.commn.dao;
 
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.annotation.Propagation;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -212,6 +214,7 @@ public class PropertyDaoImpl extends AbstractDaoImpl<Property> implements Proper
     }
 
     @Override
+    @Transactional(propagation = Propagation.SUPPORTS)
     public Property checkByName(String name) {
         Cache cache = propCache();
         String cacheKey = null;

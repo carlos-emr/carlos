@@ -505,7 +505,7 @@ public class InboxViewModelAssembler {
             Integer id = parseIntOrNull(row.getSegmentID());
             if (id != null) ids.add(id);
         }
-        return Hl7textResultsData.preloadListingVersions(ids);
+        return Hl7textResultsData.preloadInboxVersions(ids);
     }
 
     private static List<Integer> versionIds(LabResultData row, CommonLabResultData labs,

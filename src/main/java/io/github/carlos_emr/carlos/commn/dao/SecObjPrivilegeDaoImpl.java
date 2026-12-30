@@ -31,6 +31,8 @@
  */
 package io.github.carlos_emr.carlos.commn.dao;
 
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.annotation.Propagation;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -154,6 +156,7 @@ public class SecObjPrivilegeDaoImpl extends AbstractDaoImpl<SecObjPrivilege> imp
     }
 
     @Override
+    @Transactional(propagation = Propagation.SUPPORTS)
     public List<SecObjPrivilege> findByObjectNames(Collection<String> objectNames) {
         if (objectNames == null || objectNames.isEmpty()) {
             return Collections.emptyList();

@@ -20,6 +20,9 @@
  */
 package io.github.carlos_emr.carlos.casemgmt.dao;
 
+import com.google.common.base.Ascii;
+import io.github.carlos_emr.carlos.model.security.Secrole;
+import io.github.carlos_emr.carlos.PMmodule.model.AccessType;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.PMmodule.model.DefaultRoleAccess;
 import org.junit.jupiter.api.BeforeEach;
@@ -144,5 +147,44 @@ public class RoleProgramAccessDAOIntegrationTest extends CarlosTestBase {
             List<DefaultRoleAccess> nullResults = roleProgramAccessDAO.getDefaultAccessRightByRole(null);
             assertThat(nullResults).isEmpty();
         }
+    }
+
+    @Test
+    void shouldMatchSingleAccessChecks_forEveryClinicRoleAndCombinedAssignments() {
+        var doctor = new Secrole("Test Doctor", "test");
+        var nurse = new Secrole("Infirmière Test", "test");
+        var assistant = new Secrole("Test Assistant", "test");
+        List.of(doctor, nurse, assistant).forEach(entityManager::persist);
+        grant(doctor, "write infirmière test issues");
+        grant(nurse, "read test assistant issues");
+        entityManager.flush();
+        var roles = entityManager.createQuery("from Secrole", Secrole.class).getResultList();
+        var dao = roleProgramAccessDAO;
+        assertThat(dao.findIssueRolesGrantedTo(List.of(), true)).isEmpty();
+        for (var ids : List.of(List.of(doctor.getId()), List.of(nurse.getId()),
+                List.of(doctor.getId(), nurse.getId()))) {
+            for (boolean read : List.of(false, true)) {
+                var granted = dao.findIssueRolesGrantedTo(ids, read);
+                for (var role : roles) {
+                    String target = Ascii.toLowerCase(role.getName()) + " issues";
+                    boolean expected = ids.stream().anyMatch(id -> dao.hasAccess("write " + target, id)
+                            || (read && dao.hasAccess("read " + target, id)));
+                    assertThat(granted.contains(role.getId())).as("%s %s %s", ids, read, target).isEqualTo(expected);
+                }
+            }
+        }
+        assertThat(dao.findIssueRolesGrantedTo(List.of(doctor.getId()), false)).containsExactly(nurse.getId());
+        assertThat(dao.findIssueRolesGrantedTo(List.of(nurse.getId()), true)).containsExactly(assistant.getId());
+    }
+
+    private void grant(Secrole role, String name) {
+        var type = new AccessType();
+        type.setName(name);
+        type.setType("issue");
+        entityManager.persist(type);
+        var access = new DefaultRoleAccess();
+        access.setRoleId(role.getId());
+        access.setAccessTypeId(type.getId());
+        entityManager.persist(access);
     }
 }

@@ -32,6 +32,8 @@
 
 package io.github.carlos_emr.carlos.commn.dao;
 
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.annotation.Propagation;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Date;
@@ -152,6 +154,7 @@ public class PatientLabRoutingDaoImpl extends AbstractDaoImpl<PatientLabRouting>
     }
 
     @Override
+    @Transactional(propagation = Propagation.SUPPORTS)
     public List<PatientLabRouting> findByLabNoAndLabType(int labNo, String labType) {
         return reportRoutings(labNo, labType).getResultList();
     }

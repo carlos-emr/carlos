@@ -261,7 +261,8 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA
 
 <script>
     var page = 1;
-    var pageSize = 20;
+    var pageSize = 20; // Full reports in preview mode.
+    var listPageSize = 100; // Match the server's lab window for each explicit Load More.
     var inboxhubListOrder;
     var hasMoreData = true;
     var isFetchingData = false;
@@ -1063,7 +1064,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA
 
     /**
      * A removal shifts an unseen result into the last loaded window. The same page
-     * drives labs (100), documents and HRM (pageSize each). Re-read it and merge by
+     * drives labs, documents and HRM (100 each). Re-read it and merge by
      * typed identity. For a burst of removals rewind far enough for the smallest
      * window, then continue from that safe offset. Never advance past a failed or
      * stopped repair. An interrupted Load More gets one replacement request.
@@ -1076,7 +1077,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA
         const shifts = (listBoundary ? listBoundary.shifts : 0) + Math.max(1, clearedRowsFrom(clearedCount));
         const resume = listBoundary ? listBoundary.resume : isFetchingData;
         if (currentFetchRequest) { currentFetchRequest.abort(); }
-        listBoundary = { shifts, resume, page: Math.max(1, page - Math.ceil(shifts / pageSize)) };
+        listBoundary = { shifts, resume, page: Math.max(1, page - Math.ceil(shifts / listPageSize)) };
         fetchInboxhubListData();
         return true;
     }
@@ -1492,7 +1493,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA
         currentFetchRequest = jQuery.ajax({
             url: inboxContextPath + "/web/inboxhub/Inboxhub?method=displayInboxList",
             method: 'POST',
-            data: inboxSearchFormData + filter + "&page=" + requestedPage + "&pageSize=" + pageSize
+            data: inboxSearchFormData + filter + "&page=" + requestedPage + "&pageSize=" + listPageSize
                 + (page === 1 && globalThis.inboxhubTotalsDirty ? "&refreshTotals=true" : ""),
             success: function(data, status, xhr) {
                 if (!ownsInboxhubPageFetch(xhr, generation)) { return; }
@@ -1728,7 +1729,9 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA
     function updateInboxhubListProgress() {
         // Totals count routing rows for the search, not visible rows for the
         // active filters. A percentage would report completion prematurely.
-        jQuery('#inboxListProgressCount').text(jQuery('#inboxhubListModeTableBody tr[data-segment-id]').length);
+        const list = jQuery('#inbox_table');
+        const loaded = list.length ? list.DataTable().rows().count() : 0;
+        jQuery('#inboxListProgressCount').text(loaded);
         jQuery('#inboxListPartial').prop('hidden', !hasMoreData);
         jQuery('#inboxReviewWaiting').prop('hidden', !pendingRapidReviewOpen || isFetchingData || !hasMoreData);
         jQuery('#loadMoreInboxList').prop('hidden', !hasMoreData || isFetchingData);

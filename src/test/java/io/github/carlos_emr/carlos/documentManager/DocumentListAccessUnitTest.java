@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.documentManager;
 
+import static org.mockito.ArgumentMatchers.any;
 import io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao;
 import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
@@ -106,6 +107,7 @@ class DocumentListAccessUnitTest extends CarlosUnitTestBase {
         routedOwner.setDemographicNo(11);
         when(links.findDemographicLinksByDocumentNos(List.of(42, 43))).thenReturn(List.of(link(10)));
         when(routes.findDocRoutesByDocumentNos(List.of(42, 43))).thenReturn(List.of(routedOwner));
+        when(security.readOnlySnapshot(any(), any())).thenCallRealMethod();
         when(security.hasPrivilegeReadOnlyOrThrow(user, "_edoc", "r", null)).thenReturn(true);
         when(security.hasPrivilegeReadOnlyOrThrow(user, "_edoc", "r", "10")).thenReturn(true);
 
@@ -125,6 +127,7 @@ class DocumentListAccessUnitTest extends CarlosUnitTestBase {
         activeQueue.setQueueId(27);
         activeQueue.setStatus("A");
         when(queues.findQueueLinksByDocumentIds(List.of(42, 43))).thenReturn(List.of(activeQueue));
+        when(security.readOnlySnapshot(any(), any())).thenCallRealMethod();
         when(security.hasPrivilegeReadOnlyOrThrow(user, "_edoc", "r", null)).thenReturn(true);
 
         assertThat(DocumentListAccess.readableStoredDocuments(user, security, List.of(unqueued, queued)))
