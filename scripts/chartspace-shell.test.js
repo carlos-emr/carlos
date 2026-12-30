@@ -1714,3 +1714,26 @@ test('the form chooser labels choices as text and uses the patient frame duplica
   assert.equal(opened[0][0], '/carlos' + path);
   assert.equal(opened[0][2], label);
 });
+
+test('a late notes batch leaves keyboard focus on the ChartSpace add control', () => {
+  const { frame, fields, calls } = encounterFrame();
+  const source = fs.readFileSync(path.join(JS_DIR, '../newCaseManagementView.js'), 'utf8');
+  const chart = { activeElement: { className: 'cs-add' }, body: {}, hasFocus: () => true };
+  fields.editor.setSelectionRange = (start, end) => calls.push([start, end]);
+  Object.assign(frame, {
+    chartSpaceNotesOnly: true, window: { frameElement: { ownerDocument: chart } },
+    document: { getElementById: id => fields[id] },
+    adjustCaseNote() {}, scrollToNote() {}, enableNotePassthroughScroll() {},
+    setCaretPosition: () => calls.push('caret focus'),
+    jQuery: () => ({ off() { return this; }, on() {}, focus() { calls.push('editor focus'); } })
+  });
+  vm.runInContext(source.slice(source.indexOf('    function setupNotes()'),
+    source.indexOf('    function scrollToNote()')), frame);
+  frame.setupNotes();
+  const end = fields.editor.value.length;
+  assert.deepEqual(calls, [[end, end]]);
+  // Keep the normal initial focus when the provider has yet to choose a control.
+  chart.activeElement = chart.body;
+  frame.setupNotes();
+  assert.deepEqual(calls.slice(1), ['caret focus', 'editor focus']);
+});
