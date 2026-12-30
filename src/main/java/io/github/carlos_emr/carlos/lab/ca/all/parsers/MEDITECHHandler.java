@@ -84,6 +84,7 @@ public class MEDITECHHandler implements MessageHandler {
     protected static Logger logger = MiscUtils.getLogger();
     protected ORU_R01 msg = null;
     private Terser terser;
+    private boolean reportBlocked;
 
     public MEDITECHHandler() {
         // Default constructor.
@@ -96,6 +97,11 @@ public class MEDITECHHandler implements MessageHandler {
         parser.setValidationContext(new NoValidation());
         msg = (ORU_R01) parser.parse(hl7Body.replaceAll("\n", "\r\n"));
         setTerser(new Terser(msg));
+
+        // MEDITECH sends one optional ZPD after PID. ZPD-3 applies to every order and result.
+        var patient = msg.getRESPONSE().getPATIENT();
+        reportBlocked = patient.getNonStandardNames().contains("ZPD")
+                && "Y".equalsIgnoreCase(Terser.get((Segment) patient.get("ZPD"), 3, 0, 1, 1));
     }
 
     protected Terser getTerser() {
@@ -1161,9 +1167,9 @@ public class MEDITECHHandler implements MessageHandler {
         return (docName);
     }
 
-    //for OMD validation
+    @Override
     public boolean isTestResultBlocked(int i, int j) {
-        return false;
+        return reportBlocked;
     }
 
 }
