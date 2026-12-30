@@ -132,27 +132,29 @@
             <p id="exportCounts"></p>
             <progress id="exportProgress" max="1" class="w-100" aria-labelledby="exportState"></progress>
             <p id="exportCode"></p>
-            <form id="exportReportForm" method="POST" action="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/form/cdsExportReport" target="cdsExportDiagnostic" data-window="cdsExportDiagnostic">
-                <input type="hidden" name="apiVersion" value="1">
-                <input type="hidden" id="reportRunId" name="runId">
-                <input type="hidden" id="reportCsrf" name="CSRF-TOKEN">
-                <button id="reportExport" type="submit" class="btn btn-outline-secondary" disabled><fmt:message key="report" bundle="${cdsx}"/></button>
-            </form>
-            <form id="exportDownloadForm" method="POST" action="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/form/cdsExportDownload" target="cdsExportDelivery" data-window="cdsExportDelivery">
-                <input type="hidden" name="apiVersion" value="1">
-                <input type="hidden" name="artifact" value="package">
-                <input type="hidden" id="downloadRunId" name="runId">
-                <input type="hidden" id="downloadCsrf" name="CSRF-TOKEN">
-                <button id="downloadExport" type="submit" class="btn btn-success" disabled><c:choose><c:when test="${managed}"><fmt:message key="settings.download" bundle="${cdsx}"/></c:when><c:otherwise><fmt:message key="download" bundle="${cdsx}"/></c:otherwise></c:choose></button>
-            </form>
+            <div class="d-flex flex-wrap gap-2 mb-2">
+                <form id="exportReportForm" method="POST" action="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/form/cdsExportReport" target="cdsExportDiagnostic" data-window="cdsExportDiagnostic">
+                    <input type="hidden" name="apiVersion" value="1">
+                    <input type="hidden" id="reportRunId" name="runId">
+                    <input type="hidden" id="reportCsrf" name="CSRF-TOKEN">
+                    <button id="reportExport" type="submit" class="btn btn-outline-secondary" disabled><fmt:message key="report" bundle="${cdsx}"/></button>
+                </form>
+                <form id="exportDownloadForm" method="POST" action="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/form/cdsExportDownload" target="cdsExportDelivery" data-window="cdsExportDelivery">
+                    <input type="hidden" name="apiVersion" value="1">
+                    <input type="hidden" name="artifact" value="package">
+                    <input type="hidden" id="downloadRunId" name="runId">
+                    <input type="hidden" id="downloadCsrf" name="CSRF-TOKEN">
+                    <button id="downloadExport" type="submit" class="btn btn-success" disabled><c:choose><c:when test="${managed}"><fmt:message key="settings.download" bundle="${cdsx}"/></c:when><c:otherwise><fmt:message key="download" bundle="${cdsx}"/></c:otherwise></c:choose></button>
+                </form>
+            </div>
             <c:if test="${managed}">
                 <form id="passwordForm" method="POST" action="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/form/cdsExportDownload" target="_blank" data-window="cdsPassword" hidden>
                     <input type="hidden" name="apiVersion" value="1">
                     <input type="hidden" name="artifact" value="password">
                     <input type="hidden" id="passwordRunId" name="runId">
                     <input type="hidden" id="passwordCsrf" name="CSRF-TOKEN">
-                    <button class="btn btn-outline-secondary" id="revealPassword" type="submit" disabled><fmt:message key="settings.reveal" bundle="${cdsx}"/></button>
-                    <p class="form-text"><fmt:message key="settings.separate" bundle="${cdsx}"/></p>
+                    <button class="btn btn-outline-secondary" id="revealPassword" aria-describedby="passwordHelp" type="submit" disabled><fmt:message key="settings.reveal" bundle="${cdsx}"/></button>
+                    <p id="passwordHelp" class="form-text"><fmt:message key="settings.separate" bundle="${cdsx}"/></p>
                 </form>
             </c:if>
             <button id="cancelExport" type="button" class="btn btn-outline-danger" disabled><fmt:message key="cancel" bundle="${cdsx}"/></button>
