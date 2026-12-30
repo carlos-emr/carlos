@@ -39,6 +39,7 @@ class EntityDataGeneratorUnitTest {
 
         assertThat(entity.id).isEqualTo(1);
         assertThat(entity.count).isZero();
+        assertThat(ManualIntegerIdEntity.DEFAULT_COUNT).isEqualTo(-1);
     }
 
     @Test
@@ -106,9 +107,11 @@ class EntityDataGeneratorUnitTest {
      * "set to 0" from "skipped".
      */
     static class ManualIntegerIdEntity {
+        private static final Integer DEFAULT_COUNT = -1;
+
         @Id
         private Integer id;
-        private int count = -1;
+        private int count = DEFAULT_COUNT;
     }
 
     /**

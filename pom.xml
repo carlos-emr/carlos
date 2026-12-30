@@ -447,13 +447,6 @@
                 <artifactId>poi-ooxml-lite</artifactId>
                 <version>${poi.version}</version>
             </dependency>
-            <!-- Test scope only: the FHIR validator brings Thymeleaf, which asks for OGNL 3.3.4.
-                 Keep the release with the fix for CVE-2026-113730. -->
-            <dependency>
-                <groupId>ognl</groupId>
-                <artifactId>ognl</artifactId>
-                <version>3.4.17</version>
-            </dependency>
             <!-- JAXB dependencies for Jakarta EE (jakarta.xml.bind namespace) -->
             <dependency>
                 <groupId>jakarta.xml.bind</groupId>
@@ -542,36 +535,6 @@
                 <artifactId>org.hl7.fhir.r4</artifactId>
                 <version>${fhir-core.version}</version>
             </dependency>
-            <dependency>
-                <groupId>ca.uhn.hapi.fhir</groupId>
-                <artifactId>org.hl7.fhir.r4b</artifactId>
-                <version>${fhir-core.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>ca.uhn.hapi.fhir</groupId>
-                <artifactId>org.hl7.fhir.r5</artifactId>
-                <version>${fhir-core.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>ca.uhn.hapi.fhir</groupId>
-                <artifactId>org.hl7.fhir.dstu2</artifactId>
-                <version>${fhir-core.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>ca.uhn.hapi.fhir</groupId>
-                <artifactId>org.hl7.fhir.dstu2016may</artifactId>
-                <version>${fhir-core.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>ca.uhn.hapi.fhir</groupId>
-                <artifactId>org.hl7.fhir.convertors</artifactId>
-                <version>${fhir-core.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>ca.uhn.hapi.fhir</groupId>
-                <artifactId>org.hl7.fhir.validation</artifactId>
-                <version>${fhir-core.version}</version>
-            </dependency>
             <!-- Override Apache Neethi 3.2.1 from CXF WSN policy dependencies.
                  Fixes GHSA-reported denial-of-service issues in policy normalization:
                  circular policy reference detection and algorithmic complexity handling. -->
@@ -630,14 +593,6 @@
                 <groupId>org.codehaus.woodstox</groupId>
                 <artifactId>stax2-api</artifactId>
                 <version>4.3.2</version>
-            </dependency>
-            <!-- Drools parsing/code generation: a release-line maintenance pin that holds the
-                 version this line resolved (Drools 10.2 asks for 3.27.0). Moving it is a separate
-                 upgrade with the Drools tests; requireUpperBoundDeps lists the pin. -->
-            <dependency>
-                <groupId>com.github.javaparser</groupId>
-                <artifactId>javaparser-core</artifactId>
-                <version>3.25.10</version>
             </dependency>
             <dependency>
                 <groupId>org.antlr</groupId>
@@ -1048,11 +1003,6 @@
             <artifactId>pdfbox-io</artifactId>
             <version>${pdfbox.version}</version>
         </dependency>
-        <dependency>
-            <groupId>com.twelvemonkeys.common</groupId>
-            <artifactId>common-lang</artifactId>
-            <version>${twelvemonkeys.version}</version>
-        </dependency>
         <!-- TwelveMonkeys ImageIO TIFF plugin - required for multi-page TIFF handling
              after OpenPDF 3.0 removed its built-in TiffImage codec -->
         <dependency>
@@ -1133,6 +1083,17 @@
             <groupId>org.drools</groupId>
             <artifactId>drools-engine</artifactId>
             <version>${drools.version}</version>
+            <exclusions>
+                <!-- DroolsHelper builds DRL using KieBuilder.buildAll(), without the executable model. -->
+                <exclusion>
+                    <groupId>org.drools</groupId>
+                    <artifactId>drools-model-compiler</artifactId>
+                </exclusion>
+                <exclusion>
+                    <groupId>org.drools</groupId>
+                    <artifactId>drools-model-codegen</artifactId>
+                </exclusion>
+            </exclusions>
         </dependency>
 
         <!-- Required by the standard KIE DRL compiler path used by DroolsHelper. -->
@@ -1558,55 +1519,7 @@
                 </exclusion>
             </exclusions>
         </dependency>
-        <!-- FHIR R4 profile validation (test-scoped conformance harness for Track 2 eReferral/eConsult & OLIS).
-             Excludes banned legacy HTTP/OkHttp/Kotlin/XML/Jena/JCL coordinates while preserving commons-logging. -->
-        <dependency>
-            <groupId>ca.uhn.hapi.fhir</groupId>
-            <artifactId>hapi-fhir-validation</artifactId>
-            <version>${hapifhir.version}</version>
-            <scope>test</scope>
-            <exclusions>
-                <!-- Maven reads FHIR validation's xmlsec dependencies before mediation. -->
-                <exclusion><groupId>com.fasterxml.woodstox</groupId><artifactId>woodstox-core</artifactId></exclusion>
-                <!-- Keep the JDK transformer in both the WAR and the validation harness (#7429). -->
-                <exclusion>
-                    <groupId>net.sf.saxon</groupId>
-                    <artifactId>Saxon-HE</artifactId>
-                </exclusion>
-                <exclusion>
-                    <groupId>org.slf4j</groupId>
-                    <artifactId>jcl-over-slf4j</artifactId>
-                </exclusion>
-                <exclusion>
-                    <groupId>org.apache.httpcomponents</groupId>
-                    <artifactId>*</artifactId>
-                </exclusion>
-                <exclusion>
-                    <groupId>org.apache.jena</groupId>
-                    <artifactId>jena-shex</artifactId>
-                </exclusion>
-                <exclusion>
-                    <groupId>com.squareup.okhttp3</groupId>
-                    <artifactId>*</artifactId>
-                </exclusion>
-                <exclusion>
-                    <groupId>com.squareup.okio</groupId>
-                    <artifactId>*</artifactId>
-                </exclusion>
-                <exclusion>
-                    <groupId>org.jetbrains.kotlin</groupId>
-                    <artifactId>*</artifactId>
-                </exclusion>
-                <exclusion>
-                    <groupId>xml-apis</groupId>
-                    <artifactId>xml-apis</artifactId>
-                </exclusion>
-                <exclusion>
-                    <groupId>xerces</groupId>
-                    <artifactId>*</artifactId>
-                </exclusion>
-            </exclusions>
-        </dependency>
+        <!-- R4 structural tests use SchemaBaseValidator from hapi-fhir-base and these schemas. -->
         <dependency>
             <groupId>ca.uhn.hapi.fhir</groupId>
             <artifactId>hapi-fhir-validation-resources-r4</artifactId>
@@ -1663,12 +1576,6 @@
             <artifactId>jakarta.annotation-api</artifactId>
             <version>3.0.0</version>
             <scope>provided</scope>
-        </dependency>
-        <!-- Required for @Inject annotation in OAuth resources -->
-        <dependency>
-            <groupId>jakarta.inject</groupId>
-            <artifactId>jakarta.inject-api</artifactId>
-            <version>2.0.1</version>
         </dependency>
         <dependency>
             <groupId>jakarta.servlet.jsp</groupId>
@@ -1907,12 +1814,6 @@
             <groupId>org.jspecify</groupId>
             <artifactId>jspecify</artifactId>
             <version>1.0.1</version>
-        </dependency>
-        <!-- The BCAR 2020 models directly use this existing NotNull annotation. -->
-        <dependency>
-            <groupId>com.sun.istack</groupId>
-            <artifactId>istack-commons-runtime</artifactId>
-            <version>4.1.2</version>
         </dependency>
 
         <!-- SpotBugs annotations: provides edu.umd.cs.findbugs.annotations.SuppressFBWarnings for
@@ -2891,18 +2792,14 @@
                                         <exclude>com.opensymphony:*</exclude>
                                         <exclude>opensymphony:*</exclude>
                                         <exclude>struts:*</exclude>
-                                        <!-- A test library asks for OGNL; it must not reach the WAR. -->
-                                        <exclude>ognl:*:*:*:compile</exclude>
-                                        <exclude>ognl:*:*:*:runtime</exclude>
+                                        <exclude>ognl:*</exclude>
                                     </excludes>
                                     <searchTransitive>true</searchTransitive>
                                     <message>CARLOS answers its pages with Spring WebMVC, see docs/web-pages.md. Keep Struts, XWork and OGNL out.</message>
                                 </bannedDependencies>
                                 <bannedDependencies>
                                     <excludes>
-                                        <!-- A test library asks for it; it must not reach the WAR. -->
-                                        <exclude>org.thymeleaf:*:*:*:compile</exclude>
-                                        <exclude>org.thymeleaf:*:*:*:runtime</exclude>
+                                        <exclude>org.thymeleaf:*</exclude>
                                     </excludes>
                                     <searchTransitive>true</searchTransitive>
                                     <message>CARLOS draws its pages with JSP. Thymeleaf evaluates expressions in the name of a page, and the Semgrep scan leaves out its rule for that, see .semgrep/README.md.</message>
@@ -3034,9 +2931,6 @@
                                      reason, and remove it when the downgrade goes away. -->
                                 <requireUpperBoundDeps>
                                     <excludes>
-                                        <!-- Release-line maintenance pins holding the version this
-                                             line resolved; see their dependencyManagement entries. -->
-                                        <exclude>com.github.javaparser:javaparser-core</exclude>
                                         <!-- Mediated by nearer requests and not yet reviewed for a
                                              move (#5711): ehcache 3.10.8 from CXF (WSS4J asks for
                                              3.12.0), jboss-logging 3.6.1.Final from Hibernate
