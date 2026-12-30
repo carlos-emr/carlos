@@ -71,6 +71,9 @@ class ProductUnitTest {
     @Test
     void shouldCompareTheWrittenHeadingWithTheSelectedDrug_andAcceptAliases() {
         ProductContext lasix = new ProductContext("TABLET", "", "", "", false, "Lasix\nFurosemide");
+        SigTokens heading = SigLexer.tokenize("Norvasc");
+        assertThat(heading.originalWord(0)).isEqualTo("Norvasc");
+        assertThat(heading.originalWord(heading.size())).isEmpty();
         String dose = " 1 tablet daily x 7 days";
         ParsedSig wrong = SigParser.parse("Norvasc" + dose, lasix);
         assertThat(wrong.suggestedQuantityText()).isEmpty();
@@ -397,6 +400,8 @@ class ProductUnitTest {
     @CsvSource(delimiter = '|', value = {
         "Take one metformin tablet BID            | METFORMIN                  | 500mg | Take one tablet BID",
         "1 tab of metformin BID                   | METFORMIN                  | 500mg | 1 tab BID",
+        "Take 1 tab of 3TC daily                  | 3TC                       | 150mg | Take 1 tab daily",
+        "Take 1 metformin 500 BID                 | METFORMIN                  | 500mg | Take 1 BID",
         "metformin #60 1 tab BID                  | METFORMIN                  | 500mg | # 60 1 tab BID",
         "Advair 250 1 puff BID                    | ADVAIR 250                 | ''    | 1 puff BID",
         "Advil 200 mg 1 tab BID                   | ADVIL 200                  | ''    | 200 mg 1 tab BID",
