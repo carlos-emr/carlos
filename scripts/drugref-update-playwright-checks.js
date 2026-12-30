@@ -150,7 +150,8 @@ async function prescribingPatient(page, baseUrl) {
   const results = page.locator('#patientResults');
   assert(await results.isVisible(), 'Patient Search results table is missing');
   if (!await results.locator('td.demoIdSearch').count()) return null;
-  const row = results.locator('tr:has(button.rxBtn)').first();
+  // During package upgrades Patient Search on beta10 still renders Rx as a link.
+  const row = results.locator('tr:has(button.rxBtn, a.rxBtn)').first();
   assert(await row.count(), 'Patient Search returned charts without prescribing access');
   const id = (await row.locator('td.demoIdSearch').innerText()).trim();
   assert(/^[1-9]\d*$/.test(id), 'Patient Search returned an invalid demographic number');

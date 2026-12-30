@@ -98,6 +98,7 @@ D136. A bulk message update warns about invalid selections without copying the s
 
 ## Test fixtures
 
+- During a package upgrade the DrugRef check now recognises the Rx link in Patient Search on beta10 and the Rx button on the current release. Looking only for a button made the check report missing prescribing access before the upgrade could start. `drugref-ui-state.test.js` covers both controls and refuses a chart with only an encounter link.
 - The Excelleris ownership test sets its temporary directory to 0750 explicitly. With a 0077 umask the fixture used to start at 0700, so the test could not tell whether the client had changed its permissions. The client and upload protocol are unchanged.
 - The test route table keeps the full dispatch target for each outcome. When assembling the test web application, outcomes such as `setTicklerPreferences.jsp?error` refer to the same file as the plain JSP. The server used to look for a second file with a question mark in its name.
 - Test data generation uses Java reflection to leave static fields alone. Removing the validation and Struts dependencies also removed the transitive Javassist class that the test helper imported. `EntityDataGeneratorUnitTest` checks both the generated instance field and the shared default.

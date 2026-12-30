@@ -227,13 +227,18 @@ test('prescribing resolves one active Rx chart and requires results before and a
   const helpers = source.slice(source.indexOf('async function checkMissingChart'), source.indexOf('async function callStatus'));
   const before = source.slice(source.indexOf("    phase = 'pre-update prescribing'"), source.indexOf('    // Step 2:'));
   const after = source.slice(source.indexOf("    phase = 'post-update prescribing'"), source.indexOf("    await screenshot(popup, config.screenshotDir, 'drugref-update-done'"));
-  const run = (id, trigger, counts = [1, 1], env = {}) => {
+  const run = (id, trigger, counts = [1, 1], env = {}, rxControl = 'button.rxBtn') => {
     const visits = [];
     const row = {
       count: async () => id ? 1 : 0,
       first: () => row,
       isVisible: async () => true,
-      locator: () => row,
+      locator: selector => {
+        if (selector === '#patientResults' || selector === 'td.demoIdSearch') return row;
+        const controls = /^tr:has\((.+)\)$/.exec(selector);
+        assert.ok(controls, 'Select the patient row by its Rx control');
+        return controls[1].split(/,\s*/).includes(rxControl) ? row : { first: () => ({ count: async () => 0 }) };
+      },
       innerText: async () => id,
     };
     const picker = {
@@ -289,6 +294,12 @@ test('prescribing resolves one active Rx chart and requires results before and a
     '/rx/choosePatient?demographicNo=9', 'Patient Search',
     '/rx/choosePatient?demographicNo=7', '/rx/choosePatient?demographicNo=7',
   ]);
+  const upgrade = run('42', false, [1], {}, 'a.rxBtn');
+  assert.equal(await upgrade.result, '42');
+  assert.deepEqual(upgrade.visits, ['/rx/choosePatient?demographicNo=42']);
+  const noRx = run('42', false, [1], {}, 'a.encounterBtn');
+  await assert.rejects(noRx.result, /without prescribing access/);
+  assert.deepEqual(noRx.visits, []);
   const blocked = run(null, true);
   await assert.rejects(blocked.result, /refusing to rebuild/);
   assert.deepEqual(blocked.visits, []);
