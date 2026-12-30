@@ -53,6 +53,7 @@ class CdsDocumentWsUnitTest extends CarlosSoapTestBase {
         when(security.hasPrivilegeReadOnlyOrThrow(
                         any(LoggedInInfo.class), eq("_edoc"), eq("r"), nullable(String.class)))
                 .thenReturn(true);
+        when(security.readOnlySnapshot(any(), any())).thenCallRealMethod();
         registerMock(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class, security);
         var service = new DocumentWs();
         injectDependency(service, "documentManager", documents);
