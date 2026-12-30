@@ -14,6 +14,7 @@ document.addEventListener("DOMContentLoaded", function(){
 
     // Add eForm attachments
     addEFormAttachments();
+    installLetterAttachments();
 
     // If download EForm
     const isDownload = document.getElementById("isDownloadEForm") ? document.getElementById("isDownloadEForm").value : "false";
@@ -1560,6 +1561,76 @@ function addFormIfNotFound(form, demographicNo, delegate) {
     jQuery('#formList').find('.selectAllHeading').after(newLiFormElement);
 
     return jQuery('#attachDocumentsForm').find(delegate);
+}
+
+/**
+ * Imported Rich Text Letters define these hooks in the template itself. Bind them
+ * after parsing, before Start() runs, regardless of the catalog name or import date.
+ */
+function installLetterAttachments() {
+    const panel = document.getElementById('tdAttachedDocs');
+    if (!panel || typeof window.popupEformUpload !== 'function' || typeof window.fetchAttached !== 'function') return;
+
+    const demo = document.getElementById('demographicNo')?.value;
+    const fdid = document.getElementById('fdid')?.value;
+    // Only the saved view emits the save result. The add view can echo a query
+    // parameter called fdid, which is not evidence that a letter has been saved.
+    const error = document.getElementById('error');
+    const saved = error && error.value !== 'true' && /^[1-9]\d*$/.test(fdid) && /^[1-9]\d*$/.test(demo);
+    const base = document.getElementById('context').value + '/eform/';
+    let picker;
+    let refresh = 0;
+
+    window.popupEformUpload = function () {
+        if (!saved) {
+            alert('Save this letter successfully before attaching chart documents.');
+        } else if (picker && !picker.closed) {
+            picker.focus();
+        } else {
+            picker = window.open(base + 'attachEform?demo=' + demo + '&requestId=' + fdid,
+                '_blank', 'popup,width=850,height=700,scrollbars=yes,resizable=yes');
+        }
+        return false;
+    };
+
+    window.fetchAttached = async function () {
+        if (!saved) {
+            panel.textContent = 'No attachments';
+            return;
+        }
+        const current = ++refresh;
+        try {
+            const response = await fetch(base + 'displayAttachedFiles?requestId=' + fdid, {cache: 'no-store'});
+            if (!response.ok || response.redirected) throw new Error();
+            const html = await response.text();
+            if (current === refresh) panel.innerHTML = DOMPurify.sanitize(html, {
+                ALLOWED_TAGS: ['span', 'br', 'em'], ALLOWED_ATTR: ['class']
+            });
+        } catch {
+            if (current === refresh) panel.textContent = 'Error loading attachments';
+        }
+    };
+
+    // The floating toolbar posts these controls when saving a new revision.
+    // Replace them only after attachDoc commits, never on a background refresh.
+    window.letterAttachmentsSaved = function (source, data) {
+        if (source !== picker || data.get('requestId') !== fdid || data.get('demoNo') !== demo) return;
+        const inputs = [];
+        for (const name of ['docNo', 'labNo', 'hrmNo', 'eFormNo', 'formNo']) {
+            for (const value of new Set(data.getAll(name))) {
+                inputs.push(Object.assign(document.createElement('input'), {
+                    type: 'hidden', name, value, className: 'delegateAttachment',
+                    id: 'delegate_' + name + value.replace(':', '')
+                }));
+            }
+        }
+        document.getElementById('attachDocumentList').replaceChildren(...inputs);
+        const total = document.getElementById('remoteTotalAttachments');
+        if (total) total.textContent = String(inputs.length);
+        picker = null;
+        window.fetchAttached();
+    };
+    window.fetchAttached();
 }
 
 function addEFormAttachments() {
