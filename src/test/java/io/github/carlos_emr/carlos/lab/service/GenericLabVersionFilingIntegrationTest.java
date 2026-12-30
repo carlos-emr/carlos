@@ -61,6 +61,7 @@ import io.github.carlos_emr.carlos.lab.ca.all.parsers.DefaultGenericHandler;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.Factory;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandler;
 import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
+import io.github.carlos_emr.carlos.lab.ca.on.CommonLabTestValues;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 
 /**
@@ -431,6 +432,35 @@ class GenericLabVersionFilingIntegrationTest extends CarlosTestBase {
         patients.persist(new PatientLabRouting(report, "HL7", patientNo));
         Hl7textResultsData.populateMeasurementsTable(Integer.toString(report), Integer.toString(patientNo));
         return report;
+    }
+
+    @Test
+    void shouldShowTheSelectedPathLabResult_whenTwoTestsShareACode() {
+        String body = "MSH|^~\\&|PATHL7|QALAB|CARLOS|TEST|20260310080000||ORU^R01|HISTORY|P|2.3\r"
+                + "PID||9999999999|" + accession + "||FAKE^SYNTHETIC||19800102|F\r"
+                + "ORC|RE||" + accession + "\r"
+                + "OBR|1||" + accession + "|CHEM^Synthetic panel|||20260310080000\r"
+                + "OBX|1|NM|LOC01^Panel A^L||11|x|1-50|N|||F\r"
+                + "OBX|2|NM|LOC01^Panel B^L||22|y|10-20|H|||F\r";
+        int report = tx.execute(status -> {
+            MessageHandler handler = Factory.getHandler("PATHL7", body);
+            int lab = store("PATHL7", body, handler, accession);
+            patients.persist(new PatientLabRouting(lab, "HL7", patient));
+            Hl7textResultsData.populateMeasurementsTable(Integer.toString(lab), Integer.toString(patient));
+            return lab;
+        });
+
+        tx.executeWithoutResult(status -> {
+            var handler = Factory.getHandler(Integer.toString(report));
+            String name = MessageHandler.displayName(handler, 0, 1, "Unnamed test");
+            assertThat(name).isEqualTo("Panel B");
+            var rows = CommonLabTestValues.findValuesForTest("HL7", patient, name, handler.getOBXIdentifier(0, 1));
+            assertThat(rows).singleElement().satisfies(row -> assertThat(row)
+                    .containsEntry("testName", "Panel B").containsEntry("result", "22")
+                    .containsEntry("units", "y").containsEntry("range", "10-20")
+                    .containsEntry("abn", "H").containsEntry("measurementFlag", "A")
+                    .containsEntry("lab_no", Integer.toString(report)));
+        });
     }
 
     @Test
