@@ -29,6 +29,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportCapturedTableDto.ReportRendering;
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportCapturedTableDto.ReportRevision;
 import io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportDataSummaryOccurrenceService.PrintRefusal;
 import io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportEngineFormComposer.Paper;
@@ -174,7 +175,7 @@ class CdsExportEngineFormComposerUnitTest {
         SampleRourke.of("2017").edit("assets/registration.json", file -> file.remove("chartExport")).write(temp);
         var original = SamplePackage.compiler().compile(temp);
         when(catalog.reader(TABLE)).thenReturn(Optional.of(original));
-        var old = legacy().withRendering(new io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportCapturedTableDto.ReportRendering(
+        var old = legacy().withRendering(new ReportRendering(
                 original.id(), original.edition(), original.manifest(), TABLE, "print", "all", null));
         assertThat(composer.print(() -> reader, old, rows(old)).pdf()).isEqualTo(PAPER);
         verify(reports).render(reader, original, new ReportCommand(original.id(), 27, "12", TABLE, null, null, "print", "all"), rows(old));
@@ -416,6 +417,46 @@ class CdsExportEngineFormComposerUnitTest {
         when(catalog.reader(TABLE)).thenReturn(Optional.of(plan));
         assertThatThrownBy(() -> composer.print(() -> reader, visit, rows(visit)))
                 .isInstanceOf(PrintRefusal.class).hasMessage("FORM_PACKAGE_NOT_INSTALLED");
+        verifyNoInteractions(reports);
+    }
+
+    @Test
+    void shouldRecheckAnUnclaimedTable_beforeOfferingItsStoredFields() {
+        var visit = capture(legacy());
+        var tracked = saved(plan.manifest()).withRendering(visit.rendering());
+        assertThatThrownBy(() -> composer.answers(reader, tracked, rows(tracked), java.time.ZoneOffset.UTC))
+                .isInstanceOf(PrintRefusal.class).hasMessage("FORM_RELEASE_UNAVAILABLE");
+        assertThatThrownBy(() -> composer.answers(reader, visit, rows(visit), java.time.ZoneOffset.UTC))
+                .isInstanceOf(PrintRefusal.class).hasMessage("FORM_PACKAGE_NOT_INSTALLED");
+        when(catalog.reader(TABLE)).thenReturn(Optional.of(plan));
+        assertThatThrownBy(() -> composer.answers(reader, visit, rows(visit), java.time.ZoneOffset.UTC))
+                .isInstanceOf(PrintRefusal.class).hasMessage("FORM_RELEASE_UNAVAILABLE");
+        var offline = legacy().withRendering(engine().resolve(legacy()));
+        assertThatThrownBy(() -> composer.answers(reader, offline, rows(offline), java.time.ZoneOffset.UTC))
+                .isInstanceOf(PrintRefusal.class).hasMessage("FORM_ENGINE_NOT_RUNNING");
+        verifyNoInteractions(reports);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"DENIED, NOT_AUTHORIZED", "NOT_FOUND, FORM_MAPPING_MISMATCH"})
+    void shouldKeepPackageRefusalsDistinctFromUnclaimedFields(FormRefusal.Code code, String reason) throws Exception {
+        var visit = capture(saved(plan.manifest()));
+        when(reports.answers(any(), any(), any(), any(), any())).thenThrow(new FormRefusal(code, "FAKE", List.of()));
+        assertThatThrownBy(() -> composer.answers(reader, visit, rows(visit), java.time.ZoneOffset.UTC))
+                .isInstanceOf(PrintRefusal.class).hasMessage(reason);
+    }
+
+    @Test
+    void shouldRefuseMissingOrChangedPins_andRecheckDirectoryAccess() {
+        var visit = capture(saved(plan.manifest()));
+        var previous = new ReportRendering(plan.id(), plan.edition(), EARLIER, TABLE, "print", "all", null);
+        for (var changed : List.of(legacy(), visit.withRendering(previous))) {
+            assertThatThrownBy(() -> composer.answers(reader, changed, rows(changed), java.time.ZoneOffset.UTC))
+                    .isInstanceOf(PrintRefusal.class).hasMessage("FORM_RELEASE_UNAVAILABLE");
+        }
+        when(directory.source(TABLE)).thenThrow(new SecurityException());
+        assertThatThrownBy(() -> composer.print(() -> reader, visit, rows(visit)))
+                .isInstanceOf(PrintRefusal.class).hasMessage("NOT_AUTHORIZED");
         verifyNoInteractions(reports);
     }
 }
