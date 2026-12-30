@@ -1,0 +1,61 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "64603b82d87dddf0ea49e2f30814d234262ccbfd",
+  "comparisonSha256": "d5ab9d8208b6a8a0eac7d42de077cd1e794d8a2d49307382e1d52d8923a93444",
+  "baselineCommit": "179015eb85bb5f3560c882f196430ad6fd64e637",
+  "baselineSourceTree": "64603b82d87dddf0ea49e2f30814d234262ccbfd",
+  "baselineReportSha256": "1ba1652e924c1946300bc4174e34efba8de731b62a7779b06a32dafb3a903966",
+  "baselineLane": "Focused eForm display, asset, save and PDF tests for #7367, 676 passing tests, JaCoCo 0.8.16 on JDK 25",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/ConvertToEdoc.java": {
+      "executableLines": 431,
+      "lines": 84.45475638051045,
+      "instructions": 86.38344226579521,
+      "branches": 74.32432432432432,
+      "sourceBlob": "da48d2ed4603c035d0715a8824b507659aafe89f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/actions/DisplayImage2Action.java": {
+      "executableLines": 174,
+      "lines": 83.33333333333333,
+      "instructions": 80.84507042253522,
+      "branches": 65.21739130434783,
+      "sourceBlob": "cdb4f7574126033f9120cc6e2b9fe8195cba709f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/data/EForm.java": {
+      "executableLines": 1036,
+      "lines": 31.177606177606176,
+      "instructions": 33.215481950130254,
+      "branches": 26.417525773195877,
+      "sourceBlob": "4e17a084a4de52d2f680ea50c117433ea370c655"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormAssetReferences.java": {
+      "executableLines": 260,
+      "lines": 95.38461538461539,
+      "instructions": 97.86648313833447,
+      "branches": 85.51724137931035,
+      "sourceBlob": "19765b433a99024dd51bf027594557fc7db2eea4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormLegacyLayout.java": {
+      "executableLines": 96,
+      "lines": 93.75,
+      "instructions": 95.74036511156187,
+      "branches": 87.75510204081633,
+      "sourceBlob": "cba5ffbb8a8898b27f3ea25ad3dfc361909bbac4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormPdfHtmlPipeline.java": {
+      "executableLines": 66,
+      "lines": 77.27272727272727,
+      "instructions": 77.65151515151516,
+      "branches": 84.21052631578948,
+      "sourceBlob": "7078f372c16d056da5060477ced2f494a0a22cb1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormRenderAssetServlet.java": {
+      "executableLines": 99,
+      "lines": 78.78787878787878,
+      "instructions": 79.3201133144476,
+      "branches": 75.0,
+      "sourceBlob": "5dd0282f0df425092d998c035fcc439c27a7ae62"
+    }
+  }
+}
