@@ -163,7 +163,7 @@
         <script src="${carlos:forHtmlAttribute(ctx)}/share/javascript/menutility.js" integrity="sha384-jZ4kOU0+Bw6RLGU0DJQ9HpoI3t8ZzXpfPQVJ6zMMTA9J6hiY43V8zwrS41xC1QVi"
                 type="text/javascript"></script>
 
-        <script src="${pageContext.request.contextPath}/js/demographic/record-navigation.js" integrity="sha384-qsyhycat2VcWJluVxPgR0Ks++i/UDcZEaiY5H16/1U/gw4mUuKNDw2bfqWaYc73s"
+        <script src="${pageContext.request.contextPath}/js/demographic/record-navigation.js" integrity="sha384-PoVY0HUuuQt/26yUPmZsoa33kwTfBs5lZGv4dac4I6MvZo6jJrReFO1T+atQ8sSS"
                 data-validate-postal="${recordScripts.validatePostal}"
                 data-msg-invalid-postal-code="<%= SafeEncode.forHtmlAttribute(oscarResources.getString("demographic.add.msgInvalidPostalCode")) %>"
                 data-open-encounter-in-tab="${recordScripts.openEncounterInTab}"

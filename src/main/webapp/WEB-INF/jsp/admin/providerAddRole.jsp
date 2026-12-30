@@ -30,22 +30,7 @@
 --%>
 
 <%@ page errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
-<%@ page import="java.util.*" %>
-
-
-<%@ page import="org.apache.commons.lang3.StringUtils" %>
-
-
-<%@ page import="io.github.carlos_emr.carlos.log.*" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.SecRole" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.dao.SecRoleDao" %>
-<%@ page import="io.github.carlos_emr.carlos.PMmodule.utility.RoleCache" %>
-
-<%@ page import="io.github.carlos_emr.carlos.log.LogAction" %>
-<%@ page import="io.github.carlos_emr.carlos.log.LogConst" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
-
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
@@ -53,10 +38,7 @@
 <fmt:setBundle basename="oscarResources"/>
 
 <%
-    SecRoleDao secRoleDao = SpringUtils.getBean(SecRoleDao.class);
-
     String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    String curUser_no = (String) session.getAttribute("user");
     boolean authed = true;
 %>
 <security:oscarSec roleName="<%=roleName$%>" objectName="_admin,_admin.userAdmin" rights="r" reverse="<%=true%>">
@@ -68,81 +50,6 @@
         return;
     }
 %>
-
-<%
-    java.util.ResourceBundle oscarRec = io.github.carlos_emr.carlos.utility.LocaleUtils.getBundle(request.getLocale());
-    String searchFirst = oscarRec.getString("admin.provideraddrole.title2");
-    int ROLENAME_LENGTH = 30;
-    String ip = request.getRemoteAddr();
-    String msg = searchFirst;
-    String role_name = request.getParameter("role_name");
-    String action = "search"; // add/edit
-    Properties prop = new Properties();
-
-    if (request.getParameter("submit") != null && request.getParameter("submit").equals("Save")) {
-        // check the input data
-        String encodedRoleName = SafeEncode.forHtmlContent(StringUtils.trimToEmpty(role_name));
-        if (request.getParameter("action").startsWith("edit")) {
-            // update the code
-            SecRole secRole = secRoleDao.findByName(request.getParameter("action").substring(4));
-            if (secRole != null) {
-                secRole.setName(role_name);
-                secRoleDao.merge(secRole);
-                RoleCache.reload();
-                msg = encodedRoleName + " " + oscarRec.getString("admin.provideraddrole.msgUpdated") + "<br>" + searchFirst;
-                action = "search";
-                prop.setProperty("role_name", role_name);
-                LogAction.addLog(curUser_no, LogConst.UPDATE, LogConst.CON_ROLE, role_name, ip);
-            } else {
-                msg = encodedRoleName + " " + oscarRec.getString("admin.provideraddrole.msgNotUpdated") + ". " + oscarRec.getString("admin.provideraddrole.msgTryEditAgain");
-                action = "edit" + role_name;
-                prop.setProperty("role_name", role_name);
-            }
-
-        } else if (request.getParameter("action").startsWith("add")) {
-            if (role_name.equals(request.getParameter("action").substring("add".length()))) {
-                SecRole secRole = new SecRole();
-                secRole.setName(role_name);
-                secRole.setDescription(role_name);
-                secRoleDao.persist(secRole);
-                RoleCache.reload();
-
-                msg = encodedRoleName + " " + oscarRec.getString("admin.provideraddrole.msgAdded") + "<br>" + searchFirst;
-                action = "search";
-                prop.setProperty("role_name", role_name);
-                LogAction.addLog(curUser_no, LogConst.ADD, LogConst.CON_ROLE, role_name, ip);
-            } else {
-                msg = oscarRec.getString("admin.provideraddrole.msgCannotSave") + " - " + encodedRoleName + ". " + oscarRec.getString("admin.provideraddrole.msgSearchFirst");
-                action = "search";
-                prop.setProperty("role_name", role_name);
-            }
-        } else {
-            msg = oscarRec.getString("admin.provideraddrole.msgCannotSave") + ". " + oscarRec.getString("admin.provideraddrole.msgSearchFirst");
-        }
-    } else if (request.getParameter("submit") != null && request.getParameter("submit").equals("Search")) {
-        // check the input data
-        if (role_name == null || role_name.length() < 2) {
-            msg = oscarRec.getString("admin.provideraddrole.msgTypeRole");
-        } else {
-            SecRole secRole = null;
-            try {
-                secRole = secRoleDao.findByName(role_name);
-            } catch (jakarta.persistence.NoResultException e) {
-            }
-
-            if (secRole != null) {
-                prop.setProperty("role_name", secRole.getName());
-                msg = oscarRec.getString("admin.provideraddrole.msgCanEdit");
-                action = "edit" + role_name;
-            } else {
-                prop.setProperty("role_name", role_name);
-                msg = oscarRec.getString("admin.provideraddrole.msgNewRole");
-                action = "add" + role_name;
-            }
-        }
-    }
-%>
-
 
 <!DOCTYPE HTML>
 <html>
@@ -235,12 +142,9 @@
 
             $(document).ready(function () {
                 var currentRoles = [
-                    <%
-                    List<SecRole> secRoles = secRoleDao.findAll();
-                    for(SecRole secRole:secRoles) {
-                        %>
-                    "<carlos:encode value='<%= secRole.getName() %>' context="javaScriptBlock"/>",
-                    <%}%>
+                    <c:forEach items="${requestScope.roleNames}" var="role">
+                    "<carlos:encode value="${role}" context="javaScriptBlock"/>",
+                    </c:forEach>
                     ""
                 ];
                 $("#role_name").autocomplete({
@@ -256,7 +160,11 @@
     <body onLoad="setfocus()">
     <h4><fmt:message key="admin.admin.addRole"/></h4>
 
-    <span style="display: inline-block; width:100%; margin:auto; text-align:center;" class="alert"><%=msg%></span>
+    <span style="display: inline-block; width:100%; margin:auto; text-align:center;" class="alert">
+        <c:if test="${requestScope.roleSaved}"><c:out value="${requestScope.roleName}"/> </c:if>
+        <fmt:message key="${requestScope.roleMessage}"/>
+        <c:if test="${requestScope.roleSaved}"><br><fmt:message key="admin.provideraddrole.title2"/></c:if>
+    </span>
     <br><br>
     <div class="card card-body bg-body-tertiary">
         <form method="post" name="baseurl" action="${pageContext.request.contextPath}/admin/ProviderAddRole" class="">
@@ -264,9 +172,9 @@
                 <label class="form-label" for="role_name"><fmt:message key="admin.provideraddrole.rolename"/></label>
                 <div>
                     <input type="text" name="role_name" id="role_name"
-                           value="<carlos:encode value='<%= prop.getProperty("role_name", "") %>' context="htmlAttribute"/>"
+                           value="<carlos:encode value="${requestScope.roleName}" context="htmlAttribute"/>"
                            maxlength='30'>
-                    <%-- The posted value stays "Search" in every language: the code above compares it.
+                    <%-- The posted value stays "Search" in every language: the action compares it.
                          Only the label is translated (issue #5140). --%>
                     <button type="submit" name="submit" value="Search" class="btn btn-secondary"
                             onclick="javascript:return onSearch();"><fmt:message key="admin.provideraddrole.search"/></button>
@@ -274,10 +182,11 @@
             </div>
             <div class="mb-3">
                 <div>
-                    <input
-                            type="hidden" name="action" value='<carlos:encode value='<%= action %>' context="htmlAttribute"/>'/> <% if (!"search".equals(action) && Boolean.TRUE.equals(request.getAttribute("canSaveRole"))) {%>
+                    <input type="hidden" name="action" value='<carlos:encode value="${requestScope.roleOperation}" context="htmlAttribute"/>'/>
+                    <c:if test="${requestScope.roleOperation ne 'search' and requestScope.canSaveRole}">
                     <button type="submit" name="submit" value="Save" class="btn btn-primary"
-                            onclick="javascript:return onSave();"><fmt:message key="admin.resourcebaseurl.btnSave"/></button> <% }%>
+                            onclick="javascript:return onSave();"><fmt:message key="admin.resourcebaseurl.btnSave"/></button>
+                    </c:if>
                 </div>
             </div>
         </form>

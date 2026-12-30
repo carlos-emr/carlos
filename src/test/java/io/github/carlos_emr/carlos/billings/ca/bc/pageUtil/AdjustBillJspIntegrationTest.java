@@ -113,7 +113,10 @@ class AdjustBillJspIntegrationTest {
         CLAIM.setOinInsurerCode(insurer);
         CLAIM.setOinRegistrationNo(registration);
 
-        assertThat(adjustBill().select("td.bCellData:containsOwn(Health#)").text()).isEqualTo("Health# : " + expected);
+        Document page = adjustBill();
+        assertThat(page.select("input[name=correctionVersion]").val()).isEqualTo(
+                io.github.carlos_emr.carlos.billings.ca.service.LegacyBillingCorrectionVersion.bcAdjustment(BILL, CLAIM, "", ""));
+        assertThat(page.select("td.bCellData:containsOwn(Health#)").text()).isEqualTo("Health# : " + expected);
     }
 
     @ParameterizedTest(name = "{0} claim with status [{1}]")

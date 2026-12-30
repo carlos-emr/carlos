@@ -468,7 +468,7 @@ public class NotesService extends AbstractServiceImpl {
     @PostMapping(value = "/{demographicNo}/save",
             consumes = MediaType.APPLICATION_JSON_VALUE,
             produces = MediaType.APPLICATION_JSON_VALUE)
-    @Transactional(rollbackFor = Exception.class)
+    @Transactional(rollbackFor = Exception.class, isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public NoteTo1 saveNote(@PathVariable("demographicNo") Integer demographicNo,
             @RequestBody(required = false) ObjectNode jsonNote) throws Exception {
         ObjectMapper objectMapper = OBJECT_MAPPER;

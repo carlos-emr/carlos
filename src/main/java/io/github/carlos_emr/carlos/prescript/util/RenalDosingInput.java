@@ -1,9 +1,13 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
 package io.github.carlos_emr.carlos.prescript.util;
 
+import java.io.Serializable;
 import java.math.BigDecimal;
 import java.time.DateTimeException;
 import java.time.LocalDate;
+import java.util.Date;
+import java.util.List;
+import java.util.Map;
 
 /** Validation of stored observations before calculating a renal dose. */
 public final class RenalDosingInput {
@@ -28,6 +32,45 @@ public final class RenalDosingInput {
         } catch (NumberFormatException _) {
             return Double.NaN;
         }
+    }
+
+    /** The value for display and whether uncertain CML chronology prevents automatic highlighting. */
+    public record Creatinine(double micromoles, Date date, boolean hasUndatedLab) {
+        public boolean blocksHighlighting() {
+            return hasUndatedLab || (date != null && !Double.isFinite(micromoles));
+        }
+    }
+
+    /**
+     * Prefer the most recent dated observation, retaining CML precedence on ties.
+     * An undated result is still displayed if it is the only source. It always blocks highlighting,
+     * even when a dated observation is available. Never skip a newer result because its units are invalid.
+     */
+    public static Creatinine selectCreatinine(List<Map<String, Serializable>> labs,
+                                               double measurement, Date measurementDate) {
+        Map<String, Serializable> selected = null;
+        Date latest = null;
+        boolean undated = false;
+        for (var lab : labs) {
+            Date date = (Date) lab.get("collDateDate");
+            if (date == null) {
+                undated = true;
+                if (selected == null) {
+                    selected = lab;
+                }
+            } else if (latest == null || date.after(latest)) {
+                latest = date;
+                selected = lab;
+            }
+        }
+        if (measurementDate != null && (latest == null || measurementDate.after(latest))) {
+            return new Creatinine(measurement, measurementDate, undated);
+        }
+        if (selected == null) {
+            return new Creatinine(Double.NaN, null, undated);
+        }
+        double value = creatinineMicromoles((String) selected.get("result"), (String) selected.get("units"));
+        return new Creatinine(value, latest, undated);
     }
 
     /** Normalizes explicitly identified creatinine units; missing or ambiguous units cannot support dosing. */

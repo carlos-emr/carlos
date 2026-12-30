@@ -151,6 +151,20 @@ async function workflow(s) {
       `RO|${doctor}`, 'The rostered patient was not stored as enrolled to the inactive MRP');
     h.assert(careTeam() === assigned, `The rostering save changed the care team: ${careTeam()}`);
   });
+
+  await s.step('a phone correction preserves an existing roster with no enrolling physician (#7507)', async () => {
+    const rosterDate = sql.value(`SELECT DATE(roster_date) FROM demographic WHERE demographic_no=${patient}`);
+    sql.execute(`UPDATE demographic SET roster_enrolled_to=NULL, phone='' WHERE demographic_no=${patient}`);
+    await master.reload({ waitUntil: 'load' });
+    await openEditForm(master);
+    h.assert(await master.locator('#roster_status').inputValue() === 'RO'
+      && await master.locator('#enrolledTo').inputValue() === '', 'Expected a rostered patient with no physician');
+    await master.locator('#phone').fill('613-555-0142');
+    await updateRecord(master);
+    await expectValue(sql, `SELECT CONCAT(phone,'|',roster_status,'|',DATE(roster_date),'|',COALESCE(roster_enrolled_to,''))
+      FROM demographic WHERE demographic_no=${patient}`, `+16135550142|RO|${rosterDate}|`,
+      'The phone correction must save without changing the enrolment');
+  });
 }
 
 module.exports = { workflow };

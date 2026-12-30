@@ -24,6 +24,8 @@ BOUND_FAMILIES = {
     "EFormInstanceServiceIntegrationTest":
         "io.github.carlos_emr.carlos.eform.EFormInstanceServiceIntegrationTest",
     "ConsultDocsDaoIntegrationTest": "io.github.carlos_emr.carlos.commn.dao.ConsultDocsDaoIntegrationTest",
+    "DxAssociationRebuildDaoIntegrationTest":
+        "io.github.carlos_emr.carlos.dxresearch.service.DxAssociationRebuildDaoIntegrationTest",
     TIMELINE_FAMILY: TIMELINE_CLASS,
     STORED_UPLOAD_FAMILY: "io.github.carlos_emr.carlos.lab.ca.all." + STORED_UPLOAD_FAMILY,
     SCHEDULE_TEMPLATE_FAMILY: "io.github.carlos_emr.carlos.appointment.service.ScheduleTemplateLoaderIntegrationTest",
@@ -111,6 +113,11 @@ REQUIRED_CASES = {
         "shouldLeaveOriginalAndItsValueIntact_whenTemplateDropsTheSavedChoice",
         "shouldRefreshTheLockedForm_whenAttachmentPreflightSawThePredecessor",
         "shouldKeepTheOwnerRetiredAndLinksIntact_whenASuccessorChainIsInvalid",
+    },
+    "DxAssociationRebuildDaoIntegrationTest": {
+        "shouldKeepCommittedDiagnoses_whenChartsSaveAfterClosingRead",
+        "shouldRestoreDiagnosis_whenChartReusesEntryBeforeDelete",
+        "shouldKeepManualAdd_whenRebuildDropsGeneratedEntries",
     },
     TIMELINE_FAMILY: {
         "shouldPreserveEditorsAndIssuesForTwentyNotes_withBoundedPageQueries",
@@ -508,6 +515,7 @@ REQUIRED_CASES = {
 # unordered page in secondary-index order, so its paging cases must execute on the physical server.
 # CaseManagementIssueDAO adds one duplicate-link case on the legacy Flyway schema only.
 REQUIRED = {"generated": {TIMELINE_FAMILY: len(REQUIRED_CASES[TIMELINE_FAMILY]),
+                         "DxAssociationRebuildDaoIntegrationTest": 3,
                          "AppointmentFieldAuditTransactionIntegrationTest": 3,
                           "BilledProviderReportDaoIntegrationTest": 2,
                           "OscarAppointmentDaoStatusFilterIntegrationTest": 9,
@@ -550,6 +558,7 @@ REQUIRED = {"generated": {TIMELINE_FAMILY: len(REQUIRED_CASES[TIMELINE_FAMILY]),
                           SCHEDULE_TEMPLATE_FAMILY: 1,
                           "RptFormQueryIntegrationTest": 2},
             "flyway": {TIMELINE_FAMILY: len(REQUIRED_CASES[TIMELINE_FAMILY]),
+                         "DxAssociationRebuildDaoIntegrationTest": 3,
                          **CRITICAL, "FixedJasperReportDaoIntegrationTest": 2, "PatientEndYearStatementIntegrationTest": 5, "PatientEndYearStatementTransactionIntegrationTest": 2, "LegacyLabUploadDaoIntegrationTest": 8, "LabRoutingLookupDaoIntegrationTest": 6,
                        "BilledProviderReportDaoIntegrationTest": 2,
                        "LegacyLabNativeMariaDbIntegrationTest": 8, "ConsultationArchiveDaoIntegrationTest": 1,
@@ -593,6 +602,7 @@ REQUIRED = {"generated": {TIMELINE_FAMILY: len(REQUIRED_CASES[TIMELINE_FAMILY]),
                        "Growth0To36FormPersistenceIntegrationTest": 20, "EncounterFormDaoGroupedHistoryIntegrationTest": 2,
                        "RehabStudyFormDaoIntegrationTest": 69},
             "bc-flyway": {TIMELINE_FAMILY: len(REQUIRED_CASES[TIMELINE_FAMILY]),
+                         "DxAssociationRebuildDaoIntegrationTest": 3,
                          "FixedJasperReportDaoIntegrationTest": 2, "PatientEndYearStatementTransactionIntegrationTest": 2, "LabRoutingLookupDaoIntegrationTest": 6,
                            "LegacyLabNativeMariaDbIntegrationTest": 8,
                            "ConsultationArchiveDaoIntegrationTest": 1,

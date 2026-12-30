@@ -82,16 +82,22 @@ test('rostering without an MRP list on the page leaves the enrolled provider alo
 });
 
 // The save checks, with the page's own scripts and only the controls the page shows.
-function saveChecks(controls) {
+function saveChecks(controls, changes = {}) {
   const alerts = [];
   const form = {};
   for (const [name, value] of Object.entries({
     initial_patientstatus: 'AC', patient_status: 'AC',
     patientstatus_date_year: '', patientstatus_date_month: '', patientstatus_date_day: '', ...controls,
-  })) form[name] = { value, focus() {} };
+  })) form[name] = { value, defaultValue: value, focus() {} };
+  if (form.roster_enrolled_to) {
+    const provider = form.roster_enrolled_to.value;
+    form.roster_enrolled_to.options = [{ value: '' }, { value: '42', defaultSelected: provider === '42' }];
+  }
+  for (const [name, value] of Object.entries(changes)) form[name].value = value;
   const context = {
     document: { updatedelete: form },
     i18n: { msgBlankRoster: 'blank roster', msgForbiddenRosterDate: 'roster date', msgWrongRosterDate: 'bad roster date',
+      msgWrongRosterEnrolledTo: 'choose physician', msgWrongRosterTerminationDate: 'bad termination date',
       msgLeaveBlank: 'or blank', msgWrongPatientStatusDate: 'bad patient status date' },
     recordNavigationData: { validatePostal: 'false' },
     showAlert: message => alerts.push(message), alert: message => alerts.push(message),
@@ -127,6 +133,36 @@ test('a roster section on the page is still checked', () => {
     roster_date_day: '' };
   assert.deepEqual(saveChecks(roster), { valid: false, alerts: ['roster date'] });
 });
+const rostered = {
+  initial_rosterstatus: 'RO', roster_status: 'RO', roster_enrolled_to: '',
+  roster_date_year: '2024', roster_date_month: '03', roster_date_day: '01',
+  roster_termination_date_year: '', roster_termination_date_month: '', roster_termination_date_day: '',
+};
+
+test('a phone correction can leave an existing roster without a physician or date', () => {
+  const withoutDate = { ...rostered, roster_date_year: '', roster_date_month: '', roster_date_day: '' };
+  for (const roster of [rostered, withoutDate]) {
+    assert.deepEqual(saveChecks({ ...roster, phone: '' }, { phone: '613-555-0142' }),
+      { valid: true, alerts: [] });
+  }
+});
+
+test('rostering, changing any roster date part or clearing the physician requires a physician', () => {
+  const required = { valid: false, alerts: ['choose physician'] };
+  assert.deepEqual(saveChecks({ ...rostered, initial_rosterstatus: 'NR' }), required);
+  for (const change of [{ roster_date_year: '2025' }, { roster_date_month: '04' }, { roster_date_day: '02' }]) {
+    assert.deepEqual(saveChecks(rostered, change), required);
+  }
+  assert.deepEqual(saveChecks({ ...rostered, roster_enrolled_to: '42' }, { roster_enrolled_to: '' }), required);
+});
+
+test('changing the physician requires a roster date and an unchanged enrolment still checks termination dates', () => {
+  assert.deepEqual(saveChecks({ ...rostered, roster_date_year: '', roster_date_month: '', roster_date_day: '' },
+    { roster_enrolled_to: '42' }), { valid: false, alerts: ['bad roster date'] });
+  assert.deepEqual(saveChecks(rostered, { roster_termination_date_month: '02' }),
+    { valid: false, alerts: ['bad termination date<br>or blank'] });
+});
+
 test('edit save checks reject impossible dates for date_joined, end_date, eff_date, and hc_renew_date', () => {
   for (const [prefix, label] of [
     ['date_joined', 'Date Joined'],

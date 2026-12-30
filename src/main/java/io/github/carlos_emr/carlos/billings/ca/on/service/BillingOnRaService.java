@@ -38,6 +38,7 @@ import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Properties;
 import java.util.Set;
 import java.util.regex.Pattern;
@@ -709,14 +710,8 @@ public class BillingOnRaService {
         try {
             for (Integer billingNo : raDetailDao.findDistinctIdOhipWithError(ConversionUtils.fromIntString(raNo), providerOhipNo, Arrays.asList(notErrorCode))) {
                 String account = "" + billingNo;
-                String demoLast = "";
-                String billingDate = "";
-
                 BillingONCHeader1 billing = cheader1Dao.find(billingNo);
-                if (billing != null) {
-                    demoLast = billing.getDemographicName();
-                    billingDate = ConversionUtils.toDateString(billing.getBillingDate());
-                }
+                String billingDate = billing == null ? "" : ConversionUtils.toDateString(billing.getBillingDate());
 
                 for (RaDetail rr : raDetailDao.findByHeaderAndBillingNos(ConversionUtils.fromIntString(raNo), billingNo)) {
                     try {
@@ -725,7 +720,7 @@ public class BillingOnRaService {
                         if (explain == null || explain.compareTo("") == 0) {
                             explain = "**";
                         }
-                        String serviceDate = rr.getServiceDate();
+                        String serviceDate = Objects.toString(rr.getServiceDate(), "");
                         serviceDate = serviceDate.length() == 8 ? (serviceDate.substring(0, 4) + "-" + serviceDate.substring(4, 6) + "-" + serviceDate.substring(6)) : serviceDate;
                         prop.setProperty("servicecode", rr.getServiceCode());
                         prop.setProperty("servicedate", serviceDate);
@@ -735,10 +730,9 @@ public class BillingOnRaService {
                         prop.setProperty("amountpay", rr.getAmountPay());
 
                         prop.setProperty("account", account);
-                        if (!billingDate.equals(serviceDate)) {
-                            demoLast = "";
-                        }
-                        prop.setProperty("demoLast", demoLast);
+                        boolean matched = billing != null && !billingDate.isEmpty() && billingDate.equals(serviceDate)
+                                && matchesHealthNumber(billing, rr);
+                        prop.setProperty("demoLast", matched ? Objects.toString(billing.getDemographicName(), "") : "");
                         ret.add(prop);
                     } catch (SecurityException sec) {
                         throw sec;
@@ -766,6 +760,31 @@ public class BillingOnRaService {
             appendLoadFailureMarker(ret);
         }
         return ret;
+    }
+
+    private static boolean matchesHealthNumber(BillingONCHeader1 billing, RaDetail detail) {
+        String number = raHealthNumber(detail);
+        if (number.isEmpty() || !number.equals(Objects.toString(billing.getHin(), "").trim())) {
+            return false;
+        }
+
+        // A non-Ontario HCP card goes out as RMB (OhipClaimFileService). The same
+        // digits on an Ontario and a reciprocal card do not identify the same patient.
+        String province = Objects.toString(billing.getProvince(), "").trim();
+        boolean reciprocal = "RMB".equals(billing.getPayProgram())
+                || (!province.isEmpty() && !"ON".equals(OhipClaimFileService.upperAscii(province)));
+        return switch (OhipClaimFileService.upperAscii(Objects.toString(detail.getBillType(), "").trim())) {
+            case "RMB" -> reciprocal;
+            case "HCP", "WCB" -> !reciprocal;
+            default -> true;
+        };
+    }
+
+    // HR4 reserves twelve characters for the number, including reciprocal cards.
+    // Split before trimming padding. Older imports lack the trailing two-character version.
+    private static String raHealthNumber(RaDetail detail) {
+        String stored = Objects.toString(detail.getHin(), "");
+        return stored.substring(0, Math.min(12, stored.length())).trim();
     }
 
     public String getRAClaimNo4BillingNo(String billingNo) {
@@ -834,11 +853,7 @@ public class BillingOnRaService {
                     String location = "";
                     String demo_name = "";
                     String localServiceDate = "";
-                    String demo_hin = r.getHin() != null ? r.getHin() : "";
-                    // New imports retain the trailing version; older rows may contain
-                    // only the 12-character number. Match the patient number in either case.
-                    if (demo_hin.length() > 12) demo_hin = demo_hin.substring(0, 12);
-                    demo_hin = demo_hin.trim();
+                    String demo_hin = raHealthNumber(r);
                     String site = "";
                     String famProviderNo = null;
                     for (Object[] o : cheader1Dao.findBillingsAndDemographicsById(ConversionUtils.fromIntString(account))) {

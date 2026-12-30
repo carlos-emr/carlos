@@ -930,12 +930,14 @@ public class MSPReconcile {
     }
 
     public Properties getBillingMasterRecord(String billingNo) {
+        return claimFields(SpringUtils.getBean(BillingmasterDAO.class).getBillingmaster(billingNo));
+    }
+
+    /** Use the same claim snapshot for display, edit version and reprocessing. */
+    public static Properties claimFields(Billingmaster bm) {
         Properties p = null;
         String name = null;
         String value = null;
-
-        BillingmasterDAO dao = SpringUtils.getBean(BillingmasterDAO.class);
-        Billingmaster bm = dao.getBillingmaster(billingNo);
         if (bm != null) {
             p = new Properties();
             try {

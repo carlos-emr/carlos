@@ -256,7 +256,7 @@
         pdfName = "";
     }
 
-    ArrayList docTypes = EDocUtil.getDoctypes("demographic");
+    List<String> docTypes = EDocUtil.getIncomingDocTypes();
     String todayDate = UtilDateUtilities.DateToString(new Date(), "yyyy-MM-dd");
 
 
@@ -1158,7 +1158,7 @@
                                 <td colspan="2" width="350">
                                     <%
                                         for (int j = 0; j < docTypes.size(); j++) {
-                                            String docType = (String) docTypes.get(j);
+                                            String docType = docTypes.get(j);
                                     %>
                                     <input type="button" value="<carlos:encode value='<%= docType.length()<3?docType:docType.substring(0, 3) %>' context="htmlAttribute"/>"
                                            title="<carlos:encode value='<%= docType %>' context="htmlAttribute"/>" onclick="selectDocType(<%=j%>+1);"> <%}%>
@@ -1173,7 +1173,7 @@
                                         <option value=""><fmt:message key="dms.incomingDocs.selectType"/></option>
                                         <%
                                             for (int j = 0; j < docTypes.size(); j++) {
-                                                String docType = (String) docTypes.get(j);
+                                                String docType = docTypes.get(j);
                                         %>
                                         <option value="<carlos:encode value='<%= docType %>' context="htmlAttribute"/>"><carlos:encode value='<%= docType %>' context="html"/>
                                         </option>

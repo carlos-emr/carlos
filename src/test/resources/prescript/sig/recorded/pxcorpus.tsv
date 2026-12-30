@@ -28,7 +28,7 @@ directions	quantity	reason	dose	frequency	length	question
 1 ans	none	NO_DOSE			365 D	
 1 application le soir	none	NO_LENGTH	1	QPM		
 1 application matin et soir pendant 2 mois	120		1	BID	2 M	
-1 capsule gynécologique tous les soirs 21 jours par mois pendant 3 mois à renouveler 2 fois	none	UNREAD_TEXT: gynécologique	1		3 M	
+1 capsule gynécologique tous les soirs 21 jours par mois pendant 3 mois à renouveler 2 fois	none	UNREAD_TEXT: gynécologique	1	21 days monthly	3 M	
 1 comprimé	none	NO_FREQUENCY	1			
 1 comprimé 1 à 4 f/ 1 à 4 fois par 24 heures pour 14 jours	none	UNREAD_TEXT: 1	1	QID	14 D	
 1 comprimé 3 fois par jour	none	NO_LENGTH	1	TID		
@@ -51,7 +51,7 @@ directions	quantity	reason	dose	frequency	length	question
 1 comprimé matin midi et soir	none	NO_LENGTH	1	TID		
 1 comprimé matin midi et soir au milieu des repas pendant 1 mois	none	UNREAD_TEXT: milieu	1	TID	1 M	
 1 comprimé matin midi et soir au milieu des repas pendant 2 semaines à adapter en fonction des vertiges	none	UNREAD_TEXT: milieu	1	TID	2 W	
-1 comprimé matin midi et soir le premier jour puis 1 comprimé matin et soir le deuxième jour puis à partir du troisième jour 1 comprimé par jour pour un total de 10 jours	none	UNREAD_TEXT: 1	1			
+1 comprimé matin midi et soir le premier jour puis 1 comprimé matin et soir le deuxième jour puis à partir du troisième jour 1 comprimé par jour pour un total de 10 jours	13		1	TID	10 D	
 1 comprimé par jour	none	NO_LENGTH	1	OD		
 1 comprimé par jour 3 jours par semaine pendant 2 mois	none	DAYS_OFF	1	3 days weekly	2 M	
 1 comprimé par jour tous les jours	none	NO_LENGTH	1	OD		
@@ -191,7 +191,7 @@ directions	quantity	reason	dose	frequency	length	question
 3 comprimés tous les jours pendant 1 mois	90		3	OD	1 M	
 3 milligrammes rispéridone 3 milligrammes	none	UNREAD_TEXT: 3 milligrammes				
 3 mois	none	NO_DOSE			3 M	
-3 mois à renouveler 2 fois	none	UNREAD_TEXT: 3				
+3 mois à renouveler 2 fois	none	UNREAD_TEXT: renouveler			3 M	
 3 semaines	none	NO_DOSE			3 W	
 3 semaines passe le mot	none	UNREAD_TEXT: 3				
 30 jours	none	NO_DOSE			30 D	
@@ -206,7 +206,7 @@ directions	quantity	reason	dose	frequency	length	question
 5 fois par jour pour 10 jours	none	NO_DOSE		5 times daily	10 D	
 5 jours	none	NO_DOSE			5 D	
 5 milligrammes	none	UNREAD_TEXT: 5 milligrammes				
-5 milligrammes le soir le premier jour puis 7 milligrammes le soir le deuxième jour	none	UNREAD_TEXT: deuxième				
+5 milligrammes le soir le premier jour puis 7 milligrammes le soir le deuxième jour	none	STRENGTH_UNKNOWN		QPM	2 D	
 5 à 6 comprimés par jour si envie de fumer	none	UNREAD_TEXT: envie	5-6	OD		
 500 milligrammes chaque jour ou 1 comprimé	none	TWO_READINGS		OD		
 6 comprimés par jour maximum pendant 1 mois	180		6	OD	1 M	
@@ -493,9 +493,9 @@ clonidine	none	NO_DOSE
 co-renitec comprimé 1 comprimé le matin en quantité suffisante pour 3 mois	none	UNREAD_TEXT: suffisante	1	QAM		
 codarone 1 comprimé le lundi mardi mercredi et jeudi durée de traitement 14 jours	none	UNREAD_TEXT: durée	1	4 days weekly		
 codoliprane 400 milligrammes 1 comprimé à 8 heures 1 comprimé à 16 heures 1 comprimé à 23 heures pendant 2 semaines	none	UNREAD_TEXT: 8			2 W	
-colchicine 1 comprimé matin midi et soir le premier jour puis 1 comprimé matin et soir le deuxième jour puis 1 comprimé par jour tous les jours pendant 10 jours	none	UNREAD_TEXT: deuxième	1		11 D	
+colchicine 1 comprimé matin midi et soir le premier jour puis 1 comprimé matin et soir le deuxième jour puis 1 comprimé par jour tous les jours pendant 10 jours	none	UNREAD_TEXT: pendant 10 jours	1			
 colchicine oudé 1 milligrammes par jour pendant 2 semaines	none	STRENGTH_UNKNOWN		OD	2 W	
-colpotrophine 10 milligrammes 1 capsule gynécologique tous les soirs 21 jours par mois pendant 3 mois à renouveler 2 fois	none	UNREAD_TEXT: gynécologique	1		3 M	
+colpotrophine 10 milligrammes 1 capsule gynécologique tous les soirs 21 jours par mois pendant 3 mois à renouveler 2 fois	none	UNREAD_TEXT: gynécologique	1	21 days monthly	3 M	
 colpotrophine 10 milligrammes 1 ovule le soir pendant 3 semaines	21		1	QPM	3 W	
 combivir 1 comprimé matin et soir pendant 12 jours	24		1	BID	12 D	
 commencer dès maintenant amiodarone 200 milligrammes 1 comprimé par jour quand té/ té/ suffisante pour 1 mois	none	UNREAD_TEXT: quand	1	OD	1 M	
@@ -521,9 +521,9 @@ cortancyl 25 milligrammes le matin en cours du repas pendant 5 jours	none	UNREAD
 cortancyl 5 milligrammes 1 milligrammes par kilo par jour le matin pendant 21 jours	none	UNREAD_TEXT: kilo		QAM	21 D	
 cortancyl comprimés 10 milligrammes le matin pour 6 mois	none	STRENGTH_UNKNOWN		QAM	6 M	
 corvasal 4 milligrammes 1 comprimé le matin pendant le repas pendant 4 mois	120		1	QAM	4 M	
-corvasal coversyl 5 milligrammes 1 comprimé le matin à prendre avant le repas pendant 3 mois	90		1	QAM	3 M	
+corvasal coversyl 5 milligrammes 1 comprimé le matin à prendre avant le repas pendant 3 mois	none	UNREAD_TEXT: corvasal coversyl			3 M	
 coumadine 5 milligrammes 1 comprimé par jour pendant 2 semaines	14		1	OD	2 W	
-coumadine 5 milligrammes le soir le premier jour puis 7 milligrammes le soir le deuxième jour traitement pour 2 jours seulement	none	UNREAD_TEXT: deuxième		QPM	3 D	
+coumadine 5 milligrammes le soir le premier jour puis 7 milligrammes le soir le deuxième jour traitement pour 2 jours seulement	none	LENGTH_UNCLEAR		QPM		
 coversyl 4 milligrammes 1 comprimé le matin pendant 4 mois	120		1	QAM	4 M	
 coversyl 5 milligrammes 1 comprimé le matin pendant 90 jours	90		1	QAM	90 D	
 cromabak collyre 2 pourcent 2 gouttes 3 fois par jour pendant 3 semaines	126		2	TID	3 W	
@@ -662,7 +662,7 @@ duphaston 10 milligrammes 1 comprimé 2 fois par jour pendant 10 jours	20		1	BID
 duphaston 10 milligrammes 1 comprimé 2 fois par jour pendant 14 jours	28		1	BID	14 D	
 durée 1 mois	none	NO_DOSE				
 durée 4 semaines	none	NO_DOSE				
-durée du traitement 3 mois à renouveler 2 fois	none	UNREAD_TEXT: renouveler				
+durée du traitement 3 mois à renouveler 2 fois	none	NO_DOSE				
 durée dès les premier jour des règles et pendant le temps des règles	none	NO_DOSE				
 durée ok mais c'est la concentration et les quantités euh euh qui ne vont pas la fréquence la posologie également est correct	none	NO_DOSE				
 duspatalin 200 milligrammes 3 gélules par jour pendant 1 mois	90		3	OD	1 M	
@@ -1087,7 +1087,7 @@ moneva 1 comprimé le premier jour des règles et pendant 21 jours puis arrêt 7
 moneva 1 comprimé le premier jour des règles pendant 21 jours puis arrêt 7 jours	none	UNREAD_TEXT: règles	1	OD		
 mono tildiem lp 200 milligrammes le matin pendant 1 semaine	none	STRENGTH_UNKNOWN		QAM	1 W	
 monosept 1 goutte 4 fois par jour pendant 8 jours	32		1	QID	8 D	
-montelukast 4 milligrammes sachets 1 sachet le soir 1 mois à renouveler 1 fois	none	UNREAD_TEXT: 1	1			
+montelukast 4 milligrammes sachets 1 sachet le soir 1 mois à renouveler 1 fois	30		1	QPM	1 M	
 monuril 3 grammes en poudre effervescente 3 grammes par jour en 1 prise pendant 4 semaines	none	UNREAD_TEXT: poudre		OD	4 W	
 mopral 1 gélule matin et soir quantité suffisante pour 14 jours	none	UNREAD_TEXT: suffisante	1	QAM		
 mopral gélules 20 milligrammes 1 gélule par jour le soir 30 minutes avant le repas pendant 5 jours	5		1	OD	5 D	
@@ -1359,7 +1359,7 @@ qsp 10 jours	none	NO_DOSE
 qsp 3 mois	none	NO_DOSE				
 quantité fi/ suffisante pour 3 mois	none	NO_DOSE				
 quantité pour 1 mois à à renouveler 2 fois	none	UNREAD_TEXT: renouveler				
-quantité suffisante pour 1 mois à renouveler 2 fois	none	UNREAD_TEXT: renouveler				
+quantité suffisante pour 1 mois à renouveler 2 fois	none	NO_DOSE				
 quantité suffisante pour 10 jours	none	NO_DOSE				
 quinapril 5 milligrammes 1 comprimé par jour pendant 4 semaines	28		1	OD	4 W	
 rabeprazole 20 milligrammes 20 milligrammes le matin 20 milligrammes le soir quantité suffisante pour 6 à 8 semaines	none	UNREAD_TEXT: suffisante				
@@ -1392,7 +1392,7 @@ rifanpicine 300 milligrammes en comprimé à prendre/ à prendre en dehors des r
 rimifon 150 milligrammes 2 comprimés le matin	none	NO_LENGTH	2	QAM		
 rimifon isoniazide 150 milligrammes 2 comprimés chaque jour pendant 1 mois	60		2	OD	1 M	
 risperdal 4 milligrammes 1 comprimés le matin pendant 3 mois	90		1	QAM	3 M	
-risperdal solution buvable flacon de 60 millilitres 1 millilitre par jour pendant 3 semaines	none	TWO_READINGS			3 W	
+risperdal solution buvable flacon de 60 millilitres 1 millilitre par jour pendant 3 semaines	21		1	OD	3 W	
 rispéridone 2 milligrammes matin et soir pendant 3 mois	none	STRENGTH_UNKNOWN		BID	3 M	
 rispéridone 3 milligrammes	none	NO_DOSE				
 rispéridone 3 milligrammes comprimés orodispersibles 2 comprimés par jour pendant 5 semaines	none	UNREAD_TEXT: orodispersibles	2	OD	5 W	
@@ -1442,7 +1442,7 @@ simvastatine 20 milligrammes 1 comprimé le soir pendant 3 mois	90		1	QPM	3 M
 simvastatine 20 milligrammes comprimés 1 comprimé prise le soir de préférence traitement pour 3 mois	none	UNREAD_TEXT: préférence	1	QPM	3 M	
 sinemet lp 200 1 comprimé 2 fois par jour	none	UNREAD_TEXT: 200	1	BID		
 sinemet lp 200 milligrammes 4 comprimés en 4 prises pendant 12 semaines	none	UNREAD_TEXT: 4	4		12 W	
-singulair 4 milligrammes sachet 1 sachet le soir pour 1 mois à renouveler 1 fois	none	UNREAD_TEXT: renouveler	1		1 M	
+singulair 4 milligrammes sachet 1 sachet le soir pour 1 mois à renouveler 1 fois	30		1	QPM	1 M	
 sintom trois quart d'un comprimé le soir sauf le mercredi prendre 1 demi comprimé pendant 3 mois	none	NO_DOSE				
 sintrom 1 demi comprimé par jour pendant 1 mois	15		0.5	OD	1 M	
 sintrom 4 milligrammes 1 comprimé le soir pendant 1 mois	30		1	QPM	1 M	
@@ -1538,7 +1538,7 @@ teralithe 250 milligrammes / le serveur de dialogue met beaucoup de temps à com
 teralithe 250 milligrammes 1 comprimé matin midi et soir pendant 4 semaines à prendre pendant les repas	84		1	TID	4 W	
 teralithe 250 milligrammes 1 comprimé matin midi et soir à prendre pendant le repas	none	NO_LENGTH	1	TID		
 teralithe 250 milligrammes 1 comprimé matin midi et soir à prendre pendant le repas pendant 4 semaines	84		1	TID	4 W	
-teralithe 250 milligrammes 2 comprimés matin et soir pendant 1 mois à renouveler 3 fois	none	UNREAD_TEXT: renouveler	2		1 M	
+teralithe 250 milligrammes 2 comprimés matin et soir pendant 1 mois à renouveler 3 fois	120		2	BID	1 M	
 teralithe 250 milligrammes en comprimés 2 le matin et 2 le soir pendant 4 semaines	none	TWO_READINGS			4 W	
 teralithe lp 400 milligrammes 3 comprimés le soir au coucher pendant 1 mois	90		3	QPM	1 M	
 tercian 1 demi comprimé le matin et le soir pendant 1 mois	30		0.5	BID	1 M	
@@ -1618,8 +1618,8 @@ tégrétol lp 400 milligrammes 1 comprimé matin et soir	none	NO_LENGTH	1	BID
 ténofovir 245 milligrammes en comprimés à prendre après les repas 1 comprimé le soir pendant 2 semaines puis stop	none	TWO_READINGS			2 W	
 téral/	none	NO_DOSE				
 ulcar 1 gramme 1 sachet matin midi et soir pendant quatr/ 4 semaines à prendre avant les repas	none	UNREAD_TEXT: 4	1	TID		
-ultraproct en pommade 3 prises euh le premier jour puis 2 prises le pre/ le deuxième jour pendant 3 semaines	none	UNREAD_TEXT: 2			3 W	
-ultraproct pommade 3 applications par jour le premier jour et 2 applications le deuxième jour pendant 3 semaines	none	UNREAD_TEXT: deuxième	3	OD	22 D	
+ultraproct en pommade 3 prises euh le premier jour puis 2 prises le pre/ le deuxième jour pendant 3 semaines	none	UNREAD_TEXT: 2				
+ultraproct pommade 3 applications par jour le premier jour et 2 applications le deuxième jour pendant 3 semaines	none	UNREAD_TEXT: le deuxième jour	3			
 ulé	none	NO_DOSE				
 un alfa 1,5 microgramme le midi au cours du repas pendant 14 jours	none	UNREAD_TEXT: un alfa		OD	14 D	
 un/ 1 gélule le matin la première semaine 1 gélule le matin et soir la deuxième semaine 1 gélule le matin 1 gélule le midi et 1 gélule le soir pendant la troisième semaine quatrimème semaine et cinquième semaine ah putain mais il y a 2 mois encore	none	UNREAD_TEXT: semaine				
@@ -1629,7 +1629,7 @@ unicordium 200 milligrammes commencer avec 1 comprimé par jour pendant 1 mois	n
 urapidil	none	NO_DOSE				
 urapidil 60 milligrammes 1 comprimé à 16 heures ou le soir éviter le sel pendant 2 jours	none	UNREAD_TEXT: 16	1	QPM	2 D	
 uvedose 100 mille ui 1 fois à renouveler selon la sévérité de la carence traitement pour 3 semaines	none	UNREAD_TEXT: renouveler				
-vaccin twinrix 1 injection aujourd'hui à renouveler dans 6 mois	none	UNREAD_TEXT: renouveler	1			
+vaccin twinrix 1 injection aujourd'hui à renouveler dans 6 mois	none	UNREAD_TEXT: à renouveler dans 6 mois	1			
 valaciclovir 500 milligrammes 2 comprimés 3 fois par jour pendant 7 jours	42		2	TID	7 D	
 vastarel 35 milligrammes 3 comprimés par jour en 3 prises pendant 5 semaines	105		3	OD	5 W	
 vastarel 35 milligrammes le matin pendant 3 mois	none	STRENGTH_UNKNOWN		QAM	3 M	
@@ -1664,9 +1664,9 @@ voltarene 50 milligrammes 1 comprimés matin midi et soir pendant 2 mois	180		1	
 voltarène 1 pourcent en gel 1 application le soir pendant 4 semaines	28		1	QPM	4 W	
 voltarène 1 pourcent en pommade 1 application le soir	none	NO_LENGTH	1	QPM		
 vucagen kit 1 injection en i m en cas d'hypoglycémie sévère apr/ avec impossibilité de resucrage oral quantité suffisante pour 3 mois	none	UNREAD_TEXT: en cas d'hypoglycémie	1			
-warfarine 5 milligrammes le soir 1 fois puis 7 milligrammes le soir à partir du deuxième jour pendant 3 mois	none	UNREAD_TEXT: 1			90 D	
-warfarine 5 milligrammes le soir le premier jour 7 milligrammes le soir le deuxième jour pendant 3 mois	none	UNREAD_TEXT: deuxième		QPM	91 D	
-warfarine 5 milligrammes le soir le premier jour puis 7 milligrammes le soir le deuxième jour traitement pour 2 jours seulement	none	UNREAD_TEXT: deuxième		QPM	3 D	
+warfarine 5 milligrammes le soir 1 fois puis 7 milligrammes le soir à partir du deuxième jour pendant 3 mois	none	UNREAD_TEXT: 1				
+warfarine 5 milligrammes le soir le premier jour 7 milligrammes le soir le deuxième jour pendant 3 mois	none	UNREAD_TEXT: le deuxième jour				
+warfarine 5 milligrammes le soir le premier jour puis 7 milligrammes le soir le deuxième jour traitement pour 2 jours seulement	none	LENGTH_UNCLEAR		QPM		
 xanax 0,25 milligrammes 1 comprimé 2 fois par jour si besoin pendant 3 mois	180		1	BID	3 M	
 xanax 0,5 milligramme 2 comprimés renouvelables 3 fois en 12 heures traitement pendant 4 mois	none	NO_FREQUENCY	2			
 xanax 0,5 milligrammes 2 comprimés renouvelables 3 fois en 12 heures traitement pendant 4 mois	none	NO_FREQUENCY	2			

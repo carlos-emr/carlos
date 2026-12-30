@@ -233,8 +233,6 @@ public class EctValidation {
             if (slashIndex >= 0) {
                 String systolic = inputValue.substring(0, slashIndex);
                 String diastolic = inputValue.substring(slashIndex + 1);
-                MiscUtils.getLogger().debug("The systolic value is " + systolic);
-                MiscUtils.getLogger().debug("The diastolic value is " + diastolic);
                 int iSystolic = 0;
                 int iDiastolic = 0;
                 try {

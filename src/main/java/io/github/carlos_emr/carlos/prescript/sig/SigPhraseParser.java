@@ -59,6 +59,8 @@ final class SigPhraseParser {
     private static final List<Entry> DIRECTION_BOUNDARIES_AND_REMARKS = List.of(
             SeparatorRules.SENTENCE_END_SPEC.in(Phase.DIRECTION_BOUNDARIES_AND_REMARKS),
             SeparatorRules.LIST_NUMBER_SPEC.in(Phase.DIRECTION_BOUNDARIES_AND_REMARKS),
+            PharmacyRules.PACKAGE_LABEL_SPEC.in(Phase.DIRECTION_BOUNDARIES_AND_REMARKS),
+            PharmacyRules.RENEWAL_SPEC.in(Phase.DIRECTION_BOUNDARIES_AND_REMARKS),
             PharmacyRules.REGISTRATION_NUMBER_SPEC.in(Phase.DIRECTION_BOUNDARIES_AND_REMARKS),
             ChangeRules.ON_AND_OFF_SPEC.in(Phase.DIRECTION_BOUNDARIES_AND_REMARKS),
             SeparatorRules.LIST_IN_REMARK_SPEC.in(Phase.DIRECTION_BOUNDARIES_AND_REMARKS),
@@ -79,6 +81,8 @@ final class SigPhraseParser {
             EventRules.SERIES_OF_DOSES_SPEC.in(Phase.DIRECTION_BOUNDARIES_AND_REMARKS),
             SeparatorRules.THEN_SPEC.in(Phase.DIRECTION_BOUNDARIES_AND_REMARKS),
             PharmacyRules.TOTAL_COUNT_SPEC.in(Phase.DIRECTION_BOUNDARIES_AND_REMARKS),
+            CourseRules.REST_DAY_SPEC.in(Phase.DIRECTION_BOUNDARIES_AND_REMARKS),
+            CourseRules.ORDINAL_DAY_SPEC.in(Phase.DIRECTION_BOUNDARIES_AND_REMARKS),
             CourseRules.LENGTH_OF_ALL_STEPS_SPEC.in(Phase.DIRECTION_BOUNDARIES_AND_REMARKS),
             SeparatorRules.COMMA_SPEC.in(Phase.DIRECTION_BOUNDARIES_AND_REMARKS),
             SeparatorRules.BESIDE_SPEC.in(Phase.DIRECTION_BOUNDARIES_AND_REMARKS),
@@ -352,6 +356,9 @@ final class SigPhraseParser {
         PassedText passed = new PassedText(scan);
         PhraseBorders borders = new PhraseBorders(scan);
         int i = 0;
+        if (ProductNames.competingNames(tokens)) {
+            scan.doubt(SigDoubt.UNCONFIRMED_AMOUNT, 0, 2);
+        }
         int started = tokens.size();
         while (!tokens.isEnd(i)) {
             scan.moveTo(i);
@@ -361,6 +368,12 @@ final class SigPhraseParser {
                 int symptom = tokens.skip(i + 2, "of");
                 int end = Math.min(tokens.sentenceEnd(i), symptom + 1);
                 if (end > symptom && tokens.isWord(symptom) && !tokens.is(symptom, "overdose", "emergency")) {
+                    if (i == 0 && scan.conditions.initiatesCourse(end)) {
+                        scan.add(new SigPhrase.OnCondition(SigPhrase.OnCondition.Target.INITIATION,
+                                tokens.span(i, end + 3)));
+                        i = end + 4;
+                        continue;
+                    }
                     scan.add(new SigPhrase.OnCondition(SigPhrase.OnCondition.Target.UNRESOLVED, tokens.span(i, end)));
                 }
             }
@@ -388,6 +401,13 @@ final class SigPhraseParser {
     private static int readAt(SigPhraseScan scan, int i, PassedText passed, boolean indexed) {
         // A mandatory change can follow advice, a food remark or a reminder. Consume the
         // complete phrase in every mode so the same words cannot also become an unread amount.
+        if (scan.tokens.in(i, ConditionParser.HOLD_VERBS) && !scan.hasSteps() && scan.hasOneDose()) {
+            int next = scan.conditions.conditionalDayOmission(i, scan.last(Course.class), scan.last(Schedule.class));
+            if (next > i) {
+                scan.add(new SigPhrase.OnCondition(SigPhrase.OnCondition.Target.OMISSION, scan.tokens.span(i, next)));
+                return next;
+            }
+        }
         boolean stop = scan.tokens.is(i, "stop", "discontinue");
         int end = stop ? scan.conditions.relativeStopEnd(i)
                 : scan.tokens.in(i, ConditionParser.HOLD_VERBS) ? scan.conditions.omissionEnd(i) : -1;

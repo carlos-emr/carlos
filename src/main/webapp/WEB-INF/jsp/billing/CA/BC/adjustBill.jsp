@@ -127,7 +127,8 @@
         billingmasterNo = (String) request.getAttribute("billingmaster_no");
     }
     MSPReconcile msp = new MSPReconcile();
-    Properties allFields = msp.getBillingMasterRecord(billingmasterNo);
+    Billingmaster billingmaster = billingMasterDao.getBillingMasterByBillingMasterNo(billingmasterNo);
+    Properties allFields = MSPReconcile.claimFields(billingmaster);
     MSPBillingNote billingNote = new MSPBillingNote();
     String corrNote = billingNote.getNote(billingmasterNo);
     BillingNote bNote = new BillingNote();
@@ -144,17 +145,11 @@
     String serviceLocation = allFields.getProperty("serviceLocation");
 
 
-    BillingmasterDAO billingmasterDAO = (BillingmasterDAO) SpringUtils.getBean(BillingmasterDAO.class);
-    Billingmaster billingmaster = billingmasterDAO.getBillingMasterByBillingMasterNo(billingmasterNo);
-    Billing bill = billingmasterDAO.getBilling(billingmaster.getBillingNo());
+    Billing bill = billingMasterDao.getBilling(billingmaster.getBillingNo());
     BillingCodeData bcd = new BillingCodeData();
-
-    //fixes bug where invoice number is null when
-    //bill changed to Private
-    Billingmaster bm = billingMasterDao.getBillingmaster(Integer.parseInt(billingmasterNo));
-    if (bm != null) {
-        request.setAttribute("invoiceNo", String.valueOf(bm.getBillingNo()));
-    }
+    request.setAttribute("invoiceNo", String.valueOf(billingmaster.getBillingNo()));
+    String correctionVersion = io.github.carlos_emr.carlos.billings.ca.service.LegacyBillingCorrectionVersion
+            .bcAdjustment(bill, billingmaster, corrNote, messageNotes);
     GstReport gstReport = new GstReport();
     java.math.BigDecimal __gstBd = io.github.carlos_emr.carlos.utility.SpringUtils.getBean(GstSettingsService.class).getCurrentPercent();
     String gstPercent = __gstBd == null ? "" : __gstBd.toPlainString();
@@ -574,6 +569,7 @@
 <form name="reprocessBilling" action="${pageContext.request.contextPath}/billing/CA/BC/reprocessBill" method="post" onsubmit="return checkSubmitType()">
     <input type="hidden" name="update_date" value="<carlos:encode value='<%= UpdateDate %>' context="htmlAttribute"/>"/>
     <input type="hidden" name="demoNo" value="<carlos:encode value='<%= DemoNo %>' context="htmlAttribute"/>"/>
+    <input type="hidden" name="correctionVersion" value="<carlos:encode value='<%= correctionVersion %>' context="htmlAttribute"/>"/>
     <input type="hidden" name="billNumber" value="<carlos:encode value='<%= allFields.getProperty("billingNo", "") %>' context="htmlAttribute"/>"/>
     <table width="100%" border="0">
         <tr bgcolor="#CCCCFF">

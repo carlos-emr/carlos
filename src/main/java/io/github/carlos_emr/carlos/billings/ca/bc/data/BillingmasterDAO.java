@@ -266,6 +266,13 @@ public class BillingmasterDAO {
         return loadBillingmaster(Integer.parseInt(billingmasterNo));
     }
 
+    /** Read only the parent key. Loading the entity here would cache its pre-lock state. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Integer invoiceNumberForClaim(int claimNumber) {
+        return entityManager.createQuery("select b.billingNo from Billingmaster b where b.billingmasterNo = :id", Integer.class)
+                .setParameter("id", claimNumber).getSingleResultOrNull();
+    }
+
     /** Lock the local payment target until the remittance import or WCB correction commits. */
     @Transactional(propagation = Propagation.MANDATORY)
     public Billingmaster lockForRemittance(int billingmasterNo) {

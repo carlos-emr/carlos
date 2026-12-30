@@ -1086,6 +1086,130 @@ class BillingOnRaServiceUnitTest extends CarlosUnitTestBase {
     // ---- getRAErrorReport: same partial-load contract as getRASummary --
 
     @Test
+    void shouldAttributeEachErrorIndependently_whenImportedDetailsShareAnAccount() throws Exception {
+        stubStatefulRaDaos();
+        Path file = tempDir.resolve("errors.ra");
+        String matching = h4("00000001").replace("123456789012", "1234567890  ");
+        String conflicting = matching.replace("1234567890", "9234567890");
+        String wrongDate = h5().replace("20260401", "20260402");
+        Files.write(file, List.of(h1("20260401", "000004000", "0"),
+                matching, wrongDate, h5(), conflicting, h5(), h5()));
+        service.importRAFile(file.toString());
+
+        BillingONCHeader1 claim = errorReportClaim("1234567890");
+        claim.setVer("ZZ");
+        assertThat(errorReport(claim, persistedDetails))
+                .extracting(row -> row.getProperty("demoLast"))
+                .containsExactly("", "FAKE PATIENT", "", "");
+        assertThat(errorReport(claim, persistedDetails.reversed()))
+                .extracting(row -> row.getProperty("demoLast"))
+                .containsExactly("", "", "FAKE PATIENT", "");
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "HCP, ' 1234567890 ', '1234567890  ', FAKE PATIENT",
+            "HCP, 1234567890, '  1234567890AB', FAKE PATIENT",
+            "HCP, 1234567890, 123456789, ''",
+            "HCP, 1234567890, , ''",
+            "HCP, , 1234567890, ''",
+            "HCP, '', '', ''",
+            "HCP, '   ', '            ZZ', ''",
+            "RMB, AB1234567890, 'AB1234567890  ', FAKE PATIENT",
+            "RMB, AB1234567890, 'AB1234567891  ', ''",
+            "RMB, AB1234567890, AB12345678, ''"
+    })
+    void shouldRequireTheFullNonblankHealthNumber_whenDisplayingAnError(
+            String program, String invoiceHin, String storedHin, String expectedName) {
+        BillingONCHeader1 claim = errorReportClaim(invoiceHin);
+        claim.setPayProgram(program);
+        claim.setProvince("RMB".equals(program) ? "BC" : "ON");
+        RaDetail row = errorDetail(storedHin);
+        row.setBillType(program);
+
+        assertThat(errorReport(claim, List.of(row))).singleElement().satisfies(error -> {
+            assertThat(error.getProperty("demoLast")).isEqualTo(expectedName);
+            assertThat(error.getProperty("explain")).isEqualTo("A3");
+            assertThat(error.getProperty("servicedate")).isEqualTo("2026-04-01");
+        });
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "HCP, ON, RMB, ''",
+            "RMB, BC, HCP, ''",
+            "RMB, BC, WCB, ''",
+            "HCP, ON, ' rmb ', ''",
+            "HCP, BC, RMB, FAKE PATIENT",
+            "HCP, ' on ', HCP, FAKE PATIENT",
+            "HCP, , HCP, FAKE PATIENT",
+            "HCP, ON, , FAKE PATIENT"
+    })
+    void shouldRespectReciprocalBilling_whenTheSameNumberCouldBelongToDifferentJurisdictions(
+            String program, String province, String raProgram, String expectedName) {
+        BillingONCHeader1 claim = errorReportClaim("1234567890");
+        claim.setPayProgram(program);
+        claim.setProvince(province);
+        RaDetail row = errorDetail("1234567890");
+        row.setBillType(raProgram);
+
+        assertThat(errorReport(claim, List.of(row))).extracting(p -> p.getProperty("demoLast"))
+                .containsExactly(expectedName);
+    }
+
+    @Test
+    void shouldKeepErrorsAnonymous_whenServiceDatesAreMissing() {
+        RaDetail row = errorDetail("1234567890");
+        row.setServiceDate(null);
+        BillingONCHeader1 claim = new BillingONCHeader1();
+        claim.setHin("1234567890");
+        claim.setDemographicName("FAKE PATIENT");
+
+        assertThat(errorReport(claim, List.of(row))).singleElement().satisfies(error -> {
+            assertThat(error.getProperty("demoLast")).isEmpty();
+            assertThat(error.getProperty("explain")).isEqualTo("A3");
+        });
+    }
+
+    @Test
+    void shouldKeepErrorsVisibleWithoutAName_whenInvoiceOrNameIsMissing() {
+        RaDetail row = errorDetail("1234567890");
+        BillingONCHeader1 claim = errorReportClaim("1234567890");
+        claim.setDemographicName(null);
+        assertThat(errorReport(null, List.of(row))).extracting(p -> p.getProperty("demoLast")).containsExactly("");
+        assertThat(errorReport(claim, List.of(row))).extracting(p -> p.getProperty("demoLast")).containsExactly("");
+    }
+
+    private List<Properties> errorReport(BillingONCHeader1 claim, List<RaDetail> details) {
+        Integer billingNo = 1;
+        when(cheader1Dao.find(billingNo)).thenReturn(claim);
+        when(raDetailDao.findDistinctIdOhipWithError(1, "123456", List.of("I2"))).thenReturn(List.of(billingNo));
+        when(raDetailDao.findByHeaderAndBillingNos(1, billingNo)).thenReturn(details);
+        return service.getRAErrorReport("1", "123456", new String[]{"I2"});
+    }
+
+    private static BillingONCHeader1 errorReportClaim(String hin) {
+        BillingONCHeader1 claim = new BillingONCHeader1();
+        claim.setBillingDate(java.sql.Date.valueOf("2026-04-01"));
+        claim.setHin(hin);
+        claim.setDemographicName("FAKE PATIENT");
+        return claim;
+    }
+
+    private static RaDetail errorDetail(String hin) {
+        RaDetail row = new RaDetail();
+        row.setBillingNo(1);
+        row.setHin(hin);
+        row.setServiceDate("20260401");
+        row.setServiceCode("A001A");
+        row.setServiceCount("01");
+        row.setErrorCode("A3");
+        row.setAmountClaim("10.00");
+        row.setAmountPay("0.00");
+        return row;
+    }
+
+    @Test
     void shouldAppendLoadFailureMarker_whenGetRAErrorReportHitsDaoError() {
         // Mirror of the getRASummary marker test. The consumer
         // OnRaErrorViewModelAssembler skips this row and raises a partial

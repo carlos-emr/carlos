@@ -69,7 +69,9 @@
                     <option>Loading filters...</option>
                 </select>
                 <select name="proNo">
-                    <option value="all" ${model.selectedProviderOhip == 'all' ? 'selected' : ''}>All Providers</option>
+                    <c:if test="${empty model.providerOptions}">
+                        <option disabled selected>No matching providers on this remittance</option>
+                    </c:if>
                     <c:forEach var="opt" items="${model.providerOptions}">
                         <option value="<carlos:encode value='${opt.ohipNo}' context='htmlAttribute'/>"
                                 ${model.selectedProviderOhip == opt.ohipNo ? 'selected' : ''}>
@@ -77,7 +79,7 @@
                         </option>
                     </c:forEach>
                 </select>
-                <input type='submit' name='submit' value='Generate'>
+                <input type='submit' name='submit' value='Generate' ${empty model.providerOptions ? 'disabled' : ''}>
                 <input type="hidden" name="rano" value="<carlos:encode value='${model.raNo}' context='htmlAttribute'/>">
                 <input type='button' name='print' value='Print' onClick='window.print()'>
                 <input type='button' name='close' value='Close' onClick='window.close()'>

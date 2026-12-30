@@ -45,11 +45,37 @@ class PatientSearchPrefillJspIntegrationTest {
             "03/02/1980,'','',''", "Feb 3 1980,'','',''"})
     void shouldPrefillTheBirthDateOfTheReport_onlyWhenItIsAWholeDate(String born, String year, String month, String day)
             throws Exception {
+        Document page = patientSearch("CDL", "PID|1||9999999999||FAKE-SMITH^FAKE-ALEX||" + born + "|F");
+
+        assertThat(sent(page, "prefill_last_name")).isEqualTo("FAKE-SMITH");
+        assertThat(sent(page, "prefill_year_of_birth")).isEqualTo(year);
+        assertThat(sent(page, "prefill_month_of_birth")).isEqualTo(month);
+        assertThat(sent(page, "prefill_date_of_birth")).isEqualTo(day);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "'', 1234567890^AB, 1234567890, AB",
+            "'', 0123456789^XY^ON, 0123456789, XY",
+            "'', 1234567890, 1234567890, ''",
+            "'', 1234567890^7^M10, 1234567890, ''",
+            "MU9876543210, '', 9876543210, ''"
+    })
+    void shouldPrefillNumberAndVersionSeparately_whenAddingAPatientFromCml(String externalId, String alternateId,
+            String number, String version) throws Exception {
+        Document page = patientSearch("CML",
+                "PID|1|" + externalId + "||" + alternateId + "|FAKE-SMITH^FAKE-ALEX||19800203|F");
+
+        assertThat(sent(page, "prefill_hin")).isEqualTo(number);
+        assertThat(sent(page, "prefill_ver")).isEqualTo(version);
+    }
+
+    private Document patientSearch(String type, String pid) throws Exception {
         Hl7TextMessage report = new Hl7TextMessage();
-        report.setType("CDL");
+        report.setType(type);
         report.setBase64EncodedeMessage(Base64.getEncoder().encodeToString(String.join("\r",
                 "MSH|^~\\&|SYNTHETIC|QALAB|CARLOS|TEST|20260310080000||ORU^R01|FAKE1|P|2.3",
-                "PID|1||9999999999||FAKE-SMITH^FAKE-ALEX||" + born + "|F",
+                pid,
                 "OBR|1||FAKE1|CHEM^Synthetic panel^^CHEMISTRY|||20260309081500",
                 "OBX|1|NM|K^Potassium||4.1|mmol/L|3.5-5.0||||F\r").getBytes(StandardCharsets.UTF_8)));
         Hl7TextMessageDao reports = mock(Hl7TextMessageDao.class);
@@ -60,20 +86,15 @@ class PatientSearchPrefillJspIntegrationTest {
         try (JspRenderServer server = JspRenderServer.builder(directory).jsp(SEARCH).grantRole("doctor", "r")
                 .bean(ProviderDao.class, mock(ProviderDao.class))
                 .bean(Hl7TextMessageDao.class, reports).bean(DemographicDao.class, patients).start()) {
-            Document page = server.request(SEARCH).parameter("labNo", "42").parameter("labType", "HL7")
+            return server.request(SEARCH).parameter("labNo", "42").parameter("labType", "HL7")
                     .parameter("search_mode", "search_name").parameter("keyword", "FAKE").render(request -> {
                         request.getSession().setAttribute("userrole", "doctor");
                         request.getSession().setAttribute("user", "999998");
                     }).assertOk().document();
-
-            assertThat(sent(page, "prefill_last_name")).isEqualTo("FAKE-SMITH");
-            assertThat(sent(page, "prefill_year_of_birth")).isEqualTo(year);
-            assertThat(sent(page, "prefill_month_of_birth")).isEqualTo(month);
-            assertThat(sent(page, "prefill_date_of_birth")).isEqualTo(day);
         }
     }
 
     private static String sent(Document page, String field) {
-        return page.select("#addPatientForm input[name=" + field + "]").val();
+        return page.expectFirst("#addPatientForm input[name=" + field + "]").val();
     }
 }
