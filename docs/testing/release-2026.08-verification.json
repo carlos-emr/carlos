@@ -13362,10 +13362,11 @@
         "CdsExportNativeMedicationMapperUnitTest": 48,
         "CdsExportEncounterFormComposerUnitTest": 16,
         "CdsExportEngineFormComposerUnitTest": 25,
-        "CdsExportPrintedFormUnitTest": 7,
-        "CdsExportDataSummaryOccurrenceServiceUnitTest": 5
+        "CdsExportPrintedFormUnitTest": 9,
+        "CdsExportDataSummaryOccurrenceServiceUnitTest": 5,
+        "CdsExportSavedFormXmlUnitTest": 6
       },
-      "minimumCases": 2469,
+      "minimumCases": 2477,
       "requireCoverage": true,
       "requireClassIdentity": true,
       "runtimeConstraints": {
@@ -13441,12 +13442,13 @@
         "CdsMergedChartContractUnitTest": 12,
         "DemographicPageUtilUnitTest": 4,
         "CapturedReportServiceUnitTest": 12,
-        "ExportFormsUnitTest": 25,
+        "ExportFormsUnitTest": 27,
         "XmlExportReviewUnitTest": 8,
         "LegacyXmlBeansCompatibilityIntegrationTest": 8,
-        "CapturedRecordReaderUnitTest": 8
+        "CapturedRecordReaderUnitTest": 8,
+        "QuestionnaireResponseComposerUnitTest": 12
       },
-      "minimumCases": 441,
+      "minimumCases": 455,
       "requireCoverage": true,
       "requireClassIdentity": true,
       "runtimeConstraints": {
@@ -29944,12 +29946,13 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/form/engine/web/ExportForms2Action.java": {
-      "reason": "Exercise the route, method guards, format-specific archives, denied charts, revision compatibility and changes to the active package generation. Verify the optional FHIR companion uses the same authorized revision and that XML survives an optional FHIR encoding failure.",
+      "reason": "Exercise the route, method guards, format-specific archives, denied charts, revision compatibility and changes to the active package generation. Verify the optional FHIR companion uses the same authorized revision and that XML survives an optional FHIR encoding failure. Exercise direct FHIR XML even when a package has no custom XML mapping.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/form/engine/web/ExportFormsUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/form/engine/web/NativeFormViewsUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/web/CdsExportWebActionsUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/engine/web/XmlExportReviewUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/form/engine/web/XmlExportReviewUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/engine/web/QuestionnaireResponseComposerUnitTest.java"
       ],
       "checks": [
         "java-all",
@@ -29962,13 +29965,15 @@
       ]
     },
     "src/main/webapp/WEB-INF/jsp/form/engine/export-forms.jsp": {
-      "reason": "Render installed formats and patient sets through Jasper. Check encoded text, a local POST action and separate opt-ins for incomplete XML and saved answers.",
+      "reason": "Render installed formats and patient sets through Jasper. Check encoded text, a local POST action and separate opt-ins for incomplete XML and saved answers. Offer the chart handoff even without an installed package. Keep FHIR XML separate from package-specific XML.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/engine/web/NativeFormListsJspIntegrationTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/form/engine/web/NativeFormListsJspIntegrationTest.java",
+        "scripts/cds-export-page.test.js"
       ],
       "checks": [
         "java-all",
-        "jsp-compile"
+        "jsp-compile",
+        "node-all"
       ],
       "workstreams": [
         "T27",
@@ -30004,10 +30009,11 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportEngineFormComposer.java": {
-      "reason": "Check saved release selection, refusal reasons and answer rendering when no layout is available.",
+      "reason": "Check saved release selection, refusal reasons and answer rendering when no layout is available. Require an untracked record to remain unclaimed before attaching saved fields without a package.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportEngineFormComposerUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/engine/lifecycle/CapturedReportServiceUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/form/engine/lifecycle/CapturedReportServiceUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportPrintedFormUnitTest.java"
       ],
       "checks": [
         "java-cds-transfer-export",
@@ -30263,10 +30269,11 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDataSummaryOccurrenceService.java": {
-      "reason": "Verify that printed reports accompany the exact summary and a refusal leaves that summary readable.",
+      "reason": "Verify that printed reports accompany the exact summary and a refusal leaves that summary readable. Check the authorized saved XML attachment and verify access refusals prevent disclosure.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDataSummaryOccurrenceServiceUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportPrintedFormUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportPrintedFormUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportSavedFormXmlUnitTest.java"
       ],
       "checks": [
         "java-cds-transfer-export"
@@ -30276,10 +30283,11 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDataSummaryPdfService.java": {
-      "reason": "Keep summary text and the exact captured record when embedding questionnaire answers.",
+      "reason": "Keep summary text and the exact captured record when embedding questionnaire answers. Verify XML and FHIR attachments coexist without changing the saved answers.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDataSummaryPdfServiceUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportPrintedFormUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportPrintedFormUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportSavedFormXmlUnitTest.java"
       ],
       "checks": [
         "java-cds-transfer-export"
@@ -30565,7 +30573,7 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/form/engine/lifecycle/QuestionnaireResponseComposer.java": {
-      "reason": "Check the shared FHIR R4 QuestionnaireResponse schema, recorded answer precision and the revision selected for download.",
+      "reason": "Check the shared FHIR R4 QuestionnaireResponse schema, recorded answer precision and the revision selected for download. Validate FHIR R4 XML against its schema and compare the answers, status and release checksums with JSON.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/form/engine/web/QuestionnaireResponseComposerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/form/engine/web/ExportFormsUnitTest.java",
@@ -30730,7 +30738,7 @@
       ]
     },
     "src/main/webapp/WEB-INF/jsp/demographic/demographicCdsExport.jsp": {
-      "reason": "Exercise the rendered chart controls and check that patient sets and password downloads use the current actions.",
+      "reason": "Exercise the rendered chart controls and check that patient sets and password downloads use the current actions. Check the handoff to Reports before submission.",
       "tests": [
         "scripts/cds-export-page.test.js",
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/web/CdsExportWebActionsUnitTest.java"
@@ -30746,7 +30754,7 @@
       ]
     },
     "src/main/webapp/js/demographic/cds-export.js": {
-      "reason": "Exercise password and archive controls, status polling, failed submissions and resume evidence.",
+      "reason": "Exercise password and archive controls, status polling, failed submissions and resume evidence. Verify that patient and set links select only the requested chart scope, clear the fragment and never submit automatically.",
       "tests": [
         "scripts/cds-export-page.test.js"
       ],
@@ -30759,20 +30767,36 @@
       ]
     },
     "src/main/webapp/js/export-forms.js": {
-      "reason": "Check both XML opt-ins start unchecked, reset after submission and stay unavailable for other formats.",
+      "reason": "Check both XML opt-ins start unchecked, reset after submission and stay unavailable for other formats. Exercise the handoff with and without installed forms and reject ambiguous or stale selections.",
       "tests": [
         "scripts/ci/run-cds-export-installed-browser.js",
         "scripts/gap-records-rourke-export-playwright-checks.js",
-        "src/test/java/io/github/carlos_emr/carlos/form/engine/web/NativeFormListsJspIntegrationTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/form/engine/web/NativeFormListsJspIntegrationTest.java",
+        "scripts/cds-export-page.test.js"
       ],
       "checks": [
         "java-all",
-        "packaged-full"
+        "packaged-full",
+        "node-all"
       ],
       "workstreams": [
         "T20",
         "T27",
         "T40"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportSavedFormXml.java": {
+      "reason": "Round-trip captured names, Unicode text, revision numbers and ordered child rows in saved-form.xml. Preserve null and empty values, binary metadata and exact code units. Withhold credentials.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportSavedFormXmlUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportPrintedFormUnitTest.java"
+      ],
+      "checks": [
+        "java-cds-transfer-export"
+      ],
+      "workstreams": [
+        "T20",
+        "T27"
       ]
     }
   },

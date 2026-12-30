@@ -29,12 +29,14 @@ class RequiredExecutionsTest(unittest.TestCase):
         selectors = gate.read_json(gate.ROOT / 'scripts/ci/cds-coordinated-test-classes.json')
         selected = {selector.rsplit('.', 1)[-1] for selector in selectors}
         required = {
-            'export': {'CdsExportCutoverUnitTest': 6, 'CdsExportPrintedFormUnitTest': 7,
+            'export': {'CdsExportCutoverUnitTest': 6, 'CdsExportPrintedFormUnitTest': 9,
+                       'CdsExportSavedFormXmlUnitTest': 6,
                        'CdsExportEncounterFormComposerUnitTest': 16, 'CdsExportEngineFormComposerUnitTest': 25,
                        'CdsExportDataSummaryOccurrenceServiceUnitTest': 5, 'CdsExportNativeMedicationMapperUnitTest': 48},
             'shared': {'DemographicPageUtilUnitTest': 4, 'LegacyXmlBeansCompatibilityIntegrationTest': 8,
                        'CapturedReportServiceUnitTest': 12, 'CapturedRecordReaderUnitTest': 8,
-                       'ExportFormsUnitTest': 25, 'XmlExportReviewUnitTest': 8},
+                       'ExportFormsUnitTest': 27, 'XmlExportReviewUnitTest': 8,
+                       'QuestionnaireResponseComposerUnitTest': 12},
         }
         for shard, families in required.items():
             lane = checks['java-cds-transfer-' + shard]

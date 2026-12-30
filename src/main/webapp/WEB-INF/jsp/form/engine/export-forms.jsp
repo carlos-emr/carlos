@@ -100,9 +100,10 @@
         </c:if>
         <section class="${empty plans ? 'mt-2' : 'border-top mt-4 pt-4'}" aria-labelledby="chartHeading">
             <h2 id="chartHeading" class="h5"><fmt:message key="forms.chartHeading"/></h2>
-            <p id="chartScope"><fmt:message key="forms.chartScope"/></p>
+            <p id="chartScope" class="mb-2"><fmt:message key="forms.chartScope"/></p>
+            <p id="chartReview" class="text-secondary"><fmt:message key="forms.chartReview"/></p>
             <button id="chartExport" type="button" class="btn ${empty plans ? 'btn-primary' : 'btn-outline-primary'}"
-                    aria-describedby="chartScope"><fmt:message key="forms.chartAction"/></button>
+                    aria-describedby="chartScope chartReview"><fmt:message key="forms.chartAction"/></button>
         </section>
     </form>
 </div>
