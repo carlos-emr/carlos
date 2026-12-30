@@ -1230,26 +1230,6 @@
 
         <!-- ==================== Healthcare Domain (CDS, FHIR, XML) ==================== -->
 
-        <!-- CDS libraries (local_repo) -->
-        <dependency>
-            <groupId>cds</groupId>
-            <artifactId>cds</artifactId>
-            <version>5.2.3</version>
-        </dependency>
-
-        <!-- CDS Rourke (local_repo) -->
-        <dependency>
-            <groupId>cds</groupId>
-            <artifactId>cds_rourke</artifactId>
-            <version>1.0</version>
-        </dependency>
-        <!-- CDS HRM (local_repo) -->
-        <dependency>
-            <groupId>cds</groupId>
-            <artifactId>cds_hrm</artifactId>
-            <version>4.3.1</version>
-        </dependency>
-
         <!-- apache xml beans -->
         <dependency>
             <groupId>org.apache.xmlbeans</groupId>

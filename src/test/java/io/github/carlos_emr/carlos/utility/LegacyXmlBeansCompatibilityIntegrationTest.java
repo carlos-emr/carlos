@@ -22,23 +22,23 @@
  */
 package io.github.carlos_emr.carlos.utility;
 
+import io.github.carlos_emr.carlos.flowsheets.FlowsheetDocument;
 import java.io.StringReader;
 import java.math.BigInteger;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.GregorianCalendar;
-import java.util.TimeZone;
-
-import cds.OmdCdsDocument;
-import cdsDt.DiabetesComplicationScreening;
+import java.time.LocalDate;
 import org.apache.xmlbeans.XmlOptions;
+import org.apache.xmlbeans.impl.xb.xsdschema.FormChoice;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Exercises the real vendored clinical schema bindings against the modern XMLBeans runtime. */
+/** Exercise the retained clinical schema against XMLBeans without the retired export bindings. */
 @Tag("integration")
 @Tag("demographic")
 class LegacyXmlBeansCompatibilityIntegrationTest {
@@ -50,7 +50,7 @@ class LegacyXmlBeansCompatibilityIntegrationTest {
         var document = clinicalDocument();
         var options = new XmlOptions().setSavePrettyPrint().setSavePrettyPrintIndent(3)
                 .setSaveAggressiveNamespaces();
-        var parsed = LegacyXmlBeans.parse(OmdCdsDocument.class, OmdCdsDocument.type,
+        var parsed = LegacyXmlBeans.parse(FlowsheetDocument.class, FlowsheetDocument.type,
                 document.xmlText(options), options);
         assertClinicalValues(parsed);
     }
@@ -58,81 +58,81 @@ class LegacyXmlBeansCompatibilityIntegrationTest {
     @Test
     void shouldUseTheClinicalSchema_whenParsingAReaderOrFile() throws Exception {
         String xml = clinicalDocument().xmlText();
-        var fromReader = LegacyXmlBeans.parse(OmdCdsDocument.class, OmdCdsDocument.type,
+        var fromReader = LegacyXmlBeans.parse(FlowsheetDocument.class, FlowsheetDocument.type,
                 new StringReader(xml));
-        Path file = directory.resolve("synthetic-cds.xml");
+        Path file = directory.resolve("synthetic-flowsheet.xml");
         Files.writeString(file, xml);
-        var fromFile = LegacyXmlBeans.parse(OmdCdsDocument.class, OmdCdsDocument.type,
-                file.toFile(), new XmlOptions().setDocumentType(OmdCdsDocument.type));
+        var fromFile = LegacyXmlBeans.parse(FlowsheetDocument.class, FlowsheetDocument.type,
+                file.toFile(), new XmlOptions().setDocumentType(FlowsheetDocument.type));
         assertClinicalValues(fromReader);
         assertClinicalValues(fromFile);
     }
 
     @Test
     void shouldPreserveEnumAliases_whenLegacyBindingsSetACodedValue() {
-        var holder = new ExamCodeHolder();
-        holder.set(DiabetesComplicationScreening.ExamCode.X_67536_3);
-        assertThat(holder.enumValue()).isEqualTo(DiabetesComplicationScreening.ExamCode.X_67536_3);
-        assertThat(holder.getStringValue()).isEqualTo("67536-3");
+        // The flowsheet has no enum, so exercise the adapter with XMLBeans' own schema.
+        var holder = new LegacyXmlStringEnumerationHolder(FormChoice.type, false);
+        holder.set(FormChoice.QUALIFIED);
+        assertThat(holder.enumValue()).isEqualTo(FormChoice.QUALIFIED);
+        assertThat(holder.getStringValue()).isEqualTo("qualified");
+        holder.set(FormChoice.UNQUALIFIED);
+        assertThat(holder.enumValue()).isEqualTo(FormChoice.UNQUALIFIED);
+        assertThat(holder.getStringValue()).isEqualTo("unqualified");
     }
 
     @Test
-    void shouldPreserveNamesAndIdentifiers_whenHrmXmlIsWrittenAndRead() throws Exception {
-        var document = LegacyXmlBeans.newInstance(cdshrm.OmdCdsDocument.class, cdshrm.OmdCdsDocument.type);
-        var demographics = document.addNewOmdCds().addNewPatientRecord().addNewDemographics();
-        demographics.setChartNumber("12345678901234567");
-        demographics.setUniqueVendorIdSequence("00123");
-        var name = demographics.addNewNames().addNewLegalName();
-        name.addNewFirstName().setPart("Synthetic Élodie 李");
-        name.addNewLastName().setPart("Example");
-        var copy = LegacyXmlBeans.parse(cdshrm.OmdCdsDocument.class, cdshrm.OmdCdsDocument.type,
-                document.xmlText());
-        var restored = copy.getOmdCds().getPatientRecord().getDemographics();
-        assertThat(restored.getChartNumber()).isEqualTo("12345678901234567");
-        assertThat(restored.getUniqueVendorIdSequence()).isEqualTo("00123");
-        assertThat(restored.getNames().getLegalName().getFirstName().getPart()).isEqualTo("Synthetic Élodie 李");
-        assertThat(restored.getNames().getLegalName().getLastName().getPart()).isEqualTo("Example");
+    void shouldPreserveNamesAndIdentifiers_whenFlowsheetXmlIsWrittenAndRead() throws Exception {
+        var document = clinicalDocument();
+        var sheet = document.getFlowsheet();
+        sheet.setName("12345678901234567");
+        sheet.setDisplayName("Synthetic Élodie 李");
+        var item = sheet.addNewHeader().addNewItem();
+        item.setMeasurementType("00123");
+        item.setDisplayName("Example");
+        var copy = LegacyXmlBeans.parse(FlowsheetDocument.class, FlowsheetDocument.type, document.xmlText());
+        assertClinicalValues(copy);
+        var restored = copy.getFlowsheet();
+        assertThat(restored.getName()).isEqualTo("12345678901234567");
+        assertThat(restored.getDisplayName()).isEqualTo("Synthetic Élodie 李");
+        var restoredItem = restored.getHeaderArray(0).getItemArray(0);
+        assertThat(restoredItem.getMeasurementType()).isEqualTo("00123");
+        assertThat(restoredItem.getDisplayName()).isEqualTo("Example");
     }
 
     @Test
-    void shouldPreserveClinicalScores_whenRourkeXmlIsWrittenAndRead() throws Exception {
-        var document = LegacyXmlBeans.newInstance(cdsrourke.PatientDocument.class, cdsrourke.PatientDocument.type);
-        var patient = document.addNewPatient();
-        patient.setAPGAR1(7);
-        patient.setBREM(BigInteger.ONE);
-        var copy = LegacyXmlBeans.parse(cdsrourke.PatientDocument.class, cdsrourke.PatientDocument.type,
-                document.xmlText());
-        assertThat(copy.getPatient().getAPGAR1()).isEqualTo(7);
-        assertThat(copy.getPatient().getBREM()).isEqualTo(BigInteger.ONE);
+    void shouldPreserveClinicalScoreBounds_whenFlowsheetXmlIsWrittenAndRead() throws Exception {
+        var document = clinicalDocument();
+        var measurement = document.getFlowsheet().addNewMeasurement();
+        measurement.setType("score");
+        var bounds = measurement.addNewValidationRule();
+        bounds.setMaxValue("7");
+        bounds.setMinValue("1");
+        var copy = LegacyXmlBeans.parse(FlowsheetDocument.class, FlowsheetDocument.type, document.xmlText());
+        assertClinicalValues(copy);
+        var restored = copy.getFlowsheet().getMeasurementArray(0).getValidationRule();
+        assertThat(Integer.parseInt(restored.getMaxValue())).isEqualTo(7);
+        assertThat(new BigInteger(restored.getMinValue())).isEqualTo(BigInteger.ONE);
     }
 
-    private static OmdCdsDocument clinicalDocument() {
-        var document = LegacyXmlBeans.newInstance(OmdCdsDocument.class, OmdCdsDocument.type);
-        var exam = document.addNewOmdCds().addNewPatientRecord().addNewCareElements()
-                .addNewDiabetesComplicationsScreening();
-        var date = new GregorianCalendar(TimeZone.getTimeZone("UTC"));
-        date.clear();
-        date.set(2026, 7, 31);
-        exam.setDate(date);
-        exam.setExamCode(DiabetesComplicationScreening.ExamCode.X_67536_3);
+    @ParameterizedTest
+    @ValueSource(strings = {"cds/OmdCdsDocument.class", "cdshrm/OmdCdsDocument.class", "cdsrourke/PatientDocument.class"})
+    void shouldExcludeRetiredExportSchemas_fromTheApplicationClasspath(String binding) {
+        assertThat(FlowsheetDocument.class.getClassLoader().getResource(binding)).isNull();
+    }
+
+    private static FlowsheetDocument clinicalDocument() {
+        var document = LegacyXmlBeans.newInstance(FlowsheetDocument.class, FlowsheetDocument.type);
+        var exam = document.addNewFlowsheet().addNewIndicator();
+        exam.setKey("67536-3");
+        exam.setStringValue("2026-08-31");
         return document;
     }
 
-    private static void assertClinicalValues(OmdCdsDocument document) {
-        assertThat(document.schemaType()).isEqualTo(OmdCdsDocument.type);
-        var exam = document.getOmdCds().getPatientRecord().getCareElementsArray(0)
-                .getDiabetesComplicationsScreeningArray(0);
-        assertThat(exam.getExamCode()).isEqualTo(DiabetesComplicationScreening.ExamCode.X_67536_3);
-        assertThat(exam.getDate().get(GregorianCalendar.YEAR)).isEqualTo(2026);
-        assertThat(exam.getDate().get(GregorianCalendar.MONTH)).isEqualTo(7);
-        assertThat(exam.getDate().get(GregorianCalendar.DAY_OF_MONTH)).isEqualTo(31);
-    }
-
-    private static final class ExamCodeHolder extends LegacyXmlStringEnumerationHolder {
-        private static final long serialVersionUID = 1L;
-
-        private ExamCodeHolder() {
-            super(DiabetesComplicationScreening.ExamCode.type, false);
-        }
+    private static void assertClinicalValues(FlowsheetDocument document) {
+        assertThat(document.schemaType()).isEqualTo(FlowsheetDocument.type);
+        assertThat(document.validate()).isTrue();
+        var exam = document.getFlowsheet().getIndicatorArray(0);
+        assertThat(exam.getKey()).isEqualTo("67536-3");
+        assertThat(LocalDate.parse(exam.getStringValue())).isEqualTo(LocalDate.of(2026, 8, 31));
     }
 }

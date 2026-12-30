@@ -86,14 +86,14 @@ public class CdsExportWebService {
     }
 
     /**
-     * Keep the legacy chart button available under its own rights when CDS is unavailable.
+     * Show the chart export button only when the operator and clinic can submit a CDS export.
      *
      * @param actor LoggedInInfo session identity
      * @param security SecurityInfoManager for the same session
      * @param enabled BooleanSupplier checking clinic admission and profile qualification
      * @return boolean true only if the user may open an enabled CDS export
      */
-    public static boolean mayReplaceLegacy(LoggedInInfo actor, SecurityInfoManager security, java.util.function.BooleanSupplier enabled) {
+    public static boolean maySubmitFromChart(LoggedInInfo actor, SecurityInfoManager security, java.util.function.BooleanSupplier enabled) {
         if (!mayOpen(actor, security)) return false;
         try {
             return enabled.getAsBoolean();

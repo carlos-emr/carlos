@@ -120,30 +120,6 @@
     "optional" : false,
     "integrity" : "sha512:dNMufg/4s03Fb1ErWCx2S2Sw5Fbmgl9trvN6aIHGvY63kppjGFkxkELOGi+HsLzyCNhFj/dNOo/bTzhK1pwUNQ=="
   }, {
-    "groupId" : "cds",
-    "artifactId" : "cds",
-    "version" : "5.2.3",
-    "scope" : "compile",
-    "type" : "jar",
-    "optional" : false,
-    "integrity" : "sha512:IxKFBLF9aiVcx36NFpgiuVundh6qC7KlYpzZGCFfqJRgqosNWld3wVXVQO5s+INeh69aN7OSKWW9sJ99nKvAFw=="
-  }, {
-    "groupId" : "cds",
-    "artifactId" : "cds_hrm",
-    "version" : "4.3.1",
-    "scope" : "compile",
-    "type" : "jar",
-    "optional" : false,
-    "integrity" : "sha512:tJ9Hdxs5TcXNKXqt+uQLp9HWWfV/zT3DtMt/XPg1KC+6Mo7oSw3kO8CGfIJZroP18eiqas6dx0cTIQw/QDqWWA=="
-  }, {
-    "groupId" : "cds",
-    "artifactId" : "cds_rourke",
-    "version" : "1.0",
-    "scope" : "compile",
-    "type" : "jar",
-    "optional" : false,
-    "integrity" : "sha512:kGAn8E5VII/duD6uY/Elj64QAQfijpy9Z2qNS99znBh9P5v6nLNyEc5KC3LzZQHeMAzYgG4fSwO8O9mDA7laOw=="
-  }, {
     "groupId" : "com.aayushatharva.brotli4j",
     "artifactId" : "brotli4j",
     "version" : "1.23.0",
