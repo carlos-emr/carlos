@@ -54,7 +54,9 @@
 <%@ page import="io.github.carlos_emr.carlos.commn.model.Clinic" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO" %>
 <%@ page import="io.github.carlos_emr.carlos.appointment.AppointmentCardContact" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.ClinicLogoUtility" %>
 
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
@@ -100,6 +102,7 @@
                 //get clinic info for address
                 ClinicDAO clinicDao = SpringUtils.getBean(ClinicDAO.class);
                 Clinic clinic = clinicDao.getClinic();
+                pageContext.setAttribute("showClinicLogo", ClinicLogoUtility.resolveAppointmentCardLogo() != null);
 
             %>
             <p>
@@ -177,11 +180,13 @@
             <tr>
                 <td style="padding: 10px 10px 10px 10px">
                     <table>
-                        <tr> <!-- first row is logo | prov info -->
-                            <td style="padding-right: 10px">
-                                <img src="<%= request.getContextPath() %>/imageRenderingServlet?source=clinic_logo" width="200px"/>
-                            </td>
-                            <td>
+                        <tr>
+                            <c:if test="${pageScope.showClinicLogo}">
+                                <td style="padding-right: 10px">
+                                    <img src="${pageContext.request.contextPath}/imageRenderingServlet?source=clinic_logo" width="200" alt=""/>
+                                </td>
+                            </c:if>
+                            <td colspan="${pageScope.showClinicLogo ? 1 : 2}">
                                 <%
                                     Provider provider = providerDao.getProvider(appt.getProviderNo());
 

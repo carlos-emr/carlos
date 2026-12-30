@@ -176,7 +176,7 @@ McMaster appointment icons, their signed and verified variants and the
 inherited interface icons are recorded under GPL-3.0-or-later.
 
 The [interface image generator](scripts/generate-interface-icons.js) and its
-44 images are copyright 2026 CARLOS Contributors and licensed under
+45 images are copyright 2026 CARLOS Contributors and licensed under
 AGPL-3.0-or-later. Other images keep their original terms.
 
 ## Files That Cannot Hold a Notice

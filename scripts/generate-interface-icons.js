@@ -50,6 +50,7 @@ const assets = [
     ['scratchEmpty', 'images/notepad_blank.gif', 18, 18],
     ['expandQueue', 'images/plus.png', 8, 8],
     ['chooseColour', 'images/sel.gif', 15, 13],
+    ['notifyOn', 'images/stop_sign.png', 18, 18],
     ['spacer', 'images/transparent_icon.gif', 16, 16],
     ['unlock', 'images/ulock.gif', 16, 16],
     ['critical', 'images/warning-icon.png', 20, 20],
@@ -363,8 +364,10 @@ function artwork(key, frame = 0) {
 }
 
 async function render(key, file, width, height) {
+    // The schedule and prevention pages share the 25-unit bell at different sizes.
+    const viewBox = key === 'notifyOn' ? ' viewBox="0 0 25 25"' : '';
     const frame = index => Buffer.from(
-        `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">` +
+        `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"${viewBox}>` +
         artwork(key, index) + '</svg>');
     if (key === 'loading') {
         const frames = Array.from({ length: 8 }, (_, index) => frame(index));

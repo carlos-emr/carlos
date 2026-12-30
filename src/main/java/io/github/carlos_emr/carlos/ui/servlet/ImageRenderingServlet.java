@@ -37,7 +37,6 @@ import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.enumerator.ModuleType;
 import io.github.carlos_emr.carlos.managers.DigitalSignatureManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.CarlosProperties;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 import jakarta.servlet.http.HttpServlet;
@@ -46,7 +45,6 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import java.io.*;
 import java.net.SocketException;
-import java.net.URL;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 
 /**
@@ -371,28 +369,19 @@ public final class ImageRenderingServlet extends HttpServlet {
             return;
         }
 
-        // Get the default logo from the web resources
-        URL defaultResourceUrl = session.getServletContext()
-                .getResource("/WEB-INF/classes/loginResource/openosp_logo.png");
-        String defaultClinicLogo = (defaultResourceUrl != null) ? defaultResourceUrl.getPath() : null;
-
-        try {
-            // Set the filename from properties or use the default logo
-            String filename = CarlosProperties.getInstance().getProperty("CLINIC_LOGO_FILE", defaultClinicLogo);
-            if (filename == null || filename.isEmpty()) {
-                filename = defaultClinicLogo;
-            }
-
-            if (filename != null) {
-                File f = PathValidationUtils.validateConfiguredFile(filename, "clinic logo file");
-                byte[] data = FileUtils.readFileToByteArray(f);
-                renderImage(response, data, "jpeg");
-                return;
-            }
-        } catch (Exception e) {
-            logger.error("Unexpected error.: {}", LogSafe.exceptionTrace(e));
+        File logo = ClinicLogoUtility.resolveAppointmentCardLogo();
+        if (logo == null) {
+            response.sendError(HttpServletResponse.SC_NOT_FOUND);
+            return;
         }
-
-        response.sendError(HttpServletResponse.SC_NOT_FOUND);
+        byte[] data;
+        try {
+            data = FileUtils.readFileToByteArray(logo);
+        } catch (IOException e) {
+            logger.warn("Unable to read the configured appointment card logo");
+            response.sendError(HttpServletResponse.SC_NOT_FOUND);
+            return;
+        }
+        renderImage(response, data, detectImageType(data));
     }
 }
