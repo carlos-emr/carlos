@@ -48,6 +48,8 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.ArgumentCaptor;
 
@@ -872,6 +874,38 @@ class DemographicServiceEndpointTest extends CarlosRestTestBase {
             assertThat(wireJson.at("/documents")).hasSize(0);
             assertThat(wireJson.at("/medicationSummary").isArray()).isTrue();
             assertThat(wireJson.at("/medicationSummary")).hasSize(0);
+        }
+
+        @ParameterizedTest
+        @NullAndEmptySource
+        @ValueSource(strings = {"No reaction noted", "  Hives & swelling  ", "NULL"})
+        void shouldPreserveStoredReaction_whenDemographicIncludesAllergies(String reaction) throws Exception {
+            when(mockDemographicManager.getDemographic(any(), eq(42)))
+                    .thenReturn(createTestDemographic(42, "Synthetic", "Patient"));
+            Allergy source = new Allergy();
+            source.setId(7);
+            source.setDemographicNo(42);
+            // Match JPA field access. The write-side setter normalizes empty strings to null.
+            injectDependency(source, "reaction", reaction);
+            when(mockAllergyManager.getActiveAllergies(any(), eq(42))).thenReturn(List.of(source));
+
+            try (RestTestResponse response = request().path("/demographics/42").query("includes[]", "allergies").get()) {
+                assertThat(response.getStatus()).isEqualTo(200);
+                var value = responseJson(response).at("/allergies/0/reaction");
+                assertThat(value.isNull()).isEqualTo(reaction == null);
+                assertThat(value.textValue()).isEqualTo(reaction);
+            }
+            try (RestTestResponse response = request().path("/demographics/42").query("includes[]", "allergies")
+                    .replaceHeader("Accept", "application/xml").get()) {
+                assertThat(response.getStatus()).isEqualTo(200);
+                var xml = io.github.carlos_emr.carlos.utility.XmlUtils.toDocument(response.readEntity(String.class));
+                assertThat(xml.getElementsByTagName("allergies").getLength()).isOne();
+                var reactions = xml.getElementsByTagName("reaction");
+                assertThat(reactions.getLength()).isEqualTo(reaction == null ? 0 : 1);
+                if (reaction != null) {
+                    assertThat(reactions.item(0).getTextContent()).isEqualTo(reaction);
+                }
+            }
         }
 
         @Test

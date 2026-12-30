@@ -22,7 +22,6 @@
 package io.github.carlos_emr.carlos.billings.ca.on.service;
 
 import java.math.BigDecimal;
-import java.math.MathContext;
 import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -1017,7 +1016,7 @@ public class BillingCorrectionService {
      * @param storedFee   the item's stored fee (line total)
      * @param storedUnits the item's stored unit count
      * @param postedFee   the amount posted for the item
-     * @param newUnits    the posted unit count, digits only
+     * @param newUnits    the validated unit count, possibly fractional for third-party bills
      * @return the line total to store
      */
     static String lineTotalForChangedUnits(String storedFee, String storedUnits, String postedFee, String newUnits) {
@@ -1037,8 +1036,9 @@ public class BillingCorrectionService {
         if (posted.compareTo(stored) != 0 || oldUnits.signum() <= 0) {
             return postedFee;
         }
-        BigDecimal unitFee = stored.divide(oldUnits, MathContext.DECIMAL64);
-        return unitFee.multiply(new BigDecimal(newUnits)).setScale(2, RoundingMode.HALF_UP).toPlainString();
+        // Round only the final total. Rounding a recurring unit price first can lose a cent
+        // at the half-cent boundary (e.g. $10.01 for 6 units corrected to 3 units).
+        return stored.multiply(new BigDecimal(newUnits)).divide(oldUnits, 2, RoundingMode.HALF_UP).toPlainString();
     }
 
     /**

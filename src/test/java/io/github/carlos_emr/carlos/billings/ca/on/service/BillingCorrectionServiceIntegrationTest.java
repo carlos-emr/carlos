@@ -821,26 +821,28 @@ public class BillingCorrectionServiceIntegrationTest extends CarlosTestBase {
         assertThat(bCh1Dao.find(persistedHeader.getId()).getPaid()).isEqualByComparingTo("50.00");
     }
 
-    @Test
-    void shouldSettleTheCorrectedTotal_whenAUnitChangeRaisesAThirdPartyBill() {
-        persistedHeader.setTotal(new BigDecimal("100.00"));
+    @ParameterizedTest
+    @CsvSource({"100.00, 2, 3, 150.00", "10.01, 6, 9, 15.02"})
+    void shouldSettleTheCorrectedTotal_whenAUnitChangeRaisesAThirdPartyBill(
+            String total, String storedUnits, String newUnits, String expected) {
+        persistedHeader.setTotal(new BigDecimal(total));
         persistedHeader.setPayProgram("PAT");
-        persistItem("A007A", "2", "100.00");
+        persistItem("A007A", storedUnits, total);
         prepareCorrection("PAT");
-        postUnitCorrection("3", "100.00");
+        postUnitCorrection(storedUnits, newUnits, total);
 
         service.updateInvoice(loggedInInfo, request);
         entityManager.flush();
         entityManager.clear();
 
         BillingONCHeader1 reloaded = bCh1Dao.find(persistedHeader.getId());
-        assertThat(reloaded.getTotal()).isEqualByComparingTo("150.00");
-        assertThat(reloaded.getPaid()).isEqualByComparingTo("150.00");
+        assertThat(reloaded.getTotal()).isEqualByComparingTo(expected);
+        assertThat(reloaded.getPaid()).isEqualByComparingTo(expected);
         assertThat(reloaded.getStatus()).isEqualTo("S");
         assertThat(bPaymentDao.listPaymentsByBillingNo(reloaded.getId())).singleElement()
-                .satisfies(payment -> assertThat(payment.getTotal_payment()).isEqualByComparingTo("150.00"));
+                .satisfies(payment -> assertThat(payment.getTotal_payment()).isEqualByComparingTo(expected));
         assertThat(billExtDao.getAccountVal(reloaded.getId(), BillingONExtDao.KEY_PAYMENT))
-                .isEqualByComparingTo("150.00");
+                .isEqualByComparingTo(expected);
     }
 
     @Test
@@ -855,7 +857,7 @@ public class BillingCorrectionServiceIntegrationTest extends CarlosTestBase {
         service.addThirdPartyPayment(loggedInInfo, request);
         request = new MockHttpServletRequest();
         prepareCorrection("PAT");
-        postUnitCorrection("3", "100.00");
+        postUnitCorrection("2", "3", "100.00");
 
         service.updateInvoice(loggedInInfo, request);
         entityManager.flush();
@@ -1700,16 +1702,11 @@ public class BillingCorrectionServiceIntegrationTest extends CarlosTestBase {
         assertNoPaymentRowsForHeader();
     }
 
-    /**
-     * Posts the one A007A line, rendered as stored (2 units, 100.00), with the given units and
-     * amount, diagnostic 250.
-     */
-    private void postUnitCorrection(String units, String amount) {
+    /** Posts a change to the unit count only, leaving the rendered amount unchanged. */
+    private void postUnitCorrection(String storedUnits, String newUnits, String amount) {
         request.setParameter("xml_diagnostic_detail", "250");
-        renderRow(0, "A007A", "2", "100.00");
-        request.setParameter("servicecode0", "A007A");
-        request.setParameter("billingunit0", units);
-        request.setParameter("billingamount0", amount);
+        renderRow(0, "A007A", storedUnits, amount);
+        request.setParameter("billingunit0", newUnits);
     }
 
     /**

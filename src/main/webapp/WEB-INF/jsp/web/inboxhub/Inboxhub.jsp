@@ -67,6 +67,7 @@
     <script type="text/javascript" src="${pageContext.request.contextPath}/library/DataTables/DataTables-1.13.11/js/dataTables.bootstrap5.min.js"></script>
     <script src="${pageContext.request.contextPath}/library/dompurify/purify.min.js"></script>
     <script src="${pageContext.request.contextPath}/js/documentImageLoader.js"></script>
+    <script src="${pageContext.request.contextPath}/js/inboxhubPatients.js"></script>
     <%@ include file="/WEB-INF/jsp/documentManager/documentMutationScripts.jspf" %>
     <script>
         var contextpath = "<carlos:encode value='${pageContext.request.contextPath}' context="javaScript"/>";
@@ -107,9 +108,11 @@
         var toggle = document.getElementById('inbox-sidebar-toggle');
         if (sidebar.style.display === 'none') {
             sidebar.style.display = '';
+            inboxhubPatients.open();
             toggle.textContent = '\u25C0 ' + inboxSearchLabel;
         } else {
             sidebar.style.display = 'none';
+            inboxhubPatients.close();
             toggle.textContent = '\u25B6 ' + inboxSearchLabel;
         }
     }

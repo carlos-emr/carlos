@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/AllergyConverter.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 39,
+    "executableLines": 38,
     "lines": 97.44,
-    "instructions": 94.58,
-    "branches": 76.67,
-    "sourceBlob": "c47bf1ff8f2062f5ac2234c7dcdff83a50179965"
+    "instructions": 95.28795811518324,
+    "branches": 76.92307692307692,
+    "sourceBlob": "82befe6b0e4d5a2ae4bb7dea09ab83f26e377d67"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "c27d1e62c1f1ef59195fcc9c07d6cee11e44670ba57dfefd5f3db97fbba48618"
 }
