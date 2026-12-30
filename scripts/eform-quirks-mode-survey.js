@@ -220,7 +220,8 @@ async function survey(forms, { javaScript, workers, media = 'screen', onProgress
   async function worker() {
     const context = await browser.newContext({ serviceWorkers: 'block', javaScriptEnabled: javaScript, viewport: { width: 1280, height: 1000 } });
     const page = await context.newPage();
-    page.setDefaultTimeout(15000);
+    // Large scanned pages can take longer than 15 seconds to decode under concurrent load.
+    page.setDefaultTimeout(60000);
     // The PDF renderer emulates print media before it prints, so --media print measures the PDF layout.
     await page.emulateMedia({ media });
     let served = '';
@@ -361,9 +362,12 @@ async function main(argv) {
     else if (arg === '--out') args.out = argv[++i];
     else if (arg === '--limit') args.limit = Number(argv[++i]);
     else if (arg === '--all') args.all = true;
-    else if (!args.dir) args.dir = arg;
+    else if (!args.dir && !arg.startsWith('--')) args.dir = arg;
+    else throw new Error('unexpected survey argument: ' + arg);
   }
-  if (!Number.isInteger(args.workers) || args.workers < 1 || !args.dir || !['on', 'off'].includes(args.js) || !['screen', 'print'].includes(args.media)) {
+  if (!Number.isSafeInteger(args.workers) || args.workers < 1 || !args.dir
+      || (args.limit !== Infinity && (!Number.isSafeInteger(args.limit) || args.limit < 1))
+      || !['on', 'off'].includes(args.js) || !['screen', 'print'].includes(args.media)) {
     console.error('usage: node scripts/eform-quirks-mode-survey.js <corpusDir> [--out file] [--js on|off] [--media screen|print] [--limit N] [--workers N] [--all]');
     process.exitCode = 2;
     return;
@@ -383,6 +387,7 @@ async function main(argv) {
     }), { controls: 0, moved: 0, incomparable: 0 }),
     unstableBetweenTwoAuthoredRenders: noisy, forms: summarise(results) }, null, 2));
   if (args.out) fs.writeFileSync(args.out, JSON.stringify(results, null, 1));
+  if (!distinct || results.some((r) => r.error)) process.exitCode = 1;
 }
 
 module.exports = { readForm, carlosDocumentString, addPxToUnitlessLengths, quirksEmulation, bucket, compare, QUIRKS_UA_RULES };
