@@ -12,12 +12,12 @@ async function workflow(s) {
   const { sql, patient } = s;
   const { a1c, flu, pneumo } = seedHistory(s);
   const a1cNote = 'Latest A1C comment';
-  const fluNote = 'Latest Flu comment';
+  const fluNote = 'Oldest Flu comment';
   s.cleanup(() => sql.execute(`DELETE x FROM preventionsExt x JOIN preventions p ON p.id=x.prevention_id
     WHERE p.demographic_no=?`, [patient]));
   sql.execute(`INSERT INTO preventionsExt(prevention_id,keyval,val)
     SELECT id,'comments',? FROM preventions WHERE demographic_no=? AND prevention_type='Flu'
-    ORDER BY prevention_date DESC LIMIT 1`, [fluNote, patient]);
+    ORDER BY prevention_date ASC LIMIT 1`, [fluNote, patient]);
   sql.execute(`UPDATE measurements SET comments=? WHERE demographicNo=? AND type='A1C'
     ORDER BY dateObserved DESC LIMIT 1`, [a1cNote, patient]);
 
@@ -38,7 +38,9 @@ async function workflow(s) {
       assert.deepEqual(await vaccines(page), expectedVaccines, media);
       assert.equal(await page.locator('.headPrevention [data-prevention-type]:visible').count(),
         Object.values(expectedVaccines).filter(dates => dates.length).length, media);
-      assert.deepEqual(await page.locator('.card ol li:visible').allInnerTexts(), expectedComments, media);
+      assert.deepEqual(await page.locator('h3 + ol > li:visible').allInnerTexts(), expectedComments, media);
+      assert.deepEqual(await page.locator('.preventionProcedure .footnote:visible').allInnerTexts(),
+        expectedComments.map((_, i) => String(i + 1)), media);
     }
     await page.emulateMedia({ media: 'screen' });
   }
@@ -49,6 +51,10 @@ async function workflow(s) {
     assert.deepEqual(await vaccines(copd), { flu, pneumo });
     await checkAddAll(s, copd, 'COPD');
     await copd.close();
+  });
+  await s.step('a count alone limits both histories and omits older comments', async () => {
+    await applyLimits(page, { count: 2 });
+    await checkHistory(a1c.slice(0, 2), { flu: flu.slice(0, 2), pneumo }, [a1cNote]);
   });
   await s.step('out of range keeps just A1C values above seven', async () => {
     await view('Only out of Range');
@@ -67,6 +73,12 @@ async function workflow(s) {
     assert.deepEqual(new URL(page.url()).searchParams.getAll('selectedMeasurement'), ['A1C']);
     await checkHistory(a1c.slice(0, 2), none, [a1cNote]);
     assert.ok(!await page.locator('#FBS').isVisible(), 'Unselected FBS row is visible');
+  });
+  await s.step('older A1C selection links also exclude vaccinations', async () => {
+    await h.gotoApp(page, s.config.baseUrl,
+      `/encounter/oscarMeasurements/ViewTemplateFlowSheet?demographic_no=${patient}&template=diab2&selectedItems=A1C`);
+    await h.assertNotErrorPage(page, 'legacy selection');
+    await checkHistory(a1c, none, [a1cNote]);
   });
   await s.step('overdue retains the Flu history when the annual vaccination is overdue', async () => {
     sql.execute(`UPDATE preventions SET prevention_date=DATE_SUB(prevention_date, INTERVAL 2 YEAR)
