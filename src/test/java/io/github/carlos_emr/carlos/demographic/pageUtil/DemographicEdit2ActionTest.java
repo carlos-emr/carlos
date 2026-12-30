@@ -515,7 +515,7 @@ class DemographicEdit2ActionTest extends CarlosWebTestBase {
             Appointment visit = new Appointment();
             visit.setDemographicNo(patient);
             visit.setStatus(status);
-            when(appointments.find(501)).thenReturn(visit);
+            when(appointments.find(Integer.valueOf(501))).thenReturn(visit);
             addRequestParameter("appointment", "501");
 
             assertThat(executeAction(action)).isEqualTo(ActionSupport.SUCCESS);
@@ -528,7 +528,7 @@ class DemographicEdit2ActionTest extends CarlosWebTestBase {
 
             assertThat(executeAction(action)).isEqualTo(ActionSupport.SUCCESS);
             assertThat(mockRequest.getAttribute("appointment")).isEqualTo("");
-            verify(appointments).find(501);
+            verify(appointments).find(Integer.valueOf(501));
         }
 
         @org.junit.jupiter.params.ParameterizedTest

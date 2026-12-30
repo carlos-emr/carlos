@@ -382,11 +382,11 @@ class EctDisplayRequestIsolationUnitTest extends CarlosUnitTestBase {
         remember("101", "9003", "A11111");
         remember("202", "9002", "B22222");
         if ("foreign".equals(reason)) {
-            when(appointments.find(9003)).thenReturn(appointment(202, "B22222"));
+            when(appointments.find(Integer.valueOf(9003))).thenReturn(appointment(202, "B22222"));
         } else if ("deleted".equals(reason)) {
             Appointment deleted = appointment(101, "B22222");
             deleted.setStatus("D");
-            when(appointments.find(9003)).thenReturn(deleted);
+            when(appointments.find(Integer.valueOf(9003))).thenReturn(deleted);
         }
         MockHttpServletRequest request = request("101", "9003");
         if (explicit) request.setParameter("curProviderNo", "C33333");
