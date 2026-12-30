@@ -23,6 +23,45 @@ def native_family_selected(family, required_cases, selectors):
 
 
 class RequiredExecutionsTest(unittest.TestCase):
+    def test_export_cutover_requires_active_chart_and_package_suites(self):
+        plan = gate.load_plan()
+        checks = {check['id']: check for check in plan['checks']}
+        selectors = gate.read_json(gate.ROOT / 'scripts/ci/cds-coordinated-test-classes.json')
+        selected = {selector.rsplit('.', 1)[-1] for selector in selectors}
+        required = {
+            'export': {'CdsExportCutoverUnitTest': 6, 'CdsExportPrintedFormUnitTest': 7,
+                       'CdsExportEncounterFormComposerUnitTest': 16, 'CdsExportEngineFormComposerUnitTest': 25,
+                       'CdsExportDataSummaryOccurrenceServiceUnitTest': 5, 'CdsExportNativeMedicationMapperUnitTest': 48},
+            'shared': {'DemographicPageUtilUnitTest': 4, 'LegacyXmlBeansCompatibilityIntegrationTest': 8,
+                       'CapturedReportServiceUnitTest': 12, 'CapturedRecordReaderUnitTest': 8,
+                       'ExportFormsUnitTest': 25, 'XmlExportReviewUnitTest': 8},
+        }
+        for shard, families in required.items():
+            lane = checks['java-cds-transfer-' + shard]
+            self.assertEqual(lane['command'][-2:], ['--coordinated-shard', shard])
+            for family, minimum in families.items():
+                with self.subTest(shard=shard, family=family):
+                    self.assertIn(family, selected)
+                    self.assertGreaterEqual(lane['requiredFamilies'].get(family, 0), minimum)
+
+    def test_cutover_bindings_cover_removed_routes_and_configuration_with_active_tests(self):
+        bindings = gate.load_plan()['pathBindings']
+        guard = 'src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/web/CdsExportCutoverUnitTest.java'
+        for path in ('pom.xml', 'dependencies-lock.json', '.mvn/checksums/checksums.sha512',
+                     'src/main/resources/carlos.properties', 'src/main/webapp/WEB-INF/classes/struts-demographic.xml',
+                     'src/main/webapp/WEB-INF/classes/struts-form.xml',
+                     'src/main/webapp/WEB-INF/jsp/demographic/demographicExport.jsp',
+                     'src/main/webapp/WEB-INF/jsp/demographic/rourkeExport.jsp'):
+            with self.subTest(path=path):
+                self.assertIn(guard, bindings[path]['tests'])
+                self.assertIn('java-cds-transfer-export', bindings[path]['checks'])
+        for path, binding in bindings.items():
+            if 'java-cds-transfer-export' in binding['checks'] or 'java-cds-transfer-shared' in binding['checks']:
+                for test in binding['tests']:
+                    with self.subTest(path=path, test=test):
+                        self.assertTrue((gate.ROOT / test).is_file())
+                        self.assertFalse(test.startswith('src/test/legacy-export/'))
+
     def test_form_export_skips_require_the_coordinated_export_suite(self):
         checks = {check['id']: check for check in gate.load_plan()['checks']}
         family = 'CdsExportDataSummaryMariaDbIntegrationTest'

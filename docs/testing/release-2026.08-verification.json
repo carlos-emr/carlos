@@ -13357,9 +13357,15 @@
         "CdsExportMergedChartMariaDbIntegrationTest": 3,
         "CdsExportChartAdoptionUnitTest": 11,
         "CdsExportResumeMariaDbIntegrationTest": 2,
-        "CdsExportDataSummaryMariaDbIntegrationTest": 8
+        "CdsExportDataSummaryMariaDbIntegrationTest": 8,
+        "CdsExportCutoverUnitTest": 6,
+        "CdsExportNativeMedicationMapperUnitTest": 48,
+        "CdsExportEncounterFormComposerUnitTest": 16,
+        "CdsExportEngineFormComposerUnitTest": 25,
+        "CdsExportPrintedFormUnitTest": 7,
+        "CdsExportDataSummaryOccurrenceServiceUnitTest": 5
       },
-      "minimumCases": 2364,
+      "minimumCases": 2469,
       "requireCoverage": true,
       "requireClassIdentity": true,
       "runtimeConstraints": {
@@ -13410,7 +13416,6 @@
         "CdsClientFormDataDaoIntegrationTest": 2,
         "CdsContractUnitTest": 3,
         "CdsDocumentWsUnitTest": 3,
-        "CdsEmbeddedLabDocumentUnitTest": 14,
         "CdsFormOptionDaoIntegrationTest": 5,
         "CdsHealthCardAuthorityUnitTest": 3,
         "CdsHospitalisationDaysDaoIntegrationTest": 3,
@@ -13419,7 +13424,6 @@
         "CdsLegacyFhirProjectionUnitTest": 2,
         "CdsNativeBaselineCodecUnitTest": 8,
         "CdsNativeRowDigestUnitTest": 2,
-        "CdsNeurologicalExamUnitTest": 12,
         "CdsPreparationSealUnitTest": 1,
         "CdsProcessPersistenceIntegrationTest": 1,
         "CdsProcessProtocolUnitTest": 9,
@@ -13429,15 +13433,20 @@
         "CdsTransferConstructorInjectionUnitTest": 32,
         "CdsTransferInjectionRegressionTest": 6,
         "CdsTransferPermissionSeedMariaDbIntegrationTest": 4,
-        "CdsXmlTextUnitTest": 6,
         "ContextStartupListenerUnitTest": 5,
         "MutatorActionGetRejectionContractUnitTest": 158,
         "QueryByExampleSqlValidatorUnitTest": 80,
         "ViewCds4ReportResults2ActionUnitTest": 5,
         "CdsPreparedHistoryDefaultsUnitTest": 6,
-        "CdsMergedChartContractUnitTest": 12
+        "CdsMergedChartContractUnitTest": 12,
+        "DemographicPageUtilUnitTest": 4,
+        "CapturedReportServiceUnitTest": 12,
+        "ExportFormsUnitTest": 25,
+        "XmlExportReviewUnitTest": 8,
+        "LegacyXmlBeansCompatibilityIntegrationTest": 8,
+        "CapturedRecordReaderUnitTest": 8
       },
-      "minimumCases": 401,
+      "minimumCases": 441,
       "requireCoverage": true,
       "requireClassIdentity": true,
       "runtimeConstraints": {
@@ -13849,16 +13858,19 @@
       ]
     },
     ".mvn/checksums/checksums.sha512": {
-      "reason": "Verify trusted checksums for the WAR build without the removed transaction API.",
+      "reason": "Verify trusted checksums for the WAR build without the removed transaction API. Check the build after removing the retired CDS artifacts and their trust entries.",
       "tests": [
-        "scripts/ci/test_maven_trusted_checksums.py"
+        "scripts/ci/test_maven_trusted_checksums.py",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/web/CdsExportCutoverUnitTest.java"
       ],
       "checks": [
         "evidence-self-tests",
-        "build"
+        "build",
+        "java-cds-transfer-export"
       ],
       "workstreams": [
-        "T21"
+        "T21",
+        "T20"
       ]
     },
     "scripts/check-war-container-apis.py": {
@@ -14450,7 +14462,7 @@
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsSourceContextRestorationUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationCaptureMariaDbIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicExportAction42ActionDosageXmlUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportNativeMedicationMapperUnitTest.java"
       ],
       "checks": [
         "java-all",
@@ -14466,7 +14478,7 @@
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsSourceContextRestorationUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationCaptureMariaDbIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicExportAction42ActionDosageXmlUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportNativeMedicationMapperUnitTest.java"
       ],
       "checks": [
         "java-all",
@@ -14573,11 +14585,12 @@
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalStorageMariaDbIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsMedicationResidualReaderUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsSourceContextRestorationUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicExportAction42ActionDosageXmlUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportNativeMedicationMapperUnitTest.java"
       ],
       "checks": [
         "java-all",
-        "java-cds-transfer-import"
+        "java-cds-transfer-import",
+        "java-cds-transfer-export"
       ],
       "workstreams": [
         "T04",
@@ -14590,11 +14603,12 @@
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalStorageMariaDbIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsMedicationResidualReaderUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsSourceContextRestorationUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicExportAction42ActionDosageXmlUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportNativeMedicationMapperUnitTest.java"
       ],
       "checks": [
         "java-all",
-        "java-cds-transfer-import"
+        "java-cds-transfer-import",
+        "java-cds-transfer-export"
       ],
       "workstreams": [
         "T04",
@@ -14607,11 +14621,12 @@
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalStorageMariaDbIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsMedicationResidualReaderUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsSourceContextRestorationUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicExportAction42ActionDosageXmlUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportNativeMedicationMapperUnitTest.java"
       ],
       "checks": [
         "java-all",
-        "java-cds-transfer-import"
+        "java-cds-transfer-import",
+        "java-cds-transfer-export"
       ],
       "workstreams": [
         "T04",
@@ -14624,12 +14639,13 @@
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalStorageMariaDbIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsMedicationResidualReaderUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsSourceContextRestorationUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicExportAction42ActionDosageXmlUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportNativeMedicationMapperUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationFieldReconcilerUnitTest.java"
       ],
       "checks": [
         "java-all",
-        "java-cds-transfer-import"
+        "java-cds-transfer-import",
+        "java-cds-transfer-export"
       ],
       "workstreams": [
         "T04",
@@ -14642,27 +14658,15 @@
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalStorageMariaDbIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsMedicationResidualReaderUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsSourceContextRestorationUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicExportAction42ActionDosageXmlUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportNativeMedicationMapperUnitTest.java"
       ],
       "checks": [
         "java-all",
-        "java-cds-transfer-import"
+        "java-cds-transfer-import",
+        "java-cds-transfer-export"
       ],
       "workstreams": [
         "T04",
-        "T20"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/Cds4MedicationExportSupport.java": {
-      "reason": "Patient archive tests write and parse CDS 4 XML, including dosage, strength, directions, quantity and separately authored notes.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicExportAction42ActionDosageXmlUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicExportAction42ActionDosageFormatUnitTest.java"
-      ],
-      "checks": [
-        "java-all"
-      ],
-      "workstreams": [
         "T20"
       ]
     },
@@ -14800,19 +14804,22 @@
       ]
     },
     "src/main/webapp/WEB-INF/classes/struts-form.xml": {
-      "reason": "The form action and browser checks cover print and save, validation and history controls. The JSP compiler checks the rendered form source.",
+      "reason": "The form action and browser checks cover print and save, validation and history controls. The JSP compiler checks the rendered form source. Verify registration of the current chart and form actions and the absence of the retired routes.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/web/BpmhFormRetrieve2ActionUnitTest.java",
-        "scripts/bpmh-form-playwright-checks.test.js"
+        "scripts/bpmh-form-playwright-checks.test.js",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/web/CdsExportCutoverUnitTest.java"
       ],
       "checks": [
         "java-all",
         "jsp-compile",
-        "node-all"
+        "node-all",
+        "java-cds-transfer-export"
       ],
       "workstreams": [
         "T27",
-        "T40"
+        "T40",
+        "T20"
       ]
     },
     "src/main/webapp/WEB-INF/jsp/form/pharmaForms/formBPMH.jsp": {
@@ -16349,19 +16356,23 @@
       ]
     },
     "src/main/webapp/WEB-INF/jsp/admin/admin.jsp": {
-      "reason": "Both menus use a single writer and retain manual remittance upload even when upgrading with the obsolete setting.",
+      "reason": "Both menus use a single writer and retain manual remittance upload even when upgrading with the obsolete setting. Verify both export links point to the current chart and installed form actions.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BcCompatibilityRoutesUnitTest.java",
         "scripts/billing-bc-legacy-teleplan-playwright-checks.js",
-        "scripts/billing-bc-remittance-upload-playwright-checks.js"
+        "scripts/billing-bc-remittance-upload-playwright-checks.js",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/web/CdsExportCutoverUnitTest.java"
       ],
       "checks": [
         "java-all",
         "packaged-full",
-        "packaged-profile-legacy-teleplan"
+        "packaged-profile-legacy-teleplan",
+        "java-cds-transfer-export"
       ],
       "workstreams": [
-        "T16"
+        "T16",
+        "T20",
+        "T27"
       ]
     },
     ".devcontainer/development/config/shared/volumes/carlos.properties": {
@@ -18093,18 +18104,22 @@
       ]
     },
     "src/main/resources/oscarResources_en.properties": {
-      "reason": "The schedule edit and BC Teleplan upload refusals must resolve in this locale. The Java suite loads each bundle and checks its message keys. The installed schedule workflow verifies the recoverable refusal on a stale template. The newborn label test distinguishes numbered examination rows, other choices and hospital transfers in the same bundle. Check for one pair of parentheses on the transfer note in each locale. Confirm the gestational age by examination caption stays separate from the antenatal history. Check the procedure heading and original cord and anomaly labels. BC Newborn 2008 has separate transition and Apgar labels. Verify that visual and spoken words agree. Resolve the separate MMSE naming and repetition prompts and keep study instructions distinct for verified and unmarked visits.",
+      "reason": "The schedule edit and BC Teleplan upload refusals must resolve in this locale. The Java suite loads each bundle and checks its message keys. The installed schedule workflow verifies the recoverable refusal on a stale template. The newborn label test distinguishes numbered examination rows, other choices and hospital transfers in the same bundle. Check for one pair of parentheses on the transfer note in each locale. Confirm the gestational age by examination caption stays separate from the antenatal history. Check the procedure heading and original cord and anomaly labels. BC Newborn 2008 has separate transition and Apgar labels. Verify that visual and spoken words agree. Resolve the separate MMSE naming and repetition prompts and keep study instructions distinct for verified and unmarked visits. Verify page text across locales and check both current administration export links.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/i18n/OscarResourcesBundleParseTest.java",
         "src/test/java/io/github/carlos_emr/carlos/utility/RefusalNoticeUnitTest.java",
         "scripts/schedule-template-day-sheet-playwright-checks.js",
         "scripts/form-bc-newborn-labels.test.js",
-        "scripts/native-form-integrity.test.js"
+        "scripts/native-form-integrity.test.js",
+        "src/test/java/io/github/carlos_emr/carlos/form/engine/web/NativeFormViewsUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/web/CdsExportCutoverUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/web/AdministrationNavigationRegressionTest.java"
       ],
       "checks": [
         "java-all",
         "packaged-full",
-        "node-all"
+        "node-all",
+        "java-cds-transfer-export"
       ],
       "workstreams": [
         "T09",
@@ -18115,18 +18130,22 @@
       ]
     },
     "src/main/resources/oscarResources_fr.properties": {
-      "reason": "The schedule edit and BC Teleplan upload refusals must resolve in this locale. The Java suite loads each bundle and checks its message keys. The installed schedule workflow verifies the recoverable refusal on a stale template. The newborn label test distinguishes numbered examination rows, other choices and hospital transfers in the same bundle. Confirm the gestational age by examination caption stays separate from the antenatal history. Check the procedure heading and original cord and anomaly labels. BC Newborn 2008 has separate transition and Apgar labels. Verify that visual and spoken words agree. Resolve the separate MMSE naming and repetition prompts and keep study instructions distinct for verified and unmarked visits.",
+      "reason": "The schedule edit and BC Teleplan upload refusals must resolve in this locale. The Java suite loads each bundle and checks its message keys. The installed schedule workflow verifies the recoverable refusal on a stale template. The newborn label test distinguishes numbered examination rows, other choices and hospital transfers in the same bundle. Confirm the gestational age by examination caption stays separate from the antenatal history. Check the procedure heading and original cord and anomaly labels. BC Newborn 2008 has separate transition and Apgar labels. Verify that visual and spoken words agree. Resolve the separate MMSE naming and repetition prompts and keep study instructions distinct for verified and unmarked visits. Verify page text across locales and check both current administration export links.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/i18n/OscarResourcesBundleParseTest.java",
         "src/test/java/io/github/carlos_emr/carlos/utility/RefusalNoticeUnitTest.java",
         "scripts/schedule-template-day-sheet-playwright-checks.js",
         "scripts/form-bc-newborn-labels.test.js",
-        "scripts/native-form-integrity.test.js"
+        "scripts/native-form-integrity.test.js",
+        "src/test/java/io/github/carlos_emr/carlos/form/engine/web/NativeFormViewsUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/web/CdsExportCutoverUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/web/AdministrationNavigationRegressionTest.java"
       ],
       "checks": [
         "java-all",
         "packaged-full",
-        "node-all"
+        "node-all",
+        "java-cds-transfer-export"
       ],
       "workstreams": [
         "T09",
@@ -18137,18 +18156,22 @@
       ]
     },
     "src/main/resources/oscarResources_es.properties": {
-      "reason": "The schedule edit and BC Teleplan upload refusals must resolve in this locale. The Java suite loads each bundle and checks its message keys. The installed schedule workflow verifies the recoverable refusal on a stale template. The newborn label test distinguishes numbered examination rows, other choices and hospital transfers in the same bundle. Confirm the gestational age by examination caption stays separate from the antenatal history. Check the procedure heading and original cord and anomaly labels. BC Newborn 2008 has separate transition and Apgar labels. Verify that visual and spoken words agree. Resolve the separate MMSE naming and repetition prompts and keep study instructions distinct for verified and unmarked visits.",
+      "reason": "The schedule edit and BC Teleplan upload refusals must resolve in this locale. The Java suite loads each bundle and checks its message keys. The installed schedule workflow verifies the recoverable refusal on a stale template. The newborn label test distinguishes numbered examination rows, other choices and hospital transfers in the same bundle. Confirm the gestational age by examination caption stays separate from the antenatal history. Check the procedure heading and original cord and anomaly labels. BC Newborn 2008 has separate transition and Apgar labels. Verify that visual and spoken words agree. Resolve the separate MMSE naming and repetition prompts and keep study instructions distinct for verified and unmarked visits. Verify page text across locales and check both current administration export links.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/i18n/OscarResourcesBundleParseTest.java",
         "src/test/java/io/github/carlos_emr/carlos/utility/RefusalNoticeUnitTest.java",
         "scripts/schedule-template-day-sheet-playwright-checks.js",
         "scripts/form-bc-newborn-labels.test.js",
-        "scripts/native-form-integrity.test.js"
+        "scripts/native-form-integrity.test.js",
+        "src/test/java/io/github/carlos_emr/carlos/form/engine/web/NativeFormViewsUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/web/CdsExportCutoverUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/web/AdministrationNavigationRegressionTest.java"
       ],
       "checks": [
         "java-all",
         "packaged-full",
-        "node-all"
+        "node-all",
+        "java-cds-transfer-export"
       ],
       "workstreams": [
         "T09",
@@ -18159,18 +18182,22 @@
       ]
     },
     "src/main/resources/oscarResources_pl.properties": {
-      "reason": "The schedule edit and BC Teleplan upload refusals must resolve in this locale. The Java suite loads each bundle and checks its message keys. The installed schedule workflow verifies the recoverable refusal on a stale template. The newborn label test distinguishes numbered examination rows, other choices and hospital transfers in the same bundle. Confirm the gestational age by examination caption stays separate from the antenatal history. Check the procedure heading and original cord and anomaly labels. BC Newborn 2008 has separate transition and Apgar labels. Verify that visual and spoken words agree. Resolve the separate MMSE naming and repetition prompts and keep study instructions distinct for verified and unmarked visits.",
+      "reason": "The schedule edit and BC Teleplan upload refusals must resolve in this locale. The Java suite loads each bundle and checks its message keys. The installed schedule workflow verifies the recoverable refusal on a stale template. The newborn label test distinguishes numbered examination rows, other choices and hospital transfers in the same bundle. Confirm the gestational age by examination caption stays separate from the antenatal history. Check the procedure heading and original cord and anomaly labels. BC Newborn 2008 has separate transition and Apgar labels. Verify that visual and spoken words agree. Resolve the separate MMSE naming and repetition prompts and keep study instructions distinct for verified and unmarked visits. Verify page text across locales and check both current administration export links.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/i18n/OscarResourcesBundleParseTest.java",
         "src/test/java/io/github/carlos_emr/carlos/utility/RefusalNoticeUnitTest.java",
         "scripts/schedule-template-day-sheet-playwright-checks.js",
         "scripts/form-bc-newborn-labels.test.js",
-        "scripts/native-form-integrity.test.js"
+        "scripts/native-form-integrity.test.js",
+        "src/test/java/io/github/carlos_emr/carlos/form/engine/web/NativeFormViewsUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/web/CdsExportCutoverUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/web/AdministrationNavigationRegressionTest.java"
       ],
       "checks": [
         "java-all",
         "packaged-full",
-        "node-all"
+        "node-all",
+        "java-cds-transfer-export"
       ],
       "workstreams": [
         "T09",
@@ -18181,18 +18208,22 @@
       ]
     },
     "src/main/resources/oscarResources_pt_BR.properties": {
-      "reason": "The schedule edit and BC Teleplan upload refusals must resolve in this locale. The Java suite loads each bundle and checks its message keys. The installed schedule workflow verifies the recoverable refusal on a stale template. The newborn label test distinguishes numbered examination rows, other choices and hospital transfers in the same bundle. Confirm the gestational age by examination caption stays separate from the antenatal history. Check the procedure heading and original cord and anomaly labels. BC Newborn 2008 has separate transition and Apgar labels. Verify that visual and spoken words agree. Resolve the separate MMSE naming and repetition prompts and keep study instructions distinct for verified and unmarked visits.",
+      "reason": "The schedule edit and BC Teleplan upload refusals must resolve in this locale. The Java suite loads each bundle and checks its message keys. The installed schedule workflow verifies the recoverable refusal on a stale template. The newborn label test distinguishes numbered examination rows, other choices and hospital transfers in the same bundle. Confirm the gestational age by examination caption stays separate from the antenatal history. Check the procedure heading and original cord and anomaly labels. BC Newborn 2008 has separate transition and Apgar labels. Verify that visual and spoken words agree. Resolve the separate MMSE naming and repetition prompts and keep study instructions distinct for verified and unmarked visits. Verify page text across locales and check both current administration export links.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/i18n/OscarResourcesBundleParseTest.java",
         "src/test/java/io/github/carlos_emr/carlos/utility/RefusalNoticeUnitTest.java",
         "scripts/schedule-template-day-sheet-playwright-checks.js",
         "scripts/form-bc-newborn-labels.test.js",
-        "scripts/native-form-integrity.test.js"
+        "scripts/native-form-integrity.test.js",
+        "src/test/java/io/github/carlos_emr/carlos/form/engine/web/NativeFormViewsUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/web/CdsExportCutoverUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/web/AdministrationNavigationRegressionTest.java"
       ],
       "checks": [
         "java-all",
         "packaged-full",
-        "node-all"
+        "node-all",
+        "java-cds-transfer-export"
       ],
       "workstreams": [
         "T09",
@@ -18279,19 +18310,22 @@
       ]
     },
     "src/main/resources/carlos.properties": {
-      "reason": "Site privacy is inactive in the shipped configuration even for a stock administrator. The unit suite loads the shipped file and the Ontario installed workflow exercises unassigned billing providers and disk history.",
+      "reason": "Site privacy is inactive in the shipped configuration even for a stock administrator. The unit suite loads the shipped file and the Ontario installed workflow exercises unassigned billing providers and disk history. Check removal of the retired chart encryption switch.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/commn/SiteChoiceUnitTest.java",
-        "scripts/billing-on-single-site-visibility-playwright-checks.js"
+        "scripts/billing-on-single-site-visibility-playwright-checks.js",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/web/CdsExportCutoverUnitTest.java"
       ],
       "checks": [
         "java-all",
-        "packaged-full"
+        "packaged-full",
+        "java-cds-transfer-export"
       ],
       "workstreams": [
         "T23",
         "T26",
-        "T34"
+        "T34",
+        "T20"
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/admin/web/LogReport2Action.java": {
@@ -18570,15 +18604,17 @@
       ]
     },
     "debian/carlos-emr.postinst": {
-      "reason": "Installation recovery must preserve customized nginx configuration, handle service state and allow both fresh installation and an upgrade.",
+      "reason": "Installation recovery must preserve customized nginx configuration, handle service state and allow both fresh installation and an upgrade. Check that CDS setup runs under the provisioning lock and setup failures reach the installer.",
       "tests": [
         "debian/assets/tests/test_install_configuration_recovery.py",
-        "scripts/deb-docker-validation.sh"
+        "scripts/deb-docker-validation.sh",
+        "scripts/deb-install-completion.test.js"
       ],
       "checks": [
         "debian-python",
         "package-beta8-upgrade",
-        "package-beta10-upgrade"
+        "package-beta10-upgrade",
+        "node-all"
       ],
       "workstreams": [
         "T26"
@@ -19230,12 +19266,13 @@
       ]
     },
     "debian/carlos-emr.carlos-emr.service": {
-      "reason": "ExecStartPre preflight reconcile is the only pre-start, declared after the O19 ExecCondition guard and before ExecStart.",
+      "reason": "ExecStartPre preflight reconcile is the only pre-start, declared after the O19 ExecCondition guard and before ExecStart. Check write access to CDS staging and settings and read-only access to the selection and key directories.",
       "tests": [
         "scripts/debian-build.test.js",
         "debian/assets/tests/test_modern_chart_cutover.py",
         "scripts/ci/run-package-lifecycle-cell.py",
-        "scripts/ci/test_package_lifecycle.py"
+        "scripts/ci/test_package_lifecycle.py",
+        "debian/assets/tests/test_catalina_base_boundaries.py"
       ],
       "checks": [
         "node-all",
@@ -19310,14 +19347,16 @@
       ]
     },
     "debian/rules": {
-      "reason": "Rules check the JDBC pool in the selected CARLOS WAR, build the configuration-preflight jar and install the 0755 wrapper and 0644 jar to the paths the service unit uses (#6133). The build recipe verifies the complete OSCAR 19 manifest inventory before packaging.",
+      "reason": "Rules check the JDBC pool in the selected CARLOS WAR, build the configuration-preflight jar and install the 0755 wrapper and 0644 jar to the paths the service unit uses (#6133). The build recipe verifies the complete OSCAR 19 manifest inventory before packaging. Exercise the installed CDS setup helper and the post-installation command that invokes it.",
       "tests": [
         "scripts/debian-build.test.js",
         "debian/assets/tests/test_packaging.py",
         "debian/assets/tests/test_modern_chart_cutover.py",
         "debian/assets/tests/test_war_jdbc.py",
         "scripts/ci/run-package-lifecycle-cell.py",
-        "scripts/ci/test_package_lifecycle.py"
+        "scripts/ci/test_package_lifecycle.py",
+        "debian/assets/tests/test_cds_export_setup.py",
+        "scripts/deb-install-completion.test.js"
       ],
       "checks": [
         "node-all",
@@ -19332,23 +19371,28 @@
       ]
     },
     "pom.xml": {
-      "reason": "The project version and SCM tag agree (an exact release version equal to its scm tag, or a -SNAPSHOT version on scm tag HEAD), the version's YYYY.MM line is the plan's target release branch, and the declared dependencies keep org.owasp.encoder:encoder without encoder-jakarta-jsp (evidence-self-tests); the version reads as release line 2026.08, and every migration new on that line stays below the line's Flyway floor (node-all); DisplayWaitingList.jsp, the last page that called the removed OWASP encoder JSP taglib, builds the same Master Record link through the CARLOS encoder functions, and the dependency lock resolved from this pom keeps the encoder core but not encoder-jakarta-jsp (java-all); jsp-compile packages the WAR with the jspc profile, translating and compiling the JSPs and the dispatched fragments with Tomcat 11's Jasper against this pom's dependency set.",
+      "reason": "The project version and SCM tag agree (an exact release version equal to its scm tag, or a -SNAPSHOT version on scm tag HEAD), the version's YYYY.MM line is the plan's target release branch, and the declared dependencies keep org.owasp.encoder:encoder without encoder-jakarta-jsp (evidence-self-tests); the version reads as release line 2026.08, and every migration new on that line stays below the line's Flyway floor (node-all); DisplayWaitingList.jsp, the last page that called the removed OWASP encoder JSP taglib, builds the same Master Record link through the CARLOS encoder functions, and the dependency lock resolved from this pom keeps the encoder core but not encoder-jakarta-jsp (java-all); jsp-compile packages the WAR with the jspc profile, translating and compiling the JSPs and the dispatched fragments with Tomcat 11's Jasper against this pom's dependency set. Check that retired export artifacts and XMLBeans classes stay out of the build.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/app/TransactionApiPackagingUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/cds/cli/CdsProcessPersistenceIntegrationTest.java",
         "scripts/ci/test_release_publication.py",
         "src/test/java/io/github/carlos_emr/carlos/waitinglist/WaitingListMasterRecordLinkEncodingUnitTest.java",
-        "scripts/flyway-upgrade-check.test.js"
+        "scripts/flyway-upgrade-check.test.js",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/web/CdsExportCutoverUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/utility/LegacyXmlBeansCompatibilityIntegrationTest.java"
       ],
       "checks": [
         "evidence-self-tests",
         "java-all",
         "node-all",
-        "jsp-compile"
+        "jsp-compile",
+        "java-cds-transfer-export",
+        "java-cds-transfer-shared"
       ],
       "workstreams": [
         "T21",
-        "T26"
+        "T26",
+        "T20"
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/PMmodule/service/ClientManager.java": {
@@ -19774,27 +19818,33 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/commn/dao/DemographicDao.java": {
-      "reason": "searchClientPage serves at most ten rows with the exact filtered total over both the HQL and SOUNDEX client searches, clamps pages past the end to the last window (page zero when nothing matches), refuses negative pages, orders by the 0-7 sort allowlist with a client-number fallback for any other code, keeps ties in ascending client-number order in both directions, and windows the client-number lookup (#6134).",
+      "reason": "searchClientPage serves at most ten rows with the exact filtered total over both the HQL and SOUNDEX client searches, clamps pages past the end to the last window (page zero when nothing matches), refuses negative pages, orders by the 0-7 sort allowlist with a client-number fallback for any other code, keeps ties in ascending client-number order in both directions, and windows the client-number lookup (#6134). Verify active-only roster selection, stable membership during paging and the existing all-status selection.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/commn/dao/ServerTablePagingIntegrationTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/commn/dao/ServerTablePagingIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportSelectionIntegrationTest.java"
       ],
       "checks": [
-        "java-all"
+        "java-all",
+        "java-cds-transfer-export"
       ],
       "workstreams": [
-        "T39"
+        "T39",
+        "T20"
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/commn/dao/DemographicDaoImpl.java": {
-      "reason": "Client-search paging over the HQL query and the native SOUNDEX id page hydrated through HQL: exact filtered counts, clamped ten-row windows, every allowlisted sort column in both directions with client-number fallback and stable ascending id ties across pages, fully mapped SOUNDEX rows, the windowed client-number lookup, negative-page refusal and bound SQL-syntax search values (#6134).",
+      "reason": "Client-search paging over the HQL query and the native SOUNDEX id page hydrated through HQL: exact filtered counts, clamped ten-row windows, every allowlisted sort column in both directions with client-number fallback and stable ascending id ties across pages, fully mapped SOUNDEX rows, the windowed client-number lookup, negative-page refusal and bound SQL-syntax search values (#6134). Verify active-only roster selection, stable membership during paging and the existing all-status selection.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/commn/dao/ServerTablePagingIntegrationTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/commn/dao/ServerTablePagingIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportSelectionIntegrationTest.java"
       ],
       "checks": [
-        "java-all"
+        "java-all",
+        "java-cds-transfer-export"
       ],
       "workstreams": [
-        "T39"
+        "T39",
+        "T20"
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/commn/dao/DocumentDao.java": {
@@ -20412,19 +20462,6 @@
       ],
       "workstreams": [
         "T27"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicExportAction42Action.java": {
-      "reason": "Pins #6185: the CDS 4.2 medication export writes Dosage 1 for a one-tablet dose in the patient XML. The formatter tests also verify plain decimal dosages without trailing zeros or exponents, with the leading zero retained for fractions.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicExportAction42ActionDosageFormatUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicExportAction42ActionDosageXmlUnitTest.java"
-      ],
-      "checks": [
-        "java-all"
-      ],
-      "workstreams": [
-        "T17"
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicMergeRecord2Action.java": {
@@ -22821,20 +22858,25 @@
       ]
     },
     "src/main/webapp/WEB-INF/jsp/demographic/edit-form-clinical.jsp": {
-      "reason": "The Master Record clinical edit form keeps stored values that hold a double quote, markup and an entity whole, with no element created: chart number, referral doctor name and number, paper chart date and program, the initial roster and patient status and their selected custom options, provider option text, alert, notes and a text custom field with its Orig copy; a configured custom select reopens on the saved option rather than the template's later default, and a cleared multiple select reopens with nothing selected.",
+      "reason": "The Master Record clinical edit form keeps stored values that hold a double quote, markup and an entity whole, with no element created: chart number, referral doctor name and number, paper chart date and program, the initial roster and patient status and their selected custom options, provider option text, alert, notes and a text custom field with its Orig copy; a configured custom select reopens on the saved option rather than the template's later default, and a cleared multiple select reopens with nothing selected. Check the patient-page chart link and prevent fallback to retired routes.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/demographic/MasterRecordEditPageJspIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/DemographicChartScriptletEncodingUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/DemographicCustomFieldSelectUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicUpdate2ActionStaleFormUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicUpdate2ActionStaleFormUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/web/CdsExportCutoverUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/web/CdsExportWebActionsUnitTest.java"
       ],
       "checks": [
         "java-all",
-        "jsp-compile"
+        "jsp-compile",
+        "java-cds-transfer-export"
       ],
       "workstreams": [
         "T40",
-        "T27"
+        "T27",
+        "T20",
+        "T23"
       ]
     },
     "src/main/webapp/WEB-INF/jsp/demographic/edit-form-personal.jsp": {
@@ -22869,19 +22911,24 @@
       ]
     },
     "src/main/webapp/WEB-INF/jsp/demographic/edit.jsp": {
-      "reason": "The Master Record page loads js/demographic/custom-selects.js deferred from the head, with the Update Record form#updatedelete and an enabled multiple custom select inside the data-custom-select-name cell the script binds to, so an emptied multiple select can post an empty value (#6271).",
+      "reason": "The Master Record page loads js/demographic/custom-selects.js deferred from the head, with the Update Record form#updatedelete and an enabled multiple custom select inside the data-custom-select-name cell the script binds to, so an emptied multiple select can post an empty value (#6271). Check the patient-page chart link and prevent fallback to retired routes.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/demographic/MasterRecordEditPageJspIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/waitinglist/WaitingListMasterRecordJspRegressionTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/demographic/DemographicChartScriptletEncodingUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/demographic/DemographicChartScriptletEncodingUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/web/CdsExportCutoverUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/web/CdsExportWebActionsUnitTest.java"
       ],
       "checks": [
         "java-all",
-        "jsp-compile"
+        "jsp-compile",
+        "java-cds-transfer-export"
       ],
       "workstreams": [
         "T40",
-        "T27"
+        "T27",
+        "T20",
+        "T23"
       ]
     },
     "src/main/webapp/WEB-INF/jsp/demographic/zdemographicswipe.jsp": {
@@ -23997,13 +24044,14 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/util/StringUtils.java": {
-      "reason": "XML archive export respects dictionary limits counted in Unicode characters and preserves supplementary characters. Java tests parse the exported prescription.",
+      "reason": "Test dictionary limits in Unicode code points and preservation of supplementary characters across XML writer chunks.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicExportAction42ActionDosageXmlUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportXmlComposerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/util/StringUtilsUnitTest.java"
       ],
       "checks": [
-        "java-all"
+        "java-all",
+        "java-cds-transfer-export"
       ],
       "workstreams": [
         "T20"
@@ -25133,11 +25181,12 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportRetainedPreparationReader.java": {
-      "reason": "Exercise reading the retained preparation and carrying forward the correct demographic and pharmacy bindings.",
+      "reason": "Exercise reading the retained preparation and carrying forward the correct demographic and pharmacy bindings. Verify imported child receipts against the original history and reject altered rows or a different patient or note.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportRetainedPreparationReaderUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDemographicRetainedPhonesReconcilerUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportRetainedPharmacyBindingUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportRetainedPharmacyBindingUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportHistoryFieldReconcilerUnitTest.java"
       ],
       "checks": [
         "java-cds-transfer-export"
@@ -27516,17 +27565,21 @@
       ]
     },
     "src/main/webapp/WEB-INF/classes/struts-demographic.xml": {
-      "reason": "The action contract suite checks registered request handling and administration binding boundaries. It does not attest to live browser execution.",
+      "reason": "The action contract suite checks registered request handling and administration binding boundaries. It does not attest to live browser execution. Verify registration of the current chart and form actions and the absence of the retired routes.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/app/contract/MutatorActionGetRejectionContractUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/managers/ClinicMessageAndIssueAdminUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/managers/ClinicMessageAndIssueAdminUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/web/CdsExportCutoverUnitTest.java"
       ],
       "checks": [
         "java-all",
-        "build"
+        "build",
+        "java-cds-transfer-export"
       ],
       "workstreams": [
-        "T23"
+        "T23",
+        "T20",
+        "T27"
       ]
     },
     "src/main/webapp/WEB-INF/classes/struts-login.xml": {
@@ -27744,18 +27797,22 @@
       ]
     },
     "src/main/webapp/WEB-INF/jsp/administration/leftNav.jspf": {
-      "reason": "Check the administrator access required by the review page linked from the administration menu. Menu navigation still requires browser verification.",
+      "reason": "Check the administrator access required by the review page linked from the administration menu. Menu navigation still requires browser verification. Verify both export links point to the current chart and installed form actions.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/phone/review/PhoneReview2ActionUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/phone/review/PhoneReviewViewModelAssemblerUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/phone/review/PhoneReviewViewModelAssemblerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/web/CdsExportCutoverUnitTest.java"
       ],
       "checks": [
         "java-all",
-        "jsp-compile"
+        "jsp-compile",
+        "java-cds-transfer-export"
       ],
       "workstreams": [
         "T23",
-        "T40"
+        "T40",
+        "T20",
+        "T27"
       ]
     },
     "src/main/webapp/WEB-INF/jsp/billing/CA/BC/billingAddReferralDoc.jsp": {
@@ -29056,27 +29113,33 @@
     "src/main/java/io/github/carlos_emr/carlos/commn/dao/CdsExportDataSummaryReadDao.java": {
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportEncounterFormComposerUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/engine/store/CapturedRecordReaderUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/form/engine/store/CapturedRecordReaderUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDataSummaryMariaDbIntegrationTest.java"
       ],
       "workstreams": [
-        "T27"
+        "T27",
+        "T20"
       ],
       "checks": [
-        "java-all"
+        "java-all",
+        "java-cds-transfer-export"
       ],
-      "reason": "Require transactional note storage and capture the saved visit notes even without an installed package. The mapped reader rejects a wrong edition, patient or visit, a missing note column or duplicate keys."
+      "reason": "Require transactional note storage and capture the saved visit notes even without an installed package. The mapped reader rejects a wrong edition, patient or visit, a missing note column or duplicate keys. Verify that every stored form revision belongs to the captured chart and its saving package."
     },
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportEncounterFormComposer.java": {
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportEncounterFormComposerUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportEncounterFormComposerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportPrintedFormUnitTest.java"
       ],
       "workstreams": [
-        "T27"
+        "T27",
+        "T20"
       ],
       "checks": [
-        "java-all"
+        "java-all",
+        "java-cds-transfer-export"
       ],
-      "reason": "Print the guides only from an approved installed package and refuse the PDF by name without one. Hand over the saved identity, dates, notes and raw tick codes unchanged. Reject a wrong edition, patient or visit."
+      "reason": "Print the guides only from an approved installed package and refuse the PDF by name without one. Hand over the saved identity, dates, notes and raw tick codes unchanged. Reject a wrong edition, patient or visit. Check saved rows, child ownership and the latest revision for each form. Prevent edition-specific code from returning."
     },
     "src/main/java/io/github/carlos_emr/carlos/form/ShownTicks.java": {
       "reason": "Saving an original BC form clears only the unchecked boxes shown on that page. Other pages and record identifiers stay intact. Legacy print requests cannot fall back to printing saved answers.",
@@ -29236,6 +29299,1480 @@
       "workstreams": [
         "T06",
         "T27"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/Cds4MedicationExportSupport.java": {
+      "reason": "Check prescription dosage, strength, directions and dispensing units through the active CDS mapper and verify plain decimal formatting (#6185).",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportNativeMedicationMapperUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/utility/DoseTextUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-cds-transfer-export"
+      ],
+      "workstreams": [
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicExportAction42Action.java": {
+      "reason": "Verify the retired chart action is absent from the application and the current writer retains the original medication instructions and quantity.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/web/CdsExportCutoverUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportNativeMedicationMapperUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-cds-transfer-export"
+      ],
+      "workstreams": [
+        "T17",
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/CdsEmbeddedLabDocument.java": {
+      "reason": "Read a stored laboratory PDF from the native feed and verify binary report metadata and content in the CDS document.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportNativeLaboratoryFeedUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportXmlComposerUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-cds-transfer-export"
+      ],
+      "workstreams": [
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/CdsNeurologicalExam.java": {
+      "reason": "Verify that the active export captures chart forms for data summaries and authorizes printed forms separately.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDataSummaryMariaDbIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportPrintedFormUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-cds-transfer-export"
+      ],
+      "workstreams": [
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/CdsXmlText.java": {
+      "reason": "Exercise XML text escaping and refusal of invalid XML characters in the current writer.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportXmlComposerUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-cds-transfer-export"
+      ],
+      "workstreams": [
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/CreateHRMFile.java": {
+      "reason": "Parse valid and malformed synthetic hospital reports with the CDS exporter.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportHrmConformanceFixturesUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-cds-transfer-export"
+      ],
+      "workstreams": [
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/HL7CreateFile.java": {
+      "reason": "Exercise stored laboratory messages and their supporting records through the active CDS export.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportNativeLaboratoryFeedUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportNativeLaboratoryMapperUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-cds-transfer-export"
+      ],
+      "workstreams": [
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/PGPEncrypt.java": {
+      "reason": "Test encrypted CDS delivery, recipient verification and output failure handling.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDeliveryComposerUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-cds-transfer-export"
+      ],
+      "workstreams": [
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicExportHelper.java": {
+      "reason": "Check that the retired action is absent and the replacement writer emits complete patient XML or reports an error.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/web/CdsExportCutoverUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportXmlComposerUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-cds-transfer-export"
+      ],
+      "workstreams": [
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicExportHelperCallback.java": {
+      "reason": "Check that the retired action is absent and the replacement writer emits complete patient XML or reports an error.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/web/CdsExportCutoverUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportXmlComposerUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-cds-transfer-export"
+      ],
+      "workstreams": [
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/ReadHRMFile.java": {
+      "reason": "Retain stored report size checks and the hospital report reader contract after removing references to the old writer.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/hospitalReportManager/HrmStoredReportSizeUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/cleanroom/Batch9bCharacterizationTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/Util.java": {
+      "reason": "Check partial dates and demographic choice lists after removing the legacy export utility methods.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicPageUtilUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-cds-transfer-shared"
+      ],
+      "workstreams": [
+        "T21"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/RourkeExport2Action.java": {
+      "reason": "Verify retirement of the dedicated XML action and exercise package-defined XML with missing-field diagnostics and optional saved answers.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/web/CdsExportCutoverUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/engine/web/ExportFormsUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/engine/web/XmlExportReviewUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-cds-transfer-export",
+        "java-cds-transfer-shared"
+      ],
+      "workstreams": [
+        "T20",
+        "T27"
+      ]
+    },
+    "local_repo/cds/cds/5.2.3/cds-5.2.3.jar": {
+      "reason": "Verify the retired schema repository is empty and the corresponding XMLBeans classes are absent at runtime.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/web/CdsExportCutoverUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/utility/LegacyXmlBeansCompatibilityIntegrationTest.java"
+      ],
+      "checks": [
+        "java-cds-transfer-export",
+        "java-cds-transfer-shared",
+        "build"
+      ],
+      "workstreams": [
+        "T20",
+        "T21"
+      ]
+    },
+    "local_repo/cds/cds/5.2.3/cds-5.2.3.jar.md5": {
+      "reason": "Verify the retired schema repository is empty and the corresponding XMLBeans classes are absent at runtime.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/web/CdsExportCutoverUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/utility/LegacyXmlBeansCompatibilityIntegrationTest.java"
+      ],
+      "checks": [
+        "java-cds-transfer-export",
+        "java-cds-transfer-shared",
+        "build"
+      ],
+      "workstreams": [
+        "T20",
+        "T21"
+      ]
+    },
+    "local_repo/cds/cds/5.2.3/cds-5.2.3.jar.sha1": {
+      "reason": "Verify the retired schema repository is empty and the corresponding XMLBeans classes are absent at runtime.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/web/CdsExportCutoverUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/utility/LegacyXmlBeansCompatibilityIntegrationTest.java"
+      ],
+      "checks": [
+        "java-cds-transfer-export",
+        "java-cds-transfer-shared",
+        "build"
+      ],
+      "workstreams": [
+        "T20",
+        "T21"
+      ]
+    },
+    "local_repo/cds/cds/5.2.3/cds-5.2.3.pom": {
+      "reason": "Verify the retired schema repository is empty and the corresponding XMLBeans classes are absent at runtime.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/web/CdsExportCutoverUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/utility/LegacyXmlBeansCompatibilityIntegrationTest.java"
+      ],
+      "checks": [
+        "java-cds-transfer-export",
+        "java-cds-transfer-shared",
+        "build"
+      ],
+      "workstreams": [
+        "T20",
+        "T21"
+      ]
+    },
+    "local_repo/cds/cds/5.2.3/cds-5.2.3.pom.md5": {
+      "reason": "Verify the retired schema repository is empty and the corresponding XMLBeans classes are absent at runtime.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/web/CdsExportCutoverUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/utility/LegacyXmlBeansCompatibilityIntegrationTest.java"
+      ],
+      "checks": [
+        "java-cds-transfer-export",
+        "java-cds-transfer-shared",
+        "build"
+      ],
+      "workstreams": [
+        "T20",
+        "T21"
+      ]
+    },
+    "local_repo/cds/cds/5.2.3/cds-5.2.3.pom.sha1": {
+      "reason": "Verify the retired schema repository is empty and the corresponding XMLBeans classes are absent at runtime.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/web/CdsExportCutoverUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/utility/LegacyXmlBeansCompatibilityIntegrationTest.java"
+      ],
+      "checks": [
+        "java-cds-transfer-export",
+        "java-cds-transfer-shared",
+        "build"
+      ],
+      "workstreams": [
+        "T20",
+        "T21"
+      ]
+    },
+    "local_repo/cds/cds_hrm/4.3.1/cds_hrm-4.3.1.jar": {
+      "reason": "Verify the retired schema repository is empty and the corresponding XMLBeans classes are absent at runtime.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/web/CdsExportCutoverUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/utility/LegacyXmlBeansCompatibilityIntegrationTest.java"
+      ],
+      "checks": [
+        "java-cds-transfer-export",
+        "java-cds-transfer-shared",
+        "build"
+      ],
+      "workstreams": [
+        "T20",
+        "T21"
+      ]
+    },
+    "local_repo/cds/cds_hrm/4.3.1/cds_hrm-4.3.1.jar.md5": {
+      "reason": "Verify the retired schema repository is empty and the corresponding XMLBeans classes are absent at runtime.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/web/CdsExportCutoverUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/utility/LegacyXmlBeansCompatibilityIntegrationTest.java"
+      ],
+      "checks": [
+        "java-cds-transfer-export",
+        "java-cds-transfer-shared",
+        "build"
+      ],
+      "workstreams": [
+        "T20",
+        "T21"
+      ]
+    },
+    "local_repo/cds/cds_hrm/4.3.1/cds_hrm-4.3.1.jar.sha1": {
+      "reason": "Verify the retired schema repository is empty and the corresponding XMLBeans classes are absent at runtime.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/web/CdsExportCutoverUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/utility/LegacyXmlBeansCompatibilityIntegrationTest.java"
+      ],
+      "checks": [
+        "java-cds-transfer-export",
+        "java-cds-transfer-shared",
+        "build"
+      ],
+      "workstreams": [
+        "T20",
+        "T21"
+      ]
+    },
+    "local_repo/cds/cds_hrm/4.3.1/cds_hrm-4.3.1.pom": {
+      "reason": "Verify the retired schema repository is empty and the corresponding XMLBeans classes are absent at runtime.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/web/CdsExportCutoverUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/utility/LegacyXmlBeansCompatibilityIntegrationTest.java"
+      ],
+      "checks": [
+        "java-cds-transfer-export",
+        "java-cds-transfer-shared",
+        "build"
+      ],
+      "workstreams": [
+        "T20",
+        "T21"
+      ]
+    },
+    "local_repo/cds/cds_hrm/4.3.1/cds_hrm-4.3.1.pom.md5": {
+      "reason": "Verify the retired schema repository is empty and the corresponding XMLBeans classes are absent at runtime.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/web/CdsExportCutoverUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/utility/LegacyXmlBeansCompatibilityIntegrationTest.java"
+      ],
+      "checks": [
+        "java-cds-transfer-export",
+        "java-cds-transfer-shared",
+        "build"
+      ],
+      "workstreams": [
+        "T20",
+        "T21"
+      ]
+    },
+    "local_repo/cds/cds_hrm/4.3.1/cds_hrm-4.3.1.pom.sha1": {
+      "reason": "Verify the retired schema repository is empty and the corresponding XMLBeans classes are absent at runtime.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/web/CdsExportCutoverUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/utility/LegacyXmlBeansCompatibilityIntegrationTest.java"
+      ],
+      "checks": [
+        "java-cds-transfer-export",
+        "java-cds-transfer-shared",
+        "build"
+      ],
+      "workstreams": [
+        "T20",
+        "T21"
+      ]
+    },
+    "local_repo/cds/cds_rourke/1.0/cds_rourke-1.0.jar": {
+      "reason": "Verify the retired schema repository is empty and the corresponding XMLBeans classes are absent at runtime.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/web/CdsExportCutoverUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/utility/LegacyXmlBeansCompatibilityIntegrationTest.java"
+      ],
+      "checks": [
+        "java-cds-transfer-export",
+        "java-cds-transfer-shared",
+        "build"
+      ],
+      "workstreams": [
+        "T20",
+        "T21"
+      ]
+    },
+    "local_repo/cds/cds_rourke/1.0/cds_rourke-1.0.jar.md5": {
+      "reason": "Verify the retired schema repository is empty and the corresponding XMLBeans classes are absent at runtime.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/web/CdsExportCutoverUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/utility/LegacyXmlBeansCompatibilityIntegrationTest.java"
+      ],
+      "checks": [
+        "java-cds-transfer-export",
+        "java-cds-transfer-shared",
+        "build"
+      ],
+      "workstreams": [
+        "T20",
+        "T21"
+      ]
+    },
+    "local_repo/cds/cds_rourke/1.0/cds_rourke-1.0.jar.sha1": {
+      "reason": "Verify the retired schema repository is empty and the corresponding XMLBeans classes are absent at runtime.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/web/CdsExportCutoverUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/utility/LegacyXmlBeansCompatibilityIntegrationTest.java"
+      ],
+      "checks": [
+        "java-cds-transfer-export",
+        "java-cds-transfer-shared",
+        "build"
+      ],
+      "workstreams": [
+        "T20",
+        "T21"
+      ]
+    },
+    "local_repo/cds/cds_rourke/1.0/cds_rourke-1.0.pom": {
+      "reason": "Verify the retired schema repository is empty and the corresponding XMLBeans classes are absent at runtime.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/web/CdsExportCutoverUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/utility/LegacyXmlBeansCompatibilityIntegrationTest.java"
+      ],
+      "checks": [
+        "java-cds-transfer-export",
+        "java-cds-transfer-shared",
+        "build"
+      ],
+      "workstreams": [
+        "T20",
+        "T21"
+      ]
+    },
+    "local_repo/cds/cds_rourke/1.0/cds_rourke-1.0.pom.md5": {
+      "reason": "Verify the retired schema repository is empty and the corresponding XMLBeans classes are absent at runtime.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/web/CdsExportCutoverUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/utility/LegacyXmlBeansCompatibilityIntegrationTest.java"
+      ],
+      "checks": [
+        "java-cds-transfer-export",
+        "java-cds-transfer-shared",
+        "build"
+      ],
+      "workstreams": [
+        "T20",
+        "T21"
+      ]
+    },
+    "local_repo/cds/cds_rourke/1.0/cds_rourke-1.0.pom.sha1": {
+      "reason": "Verify the retired schema repository is empty and the corresponding XMLBeans classes are absent at runtime.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/web/CdsExportCutoverUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/utility/LegacyXmlBeansCompatibilityIntegrationTest.java"
+      ],
+      "checks": [
+        "java-cds-transfer-export",
+        "java-cds-transfer-shared",
+        "build"
+      ],
+      "workstreams": [
+        "T20",
+        "T21"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/web/CdsExportWebService.java": {
+      "reason": "Check the chart button against operator rights, clinic settings and unavailable configuration.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/web/CdsExportWebActionsUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/web/CdsExportCutoverUnitTest.java"
+      ],
+      "checks": [
+        "java-cds-transfer-export"
+      ],
+      "workstreams": [
+        "T20",
+        "T23"
+      ]
+    },
+    "src/main/webapp/WEB-INF/jsp/demographic/demographicExport.jsp": {
+      "reason": "Verify the old view and its action are absent and both administration menus offer the current exports.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/web/CdsExportCutoverUnitTest.java"
+      ],
+      "checks": [
+        "java-cds-transfer-export"
+      ],
+      "workstreams": [
+        "T20",
+        "T27"
+      ]
+    },
+    "src/main/webapp/WEB-INF/jsp/demographic/rourkeExport.jsp": {
+      "reason": "Verify the old view and its action are absent and both administration menus offer the current exports.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/web/CdsExportCutoverUnitTest.java"
+      ],
+      "checks": [
+        "java-cds-transfer-export"
+      ],
+      "workstreams": [
+        "T20",
+        "T27"
+      ]
+    },
+    "debian/assets/bin/carlos-emr-cds-setup": {
+      "reason": "Check first setup, missing keys, path validation and idempotent repair. The installer tests cover the provisioning lock and setup failure handling.",
+      "tests": [
+        "debian/assets/tests/test_cds_export_setup.py",
+        "scripts/deb-install-completion.test.js"
+      ],
+      "checks": [
+        "debian-python",
+        "node-all"
+      ],
+      "workstreams": [
+        "T26"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportClinicSettings.java": {
+      "reason": "Save and reload the clinic policy, verify password delivery and recheck the accepted policy before disclosure.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDisclosurePolicyServiceUnitTest.java"
+      ],
+      "checks": [
+        "java-cds-transfer-export"
+      ],
+      "workstreams": [
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportHistoryExtensions.java": {
+      "reason": "Verify imported history elements against child receipts. Cover modified or missing rows and rows belonging to a different patient or note.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportHistoryFieldReconcilerUnitTest.java"
+      ],
+      "checks": [
+        "java-cds-transfer-export"
+      ],
+      "workstreams": [
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/web/CdsExportSettings2Action.java": {
+      "reason": "Test administrator access, installer opt-in, display and save. Refuse non-POST changes before loading clinic settings.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/web/CdsExportWebActionsUnitTest.java"
+      ],
+      "checks": [
+        "java-cds-transfer-export"
+      ],
+      "workstreams": [
+        "T20",
+        "T23"
+      ]
+    },
+    "src/main/webapp/WEB-INF/jsp/demographic/cdsExportSettings.jsp": {
+      "reason": "Render the settings form through Jasper. Check the local POST action and absence of a hard-coded token and inline scripts.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/form/engine/web/NativeFormListsJspIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "jsp-compile"
+      ],
+      "workstreams": [
+        "T23",
+        "T40"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/web/ExportPatientSets.java": {
+      "reason": "Require the exact saved set name, remove duplicates, refuse empty or mixed selections and capture the submitted membership.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/form/engine/web/ExportFormsUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/web/CdsExportWebActionsUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-cds-transfer-export",
+        "java-cds-transfer-shared"
+      ],
+      "workstreams": [
+        "T20",
+        "T27"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/engine/compiler/ExportCompiler.java": {
+      "reason": "Reject missing, repeated or incompatible question references and overlapping destinations during package compilation.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/form/engine/compiler/ReportCompilerUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T27"
+      ]
+    },
+    "src/main/resources/native-forms/spec/v1/exports.schema.json": {
+      "reason": "Exercise package validation with invalid required-field flags, conflicting rule shapes and out-of-range code lengths.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/form/engine/compiler/ReportCompilerUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T27"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/engine/lifecycle/OutsideFormExport.java": {
+      "reason": "Check XML escaping, the order of explicit list items, ambiguous answers, missing destinations and omission lists inside the downloaded archive.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/form/engine/compiler/ReportCompilerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/engine/web/ExportFormsUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-cds-transfer-shared"
+      ],
+      "workstreams": [
+        "T27"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/engine/plan/ExportFormat.java": {
+      "reason": "Check selection and mapping compatibility across releases, including the stricter missing-field rule when only reconciliation changes.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/form/engine/compiler/ReportCompilerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/engine/web/ExportFormsUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-cds-transfer-shared"
+      ],
+      "workstreams": [
+        "T27"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/engine/web/ExportForms2Action.java": {
+      "reason": "Exercise the route, method guards, format-specific archives, denied charts, revision compatibility and changes to the active package generation. Verify the optional FHIR companion uses the same authorized revision and that XML survives an optional FHIR encoding failure.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/form/engine/web/ExportFormsUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/engine/web/NativeFormViewsUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/web/CdsExportWebActionsUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/engine/web/XmlExportReviewUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-cds-transfer-export",
+        "java-cds-transfer-shared"
+      ],
+      "workstreams": [
+        "T23",
+        "T27"
+      ]
+    },
+    "src/main/webapp/WEB-INF/jsp/form/engine/export-forms.jsp": {
+      "reason": "Render installed formats and patient sets through Jasper. Check encoded text, a local POST action and separate opt-ins for incomplete XML and saved answers.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/form/engine/web/NativeFormListsJspIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "jsp-compile"
+      ],
+      "workstreams": [
+        "T27",
+        "T40"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/engine/web/XmlExportReview.java": {
+      "reason": "Check that the review lists missing fields by source and reason without disclosing saved values.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/form/engine/web/XmlExportReviewUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/engine/web/ExportFormsUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-cds-transfer-shared"
+      ],
+      "workstreams": [
+        "T27"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportRourkeChartComposer.java": {
+      "reason": "Exercise the generic replacement with both legacy revisions and new form packages, including ambiguous and denied readers.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportEncounterFormComposerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportEngineFormComposerUnitTest.java"
+      ],
+      "checks": [
+        "java-cds-transfer-export"
+      ],
+      "workstreams": [
+        "T20",
+        "T27"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportEngineFormComposer.java": {
+      "reason": "Check saved release selection, refusal reasons and answer rendering when no layout is available.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportEngineFormComposerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/engine/lifecycle/CapturedReportServiceUnitTest.java"
+      ],
+      "checks": [
+        "java-cds-transfer-export",
+        "java-cds-transfer-shared"
+      ],
+      "workstreams": [
+        "T20",
+        "T27"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/engine/lifecycle/CapturedReportService.java": {
+      "reason": "Exercise authorization and rendering from the captured record with the approved package.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/form/engine/lifecycle/CapturedReportServiceUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportEngineFormComposerUnitTest.java"
+      ],
+      "checks": [
+        "java-cds-transfer-export",
+        "java-cds-transfer-shared"
+      ],
+      "workstreams": [
+        "T20",
+        "T27"
+      ]
+    },
+    "dependencies-lock.json": {
+      "reason": "Keep the retired export dependencies out of the lock file and the runtime classpath.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/web/CdsExportCutoverUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/utility/LegacyXmlBeansCompatibilityIntegrationTest.java"
+      ],
+      "checks": [
+        "build",
+        "java-cds-transfer-export",
+        "java-cds-transfer-shared"
+      ],
+      "workstreams": [
+        "T20",
+        "T21"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DemographicSetsDaoImpl.java": {
+      "reason": "Keep distinct patient set names that differ only by case and check the exact membership submitted to the export.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/commn/dao/DemographicSetsDaoIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/web/CdsExportWebActionsUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-cds-transfer-export"
+      ],
+      "workstreams": [
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/assembler/CdsExportViewModelAssembler.java": {
+      "reason": "Check available clinic settings, patient sets and password availability in the assembled page and job status.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/web/CdsExportWebActionsUnitTest.java"
+      ],
+      "checks": [
+        "java-cds-transfer-export"
+      ],
+      "workstreams": [
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/cli/CdsExportCli.java": {
+      "reason": "Compare active roster selections from the command line and web submission and exercise invalid command lines.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/cli/CdsExportCliArgumentsUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/cli/CdsExportCliUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/web/CdsExportWebActionsUnitTest.java"
+      ],
+      "checks": [
+        "java-cds-transfer-export"
+      ],
+      "workstreams": [
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/cli/CdsExportCliArguments.java": {
+      "reason": "Compare active roster selections from the command line and web submission and exercise invalid command lines.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/cli/CdsExportCliArgumentsUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/cli/CdsExportCliUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/web/CdsExportWebActionsUnitTest.java"
+      ],
+      "checks": [
+        "java-cds-transfer-export"
+      ],
+      "workstreams": [
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/cli/CdsExportCliSpringConfiguration.java": {
+      "reason": "Bootstrap the CLI with the form engine, observe current permissions and verify revocation through the live privilege graph.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/cli/CdsExportCliBootstrapMariaDbIntegrationTest.java"
+      ],
+      "checks": [
+        "java-cds-transfer-export"
+      ],
+      "workstreams": [
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/command/CdsExportCommand.java": {
+      "reason": "Keep active and all-status rosters distinct on both submission paths.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/cli/CdsExportCliArgumentsUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportSelectionIntegrationTest.java"
+      ],
+      "checks": [
+        "java-cds-transfer-export"
+      ],
+      "workstreams": [
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/dto/CdsExportArtifactContextDto.java": {
+      "reason": "Exercise the accepted delivery profiles and verify the selected policy again before publication.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDisclosurePolicyServiceUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDeliveryServiceUnitTest.java"
+      ],
+      "checks": [
+        "java-cds-transfer-export"
+      ],
+      "workstreams": [
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/dto/CdsExportCapturedTableDto.java": {
+      "reason": "Round-trip the approved reader of each saved revision and reject duplicates, incomplete rendering choices and mismatched identities.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportEncounterFormComposerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportEngineFormComposerUnitTest.java"
+      ],
+      "checks": [
+        "java-cds-transfer-export"
+      ],
+      "workstreams": [
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/dto/CdsExportJobDto.java": {
+      "reason": "Require a verified published password ZIP before advertising password availability.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportLedgerTransactionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/web/CdsExportWebActionsUnitTest.java"
+      ],
+      "checks": [
+        "java-cds-transfer-export"
+      ],
+      "workstreams": [
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/dto/CdsExportNativeCaptureDto.java": {
+      "reason": "Check table and patient ownership of captured form revisions.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportEncounterFormComposerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDataSummaryMariaDbIntegrationTest.java"
+      ],
+      "checks": [
+        "java-cds-transfer-export"
+      ],
+      "workstreams": [
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportAccessService.java": {
+      "reason": "Verify current operator rights and the site opt-in before allowing a clinic settings change.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/web/CdsExportWebActionsUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportAccessServiceUnitTest.java"
+      ],
+      "checks": [
+        "java-cds-transfer-export"
+      ],
+      "workstreams": [
+        "T20",
+        "T23"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportArtifactService.java": {
+      "reason": "Check download leases, password availability and authorization at disclosure.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportLedgerTransactionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportArtifactServiceUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/web/CdsExportWebActionsUnitTest.java"
+      ],
+      "checks": [
+        "java-cds-transfer-export"
+      ],
+      "workstreams": [
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportLedgerService.java": {
+      "reason": "Check download leases, password availability and authorization at disclosure.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportLedgerTransactionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportArtifactServiceUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/web/CdsExportWebActionsUnitTest.java"
+      ],
+      "checks": [
+        "java-cds-transfer-export"
+      ],
+      "workstreams": [
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportChartFingerprints.java": {
+      "reason": "Check that changing the approved rendering package invalidates a retained chart without changing its record provenance.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportChartAdoptionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportEngineFormComposerUnitTest.java"
+      ],
+      "checks": [
+        "java-cds-transfer-export"
+      ],
+      "workstreams": [
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportChartInputs.java": {
+      "reason": "Check that changing the approved rendering package invalidates a retained chart without changing its record provenance.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportChartAdoptionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportEngineFormComposerUnitTest.java"
+      ],
+      "checks": [
+        "java-cds-transfer-export"
+      ],
+      "workstreams": [
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportConfigurationService.java": {
+      "reason": "Check deployment settings, clinic policy availability and the disabled or unavailable configuration cases.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportConfigurationServiceUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDisclosurePolicyServiceUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/web/CdsExportWebActionsUnitTest.java"
+      ],
+      "checks": [
+        "java-cds-transfer-export"
+      ],
+      "workstreams": [
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDataSummaryOccurrenceService.java": {
+      "reason": "Verify that printed reports accompany the exact summary and a refusal leaves that summary readable.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDataSummaryOccurrenceServiceUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportPrintedFormUnitTest.java"
+      ],
+      "checks": [
+        "java-cds-transfer-export"
+      ],
+      "workstreams": [
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDataSummaryPdfService.java": {
+      "reason": "Keep summary text and the exact captured record when embedding questionnaire answers.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDataSummaryPdfServiceUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportPrintedFormUnitTest.java"
+      ],
+      "checks": [
+        "java-cds-transfer-export"
+      ],
+      "workstreams": [
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDataSummaryPlanner.java": {
+      "reason": "Resolve child tables from registered links and order revisions before selecting a record to print.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDataSummaryRegistryUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDataSummaryPlannerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportEncounterFormComposerUnitTest.java"
+      ],
+      "checks": [
+        "java-cds-transfer-export"
+      ],
+      "workstreams": [
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDataSummaryRegistry.java": {
+      "reason": "Resolve child tables from registered links and order revisions before selecting a record to print.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDataSummaryRegistryUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDataSummaryPlannerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportEncounterFormComposerUnitTest.java"
+      ],
+      "checks": [
+        "java-cds-transfer-export"
+      ],
+      "workstreams": [
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDataSummarySourceReader.java": {
+      "reason": "Read only the relevant chart records and child rows and verify their pinned releases.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDataSummaryMariaDbIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportEncounterFormComposerUnitTest.java"
+      ],
+      "checks": [
+        "java-cds-transfer-export"
+      ],
+      "workstreams": [
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportNativeSourceReader.java": {
+      "reason": "Read only the relevant chart records and child rows and verify their pinned releases.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDataSummaryMariaDbIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportEncounterFormComposerUnitTest.java"
+      ],
+      "checks": [
+        "java-cds-transfer-export"
+      ],
+      "workstreams": [
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDeliveryComposer.java": {
+      "reason": "Verify password ZIP delivery, policy rechecks and the existing certificate-based archive path.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDisclosurePolicyServiceUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDeliveryComposerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDeliveryServiceUnitTest.java"
+      ],
+      "checks": [
+        "java-cds-transfer-export"
+      ],
+      "workstreams": [
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDeliveryService.java": {
+      "reason": "Verify password ZIP delivery, policy rechecks and the existing certificate-based archive path.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDisclosurePolicyServiceUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDeliveryComposerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDeliveryServiceUnitTest.java"
+      ],
+      "checks": [
+        "java-cds-transfer-export"
+      ],
+      "workstreams": [
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDisclosurePolicyService.java": {
+      "reason": "Verify password ZIP delivery, policy rechecks and the existing certificate-based archive path.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDisclosurePolicyServiceUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDeliveryComposerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDeliveryServiceUnitTest.java"
+      ],
+      "checks": [
+        "java-cds-transfer-export"
+      ],
+      "workstreams": [
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportHistoryFieldReconciler.java": {
+      "reason": "Verify imported child receipts against the original history and reject altered rows or a different patient or note.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportHistoryFieldReconcilerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportRetainedPreparationReaderUnitTest.java"
+      ],
+      "checks": [
+        "java-cds-transfer-export"
+      ],
+      "workstreams": [
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportHistoryOccurrenceService.java": {
+      "reason": "Verify imported child receipts against the original history and reject altered rows or a different patient or note.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportHistoryFieldReconcilerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportRetainedPreparationReaderUnitTest.java"
+      ],
+      "checks": [
+        "java-cds-transfer-export"
+      ],
+      "workstreams": [
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportImplementationIdentityService.java": {
+      "reason": "Check the implementation fingerprint remains deterministic and changes when an owning class changes.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportImplementationIdentityServiceUnitTest.java"
+      ],
+      "checks": [
+        "java-cds-transfer-export"
+      ],
+      "workstreams": [
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportNativeCaptureService.java": {
+      "reason": "Verify capture of the approved reader before rendering, including compatibility with older captures.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportNativeCaptureServiceUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportEngineFormComposerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDataSummaryMariaDbIntegrationTest.java"
+      ],
+      "checks": [
+        "java-cds-transfer-export"
+      ],
+      "workstreams": [
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportSelectionService.java": {
+      "reason": "Verify exact roster selection and preserve the selected chart list once discovery finishes.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportSelectionIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/web/CdsExportWebActionsUnitTest.java"
+      ],
+      "checks": [
+        "java-cds-transfer-export"
+      ],
+      "workstreams": [
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/web/CdsExportDownload2Action.java": {
+      "reason": "Require a fresh authorized download and separate the archive response from password retrieval.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/web/CdsExportWebActionsUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportLedgerTransactionUnitTest.java"
+      ],
+      "checks": [
+        "java-cds-transfer-export"
+      ],
+      "workstreams": [
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/web/SubmitCdsExport2Action.java": {
+      "reason": "Capture the exact saved set on submission and show only the delivery choices enabled by the clinic.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/web/CdsExportWebActionsUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportSelectionIntegrationTest.java"
+      ],
+      "checks": [
+        "java-cds-transfer-export"
+      ],
+      "workstreams": [
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/web/ViewCdsExport2Action.java": {
+      "reason": "Capture the exact saved set on submission and show only the delivery choices enabled by the clinic.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/web/CdsExportWebActionsUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportSelectionIntegrationTest.java"
+      ],
+      "checks": [
+        "java-cds-transfer-export"
+      ],
+      "workstreams": [
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/engine/compiler/DefaultPackageCompiler.java": {
+      "reason": "Compile older packages without chart settings and check report names, selections and package-defined export mappings.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/form/engine/compiler/ReportCompilerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/engine/web/ExportFormsUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-cds-transfer-shared"
+      ],
+      "workstreams": [
+        "T20",
+        "T27"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/engine/compiler/RegistrationCompiler.java": {
+      "reason": "Compile older packages without chart settings and check report names, selections and package-defined export mappings.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/form/engine/compiler/ReportCompilerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/engine/web/ExportFormsUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-cds-transfer-shared"
+      ],
+      "workstreams": [
+        "T20",
+        "T27"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/engine/plan/Registration.java": {
+      "reason": "Compile older packages without chart settings and check report names, selections and package-defined export mappings.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/form/engine/compiler/ReportCompilerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/engine/web/ExportFormsUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-cds-transfer-shared"
+      ],
+      "workstreams": [
+        "T20",
+        "T27"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/engine/plan/FormPlan.java": {
+      "reason": "Compile older packages without chart settings and check report names, selections and package-defined export mappings.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/form/engine/compiler/ReportCompilerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/engine/web/ExportFormsUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-cds-transfer-shared"
+      ],
+      "workstreams": [
+        "T20",
+        "T27"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/engine/web/QuestionnaireResponseComposer.java": {
+      "reason": "Check the shared FHIR R4 QuestionnaireResponse schema, recorded answer precision and the revision selected for download.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/form/engine/web/QuestionnaireResponseComposerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/engine/web/ExportFormsUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/engine/web/NativeFormViewsUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-cds-transfer-shared"
+      ],
+      "workstreams": [
+        "T20",
+        "T27"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/engine/lifecycle/QuestionnaireResponseComposer.java": {
+      "reason": "Check the shared FHIR R4 QuestionnaireResponse schema, recorded answer precision and the revision selected for download.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/form/engine/web/QuestionnaireResponseComposerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/engine/web/ExportFormsUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/engine/web/NativeFormViewsUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-cds-transfer-shared"
+      ],
+      "workstreams": [
+        "T20",
+        "T27"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/engine/web/NativeFormExport2Action.java": {
+      "reason": "Check the shared FHIR R4 QuestionnaireResponse schema, recorded answer precision and the revision selected for download.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/form/engine/web/QuestionnaireResponseComposerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/engine/web/ExportFormsUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/engine/web/NativeFormViewsUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-cds-transfer-shared"
+      ],
+      "workstreams": [
+        "T20",
+        "T27"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/engine/report/AnswerTables.java": {
+      "reason": "Render a previously unknown form with a declared layout and as an ordered answer list. Check complete text and continued child rows.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/form/engine/store/CapturedRecordReaderUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportEngineFormComposerUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-cds-transfer-export",
+        "java-cds-transfer-shared"
+      ],
+      "workstreams": [
+        "T20",
+        "T27"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/engine/report/PdfReportRenderer.java": {
+      "reason": "Render a previously unknown form with a declared layout and as an ordered answer list. Check complete text and continued child rows.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/form/engine/store/CapturedRecordReaderUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportEngineFormComposerUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-cds-transfer-export",
+        "java-cds-transfer-shared"
+      ],
+      "workstreams": [
+        "T20",
+        "T27"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/engine/store/CapturedRecord.java": {
+      "reason": "Exercise the captured snapshot, preserve numeric order of repeated child rows and reject mismatched patients, columns or editions.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/form/engine/store/CapturedRecordReaderUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/engine/lifecycle/CapturedReportServiceUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-cds-transfer-shared"
+      ],
+      "workstreams": [
+        "T20",
+        "T27"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/engine/store/CapturedRecordReader.java": {
+      "reason": "Exercise the captured snapshot, preserve numeric order of repeated child rows and reject mismatched patients, columns or editions.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/form/engine/store/CapturedRecordReaderUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/engine/lifecycle/CapturedReportServiceUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-cds-transfer-shared"
+      ],
+      "workstreams": [
+        "T20",
+        "T27"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/engine/store/MappedRowLoader.java": {
+      "reason": "Exercise the captured snapshot, preserve numeric order of repeated child rows and reject mismatched patients, columns or editions.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/form/engine/store/CapturedRecordReaderUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/engine/lifecycle/CapturedReportServiceUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-cds-transfer-shared"
+      ],
+      "workstreams": [
+        "T20",
+        "T27"
+      ]
+    },
+    "src/main/resources/native-forms/spec/v1/registration.schema.json": {
+      "reason": "Validate the optional exports companion, chart report selection and compatibility with packages missing these settings.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/form/engine/compiler/ReportCompilerUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T20",
+        "T27"
+      ]
+    },
+    "src/main/resources/native-forms/spec/v1/attachment.schema.json": {
+      "reason": "Validate the optional exports companion, chart report selection and compatibility with packages missing these settings.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/form/engine/compiler/ReportCompilerUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T20",
+        "T27"
+      ]
+    },
+    "src/main/resources/cdsExportMessages.properties": {
+      "reason": "Verify every export page key is available in both languages and test the new submission and download labels.",
+      "tests": [
+        "scripts/cds-export-page.test.js",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/web/CdsExportWebActionsUnitTest.java"
+      ],
+      "checks": [
+        "node-all",
+        "java-cds-transfer-export"
+      ],
+      "workstreams": [
+        "T20",
+        "T30"
+      ]
+    },
+    "src/main/resources/cdsExportMessages_fr.properties": {
+      "reason": "Verify every export page key is available in both languages and test the new submission and download labels.",
+      "tests": [
+        "scripts/cds-export-page.test.js",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/web/CdsExportWebActionsUnitTest.java"
+      ],
+      "checks": [
+        "node-all",
+        "java-cds-transfer-export"
+      ],
+      "workstreams": [
+        "T20",
+        "T30"
+      ]
+    },
+    "src/main/webapp/WEB-INF/jsp/demographic/demographicCdsExport.jsp": {
+      "reason": "Exercise the rendered chart controls and check that patient sets and password downloads use the current actions.",
+      "tests": [
+        "scripts/cds-export-page.test.js",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/web/CdsExportWebActionsUnitTest.java"
+      ],
+      "checks": [
+        "node-all",
+        "java-cds-transfer-export",
+        "jsp-compile"
+      ],
+      "workstreams": [
+        "T20",
+        "T40"
+      ]
+    },
+    "src/main/webapp/js/demographic/cds-export.js": {
+      "reason": "Exercise password and archive controls, status polling, failed submissions and resume evidence.",
+      "tests": [
+        "scripts/cds-export-page.test.js"
+      ],
+      "checks": [
+        "node-all"
+      ],
+      "workstreams": [
+        "T20",
+        "T40"
+      ]
+    },
+    "src/main/webapp/js/export-forms.js": {
+      "reason": "Check both XML opt-ins start unchecked, reset after submission and stay unavailable for other formats.",
+      "tests": [
+        "scripts/ci/run-cds-export-installed-browser.js",
+        "scripts/gap-records-rourke-export-playwright-checks.js",
+        "src/test/java/io/github/carlos_emr/carlos/form/engine/web/NativeFormListsJspIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "packaged-full"
+      ],
+      "workstreams": [
+        "T20",
+        "T27",
+        "T40"
       ]
     }
   },
