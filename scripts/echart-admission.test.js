@@ -83,7 +83,9 @@ test('a partial 200, stale marker, duplicate or out-of-order note fails the meas
   assert.equal(check(body), 'incomplete');
   assert.equal(check(body + marker.slice(0, -1)), 'incomplete');
   assert.equal(check(body + marker + marker), 'incomplete');
+  assert.equal(check(body + '<div data-note-batch></div>' + marker), 'incomplete');
   assert.equal(check(body + marker.replace('offset="1"', 'offset="0"')), 'incomplete');
+  assert.equal(check(body + marker.replace('offset="1"', 'offset="01"')), 'incomplete');
   assert.equal(check(body.replace('Warn1', 'Warn2') + marker), 'order');
   assert.equal(check('<input id="editWarn2"><input id="editWarn1">' + marker), 'order');
 });
@@ -99,7 +101,9 @@ test('successful latency excludes rejected work, throughput includes drain, coun
     [0, 0, 0, 0, 12, 1], [100, 1e9, 2, 21, 2, 0], [290, 1.3e9, 3, 33, 4, 0], [310, 2e9, 4, 50, 16, 1],
   ];
   assert.throws(() => summarize({epochMs: 100, elapsedMs: 200, rows}, samples.slice(0, -1)), /span/);
-  const result = summarize({epochMs: 100, elapsedMs: 200, rows}, samples);
+  const result = summarize({epochMs: 100, elapsedMs: 200, rows, reverse: true, block: 2}, samples);
+  assert.equal(result.order, 'reverse');
+  assert.equal(result.block, 2);
   assert.equal(result.errors, 1);
   assert.equal(result.requestsPerSec, 10);
   assert.equal(result.all_total50, 100);

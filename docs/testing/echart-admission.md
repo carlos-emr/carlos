@@ -7,58 +7,68 @@ finished, and the prototype differed from the merged implementation.
 
 ## Decision
 
-**Keep admission off by default.** Limiting concurrent histories protected
-first pages in both large-chart bursts. Four active histories cut first-page
-p95 by 80% and 68% while Load All p95, including waiting, fell by 20% and 7%.
-Two active histories protected first pages even more, but the slowest waiter
-spent nearly five seconds in the queue. The best setting depends on the
-arrival pattern and how long a clinic can accept a pending request.
+**Keep admission off by default.** Four active histories reduced first-page
+p95 by 53–77% in all four large-chart bursts. In those bursts the slowest
+Load All, including its wait, ranged from 30% faster to 4% slower than
+unrestricted. Four is worth testing at clinics with this kind of contention.
 
-No candidate cleared the completion threshold in every comparison. For
-example, with large histories 400 ms apart on the reverse run, p95 was
-957 ms unrestricted and 1,642 ms at four. There was effectively no waiting
-at four in that cell. The difference cannot be attributed to the queue.
-Run order, JVM warm-up and variation on the shared host are large enough
-to prevent a general recommendation. The first measured cell on each JVM
-was especially slow despite the serial warm-up.
+No limit met the completion criterion across workloads. In the second
+small-chart burst on the reverse run, four raised full completion p95 from
+717 to 985 ms (37%). Two raised it to 1,180 ms (65%). Eight missed the
+first-page target on both forward large bursts and raised completion p95
+by 23% in the first one. A general limit would ask some clinicians to wait
+without a reliable bound on the cost.
 
 ### Large-chart burst
 
-Values are p95 milliseconds, **forward / reverse**. A zero here rounds to
-less than half a millisecond. Full completion includes waiting.
+Values are p95 milliseconds, **forward / reverse**, for 16 Load All requests
+25 ms apart on the 2,890-note chart. Block 2 repeats block 1 on each JVM.
+A zero rounds to less than half a millisecond. Full completion includes
+scheduling delay and queue wait.
 
-| Active | First page | Next page | Full wait | Full service | Full completion |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| Off | 2,538 / 2,483 | 3,084 / 2,633 | 0 / 0 | 5,822 / 6,016 | 5,822 / 6,030 |
-| 2 | 305 / 275 | 450 / 310 | 4,879 / 4,551 | 969 / 907 | 5,531 / 5,152 |
-| 4 | 516 / 798 | 666 / 796 | 3,482 / 4,488 | 1,764 / 2,125 | 4,641 / 5,585 |
-| 8 | 1,697 / 1,109 | 1,063 / 1,134 | 3,410 / 2,258 | 3,661 / 3,500 | 5,527 / 4,883 |
+| Block | Active | First page | Next page | Full wait | Full service | Full completion |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 1 | Off | 1,858 / 2,103 | 2,095 / 2,071 | 0 / 0 | 5,608 / 5,041 | 5,608 / 5,041 |
+| 1 | 2 | 336 / 277 | 420 / 387 | 4,535 / 4,534 | 1,073 / 1,056 | 5,053 / 5,094 |
+| 1 | 4 | 881 / 615 | 1,003 / 599 | 4,246 / 4,231 | 2,059 / 2,118 | 5,261 / 5,243 |
+| 1 | 8 | 1,525 / 1,392 | 1,640 / 1,479 | 3,686 / 2,567 | 4,011 / 3,852 | 6,889 / 5,800 |
+| 2 | Off | 1,689 / 2,425 | 2,124 / 2,594 | 0 / 1 | 5,145 / 6,851 | 5,146 / 6,868 |
+| 2 | 2 | 254 / 299 | 228 / 530 | 4,617 / 4,821 | 833 / 1,078 | 5,212 / 5,361 |
+| 2 | 4 | 591 / 568 | 425 / 870 | 3,947 / 3,309 | 1,935 / 1,748 | 5,075 / 4,779 |
+| 2 | 8 | 1,474 / 1,101 | 919 / 1,148 | 2,197 / 2,333 | 3,848 / 3,792 | 5,182 / 5,676 |
 
-At four, sampled peak active JDBC leases fell from 26 / 28 to 9 / 9
-and peak pool waiters from 7 / 8 to 0 / 0. JVM CPU seconds went from
-14.20 / 15.30 to 11.93 / 14.11 and GC time from 282 / 346 ms to 105 / 156 ms.
-Scheduling lag p95 reached 59 / 47 ms unrestricted versus 7 / 15 ms at four.
-Those delays matter, but are small relative to the first-page difference.
+At four, sampled peak active JDBC leases fell from 24–26 to 10–12 and
+peak pool waiters from 0–11 to zero. CPU use overlapped (12.88–17.54
+Tomcat CPU seconds unrestricted and 12.62–14.48 at four). GC time fell
+in each pair. In the second reverse block, unrestricted GC time reached
+667 ms with a sampling gap of 429 ms. Treat that large improvement with
+caution. The largest scheduling lag p95 was 70.5 ms, small compared with
+the large-chart first-page differences.
 
 ### Other workloads and uncertainty
 
-Across 32 cells, all 3,392 scheduled requests succeeded, including 512 full
-histories. Combined throughput ranged from 11.96 to 14.33 reads/s. The
+Across 64 cells, all 6,784 scheduled reads succeeded, including 1,024 full
+histories. Combined throughput ranged from 10.46 to 14.33 reads/s. The
 [CSV](echart-admission.csv) reports both percentiles and resource use for
-every cell. The largest sampling gap was 268 ms.
+every cell.
 
-On the 300-note burst, the unrestricted first-page p95 was 1,779 / 385 ms.
-At two it was 215 / 179 ms, but on the second start Load All p95 rose from
-778 to 1,403 ms. The smaller limit can trade a shorter foreground delay
-for a longer wait on a small chart. At the slower arrival rate, even the
-unrestricted small-chart histories finished in 210 / 222 ms at p95.
-A cap that rarely engages is a poor explanation for variation in those cells.
+The 300-note burst showed a trade-off even after concurrent warm-up. At
+two, first-page p95 in block 2 fell from 490 / 345 to 362 / 138 ms, while
+full completion rose from 986 / 717 to 1,967 / 1,180 ms. At four, the same
+comparison favored admission on one JVM and unrestricted on the other for
+full completion.
 
-For a follow-up, compare two and four against unrestricted after sustained
-concurrent warm-up, randomize repeated blocks, and put the generator on
-another host. Include a mix of note lengths, links and patient sizes within
-each block. Agree on an absolute waiting-time budget with clinicians and
-collect enough histories to estimate tail uncertainty before rollout.
+When large histories arrived 400 ms apart, the first reverse cell at two
+had a 3,944 ms queue wait and 4,744 ms completion p95. The repeat had
+negligible wait and 686 ms completion. Even where four barely queued
+requests, first-page p95 varied materially (195 to 298 ms on the first
+forward block). Run order, warm-up and shared host load limit attribution.
+
+For a follow-up, compare two and four against unrestricted in randomized
+blocks and put the generator on another host. Include a mix of note lengths,
+links and chart sizes within each block. Agree on an absolute waiting-time
+budget with clinicians and collect enough histories to estimate tail
+uncertainty before rollout.
 
 ## Decision rule
 
@@ -97,19 +107,27 @@ browser layout and painting.
 
 These are open-loop requests. A slow response can overlap the next scheduled
 read for the same foreground doctor. Every cell drains before the next one.
-Reversing the entire matrix on a second JVM puts each comparison at the
-opposite end of the run. Both starts warm each chart with one first page per
-doctor and four sequential histories. The one-second gaps, warm-up, logins
-and separate failure controls are outside the measured intervals.
+Both starts warm each chart with one first page per doctor and four sequential
+histories. The one-second gaps, warm-up, logins and separate failure controls
+are outside the measured intervals.
+
+Each JVM runs the full 16-cell matrix twice. On the first JVM, each block
+starts with the smaller chart, burst before spread, testing unrestricted,
+4, 8 and 2 in that order. On the second JVM, each block reverses the entire
+sequence. An earlier run on `46524d579fb` suggested that serial warm-up
+alone left the first concurrent workload unusually slow. Repeating the
+matrix after concurrent use tests that sensitivity. Blocks on the same
+JVM share state and are reported separately.
 
 ## Installation and functional checks
 
-Tested commit [46524d579fb](https://github.com/carlos-emr/carlos/commit/46524d579fbc9107161ae885797c5a6a58127c70),
-including #7710 and #7711, on one disposable Ontario demo. The host quota was
-four CPUs with 16 GiB RAM. The JVM saw five processors. MariaDB, nginx,
-Tomcat and the driver shared the quota. This includes client-side competition
-and local network costs. It does not model WAN latency, a production patient
-mix, other clinical workflows or a multi-node installation.
+Tested commit [b6b86d12c04](https://github.com/carlos-emr/carlos/commit/b6b86d12c0420e34c39aefbdee598ece4abf6fbf),
+including #7710, #7711, #7792 and #7794, on one disposable Ontario demo.
+The host quota was four CPUs with 16 GiB RAM. The JVM saw five processors.
+MariaDB, nginx, Tomcat and the driver shared the quota. This includes
+client-side competition and local network costs. It does not model WAN
+latency, a production patient mix, other clinical workflows or a multi-node
+installation.
 
 - Ubuntu 26.04, MariaDB 11.8.6, Tomcat 11.0.30, OpenJDK 25.0.5.1, G1,
   2 GiB heap, 32 connections. The two JVM starts shared one database.
@@ -145,7 +163,7 @@ layer would still need end-to-end UI coverage of its own overload responses.
 [Per-start results](echart-admission.csv) include the two starts separately.
 All latencies are nearest-rank milliseconds for successful reads. With 16
 histories and 18 next pages per cell, their p95 is the slowest request.
-Compare the same size, spacing and start. Percentiles of individual stages
+Compare the same size, spacing, start and block. Percentiles of individual stages
 do not add up to the percentile of the total.
 
 - `lag95` measures start time minus planned arrival. Node timers can fire

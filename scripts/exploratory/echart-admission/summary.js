@@ -8,7 +8,7 @@ function percentile(values, p) {
   return sorted[Math.ceil(sorted.length * p / 100) - 1];
 }
 
-function summarize({epochMs, elapsedMs, size, spacingMs, limit, rows, reverse}, samples) {
+function summarize({epochMs, elapsedMs, size, spacingMs, limit, rows, reverse, block}, samples) {
   const window = samples.filter(([at]) => at >= epochMs && at <= epochMs + elapsedMs);
   assert.ok(window.length >= 2 && samples[0][0] <= epochMs && samples.at(-1)[0] >= epochMs + elapsedMs,
     'Probe must span the entire trial');
@@ -17,7 +17,7 @@ function summarize({epochMs, elapsedMs, size, spacingMs, limit, rows, reverse}, 
   const active = window.map(sample => sample[4]);
   const ok = rows.filter(row => row.outcome === 'ok');
   const result = {
-    order: reverse ? 'reverse' : 'forward', size, spacingMs, limit,
+    order: reverse ? 'reverse' : 'forward', block, size, spacingMs, limit,
     errors: rows.length - ok.length, elapsedMs, requestsPerSec: ok.length * 1000 / elapsedMs,
     lag95: percentile(rows.map(row => row.lag), 95),
     cpuSec: (last[1] - first[1]) / 1e9, collections: last[2] - first[2], gcMs: last[3] - first[3],

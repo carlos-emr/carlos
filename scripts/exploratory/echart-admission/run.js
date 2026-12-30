@@ -42,9 +42,10 @@ async function doctor(config, sql, browser, provider, cleanup) {
 
 function validate(html, ids, offset, count) {
   const expected = ids.slice(offset, offset + count).reverse();
-  const batches = [...html.matchAll(/data-note-batch data-size="(\d+)" data-offset="(\d+)"/g)];
-  if (batches.length !== 1 || Number(batches[0][1]) !== expected.length
-      || Number(batches[0][2]) !== offset || !html.trimEnd().endsWith('</div>')) {
+  const marker = html.indexOf('data-note-batch');
+  if (marker < 0 || marker !== html.lastIndexOf('data-note-batch')
+      || !html.startsWith(`data-note-batch data-size="${expected.length}" data-offset="${offset}"`, marker)
+      || !html.trimEnd().endsWith('</div>')) {
     return 'incomplete';
   }
   // editWarn0 is the empty editor, never a saved note.
@@ -125,11 +126,16 @@ async function run() {
     }
     const cells = charts.flatMap(chart => [25, 400].flatMap(spacing =>
       [Infinity, 4, 8, 2].map(limit => ({chart, spacing, limit}))));
-    for (const {chart, spacing, limit} of reverse ? cells.reverse() : cells) {
-      await sleep(1000);
-      const result = await trial(reader(chart), spacing, limit);
-      console.log(JSON.stringify({size: chart.ids.length, reverse, ...result}));
-      if (result.rows.some(row => row.outcome !== 'ok')) process.exitCode = 1;
+    if (reverse) cells.reverse();
+    // The first concurrent workload on a new JVM can be unusually slow.
+    // Repeat the same schedule on that JVM and report both blocks separately.
+    for (const block of [1, 2]) {
+      for (const {chart, spacing, limit} of cells) {
+        await sleep(1000);
+        const result = await trial(reader(chart), spacing, limit);
+        console.log(JSON.stringify({size: chart.ids.length, reverse, block, ...result}));
+        if (result.rows.some(row => row.outcome !== 'ok')) process.exitCode = 1;
+      }
     }
     await controls(reader(charts[0]), () => sql.execute(
       'UPDATE secUserRole SET activeyn=0 WHERE provider_no=?', [doctors[1].provider]));
