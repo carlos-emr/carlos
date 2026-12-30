@@ -88,9 +88,12 @@
     Demographic demographic = patient == null ? null : demographicManager.getDemographic(loggedInInfo, demographicNo);
 
     ArrayList list = null;
+    boolean incompleteHistory = false;
 
     if (patient != null && demographic != null) {
-        list = CommonLabTestValues.findValuesForTest(labType, Integer.valueOf(demographicNo), testName, identifier);
+        CommonLabTestValues.TestHistory history = CommonLabTestValues.findTestHistory(labType, patient, testName, identifier);
+        list = history.values();
+        incompleteHistory = history.hasUnmatchedResults();
     }
 %>
 <!DOCTYPE html>
@@ -230,6 +233,11 @@
             </tr>
             <tr>
                 <td>
+                    <% if (incompleteHistory) { %>
+                    <p class="alert alert-warning" role="alert">
+                        <fmt:message key="lab.measurementHistory.unmatched"/>
+                    </p>
+                    <% } %>
                     <% if (list == null || list.isEmpty()) { %>
                     <p class="alert alert-info" data-carlos-lab-history-unavailable="true">
                         <fmt:message key="lab.measurementHistory.unavailable"/>

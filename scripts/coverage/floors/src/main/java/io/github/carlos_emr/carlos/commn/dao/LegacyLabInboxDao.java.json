@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/LegacyLabInboxDao.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 135,
-    "lines": 98.47328244274809,
-    "instructions": 97.89473684210526,
-    "branches": 93.05555555555556,
-    "sourceBlob": "cbf4f136d68982315e971d8e7aa25f9f5d873439"
+    "executableLines": 136,
+    "lines": 98.52941176470588,
+    "instructions": 98.00249687890137,
+    "branches": 93.90243902439025,
+    "sourceBlob": "98a53a0ef6dc6f5ca7ebbf6fb82f3a49a5d4990a"
   },
-  "evidenceSha256": "9be684212b6abf20b126b708057f13c8387c97ba362e24bf2da53b0f9915a330"
+  "evidenceSha256": "7e780ba30b1d5313dfba520bbc4475ef98720ad3981e121523285bb252c704d1"
 }

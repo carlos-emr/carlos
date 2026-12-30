@@ -218,30 +218,44 @@ reminder through that link, even if the language changes. Manual attachments and
 the marker was added do not count as automatic follow-ups.
 `scripts/eform-generator-tickler.test.js` runs the generator's present script and an older one.
 
-## Forms without a document type
+## Document mode
 
-A browser lays out a page without a document type (`<!DOCTYPE html>`) by its older rules,
-called quirks mode. OSCAR 19 showed and printed such forms that way. In CARLOS the screen and
-the PDF differ for them:
+Keep standards mode on screen and in browser PDFs for templates written without a
+doctype. This keeps the toolbar, scoped Bootstrap styles and PDF page measurements
+in the same mode. OSCAR 19 used quirks mode for these forms. In standards mode a
+field such as `left:300` loses its position, and padding and borders can push an
+input across a printed box.
 
-| Stored form | Screen | PDF, print and fax |
-|---|---|---|
-| Has a document type, also after a comment or an XML line | the mode that type asks for, mostly standards mode | the same mode |
-| Has none, for example a filled-in form imported from OSCAR 19 | standards mode | quirks mode, as in OSCAR 19 |
-| Filled in and saved in CARLOS | standards mode | standards mode |
+Both interactive views and `EFormPdfHtmlPipeline` use the blank template
+(`eform.form_html`) for this decision. A saved instance is unreliable evidence:
+`ConvertToEdoc.parseDocument` prepends an HTML5 doctype unless the text after Java
+`trim()` starts with `<!doctype`, ignoring case. Saving serializes that document
+into `eform_data.form_data`. A leading comment, XML declaration or byte order mark
+therefore triggers the prepend. A leading declaration, even the shipped Ontario
+Lab form's `<!DOCTYPE>`, is left to the browser and receives no compatibility layer.
 
-- On screen, `ConvertToEdoc.parseDocument` puts a document type in front of every form that has
-  none. The PDF step takes that one out again (`EFormPdfHtmlPipeline`), so the PDF follows the
-  form as it was written.
-- For an imported form, fields can therefore have another size or place in the PDF than on
-  screen. The largest shifts come from positions without a unit (`left:300`), which only quirks
-  mode accepts. The size of an input field also differs: it includes the border and padding in
-  quirks mode only. The PDF is the side that follows OSCAR 19.
-- Saving in CARLOS stores the document type with the form. When an imported form is edited and
-  saved again, the PDF of the new copy can look different from the PDF of the imported one.
+For a template that triggers the prepend, `EFormLegacyLayout` restores these
+defaults on the display copy and in the PDF, including print, fax, attachments
+and CDS export:
 
-Which mode both should use is an open decision (#7367). Do not put the document type back into
-the PDF alone: the printed fields would move off the boxes of the scanned page again.
+- Text inputs and textareas include borders and padding in their size. Image
+  inputs keep their own sizing.
+- Tables reset inherited text settings. Forms get a 1em bottom margin and
+  left- or right-aligned images get a 3px gap on the text side.
+- The first stylesheet uses `@layer carlos-quirks` and zero-specificity
+  `:where()` selectors so the form's own unlayered rules win.
+- Nonzero unitless CSS lengths gain `px` in style attributes, style blocks and
+  the form's linked CSS served by the eForm asset handlers. Unitless
+  `line-height` remains a multiplier. The handlers pass through unrelated
+  assets, integrity-pinned sheets and sheets larger than 2 MiB unchanged.
+
+Neither the layer nor its length conversions are saved. An imported instance
+whose blank template is gone retains its previous PDF mode. A Rich Text Letter
+printed as a separate document keeps its own styles.
+
+This restores common scanned-page layouts. Flow layouts such as the Rourke Baby
+Record can still reflow. [Survey the clinic's templates](eform-corpus-soak-method.md#document-mode-survey)
+and check page breaks in the actual PDF before migration.
 
 ## OSCAR 19 page addresses
 

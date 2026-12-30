@@ -232,6 +232,38 @@ class CaseManagementPrintVisibilityIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    void shouldPrintLatestEntriesInSavedOrder_whenCppPositionsAndDatesTie() throws Exception {
+        long role = Long.parseLong(visible.getReporter_caisi_role());
+        visible.setPosition(2);
+        CaseManagementNote tied = note(role, "FAKE same date", PROGRAM + 1);
+        tied.setPosition(2);
+        CaseManagementNote older = note(role, "FAKE older observation", PROGRAM + 1);
+        older.setPosition(2);
+        older.setObservation_date(new GregorianCalendar(2026, Calendar.OCTOBER, 24).getTime());
+
+        CaseManagementNote original = note(role, "FAKE superseded", PROGRAM + 1);
+        original.setPosition(3);
+        CaseManagementNote revised = note(role, "FAKE revised", PROGRAM + 1);
+        revised.setUuid(original.getUuid());
+        revised.setPosition(1);
+        revised.setObservation_date(new GregorianCalendar(2026, Calendar.OCTOBER, 23).getTime());
+        CaseManagementNote unset = note(role, "FAKE unset", PROGRAM + 1);
+        ReflectionTestUtils.setField(unset, "position", null);
+        CaseManagementNote archived = note(role, "FAKE archived", PROGRAM + 1);
+        archived.setArchived(true);
+        linkToCpp("MedHistory", List.of(visible, hidden, tied, older, original, revised, unset, archived));
+
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        print(request(Long.toString(PROGRAM)), bytes, false, new String[0], true, false);
+
+        assertThat(pdfText(bytes))
+                .containsSubsequence("Medical History", "FAKE unset", "FAKE revised",
+                        "FAKE same date", VISIBLE, "FAKE older observation")
+                .containsOnlyOnce("FAKE revised")
+                .doesNotContain("FAKE superseded", HIDDEN, "FAKE archived");
+    }
+
+    @Test
     void shouldRefuseBeforeStreaming_whenAnExplicitSelectionContainsAHiddenNote() {
         CaseManagementPrint printer = new CaseManagementPrint();
         MockHttpServletRequest request = request(Long.toString(PROGRAM));
@@ -508,6 +540,10 @@ class CaseManagementPrintVisibilityIntegrationTest extends CarlosTestBase {
     }
 
     private void linkToCpp(String code) {
+        linkToCpp(code, List.of(visible, hidden));
+    }
+
+    private void linkToCpp(String code, List<CaseManagementNote> entries) {
         Issue issue = new Issue();
         issue.setCode(code);
         issue.setDescription("FAKE CPP visibility");
@@ -522,7 +558,7 @@ class CaseManagementPrintVisibilityIntegrationTest extends CarlosTestBase {
         Number caseIssue = (Number) entityManager.createNativeQuery("SELECT id FROM casemgmt_issue"
                         + " WHERE demographic_no=?1 AND issue_id=?2")
                 .setParameter(1, patient).setParameter(2, issue.getId()).getSingleResult();
-        for (CaseManagementNote note : List.of(visible, hidden)) entityManager.createNativeQuery(
+        for (CaseManagementNote note : entries) entityManager.createNativeQuery(
                 "INSERT INTO casemgmt_issue_notes(id,note_id) VALUES (?1,?2)")
                 .setParameter(1, caseIssue).setParameter(2, note.getId()).executeUpdate();
         assertThat(manager.getNotes(Integer.toString(patient), new String[]{issue.getId().toString()}))

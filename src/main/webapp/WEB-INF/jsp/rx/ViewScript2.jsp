@@ -234,7 +234,7 @@
                 vecAddressPhone = new Vector();
                 vecAddressFax = new Vector();
 
-                java.util.ResourceBundle rb = java.util.ResourceBundle.getBundle("oscarResources", io.github.carlos_emr.carlos.utility.LocaleUtils.resolveBundleLocale(request));
+                java.util.ResourceBundle rb = io.github.carlos_emr.carlos.utility.LocaleUtils.getBundle(io.github.carlos_emr.carlos.utility.LocaleUtils.resolveBundleLocale(request));
 
                 SiteDao siteDao = (SiteDao) WebApplicationContextUtils.getWebApplicationContext(application).getBean(SiteDao.class);
                 // A cross-provider reprint still shows and faxes the persisted prescriber's clinic
@@ -283,7 +283,7 @@
                 String[] temp4 = props.getProperty("clinicSatellitePostal", "").split("\\|");
                 String[] temp5 = props.getProperty("clinicSatellitePhone", "").split("\\|");
                 String[] temp6 = props.getProperty("clinicSatelliteFax", "").split("\\|");
-                java.util.ResourceBundle rb = java.util.ResourceBundle.getBundle("oscarResources", io.github.carlos_emr.carlos.utility.LocaleUtils.resolveBundleLocale(request));
+                java.util.ResourceBundle rb = io.github.carlos_emr.carlos.utility.LocaleUtils.getBundle(io.github.carlos_emr.carlos.utility.LocaleUtils.resolveBundleLocale(request));
 
                 String encodedDoctorName = SafeEncode.forHtml(doctorName);
                 String encodedTelLabel = SafeEncode.forHtml(rb.getString("RxPreview.msgTel"));

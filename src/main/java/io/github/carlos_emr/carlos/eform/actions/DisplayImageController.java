@@ -45,6 +45,7 @@ import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.eform.EFormContentSecurityPolicy;
 import io.github.carlos_emr.carlos.eform.util.EFormAssetContentType;
+import io.github.carlos_emr.carlos.eform.util.EFormLegacyLayout;
 import io.github.carlos_emr.carlos.eform.util.EFormAssetResolver;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -147,7 +148,7 @@ public class DisplayImageController extends PageSupport {
         }
 
         if (EFormAssetResolver.isInSubfolder(fileName)) {
-            return serveFromSubfolder(response, fileName);
+            return serveFromSubfolder(response, fileName, request.getParameter(EFormLegacyLayout.CSS_FLAG));
         }
 
         // editControl2.js is MANAGED (EFormAssetDeployer replaces it on every startup when the on-disk
@@ -210,7 +211,7 @@ public class DisplayImageController extends PageSupport {
             }
             response.setContentType(contentType);
             OutputStream outputStream = response.getOutputStream();
-            stream.transferTo(outputStream);
+            EFormLegacyLayout.transferAsset(stream, outputStream, contentType, request.getParameter(EFormLegacyLayout.CSS_FLAG));
             return NONE;
         } catch (IOException | IllegalStateException e) {
             logger.error("Error streaming eform image to response: {}", LogSafe.exceptionTrace(e));
@@ -222,7 +223,8 @@ public class DisplayImageController extends PageSupport {
     }
 
     /** Streams exactly the file that the name gives. A file with that name in another folder is no substitute. */
-    private String serveFromSubfolder(HttpServletResponse response, String relativeName) throws IOException {
+    private String serveFromSubfolder(HttpServletResponse response, String relativeName, String cssFlag)
+            throws IOException {
         EFormAssetResolver.validateName(relativeName);
         Optional<String> contentType = EFormAssetResolver.contentTypeInSubfolder(relativeName);
         if (contentType.isEmpty()) {
@@ -238,7 +240,7 @@ public class DisplayImageController extends PageSupport {
         }
         try (EFormAssetResolver.OpenAsset asset = found.get()) {
             setAssetHeaders(response, contentType.get(), EFormAssetResolver.fileNameOf(relativeName));
-            asset.content().transferTo(response.getOutputStream());
+            EFormLegacyLayout.transferAsset(asset.content(), response.getOutputStream(), contentType.get(), cssFlag);
         } catch (IOException | IllegalStateException e) {
             logger.error("Error streaming eform image to response: {}", LogSafe.exceptionTrace(e));
             if (!response.isCommitted()) {

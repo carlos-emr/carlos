@@ -488,11 +488,7 @@
       "notes": "Save and apply three and nine through twelve Ontario service codes with three diagnoses. Verify every restored service, editability and diagnosis transfer (#7765).",
       "mutates": [
         "billing_on_favourite"
-      ],
-      "expectedFailure": {
-        "finding": 366,
-        "step": "Super Codes applies all diagnoses at ten through twelve services"
-      }
+      ]
     },
     {
       "name": "billing-on-group-disk-zero-total",
@@ -1617,6 +1613,21 @@
       "timeoutSec": 300,
       "env": [
         "EFORM_SUBJECT_DEMOGRAPHIC_NO"
+      ]
+    },
+    {
+      "name": "eform-opr-draft",
+      "script": "scripts/eform-opr-draft-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 300,
+      "env": [
+        "EFORM_OPR_DEMOGRAPHIC_NO"
       ]
     },
     {
@@ -5070,11 +5081,7 @@
         "MYSQL_PASSWORD"
       ],
       "fixtures": "Owned synthetic patient (given a synthetic HIN); audit rows are left in place except those referencing the owned demographic_no, which cleanup deletes. Parallel-safe: parity and purge assertions are scoped to attributable rows. Never purges.",
-      "notes": "Re-run the login report without changing the selections. Only the Content Type reset is expected (#7761).",
-      "expectedFailure": {
-        "finding": 365,
-        "step": "Log in stays selected after running the provider report"
-      }
+      "notes": "Repeat the login report without changing the filters and compare both runs with the provider's login rows."
     },
     {
       "name": "demographic-merge",
@@ -5709,11 +5716,7 @@
       "timeoutSec": 180,
       "env": [],
       "fixtures": "Owned patient with triggering diagnoses, four A1C readings, four Flu doses and one pneumococcal vaccination.",
-      "notes": "Check vaccine dates on Diabetes and COPD and the COPD Add All form. Filter the Diabetes sheet by target, interval and selected items (#7767).",
-      "expectedFailure": {
-        "finding": 369,
-        "step": "hide unrelated vaccines in restricted views"
-      }
+      "notes": "Check Diabetes and COPD vaccine histories and the COPD Add All form. Verify Diabetes filters, comments and overdue Flu on screen and in browser print (#7767)."
     },
     {
       "name": "flowsheet-review-findings",
@@ -10388,11 +10391,7 @@
       "timeoutSec": 300,
       "env": [],
       "fixtures": "An idle demo provider (no patients or activity of any kind, else SKIP) given six active patients, one inactive patient, five appointments, four encounter notes and four prescriptions carrying the marker; all deleted in cleanup and checked gone. Counts are scoped to that provider. Adds one owned electronic lab and one document with distinct receipt dates and removes their links and routes. This check must not run concurrently with other checks (live wrapper: EXCLUSIVE=1).",
-      "notes": "Verifies inclusive calendar end dates, exclusion of next-day midnight, bounded percentage precision, roster size, age/sex shares, Rx counts, and form validation (issue #4176). The idle-provider fixture asks the Ontario bill header table (billing_on_cheader1) for invoices only where the schema has that table, so the check's own SQL runs on a BC schema; it used to fail there before the report was opened. The report's Billing figure counts invoices in that same table, so outside Ontario it shows n/a (UsageReportSupport.billedPatientCount; finding 358) and the check expects 0 where the table exists and n/a where it does not. Checks Labs by date and inbox type (#7766).",
-      "expectedFailure": {
-        "finding": 367,
-        "step": "Labs counts only electronic labs received inside the selected dates"
-      }
+      "notes": "Verifies inclusive calendar end dates, exclusion of next-day midnight, bounded percentage precision, roster size, age/sex shares, Rx counts, and form validation (issue #4176). The idle-provider fixture asks the Ontario bill header table (billing_on_cheader1) for invoices only where the schema has that table, so the check's own SQL runs on a BC schema; it used to fail there before the report was opened. The report's Billing figure counts invoices in that same table, so outside Ontario it shows n/a (UsageReportSupport.billedPatientCount; finding 358) and the check expects 0 where the table exists and n/a where it does not. Checks Labs by date and inbox type (#7766)."
     },
     {
       "name": "gap-records-document-annotate-save",
@@ -14652,7 +14651,7 @@
       ],
       "timeoutSec": 300,
       "env": [],
-      "notes": "BC Administration \u25b8 Billing \u25b8 Accounting Reports: the Invoice, Accounts Receivable and Rejection reports as PDFs, and the payer boxes, for one FAKE provider's five claims (MSP open, private, ICBC rejected, MSP deleted, MSP written off), each with its own amount. Invoice takes all but the deleted claim; Accounts Receivable, the open ones; Rejection, the rejected one only. With one payer box ticked, Invoice takes that payer's claims only. billing-bc-account-reports covers Write-Off and Payments and Refunds. Failed at the Invoice step on 2026.08 before #4805 (#4801's release fix) merged on 18 Oct, and on develop fails until that is forward-merged: the form posts to an address that is not mapped (HTTP 404). Also verifies payment plus internal-adjustment balances, negative history totals and a later payment balancing the private claim: Invoice refreshes and A/R omits it (#3967). On a release WAR with #4805 the original report-selection steps pass. Needs Poppler pdftotext (SKIP without it). The expectedFailure is added with its finding number when the findings log is assembled.",
+      "notes": "BC Administration \u25b8 Billing \u25b8 Accounting Reports: the Invoice, Accounts Receivable and Rejection reports as PDFs, and the payer boxes, for one FAKE provider's five claims (MSP open, private, ICBC rejected, MSP deleted, MSP written off), each with its own amount. Invoice takes all but the deleted claim; Accounts Receivable, the open ones; Rejection, the rejected one only. With one payer box ticked, Invoice takes that payer's claims only. billing-bc-account-reports covers Write-Off and Payments and Refunds. Invoice and A/R check PDF and CSV balances by claim for both signs of a type 10 adjustment, a private payment plus adjustment and a claim without history. A later payment clears the private balance on Invoice and removes the claim from A/R (#3967, #7835). Needs Poppler pdftotext (SKIP without it).",
       "fixtures": "Seeds and removes one FAKE provider (provider, OHIP and billing number one free 5-digit number, last name = the run marker) with its billing-report row, and five claims for it on the workflow's own FAKE patient, made a BC patient. Cleanup deletes every BC billing row of the patient, then the billing-report row and the provider, and asserts each is gone."
     },
     {

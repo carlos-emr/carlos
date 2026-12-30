@@ -123,6 +123,8 @@ final class EFormPdfAssetUrlRewriter {
             }
         }
 
+        // Compare the resolved servlet addresses after legacy routes have been rewritten.
+        EFormAssetReferences.duplicateRouteScripts(document, imageServletPrefix).forEach(Element::remove);
         hideDoNotPrintElements(document);
         pruneMissingStampsScript(document);
     }

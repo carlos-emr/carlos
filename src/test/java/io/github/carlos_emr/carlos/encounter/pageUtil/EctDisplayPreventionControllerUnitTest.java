@@ -353,6 +353,16 @@ class EctDisplayPreventionControllerUnitTest {
         private String fluResult;
         /** Makes the PAP read fail as an unavailable prevention source. */
         private boolean unavailablePap;
+        private final PreventionDS rules = mock(PreventionDS.class);
+
+        @Test
+        void shouldShowAWarning_whenDecisionSupportThrows() throws Exception {
+            when(rules.getMessages(any())).thenThrow(new Exception("Test rule failure"));
+            var panel = render(true, mock(CVCMappingDao.class));
+            assertThat(panel.numItems()).isOne();
+            assertThat(panel.getItem(0).getTitle()).startsWith("⚠ ");
+            assertThat(panel.getItem(0).getURL()).isEqualTo(LIST_HANDLER);
+        }
 
         @Test
         void shouldOmitOnlyTheHiddenItem_whenTheDisplayRuleDoesNotApply() throws Exception {
@@ -497,7 +507,6 @@ class EctDisplayPreventionControllerUnitTest {
                         });
 
                 spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
-                spring.when(() -> SpringUtils.getBean(PreventionDS.class)).thenReturn(mock(PreventionDS.class));
                 DemographicManager patients = mock(DemographicManager.class);
                 when(patients.getDemographic(loggedInInfo, "42")).thenReturn(preloadedDemographic);
                 PreventionManager preventions = mock(PreventionManager.class);
@@ -533,7 +542,7 @@ class EctDisplayPreventionControllerUnitTest {
                 }
 
                 EctDisplayPreventionController action =
-                        newController(EctDisplayPreventionController.class, cvcMappingDao, patients, preventions);
+                        newController(EctDisplayPreventionController.class, cvcMappingDao, rules, patients, preventions);
                 NavBarDisplayDAO panel = new NavBarDisplayDAO();
 
                 assertThat(action.getInfo(session, request, PageRequests.messages(), panel)).isTrue();

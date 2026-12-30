@@ -458,6 +458,8 @@ class ScopeInventoryTest(unittest.TestCase):
             (root / "README").write_text("synthetic baseline")
             git("add", "."); git("commit", "--quiet", "-m", "test: build baseline")
             base = git("rev-parse", "HEAD")
+            # The development Dockerfile copies nested files too, even when Debian omits them.
+            paths += ("scripts/ontario-clinic/nested/data.sql",)
             for path in paths:
                 file = root / path; file.parent.mkdir(parents=True, exist_ok=True)
                 file.write_text("synthetic changed build input")

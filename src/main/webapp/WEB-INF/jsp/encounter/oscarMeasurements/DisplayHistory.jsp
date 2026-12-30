@@ -26,6 +26,7 @@
   Keep request setup in the controller and use CARLOS encoding helpers
   for dynamic output rendered by the page.
 --%>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%
     if (session.getAttribute("user") == null) response.sendRedirect(request.getContextPath() + "/logoutPage");
     String userroleName = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");

@@ -77,7 +77,8 @@ public class VaccineCatalogueController extends PageSupport {
                     if (lot.getLotNumber() == null) continue;
                     Map<String, Object> result = new LinkedHashMap<>();
                     result.put("lotNumber", lot.getLotNumber());
-                    result.put("expiryDate", lot.getExpiryDate() == null ? null : Map.of("time", lot.getExpiryDate().getTime()));
+                    result.put("expiryDate", lot.getExpiryDate() == null ? null : Map.of(
+                            "time", lot.getExpiryDate().getTime(), "date", lot.expiryDay().toString()));
                     results.add(result);
                 }
             }

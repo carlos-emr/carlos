@@ -57,6 +57,7 @@ import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.orm.jpa.EntityManagerFactoryUtils;
 import org.springframework.orm.jpa.JpaTransactionManager;
 import org.springframework.orm.jpa.SharedEntityManagerCreator;
+import org.springframework.orm.jpa.vendor.HibernateJpaVendorAdapter;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.annotation.AnnotationTransactionAttributeSource;
 import org.springframework.transaction.interceptor.TransactionInterceptor;
@@ -92,8 +93,12 @@ class CaseManagementOwnedNoteLockSaveIntegrationTest {
                 .addAnnotatedClass(CasemgmtNoteLock.class);
         configuration.getProperties().putAll(database.jpaProperties());
         configuration.getProperties().put("hibernate.connection.datasource", database.dataSource());
+        // Match the application's connection handling and support the note save's isolation level.
+        var vendor = new HibernateJpaVendorAdapter();
+        configuration.getProperties().putAll(vendor.getJpaPropertyMap());
         factory = configuration.buildSessionFactory();
         transactions = new JpaTransactionManager(factory);
+        transactions.setJpaDialect(vendor.getJpaDialect());
 
         CaseManagementTmpSaveDaoImpl drafts = new CaseManagementTmpSaveDaoImpl();
         var entityManager = SharedEntityManagerCreator.createSharedEntityManager(factory);

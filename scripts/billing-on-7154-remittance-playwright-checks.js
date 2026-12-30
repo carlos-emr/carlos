@@ -170,8 +170,14 @@ async function b1(s) {
     'The RA did not retain its two linked claim payments');
   const frame = await openAdminFrame(admin, '/billing/CA/ON/ViewGenRA', 'table');
   const row = raRow(frame, ra.payable);
+  const initialHeader = s.sql.value('SELECT content FROM raheader WHERE raheader_no=?', [id]);
   const summary = await observePost(s.context, '/ViewOnGenRASummary', () => s.popup(frame.page(), row.getByText('Summary', { exact: true }), 'B1-summary'));
-  await summary.locator('select[name=proNo]').selectOption(billing.ohipNo);
+  check(await summary.locator('select[name=proNo]').inputValue() === billing.ohipNo
+    && await summary.locator('select[name=proNo] option[value=all]').count() === 0
+    && number(await textOf(summary.locator('#amountPay'))) === 42,
+  'The first summary view did not open on the provider with paid claims');
+  check(s.sql.value('SELECT content FROM raheader WHERE raheader_no=?', [id]) === initialHeader,
+    'Opening a summary changed stored header totals');
   await observePost(s.context, '/ViewOnGenRASummary', () => clickAndAwaitReload(summary, summary.locator('input[type=submit][value=Generate]')));
   const displayed = await summary.locator('#ra_table tbody tr').evaluateAll(rows => rows.map(r => Array.from(r.cells, c => c.innerText.trim())));
   check(claims.every(c => displayed.some(r => r[0] === c.id && r[6] === c.code && number(r[8]) === number(c.paid)))

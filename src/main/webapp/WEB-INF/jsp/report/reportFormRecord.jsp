@@ -38,11 +38,11 @@
 
 
 <%@ page import="io.github.carlos_emr.carlos.report.data.RptReportItem" %>
-<%@ page import="java.util.ResourceBundle" %>
+<%@ page import="java.util.ResourceBundle, io.github.carlos_emr.carlos.utility.LocaleUtils" %>
 <%
     // Writes are handled exclusively in POST-only ReportFormRecordController (#6628).
     boolean bDeletedList = "true".equals(request.getParameter("undelete"));
-    ResourceBundle bundle = ResourceBundle.getBundle("oscarResources", request.getLocale());
+    ResourceBundle bundle = LocaleUtils.getBundle(request.getLocale());
     Object rawActionMsg = request.getAttribute("reportFormRecordMsg");
     String actionMsg = rawActionMsg instanceof String ? (String) rawActionMsg : "";
     String msg = actionMsg.isEmpty() ? bundle.getString("report.reportList.title") : actionMsg;

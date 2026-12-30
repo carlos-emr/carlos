@@ -391,7 +391,7 @@
     SimpleDateFormat inform = new SimpleDateFormat("yyyy-MM-dd", request.getLocale());
     String formatDate;
     try {
-        java.util.ResourceBundle prop = ResourceBundle.getBundle("oscarResources", request.getLocale());
+        java.util.ResourceBundle prop = io.github.carlos_emr.carlos.utility.LocaleUtils.getBundle(request.getLocale());
         formatDate = UtilDateUtilities.DateToString(inform.parse(strDate), prop.getString("date.EEEyyyyMMdd"), request.getLocale());
     } catch (Exception e) {
         MiscUtils.getLogger().error("appointmentprovideradminday: missing or invalid 'date.EEEyyyyMMdd' date pattern for locale {}; falling back to default format",
@@ -1589,7 +1589,7 @@
                                 iterMax = numProvider;
                             }
 
-                            java.util.ResourceBundle wdProp = ResourceBundle.getBundle("oscarResources", request.getLocale());
+                            java.util.ResourceBundle wdProp = io.github.carlos_emr.carlos.utility.LocaleUtils.getBundle(request.getLocale());
 
                             // What the page shows, for the audit trail (#7452).
                             java.time.LocalDate firstShown = null, lastShown = null;

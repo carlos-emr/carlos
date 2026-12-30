@@ -29,7 +29,7 @@
 
 --%>
 
-<%@ page import="java.util.ResourceBundle" %>
+<%@ page import="java.util.ResourceBundle, io.github.carlos_emr.carlos.utility.LocaleUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.EctConTitlebar" %>
 <%@ page import="io.github.carlos_emr.CarlosProperties" %>
 <% java.util.Properties oscarVariables = CarlosProperties.getInstance(); %>
@@ -54,7 +54,7 @@
 %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%
-    ResourceBundle oscarR = ResourceBundle.getBundle("oscarResources", request.getLocale());
+    ResourceBundle oscarR = LocaleUtils.getBundle(request.getLocale());
 
     String transactionType = new String(oscarR.getString("encounter.oscarConsultationRequest.config.AddDepartment.addOperation"));
     String id = null;

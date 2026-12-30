@@ -28,6 +28,9 @@
  */
 package io.github.carlos_emr.carlos.commn.model;
 
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.Date;
 
 import jakarta.persistence.Entity;
@@ -87,6 +90,12 @@ public class CVCMedicationLotNumber extends AbstractModel<Integer> {
 
     public Date getExpiryDate() {
         return expiryDate;
+    }
+
+    /** The inclusive expiry day in the EMR calendar, independent of the browser's time zone. */
+    public LocalDate expiryDay() {
+        return expiryDate == null ? null : Instant.ofEpochMilli(expiryDate.getTime())
+                .atZone(ZoneId.systemDefault()).toLocalDate();
     }
 
     public void setExpiryDate(Date expiryDate) {

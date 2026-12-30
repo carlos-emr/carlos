@@ -54,7 +54,6 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
-import io.github.carlos_emr.carlos.lab.ca.all.parsers.PATHL7Handler;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.dao.ConsultDocsDao;
@@ -457,19 +456,7 @@ public class Hl7textResultsData {
                 String labname = h.getPatientLocation();
                 String accession = h.getAccessionNum();
                 String req_datetime = h.getRequestDate(i);
-                String observationDate = h.getTimeStamp(i, j);
-
-                // Excelleris sends in OBR-7 when the specimen was collected and in OBX-14 when the result
-                // was completed, which can be days later. The other parsers choose in getTimeStamp.
-                String collected = "";
-                if (h instanceof PATHL7Handler bc) {
-                    collected = bc.getObservationDate(i);
-                } else if (h instanceof ExcellerisOntarioHandler on) {
-                    collected = on.getObservationDate(i);
-                }
-                if (parseObservationDate(collected) != null) {
-                    observationDate = collected;
-                }
+                String observationDate = MessageHandler.measurementTime(h, i, j);
 
                 String olis_status = h.getOBXResultStatus(i, j);
                 String sourceFlag = h.getOBXAbnormalFlag(i, j);
@@ -766,7 +753,12 @@ public class Hl7textResultsData {
     }
 
     /** Page-local version histories and the stored types needed by the source-specific readers. */
-    public record ListingVersions(Map<Integer, OrdinaryHistory> ordinary, Map<Integer, String> specializedTypes) {
+    public record ListingVersions(Map<Integer, OrdinaryHistory> ordinary, Map<Integer, String> specializedTypes,
+                                  Map<Integer, String> inboxHistories) {
+        public ListingVersions(Map<Integer, OrdinaryHistory> ordinary, Map<Integer, String> specializedTypes) {
+            this(ordinary, specializedTypes, Map.of());
+        }
+
         public static final ListingVersions EMPTY = new ListingVersions(Map.of(), Map.of());
 
         /** Return null when the source needs its own resolver. */
@@ -857,8 +849,10 @@ public class Hl7textResultsData {
             return Optional.ofNullable(patients.iterator().next()).filter(id -> id > 0);
         }
 
-        /** Resolve one specialized history inside the caller's per-report error handling. */
+        /** Return a completed inbox chain or resolve the source inside the caller's per-report error handling. */
         public String specializedHistory(int id) {
+            String history = inboxHistories.get(id);
+            if (history != null) return history;
             String type = specializedTypes.get(id);
             if (type == null) return null;
             return getMatchingLabsForListing(Integer.toString(id), type);
@@ -878,13 +872,14 @@ public class Hl7textResultsData {
         return preloadListingVersions(labNos, false);
     }
 
-    /** Inbox histories include off-page reports. The chart has its own visible-only batch resolver. */
+    /** Inbox histories include off-page reports, even for a single visible row.
+     * The chart has its own visible-only batch resolver. */
     public static ListingVersions preloadInboxVersions(Set<Integer> labNos) {
         return preloadListingVersions(labNos, true);
     }
 
     private static ListingVersions preloadListingVersions(Set<Integer> labNos, boolean inbox) {
-        if (labNos.size() < 2) return ListingVersions.EMPTY;
+        if (labNos.isEmpty() || (!inbox && labNos.size() == 1)) return ListingVersions.EMPTY;
         try {
             return loadListingVersions(labNos, inbox);
         } catch (RuntimeException failure) {
@@ -912,8 +907,50 @@ public class Hl7textResultsData {
             }
         }
         Map<Integer, OrdinaryHistory> histories = loadOrdinaryHistories(ordinary);
-        if (inbox) settleLoneReports(specializedTypes, histories);
-        return new ListingVersions(histories, specializedTypes);
+        if (!inbox) return new ListingVersions(histories, specializedTypes);
+        if (labNos.size() > 1) settleLoneReports(specializedTypes, histories);
+        return new ListingVersions(histories, specializedTypes, loadRoutedInboxHistories(specializedTypes));
+    }
+
+    private record InboxCandidate(int labNo, FeedMatch match) { }
+
+    /**
+     * Keep the full ordered join for each selected report, including off-page siblings and
+     * repeated rows. Retain only IDs and matching decisions while collecting routing keys.
+     * Only the completed histories leave this method, never the patient assignments.
+     */
+    private static Map<Integer, String> loadRoutedInboxHistories(Map<Integer, String> types) {
+        Map<Integer, List<InboxCandidate>> histories = new HashMap<>();
+        Set<Integer> routed = new java.util.HashSet<>();
+        types.forEach((id, type) -> {
+            if (!ListingVersions.isRoutedFeed(type)) return;
+            List<InboxCandidate> chain = new ArrayList<>();
+            for (Object[] row : currentInfoDao().findByLabIdViaMagic(id)) {
+                var candidate = (Hl7TextInfo) row[0];
+                var selected = (Hl7TextInfo) row[1];
+                if (!LabVersionChain.withinVersionWindow(candidate.getObrDate(), selected.getObrDate())) continue;
+                FeedMatch match = classifyFeed(candidate, selected, "GDML".equals(type));
+                if (match == FeedMatch.REJECT) continue;
+                if (match == FeedMatch.CHECK_ROUTING) {
+                    routed.add(id);
+                    routed.add(candidate.getLabNumber());
+                }
+                chain.add(new InboxCandidate(candidate.getLabNumber(), match));
+            }
+            histories.put(id, chain);
+        });
+
+        Map<Integer, Set<Integer>> owners = routed.isEmpty() ? Map.of()
+                : currentPatientLabRoutingDao().findDemographicNosByLabTypeAndLabNos(PatientLabRoutingDao.HL7, routed);
+        IntFunction<Optional<Integer>> patientFor = number -> ListingVersions.solePatient(owners.get(number));
+        Map<Integer, String> resolved = new HashMap<>();
+        histories.forEach((id, chain) -> {
+            String matches = chain.stream()
+                    .filter(row -> row.match().accepts(id, row.labNo(), patientFor))
+                    .map(row -> Integer.toString(row.labNo())).collect(Collectors.joining(","));
+            resolved.put(id, matches.isEmpty() ? id.toString() : matches);
+        });
+        return resolved;
     }
 
     // The source-specific rules only choose between reports sharing an accession. A report that shares
@@ -1102,27 +1139,36 @@ public class Hl7textResultsData {
         return getMatchingLabs(lab_no, includeReport, (candidate, selected) -> true, OlisPatientScope.FILING);
     }
 
+    private enum FeedMatch {
+        ACCEPT, REJECT, CHECK_ROUTING;
+
+        boolean accepts(int selected, int candidate, IntFunction<Optional<Integer>> patientFor) {
+            if (this != CHECK_ROUTING) return this == ACCEPT;
+            var patient = patientFor.apply(selected);
+            return patient.isPresent() && patient.equals(patientFor.apply(candidate));
+        }
+    }
+
     private static boolean matchesRoutedFeed(Hl7TextInfo candidate, Hl7TextInfo selected, boolean gdml,
                                               IntFunction<Optional<Integer>> patientFor) {
-        if (candidate.getLabNumber() == selected.getLabNumber()) return true;
-        if (!Objects.equals(selected.getSendingFacility(), candidate.getSendingFacility())) return false;
-        if (gdml && !Objects.equals(selected.getAccessionNumber(), candidate.getAccessionNumber())) return false;
+        return classifyFeed(candidate, selected, gdml)
+                .accepts(selected.getLabNumber(), candidate.getLabNumber(), patientFor);
+    }
+
+    private static FeedMatch classifyFeed(Hl7TextInfo candidate, Hl7TextInfo selected, boolean gdml) {
+        if (candidate.getLabNumber() == selected.getLabNumber()) return FeedMatch.ACCEPT;
+        if (!Objects.equals(selected.getSendingFacility(), candidate.getSendingFacility())) return FeedMatch.REJECT;
+        if (gdml && !Objects.equals(selected.getAccessionNumber(), candidate.getAccessionNumber())) return FeedMatch.REJECT;
         String health = LabRoutingLookupDao.hl7HealthNumber(selected.getHealthNumber());
         String other = LabRoutingLookupDao.hl7HealthNumber(candidate.getHealthNumber());
-        if (gdml) {
-            var chart = patientFor.apply(selected.getLabNumber());
-            return (StringUtils.isBlank(health) || StringUtils.isBlank(other) || health.equals(other)) && chart.isPresent()
-                    && chart.equals(patientFor.apply(candidate.getLabNumber()));
-        }
         if (StringUtils.isNotBlank(health) && StringUtils.isNotBlank(other)) {
             // Two different source health numbers are two patients, whatever chart they reached.
-            return health.equals(other);
+            if (!health.equals(other)) return FeedMatch.REJECT;
+            if (!gdml) return FeedMatch.ACCEPT;
         }
-        // Without a health number on both, separate reports share history only once both are
-        // linked to the same chart. Otherwise a correction sent without the number would
-        // start its own chain and leave the original's readings beside it.
-        var patient = patientFor.apply(selected.getLabNumber());
-        return patient.isPresent() && patient.equals(patientFor.apply(candidate.getLabNumber()));
+        // GDML always requires a common chart. ExcellerisON needs it when either
+        // health number is missing, so a correction can still join the original.
+        return FeedMatch.CHECK_ROUTING;
     }
 
     private static Optional<Integer> routedPatient(int labNo) {
@@ -1425,15 +1471,7 @@ public class Hl7textResultsData {
         }
 
         lbData.requestingClient = info.getRequestingProvider();
-        lbData.reportStatus = info.getReportStatus();
-
-        // the "C" is for corrected excelleris labs
-        if (lbData.reportStatus != null && (lbData.reportStatus.equals("F") || lbData.reportStatus.equals("C"))) {
-            lbData.finalRes = true;
-        } else {
-            lbData.finalRes = false;
-        }
-
+        lbData.applyListingReportStatus(info.getReportStatus());
         lbData.discipline = info.getDiscipline();
         lbData.finalResultsCount = info.getFinalResultCount();
 
@@ -1562,15 +1600,7 @@ public class Hl7textResultsData {
             }
 
             lbData.requestingClient = hl7.getRequestingProvider();
-            lbData.reportStatus = hl7.getReportStatus();
-
-            // the "C" is for corrected excelleris labs
-            if (lbData.reportStatus != null && (lbData.reportStatus.equals("F") || lbData.reportStatus.equals("C"))) {
-                lbData.finalRes = true;
-            } else {
-                lbData.finalRes = false;
-            }
-
+            lbData.applyListingReportStatus(hl7.getReportStatus());
             lbData.discipline = hl7.getDiscipline();
             lbData.finalResultsCount = hl7.getFinalResultCount();
             labResults.add(lbData);
@@ -1689,17 +1719,8 @@ public class Hl7textResultsData {
             }
 
             lbData.requestingClient = requesting_client;
-            lbData.reportStatus = report_status;
-
-            // the "C" is for corrected excelleris labs
-            if (lbData.reportStatus != null && (lbData.reportStatus.equals("F") || lbData.reportStatus.equals("C"))) {
-                lbData.finalRes = true;
-            } else if (lbData.reportStatus != null && lbData.reportStatus.equals("X")) {
-                lbData.cancelledReport = true;
-            } else {
-                lbData.finalRes = false;
-            }
-
+            lbData.applyListingReportStatus(report_status);
+            lbData.cancelledReport = "X".equals(report_status);
             lbData.discipline = discipline;
             lbData.finalResultsCount = ConversionUtils.fromIntString(final_result_count);
             labResults.add(lbData);

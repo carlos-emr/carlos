@@ -1,4 +1,5 @@
 [
+  "Cds4SigInterpretationUnitTest",
   "CdsExportCapturedDocumentFilesUnitTest",
   "CdsExportConsultationLetterComposerUnitTest",
   "CdsExportContactFieldReconcilerUnitTest",
@@ -431,7 +432,6 @@
   "io.github.carlos_emr.carlos.demographic.cdsimport.web.CdsImportWebActionsUnitTest",
   "io.github.carlos_emr.carlos.demographic.cdsimport.web.CdsWebContractUnitTest",
   "io.github.carlos_emr.carlos.demographic.cdsimport.web.CdsWebErrorProjectionUnitTest",
-  "io.github.carlos_emr.carlos.demographic.pageUtil.Cds4SigInterpretationUnitTest",
   "io.github.carlos_emr.carlos.demographic.pageUtil.CdsEmbeddedLabDocumentUnitTest",
   "io.github.carlos_emr.carlos.demographic.pageUtil.CdsNeurologicalExamUnitTest",
   "io.github.carlos_emr.carlos.demographic.pageUtil.CdsXmlTextUnitTest",

@@ -309,7 +309,7 @@
 </html>
 <%!
     String elle(Object s) {
-        ResourceBundle prop = ResourceBundle.getBundle("oscarResources");
+        ResourceBundle prop = io.github.carlos_emr.carlos.utility.LocaleUtils.getBundle();
         String ret = prop.getString("oscarReport.oscarReportDemoSetEdit.msgStatusEligibile");
         if (s != null && s instanceof String && ((String) s).equals("1")) {
             ret = prop.getString("oscarReport.oscarReportDemoSetEdit.msgStatusIneligibile");

@@ -130,7 +130,7 @@
             // The Edit Appointment form this page was opened from is no longer current: another user
             // changed the appointment after it was rendered. Nothing was written.
             response.setStatus(HttpServletResponse.SC_CONFLICT);
-            java.util.ResourceBundle conflictBundle = java.util.ResourceBundle.getBundle("oscarResources", request.getLocale());
+            java.util.ResourceBundle conflictBundle = io.github.carlos_emr.carlos.utility.LocaleUtils.getBundle(request.getLocale());
             recurrenceMessage = conflictBundle.getString("appointment.editConflict.message") + " "
                     + conflictBundle.getString("appointment.editConflict.instructions");
         } catch (SecurityException | io.github.carlos_emr.carlos.webserv.rest.util.RestForbiddenException denied) {

@@ -55,11 +55,14 @@ import io.github.carlos_emr.carlos.commn.dao.LookupListDao;
 import io.github.carlos_emr.carlos.commn.dao.LookupListItemDao;
 import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
 import io.github.carlos_emr.carlos.commn.model.CVCImmunization;
+import io.github.carlos_emr.carlos.commn.model.CVCMedication;
+import io.github.carlos_emr.carlos.commn.model.CVCMedicationLotNumber;
 import io.github.carlos_emr.carlos.commn.model.Consent;
 import io.github.carlos_emr.carlos.integration.fhir.api.DHIR;
 import io.github.carlos_emr.carlos.integration.fhir.builder.FhirBundleBuilder;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
+import io.github.carlos_emr.carlos.managers.CanadianVaccineCatalogueManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.provider.model.PreventionManager;
 import io.github.carlos_emr.carlos.commn.dao.WorkFlowDao;
@@ -94,6 +97,7 @@ public class AddPreventionController extends PageSupport {
     private final transient LookupListItemDao lookupListItemDao;
     private final transient ProviderDao providerDao;
     private final transient PartialDateDao partialDateDao;
+    private final transient CanadianVaccineCatalogueManager catalogue;
 
     /** How long a repeated submission waits for the first one's save to finish. */
     static final long REPEAT_WAIT_MILLIS = 20_000;
@@ -102,7 +106,7 @@ public class AddPreventionController extends PageSupport {
     private final WorkFlowDao workFlowDao;
 
     /**
-     * Creates the action with explicit collaborators for dependency injection and testing.
+     * Creates the controller with the collaborators used during submission.
      *
      * @param securityInfoManager SecurityInfoManager authorization manager
      * @param cvcImmunizationDao CVCImmunizationDao CVC immunization DAO
@@ -113,8 +117,11 @@ public class AddPreventionController extends PageSupport {
      * @param lookupListItemDao LookupListItemDao lookup list item DAO
      * @param providerDao ProviderDao provider DAO
      * @param partialDateDao PartialDateDao partial date DAO
+     * @param catalogue CanadianVaccineCatalogueManager local vaccine catalogue
+     * @param platformTransactionManager PlatformTransactionManager for the prevention save
+     * @param preventionManager PreventionManager for the recorded prevention
+     * @param workFlowDao WorkFlowDao for the associated workflow
      */
-    // Constructor injection of action collaborators (#3043)
     @SuppressWarnings("java:S107")
     public AddPreventionController(SecurityInfoManager securityInfoManager,
             CVCImmunizationDao cvcImmunizationDao,
@@ -125,6 +132,7 @@ public class AddPreventionController extends PageSupport {
             LookupListItemDao lookupListItemDao,
             ProviderDao providerDao,
             PartialDateDao partialDateDao,
+            CanadianVaccineCatalogueManager catalogue,
             PlatformTransactionManager platformTransactionManager,
             PreventionManager preventionManager,
             WorkFlowDao workFlowDao) {
@@ -137,6 +145,7 @@ public class AddPreventionController extends PageSupport {
         this.lookupListItemDao = lookupListItemDao;
         this.providerDao = providerDao;
         this.partialDateDao = partialDateDao;
+        this.catalogue = catalogue;
         this.platformTransactionManager = platformTransactionManager;
         this.preventionManager = preventionManager;
         this.workFlowDao = workFlowDao;
@@ -224,11 +233,9 @@ public class AddPreventionController extends PageSupport {
         addHashtoArray(extraData, request.getParameter("din"), "din");
 
         String lotItem = request.getParameter("lotItem");
-        if (lotItem != null && !lotItem.equals("-1") && !lotItem.equals("0")) {
-            addHashtoArray(extraData, lotItem, "lot");
-        } else {
-            addHashtoArray(extraData, request.getParameter("lot"), "lot");
-        }
+        String lot = lotItem != null && !lotItem.equals("-1") && !lotItem.equals("0")
+                ? lotItem : request.getParameter("lot");
+        addHashtoArray(extraData, lot, "lot");
 
         addHashtoArray(extraData, request.getParameter("route"), "route");
 
@@ -263,8 +270,10 @@ public class AddPreventionController extends PageSupport {
         addHashtoArray(extraData, request.getParameter("expiryDate"), "expiryDate");
         addHashtoArray(extraData, request.getParameter("providerName"), "providerName");
 
-        if (request.getParameter("cvcName") != null && !request.getParameter("cvcName").equals("-1")) {
-            addHashtoArray(extraData, request.getParameter("cvcName"), "brandSnomedId");
+        String brand = request.getParameter("cvcName");
+        if ("-1".equals(brand)) brand = null;
+        if (brand != null) {
+            addHashtoArray(extraData, brand, "brandSnomedId");
         }
 
 
@@ -344,6 +353,12 @@ public class AddPreventionController extends PageSupport {
 
         Integer preventionId;
         try {
+            // Recheck the actual lot being persisted, including prefilled lots and catalogue
+            // changes since the form opened. Never rely on the editable expiry field.
+            if (!deleting && expiredCvcLot(brand, snomedId, lot, prevDate, id)) {
+                closeClaim(claim);
+                return refuseSubmission(request, response, "prevention.cvc.lotExpired");
+            }
             final String recordId = id;
             final String refusedFlag = refused;
             final String neverWarnFlag = neverWarn;
@@ -485,8 +500,28 @@ public class AddPreventionController extends PageSupport {
         }
     }
 
+    private boolean expiredCvcLot(String brand, String generic, String lot, String date, String id) {
+        String product = brand == null ? generic : brand;
+        if (product == null || product.isBlank() || lot == null || lot.isBlank()) return false;
+        CVCMedication medication = catalogue.getMedicationBySnomedConceptId(product);
+        if (medication == null || medication.getLotNumberList() == null) return false;
+
+        // Ignore time of day. A partial ISO date establishes expiry only if the entire
+        // month/year falls after the expiry day.
+        String day = date.substring(0, Math.min(10, date.length()));
+        for (CVCMedicationLotNumber candidate : medication.getLotNumberList()) {
+            if (!lot.strip().equals(candidate.getLotNumber()) || candidate.getExpiryDate() == null
+                    || day.compareTo(candidate.expiryDay().toString()) <= 0) continue;
+            if (id == null) return true;
+
+            // A catalogue correction must not prevent amending an unrelated field.
+            return !PreventionData.matchesRecordedLot(id, generic, brand, lot, day);
+        }
+        return false;
+    }
+
     /**
-     * Answers a repeated or stale submission with 409 and a fixed, localized plain-text message.
+     * Answers a repeated, stale or expired-lot submission with 409 and a fixed, localized plain-text message.
      * Nothing was written by this request.
      */
     // FindSecBugs XSS_SERVLET: only fixed resource-bundle messages, served as non-sniffable plain text.

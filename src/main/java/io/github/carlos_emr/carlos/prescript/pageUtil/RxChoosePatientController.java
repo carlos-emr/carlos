@@ -35,12 +35,12 @@ import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
+import io.github.carlos_emr.carlos.app.mvc.access.SignedInUser;
 import io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess;
 
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.prescript.data.RxPatientData;
 import io.github.carlos_emr.carlos.prescript.util.RxProfileViews;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -73,6 +73,7 @@ public final class RxChoosePatientController extends PageSupport {
 
     @GetOrPostMapping("/carlosrx/prescribe")
     @Outcome(view = "/WEB-INF/jsp/carlosrx/SearchDrug.jsp")
+    @Outcome(name = "patientUnavailable", view = "/WEB-INF/jsp/rx/PatientUnavailable.jsp")
     public String prescribe(HttpServletRequest request, HttpServletResponse response)
             throws IOException, ServletException {
         return execute(request, response);
@@ -80,6 +81,7 @@ public final class RxChoosePatientController extends PageSupport {
 
     @GetOrPostMapping("/rx/choosePatient")
     @Outcome(view = "/WEB-INF/jsp/rx/SearchDrug3.jsp")
+    @Outcome(name = "patientUnavailable", view = "/WEB-INF/jsp/rx/PatientUnavailable.jsp")
     public String choosePatient(HttpServletRequest request, HttpServletResponse response)
             throws IOException, ServletException {
         return execute(request, response);
@@ -90,75 +92,45 @@ public final class RxChoosePatientController extends PageSupport {
      * (creating it if needed) and keeps its unsaved drafts. Needs global {@code _demographic} read and
      * {@code _rx} read, patient-level access to the named patient, and a well-formed {@code demographicNo}.
      *
-     * @return the staging result, or {@code NONE} after a 400 for a missing, malformed or conflicting
-     *         patient
+     * @return the staging result, {@code patientUnavailable} for an absent chart, or {@code NONE}
+     *         after a 400 for a missing, malformed or conflicting patient ID
      * @throws SecurityException when the caller may not open the patient's Rx
      */
     public String execute(HttpServletRequest request, HttpServletResponse response)
             throws IOException, ServletException {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        // p("locale", locale.toString());
-        // p("messages", messages.toString());
-        // Setup variables
-
-        String redirect = "error.html";
-        String user_no;
-        user_no = (String) request.getSession().getAttribute("user");
-        // p("user_no", user_no);
-        // p("frm", frm.toString());
-        // Setup bean
-        // The patient comes from the request through the resolver, which accepts the same
-        // demographicNo repeated (URL and form body) and refuses a malformed or conflicting one.
-        // Struts no longer binds it: a repeated value used to become "1, 1" here (#3908).
+        LoggedInInfo loggedInInfo = SignedInUser.require(request);
+        String provider = loggedInInfo.getLoggedInProviderNo();
+        // The resolver accepts repeated copies of the same patient number and refuses conflicting ones.
         int demographicNoInt = RxSessionBeanResolver.requestedDemographicNo(request);
         if (demographicNoInt <= 0) {
-            // Missing, malformed, non-positive or conflicting (demographicNo and demographic_no
-            // naming different patients): a bad request, answered here rather than through the
-            // unmapped "error.html" result.
             MiscUtils.getLogger().warn("Rejected Rx open: missing or malformed demographicNo");
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
-        // Opening Rx renders the patient's medications, allergies and pharmacies: the caller needs
-        // _rx read, globally and for this patient with access to the record (#3908). _demographic
-        // read above only admits the patient search.
+        // Opening a prescription requires Rx access as well as the patient search privilege.
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_rx", "r", null)) {
             throw new SecurityException("missing required sec object (_rx)");
         }
         RxRequestedPatientAccess.requirePatient(securityInfoManager, loggedInInfo, demographicNoInt, "_rx", "r");
+        // Never activate an absent chart or displace another window's active patient.
+        if (RxSessionBeanResolver.loadPatient(request, demographicNoInt) == null) {
+            return "patientUnavailable";
+        }
         this.demographicNo = String.valueOf(demographicNoInt);
         // Per-patient state (#3875): reuse this patient's bean so reopening Rx keeps staged drafts,
         // and never replace another patient's bean that a second window is still using.
-        RxSessionBean bean = RxSessionBeanResolver.activate(request, demographicNoInt, user_no);
+        RxSessionBeanResolver.activate(request, demographicNoInt, provider);
 
-        RxPatientData rx = null;
-        RxPatientData.Patient patient = null;
-
-        patient = RxPatientData.getPatient(loggedInInfo, bean.getDemographicNo());
-
-        String provider = (String) request.getSession().getAttribute("user");
-
-        if (patient != null) {
-
-            redirect = "success";
-
-            // set the profile view
-            UserProperty prop = userPropertyDAO.getProp(provider, UserProperty.RX_PROFILE_VIEW);
-            List<String> shown = RxProfileViews.shown(prop == null ? null : prop.getValue());
-            HashMap<String, Boolean> profileViewSpec = new HashMap<>();
-            for (String view : RxProfileViews.ALL) {
-                profileViewSpec.put(view, shown.contains(view));
-            }
-            // nosemgrep: tainted-session-from-http-request -- holds only the constant view names and true/false
-            request.getSession().setAttribute("profileViewSpec", profileViewSpec);
-
-            // The patient record is no longer parked in the session (it followed the last chart
-            // opened); Rx pages load it per request through RxSessionBeanResolver.resolvePatient.
+        UserProperty prop = userPropertyDAO.getProp(provider, UserProperty.RX_PROFILE_VIEW);
+        List<String> shown = RxProfileViews.shown(prop == null ? null : prop.getValue());
+        HashMap<String, Boolean> profileViewSpec = new HashMap<>();
+        for (String view : RxProfileViews.ALL) {
+            profileViewSpec.put(view, shown.contains(view));
         }
+        // nosemgrep: tainted-session-from-http-request -- holds only the constant view names and true/false
+        request.getSession().setAttribute("profileViewSpec", profileViewSpec);
 
-        return redirect;
-
+        return SUCCESS;
     }
 
     private String demographicNo = null;

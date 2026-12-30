@@ -354,6 +354,7 @@ class BillingDocumentErrorReportUploadControllerUnitTest extends CarlosUnitTestB
 
         Path inbox = Files.createDirectory(tempDir.resolve("inbox"));
         Path archive = Files.createDirectory(tempDir.resolve("archive"));
+        Files.writeString(archive.resolve("Rpartial.txt"), "1234567890AB05\n");
         Files.writeString(inbox.resolve("Rpartial.txt"),
                 fixedWidthLine("1234567890", "AB", "05", "20261231", "Second") + "\n"
                         + "9999999999AB05too-short\n");
@@ -366,10 +367,10 @@ class BillingDocumentErrorReportUploadControllerUnitTest extends CarlosUnitTestB
         try (MockedStatic<CarlosProperties> propsMock = mockStatic(CarlosProperties.class)) {
             propsMock.when(CarlosProperties::getInstance).thenReturn(props);
 
-            BillingDocumentErrorReportUploadController action = spy(newAction());
-            doReturn("errors.incorrectFileFormat").when(action).getText("errors.incorrectFileFormat");
+            BillingDocumentErrorReportUploadController action = newAction();
 
             assertThat(action.execute(mockRequest, mockResponse)).isEqualTo("error");
+            assertThat(action.getActionErrors()).containsExactly("Invalid record length at record 2. No records applied (2 read).");
             verify(mockApplyService, never()).applyOutputSpec(any(LoggedInInfo.class), anyList());
         }
     }
@@ -398,10 +399,11 @@ class BillingDocumentErrorReportUploadControllerUnitTest extends CarlosUnitTestB
         try (MockedStatic<CarlosProperties> propsMock = mockStatic(CarlosProperties.class)) {
             propsMock.when(CarlosProperties::getInstance).thenReturn(props);
 
-            BillingDocumentErrorReportUploadController action = spy(newAction());
-            doReturn("errors.incorrectFileFormat").when(action).getText("errors.incorrectFileFormat");
+            BillingDocumentErrorReportUploadController action = newAction();
 
             assertThat(action.execute(mockRequest, mockResponse)).isEqualTo("error");
+            assertThat(action.getActionErrors()).containsExactly(
+                    "Output specification apply rolled back. No records applied (1 read).");
             Object result = mockRequest.getAttribute("obecApplyResult");
             assertThat(result).isInstanceOf(BillingObecOutputApplyService.ApplyResult.class);
             BillingObecOutputApplyService.ApplyResult applyResult =

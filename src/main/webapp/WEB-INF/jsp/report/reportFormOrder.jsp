@@ -40,7 +40,7 @@
 <%@ page import="io.github.carlos_emr.carlos.report.data.RptReportConfigData" %>
 <%@ page import="io.github.carlos_emr.carlos.report.data.RptReportItem" %>
 
-<%@ page import="java.util.ResourceBundle" %>
+<%@ page import="java.util.ResourceBundle, io.github.carlos_emr.carlos.utility.LocaleUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%
     String reportId = request.getParameter("id") != null ? request.getParameter("id") : "0";
@@ -48,7 +48,7 @@
     String formTableName = request.getParameter("formTableName") != null ? request.getParameter("formTableName") : tableName;
     String configTableName = request.getParameter("configTableName") != null ? request.getParameter("configTableName") : formTableName;
     String SAVE_AS = request.getParameter("save") != null ? request.getParameter("save") : "default";
-    ResourceBundle bundle = ResourceBundle.getBundle("oscarResources", request.getLocale());
+    ResourceBundle bundle = LocaleUtils.getBundle(request.getLocale());
 
 // get form name
     String reportName = (new RptReportItem()).getReportName(reportId);

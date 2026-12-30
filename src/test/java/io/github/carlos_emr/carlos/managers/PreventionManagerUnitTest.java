@@ -1362,8 +1362,8 @@ public class PreventionManagerUnitTest extends PreventionUnitTestBase {
     }
 
     @Test
-    @DisplayName("should pass on a rule failure for a loaded patient, and log it for the lookup by number")
-    void shouldReportRuleFailure_forLoadedPatientOnly() throws Exception {
+    @DisplayName("should pass on a rule failure for a loaded patient, and show a warning for the lookup by number")
+    void shouldReportRuleFailure_forEitherPatientLookup() throws Exception {
         DemographicManager demographicManager = mock(DemographicManager.class);
         registerMock(DemographicManager.class, demographicManager);
         Demographic patient = new Demographic();
@@ -1377,7 +1377,7 @@ public class PreventionManagerUnitTest extends PreventionUnitTestBase {
         assertThatThrownBy(() -> preventionManager.getWarnings(patient)).isInstanceOf(IllegalStateException.class)
                 .hasCause(checked);
         assertThatThrownBy(() -> preventionManager.getWarnings(patient)).isSameAs(unchecked);
-        assertThat(preventionManager.getWarnings(mockLoggedInInfo, String.valueOf(TEST_DEMO_NO))).isEmpty();
+        assertThat(preventionManager.getWarnings(mockLoggedInInfo, String.valueOf(TEST_DEMO_NO))).contains("Prevention warnings are unavailable");
     }
 
     @Test

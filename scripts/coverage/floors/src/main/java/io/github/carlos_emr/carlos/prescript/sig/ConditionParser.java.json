@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/ConditionParser.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 234,
+    "executableLines": 286,
     "lines": 99.14529914529915,
-    "instructions": 97.5724353954581,
-    "branches": 89.38775510204081,
-    "sourceBlob": "cc4ddbb6bb9d8fccbcc0278c450cd04dc304d781"
+    "instructions": 97.93133802816901,
+    "branches": 89.96415770609319,
+    "sourceBlob": "865c5f2f49aa064ef6589b6628e864239b7affc6"
   },
-  "evidenceSha256": "2cbdc84a272b177301b1288b3011ba2005675a9b2db8ec3dd20cf8c17f8945c3"
+  "evidenceSha256": "7e780ba30b1d5313dfba520bbc4475ef98720ad3981e121523285bb252c704d1"
 }

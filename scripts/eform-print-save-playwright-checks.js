@@ -52,9 +52,11 @@ async function firstLibraryFid(context, config, recorder) {
     await page.close();
     throw new h.SkipCheck('the eForm manager lists no eForms; set EFORM_PRINT_SAVE_FID');
   }
+  const name = (await link.innerText()).trim();
   const match = (await link.getAttribute('onclick')).match(/fid=(\d+)/);
   await page.close();
   h.assert(match, 'could not read an fid from the eForm manager');
+  console.log(`  Automatically selected eForm ${JSON.stringify(name)} (fid ${match[1]})`);
   return match[1];
 }
 
@@ -134,6 +136,21 @@ async function awaitSave(page, saves, before) {
   await page.waitForTimeout(500);
 }
 
+/** A preview can alert during initialization (#7840). Only events from this click count for Print. */
+async function checkPreviewPrint({ page, events }, label) {
+  const startupDialogs = events.filter((event) => event.kind === 'dialog');
+  if (startupDialogs.length) {
+    console.log(`  NOTE ${label} startup dialogs: ${JSON.stringify(startupDialogs)}`);
+  }
+  const beforeClick = events.length;
+  await page.locator('#remotePrintButton').click();
+  await page.waitForTimeout(SETTLE_MS);
+  const printEvents = events.slice(beforeClick);
+  h.assert(printEvents.some((event) => event.kind === 'print'), 'preview Print did not print');
+  const dialogs = printEvents.filter((event) => event.kind === 'dialog');
+  h.assert(dialogs.length === 0, `preview Print must not prompt about the chart, saw ${JSON.stringify(dialogs)}`);
+}
+
 async function workflow({ config, context, recorder, saves, fid }) {
   const expectedPrompt = async (page) => page.locator('#eform_floating_toolbar')
     .getAttribute('data-print-save-unedited-confirm');
@@ -190,15 +207,13 @@ async function workflow({ config, context, recorder, saves, fid }) {
 
   // 5. Manager preview (no patient): print only, no prompt, no POST, whatever the dirty flag says.
   for (const dirty of [false, true]) {
+    const label = `print-save-preview-${dirty ? 'dirty' : 'clean'}`;
     const f = await openEform(context, config, recorder, `/eform/efmshowform_data?fid=${encodeURIComponent(fid)}`,
-      `print-save-preview-${dirty ? 'dirty' : 'clean'}`, 'accept');
+      label, 'accept');
     h.assert(await f.page.locator('#demographicNo').inputValue() === '-1', 'preview did not render with demographic -1');
     await f.page.evaluate((value) => { window.needToConfirm = value; }, dirty);
     const before = saves.length;
-    await f.page.locator('#remotePrintButton').click();
-    await f.page.waitForTimeout(SETTLE_MS);
-    h.assert(f.kinds().includes('print'), 'preview Print did not print');
-    h.assert(!f.events.some((event) => event.kind === 'dialog'), 'preview Print must not prompt about the chart');
+    await checkPreviewPrint(f, label);
     h.assert(saves.length === before, 'preview Print must not post a save');
     // The toolbar is fetched after DOMContentLoaded, so the Save button must be hidden once it
     // lands, and its handler must refuse even when called directly (#3904).
@@ -264,4 +279,4 @@ async function main() {
 }
 
 if (require.main === module) main();
-module.exports = { readFlag, setFlag, workflow };
+module.exports = { readFlag, setFlag, checkPreviewPrint, workflow };

@@ -81,6 +81,7 @@ public class DownloadController extends PageSupport {
      */
     private static final String SESSION_KEY_AUTO_ERRORS = "mcedtAutoDownloadErrors";
     private static final String SESSION_KEY_AUTO_NOTICES = "mcedtAutoDownloadNotices";
+    private static final String DOWNLOAD_COMPLETED = "Download Completed";
 
     private static Logger logger = MiscUtils.getLogger();
 
@@ -247,6 +248,20 @@ public class DownloadController extends PageSupport {
         return texts;
     }
 
+    /**
+     * Count each row once, even if its page was posted twice. The current file may have been saved
+     * before a checkpoint failure. Keep the totals only on the response that ends this run.
+     */
+    private void reportAndEndAutomaticDownload(HttpServletRequest request, List<DetailDataCustom> files,
+            DetailDataCustom savedThisStep) {
+        long saved = files.stream()
+                .filter(file -> file == savedThisStep || DOWNLOAD_COMPLETED.equals(file.getDownloadStatus()))
+                .count();
+        request.setAttribute("mcedtSavedCount", saved);
+        request.setAttribute("mcedtRemainingCount", files.size() - saved);
+        endAutomaticDownload(request);
+    }
+
     /** Leaves no file for the page to ask for and nothing for a later page to show again. */
     private void endAutomaticDownload(HttpServletRequest request) {
         ActionUtils.removeResourceList(request);
@@ -287,43 +302,42 @@ public class DownloadController extends PageSupport {
 
     public String download(HttpServletRequest request, PageMessages messages) throws Exception {
         List<BigInteger> ids = getResourceIds(request);
-        Collections.sort(ids);
-        if (ids.isEmpty()) {
-            messages.addError("resourceAction.getResourceList.fault", "No resource selected for download.");
-            return SUCCESS;
-        }
-
         shownUntilFinished(request, SESSION_KEY_AUTO_ERRORS).forEach(messages::addErrorText);
         shownUntilFinished(request, SESSION_KEY_AUTO_NOTICES).forEach(messages::addNoteText);
         List<DetailDataCustom> resourceList = ActionUtils.getResourceList(request);
-        DetailDataCustom requested = resourceList == null ? null : resourceList.stream()
+        // The automatic page posts one file per checkpoint. Only userDownload supports a selection.
+        DetailDataCustom requested = resourceList == null || ids.size() != 1 ? null : resourceList.stream()
                 .filter(resource -> resource.getResourceID().equals(ids.getFirst())).findFirst().orElse(null);
         if (requested == null) {
-            // The list ended with its last file, an error or the session. Without it nothing says for
-            // which billing number the file is.
-            endAutomaticDownload(request);
+            if (resourceList == null) {
+                endAutomaticDownload(request);
+            } else {
+                reportAndEndAutomaticDownload(request, resourceList, null);
+            }
             messages.addError("resourceAction.download.listEnded");
             return ERROR;
         }
 
+        DetailDataCustom savedThisStep = null;
         try {
             EDTDelegate delegate = DelegateFactory.getEDTDelegateInstance(requested.getServiceId());
 
             DownloadResult downloadResult = delegate.download(ids);
 
             //----------start to save file
-            boolean received = false;
             for (DownloadData d : downloadResult.getData()) {
-                if (d == null || d.getContent() == null) continue;
+                if (d == null || d.getContent() == null || !requested.getResourceID().equals(d.getResourceID())) {
+                    continue;
+                }
                 String notice = saveInInbox(messages, d);
+                savedThisStep = requested;
                 if (notice != null) {
                     messages.addNoteText(notice);
                     showUntilFinished(request, SESSION_KEY_AUTO_NOTICES, notice);
                 }
-                received |= requested.getResourceID().equals(d.getResourceID());
             }
             //----------end of saving file
-            if (!received) {
+            if (savedThisStep == null) {
                 // Not moving on is what offers the file again: the next file would move the checkpoint past it.
                 throw new IllegalStateException(messages.text("resourceAction.download.noContent",
                         requested.getDescription(), McedtMessageCreator.downloadResultToString(downloadResult)));
@@ -331,20 +345,20 @@ public class DownloadController extends PageSupport {
             // Do NOT swallow a failure: the checkpoint is what the next run resumes from. Losing it
             // silently re-downloads files already fetched, so the run reports failure instead.
             MailboxCheckpoint.advance(requested.getServiceId(), requested.getResourceID());
-            requested.setDownloadStatus("Download Completed");
+            requested.setDownloadStatus(DOWNLOAD_COMPLETED);
 
             // The first file still to fetch, not the next one "Waiting": a page sent twice has already
             // marked a file as "Downloading", and a newer file would move the checkpoint past it.
             DetailDataCustom next = resourceList.stream()
-                    .filter(resource -> !"Download Completed".equals(resource.getDownloadStatus())).findFirst().orElse(null);
+                    .filter(resource -> !DOWNLOAD_COMPLETED.equals(resource.getDownloadStatus())).findFirst().orElse(null);
             if (next == null) {
-                endAutomaticDownload(request);
+                reportAndEndAutomaticDownload(request, resourceList, savedThisStep);
             } else {
                 next.setDownloadStatus("Downloading");
                 request.getSession().setAttribute("resourceID", next.getResourceID()); // nosemgrep: tainted-session-from-http-request -- resource ID from EDT service response object
             }
         } catch (Exception e) {
-            endAutomaticDownload(request);
+            reportAndEndAutomaticDownload(request, resourceList, savedThisStep);
             logger.error("Unable to load resource list ", e);
             String errorMessage = McedtMessageCreator.exceptionToString(e);
             messages.addError("resourceAction.getResourceList.fault", errorMessage);

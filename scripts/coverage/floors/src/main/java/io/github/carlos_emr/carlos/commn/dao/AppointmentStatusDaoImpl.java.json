@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/AppointmentStatusDaoImpl.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 6,
+    "executableLines": 88,
     "lines": 75.0,
-    "instructions": 66.67,
+    "instructions": 67.01570680628272,
     "branches": 100.0,
-    "sourceBlob": "c7d8af719334e9ec77af94d7cccd2ab64fbc5f0a"
+    "sourceBlob": "831a6028a75df87c7759b0521486eb5528a66253"
   },
-  "evidenceSha256": "06281a8ec0ff27e547dfa6b4d48f28854449938e24a02c6c5ca122cfb975b816"
+  "evidenceSha256": "8603ea67d43296f67050103ffe1cd420a2b3f6d2d338deb7692306308c442def"
 }

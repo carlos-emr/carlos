@@ -31,13 +31,13 @@
 
 <%@ include file="/WEB-INF/jsp/casemgmt/taglibs.jsp" %>
 <fmt:setBundle basename="oscarResources"/>
-<%@ page import="java.util.ResourceBundle" %>
+<%@ page import="java.util.ResourceBundle, io.github.carlos_emr.carlos.utility.LocaleUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.provider.web.CppPreferencesUIBean" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%
     String curUser_no;
     curUser_no = (String) session.getAttribute("user");
-    ResourceBundle bundle = ResourceBundle.getBundle("oscarResources", request.getLocale());
+    ResourceBundle bundle = LocaleUtils.getBundle(request.getLocale());
 
     boolean bFirstLoad = request.getAttribute("status") == null;
 

@@ -444,42 +444,26 @@
         }
 
         function changeCut(dropdown) {
-            var str = dropdown.options[dropdown.selectedIndex].value;
-            var temp = new Array();
-            temp = str.split('\|');
-            var tlen = temp.length;
-            document.forms[0].dxCode.value = "";
-            document.forms[0].dxCode1.value = "";
-            document.forms[0].dxCode2.value = "";
-            var n = 0;
+            var fields = dropdown.form.elements;
+            var tokens = dropdown.value.split('|');
+            var next = 0;
+            // BillingOnLookupService stores code/unit/percentage triples, then up to three diagnoses.
             for (var i = 0; i < 12; ++i) {
-                ocode = eval("document.forms[0].serviceCode" + i);
-                ounit = eval("document.forms[0].serviceUnit" + i);
-                operc = eval("document.forms[0].serviceAt" + i);
-                ocode.value = "";
-                ounit.value = "";
-                operc.value = "";
-                if (i < tlen && temp[n].length == 5) {
-                    ocode.value = temp[n];
-                    ounit.value = temp[n + 1];
-                    operc.value = temp[n + 2];
-                    n = n + 3;
-                } else if (i < tlen && temp[n].length == 3) {
-                    if (document.forms[0].dxCode.value == "") {
-                        document.forms[0].dxCode.value = temp[n];
-                    } else if (document.forms[0].dxCode1.value == "") {
-                        document.forms[0].dxCode1.value = temp[n];
-                    } else if (document.forms[0].dxCode2.value == "") {
-                        document.forms[0].dxCode2.value = temp[n];
-                    }
-                    n = n + 1;
-                }
+                var hasService = next + 2 < tokens.length && tokens[next].length === 5;
+                fields["serviceCode" + i].value = hasService ? tokens[next] : "";
+                fields["serviceUnit" + i].value = hasService ? tokens[next + 1] : "";
+                fields["serviceAt" + i].value = hasService ? tokens[next + 2] : "";
+                if (hasService) next += 3;
             }
-            if (document.forms[0].dxCode.value == "" && document.forms[0].dxCode1.value == "" && document.forms[0].dxCode2.value == "") {
-                document.forms[0].dxCode.value = '<carlos:encode value='${formModel.visit.dxCodeDefault}' context='javaScript'/>';
-                document.forms[0].dxCode1.value = '<carlos:encode value='${formModel.requestContext.requestParamEchoes["dxCode1"]}' context='javaScript'/>';
-                document.forms[0].dxCode2.value = '<carlos:encode value='${formModel.requestContext.requestParamEchoes["dxCode2"]}' context='javaScript'/>';
+
+            var diagnoses = [fields.dxCode, fields.dxCode1, fields.dxCode2];
+            var saved = [];
+            while (saved.length < diagnoses.length && next < tokens.length && tokens[next].length === 3) {
+                saved.push(tokens[next++]);
             }
+            diagnoses.forEach(function (field, index) {
+                field.value = saved.length ? (saved[index] || "") : field.defaultValue;
+            });
         }
 
         function popupPage(vheight, vwidth, varpage) { //open a new popup window

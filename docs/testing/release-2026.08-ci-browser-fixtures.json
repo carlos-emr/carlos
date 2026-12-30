@@ -151,6 +151,16 @@
       "minimumAssertions": 20
     },
     {
+      "id": "echart-template-placement-browser-check",
+      "command": [
+        "node",
+        "scripts/echart-template-placement-browser-check.js"
+      ],
+      "source": "scripts/echart-template-placement-browser-check.js",
+      "sourceSha256": "6429fb9052f4ad72600e19794254025d17de7ca37d051a7d91b16d2c42a99f7b",
+      "minimumAssertions": 38
+    },
+    {
       "id": "hrm-report-list-browser-check",
       "command": [
         "node",
@@ -795,5 +805,5 @@
       ]
     }
   ],
-  "workflowSha256": "42696c14203791d9ded333ab879024aabdecbd5ecd0746c8a916820b4e6d4476"
+  "workflowSha256": "234c866102b0449927fb7497bcd834ff0f5b38a89a93878f4aec13631f200f27"
 }

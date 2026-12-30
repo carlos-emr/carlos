@@ -134,13 +134,16 @@ public class EctDisplayPreventionController extends EctDisplayController {
             Dao.setRightPopup(700, 960, winName, preventionPath);
             Dao.setRightHeadingID(cmd);  //no menu so set div id to unique id for this action
 
+            String url = "popupPage(700, 960,'" + winName + "','" + preventionPath + "');return false;";
             //list warnings first as module items
             Prevention p = PreventionData.getPrevention(loggedInInfo, Integer.valueOf(bean.demographicNo));
 
             try {
                 preventionDS.getMessages(p);
             } catch (Exception dsException) {
-                return false;
+                PreventionData.logUnreadable("encounter prevention rules", demographicNumber);
+                addUnavailableWarning(Dao, url, messages.text("prevention.warningsUnavailable"));
+                return true;
             }
 
             //now we list prevention modules as items
@@ -148,7 +151,6 @@ public class EctDisplayPreventionController extends EctDisplayController {
             ArrayList<HashMap<String, String>> prevList = pdc.getPreventions();
             Map warningTable = p.getWarningMsgs();
 
-            String url = "popupPage(700, 960,'" + winName + "','" + preventionPath + "');return false;";
             // The add/edit gate routes require _prevention w (checked with no demographic, like the
             // gate). Read-only providers keep the list link rather than landing on an error page.
             boolean canWritePrevention = securityInfoManager.hasPrivilege(loggedInInfo, "_prevention", "w", null);
@@ -248,12 +250,7 @@ public class EctDisplayPreventionController extends EctDisplayController {
                 // A prevention read failed (logged by PreventionData). Say so in the panel rather
                 // than list the rows that happened to be read as if they were the whole history,
                 // or leave the panel blank.
-                NavBarDisplayDAO.Item item = NavBarDisplayDAO.Item();
-                item.setTitle(PREFIX_WARNING + messages.text("encounter.LeftNavBar.PreventionUnavailable"));
-                item.setColour(COLOUR_HIGHLIGHT);
-                item.setLinkTitle(messages.text("encounter.LeftNavBar.PreventionUnavailable"));
-                item.setURL(url);
-                Dao.addItem(item);
+                addUnavailableWarning(Dao, url, messages.text("encounter.LeftNavBar.PreventionUnavailable"));
                 PreventionData.logUnreadable("encounter prevention panel", demographicNumber);
                 return true;
             }
@@ -273,6 +270,15 @@ public class EctDisplayPreventionController extends EctDisplayController {
 
             return true;
         }
+    }
+
+    private static void addUnavailableWarning(NavBarDisplayDAO panel, String url, String message) {
+        NavBarDisplayDAO.Item item = NavBarDisplayDAO.Item();
+        item.setTitle(PREFIX_WARNING + message);
+        item.setColour(COLOUR_HIGHLIGHT);
+        item.setLinkTitle(message);
+        item.setURL(url);
+        panel.addItem(item);
     }
 
     /**

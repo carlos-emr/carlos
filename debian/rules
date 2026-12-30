@@ -276,7 +276,8 @@ stage-demo:
 	# Ship the editable training sources and the license matching the generated files.
 	install -d $(STAGE)/$(SHAREDIR)/demo/scripts/ontario-clinic $(STAGE)/$(SHAREDIR)/demo/LICENSES
 	install -m 0644 scripts/ontario-clinic/*.py scripts/ontario-clinic/*.sql scripts/ontario-clinic/*.toml \
-	    scripts/ontario-clinic/requirements.txt scripts/ontario-clinic/browser.js $(STAGE)/$(SHAREDIR)/demo/scripts/ontario-clinic/
+	    scripts/ontario-clinic/requirements.txt scripts/ontario-clinic/requirements-audit.txt \
+	    scripts/ontario-clinic/browser.js $(STAGE)/$(SHAREDIR)/demo/scripts/ontario-clinic/
 	install -m 0644 LICENSES/AGPL-3.0-or-later.txt $(STAGE)/$(SHAREDIR)/demo/LICENSES/
 	install -m 0644 scripts/ontario-clinic/training.toml $(STAGE)/$(SHAREDIR)/demo/REUSE.toml
 	install -d $(STAGE)/$(SHAREDIR)/demo/docs

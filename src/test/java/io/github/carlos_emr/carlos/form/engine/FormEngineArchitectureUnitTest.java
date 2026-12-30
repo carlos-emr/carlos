@@ -77,11 +77,13 @@ class FormEngineArchitectureUnitTest {
     private static final Set<String> WORDS = Set.of("annual");
 
     /**
-     * Exact text that a single class may contain although a form has the same name. Everything else in these classes is checked. The entity of the
-     * billing module for a claim after an injury at work is called WCB, and a letterhead is the sender at the top of any letter.
+     * Exact text that would otherwise match a form name or a forbidden API. Everything else in these classes is checked.
+     * WCB is a billing entity and letterhead is the sender at the top of a letter. The JDK ScopedValue factory creates
+     * a key without looking up or instantiating any class by name.
      */
     private static final Map<String, List<String>> ALLOWED = Map.of(
             "contract/DeclaredContracts.java", List.of("\"directory.letterhead@1\""),
+            "history/ChartOpening.java", List.of("private static final ScopedValue<Request> CURRENT = ScopedValue.newInstance();"),
             "operation/ClaimReportOperation.java", List.of("import io.github.carlos_emr.carlos.entities.WCB;", "var report = new WCB();"),
             "operation/LetterheadOperation.java", List.of("\"consultation_program_letterhead_enabled\""));
 

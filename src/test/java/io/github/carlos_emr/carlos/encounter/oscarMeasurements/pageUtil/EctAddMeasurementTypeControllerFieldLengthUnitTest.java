@@ -6,6 +6,7 @@ package io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil;
 
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.function.Function;
 
@@ -24,6 +25,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -128,6 +130,21 @@ class EctAddMeasurementTypeControllerFieldLengthUnitTest extends CarlosUnitTestB
     }
 
     @ParameterizedTest
+    @CsvSource({
+            "en, Measurement type has been added successfully!",
+            "es, ¡El tipo de medición se agregó exitosamente!",
+            "fr, Le type de mesure a été ajouté avec succès\u00a0!",
+            "pl, Rodzaj pomiaru został pomyślnie dodany!",
+            "pt-BR, O tipo de medição foi adicionado com sucesso!"
+    })
+    void shouldShowTheCompleteConfirmation_inTheUsersLanguage(String language, String expected) throws Exception {
+        var texts = PageRequests.messages(Locale.forLanguageTag(language));
+        assertThat(action.execute(request, Forms.of(EctAddMeasurementTypeForm.class, form), texts))
+                .isEqualTo(EctAddMeasurementTypeController.SUCCESS);
+        assertThat(request.getAttribute("messages")).isEqualTo(List.of(expected));
+    }
+
+    @ParameterizedTest
     @EnumSource(TextField.class)
     void shouldStoreTheWholeValue_whenATextFieldFillsItsColumn(TextField field) throws Exception {
         String value = permittedText(COLUMN_WIDTH);
@@ -136,6 +153,8 @@ class EctAddMeasurementTypeControllerFieldLengthUnitTest extends CarlosUnitTestB
         assertThat(action.execute(request, Forms.of(EctAddMeasurementTypeForm.class, form), messages)).isEqualTo(EctAddMeasurementTypeController.SUCCESS);
 
         assertThat(messages.errors()).isEmpty();
+        assertThat(request.getAttribute("messages"))
+                .isEqualTo(List.of("encounter.oscarMeasurements.AddMeasurementType.successful"));
         ArgumentCaptor<MeasurementType> saved = ArgumentCaptor.forClass(MeasurementType.class);
         verify(dao).persist(saved.capture());
         assertThat(field.stored.apply(saved.getValue())).isEqualTo(value).hasSize(COLUMN_WIDTH);

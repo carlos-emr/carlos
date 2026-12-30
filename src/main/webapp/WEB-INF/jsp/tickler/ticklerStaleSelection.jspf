@@ -27,7 +27,7 @@
     java.util.List<Integer> staleTicklerNos =
             io.github.carlos_emr.carlos.tickler.pageUtil.TicklerRenderedStatus.takeRefused(session);
     if (!staleTicklerNos.isEmpty()) {
-        java.util.ResourceBundle staleBundle = java.util.ResourceBundle.getBundle("oscarResources", request.getLocale());
+        java.util.ResourceBundle staleBundle = io.github.carlos_emr.carlos.utility.LocaleUtils.getBundle(request.getLocale());
         io.github.carlos_emr.carlos.managers.TicklerManager staleTicklerManager =
                 io.github.carlos_emr.carlos.utility.SpringUtils.getBean(io.github.carlos_emr.carlos.managers.TicklerManager.class);
         io.github.carlos_emr.carlos.utility.LoggedInInfo staleLoggedInInfo =

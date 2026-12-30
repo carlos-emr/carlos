@@ -366,7 +366,8 @@ public class PreventionManagerImpl implements Serializable, PreventionManager {
         try {
             appendWarnings(prev, message, this::isPrevDisabled);
         } catch (Exception e) {
-            MiscUtils.getLogger().error("Error", e);
+            MiscUtils.getLogger().error("Failed to evaluate prevention warnings {}", LogSafe.exceptionTrace(e));
+            return "[Prevention=" + PreventionDS.unavailableMessage(loggedInInfo) + "]\n";
         }
         return message.toString();
     }

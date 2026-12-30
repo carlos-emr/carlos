@@ -127,7 +127,9 @@ public class EFormBase {
             encodeUrlHostileFileNameCharacters(html, pointer + output.length(), openingDelimiter, inScript);
             pointer = StringBuilderUtils.indexOfIgnoreCase(html, imageMarker, 0);
         }
-        formHtml = html.toString();
+        // Only the saved-instance constructor sets fdid. Template-based saves share this method.
+        formHtml = fdid == null ? html.toString()
+                : EFormAssetReferences.withoutDuplicateViewerScripts(html.toString(), output);
     }
 
     /** A script element's start tag. A quoted attribute value may hold a {@code >}. */

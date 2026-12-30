@@ -67,10 +67,18 @@ public class OnRaSummaryViewModelAssembler {
             return builder.build();
         }
 
-        String selectedProvider = (proNoParam == null || proNoParam.isEmpty()) ? "all" : proNoParam;
-        builder.raNo(raNoParam).selectedProviderOhip(selectedProvider);
-
-        builder.providerOptions(loadProviderOptions(prep, raNoParam));
+        // Options come from detail rows joined to providers for this RA. Only an
+        // explicit provider submission authorizes the action to merge totals (#7019).
+        List<OnRaSummaryViewModel.ProviderOption> options = loadProviderOptions(prep, raNoParam);
+        builder.raNo(raNoParam).providerOptions(options);
+        if (options.isEmpty()) {
+            return builder.build();
+        }
+        String selectedProvider = proNoParam;
+        if (proNoParam == null || proNoParam.isBlank() || "all".equals(proNoParam.trim())) {
+            selectedProvider = options.getFirst().ohipNo();
+        }
+        builder.selectedProviderOhip(selectedProvider);
 
         List<String> obBillingNos = prep.getRABillingNo4Code(raNoParam, OB_CODES);
         List<String> coBillingNos = prep.getRABillingNo4Code(raNoParam, COLPOSCOPY_CODES);
@@ -99,8 +107,12 @@ public class OnRaSummaryViewModelAssembler {
         List<OnRaSummaryViewModel.ProviderOption> out = new ArrayList<>(raw.size());
         for (Object o : raw) {
             Properties prop = (Properties) o;
+            String ohip = prop.getProperty("providerohip_no", "");
+            if (ohip.isBlank()) {
+                continue;
+            }
             out.add(new OnRaSummaryViewModel.ProviderOption(
-                    prop.getProperty("providerohip_no", ""),
+                    ohip,
                     prop.getProperty("last_name", ""),
                     prop.getProperty("first_name", "")));
         }

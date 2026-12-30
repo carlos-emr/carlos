@@ -127,7 +127,7 @@
 </head>
 <body onload="setfocus()">
 <%
-    ResourceBundle oscarRec = ResourceBundle.getBundle("oscarResources", request.getLocale());
+    ResourceBundle oscarRec = io.github.carlos_emr.carlos.utility.LocaleUtils.getBundle(request.getLocale());
     String jan = oscarRec.getString("share.CalendarPopUp.msgJan");
     String feb = oscarRec.getString("share.CalendarPopUp.msgFeb");
     String mar = oscarRec.getString("share.CalendarPopUp.msgMar");

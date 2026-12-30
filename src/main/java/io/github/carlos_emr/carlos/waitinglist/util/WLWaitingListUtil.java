@@ -51,6 +51,13 @@ public class WLWaitingListUtil {
     /** Serializes all waiting-list updates, including position changes. */
     private static final Object MUTATION_LOCK = new Object();
 
+    /** Keep position allocation serialized through commit when registration owns the transaction. */
+    public static void withMutationLock(Runnable registration) {
+        synchronized (MUTATION_LOCK) {
+            registration.run();
+        }
+    }
+
     /**
      * Why a waiting-list note cannot be saved: it is longer than {@code waitingList.note} holds
      * ({@link WaitingList#validateNoteLength}, counted in Unicode code points). Under the packaged

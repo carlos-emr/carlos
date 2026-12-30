@@ -100,7 +100,8 @@ def inventory(plan, root=ROOT, head="HEAD"):
     for scope, base in plan["baselines"].items():
         for status, path in comparison(root, base, resolved):
             binding = bindings.get(path)
-            production = runtime_path(path)
+            # The development image copies the whole training directory before generating the database.
+            production = runtime_path(path) or path.startswith("scripts/ontario-clinic/")
             if production and binding is None:
                 missing.add(path)
             rows.append({"scope": scope, "base": base, "head": resolved, "status": status, "path": path,

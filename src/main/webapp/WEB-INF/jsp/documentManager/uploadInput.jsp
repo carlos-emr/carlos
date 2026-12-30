@@ -17,11 +17,11 @@
     built from fields of the form (function, functionid, doctype). They are gone
     if the body could not be read, and the page is blank.
 --%><%@ page contentType="text/html;charset=UTF-8" session="false"
-%><%@ page import="java.util.Collection" %><%@ page import="java.util.ResourceBundle"
+%><%@ page import="java.util.Collection" %><%@ page import="io.github.carlos_emr.carlos.utility.LocaleUtils"
 %><%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %><%
     Collection<String> uploadErrors = (Collection<String>) request.getAttribute("actionErrors");
     String message = (uploadErrors == null || uploadErrors.isEmpty())
-            ? ResourceBundle.getBundle("oscarResources").getString("dms.error.uploadError")
+            ? LocaleUtils.getBundle().getString("dms.error.uploadError")
             : String.join(" ", uploadErrors);
 
     if ("html5MultiUpload".equals(request.getParameter("method"))) {

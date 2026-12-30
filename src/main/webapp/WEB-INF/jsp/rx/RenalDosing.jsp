@@ -91,7 +91,6 @@
 
     Date wtDate = null;
     boolean invalidInput = age < 0;
-    boolean undatedCreatinine = false;
     if (measurementHash != null && measurementHash.get("value") != null) {
         weight = RenalDosingInput.weightKilograms((String) measurementHash.get("value"),
                 (String) measurementHash.get("measuringInstruction"));
@@ -112,37 +111,13 @@
     }
 
 
-    double sCr = -1;
-    Date sCrDate = null;
-
-    List labs = CommonLabTestValues.findValuesForTest("CML", Integer.valueOf(demographicNo), "CREATININE");
-    if (labs != null && labs.size() > 0) {
-
-        // CML rows are already ordered by their typed date, with unusable undated rows first.
-        java.util.Map hash = (java.util.Map) labs.get(0);
-        String sCrStr = (String) hash.get("result");
-        sCrDate = (Date) hash.get("collDateDate");
-        undatedCreatinine = sCrDate == null;
-        invalidInput |= undatedCreatinine;
-        sCr = RenalDosingInput.creatinineMicromoles(sCrStr, (String) hash.get("units"));
-    }
-
-
-//Use value with the latest Date
-/////////
-    if (sCrDate == null && measurementsCrDate != null) {  // If there is no lab value, go with measurement value
-        sCr = measurementsCr;
-        sCrDate = measurementsCrDate;
-    } else if (sCrDate != null && measurementsCrDate != null && sCrDate.before(measurementsCrDate)) {  //if both measurement and lab are present go with later
-        sCr = measurementsCr;
-        sCrDate = measurementsCrDate;
-    }
-
-
-//////
-    // Validate the selected source, retaining its date even when unusable: an older
-    // valid lab must not silently override a newer invalid measurement.
-    invalidInput |= sCrDate != null && !Double.isFinite(sCr);
+    RenalDosingInput.Creatinine creatinine = RenalDosingInput.selectCreatinine(
+            CommonLabTestValues.findValuesForTest("CML", Integer.valueOf(demographicNo), "CREATININE"),
+            measurementsCr, measurementsCrDate);
+    double sCr = creatinine.micromoles();
+    Date sCrDate = creatinine.date();
+    boolean undatedCreatinine = creatinine.hasUndatedLab();
+    invalidInput |= creatinine.blocksHighlighting();
     if (invalidInput) {
         // Keep the N/A panel and Refresh link in the refusal response so a correction
         // can be reread without retaining a previously highlighted recommendation.

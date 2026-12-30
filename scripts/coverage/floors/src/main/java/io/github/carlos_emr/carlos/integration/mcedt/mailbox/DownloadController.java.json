@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/mailbox/DownloadController.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 264,
+    "executableLines": 270,
     "lines": 94.73684210526316,
     "instructions": 97.3913043478261,
     "branches": 83.33333333333333,
-    "sourceBlob": "fcf904450c2f203d506b5f7bfbd7c867d0b4afd7"
+    "sourceBlob": "e5d38c44143e91688dd26151165dab34e171857b"
   },
-  "evidenceSha256": "166ed592762c6b6035147e122e27d845322bc01068feabac8473f262e0410b60"
+  "evidenceSha256": "7e780ba30b1d5313dfba520bbc4475ef98720ad3981e121523285bb252c704d1"
 }

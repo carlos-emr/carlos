@@ -44,7 +44,7 @@
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%
     String reportId = request.getParameter("id") != null ? request.getParameter("id") : "0";
-    ResourceBundle bundle = ResourceBundle.getBundle("oscarResources", request.getLocale());
+    ResourceBundle bundle = io.github.carlos_emr.carlos.utility.LocaleUtils.getBundle(request.getLocale());
     String submitAdd = bundle.getString("global.btnAdd");
     String submitUpdate = bundle.getString("report.reportFormCaption.button.update");
     String tableName = request.getParameter("tableName") != null ? request.getParameter("tableName") : "";

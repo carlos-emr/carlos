@@ -62,8 +62,11 @@ async function withEditor(setup, run) {
       const html = (body) => route.fulfill({ contentType: 'text/html', body });
       requests.push(url.pathname + url.search);
       if (name === 'letter') {
+        const initialise = `<script src="editor.js"></script>
+          <script>cfg_layout = '${setup.headEditor ? '[attach]' : ''}[edit-area]'; cfg_isrc = '../eform/displayImage.do?imagefile=';
+            cfg_filesrc = cfg_isrc; insertEditControl();</script>`;
         return html(`<!DOCTYPE html><html><head>${Object.keys(scripts).slice(0, 4)
-          .map((file) => `<script src="${file}"></script>`).join('')}</head><body>
+          .map((file) => `<script src="${file}"></script>`).join('')}${setup.headEditor ? initialise : ''}</head><body>
           <form name="RichTextLetter" action="/carlos/eform/addEForm?demographic_no=17" method="post">
           <input type="hidden" id="demographicNo" value="17"><input id="subject" name="subject">
           <input id="referral_name" onkeyup="consultantSearch(this.value)"><div id="tempBin"></div>
@@ -71,9 +74,7 @@ async function withEditor(setup, run) {
           <textarea id="Letter" name="Letter" hidden>${escapeHtml(escapeHtml(letter))}</textarea>
           <select id="template"><option value="">Templates</option></select>
           <script>var ImgArray = []; window.maximize = () => {}; window.updateAttached = () => {}; window.setDirtyFlag = () => {};</script>
-          <script src="editor.js"></script>
-          <script>cfg_layout = '[edit-area]'; cfg_isrc = '../eform/displayImage.do?imagefile=';
-            cfg_filesrc = cfg_isrc; insertEditControl();</script></form></body></html>`);
+          ${setup.headEditor ? '<div id="edit-controllers"></div>' : initialise}</form></body></html>`);
       }
       if (scripts[name]) {
         return route.fulfill({ contentType: 'text/javascript', body: fs.readFileSync(web + scripts[name]) });
@@ -130,6 +131,13 @@ async function withEditor(setup, run) {
     await page.close();
   }
 }
+
+test('an imported head initializer mounts the editor and paperclip inside the letter', async () => {
+  await withEditor({ headEditor: true }, async ({ page }) => {
+    assert.ok(await page.locator('#edit-controllers #edit').isVisible());
+    assert.equal(await page.locator('#edit-controllers [title="Attach"]').count(), 1);
+  });
+});
 
 const CLOSING = { 'closing.rtl': '<p>FAKE letter</p>##_ClosingSalutation##', 'plain.rtl': '<p>FAKE note</p>' };
 

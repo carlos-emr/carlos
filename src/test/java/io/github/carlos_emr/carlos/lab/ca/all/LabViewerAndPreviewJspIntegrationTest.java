@@ -4,6 +4,7 @@
  */
 package io.github.carlos_emr.carlos.lab.ca.all;
 
+import io.github.carlos_emr.carlos.commn.model.Tickler;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.Factory;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandler;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.PathL7EmbeddedDocumentMessage;
@@ -64,6 +65,44 @@ class LabViewerAndPreviewJspIntegrationTest {
             + "OBR|1||FAKE1|CHEM^Synthetic panel|||20260310080000\r"
             + "OBX|1|NM|K^Potassium||6.9|mmol/L|3.5-5.0|HH|||F\r";
 
+    @ParameterizedTest
+    @MethodSource("requisitions")
+    void shouldShowReportAndOnlyAvailableRequisition_whenLinksVary(Integer[] requests, String rowId, String requestId) throws Exception {
+        int lab = pages.store("HL7", PLAIN);
+        pages.requisitions("hl7TextMessage", lab, requests);
+
+        Document viewer = pages.viewer(lab);
+        Document preview = pages.preview(lab);
+        assertThat(viewer.text()).contains("Potassium", "6.9");
+        assertThat(preview.text()).contains("Potassium", "6.9");
+        assertRequisition(viewer, lab, rowId, requestId);
+        // Reader View and CML have always left the number blank for an explicit zero.
+        String number = "0".equals(requestId) ? "" : requestId;
+        assertRequisition(preview, lab, rowId, number);
+        int cmlLab = lab + 10000;
+        pages.requisitions("labPatientPhysicianInfo", cmlLab, requests);
+        Document cml = pages.cml(cmlLab);
+        assertThat(cml.text()).contains("FAKE-CML");
+        assertRequisition(cml, cmlLab, rowId, number);
+    }
+
+    private static Stream<Arguments> requisitions() {
+        return Stream.of(
+                Arguments.of(new Integer[] {}, "", ""),
+                Arguments.of(new Integer[] {null}, "", ""),
+                Arguments.of(new Integer[] {0}, "41", "0"),
+                Arguments.of(new Integer[] {5}, "41", "5"),
+                Arguments.of(new Integer[] {null, 5}, "42", "5"),
+                Arguments.of(new Integer[] {5, null}, "41", "5"),
+                Arguments.of(new Integer[] {3, 5, null}, "42", "5"));
+    }
+
+    private static void assertRequisition(Document page, int lab, String rowId, String number) {
+        Element button = page.expectFirst("input[title='Link to Requisition']");
+        assertThat(button.val()).isEqualTo("Req# " + number);
+        assertThat(button.attr("onclick")).isEqualTo("linkreq('" + lab + "','" + rowId + "');");
+    }
+
     @Test
     void shouldFindTheOwnComment_whenPractitionerNumberDiffersFromProviderNumber() throws Exception {
         int lab = pages.store("HL7", PLAIN);
@@ -85,6 +124,23 @@ class LabViewerAndPreviewJspIntegrationTest {
         String script = pages.preview(lab, "101").select("script").stream()
                 .flatMap(element -> element.dataNodes().stream()).map(DataNode::getWholeData).collect(joining());
         assertThat(script.contains("labCommentProviderNo = '" + LabReportPages.PROVIDER + "';")).isTrue();
+    }
+
+    @Test
+    void shouldShowTheSameLinkedTicklersOnce_whenPreviewingOrComparingACorrection() throws Exception {
+        int earlier = pages.store("HL7", PLAIN);
+        int current = pages.store("HL7", PLAIN.replace("6.9", "5.9"));
+        int unrelated = pages.store("HL7", PLAIN.replace("FAKE1", "FAKE10"));
+        Tickler followUp = new Tickler();
+        followUp.setMessage("FAKE follow-up <review>");
+        pages.linkVersions(earlier, current, List.of(followUp));
+
+        // Even an explicit comparison cannot add a report to the tickler lookup.
+        for (Document page : List.of(pages.preview(current), pages.viewer(current),
+                pages.comparison(current, earlier + "," + current + "," + unrelated))) {
+            assertThat(page.select("#ticklerDisplay td[colspan=4]").eachText())
+                    .containsExactly("FAKE follow-up <review>");
+        }
     }
 
     @Test
@@ -150,6 +206,20 @@ class LabViewerAndPreviewJspIntegrationTest {
             if (!"MDS".equals(type)) {
                 assertThat(cell(page, "Potassium", 2)).isEqualTo("4.1");
             }
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"LAB, NM|K^Potassium||4.1|mmol/L, 4.1", "PTH, TX|||FAKE findings, FAKE findings"})
+    void shouldShowTheMeditechConsentNotice_besideTheResultInViewerAndPreview(String application, String row,
+                                                                            String value) throws Exception {
+        String message = narrative(application, "TEST^FAKE report") + "OBX|1|" + row + "||||||F|||20261001110000\r";
+        int lab = pages.store("MEDITECH", message.replace("\rOBR|", "\rZPD|||Y\rOBR|"));
+
+        for (Document page : List.of(pages.viewer(lab), pages.preview(lab))) {
+            var marks = page.select("a[title='Do Not Disclose Without Explicit Patient Consent']");
+            assertThat(marks.eachText()).containsExactly("(BLOCKED)");
+            assertThat(marks.first().parent().text()).contains(value);
         }
     }
 

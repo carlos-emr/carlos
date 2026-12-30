@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/eform/actions/EFormMeasurement.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 38,
+    "lines": 94.73684210526316,
+    "instructions": 95.83333333333333,
+    "branches": 80.55555555555556,
+    "sourceBlob": "ee3d1f5abc666dd23823116564961c23e346758b"
+  },
+  "evidenceSha256": "7e780ba30b1d5313dfba520bbc4475ef98720ad3981e121523285bb252c704d1"
+}

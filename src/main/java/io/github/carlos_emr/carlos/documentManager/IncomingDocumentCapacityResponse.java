@@ -304,6 +304,11 @@ public final class IncomingDocumentCapacityResponse {
         filingFieldRefused(request, response, "descriptionTooLong", "dms.error.descriptionTooLong");
     }
 
+    /** The selected type is missing or no longer available for new filings. */
+    public static void filingDocumentTypeInvalid(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        filingFieldRefused(request, response, "documentTypeInvalid", "dms.error.documentTypeInvalid");
+    }
+
     /** The typed observation date is missing or is not a calendar day. */
     public static void filingObservationDateInvalid(HttpServletRequest request, HttpServletResponse response) throws IOException {
         filingFieldRefused(request, response, "observationDateInvalid", "dms.error.observationDateInvalid");

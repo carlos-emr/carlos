@@ -237,7 +237,7 @@
         <title><fmt:message key="tickler.ticklerAdd.title"/></title>
 
         <%
-            java.util.ResourceBundle oscarBundle = java.util.ResourceBundle.getBundle("oscarResources", request.getLocale());
+            java.util.ResourceBundle oscarBundle = io.github.carlos_emr.carlos.utility.LocaleUtils.getBundle(request.getLocale());
             // Keep submitted priority identities stable while retaining legacy localized opener values.
             for (String stablePriority : new String[]{"High", "Normal", "Low"}) {
                 if (priority.equalsIgnoreCase(stablePriority) || priority.equals(oscarBundle.getString(

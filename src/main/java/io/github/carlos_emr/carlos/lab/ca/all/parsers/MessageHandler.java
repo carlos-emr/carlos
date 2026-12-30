@@ -30,6 +30,7 @@
 
 package io.github.carlos_emr.carlos.lab.ca.all.parsers;
 
+import io.github.carlos_emr.carlos.lab.ca.all.util.ObservationTime;
 import java.time.Instant;
 import java.util.ArrayList;
 
@@ -213,6 +214,19 @@ public interface MessageHandler {
             case "L", "LL", "<", "LOW" -> "L";
             default -> isAbnormalFlag(flag) || handler.isOBXAbnormal(order, observation) ? "A" : "U";
         };
+    }
+
+    /**
+     * Use the same collection time for filing and history. Excelleris sends the specimen
+     * collection in OBR-7 and completion in OBX-14, which can be days later.
+     */
+    static String measurementTime(MessageHandler handler, int order, int result) {
+        String collected = switch (handler) {
+            case PATHL7Handler bc -> bc.getObservationDate(order);
+            case ExcellerisOntarioHandler on -> on.getObservationDate(order);
+            default -> null;
+        };
+        return ObservationTime.parse(collected) != null ? collected : handler.getTimeStamp(order, result);
     }
 
     /** Reports can retain a historical observation after a subsequent delivery replaces it on the chart. */
@@ -426,7 +440,7 @@ public interface MessageHandler {
 
     /**
      * Whether an observation belongs to the test of the row before it, so that a view which names a test once
-     * leaves the name of this row out. Without a code only the name tells two tests apart.
+     * leaves the name of this row out. Different tests can share a local code, so compare their names too.
      *
      * @param unnamed what the view calls a result that has neither name nor code
      */
@@ -434,7 +448,7 @@ public interface MessageHandler {
         if (j == 0) return false;
         String code = handler.getOBXCode(i, j);
         return code.equalsIgnoreCase(handler.getOBXCode(i, j - 1))
-                && (!code.isBlank() || displayName(handler, i, j, unnamed).equals(displayName(handler, i, j - 1, unnamed)));
+                && displayName(handler, i, j, unnamed).equals(displayName(handler, i, j - 1, unnamed));
     }
 
     /**

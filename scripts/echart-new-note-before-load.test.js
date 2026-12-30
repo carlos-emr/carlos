@@ -323,3 +323,21 @@ test('Load All Notes asks for nothing more when the chart has no notes', async (
   assert.deepEqual(opened.errors, []);
   await opened.page.close();
 });
+
+test('a truncated 200 with a parseable batch marker inserts nothing and Retry loads the complete batch', async () => {
+  // The browser closes the marker div even if the JSP failed while writing its contents.
+  const partial = firstNotes().slice(0, firstNotes().lastIndexOf('</div>'));
+  const opened = await chart([{body: partial + '<p>FAKE error page</p>'}, LOADED]);
+  try {
+    await opened.failure.waitFor();
+    assert.equal(await opened.page.locator('#encMainDiv .note').count(), 0);
+    await opened.retry.click();
+    await opened.editors.waitFor();
+    assert.deepEqual(opened.asked(), ['0/20', '0/20']);
+    assert.equal(await opened.page.locator('#txt501').count(), 1);
+    assert.equal(await opened.failure.isVisible(), false);
+    assert.deepEqual(opened.errors, []);
+  } finally {
+    await opened.page.close();
+  }
+});

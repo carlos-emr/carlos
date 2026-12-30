@@ -30,15 +30,34 @@ import org.junit.jupiter.api.Tag;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** Pins the historical numeric-count semantics of the inbox result conversion. */
+/** Covers the conversion from inbox items to lab results. */
 @Tag("unit")
 class InboxResponseUnitTest extends CarlosUnitTestBase {
+
+    @ParameterizedTest
+    @CsvSource({"HL7,F,true", "HL7,C,true", "HL7,complete,true", "HL7,Completed,true",
+            "HL7,corrected,true", "HL7,Corrected,true", "HL7,Completed/Corrected,true",
+            "HL7,Pending/Corrected,false", "HL7,Partial,false", "HL7,Preliminary,false",
+            "HL7,deleted,false", "HL7,X,false", "HL7,,false", "HL7,unknown,false",
+            "HRM,,true", "DOC,Completed,false", "DOC,F,true"})
+    void shouldRespectReportStatusAndSource_whenConvertingInboxItems(String type, String status, boolean expectedFinal) {
+        var response = responseWithCount("1");
+        var item = response.getInboxItems().getFirst();
+        item.getId().setLabType(type);
+        item.setReportStatus(status);
+
+        var result = response.getLabResultData(null).getFirst();
+
+        assertThat(result.reportStatus).isEqualTo(status);
+        assertThat(result.isFinal()).isEqualTo(expectedFinal);
+    }
 
     @ParameterizedTest
     @MethodSource("resultCounts")

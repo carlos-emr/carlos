@@ -33,6 +33,14 @@ import com.google.common.base.Ascii;
 import java.io.Serializable;
 import io.github.carlos_emr.carlos.mds.data.MDSSegmentData;
 import java.math.BigInteger;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeFormatterBuilder;
+import java.time.format.DateTimeParseException;
+import java.time.format.ResolverStyle;
+import java.time.temporal.ChronoField;
 import java.util.regex.Pattern;
 import java.util.*;
 
@@ -66,6 +74,42 @@ import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 public class CommonLabTestValues {
 
     private static Logger logger = MiscUtils.getLogger();
+
+    // Pin the legacy two-digit year window so a stored observation never changes century on reread.
+    private static final DateTimeFormatter CML_DASHED = cmlDateFormat("dd-MMM-");
+    private static final DateTimeFormatter CML_SPACED = cmlDateFormat("dd MMM ");
+    private static final DateTimeFormatter CML_TIMESTAMP = DateTimeFormatter
+            .ofPattern("uuuu-MM-dd HH:mm:ss", Locale.ROOT).withResolverStyle(ResolverStyle.STRICT);
+
+    private static DateTimeFormatter cmlDateFormat(String prefix) {
+        return new DateTimeFormatterBuilder().parseCaseInsensitive().appendPattern(prefix)
+                .appendValueReduced(ChronoField.YEAR, 2, 2, 1950)
+                .toFormatter(Locale.ENGLISH).withResolverStyle(ResolverStyle.STRICT);
+    }
+
+    /** The CML B record carries a local collection date or time. Never infer a missing date. */
+    private static Date parseCmlCollectionDate(String raw) {
+        if (raw == null) {
+            return null;
+        }
+        String value = raw.strip();
+        try {
+            LocalDateTime collected = switch (value.length()) {
+                case 9 -> LocalDate.parse(value, value.charAt(2) == '-' ? CML_DASHED : CML_SPACED).atStartOfDay();
+                case 10 -> LocalDate.parse(value, DateTimeFormatter.ISO_LOCAL_DATE).atStartOfDay();
+                case 19 -> LocalDateTime.parse(value, CML_TIMESTAMP);
+                default -> null;
+            };
+            if (collected == null || collected.getYear() < 1) {
+                return null;
+            }
+            var zoned = collected.atZone(ZoneId.systemDefault());
+            // A local time inside a daylight-saving gap would otherwise be shifted forward.
+            return zoned.toLocalDateTime().equals(collected) ? Date.from(zoned.toInstant()) : null;
+        } catch (DateTimeParseException _) {
+            return null;
+        }
+    }
 
     private CommonLabTestValues() {
         // prevent instantiation
@@ -189,14 +233,17 @@ public class CommonLabTestValues {
         PatientLabRoutingDao dao = SpringUtils.getBean(PatientLabRoutingDao.class);
         for (PatientLabRouting p : dao.findByDemographicAndLabType(ConversionUtils.fromIntString(demographic), "HL7")) {
             MessageHandler h = Factory.getHandler("" + p.getLabNo());
+            if (h == null) continue;
             for (int i = 0; i < h.getOBRCount(); i++) {
                 for (int j = 0; j < h.getOBXCount(i); j++) {
 
                     String status = h.getOBXResultStatus(i, j);
                     if (status.equals("DNS") || status.equals("P") || status.equals("Pending")) continue;
 
+                    String name = MessageHandler.displayName(h, i, j, "");
+                    if (name.isBlank()) continue;
                     Hashtable<String, Serializable> t = new Hashtable<String, Serializable>();
-                    t.put("testName", h.getOBXName(i, j));
+                    t.put("testName", name);
                     t.put("labType", "HL7");
                     t.put("title", ""); //TODO... not sure what title should be
                     t.put("identCode", h.getOBXIdentifier(i, j));
@@ -286,12 +333,17 @@ public class CommonLabTestValues {
     }
 
     public static ArrayList<Map<String, Serializable>> findValuesForTest(String labType, Integer demographicNo, String testName, String identCode) {
+        return findTestHistory(labType, demographicNo, testName, identCode).values();
+    }
+
+    /** Returns the selected readings and any indication that the history is incomplete. */
+    public static TestHistory findTestHistory(String labType, Integer demographicNo, String testName, String identCode) {
+        if ("HL7".equals(labType)) {
+            return hl7History(demographicNo, testName, identCode == null ? null : identCode.replace("_amp_", "&"));
+        }
         HashMap<String, Serializable> accessionMap = new HashMap<String, Serializable>();
         LinkedHashMap<String, Map<String, Serializable>> labMap = new LinkedHashMap<String, Map<String, Serializable>>();
         ArrayList<Map<String, Serializable>> labList = new ArrayList<Map<String, Serializable>>();
-        if (identCode != null) {
-            identCode = identCode.replace("_amp_", "&");
-        }
 
         if (labType != null && labType.equals("CML")) {
             // LabTestResultsDao daos = SpringUtils.getBean(LabTestResultsDao.class);
@@ -311,7 +363,7 @@ public class CommonLabTestValues {
                 String accessionNum = lfp.getAccessionNum();
 
                 Date dateA = (Date) accessionMap.get(accessionNum);
-                Date dateB = collDate == null ? null : UtilDateUtilities.getDateFromString(collDate, "dd-MMM-yy");
+                Date dateB = parseCmlCollectionDate(collDate);
                 if (dateB == null || dateA == null || dateA.before(dateB)) {
                     int monthsBetween = 0;
                     if (dateA != null && dateB != null) {
@@ -340,7 +392,7 @@ public class CommonLabTestValues {
             labList.sort(java.util.Comparator.comparing(
                     row -> (Date) row.get("collDateDate"),
                     java.util.Comparator.nullsFirst(java.util.Comparator.reverseOrder())));
-            return labList;
+            return new TestHistory(labList, false);
         } else if (labType != null && labType.equals("MDS")) {
             labList.addAll(mdsValues(demographicNo, testName));
         } else if (labType != null && labType.equals("BCP")) {
@@ -393,63 +445,86 @@ public class CommonLabTestValues {
                 }
             }
             labList.addAll(labMap.values());
+        }
+        labList.sort(NEWEST_FIRST);
+        return new TestHistory(labList, false);
+    }
 
-        } else if (labType != null && labType.equals("HL7")) {
-            MeasurementDao dao = SpringUtils.getBean(MeasurementDao.class);
-            // Results sent without a test code all share the empty code: only the name tells their tests apart.
-            String onlyName = identCode != null && identCode.isBlank() ? Objects.toString(testName, "").trim() : null;
-            if (onlyName != null && onlyName.isEmpty()) return labList;
+    private static final Comparator<Map<String, Serializable>> NEWEST_FIRST = Comparator.comparing(
+            row -> ObservationTime.parse((String) row.get("collDate")),
+            Comparator.nullsLast(Comparator.reverseOrder()));
 
-            for (Object lNo : dao.findLabNumbers(demographicNo == null ? 0 : demographicNo, identCode)) {
-                String lab_no = String.valueOf(lNo);
+    /**
+     * A reused code can produce a partial history. Keep that warning separate from
+     * the readings so it can never be plotted or counted as an observation.
+     */
+    public record TestHistory(ArrayList<Map<String, Serializable>> values, boolean hasUnmatchedResults) { }
 
-                MessageHandler handler = Factory.getHandler(lab_no);
-                boolean includeAll = handler instanceof io.github.carlos_emr.carlos.lab.ca.all.parsers.GDMLHandler;
-                boolean found = false;
-                int i = 0;
-                while (i < handler.getOBRCount() && (!found || includeAll)) {
-                    for (int j = 0; j < handler.getOBXCount(i); j++) {
-                        if (handler.getOBXIdentifier(i, j).equals(identCode)
-                                && (onlyName == null || onlyName.equals(Objects.toString(handler.getOBXName(i, j), "").trim()))
-                                && MessageHandler.isCurrentMeasurement(handler, i, j)) {
+    private static TestHistory hl7History(Integer demographicNo, String testName, String identifier) {
+        var values = new ArrayList<Map<String, Serializable>>();
+        String requested = Objects.toString(testName, "").trim();
+        if (identifier == null || requested.isEmpty()) {
+            return new TestHistory(values, true);
+        }
 
-                            String result = handler.getOBXResult(i, j);
+        MeasurementDao dao = SpringUtils.getBean(MeasurementDao.class);
+        boolean unmatched = false;
+        for (Object lab : dao.findLabNumbers(demographicNo == null ? 0 : demographicNo, identifier)) {
+            String labNo = String.valueOf(lab);
+            MessageHandler handler = Factory.getHandler(labNo);
+            if (handler == null) {
+                unmatched = true;
+                continue;
+            }
+            for (int i = 0; i < handler.getOBRCount(); i++) {
+                for (int j = 0; j < handler.getOBXCount(i); j++) {
+                    if (!identifier.equals(handler.getOBXIdentifier(i, j))
+                            || !MessageHandler.isCurrentMeasurement(handler, i, j)) continue;
 
-                            // only add measurements with actual results
-                            if (result != null && !result.isEmpty()) {
-                                Map<String, Serializable> h = new HashMap<>();
-                                h.put("testName", testName);
-                                String flag = handler.getOBXAbnormalFlag(i, j);
-                                h.put("abn", flag);
-                                h.put("measurementFlag", MessageHandler.measurementFlag(handler, i, j, flag));
-                                h.put("result", result);
-                                h.put("range", handler.getOBXReferenceRange(i, j));
-                                h.put("units", handler.getOBXUnits(i, j));
-                                h.put("lab_no", lab_no);
+                    String result = handler.getOBXResult(i, j);
+                    if (result == null || result.isBlank() || "DNR".equals(result)
+                            || "DNS".equals(handler.getOBXResultStatus(i, j))) continue;
 
-                                String collDate = includeAll ? handler.getTimeStamp(i, j) : handler.getServiceDate();
-                                if (collDate == null || collDate.isEmpty()) {
-                                    collDate = includeAll ? handler.getServiceDate() : handler.getTimeStamp(i, j);
-                                }
-                                h.put("collDate", collDate);
-                                labList.add(h);
-                                found = true;
-                                if (!includeAll) break;
-                            }
-
-                        }
+                    // Use the viewer's code fallback for code-only rows, never its localized unnamed placeholder.
+                    String name = MessageHandler.displayName(handler, i, j, "");
+                    if (!matchesTest(requested, name, identifier)) {
+                        unmatched |= !identifier.isBlank();
+                        continue;
                     }
-                    i++;
+                    values.add(hl7Reading(handler, i, j, labNo, name, result));
                 }
             }
-
-
         }
-        labList.sort(Comparator.comparing(
-                row -> ObservationTime.parse((String) row.get("collDate")),
-                Comparator.nullsLast(Comparator.reverseOrder())));
+        values.sort(NEWEST_FIRST);
+        return new TestHistory(values, unmatched);
+    }
 
-        return labList;
+    private static boolean matchesTest(String requested, String name, String identifier) {
+        if (requested.equals(name)) return true;
+        // MEDITECH reports e.g. "NEUTROPHILS #" with and without " - AUTO".
+        // Only recognize this suffix on coded tests. Both names are already decoded (K+ is literal).
+        return !identifier.isBlank() && !name.isBlank()
+                && (isAutoVariant(requested, name) || isAutoVariant(name, requested));
+    }
+
+    private static boolean isAutoVariant(String name, String base) {
+        return name.startsWith(base) && Ascii.equalsIgnoreCase(name.substring(base.length()), " - Auto");
+    }
+
+    private static Map<String, Serializable> hl7Reading(MessageHandler handler, int i, int j,
+                                                         String labNo, String name, String result) {
+        Map<String, Serializable> row = new HashMap<>();
+        row.put("testName", name);
+        String flag = handler.getOBXAbnormalFlag(i, j);
+        row.put("abn", flag);
+        row.put("measurementFlag", MessageHandler.measurementFlag(handler, i, j, flag));
+        row.put("result", result);
+        row.put("range", handler.getOBXReferenceRange(i, j));
+        row.put("units", handler.getOBXUnits(i, j));
+        row.put("lab_no", labNo);
+        String time = MessageHandler.measurementTime(handler, i, j);
+        row.put("collDate", time == null || time.isBlank() ? handler.getServiceDate() : time);
+        return row;
     }
 
     // The first two fields identify the client and accession. Only an explicit
@@ -561,7 +636,7 @@ public class CommonLabTestValues {
             String description = ensureNonNull(ltr.getDescription());
             String accession = ensureNonNull(lpp.getAccessionNum());
 
-            String collDate = parseDate(lpp.getCollectionDate());
+            String collDate = ConversionUtils.toDateString(parseCmlCollectionDate(lpp.getCollectionDate()));
 
             Hashtable<String, Serializable> h = new Hashtable<String, Serializable>();
             h.put("id", id);
@@ -616,15 +691,6 @@ public class CommonLabTestValues {
         }
 
         return labList;
-    }
-
-    private static String parseDate(String date) {
-        Date collDateAsDate = ConversionUtils.fromDateString(date, "dd-MMM-yy");
-        String collDate = "";
-        if (collDateAsDate != null) {
-            collDate = ConversionUtils.toDateString(collDateAsDate);
-        }
-        return collDate;
     }
 
     private static String ensureNonNull(String str) {

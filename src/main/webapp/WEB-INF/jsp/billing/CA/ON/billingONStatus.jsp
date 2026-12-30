@@ -159,40 +159,34 @@
             }
         </script>
         <script>
-            var xmlHttp;
-
-            function createXMLHttpRequest() {
-                if (window.ActiveXObject) {
-                    xmlHttp = new ActiveXObject("Microsoft.XMLHTTP");
-                } else if (window.XMLHttpRequest) {
-                    xmlHttp = new XMLHttpRequest();
-                }
-            }
-
-            var ajaxFieldId;
-
             function startRequest(idNum) {
-                ajaxFieldId = idNum;
-                createXMLHttpRequest();
-                xmlHttp.onreadystatechange = handleStateChange;
-                var val = 'N';
-                if (document.getElementById('status' + idNum).checked) {
-                    //alert(('status'+idNum) + document.getElementById('status'+idNum).checked);
-                    val = 'Y';
-                }
-                xmlHttp.open("POST", "${pageContext.request.contextPath}/billing/CA/ON/BillingONStatusERUpdateStatus", true);
-                xmlHttp.setRequestHeader("Content-Type", "application/x-www-form-urlencoded");
-                xmlHttp.send("id=" + encodeURIComponent(idNum) + "&val=" + encodeURIComponent(val));
-            }
+                var box = document.getElementById('status' + idNum);
+                if (box.disabled) return;
+                var checked = box.checked;
+                box.disabled = true;
 
-            function handleStateChange() {
-                if (xmlHttp.readyState == 4) {
-                    //alert(xmlHttp.status + "0 :go 2" + xmlHttp.responseText);
-                    //document.getElementById(ajaxFieldId).innerHTML = xmlHttp.responseText;
-                    if (xmlHttp.status == 200) {
-                        //alert("go 3" + xmlHttp.responseText);
-                        document.getElementById(ajaxFieldId).textContent = xmlHttp.responseText;
-                    }
+                function failed() {
+                    box.checked = !checked;
+                    box.disabled = false;
+                    alert('Could not confirm the status update. Reload the report to check the saved status.');
+                }
+
+                try {
+                    var request = new XMLHttpRequest();
+                    request.open("POST", "${pageContext.request.contextPath}/billing/CA/ON/BillingONStatusERUpdateStatus", true);
+                    request.setRequestHeader("Content-Type", "application/x-www-form-urlencoded");
+                    request.timeout = 30000;
+                    request.onerror = request.onabort = request.ontimeout = failed;
+                    request.onload = function () {
+                        if (request.status === 200 && request.responseText === (checked ? 'checked' : 'uncheck')) {
+                            box.disabled = false;
+                        } else {
+                            failed();
+                        }
+                    };
+                    request.send("id=" + encodeURIComponent(idNum) + "&val=" + (checked ? 'Y' : 'N'));
+                } catch (error) {
+                    failed();
                 }
             }
 

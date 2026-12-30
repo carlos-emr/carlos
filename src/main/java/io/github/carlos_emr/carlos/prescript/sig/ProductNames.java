@@ -124,6 +124,10 @@ final class ProductNames {
      * @return SigTokens the direction without them
      */
     SigTokens removedFrom(SigTokens tokens) {
+        String conflict = ProductCatalogue.conflict(tokens, wholeNames);
+        if (!conflict.isEmpty()) {
+            return tokens.withProductConflict(conflict);
+        }
         List<SigToken> kept = new ArrayList<>(tokens.size());
         int i = 0;
         while (i < tokens.size()) {

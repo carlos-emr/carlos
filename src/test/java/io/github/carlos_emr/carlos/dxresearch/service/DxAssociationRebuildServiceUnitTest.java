@@ -20,11 +20,17 @@ import io.github.carlos_emr.carlos.casemgmt.dao.IssueDAO;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementIssue;
 import io.github.carlos_emr.carlos.casemgmt.model.Issue;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
+import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManagerImpl;
 import io.github.carlos_emr.carlos.commn.dao.DxDao;
 import io.github.carlos_emr.carlos.commn.dao.DxresearchDAO;
 import io.github.carlos_emr.carlos.commn.model.DxAssociation;
+import io.github.carlos_emr.carlos.commn.model.Dxresearch;
+import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.mockito.MockedStatic;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -67,9 +73,16 @@ class DxAssociationRebuildServiceUnitTest {
     private LoggedInInfo admin;
     private PlatformTransactionManager transactions;
     private DxAssociationRebuildService service;
+    private MockedStatic<LogAction> audit;
+
+    @AfterEach
+    void closeAuditMock() {
+        audit.close();
+    }
 
     @BeforeEach
     void setUp() {
+        audit = org.mockito.Mockito.mockStatic(LogAction.class);
         issues = mock(CaseManagementIssueDAO.class);
         issueDao = mock(IssueDAO.class);
         dxDao = mock(DxDao.class);
@@ -92,6 +105,8 @@ class DxAssociationRebuildServiceUnitTest {
 
         assertThat(service.rebuildAssociatedDiagnoses(admin)).isEqualTo(1);
 
+        audit.verify(() -> LogAction.addLogStrict(admin, LogConst.UPDATE, "DxResearch", null, null,
+                "rebuild associations matchedIssues=1"));
         InOrder order = inOrder(transactions, registry, issues, charts);
         order.verify(transactions).getTransaction(argThat(TransactionDefinition::isReadOnly));
         order.verify(registry).findAssociationEntries();
@@ -104,6 +119,17 @@ class DxAssociationRebuildServiceUnitTest {
         order.verify(transactions).commit(any());
         verify(charts, never()).saveToDx(any(LoggedInInfo.class), org.mockito.ArgumentMatchers.eq("102"), anyString(),
                 anyString(), anyBoolean());
+    }
+
+    @Test
+    void shouldRollBackTheRebuild_whenAuditFails() {
+        audit.when(() -> LogAction.addLogStrict(admin, LogConst.UPDATE, "DxResearch", null, null,
+                "rebuild associations matchedIssues=0")).thenThrow(new IllegalStateException("audit failed"));
+
+        assertThatThrownBy(() -> service.rebuildAssociatedDiagnoses(admin))
+                .isInstanceOf(IllegalStateException.class).hasMessage("audit failed");
+        verify(transactions).rollback(any());
+        verify(transactions, times(1)).commit(any()); // only the initial read
     }
 
     @Test
@@ -191,6 +217,30 @@ class DxAssociationRebuildServiceUnitTest {
     }
 
     /** A patient whose generated entries the matches all give again loses nothing, so is not read again. */
+    @Test
+    @DisplayName("a chart inserts its own diagnosis when the old entry is locked after the closing read")
+    void shouldInsertOutsideTheDeleteSet_whenChartCannotReuseTheOldEntry() {
+        CaseManagementManagerImpl chart = new CaseManagementManagerImpl();
+        chart.setDxresearchDAO(registry);
+        when(registry.findAssociationEntries()).thenReturn(List.of(generated(501, 101, "E11", "icd10")));
+        when(registry.entryExists(101, "icd10", "E11")).thenReturn(true);
+        when(registry.reuseEntry(any(Dxresearch.class))).thenReturn(false);
+        when(issues.getIssuesByDemographic("101")).thenAnswer(call -> {
+            chart.saveToDx(admin, "101", "E11", "icd10", true);
+            return List.of();
+        });
+
+        service.rebuildAssociatedDiagnoses(admin);
+
+        InOrder order = inOrder(registry, issues, transactions);
+        order.verify(registry).removeAssociationEntries(List.of(501));
+        order.verify(issues).getIssuesByDemographic("101");
+        order.verify(registry).reuseEntry(any(Dxresearch.class));
+        order.verify(registry).save(argThat(dx -> dx.getId() == null && dx.getDemographicNo() == 101
+                && dx.getAssociation() == 1 && "E11".equals(dx.getDxresearchCode())));
+        order.verify(transactions).commit(any());
+    }
+
     @Test
     @DisplayName("reads no patient again whose generated entries the matches all give")
     void shouldReadNoPatientAgain_whenTheMatchesGiveEveryGeneratedEntry() {

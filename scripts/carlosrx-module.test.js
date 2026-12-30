@@ -9,7 +9,9 @@ const { pageRoute, pageRoutes } = require('./lib/page-routes');
 const web = path.join(__dirname, '../src/main/webapp');
 const views = path.join(web, 'WEB-INF/jsp/carlosrx');
 const read = file => fs.readFileSync(file, 'utf8');
-const routes = pageRoutes().filter(route => route.address.startsWith('/carlosrx/'));
+const mappings = pageRoutes();
+const routes = mappings.filter(route => route.address.startsWith('/carlosrx/'));
+const unavailablePage = '/WEB-INF/jsp/rx/PatientUnavailable.jsp';
 const context = require(path.join(web, 'carlosrx/js/rx-patient-context.js'));
 
 test('a read-only profile can verify DrugRef without a prescribing form', async () => {
@@ -43,14 +45,19 @@ test('prescribing actions resolve to their own pages, with a separate PDF endpoi
         'ViewListDrugs', 'viewScript', 'saveDigitalSignature', 'managePharmacy']) {
         assert.ok(mapped.has('/carlosrx/' + route), route);
     }
+    // The unavailable-chart notice is the only shared Rx page (#7850).
+    for (const address of ['/carlosrx/prescribe', '/rx/choosePatient']) {
+        assert.equal(pageRoute(address, mappings).outcomes.patientUnavailable, 'view:' + unavailablePage, address);
+    }
+    const shared = [];
     for (const page of routes.flatMap(route => route.pages)) {
         assert.ok(fs.existsSync(path.join(web, page)), page);
-        assert.ok(!page.includes('/jsp/rx/'), page);
+        if (page.includes('/jsp/rx/')) shared.push(page);
     }
+    assert.deepEqual(shared, [unavailablePage]);
 });
 
 test('both workspaces initialise the print page size without rendering the preview', () => {
-    const mappings = pageRoutes();
     for (const workspace of ['rx', 'carlosrx']) {
         const route = pageRoute('/' + workspace + '/GetRxPageSizeInfo', mappings);
         assert.match(route.controller, /\.RxRxPageSizeInfoController$/, workspace);
@@ -74,7 +81,12 @@ test('both workspaces load the same clinical checks', () => {
 test('module forms, redirects and asynchronous updates stay in the same workspace', () => {
     for (const dir of [views, path.join(web, 'carlosrx/js'), path.join(web, 'carlosrx/print')]) {
         for (const file of fs.readdirSync(dir).filter(name => /\.(js|jsp|jspf)$/.test(name))) {
-            const source = read(path.join(dir, file));
+            let source = read(path.join(dir, file));
+            if (dir === views && file === 'SearchDrug.jsp') {
+                const forward = `pageContext.forward("${unavailablePage}");`;
+                assert.ok(source.includes(forward), file);
+                source = source.replace(forward, '');
+            }
             assert.doesNotMatch(source, /\brx\/|\\\/rx\\\/|\/form\/createcustomedpdf|\/share\/javascript\/rx[.-](?!(?:save-checks|interaction-warnings|input-validation|sig-card)\.js")/, file);
         }
     }

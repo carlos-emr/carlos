@@ -129,6 +129,7 @@ public class AddEditDocumentController extends PageSupport implements UploadRece
     private static final String PDF_EXTENSION = "pdf";
     private static final byte[] PDF_HEADER = new byte[] {'%', 'P', 'D', 'F', '-'};
     private static final String ERROR_NO_WRITE_KEY = "dms.addDocument.errorNoWrite";
+    private static final String ERROR_INVALID_FILENAME_KEY = "dms.error.invalidFilename";
     private static final String ERROR_ZERO_SIZE_KEY = "dms.addDocument.errorZeroSize";
     private static final String ERROR_DUPLICATE_KEY = "dms.addDocument.errorDuplicate";
     private static final String ERROR_DESCRIPTION_TOO_LONG = "desctoolong";
@@ -189,7 +190,7 @@ public class AddEditDocumentController extends PageSupport implements UploadRece
         File uploadedDocFile = this.getDocFile();
         if (uploadedDocFile == null) {
             if ("filenameinvalid".equals(docFileBindErrorKey)) {
-                sendHtml5UploadError(response, props, HttpServletResponse.SC_BAD_REQUEST, "dms.error.invalidFilename");
+                sendHtml5UploadError(response, props, HttpServletResponse.SC_BAD_REQUEST, ERROR_INVALID_FILENAME_KEY);
                 return NONE;
             }
             sendHtml5UploadError(response, props, HttpServletResponse.SC_BAD_REQUEST, ERROR_ZERO_SIZE_KEY);
@@ -210,7 +211,7 @@ public class AddEditDocumentController extends PageSupport implements UploadRece
         try {
             fileName = resolveSanitizedUploadedFileName(validatedSource, this.docFileFileName);
         } catch (FileValidationException e) {
-            sendHtml5UploadError(response, props, HttpServletResponse.SC_BAD_REQUEST, "dms.error.invalidFilename");
+            sendHtml5UploadError(response, props, HttpServletResponse.SC_BAD_REQUEST, ERROR_INVALID_FILENAME_KEY);
             return NONE;
         }
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
@@ -479,8 +480,8 @@ public class AddEditDocumentController extends PageSupport implements UploadRece
             File docFile = this.getDocFile();
             if (docFile == null) {
                 if ("filenameinvalid".equals(docFileBindErrorKey)) {
-                    errors.put("filenameinvalid", "dms.error.invalidFilename");
-                    throw new FileValidationException("dms.error.invalidFilename");
+                    errors.put("filenameinvalid", ERROR_INVALID_FILENAME_KEY);
+                    throw new FileValidationException(ERROR_INVALID_FILENAME_KEY);
                 }
                 errors.put("uploaderror", "dms.error.uploadError");
                 throw new FileNotFoundException();
@@ -496,7 +497,7 @@ public class AddEditDocumentController extends PageSupport implements UploadRece
             try {
                 fileName1 = resolveSanitizedUploadedFileName(validatedDocFile, this.docFileFileName);
             } catch (FileValidationException e) {
-                errors.put("filenameinvalid", "dms.error.invalidFilename");
+                errors.put("filenameinvalid", ERROR_INVALID_FILENAME_KEY);
                 throw e;
             }
 
@@ -693,8 +694,8 @@ public class AddEditDocumentController extends PageSupport implements UploadRece
             if (CarlosProperties.getInstance().getBooleanProperty("ALLOW_UPDATE_DOCUMENT_CONTENT", "true"))
             {
                 if ("filenameinvalid".equals(docFileBindErrorKey)) {
-                    errors.put("filenameinvalid", "dms.error.invalidFilename");
-                    throw new FileValidationException("dms.error.invalidFilename");
+                    errors.put("filenameinvalid", ERROR_INVALID_FILENAME_KEY);
+                    throw new FileValidationException(ERROR_INVALID_FILENAME_KEY);
                 }
                 File docFile = this.getDocFile();
                 if (docFile != null && docFile.exists()) {
@@ -702,7 +703,7 @@ public class AddEditDocumentController extends PageSupport implements UploadRece
                     try {
                         fileName = resolveSanitizedUploadedFileName(validatedDocFile, this.docFileFileName);
                     } catch (FileValidationException e) {
-                        errors.put("filenameinvalid", "dms.error.invalidFilename");
+                        errors.put("filenameinvalid", ERROR_INVALID_FILENAME_KEY);
                         throw e;
                     }
                     updateFileContent = true; // set update to true
@@ -766,7 +767,7 @@ this.getSource(), 'A', this.getObservationDate(), reviewerId, reviewDateTime, th
                     fileName = replacementFileName(newDoc.getFileName());
                     newDoc.setFileName(fileName);
                 } catch (FileValidationException e) {
-                    errors.put("filenameinvalid", "dms.error.invalidFilename");
+                    errors.put("filenameinvalid", ERROR_INVALID_FILENAME_KEY);
                     throw e;
                 }
                 // save local file
@@ -1232,7 +1233,7 @@ this.getSource(), 'A', this.getObservationDate(), reviewerId, reviewDateTime, th
 
     private void sendHtml5UploadError(HttpServletResponse response,
             ResourceBundle props, int statusCode, String errorKey) throws IOException {
-        String message = props.getString(errorKey);
+        String message = Objects.requireNonNull(props.getString(errorKey), errorKey);
         // noswfupload reads headers, since sendError can render an HTML body. Percent-encoding
         // preserves the localized text. Keep the printable ASCII fallback for older clients.
         response.setHeader("oscar_error_utf8", SafeEncode.forUriComponent(message));

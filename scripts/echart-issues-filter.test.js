@@ -522,7 +522,7 @@ for (const mode of ['apply', 'heading', 'reset']) {
       h.document.forms.caseManagementViewForm = replacement;
       h.fields.check_issue = {value: ''};
     } };
-    h.requests[0].onSuccess({responseText: 'replacement filter form'});
+    h.requests[0].onSuccess({responseText: 'replacement filter form<!--carlos-chart-panel-end-->'});
     for (const name of ['filter_providers', 'filter_roles', 'note_sort', 'issues']) {
       assert.deepEqual(replacement[name].map(field => field.checked), h.view[name].map(field => field.checked));
     }

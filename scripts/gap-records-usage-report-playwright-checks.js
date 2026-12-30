@@ -259,18 +259,14 @@ async function workflow(s) {
     h.assert(problems.length === 0, `Usage Report: ${problems.join('; ')}`);
   });
 
-  let mayLabs, juneLabs;
-  await s.step('rerun the report for the same provider with a May HL7 result and a June document', async () => {
+  await s.step('Labs counts only electronic labs received inside the selected dates', async () => {
     h.assert(numbers.cells.length === 8 && numbers.cells[7] === '0', 'The idle provider already has Labs');
     seedUsageInbox(s, prov, rosterPatient);
-    mayLabs = (await runReport('2024-05-01', '2024-05-31'))[7];
-    juneLabs = (await runReport('2024-06-01', '2024-06-30'))[7];
-    // Only the exact all-routes result may reach the known-failure step.
-    h.assert((mayLabs === '1' && juneLabs === '0') || (mayLabs === '2' && juneLabs === '2'),
-      `Unexpected Labs counts for May and June: ${mayLabs}, ${juneLabs}`);
-  });
-  await s.step('Labs counts only electronic labs received inside the selected dates', async () => {
+    const mayLabs = (await runReport('2024-05-01', '2024-05-31'))[7];
+    const juneLabs = (await runReport('2024-06-01', '2024-06-30'))[7];
     h.assert(mayLabs === '1' && juneLabs === '0', `Labs reads ${mayLabs} in May and ${juneLabs} in June, expected 1 and 0`);
+    const receiptDay = (await runReport('2024-05-15', '2024-05-15'))[7];
+    h.assert(receiptDay === '1', `Labs reads ${receiptDay} on the day of receipt, expected 1`);
   });
 }
 

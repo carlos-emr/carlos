@@ -321,8 +321,8 @@ final class ComposerState {
                 onOccasion |= current.isUntimed();
                 current.condition = condition.source();
             }
-            default -> { /* OMISSION: The full course is possible, but only as a bound. */ }
-            case UNRESOLVED -> addDoubt(new Doubtful(SigDoubt.CONDITION_SCOPE, condition.source().words()));
+            case OMISSION, INITIATION -> { /* Neither changes the amount per administration. */ }
+            default -> addDoubt(new Doubtful(SigDoubt.CONDITION_SCOPE, condition.source().words()));
         }
     }
 

@@ -15,11 +15,13 @@ import static org.mockito.Mockito.when;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.BillingNotes;
 import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanSequenceDAO;
+import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingNote;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingReProcessBillController;
 import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingReProcessBillForm;
 import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.TeleplanSubmissionPage;
 import io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanExportErrors;
+import io.github.carlos_emr.carlos.billings.ca.service.LegacyBillingCorrectionVersion;
 import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
 import io.github.carlos_emr.carlos.commn.model.Billing;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
@@ -580,9 +582,14 @@ class BcTeleplanOutgoingSyntheticIntegrationTest extends CarlosTestBase {
                 assertThat(action.execute(request, response, form)).as(response::getErrorMessage).isEqualTo("save");
                 return request;
             }
-            request.setParameter("billingmasterNo", String.valueOf(claim.getBillingmasterNo()));
+            String number = String.valueOf(claim.getBillingmasterNo());
+            request.setParameter("billingmasterNo", number);
+            request.setParameter("correctionVersion", LegacyBillingCorrectionVersion
+                    .bcAdjustment(masters.getBilling(claim.getBillingNo()), masters.getBillingmaster(number),
+                            new MSPBillingNote().getNote(number),
+                            new BillingNote().getNote(number)));
             request.setParameter("WCBid", chosenForm);
-            form.setBillingmasterNo(String.valueOf(claim.getBillingmasterNo()));
+            form.setBillingmasterNo(number);
             form.setSubmit("Resubmit Bill");
             form.setStatus("");
             form.setInsurerCode("");

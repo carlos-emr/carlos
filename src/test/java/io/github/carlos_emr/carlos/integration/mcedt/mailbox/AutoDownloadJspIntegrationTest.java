@@ -14,6 +14,8 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 /**
  * Renders the automatic MCEDT download page. DownloadController reaches it after a failure as well as after a
@@ -44,9 +46,14 @@ class AutoDownloadJspIntegrationTest {
 
     /** Opens the page as after a download that reported these errors and found these files. */
     private static Document page(List<DetailDataCustom> files, String... errors) throws Exception {
+        return page(files, null, null, errors);
+    }
+
+    private static Document page(List<DetailDataCustom> files, Long saved, Long remaining, String... errors) throws Exception {
         return server.render(PAGE, request -> {
             request.setAttribute("actionErrors", List.of(errors));
-            request.getSession().setAttribute("resourceID", BigInteger.ZERO);
+            request.setAttribute("mcedtSavedCount", saved);
+            request.setAttribute("mcedtRemainingCount", remaining);
             request.getSession().setAttribute("resourceList", files);
         }).assertOk().document();
     }
@@ -57,6 +64,27 @@ class AutoDownloadJspIntegrationTest {
         file.setDescription("FAKE-file.txt");
         file.setDownloadStatus("Waiting");
         return new ArrayList<>(List.of(file));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"1, 1 document saved.", "2, 2 documents saved."})
+    void shouldShowTheSavedCountAndReturnButton_whenTheRunFinishes(long saved, String summary) throws Exception {
+        Document page = page(null, saved, 0L);
+
+        assertThat(page.select("h3").eachText()).containsExactly(summary);
+        assertThat(page.text()).doesNotContain(NOTHING_NEW);
+        assertThat(page.getElementById("backedthome")).isNotNull();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"1, 1, 1 document saved. 1 document remaining.", "0, 2, 0 documents saved. 2 documents remaining."})
+    void shouldShowProgressBesideTheError_whenTheRunStops(long saved, long remaining, String summary) throws Exception {
+        Document page = page(null, saved, remaining, FAULT);
+
+        assertThat(page.select(".alert-danger").eachText()).containsExactly(FAULT);
+        assertThat(page.select("h3").eachText()).containsExactly(summary);
+        assertThat(page.text()).doesNotContain(NOTHING_NEW);
+        assertThat(page.getElementById("backedthome")).isNotNull();
     }
 
     @Test

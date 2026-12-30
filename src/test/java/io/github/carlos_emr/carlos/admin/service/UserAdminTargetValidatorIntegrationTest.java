@@ -452,4 +452,42 @@ class UserAdminTargetValidatorIntegrationTest extends CarlosTestBase {
         assertThat(validator.mayAdministerProvider(siteAdminA, "686001")).isFalse();
         assertThat(validator.mayAssignRole(siteAdminA, "admin")).isFalse();
     }
+
+    @Test
+    void shouldRejectConflictingNames_whenSavingCatalogueChanges() {
+        RoleCatalogueService catalogue = new RoleCatalogueService(secRoleDao, validator);
+        LoggedInInfo actor = actorInfo("686002");
+        createProvider("AB7068", "RoleConflict");
+        savePrivilege("OldGrant", "_appointment", "r");
+        assignRole("686004", "OldAssignment");
+        entityManager.flush();
+        assertThat(catalogue.save(actor, "addCare Team", "Care Team")).isTrue();
+        for (String name : new String[]{"", "A", "123", "-123", "１２３", "12 34", "AB7068", "ab7068", "_all",
+                "_principal", "Admin", "SiteRoot6860", "OldGrant", "oldgrant", "oldassignment", "Care Team",
+                "care TEAM", "CareTeam", " Care Team", "Care  Team", "Care,Admin", "Care$Team",
+                "ABCDEFGHIJKLMNOPQRSTUVWXYZ12345"}) {
+            assertThat(catalogue.save(actor, "add" + name, name)).as("add %s", name).isFalse();
+            assertThat(catalogue.save(actor, "editCare Team", name)).as("rename to %s", name).isFalse();
+        }
+        assertThat(catalogue.save(actor, "editCare Team", "Intake")).isTrue();
+        entityManager.flush();
+        entityManager.clear();
+        assertThat(secRoleDao.findByName("Care Team")).isNull();
+        assertThat(secRoleDao.findByName("Intake").getDescription()).isEqualTo("Intake");
+    }
+
+    @Test
+    void shouldPreserveProtectedAndReferencedRoles_whenEditingCatalogue() {
+        RoleCatalogueService catalogue = new RoleCatalogueService(secRoleDao, validator);
+        LoggedInInfo actor = actorInfo("686001");
+        for (String operation : new String[]{"editadmin", "editsiteroot6860", "editdoctor", "editreporting6860",
+                "editmissing", "edit", "addOther", "delete", null}) {
+            assertThat(catalogue.save(actor, operation, "Intake")).as("operation %s", operation).isFalse();
+        }
+        assertThat(secRoleDao.findByName("Intake")).isNull();
+        CarlosProperties.getInstance().setProperty("multisites", "on");
+        assertThat(catalogue.save(actorInfo("686003"), "addIntake", "Intake")).isFalse();
+        assertThatThrownBy(() -> catalogue.save(actorInfo("686004"), "addIntake", "Intake"))
+                .isInstanceOf(SecurityException.class);
+    }
 }

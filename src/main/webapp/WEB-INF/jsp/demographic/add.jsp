@@ -35,7 +35,7 @@
 --%>
 <%@ page import="java.util.*" %>
 
-<%@ page import="java.util.ResourceBundle" %>
+<%@ page import="java.util.ResourceBundle, io.github.carlos_emr.carlos.utility.LocaleUtils" %>
 
 <%@ page import="io.github.carlos_emr.AppointmentMainBean" %>
 <%@ page import="io.github.carlos_emr.CarlosProperties" %>
@@ -108,7 +108,7 @@
     java.util.Locale vLocale = request.getLocale();
     // searchMode and keyWord are declared by add-form-personal.jsp (included below)
 
-    ResourceBundle oscarResources = ResourceBundle.getBundle("oscarResources", request.getLocale());
+    ResourceBundle oscarResources = LocaleUtils.getBundle(request.getLocale());
 %>
 <jsp:useBean id="providerBean" class="java.util.Properties" scope="session"/>
 <jsp:useBean id="apptMainBean" class="io.github.carlos_emr.AppointmentMainBean" scope="session"/>

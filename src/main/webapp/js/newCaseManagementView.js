@@ -298,6 +298,14 @@
                 + '&' + url.substring(query + 1);
     }
 
+    // A rendering failure after the JSP buffer fills can still arrive as a 200.
+    // Check the raw response before replacing the editor or running any scripts.
+    function chartPanelComplete(request) {
+        if (request.responseText?.trimEnd().endsWith("<!--carlos-chart-panel-end-->")) return true;
+        showChartLoadError("notCPP", "");
+        return false;
+    }
+
     var requireIssue = true;
     var requireObsDate = true;
     var needToReleaseLock = true;
@@ -743,6 +751,7 @@
                     postBody: params,
                     evalScripts: true,
                     onSuccess: function (request) {
+                        if (!chartPanelComplete(request)) return;
                         var responseChart = new DOMParser().parseFromString(request.responseText, 'text/html').getElementById('encMainDiv');
                         if (!responseChart || responseChart.getAttribute('data-chart-patient') !== String(demographicNo)) {
                             showChartLoadError("notCPP", request.status);
@@ -1262,7 +1271,7 @@
                 method: 'post',
                 postBody: params,
                 evalScripts: false,
-                onComplete: function () {
+                onComplete: function (request) {
                     notesLoadsInFlight--;
                     if (load !== notesActiveLoad) return;
                     notesActiveLoad = null;
@@ -1273,7 +1282,8 @@
                     var markers = response.content.querySelectorAll("[data-note-batch]");
                     var batch = markers[0];
                     var size = batch && Number(batch.dataset.size);
-                    if (markers.length !== 1 || batch.dataset.offset !== String(offset) || !/^\d+$/.test(batch.dataset.size)
+                    if (!request?.responseText?.trimEnd().endsWith("<!--carlos-note-batch-end-->")
+                            || markers.length !== 1 || batch.dataset.offset !== String(offset) || !/^\d+$/.test(batch.dataset.size)
                             || !Number.isSafeInteger(size)) {
                         // Roll back to the last confirmed page. Retry can then fetch
                         // everything from the gap, even if Load All was still queued.
@@ -2304,15 +2314,7 @@ function updateCPPNote() {
     function writeToEncounterNote(request) {
         if (holdNoteInsertion(function () { writeToEncounterNote(request); })) return;
 
-        //$("templatejs").update(request.responseText);
-        var text = request.responseText;
-        text = text.replace(/\\u000A/g, "\u000A");
-        text = text.replace(/\\u000D/g, "");
-        text = text.replace(/\\u003E/g, "\u003E");
-        text = text.replace(/\\u003C/g, "\u003C");
-        text = text.replace(/\\u005C/g, "\u005C");
-        text = text.replace(/\\u0022/g, "\u0022");
-        text = text.replace(/\\u0027/g, "\u0027");
+        var text = decodeEncounterText(request.responseText);
 
         //if( $(caseNote).value.length > 0 )
         //$(caseNote).value += "\n\n";
@@ -2343,24 +2345,94 @@ function updateCPPNote() {
         setCaretPosition($(caseNote), curPos);
     }
 
-    var insertTemplateError;
-    function ajaxInsertTemplate(varpage) { //fetch template
+    function decodeEncounterText(text) {
+        text = text.replace(/\\u000A/g, "\u000A");
+        text = text.replace(/\\u000D/g, "");
+        text = text.replace(/\\u003E/g, "\u003E");
+        text = text.replace(/\\u003C/g, "\u003C");
+        text = text.replace(/\\u005C/g, "\u005C");
+        text = text.replace(/\\u0022/g, "\u0022");
+        text = text.replace(/\\u0027/g, "\u0027");
+        return text;
+    }
 
-        if (varpage != 'null') {
-            var page = ctx + "/encounter/InsertTemplate";
-            var params = "templateName=" + encodeURIComponent(varpage) + "&version=2";
-            CarlosAjax.request(page, {
-                    method: 'post',
-                    postBody: params,
-                    evalScripts: true,
-                    onSuccess: writeToEncounterNote,
-                    onFailure: function () {
-                        alert(insertTemplateError);
-                    }
-                }
-            );
+    var insertTemplateError;
+    function chooseTemplatePlacement(name) {
+        if (name === 'null') return;
+        const editor = document.getElementById(caseNote);
+        if (!editor || editor.disabled || editor.readOnly || lostNoteLock) {
+            alert(insertTemplateError);
+            return;
+        }
+        const original = editor.value;
+        const start = editor.selectionStart;
+        const end = editor.selectionEnd;
+        const direction = editor.selectionDirection;
+
+        function applyTemplate(text, append) {
+            // A response can also wait behind Sign & Save or a measurement draft.
+            // Check the actual textarea (ids can be reused) and range after that wait.
+            if (holdNoteInsertion(function () { applyTemplate(text, append); })) return;
+            if (editor !== document.getElementById(caseNote) || editor.value !== original ||
+                    editor.disabled || editor.readOnly || lostNoteLock ||
+                    editor.selectionStart !== start || editor.selectionEnd !== end) {
+                alert(insertTemplateError);
+                return;
+            }
+            editor.focus();
+            if (append) editor.setSelectionRange(original.length, original.length);
+            else editor.setSelectionRange(start, end, direction);
+            // Like noteFormatToolbar, use a native edit for Undo. Never fall back to
+            // assigning .value over a selection: that clears the clinician's undo history.
+            if (document.activeElement !== editor || !document.execCommand ||
+                    !document.execCommand('insertText', false, text)) {
+                editor.setSelectionRange(start, end, direction);
+                alert(insertTemplateError);
+                return;
+            }
+            adjustCaseNote();
         }
 
+        if (start === original.length) {
+            ajaxInsertTemplate(name, text => applyTemplate(text, true));
+            return;
+        }
+        const dialog = document.getElementById('templatePlacement');
+        dialog.querySelector('strong').textContent = name;
+        dialog.querySelector('[value="insert"]').hidden = start !== end;
+        dialog.querySelector('[value="replace"]').hidden = start === end;
+        dialog.returnValue = 'cancel'; // Escape must not repeat a previous choice.
+        dialog.addEventListener('close', function () {
+            if (document.getElementById(caseNote) !== editor || editor.value !== original) return;
+            // Closing a modal opened from the backslash shortcut can reset the
+            // textarea selection. Restore it before starting the asynchronous load.
+            editor.focus();
+            editor.setSelectionRange(start, end, direction);
+            const action = dialog.returnValue;
+            if (action === 'append' || action === 'insert' || action === 'replace') {
+                ajaxInsertTemplate(name, text => applyTemplate(text, action === 'append'));
+            }
+        }, {once: true});
+        dialog.showModal();
+    }
+
+    function ajaxInsertTemplate(name, onLoaded) {
+        CarlosAjax.request(ctx + "/encounter/InsertTemplate", {
+            method: 'post',
+            postBody: "templateName=" + encodeURIComponent(name) + "&version=2",
+            onSuccess: function (response) {
+                // A missing template can return only JSP whitespace. A session
+                // redirect can return a login page with a successful HTTP status.
+                const type = response.getResponseHeader('Content-Type');
+                const text = decodeEncounterText(response.responseText);
+                if (!/^text\/plain(?:;|$)/i.test(type) || !text.trim()) {
+                    alert(insertTemplateError);
+                    return;
+                }
+                onLoaded(text);
+            },
+            onFailure: function () { alert(insertTemplateError); }
+        });
     }
 
     /**
@@ -3639,6 +3711,7 @@ function updateCPPNote() {
                 contentType: 'application/x-www-form-urlencoded',
                 evalScripts: true,
                 onSuccess: function (request) {
+                    if (!chartPanelComplete(request)) return;
                     $("notCPP").update(request.responseText);
                     if (typeof initializeChartNotes === "function") initializeChartNotes($("notCPP"));
                     var replacementEditor = document.forms["caseManagementEntryForm"];
@@ -3974,6 +4047,11 @@ function updateCPPNote() {
                             setTimer();
                             return;
                         }
+                        if (!chartPanelComplete(request)) {
+                            // Keep the existing editor protected as on a failed chart reload.
+                            setTimer();
+                            return;
+                        }
                         destroyNoteIssueAutocomplete();
                         $("notCPP").update(request.responseText);
                         if (typeof initializeChartNotes === "function") initializeChartNotes($("notCPP"));
@@ -4133,6 +4211,7 @@ function updateCPPNote() {
         }
 
         origCaseNote = $F(caseNote);
+        departingNote = {editor: $(caseNote), text: origCaseNote};
         caseMgtEntryfrm.submit();
 
         // A note add-on runs only if its page registered it here by name. The attribute used to be
@@ -4175,6 +4254,7 @@ function updateCPPNote() {
     }
 
     var closeWithoutSaveMsg;
+    var departingNote = null;
     /**
      * The encounter window: the ChartSpace page when the chart is in its notes frame (#4349), and
      * this window otherwise, including where no distinct top window is reachable.
@@ -4204,6 +4284,8 @@ function updateCPPNote() {
     function closeEnc(e) {
         Event.stop(e);
         if (prepareToLeaveEncounter()) {
+            var editor = $(caseNote);
+            departingNote = editor && {editor: editor, text: editor.value};
             encounterWindow().close();
         }
         return false;
@@ -5143,7 +5225,7 @@ function autoSave() {
     var pendingDraft = acknowledgedDrafts.get(editor);
     var resentAfterLateRelease = !!(pendingDraft && pendingDraft.noteId === String(nId)
         && pendingDraft.resentAfterLateRelease);
-    var operation = { cancelled: false, editor: editor, noteId: String(nId) };
+    var operation = { cancelled: false, editor: editor, noteId: String(nId), text: submittedText };
     autoSaveOperation = operation;
     function currentEditor() {
         return !operation.cancelled && autoSaveOperation === operation
@@ -5289,19 +5371,22 @@ function autoSave() {
     // minute, and the report must still go out on each of those.
     var noteLockRenewalTimer = setInterval(renewNoteLock, 15000);
 
+    function draftTextChanged(editor) {
+        var noteId = document.forms.caseManagementEntryForm?.noteId?.value;
+        var nId = String(noteId < 0 ? 0 : noteId);
+        var acknowledged = acknowledgedDrafts.get(editor);
+        // A confirmed draft can be newer than the chart note used by explicit Save and Discard.
+        return acknowledged && acknowledged.noteId === nId
+            ? acknowledged.needsRetry || acknowledged.text !== editor.value
+            : origCaseNote !== editor.value;
+    }
+
     function backup() {
         var editor = $(caseNote);
         if (!editor) return;
-        var form = document.forms["caseManagementEntryForm"];
-        var nId = form.noteId.value < 0 ? 0 : form.noteId.value;
-        var acknowledged = acknowledgedDrafts.get(editor);
-        // A confirmed draft can be newer than the chart note used by explicit Save and Discard.
-        var draftChanged = acknowledged && acknowledged.noteId === String(nId)
-            ? acknowledged.needsRetry || acknowledged.text !== editor.value
-            : origCaseNote !== editor.value;
         // The date comes with the note's other fields, after the editor, and may not come at all.
         var observationDate = $("observationDate");
-        if (draftChanged || (observationDate && origObservationDate != observationDate.value)) {
+        if (draftTextChanged(editor) || (observationDate && origObservationDate != observationDate.value)) {
             autoSave();
         }
 
@@ -6135,7 +6220,17 @@ function autoSave() {
     }
 
     window.addEventListener("beforeunload", function (event) {
-        if (noteSaveAwaitingConfirmation || heldNoteInsertions.length) {
+        // Exit already asked, and Sign & Save submits this text. Never exempt subsequent edits.
+        var departing = departingNote;
+        departingNote = null;
+        var editor = $(caseNote);
+        var checkDraft = !window.chartSpaceNotesOnly && editor
+            && !(departing && departing.editor === editor && departing.text === editor.value);
+        // A pending POST can still overwrite a reversion to the last acknowledged text.
+        var pending = autoSaveOperation;
+        if (noteSaveAwaitingConfirmation || heldNoteInsertions.length
+                || (checkDraft && (draftTextChanged(editor)
+                    || (pending && pending.editor === editor && pending.text !== editor.value)))) {
             event.preventDefault();
             event.returnValue = true;
         }

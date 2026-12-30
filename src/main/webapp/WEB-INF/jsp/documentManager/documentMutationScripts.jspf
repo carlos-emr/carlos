@@ -2,7 +2,7 @@
 <script src="${pageContext.request.contextPath}/js/documentMutation.js"></script>
 <script src="${pageContext.request.contextPath}/js/documentMetadataSave.js"></script>
 <% {
-    java.util.ResourceBundle documentMutationBundle = java.util.ResourceBundle.getBundle("oscarResources", request.getLocale());
+    java.util.ResourceBundle documentMutationBundle = io.github.carlos_emr.carlos.utility.LocaleUtils.getBundle(request.getLocale());
 %>
 <script>
 window.CarlosDocumentMetadataContext = "<%= org.owasp.encoder.Encode.forJavaScriptBlock(request.getContextPath()) %>";

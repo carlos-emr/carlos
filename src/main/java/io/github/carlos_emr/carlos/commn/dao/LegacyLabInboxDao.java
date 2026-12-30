@@ -234,7 +234,11 @@ public class LegacyLabInboxDao {
 
     /** Every schema has the CML and MDS tables; one BC migration creates all of PathNet's together. */
     private boolean hasTables(Source source) {
-        return source != Source.PATHNET || !entityManager.createNativeQuery("SELECT TABLE_NAME FROM information_schema.TABLES "
+        return source != Source.PATHNET || hasPathNetTables(entityManager);
+    }
+
+    static boolean hasPathNetTables(EntityManager entityManager) {
+        return !entityManager.createNativeQuery("SELECT TABLE_NAME FROM information_schema.TABLES "
                 + "WHERE TABLE_SCHEMA = SCHEMA() AND LOWER(TABLE_NAME) = 'hl7_msh'").getResultList().isEmpty();
     }
 

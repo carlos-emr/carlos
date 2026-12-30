@@ -67,6 +67,8 @@ import io.github.carlos_emr.carlos.commn.dao.MeasurementsDeletedDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementMapDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
+import io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao;
+import io.github.carlos_emr.carlos.commn.model.Hl7TextInfo;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.commn.model.MeasurementMap;
 import io.github.carlos_emr.carlos.commn.model.MeasurementType;
@@ -75,6 +77,7 @@ import io.github.carlos_emr.carlos.lab.ca.all.parsers.ExcellerisOntarioHandler;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.Factory;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandler;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.PATHL7Handler;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 
@@ -174,6 +177,36 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
         for (Map.Entry<Field, Object> entry : originalDaos.entrySet()) {
             entry.getKey().set(null, entry.getValue());
         }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"F,true", "C,true", "complete,true", "Completed,true", "corrected,true", "Corrected,true",
+            "Completed/Corrected,true", "Pending/Corrected,false", "Preliminary/Corrected,false",
+            "Partial/Corrected,false", "pending,false", "Preliminary,false", "partial results,false",
+            "deleted,false", "Cancelled,false", "X,false", "I,false", "P,false", "A,false", "R,false", "unknown,false"})
+    void shouldClassifyStoredReportStatus_whenListingHl7Results(String status, boolean expectedFinal) {
+        var infos = (Hl7TextInfoDao) mockedBeans.get(Hl7TextInfoDao.class);
+        var info = new Hl7TextInfo();
+        info.setLabNumber(501);
+        info.setReportStatus(status);
+        when(infos.findByLabId(501)).thenReturn(List.of(info));
+        Object[] row = {"CBC", 501, "", "", "", "2026-12-01 10:00:00", "R", "", "", "", "", status, "ACC", 1, "N"};
+        when(infos.findLabAndDocsViaMagic("123", null, "", "", "", "", true, 0, 20, true, null,
+                true, false, null, null, null)).thenReturn(Collections.singletonList(row));
+
+        // The unacknowledged listing initializes CommonLabResultData for its patient lookup.
+        createAndRegisterMock(QueueDocumentLinkDao.class);
+        createAndRegisterMock(SecurityInfoManager.class);
+        var unacknowledged = Hl7textResultsData.getNotAckLabResultDataFromLabNo("501");
+        var chart = Hl7textResultsData.populateHl7ResultsData(null, "42", "", "", "", "", 501).getFirst();
+        var page = Hl7textResultsData.populateHl7ResultsData("123", null, "", "", "", "",
+                true, 0, 20, true, null).getFirst();
+
+        for (var result : List.of(unacknowledged, chart, page)) {
+            assertThat(result.reportStatus).isEqualTo(status);
+            assertThat(result.isFinal()).isEqualTo(expectedFinal);
+        }
+        assertThat(page.isReportCancelled()).isEqualTo("X".equals(status));
     }
 
     @Test
@@ -493,7 +526,7 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldLeaveSpecializedAndMissingSourcesForTheSingleReportResolver_whenPreloadingListingVersions() {
+    void shouldPreserveSpecializedTypesAndSkipMissingSources_whenPreloadingInboxVersions() {
         var messages = createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao.class);
         var infos = createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao.class);
         var ids = Set.of(10, 11, 12, 13, 14, 15, 16, 17);
@@ -540,6 +573,18 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
         }
         verify(routes).findDemographicNosByLabTypeAndLabNos("HL7", ids);
         verify(infos, never()).findByLabIdViaMagic(any());
+
+        var page = Set.of(20);
+        var messages = createAndRegisterMock(Hl7TextMessageDao.class);
+        when(messages.findTypesByIds(page)).thenReturn(Map.of(20, type));
+        when(infos.findByLabIdViaMagic(20)).thenReturn(rows.stream()
+                .map(row -> new Object[]{row.info(), rows.getFirst().info()}).toList());
+        var eligible = "GDML".equals(type) ? Set.of(20, 21, 22, 23, 24) : Set.of(20, 21, 22, 23, 24, 27);
+        when(routes.findDemographicNosByLabTypeAndLabNos("HL7", eligible)).thenReturn(Map.of(
+                20, Set.of(42), 21, Set.of(42), 22, Set.of(43), 23, Set.of(0), 27, Set.of(42)));
+        assertThat(Hl7textResultsData.preloadInboxVersions(page).history("20")).isEqualTo(chart.apply("20"));
+        verify(routes).findDemographicNosByLabTypeAndLabNos("HL7", eligible);
+        verify(routes, never()).findByLabNoAndLabType(anyInt(), any());
     }
 
     @ParameterizedTest
@@ -578,6 +623,12 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
             assertThat(chart.apply(Integer.toString(id))).as("chart %s", id).isEqualTo(expected.get(id));
             assertThat(listing.history(Integer.toString(id))).as("single %s", id).isEqualTo(expected.get(id));
         }
+
+        var messages = createAndRegisterMock(Hl7TextMessageDao.class);
+        when(messages.findTypesByIds(types.keySet())).thenReturn(types);
+        when(infos.findLabIdsWithRelatedRows(any())).thenReturn(List.copyOf(types.keySet()));
+        var inbox = Hl7textResultsData.preloadInboxVersions(types.keySet());
+        expected.forEach((id, chain) -> assertThat(inbox.history(id.toString())).as("inbox %s", id).isEqualTo(chain));
     }
 
     @ParameterizedTest

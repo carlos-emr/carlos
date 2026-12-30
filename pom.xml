@@ -2060,6 +2060,21 @@
                             </target>
                         </configuration>
                     </execution>
+                    <!-- An exact, offline name index from the same DrugRef snapshot as the Debian installation. -->
+                    <execution>
+                        <id>sig-product-catalogue</id>
+                        <phase>generate-resources</phase>
+                        <goals><goal>run</goal></goals>
+                        <configuration>
+                            <target>
+                                <exec executable="${java.home}/bin/java" failonerror="true">
+                                    <arg file="scripts/build/GenerateSigCatalogue.java"/>
+                                    <arg file="database/mysql/development-drugref.sql"/>
+                                    <arg file="${project.build.outputDirectory}/prescript/sig/drugref-names.tsv"/>
+                                </exec>
+                            </target>
+                        </configuration>
+                    </execution>
                     <!-- The checked-in flowsheet bindings resolve XMLBeans type handles via
                          the original schemaorg_apache_xmlbeans system. Generate the matching
                          metadata without compiling a second copy of those Java bindings. -->

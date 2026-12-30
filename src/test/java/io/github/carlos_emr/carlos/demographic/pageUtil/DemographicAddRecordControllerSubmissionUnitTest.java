@@ -40,14 +40,12 @@ import io.github.carlos_emr.carlos.commn.model.DemographicCust;
 import io.github.carlos_emr.carlos.demographic.data.DemographicMergeResolver;
 import io.github.carlos_emr.carlos.managers.PatientConsentManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.waitinglist.WaitingList;
 import io.github.carlos_emr.carlos.waitinglist.WaitingListAvailabilityService;
 import jakarta.servlet.http.HttpServletRequest;
-import org.apache.logging.log4j.Level;
 import org.junit.jupiter.api.AfterEach;
 import org.mockito.ArgumentCaptor;
 import org.junit.jupiter.api.BeforeEach;
@@ -414,26 +412,31 @@ class DemographicAddRecordControllerSubmissionUnitTest extends CarlosUnitTestBas
     }
 
     @Test
-    void shouldKeepTheFormSpentAndLogTheGap_whenARelatedRowFailsAfterThePatientCommits() {
+    void shouldRollBackAndAllowRetry_whenTheCustomRowFails() {
         DemographicCustDao custs = mock(DemographicCustDao.class);
         registerMock(DemographicCustDao.class, custs);
         doThrow(new IllegalStateException("custom row failed")).doNothing().when(custs).persist(any(DemographicCust.class));
         String token = rendering();
 
-        try (LogCapture log = LogCapture.forLogger(DemographicAddRecordController.class)) {
-            assertThatThrownBy(() -> submit(token, "FAKE-PW-TAIL")).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> submit(token, "FAKE-PW-TAIL")).isInstanceOf(IllegalStateException.class);
+        assertThat(transactions.rollbacks).isOne();
+        assertThat(transactions.commits).isZero();
+        assertThat(submit(token, "FAKE-PW-TAIL")).isEqualTo(PageSupport.SUCCESS);
+        assertThat(transactions.commits).isOne();
+        verify(demographics, times(2)).save(any(Demographic.class));
+    }
 
-            assertThat(log.events()).anySatisfy(event -> {
-                assertThat(event.getLevel()).isEqualTo(Level.ERROR);
-                assertThat(event.getMessage().getFormattedMessage()).contains("patient was registered").doesNotContain("321");
-            });
-        }
-        // The patient row exists, so the reload shows it rather than registering a second patient.
-        String reload = submit(token, "FAKE-PW-TAIL");
-
-        assertThat(reload).isEqualTo(PageSupport.SUCCESS);
-        assertThat(request.getAttribute("demographicNo")).isEqualTo("321");
-        verify(demographics, times(1)).save(any(Demographic.class));
+    @Test
+    void shouldRollBackRegistration_whenWaitingListInsertionFails() {
+        WaitingListDao rows = mock(WaitingListDao.class);
+        registerMock(WaitingListDao.class, rows);
+        when(waitingListAvailability.isSelectable(isNull(), eq(12))).thenReturn(true);
+        waitingListId = "12";
+        doThrow(new IllegalStateException()).when(rows).persist(any());
+        String token = rendering();
+        assertThatThrownBy(() -> submit(token, "FAKE-WL")).isInstanceOf(IllegalStateException.class);
+        assertThat(transactions.rollbacks).isOne();
+        assertThat(transactions.commits).isZero();
     }
 
     @Test

@@ -43,9 +43,9 @@
 
     @since 2006-01-01 (original OSCAR implementation)
 --%>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
-
 
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:message key="oscarResearch.oscarDxResearch.dxCustomization.issueList" var="i18nIssueList"/>
@@ -181,12 +181,14 @@
                         <input type="file" class="form-control form-control-sm" name="file" id="file" accept=".csv"/>
                     </div>
                     <div class="mb-2">
+                        <c:if test="${requestScope.bulkWriteAllowed}">
+                            <div class="form-check form-check-inline">
+                                <input class="form-check-input" type="radio" name="replace" value="true" id="replaceRadio"/>
+                                <label class="form-check-label" for="replaceRadio"><fmt:message key="oscarResearch.oscarDxResearch.dxCustomization.replace"/></label>
+                            </div>
+                        </c:if>
                         <div class="form-check form-check-inline">
-                            <input class="form-check-input" type="radio" name="replace" value="true" id="replaceRadio"/>
-                            <label class="form-check-label" for="replaceRadio"><fmt:message key="oscarResearch.oscarDxResearch.dxCustomization.replace"/></label>
-                        </div>
-                        <div class="form-check form-check-inline">
-                            <input class="form-check-input" type="radio" name="replace" value="false" id="appendRadio"/>
+                            <input class="form-check-input" type="radio" name="replace" value="false" id="appendRadio" checked/>
                             <label class="form-check-label" for="appendRadio"><fmt:message key="oscarResearch.oscarDxResearch.dxCustomization.append"/></label>
                         </div>
                     </div>
@@ -198,10 +200,14 @@
 
         <%-- Action buttons --%>
         <div class="mt-3 d-flex flex-wrap gap-2">
-            <input id="automatch" type="button" class="btn btn-primary"
-                   value="<fmt:message key="oscarResearch.oscarDxResearch.dxCustomization.btnAutomatch"/>"/>
-            <input id="clear_list" type="button" class="btn btn-danger"
-                   value="<fmt:message key="oscarResearch.oscarDxResearch.dxCustomization.btnClearAssociations"/>"/>
+            <c:if test="${requestScope.bulkWriteAllowed}">
+                <input id="automatch" type="button" class="btn btn-primary"
+                       value="<fmt:message key="oscarResearch.oscarDxResearch.dxCustomization.btnAutomatch"/>"/>
+            </c:if>
+            <c:if test="${requestScope.clearAllowed}">
+                <input id="clear_list" type="button" class="btn btn-danger"
+                       value="<fmt:message key="oscarResearch.oscarDxResearch.dxCustomization.btnClearAssociations"/>"/>
+            </c:if>
             <input id="export" type="button" class="btn btn-secondary"
                    value="<fmt:message key="global.btnExport"/>"/>
             <input id="close" type="button" class="btn btn-secondary"

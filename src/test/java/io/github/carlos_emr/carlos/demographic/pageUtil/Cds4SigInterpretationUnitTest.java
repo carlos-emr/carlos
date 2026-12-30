@@ -39,6 +39,9 @@ class Cds4SigInterpretationUnitTest {
 
     @ParameterizedTest
     @CsvSource(delimiter = '|', textBlock = """
+            Lasix Norvasc 1 tablet daily x 7 days | TABLET | 5 mg |
+            Corvasal Coversyl 5 mg 1 comprimé le matin pendant 3 mois | TABLET | 5 mg |
+            1 comprimé le matin 1 comprimé le soir pendant 3 mois en cas d’angoisse | TABLET | 100 mg |
             300 mg/day in 3 divided doses x 10 days | TABLET | 100 mg |
             300 mg/day divided TID x 10 days | TABLET | 100 mg | TID
             10 units SC daily if glucose above 10 mmol/L x 7 days | INJECTION | 100 units/mL |

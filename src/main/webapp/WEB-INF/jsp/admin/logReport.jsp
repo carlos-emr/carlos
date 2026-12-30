@@ -153,7 +153,7 @@
                 <label><fmt:message key="admin.logReport.contentType"/>:</label>
                 <select name="content">
                     <option value="admin"><fmt:message key="admin.logReport.content.admin"/></option>
-                    <option value="login"><fmt:message key="admin.logReport.content.login"/></option>
+                    <option value="login" <c:if test="${param.content eq 'login'}">selected</c:if>><fmt:message key="admin.logReport.content.login"/></option>
                 </select>
             </div>
 

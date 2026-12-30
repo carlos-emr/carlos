@@ -45,10 +45,6 @@ class ReturnedOutcomesUnitTest {
             # A page of CARLOS can lead here: a cancelled e-mail whose window did not close.
             email.action.EmailSendController#execute CONSULTATION, DIRECT, TICKLER
 
-            # "error.html" is never returned, because there is always a patient object.
-            prescript.pageUtil.RxChoosePatientController#choosePatient error.html
-            prescript.pageUtil.RxChoosePatientController#prescribe error.html
-
             # The page offers "Add to Study" when it is opened with a study, and no page of CARLOS does that.
             report.pageUtil.RptDemographicReportController#execute addToStudy
 

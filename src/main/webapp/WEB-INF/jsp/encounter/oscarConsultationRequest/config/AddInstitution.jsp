@@ -29,7 +29,7 @@
 
 --%>
 
-<%@ page import="java.util.ResourceBundle" %>
+<%@ page import="java.util.ResourceBundle, io.github.carlos_emr.carlos.utility.LocaleUtils" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
 
@@ -54,7 +54,7 @@
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 
 <%
-    ResourceBundle oscarR = ResourceBundle.getBundle("oscarResources", request.getLocale());
+    ResourceBundle oscarR = LocaleUtils.getBundle(request.getLocale());
 
     String transactionType = new String(oscarR.getString("encounter.oscarConsultationRequest.config.AddInstitution.addOperation"));
     String id = null;

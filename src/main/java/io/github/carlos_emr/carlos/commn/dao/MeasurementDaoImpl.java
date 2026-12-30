@@ -496,6 +496,10 @@ public class MeasurementDaoImpl extends AbstractDaoImpl<Measurement> implements 
     @Override
     @org.springframework.transaction.annotation.Transactional(readOnly = true, propagation = org.springframework.transaction.annotation.Propagation.SUPPORTS)
     public java.util.TimeZone getDatabaseTimeZone() {
+        return resolveDatabaseTimeZone();
+    }
+
+    private java.util.TimeZone resolveDatabaseTimeZone() {
         if (entityManager == null) {
             return java.util.TimeZone.getDefault();
         }
@@ -1174,7 +1178,7 @@ public class MeasurementDaoImpl extends AbstractDaoImpl<Measurement> implements 
      * the page. Ordinary pages need no extra queries and no patient history is scanned in Java.
      */
     private Map<Integer, Measurement> chartOrder(Integer patient, Collection<Measurement> page) {
-        ZoneId zone = getDatabaseTimeZone().toZoneId();
+        ZoneId zone = resolveDatabaseTimeZone().toZoneId();
         var typesByInterval = page.stream()
                 .filter(row -> MeasurementOffsets.isOverlap(row.getDateObserved(), zone))
                 .collect(Collectors.groupingBy(

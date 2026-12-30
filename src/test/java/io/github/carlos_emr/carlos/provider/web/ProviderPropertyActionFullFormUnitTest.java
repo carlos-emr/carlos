@@ -13,6 +13,7 @@
  */
 package io.github.carlos_emr.carlos.provider.web;
 
+import io.github.carlos_emr.carlos.commn.model.Demographic;
 import org.mockito.ArgumentCaptor;
 import org.mockito.ArgumentMatchers;
 import org.mockito.Mockito;
@@ -350,7 +351,9 @@ class ProviderPropertyActionFullFormUnitTest {
 
     private void assertOpenPatient(HttpServletRequest open, MockHttpServletResponse response) throws Exception {
         try (var patients = mockStatic(RxPatientData.class)) {
-            var patient = mock(RxPatientData.Patient.class);
+            Demographic chart = new Demographic();
+            chart.setDemographicNo(2);
+            var patient = new RxPatientData.Patient(chart);
             patients.when(() -> RxPatientData.getPatient(viewer, 2)).thenReturn(patient);
             var action = newController(RxChoosePatientController.class);
             assertThat(action.execute(open, response)).isEqualTo("success");

@@ -129,6 +129,11 @@ if (rx_enhance!=null && rx_enhance.equals("true")) {
     RxSessionBean rxSessionBean = (RxSessionBean) pageContext.findAttribute("bean");
     // Resolve clinical data only after the patient-level authorization guard has returned.
     RxPatientData.Patient patient = RxSessionBeanResolver.resolvePatient(request);
+    // Other Rx actions can return here after the chart has disappeared.
+    if (patient == null) {
+        pageContext.forward("/WEB-INF/jsp/rx/PatientUnavailable.jsp");
+        return;
+    }
 
     int demoNo = rxSessionBean.getDemographicNo();
 

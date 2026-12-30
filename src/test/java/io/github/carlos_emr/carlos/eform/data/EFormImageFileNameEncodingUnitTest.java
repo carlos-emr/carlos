@@ -57,6 +57,55 @@ class EFormImageFileNameEncodingUnitTest {
     }
 
     @Test
+    @DisplayName("should run only the first routed script when reopening a saved instance")
+    void shouldKeepFirstRoutedScript_whenReopeningSavedInstance() {
+        String first = "<script id='first' src='/carlos/eform/displayImage?imagefile=datecalculator.js'></script>";
+        String second = "<SCRIPT type='text/javascript' src='/carlos/eform/displayImage?imagefile=%64atecalculator.js#v2'></SCRIPT>";
+        String between = "<textarea name='notes'>" + second + "</textarea>\n<script>init()</script>";
+        String stored = first + between + second + "<p>after</p>";
+        EForm reopened = new EForm();
+        reopened.fdid = "42";
+        reopened.setFormHtml(stored);
+        reopened.setImagePath("/carlos");
+
+        assertThat(reopened.getFormHtml()).isEqualTo(first + between + "<p>after</p>");
+        // Saves expand the template without loading a saved instance.
+        assertThat(substituted(stored)).isEqualTo("<html><body>" + stored + "</body></html>");
+    }
+
+    @Test
+    @DisplayName("should ignore inert scripts and unrelated routes when finding saved twins")
+    void shouldPreserveScripts_whenNoEarlierClassicScriptLoadsTheAsset() {
+        String script = "<script src='/eform/displayImage?imagefile=a+b.js'></script>";
+        String stored = "<template>" + script + "</template>"
+                + script.replace("<script", "<script type='text/template'")
+                + script.replace("<script", "<script type='module'")
+                + script.replace("<script", "<script nomodule")
+                + script.replace("/eform", "https://example.org/eform")
+                + script.replace("/eform", "/other/eform")
+                + script.replace("+", "%2B") + script;
+        EForm reopened = new EForm();
+        reopened.fdid = "42";
+        reopened.setFormHtml(stored);
+        reopened.setImagePath("");
+
+        assertThat(reopened.getFormHtml()).isEqualTo(stored);
+    }
+
+    @Test
+    @DisplayName("should compare saved imagefile query values as the servlet receives them")
+    void shouldKeepLiteralPlus_whenSpaceHasTwoSpellings() {
+        String first = "<script src='/eform/displayImage?imagefile=a+b.js'></script>";
+        String literalPlus = first.replace("+", "%2B");
+        EForm reopened = new EForm();
+        reopened.fdid = "42";
+        reopened.setFormHtml(first + literalPlus + first.replace("+", "%20"));
+        reopened.setImagePath("");
+
+        assertThat(reopened.getFormHtml()).isEqualTo(first + literalPlus);
+    }
+
+    @Test
     @DisplayName("should percent-encode square brackets so Tomcat accepts the request target")
     void shouldPercentEncodeSquareBrackets_inImageFileName() {
         String html = substituted("<img src=\"${oscar_image_path}fe00622c-1[1].png\">");

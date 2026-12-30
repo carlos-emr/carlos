@@ -30,7 +30,7 @@
   @since 2026-04-13
 --%>
 <%@ page errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
-<%@ page import="java.util.ResourceBundle" %>
+<%@ page import="java.util.ResourceBundle, io.github.carlos_emr.carlos.utility.LocaleUtils" %>
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
@@ -38,7 +38,7 @@
 
 <%
     // Resolve i18n strings needed inside <script> blocks.
-    ResourceBundle bundle = ResourceBundle.getBundle("oscarResources", request.getLocale());
+    ResourceBundle bundle = LocaleUtils.getBundle(request.getLocale());
     pageContext.setAttribute("ctx",             request.getContextPath());
     pageContext.setAttribute("msgConfirmDelete", bundle.getString("billing.billingOnFavourite.msgConfirmDelete"));
     pageContext.setAttribute("msgConfirmSave",   bundle.getString("billing.billingOnFavourite.msgConfirmSave"));

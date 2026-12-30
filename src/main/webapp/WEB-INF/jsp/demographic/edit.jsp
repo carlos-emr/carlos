@@ -45,7 +45,7 @@
 <%@ taglib prefix="source" tagdir="/WEB-INF/tags" %>
 <%@ page import="io.github.carlos_emr.carlos.carlosrx.RxPageResolver" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
-<%@ page import="java.util.ResourceBundle" %>
+<%@ page import="java.util.ResourceBundle, io.github.carlos_emr.carlos.utility.LocaleUtils" %>
 <%@ page import="io.github.carlos_emr.CarlosProperties" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.Demographic" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
@@ -103,7 +103,7 @@
     boolean waitingListLinkVisible = Boolean.TRUE.equals(request.getAttribute("waitingListLinkVisible"));
 
     String roleName$ = session.getAttribute("userrole") + "," + session.getAttribute("user");
-    java.util.ResourceBundle oscarResources = ResourceBundle.getBundle("oscarResources", request.getLocale());
+    java.util.ResourceBundle oscarResources = LocaleUtils.getBundle(request.getLocale());
 
 %>
 <jsp:useBean id="providerBean" class="java.util.Properties" scope="session"/>
@@ -163,7 +163,7 @@
         <script src="${carlos:forHtmlAttribute(ctx)}/share/javascript/menutility.js" integrity="sha384-jZ4kOU0+Bw6RLGU0DJQ9HpoI3t8ZzXpfPQVJ6zMMTA9J6hiY43V8zwrS41xC1QVi"
                 type="text/javascript"></script>
 
-        <script src="${pageContext.request.contextPath}/js/demographic/record-navigation.js" integrity="sha384-qsyhycat2VcWJluVxPgR0Ks++i/UDcZEaiY5H16/1U/gw4mUuKNDw2bfqWaYc73s"
+        <script src="${pageContext.request.contextPath}/js/demographic/record-navigation.js" integrity="sha384-PoVY0HUuuQt/26yUPmZsoa33kwTfBs5lZGv4dac4I6MvZo6jJrReFO1T+atQ8sSS"
                 data-validate-postal="${recordScripts.validatePostal}"
                 data-msg-invalid-postal-code="<%= SafeEncode.forHtmlAttribute(oscarResources.getString("demographic.add.msgInvalidPostalCode")) %>"
                 data-open-encounter-in-tab="${recordScripts.openEncounterInTab}"

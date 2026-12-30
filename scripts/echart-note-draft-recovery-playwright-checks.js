@@ -21,6 +21,8 @@
  *   1. Typing autosaves, and the autosave POST (CaseManagementEntry method=autosave, the draft text in
  *      its body) answers 200 and leaves exactly one casemgmt_tmpsave row for this patient and provider
  *      holding the typed text (the harness waits for the POST; there is no fixed sleep).
+ *      After that acknowledgement, append text and immediately try reload and window close. Staying
+ *      retains the edits and lock. Once acknowledged, a normal close and reopen restores all the text.
  *   2. Dismissing Exit's confirm keeps the window, the text in the editor and the draft row.
  *   3. Accepting it closes the window, releases the note lock and leaves exactly one draft row holding
  *      the typed text.
@@ -195,6 +197,53 @@ async function workflow(s) {
     h.assert(fullText.includes(textOne), 'The editor does not hold the text just typed');
     await expectDraft(provider, textOne, 'The autosave answered 200 but did not leave exactly one draft row holding the typed text');
     h.assert(locksOf(provider) === '1', 'The open chart does not hold its note lock (the autosave would have been refused)');
+  });
+
+  let editedLine = textOne;
+  for (const action of ['reload', 'close']) {
+    await s.step(`staying on immediate ${action} keeps post-autosave edits and the lock`, async () => {
+      const note = await noteOf(chart);
+      const suffix = ` AFTER_ACK_${action}`;
+      const posted = chart.waitForResponse(
+        response => isAutosave(response.request()) && autosavedNote(response.request()).includes(suffix),
+        { timeout: AUTOSAVE_WAIT_MS });
+      posted.catch(() => {});
+      await note.click();
+      await note.press('Control+End');
+      await chart.keyboard.insertText(suffix);
+      editedLine += suffix;
+      fullText += suffix;
+      h.assert(await note.inputValue() === fullText, 'The suffix was not appended to the current draft');
+      const dialogs = await h.withExpectedDialogs(chart, async () => {
+        // close returns before the browser answers. Keep the dismiss handler installed for the dialog.
+        await Promise.all([
+          chart.waitForEvent('dialog', { timeout: TIMEOUT }),
+          action === 'reload' ? chart.evaluate(() => location.reload()) : chart.close({ runBeforeUnload: true }),
+        ]);
+      }, { accept: false });
+      h.assert(dialogs.length === 1 && dialogs[0].type === 'beforeunload', 'Expected one browser departure prompt');
+      h.assert(!chart.isClosed() && await note.inputValue() === fullText, 'Staying lost the edited note');
+      h.assert(locksOf(provider) === '1', 'Staying released the note lock');
+      const response = await posted;
+      h.assert(response.status() === 200, 'Autosave did not resume after staying');
+      await response.finished();
+      await chart.locator('#autosaveTime[data-autosave-state="saved"]').waitFor({ timeout: TIMEOUT });
+      await expectDraft(provider, editedLine,
+        'The draft did not retain the complete edited line');
+    });
+  }
+
+  await s.step('normal close after acknowledgement needs no prompt and restores the complete draft', async () => {
+    const mark = failureMark(s.recorder);
+    await Promise.all([chart.waitForEvent('close', { timeout: TIMEOUT }), chart.close({ runBeforeUnload: true })]);
+    await expectValue(sql, `SELECT COUNT(*) FROM casemgmt_note_lock WHERE demographic_no=${patient}
+      AND provider_no=${q(provider)}`, '0', 'Normal close left the note lock behind');
+    consumeUnloadBeacons(s.recorder, mark);
+    await expectDraft(provider, editedLine, 'Closing lost or duplicated the acknowledged draft');
+    chart = await s.chart();
+    const restored = await (await noteOf(chart)).inputValue();
+    h.assert(normalise(restored) === normalise(fullText), 'Normal close lost acknowledged edits on reopen');
+    fullText = restored;
   });
 
   await s.step('Exit\'s confirm, dismissed, keeps the window, the text and the draft', async () => {

@@ -29,17 +29,23 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedConstruction;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.web.context.WebApplicationContext;
 
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.RxManager;
 import io.github.carlos_emr.carlos.managers.RxSubmissionReceiptService;
 import io.github.carlos_emr.carlos.prescript.data.RxDrugData;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -144,16 +150,75 @@ class RxRepeatedPatientBindingIntegrationTest extends CarlosWebTestBase {
     }
 
     @Test
-    @DisplayName("should open Rx for the patient when choosePatient receives demographicNo twice")
-    void shouldOpenRxForPatient_whenChoosePatientReceivesRepeatedDemographicNo() throws Exception {
-        MockHttpServletRequest request = post("/rx/choosePatient", Map.of(
-                "demographicNo", new String[]{"1001", "1001"}));
+    @DisplayName("should reach the controller when demographicNo arrives once")
+    void shouldReachController_whenDemographicNoIsSingle() throws Exception {
+        MockHttpServletRequest request = post("/rx/writeScript", Map.of(
+                "parameterValue", new String[]{"noSuchOperation"},
+                "demographicNo", new String[]{"1001"}));
 
         MockHttpServletResponse response = pages.send(request);
 
-        // Rx is opened for 1001 whatever the patient lookup then finds in the test database.
-        assertThat(response.getStatus()).isNotEqualTo(400);
-        assertThat(RxSessionBeanResolver.find(request.getSession(false), 1001)).isNotNull();
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getForwardedUrl()).isNull();
+    }
+
+    private void installCharts(MockHttpServletRequest request, int... patientNumbers) {
+        DemographicManager manager = mock(DemographicManager.class);
+        LoggedInInfo user = LoggedInInfo.getLoggedInInfoFromSession(request);
+        for (int patientNumber : patientNumbers) {
+            Demographic chart = new Demographic();
+            chart.setDemographicNo(patientNumber);
+            when(manager.getDemographic(user, patientNumber)).thenReturn(chart);
+        }
+        replaceSpringUtilsBean(DemographicManager.class, manager);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/rx/choosePatient", "/carlosrx/prescribe"})
+    void shouldOfferPatientSearch_whenNoChartsExist(String address) throws Exception {
+        MockHttpServletRequest request = post(address, Map.of("demographicNo", new String[]{"1"}));
+        installCharts(request);
+
+        MockHttpServletResponse response = pages.send(request);
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/rx/PatientUnavailable.jsp");
+        assertThat(RxSessionBeanResolver.find(request.getSession(false), 1)).isNull();
+        assertThat(request.getSession(false).getAttribute("profileViewSpec")).isNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/rx/choosePatient", "/carlosrx/prescribe"})
+    void shouldLeaveOpenChartAlone_whenRequestedChartIsAbsent(String address) throws Exception {
+        MockHttpServletRequest request = post(address, Map.of("demographicNo", new String[]{"1002"}));
+        installCharts(request, 1001);
+        RxSessionBean existing = RxSessionBeanResolver.activate(request, 1001, "999998");
+
+        MockHttpServletResponse response = pages.send(request);
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/rx/PatientUnavailable.jsp");
+        assertThat(RxSessionBeanResolver.find(request.getSession(false), 1002)).isNull();
+        assertThat(RxSessionBeanResolver.find(request.getSession(false), 1001)).isSameAs(existing);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "/rx/choosePatient, /WEB-INF/jsp/rx/SearchDrug3.jsp",
+            "/carlosrx/prescribe, /WEB-INF/jsp/carlosrx/SearchDrug.jsp"})
+    @DisplayName("should open Rx for the patient when choosePatient receives demographicNo twice")
+    void shouldOpenRxForPatient_whenChoosePatientReceivesRepeatedDemographicNo(String address, String picker)
+            throws Exception {
+        MockHttpServletRequest request = post(address, Map.of("demographicNo", new String[]{"1001", "1001"}));
+        installCharts(request, 1001);
+
+        MockHttpServletResponse response = pages.send(request);
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getForwardedUrl()).isEqualTo(picker);
+        RxSessionBean bean = RxSessionBeanResolver.find(request.getSession(false), 1001);
+        assertThat(bean).isNotNull();
+        assertThat(bean.getDemographicNo()).isEqualTo(1001);
     }
 
     @Test

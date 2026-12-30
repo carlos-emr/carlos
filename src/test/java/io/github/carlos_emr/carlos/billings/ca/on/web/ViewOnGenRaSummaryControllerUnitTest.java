@@ -53,9 +53,8 @@ import static org.mockito.Mockito.when;
 /**
  * Pins when opening an Ontario RA summary rewrites the RA header's stored totals.
  *
- * <p>The RA list opens the summary with no provider; the assembler reads that as
- * "all", which matches no detail rows, so its totals are zero. Merging them would
- * replace the header's stored totals with zeros (#6935, BUG-D12-01).</p>
+ * <p>The first provider appears on opening. Only an explicit provider
+ * selection with detail rows may refresh the header (#7019).</p>
  *
  * @since 2026-12-08
  */
@@ -87,7 +86,8 @@ class ViewOnGenRaSummaryControllerUnitTest {
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(jakarta.servlet.http.HttpServletRequest.class))).thenReturn(loggedInInfo);
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)).thenReturn(true);
 
-        model = OnRaSummaryViewModel.builder().raNo("17").build();
+        model = OnRaSummaryViewModel.builder().raNo("17").selectedProviderOhip("123456")
+                .summaryRows(java.util.List.of(new java.util.Properties(), new java.util.Properties())).build();
         when(assembler.assemble(eq("17"), any())).thenReturn(model);
         when(assembler.assemble(eq("17"), isNull())).thenReturn(model);
         action = new ViewOnGenRaSummaryController(assembler, totalsService);
@@ -110,6 +110,16 @@ class ViewOnGenRaSummaryControllerUnitTest {
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute("model")).isSameAs(model);
+        verify(totalsService, never()).mergeTotals(any(OnRaSummaryViewModel.class));
+    }
+
+    @Test
+    void shouldKeepHeaderTotals_whenAStaleProviderReturnsOnlyTheTotal() throws Exception {
+        request.setParameter("proNo", "123456");
+        when(assembler.assemble("17", "123456")).thenReturn(OnRaSummaryViewModel.builder()
+                .raNo("17").summaryRows(java.util.List.of(new java.util.Properties())).build());
+
+        assertThat(action.execute(request)).isEqualTo(PageSupport.SUCCESS);
         verify(totalsService, never()).mergeTotals(any(OnRaSummaryViewModel.class));
     }
 

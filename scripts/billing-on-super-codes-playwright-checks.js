@@ -12,15 +12,12 @@
  * is submitted. The patient and all five favourite names belong to this run.
  */
 const assert = require('node:assert/strict');
-const { isDeepStrictEqual } = require('node:util');
 const h = require('./lib/playwright-harness');
 const ui = require('./lib/playwright-ui');
 const { masterRecordLink } = require('./lib/master-record-link');
 const { runWorkflow } = require('./lib/workflow-session');
 
 const DIAGNOSES = ['401', '250', '493'];
-const COMPLETE = [DIAGNOSES, DIAGNOSES, DIAGNOSES];
-const TRUNCATED = [['401', '250', ''], ['401', '', ''], ['', '', '']];
 
 async function billFields(bill) {
   return bill.locator('#cutlist').evaluate(select => {
@@ -48,7 +45,6 @@ async function workflow(s) {
   });
 
   const form = editor.locator('#baseurl');
-  const applied = [];
   for (const size of [3, 9, 10, 11, 12]) {
     const name = marker + 'T' + size;
     const services = codes.slice(0, size).map(code => [code, '1', '1']);
@@ -75,7 +71,7 @@ async function workflow(s) {
         'The favourite must persist all services, units, percentages and diagnoses before it can be applied');
     });
 
-    await s.step(`apply ${size} services to a fresh bill and check the service grid`, async () => {
+    await s.step(`apply ${size} services to a fresh bill and check services and diagnoses`, async () => {
       await bill.reload({ waitUntil: 'domcontentloaded' });
       await bill.locator('#cutlist').waitFor({ state: 'visible' });
       assert.deepEqual((await billFields(bill)).diagnoses, ['', '', ''], 'The bill already has diagnoses');
@@ -83,8 +79,7 @@ async function workflow(s) {
       const fields = await billFields(bill);
       assert.deepEqual(fields.services.slice(0, size), services);
       assert.ok(fields.services.slice(size).every(row => row.every(value => value === '')), 'Unused service rows must be empty');
-      if (size <= 9) assert.deepEqual(fields.diagnoses, DIAGNOSES, 'The control bill lost a diagnosis');
-      else applied.push(fields.diagnoses);
+      assert.deepEqual(fields.diagnoses, DIAGNOSES, 'The bill must retain all three stored diagnoses');
 
       await bill.locator('input[name="serviceCode0"]').fill('G315A');
       fields.services[0][0] = 'G315A';
@@ -93,12 +88,6 @@ async function workflow(s) {
   }
   await editor.close();
   await bill.close();
-  await s.step('the long favourites either round-trip or show exactly the reported truncation', async () => {
-    if (!isDeepStrictEqual(applied, TRUNCATED)) assert.deepEqual(applied, COMPLETE, 'Unexpected Super Codes diagnosis values');
-  });
-  await s.step('Super Codes applies all diagnoses at ten through twelve services', async () => {
-    assert.deepEqual(applied, COMPLETE, 'The bill must retain all three stored diagnoses for each service count');
-  });
 }
 
 if (require.main === module) runWorkflow('billing-on-super-codes', workflow);

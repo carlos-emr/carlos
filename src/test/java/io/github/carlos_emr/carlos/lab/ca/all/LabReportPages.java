@@ -9,7 +9,10 @@ import io.github.carlos_emr.carlos.commn.dao.ConsultResponseDocDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormDocsDao;
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao;
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao;
+import io.github.carlos_emr.carlos.commn.dao.LabPatientPhysicianInfoDao;
+import io.github.carlos_emr.carlos.commn.dao.LabReportInformationDao;
 import io.github.carlos_emr.carlos.commn.dao.LabRequestReportLinkDao;
+import io.github.carlos_emr.carlos.commn.dao.LabTestResultsDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementMapDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementsExtDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
@@ -19,13 +22,17 @@ import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextInfo;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextMessage;
+import io.github.carlos_emr.carlos.commn.model.LabPatientPhysicianInfo;
+import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
 import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.commn.model.Tickler;
 import io.github.carlos_emr.carlos.commn.model.ProviderLabRoutingModel;
 import io.github.carlos_emr.carlos.integration.olis.ingest.OlisPatientResolver;
 import io.github.carlos_emr.carlos.lab.LabRequestReportLink;
 import io.github.carlos_emr.carlos.lab.service.LabAssignmentReviewService;
 import io.github.carlos_emr.carlos.lab.service.LabPdfPreviewSettings;
 import io.github.carlos_emr.carlos.lab.service.LabPdfPreviewSettingsService;
+import io.github.carlos_emr.carlos.managers.AppointmentManager;
 import io.github.carlos_emr.carlos.managers.ProviderManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.TicklerManager;
@@ -40,31 +47,37 @@ import java.util.List;
 import org.jsoup.nodes.Document;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 /**
  * Renders a stored HL7 lab report as clinicians see it: in the full viewer (labDisplay.jsp) and in the
- * preview of the classic inbox (labDisplayAjax.jsp). The parsers are the real ones; the DAOs are mocks.
+ * preview of the classic inbox (labDisplayAjax.jsp). Also renders CML reports. The parsers are real and the DAOs are mocks.
  */
 public final class LabReportPages implements AutoCloseable {
     /** The signed-in clinician. */
     public static final String PROVIDER = "999998";
     private static final String VIEWER = "/WEB-INF/jsp/lab/CA/ALL/labDisplay.jsp";
     private static final String PREVIEW = "/WEB-INF/jsp/lab/CA/ALL/labDisplayAjax.jsp";
+    private static final String CML = "/WEB-INF/jsp/lab/CA/ON/CMLDisplay.jsp";
 
+    private final LabPatientPhysicianInfoDao cmlReports = mock(LabPatientPhysicianInfoDao.class);
+    private final LabRequestReportLinkDao links = mock(LabRequestReportLinkDao.class);
     private final Hl7TextMessageDao messages = mock(Hl7TextMessageDao.class);
     private final Hl7TextInfoDao infos = mock(Hl7TextInfoDao.class);
     private final ProviderLabRoutingDao routings = mock(ProviderLabRoutingDao.class);
+    private final PatientLabRoutingDao patients = mock(PatientLabRoutingDao.class);
+    private final TicklerManager ticklers = mock(TicklerManager.class);
+    private final SecurityInfoManager security = mock(SecurityInfoManager.class);
     private final JspRenderServer server;
     private int lastLab = 700;
 
     private LabReportPages(Path directory) throws Exception {
-        SecurityInfoManager security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(), any(), any(), (String) any())).thenReturn(true);
         LabPdfPreviewSettingsService previews = mock(LabPdfPreviewSettingsService.class);
         when(previews.load()).thenReturn(LabPdfPreviewSettings.DEFAULTS);
-        server = JspRenderServer.builder(directory).jsp(VIEWER, PREVIEW)
+        server = JspRenderServer.builder(directory).jsp(VIEWER, PREVIEW, CML)
                 .grantRole("doctor", "x", security)
                 // These keep their DAOs in static fields, which must be this fixture's.
                 .isolateClass(Hl7textResultsData.class).isolateClass(LabRequestReportLink.class)
@@ -72,17 +85,21 @@ public final class LabReportPages implements AutoCloseable {
                 .bean(Hl7TextInfoDao.class, infos)
                 .bean(OlisPatientResolver.class, mock(OlisPatientResolver.class))
                 .bean(ProviderLabRoutingDao.class, routings)
-                .bean(PatientLabRoutingDao.class, mock(PatientLabRoutingDao.class))
+                .bean(PatientLabRoutingDao.class, patients)
+                .bean(AppointmentManager.class, mock(AppointmentManager.class))
                 .bean(UserPropertyDAO.class, mock(UserPropertyDAO.class))
                 .bean(PropertyDao.class, mock(PropertyDao.class))
                 .bean(MeasurementMapDao.class, mock(MeasurementMapDao.class))
                 .bean(MeasurementsExtDao.class, mock(MeasurementsExtDao.class))
-                .bean(LabRequestReportLinkDao.class, mock(LabRequestReportLinkDao.class))
+                .bean(LabRequestReportLinkDao.class, links)
+                .bean(LabPatientPhysicianInfoDao.class, cmlReports)
+                .bean(LabReportInformationDao.class, mock(LabReportInformationDao.class))
+                .bean(LabTestResultsDao.class, mock(LabTestResultsDao.class))
                 .bean(ConsultDocsDao.class, mock(ConsultDocsDao.class))
                 .bean(ConsultResponseDocDao.class, mock(ConsultResponseDocDao.class))
                 .bean(EFormDocsDao.class, mock(EFormDocsDao.class))
                 .bean(OscarLogDao.class, mock(OscarLogDao.class))
-                .bean(TicklerManager.class, mock(TicklerManager.class))
+                .bean(TicklerManager.class, ticklers)
                 .bean(ProviderManager2.class, mock(ProviderManager2.class))
                 .bean(LabAssignmentReviewService.class, mock(LabAssignmentReviewService.class))
                 .bean(LabPdfPreviewSettingsService.class, previews)
@@ -173,6 +190,26 @@ public final class LabReportPages implements AutoCloseable {
         return lab;
     }
 
+    /** Only the full server-resolved history for this patient has these follow-ups. */
+    void linkVersions(int earlier, int current, List<Tickler> followUps) {
+        int patient = 7375;
+        when(security.isAllowedAccessToPatientRecord(any(), eq(patient))).thenReturn(true);
+        for (int lab : List.of(earlier, current)) {
+            PatientLabRouting route = new PatientLabRouting();
+            route.setLabType("HL7");
+            route.setLabNo(lab);
+            route.setDemographicNo(patient);
+            when(patients.findByLabNoAndLabType(lab, "HL7")).thenReturn(List.of(route));
+            infos.findLabId(lab).setObrDate("2026-03-10 08:00:00");
+        }
+        Hl7TextInfo selected = infos.findLabId(current);
+        Hl7TextInfo previous = infos.findLabId(earlier);
+        when(infos.findByLabIdViaMagic(current)).thenReturn(List.of(
+                new Object[]{previous, selected}, new Object[]{selected, selected}));
+        when(ticklers.getTicklersForLabDisplay(any(), eq(current), eq(earlier + "," + current), eq(patient)))
+                .thenReturn(followUps);
+    }
+
     /** Puts a report on the list of a provider, with that provider's comment. */
     public void route(int lab, String providerNo, String practitionerNo, String comment) {
         Provider provider = new Provider();
@@ -189,6 +226,29 @@ public final class LabReportPages implements AutoCloseable {
         when(routings.getProviderLabRoutings(lab, "HL7")).thenReturn(rows);
     }
 
+    void requisitions(String table, int lab, Integer... requestIds) {
+        var rows = new ArrayList<io.github.carlos_emr.carlos.commn.model.LabRequestReportLink>();
+        for (Integer requestId : requestIds) {
+            var row = new io.github.carlos_emr.carlos.commn.model.LabRequestReportLink();
+            row.setId(41 + rows.size());
+            row.setReportTable(table);
+            row.setReportId(lab);
+            row.setRequestId(requestId);
+            rows.add(row);
+        }
+        when(links.findByReportTableAndReportId(table, lab)).thenReturn(rows);
+    }
+
+    Document cml(int lab) throws Exception {
+        var report = new LabPatientPhysicianInfo();
+        report.setPatientHin("X");
+        report.setLabStatus("U");
+        report.setAccessionNum("FAKE-CML");
+        // CMLLabTest passes an Integer, selecting find(Object) instead of find(int).
+        when(cmlReports.find(Integer.valueOf(lab))).thenReturn(report);
+        return open(CML, lab, PROVIDER);
+    }
+
     public Document viewer(int lab) throws Exception {
         return open(VIEWER, lab, PROVIDER);
     }
@@ -203,7 +263,17 @@ public final class LabReportPages implements AutoCloseable {
     }
 
     private Document open(String page, int lab, String providerNo) throws Exception {
-        return server.request(page).parameter("segmentID", Integer.toString(lab)).parameter("providerNo", providerNo)
+        return open(page, lab, providerNo, null);
+    }
+
+    Document comparison(int lab, String versions) throws Exception {
+        return open(VIEWER, lab, PROVIDER, versions);
+    }
+
+    private Document open(String page, int lab, String providerNo, String versions) throws Exception {
+        var report = server.request(page).parameter("segmentID", Integer.toString(lab)).parameter("providerNo", providerNo);
+        if (versions != null) report.parameter("all", "true").parameter("multiID", versions);
+        return report
                 .render(request -> {
                     request.getSession().setAttribute("userrole", "doctor");
                     request.getSession().setAttribute("user", PROVIDER);

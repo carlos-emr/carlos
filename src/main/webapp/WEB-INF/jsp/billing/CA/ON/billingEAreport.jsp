@@ -76,6 +76,7 @@
                 <c:if test="${not empty claimsErrors}">
                 <c:forEach var="claimsError" items="${claimsErrors.claimsErrorReportRecords}">
                 <c:if test="${not empty claimsError.techSpec}">
+                    <c:remove var="claimHeader" scope="page"/>
                 <table width="100%" border="0" cellspacing="2" cellpadding="2" bgcolor="#CCCCFF">
                     <tr>
                         <td width="15%"><b>MOH Office: ${carlos:forHtml(claimsError.MOHoffice)}</b></td>
@@ -128,24 +129,30 @@
                 </table>
                 </c:if>
 
+                <%-- HXH supplies a fixed-width HIN (spaces for an absent number) on the
+                     first HXT only. Later items have an empty string. Keep the header
+                     across registration and explanation rows within this report. --%>
+                <c:if test="${not empty claimsError.hin}">
+                    <c:set var="claimHeader" value="${claimsError}"/>
+                </c:if>
                 <c:if test="${not empty claimsError.servicecode}">
                 <table width="100%" border="0" cellspacing="2" cellpadding="2" bgcolor="#F1E9FE">
                     <tr bgcolor="#F9F1FE">
                         <td width="10%">
-                            ${carlos:forHtml(claimsError.hin)} &nbsp; ${carlos:forHtml(claimsError.ver)}
+                            ${carlos:forHtml(pageScope.claimHeader.hin)} &nbsp; ${carlos:forHtml(pageScope.claimHeader.ver)}
                         </td>
-                        <td width="6%">${carlos:forHtml(claimsError.dob)}</td>
-                        <td width="7%">${carlos:forHtml(claimsError.account)}</td>
-                        <td width="3%">${carlos:forHtml(claimsError.payee)}</td>
-                        <td width="9%">${carlos:forHtml(claimsError.referNumber)}</td>
-                        <td width="7%">${carlos:forHtml(claimsError.facilityNumber)}</td>
-                        <td width="9%">${carlos:forHtml(claimsError.admitDate)}</td>
+                        <td width="6%">${carlos:forHtml(pageScope.claimHeader.dob)}</td>
+                        <td width="7%">${carlos:forHtml(pageScope.claimHeader.account)}</td>
+                        <td width="3%">${carlos:forHtml(pageScope.claimHeader.payee)}</td>
+                        <td width="9%">${carlos:forHtml(pageScope.claimHeader.referNumber)}</td>
+                        <td width="7%">${carlos:forHtml(pageScope.claimHeader.facilityNumber)}</td>
+                        <td width="9%">${carlos:forHtml(pageScope.claimHeader.admitDate)}</td>
                         <td width="5%">
-                            ${carlos:forHtml(claimsError.heCode1)} &nbsp;
-                            ${carlos:forHtml(claimsError.heCode2)} &nbsp;
-                            ${carlos:forHtml(claimsError.heCode3)} &nbsp;
-                            ${carlos:forHtml(claimsError.heCode4)} &nbsp;
-                            ${carlos:forHtml(claimsError.heCode5)}&nbsp;
+                            ${carlos:forHtml(pageScope.claimHeader.heCode1)} &nbsp;
+                            ${carlos:forHtml(pageScope.claimHeader.heCode2)} &nbsp;
+                            ${carlos:forHtml(pageScope.claimHeader.heCode3)} &nbsp;
+                            ${carlos:forHtml(pageScope.claimHeader.heCode4)} &nbsp;
+                            ${carlos:forHtml(pageScope.claimHeader.heCode5)}&nbsp;
                         </td>
                         <td width="5%">${carlos:forHtml(claimsError.servicecode)}</td>
                         <td width="6%">${carlos:forHtml(claimsError.amountsubmit)}</td>
@@ -175,6 +182,7 @@
                 </c:if>
 
                 <c:if test="${not empty claimsError.header1Count}">
+                    <c:remove var="claimHeader" scope="page"/>
                 <table width="100%" border="0" cellspacing="2" cellpadding="2" bgcolor="#CCCCFF">
                     <tr>
                         <td width="20%"><b>Record Counts: [ </b></td>

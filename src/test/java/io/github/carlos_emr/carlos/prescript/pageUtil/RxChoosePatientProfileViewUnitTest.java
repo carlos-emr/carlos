@@ -71,7 +71,9 @@ class RxChoosePatientProfileViewUnitTest extends CarlosUnitTestBase {
         registerMock(AllergyDao.class, mock(AllergyDao.class));
         registerMock(PartialDateDao.class, mock(PartialDateDao.class));
         registerMock(DemographicManager.class, mock(DemographicManager.class));
-        RxPatientData.Patient patient = new RxPatientData.Patient(new Demographic());
+        Demographic demographic = new Demographic();
+        demographic.setDemographicNo(1001);
+        RxPatientData.Patient patient = new RxPatientData.Patient(demographic);
         patients = mockStatic(RxPatientData.class);
         patients.when(() -> RxPatientData.getPatient(any(LoggedInInfo.class), anyInt())).thenReturn(patient);
 
@@ -87,6 +89,16 @@ class RxChoosePatientProfileViewUnitTest extends CarlosUnitTestBase {
     @AfterEach
     void closeStatics() {
         Stream.of(patients, sessions).forEach(MockedStatic::close);
+    }
+
+    @Test
+    void shouldReportOnePatient_whenTheRequestNamesThatPatientTwice() throws Exception {
+        request.setParameter("demographicNo", new String[]{"1001", "1001"});
+        RxChoosePatientController controller = newController(RxChoosePatientController.class);
+
+        assertThat(controller.execute(request, new MockHttpServletResponse())).isEqualTo("success");
+        assertThat(controller.getFieldErrors()).isEmpty();
+        assertThat(controller.getDemographicNo()).isEqualTo("1001");
     }
 
     @ParameterizedTest

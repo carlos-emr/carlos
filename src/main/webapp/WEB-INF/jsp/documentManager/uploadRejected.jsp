@@ -16,10 +16,10 @@
     The message is minimally JSON-escaped so a bundle edit -- a quote, a
     backslash, a line break -- cannot break the client's JSON.parse.
 --%><%@ page contentType="application/json;charset=UTF-8" session="false"
-%><%@ page import="java.util.Collection" %><%@ page import="java.util.ResourceBundle" %><%
+%><%@ page import="java.util.Collection" %><%@ page import="io.github.carlos_emr.carlos.utility.LocaleUtils" %><%
     Collection<String> uploadErrors = (Collection<String>) request.getAttribute("actionErrors");
     String message = (uploadErrors == null || uploadErrors.isEmpty())
-            ? ResourceBundle.getBundle("oscarResources").getString("dms.addDocument.errorZeroSize")
+            ? LocaleUtils.getBundle().getString("dms.addDocument.errorZeroSize")
             : String.join(" ", uploadErrors);
     StringBuilder escaped = new StringBuilder(message.length() + 8);
     for (int i = 0; i < message.length(); i++) {

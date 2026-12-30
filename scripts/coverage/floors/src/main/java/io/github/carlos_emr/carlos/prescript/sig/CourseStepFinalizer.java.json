@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/CourseStepFinalizer.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 149,
+    "executableLines": 152,
     "lines": 100.0,
     "instructions": 99.2545260915868,
     "branches": 94.01709401709402,
-    "sourceBlob": "818e5f0eb7f745de3cbccc6a3b8dc3d5f9587220"
+    "sourceBlob": "32cf296805195ae13fb1b5a005de5d2032e1b5fb"
   },
-  "evidenceSha256": "a67e96f22fa0a2c89cd16acbc44664b56dfea46faae00c8aae08c43cefe31076"
+  "evidenceSha256": "8603ea67d43296f67050103ffe1cd420a2b3f6d2d338deb7692306308c442def"
 }

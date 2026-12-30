@@ -186,12 +186,12 @@ async function workflow(s) {
       h.assert(counter.posts === 0, 'A refused report request was still posted');
     } finally { counter.stop(); }
   });
+  const providerLogins = `provider_no=${providerLiteral} AND content LIKE 'login' AND ${todayRows}`;
   await s.step('the provider report for today lists exactly the login rows the log table holds', async () => {
-    const where = `provider_no=${providerLiteral} AND content LIKE 'login' AND ${todayRows}`;
-    const before = logTuples(where);
+    const before = logTuples(providerLogins);
     h.assert(before.length >= 1, 'The test provider has no login audit row today');
     await runReport(report, provider, 'login');
-    const after = logTuples(where);
+    const after = logTuples(providerLogins);
     const rows = await reportRows(report, false);
     const tuples = rows.map(row => row.tuple);
     assertParity(tuples, before, after, 'The report rows do not match the log rows for the provider, content and day');
@@ -202,25 +202,20 @@ async function workflow(s) {
     const text = await report.locator('body').innerText();
     h.assert(!text.includes(hin) && !text.includes(marker), 'The report rendered the owned patient HIN or name');
   });
-  let retainedContent;
   await s.step('repeat the same provider report without reselecting its filters', async () => {
-    retainedContent = await report.locator('select[name="content"]').inputValue();
-    h.assert(['admin', 'login'].includes(retainedContent), 'Unexpected Content Type option');
+    const content = report.locator('select[name="content"]');
+    h.assert(await content.inputValue() === 'login', 'Content Type reset after the first Log in report');
     h.assert(await report.locator('select[name="providerNo"]').inputValue() === provider,
       'The report changed its provider selection');
     for (const field of ['#startDate1', '#endDate1']) {
       h.assert(await report.locator(field).inputValue() === today, 'The report changed a selected date');
     }
-    // Admin is the report's wildcard. Verify the repeat submission against the actual
-    // filter so that a stale table or a change of provider cannot masquerade as #7761.
-    // The wildcard also includes rows with NULL content.
-    const filter = retainedContent === 'login' ? " AND content LIKE 'login'" : '';
-    const where = `provider_no=${providerLiteral} AND ${todayRows}${filter}`;
-    const before = logTuples(where);
+    const before = logTuples(providerLogins);
     await submitReport(report);
-    const after = logTuples(where);
+    const after = logTuples(providerLogins);
+    h.assert(await content.inputValue() === 'login', 'Content Type reset after repeating the Log in report');
     const rows = await reportRows(report, false);
-    assertParity(rows.map(row => row.tuple), before, after, 'The repeated report does not match the submitted filters');
+    assertParity(rows.map(row => row.tuple), before, after, 'The repeated report does not match the provider’s login rows');
     h.assert(rows.some(row => row.tuple.includes('|log in|login|')), 'Repeat report lost the login entries');
   });
   await s.step('the all-providers report labels rows with provider names and matches the log table', async () => {
@@ -261,9 +256,6 @@ async function workflow(s) {
     h.assert(await purge.count() === 0, 'The administration panel offers an audit log purge');
   });
   if (admin !== s.schedule && !admin.isClosed()) await admin.close();
-  await s.step('Log in stays selected after running the provider report', async () => {
-    h.assert(retainedContent === 'login', 'Content Type reset to Admin after a Log in report (#7761)');
-  });
 }
 
 if (require.main === module) runWorkflow('admin-audit-log', workflow, {openPatient: true, openMaster: false});

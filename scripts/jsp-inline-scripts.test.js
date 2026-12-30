@@ -9,8 +9,8 @@
  * demographicupdatearecord.jsp all shipped that way. This test compiles every inline script of
  * every JSP after neutralising the JSP/EL markup, so the defect class fails CI instead.
  *
- * The neutralisation is a heuristic: scriptlet expressions become 0, scriptlets and <c:set>
- * vanish, EL and custom tags become an identifier. Pages whose scripts are assembled by
+ * The neutralisation is a heuristic: scriptlet expressions become 0, scriptlets, <c:set> and
+ * <c:forEach> tags vanish, EL and custom tags become an identifier. Pages built from
  * scriptlet branches (or that embed "%>" in Java strings) cannot be modelled that way; they are
  * listed in UNMODELLED and skipped. The list may only shrink: an entry that now compiles, or
  * names a file that no longer exists, fails the test so it is removed.
@@ -29,7 +29,6 @@ const WEBAPP = path.join(ROOT, 'src/main/webapp');
 const UNMODELLED = new Set([
   'WEB-INF/jsp/billing/CA/ON/billingON.jsp',
   'WEB-INF/jsp/billing/CA/ON/billingONCorrection.jsp',
-  'WEB-INF/jsp/billing/CA/ON/billingONNewReport.jsp',
   'WEB-INF/jsp/billing/CA/ON/billingONStatus.jsp',
   'WEB-INF/jsp/billing/CA/ON/billingONfavourite.jsp',
   'WEB-INF/jsp/billing/CA/ON/billingShortcutPg1.jsp',
@@ -87,9 +86,17 @@ function neutralise(code) {
     .replace(/<%[\s\S]*?%>/g, '')
     .replace(/<c:set\b[^>]*\/>/g, '')
     .replace(/<c:set\b[^>]*>[\s\S]*?<\/c:set>/g, '')
+    // A loop emits its body, with no tokens on either side of an array entry.
+    .replace(/<\/?c:forEach\b[^>]*>/g, '')
     .replace(/\$\{[^}]*\}/g, 'X')
     .replace(/<\/?[A-Za-z][\w-]*:[\w-]+\b[^>]*>/g, 'X');
 }
+
+test('a JSP loop emits only its array entries and still exposes malformed JavaScript', () => {
+  const roles = 'const roles = [<c:forEach items="${names}" var="role">"<carlos:encode value="${role}"/>",</c:forEach>""];';
+  assert.equal(neutralise(roles), 'const roles = ["X",""];');
+  assert.throws(() => new vm.Script(neutralise(roles.replace('",', '"'))), SyntaxError);
+});
 
 function compileErrors(file) {
   const source = blankJspComments(fs.readFileSync(file, 'utf8'));

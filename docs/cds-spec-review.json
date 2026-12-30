@@ -4425,12 +4425,13 @@
     "Reviewed Demographic, CaseManagementNote and the case note and issue DAOs for #7554. Display queries resolve providers separately. CDS still uses the stored provider numbers and demographic columns. The history writer assigns issue links within its transaction. The note body, observation date, CPP extension values and source-only NewCategory mapping are unchanged.",
     "Reviewed the combined CaseManagementNoteDAOImpl changes from #7554 and #7706. The issue usage query checks links by patient and code. The display joins leave the native CDS note and issue-link projections unchanged.",
     "Reviewed the Spring chart header documentation together with the provider lookup change in Demographic. The combined class differs from the reviewed release implementation only in the comment on the caller’s locale.",
-    "Reviewed RxUtil for #7773 against Cds4SigInterpretationUnitTest. The CDS 4 writer retains the written directions and omits a dose per administration when a daily total is divided or the scope is unresolved. It keeps an explicit frequency such as TID without inferring one from the portion count. The supply and duration mappings are unchanged."
+    "Reviewed RxUtil for #7773 against Cds4SigInterpretationUnitTest. The CDS 4 writer retains the written directions and omits a dose per administration when a daily total is divided or the scope is unresolved. It keeps an explicit frequency such as TID without inferring one from the portion count. The supply and duration mappings are unchanged.",
+    "Reviewed CaseManagementNoteDAOImpl for #7825. The issue-filtered chart print query orders the latest revisions by saved position, observation date and revision ID. Patient and issue selection, CDS clinical note and history observation dates and CPP extension values are unchanged."
   ],
   "reviewedImplementationSha256": {
     "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/CaseManagementIssueDAO.java": "f470215091cd1b431f95ac43ddf90a8e8de54ef9462f57183c027040adbbfe1e",
     "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/CaseManagementIssueDAOImpl.java": "de112aa42f82a670c46eaf78f336f2557d5824e243c07da8433a4c83f17811bd",
-    "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/CaseManagementNoteDAOImpl.java": "aec4c5d0092107551b210c607ba241174b07b224f5c88e449693b6fd390297fa",
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/CaseManagementNoteDAOImpl.java": "5a3bf7b44aa1b0d45d61f4941ed7c0bbec4696b15615bfa596e3d48e90c94420",
     "src/main/java/io/github/carlos_emr/carlos/casemgmt/model/CaseManagementNote.java": "ba309e94cfcca1859ac9fbea539f91b4b0517ce67fd5de87427e5cfb4ec5cc18",
     "src/main/java/io/github/carlos_emr/carlos/casemgmt/model/CaseManagementNoteExt.java": "a1fa6312b7ad88d02e86f05a8818463af47a45219fee0f17d411c4ea67fa43b4",
     "src/main/java/io/github/carlos_emr/carlos/commn/dao/CVCMappingDao.java": "1235041392f3e76f15eb0610e505bc23824fb52ca4cd677bf71a5a1954b4c9ef",

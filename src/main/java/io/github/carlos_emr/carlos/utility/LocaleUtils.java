@@ -67,6 +67,22 @@ public final class LocaleUtils {
         return org.apache.commons.lang3.LocaleUtils.toLocale(localeString);
     }
 
+    /**
+     * Loads CARLOS messages from the application class loader. Calling ResourceBundle directly
+     * in a JSP gives each generated servlet its own cached copy of the translations.
+     *
+     * @param locale requested locale, with the standard ResourceBundle fallback rules
+     * @return the application's message bundle
+     */
+    public static ResourceBundle getBundle(Locale locale) {
+        return ResourceBundle.getBundle(BASE_NAME, locale);
+    }
+
+    /** @return the shared CARLOS messages for the JVM default locale */
+    public static ResourceBundle getBundle() {
+        return ResourceBundle.getBundle(BASE_NAME);
+    }
+
     public static String getMessage(ServletRequest request, String key) {
         return getMessage(resolveBundleLocale(request), key);
     }
@@ -148,13 +164,13 @@ public final class LocaleUtils {
 
     public static String getMessage(Locale locale, String key) {
         try {
-            return ResourceBundle.getBundle(BASE_NAME, locale).getString(key);
+            return getBundle(locale).getString(key);
         } catch (MissingResourceException _) {
             String message = "Resource not found. BASE_NAME=" + BASE_NAME + ", Locale=" + locale + ", key=" + key;
             logger.error(message);
 
             try {
-                return ResourceBundle.getBundle(BASE_NAME, DEFAULT_LOCALE).getString(key);
+                return getBundle(DEFAULT_LOCALE).getString(key);
             } catch (MissingResourceException _) {
                 message = "Resource not found. BASE_NAME=" + BASE_NAME + ", DEFAULT_LOCALE=" + DEFAULT_LOCALE + ", key=" + key;
                 logger.error(message);

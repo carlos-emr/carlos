@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/eform/actions/DisplayImageController.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 173,
+    "executableLines": 174,
     "lines": 90.0,
     "instructions": 90.9090909090909,
     "branches": 75.0,
-    "sourceBlob": "a80ffe847e97dbdb9a93151566de1e905d7a192a"
+    "sourceBlob": "cdb4f7574126033f9120cc6e2b9fe8195cba709f"
   },
-  "evidenceSha256": "ea55bedc06586f8df59b3dfb39c1cdaf102fb90513696868b02d669a75b8bd98"
+  "evidenceSha256": "abc59f62f6b9b8f1f872a9bb1ccd6707d7f0bff254014536211eb0e80e2a6fb9"
 }

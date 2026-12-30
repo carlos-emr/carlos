@@ -18,7 +18,7 @@
  * each with its own amount so a report's text shows which it took: MSP open (O), private (P), ICBC rejected (R),
  * MSP deleted (D) and MSP written off (X). Cleanup deletes every BC billing row of the patient, then the
  * billing-report row and the provider, and asserts each is gone.
- * Also checks payment and internal-adjustment balances, negative history totals and a later payment
+ * Also checks PDF and CSV balances by claim for both signs of a type 10 adjustment (#7835) and a later payment
  * balancing the private claim: the next Invoice refreshes its total and A/R omits it (#3967).
  * PDF text is read with Poppler pdftotext (lib/export-content-helpers.js); without it the check SKIPs.
  */
@@ -27,7 +27,7 @@ const { randomInt } = require('node:crypto');
 const h = require('./lib/playwright-harness');
 const ui = require('./lib/playwright-ui');
 const bc = require('./lib/bc-billing-fixture');
-const { pdfTextBuffer, requirePoppler } = require('./lib/export-content-helpers');
+const { parseCsv, pdfText, requirePoppler } = require('./lib/export-content-helpers');
 const { revealAuditLink } = require('./lib/playwright-link-audit');
 const { runWorkflow } = require('./lib/workflow-session');
 
@@ -64,7 +64,7 @@ const STEP = {
   receivable: 'Accounts Receivable lists the open claims, not the deleted or written-off ones',
   rejection: 'Rejection lists the rejected claim only',
   payers: 'the payer boxes filter Invoice to MSP, Private or ICBC claims',
-  payments: 'Invoice and Accounts Receivable deduct payments and internal adjustments from the correct claims',
+  payments: 'Invoice and Accounts Receivable apply payments and signed adjustments to the correct PDF and CSV claim rows',
   refreshed: 'a later payment updates Invoice and removes the balanced claim from Accounts Receivable',
 };
 
@@ -102,6 +102,39 @@ function createReportProvider(s) {
   return owned.no;
 }
 
+/** Match the full invoice-line key, including when Jasper wraps it at the hyphen. */
+function pdfClaimRows(text, key) {
+  const [bill, line] = key.split('-');
+  return text.split(/\r?\n/).filter((row, i, rows) => {
+    const fields = row.trim().split(/\s+/);
+    return fields.includes(key) || (fields.includes(`${bill}-`) && rows[i + 1]?.trim().split(/\s+/).includes(line));
+  });
+}
+
+/** Each fixture is billed today. A/R puts its balance in 0–30 Days, Invoice prints Amt then Balance. */
+function checkBalance(report, format, repType, claim, name, expected) {
+  const key = `${claim.billingNo}-${claim.billingmasterNo}`;
+  const label = `${repType} ${format} ${name} claim ${key}`;
+  const invoice = repType === 'REP_INVOICE';
+  const rows = format === 'csv' ? report.filter(row => row[3] === key) : pdfClaimRows(report, key);
+  h.assert(rows.length === (expected === null ? 0 : 1),
+    `${label}: expected ${expected === null ? 'no row' : 'one row'}, found ${rows.length}`);
+  if (expected === null) return;
+
+  const row = rows[0];
+  if (format === 'csv') {
+    const balance = row[invoice ? 8 : 7];
+    h.assert(balance === expected, `${label}: expected balance ${expected}, got ${balance}`);
+  } else {
+    // Compare both currency fields so the billed amount cannot stand in for a missing balance.
+    // Java prints ¤ when the default locale has no country. Strip only the currency symbol, keeping any sign.
+    const amounts = row.trim().split(/\s+/).filter(field => /\.\d{2}$/.test(field))
+      .map(field => field.replace(/^\p{Sc}/u, ''));
+    const wanted = invoice ? [CLAIMS[name].amount, expected] : [expected];
+    h.assert(amounts.join(' ') === wanted.join(' '), `${label}: expected amounts ${wanted}, got ${amounts}`);
+  }
+}
+
 async function workflow(s) {
   const { sql, patient } = s;
   const q = h.sqlString;
@@ -121,15 +154,15 @@ async function workflow(s) {
   const { page: admin } = await ui.clickOpensPopupOrNavigates(s.schedule, s.schedule.locator('#admin-panel, #admin2').first(),
     { context: s.context, recorder: s.recorder, label: 'bc-account-report-types-admin' });
   let frame;
-  /** Fills the form for one report, as a PDF, and returns its text with whitespace collapsed. */
-  const report = async (repType, payers) => {
+  /** Fills the form for one report, and preserves the rows for balance checks. */
+  const report = async (repType, payers, format = 'pdf') => {
     // The report type first: for these three the page disables Payee and Provider (setUIState), and Account (the
     // bill's provider) is the one filter, so it names the FAKE provider.
     await frame.locator('select[name="repType"]').selectOption(repType);
     h.assert(await frame.locator('select[name="selPayee"]').isDisabled() && await frame.locator('select[name="selProv"]').isDisabled(),
       `The ${repType} form does not disable Payee and Provider`);
     await frame.locator('select[name="selAccount"]').selectOption(provider);
-    await frame.locator('select[name="docFormat"]').selectOption('pdf');
+    await frame.locator('select[name="docFormat"]').selectOption(format);
     await frame.locator('[name="xml_vdate"]').evaluate((input, date) => { input.value = date; }, reportDate);
     await frame.locator('[name="xml_appointment_date"]').evaluate((input, date) => { input.value = date; }, reportDate);
     for (const [name, on] of Object.entries(payers)) await frame.locator(`input[type="checkbox"][name="${name}"]`).setChecked(on);
@@ -143,9 +176,10 @@ async function workflow(s) {
     const download = await downloaded;
     h.assert(download, `Create Report (${repType}) did not download a report`);
     try {
-      const bytes = fs.readFileSync(await download.path());
-      h.assert(bytes.subarray(0, 5).toString('latin1') === '%PDF-', `The ${repType} report is not a PDF`);
-      return pdfTextBuffer(bytes).replace(/\s+/g, ' ');
+      const file = await download.path();
+      if (format === 'pdf') return pdfText(file, { layout: true });
+      h.assert(/^application\/csv\b/i.test(response.headers()['content-type'] || ''), `The ${repType} report is not CSV`);
+      return parseCsv(fs.readFileSync(file, 'utf8'));
     } finally {
       await download.delete();
     }
@@ -200,34 +234,46 @@ async function workflow(s) {
   const history = (name, amount, paymentType) => sql.execute(`INSERT INTO billing_history
       (billingmaster_no, amount_received, payment_type_id, creation_date)
     VALUES (${seededClaims[name].billingmasterNo},${q(amount)},${paymentType},NOW())`);
-  const owes = (text, amount) => h.assert(text.split(/[^0-9.,-]+/)
-    .some(token => token.replaceAll(',', '') === amount),
-    `The report does not show the expected balance ${amount}`);
+  const checkReports = async (openBalance, privatePaid = false) => {
+    for (const repType of ['REP_INVOICE', 'REP_ACCOUNT_REC']) {
+      const invoice = repType === 'REP_INVOICE';
+      for (const format of ['pdf', 'csv']) {
+        const output = await report(repType, ALL_PAYERS, format);
+        if (format === 'pdf' && invoice) {
+          lists(output, 'Invoice after payments', ['open', 'private', 'rejected', 'writtenOff']);
+        }
+        if (format === 'pdf' && privatePaid) {
+          h.assert(!/(^|[^0-9.])10\.69([^0-9]|$)/.test(output), `${repType} retained the old private balance`);
+          if (!invoice) h.assert(!/(^|[^0-9.])20\.02([^0-9]|$)/.test(output), 'A/R retained the paid private charge');
+        }
+        const balances = {
+          open: openBalance,
+          private: privatePaid ? (invoice ? '0.00' : null) : '10.69',
+          rejected: '40.04', // No history.
+        };
+        for (const [name, balance] of Object.entries(balances)) {
+          checkBalance(output, format, repType, seededClaims[name], name, balance);
+        }
+      }
+    }
+  };
   await s.step(STEP.payments, async () => {
     history('private', '7.11', 1);
     history('private', '2.22', 10);
+    // Adjust Bill stores Debit as negative. The balance subtracts the signed history total.
     history('open', '-1.23', 10);
-    const invoice = await report('REP_INVOICE', ALL_PAYERS);
-    lists(invoice, 'Invoice after payments', ['open', 'private', 'rejected', 'writtenOff']);
-    owes(invoice, '10.69');
-    owes(invoice, '8.78');
-    const receivable = await report('REP_ACCOUNT_REC', ALL_PAYERS);
-    owes(receivable, '10.69');
-    owes(receivable, '8.78');
-    owes(receivable, '40.04');
+    await checkReports('11.24');
+    // Replace the debit on this same claim so the two adjustments cannot cancel out.
+    sql.execute(`UPDATE billing_history SET amount_received=1.23
+      WHERE billingmaster_no=${seededClaims.open.billingmasterNo} AND payment_type_id=10 AND amount_received=-1.23`);
+    await checkReports('8.78');
   });
   await s.step(STEP.refreshed, async () => {
     history('private', '10.69', 2);
-    const invoice = await report('REP_INVOICE', ALL_PAYERS);
-    lists(invoice, 'Invoice after final payment', ['open', 'private', 'rejected', 'writtenOff']);
-    h.assert(!/(^|[^0-9.])10\.69([^0-9]|$)/.test(invoice), 'Invoice retained the old private balance');
-    const receivable = await report('REP_ACCOUNT_REC', ALL_PAYERS);
-    h.assert(!/(^|[^0-9.])(20\.02|10\.69)([^0-9]|$)/.test(receivable), 'Accounts Receivable retained the balanced private claim');
-    owes(receivable, '8.78');
-    owes(receivable, '40.04');
+    await checkReports('8.78', true);
   });
   await admin.close();
 }
 
 if (require.main === module) runWorkflow('billing-bc-account-report-types', workflow, { openMaster: false, preflight });
-module.exports = { workflow, preflight, STEP };
+module.exports = { workflow, preflight, STEP, checkBalance };

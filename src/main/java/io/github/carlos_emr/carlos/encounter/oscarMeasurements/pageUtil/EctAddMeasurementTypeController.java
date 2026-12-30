@@ -119,7 +119,7 @@ public class EctAddMeasurementTypeController extends PageSupport {
         dao.persist(mt);
 
 
-        String msg = pageMessages.text("encounter.oscarMeasurements.AddMeasurementType.successful", "!");
+        String msg = pageMessages.text("encounter.oscarMeasurements.AddMeasurementType.successful");
         messages.add(msg);
         request.setAttribute("messages", messages);
         MeasurementTypes mts = MeasurementTypes.getInstance();

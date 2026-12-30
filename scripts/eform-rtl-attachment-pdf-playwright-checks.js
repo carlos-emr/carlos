@@ -320,10 +320,10 @@ async function checkFamily(context, recorder, fid, family, previousLetter) {
     })).slice(0, 80);
     await candidate.check();
     await Promise.all([
-      popup.waitForLoadState('domcontentloaded').catch(() => {}),
+      popup.waitForResponse(r => r.url().endsWith('/eform/attachDoc') && r.request().method() === 'POST'),
       popup.locator('input[type="submit"][value="Attach Selected"]').click(),
     ]);
-    await popup.waitForLoadState('networkidle', { timeout: 30000 }).catch(() => {});
+    await popup.locator('body').filter({hasText: /^\s*ok\s*$/}).waitFor();
     const popupText = (await popup.locator('body').innerText().catch(() => '')).trim();
     record(family.key, 'paperclip attach submit returns ok', popupText === 'ok',
       `${family.inputName}=${value} (label ${popupLabel.length} chars) -> ${popupText === 'ok' ? 'ok' : `${popupText.length} chars`}`);

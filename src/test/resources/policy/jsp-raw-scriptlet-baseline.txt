@@ -37,7 +37,7 @@
 2	0	src/main/webapp/WEB-INF/jsp/admin/manageFaxes.jsp
 2	0	src/main/webapp/WEB-INF/jsp/admin/manageFlowsheets.jsp
 2	4	src/main/webapp/WEB-INF/jsp/admin/oscarLogging.jsp
-3	0	src/main/webapp/WEB-INF/jsp/admin/providerAddRole.jsp
+2	0	src/main/webapp/WEB-INF/jsp/admin/providerAddRole.jsp
 20	3	src/main/webapp/WEB-INF/jsp/admin/providerPrivilege.jsp
 9	0	src/main/webapp/WEB-INF/jsp/admin/providerRole.jsp
 6	0	src/main/webapp/WEB-INF/jsp/admin/provideraddarecord.jsp
@@ -329,7 +329,7 @@
 4	0	src/main/webapp/WEB-INF/jsp/encounter/oscarMeasurements/MeasurementGroupDSremove.jsp
 1	0	src/main/webapp/WEB-INF/jsp/encounter/oscarMeasurements/Measurements.jsp
 1	0	src/main/webapp/WEB-INF/jsp/encounter/oscarMeasurements/ProcessEditMeasurementGroupAction.jsp
-54	2	src/main/webapp/WEB-INF/jsp/encounter/oscarMeasurements/TemplateFlowSheetPage.jspf
+53	2	src/main/webapp/WEB-INF/jsp/encounter/oscarMeasurements/TemplateFlowSheetPage.jspf
 22	0	src/main/webapp/WEB-INF/jsp/encounter/oscarMeasurements/TemplateFlowSheetPrint.jsp
 1	0	src/main/webapp/WEB-INF/jsp/encounter/oscarMeasurements/addMeasurementMap.jsp
 25	1	src/main/webapp/WEB-INF/jsp/encounter/oscarMeasurements/adminFlowsheet/EditFlowsheet.jsp

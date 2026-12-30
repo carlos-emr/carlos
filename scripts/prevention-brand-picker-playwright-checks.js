@@ -243,6 +243,10 @@ legacyHarness.runLegacyCheck('prevention-brand-picker',async({cancellation})=>{
     cancellation?.throwIfCancelled();
       assert(await genericPopup.locator('#cvcName').inputValue() === '-1', 'generic lookup silently chose a brand');
     cancellation?.throwIfCancelled();
+      // A new administration checks the catalogue day, including when the brand is selected after the date.
+      sql(`UPDATE CVCMedicationLotNumber l JOIN CVCMedication m ON m.id=l.cvcMedicationId
+        SET l.expiryDate='2022-01-31' WHERE m.snomedCode='${catalogueConcept}'`);
+      await genericPopup.locator('#prevDate').fill('2026-04-07');
       const genericLots = genericPopup.waitForResponse((response) => response.url().endsWith('/cvc') && response.request().method() === 'POST');
       await genericPopup.locator('#cvcName').selectOption(catalogueConcept);
     cancellation?.throwIfCancelled();
@@ -250,7 +254,13 @@ legacyHarness.runLegacyCheck('prevention-brand-picker',async({cancellation})=>{
     cancellation?.throwIfCancelled();
       await genericPopup.waitForFunction(() => document.getElementById('cvcLot')?.options.length === 2);
     cancellation?.throwIfCancelled();
+      const datedLot = genericPopup.locator('#cvcLot option').last();
+      assert(await datedLot.isDisabled(), 'A new administration offers an expired lot');
+      await genericPopup.locator('#prevDate').fill('2022-01-31');
+      assert(await datedLot.isEnabled(), 'A historical administration cannot choose the lot on its expiry day');
       await genericPopup.close();
+      sql(`UPDATE CVCMedicationLotNumber l JOIN CVCMedication m ON m.id=l.cvcMedicationId
+        SET l.expiryDate=NULL WHERE m.snomedCode='${catalogueConcept}'`);
     cancellation?.throwIfCancelled();
       const lotQuery = index.waitForResponse((response) => response.url().includes('/cvc?method=query')
         && new URLSearchParams(response.request().postData() || '').get('query') === catalogueLot);

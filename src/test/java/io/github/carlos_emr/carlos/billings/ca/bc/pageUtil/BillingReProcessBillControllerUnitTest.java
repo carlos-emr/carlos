@@ -51,6 +51,8 @@ import io.github.carlos_emr.carlos.commn.model.BillingService;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.entities.Billingmaster;
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.BillingNoteDao;
+import io.github.carlos_emr.carlos.billings.ca.service.LegacyBillingCorrectionVersion;
 import io.github.carlos_emr.carlos.entities.WCB;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.BillRecipientsDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.BillingHistoryDao;
@@ -149,6 +151,7 @@ class BillingReProcessBillControllerUnitTest extends CarlosUnitTestBase {
 
         registerMock(SecurityInfoManager.class, mockSecurityInfoManager);
         registerMock(BillingDao.class, mockBillingDao);
+        createAndRegisterMock(BillingNoteDao.class);
         registerMock(BillingmasterDAO.class, mockBillingmasterDao);
         registerMock(PlatformTransactionManager.class, transactions);
         when(transactions.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
@@ -286,7 +289,7 @@ class BillingReProcessBillControllerUnitTest extends CarlosUnitTestBase {
         stored.setBillingNo(7);
         Billing bill = new Billing();
         bill.setDemographicNo(1);
-        when(mockBillingmasterDao.getBillingMasterByBillingMasterNo("41")).thenReturn(stored);
+        when(mockBillingmasterDao.invoiceNumberForClaim(41)).thenReturn(7);
         when(mockBillingDao.findForUpdate(7)).thenReturn(bill);
         when(mockBillingmasterDao.lockForRemittance(41)).thenReturn(stored);
         BillingReProcessBillController action = newController(BillingReProcessBillController.class);
@@ -307,10 +310,7 @@ class BillingReProcessBillControllerUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldRefuseStaleEdit_whenInvoiceOrClaimDisappearsOrMovesBeforeLock() {
-        var target = new Billingmaster();
-        target.setBillingmasterNo(41);
-        target.setBillingNo(7);
-        when(mockBillingmasterDao.getBillingMasterByBillingMasterNo("41")).thenReturn(target);
+        when(mockBillingmasterDao.invoiceNumberForClaim(41)).thenReturn(7);
         var action = newController(BillingReProcessBillController.class);
         assertThat(action.storedBill("41")).isNull();
         when(mockBillingDao.findForUpdate(7)).thenReturn(invoice);
@@ -318,6 +318,28 @@ class BillingReProcessBillControllerUnitTest extends CarlosUnitTestBase {
         claim.setBillingNo(8);
         when(mockBillingmasterDao.lockForRemittance(41)).thenReturn(claim);
         assertThat(action.storedBill("41")).isNull();
+    }
+
+    private String submitCurrent(BillingReProcessBillController action) throws Exception {
+        request.setParameter("correctionVersion", LegacyBillingCorrectionVersion.bcAdjustment(invoice, claim, "", ""));
+        return action.execute(request, response, lastForm);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"absent", "invoice", "claim", "note"})
+    void shouldRejectStaleCorrection_beforeEditingLockedRows(String changed) throws Exception {
+        var action = edit("O");
+        if (!"absent".equals(changed)) {
+            String note = "note".equals(changed) ? "previous" : "";
+            request.setParameter("correctionVersion", LegacyBillingCorrectionVersion.bcAdjustment(invoice, claim, "", note));
+        }
+        if ("invoice".equals(changed)) invoice.setStatus("S");
+        if ("claim".equals(changed)) claim.setBillAmount("88.00");
+        assertThat(action.execute(request, response, lastForm)).isEqualTo(PageSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
+        assertThat(claim.getBillingstatus()).isEqualTo("R");
+        verify(transactions).commit(argThat(TransactionStatus::isRollbackOnly));
+        verifyNoInteractions(mockBillingHistoryDao);
     }
 
     private BillingReProcessBillController edit(String status) {
@@ -331,7 +353,7 @@ class BillingReProcessBillControllerUnitTest extends CarlosUnitTestBase {
         invoice.setDemographicNo(1);
         invoice.setProviderNo("BC54");
         invoice.setBillingtype("MSP");
-        when(mockBillingmasterDao.getBillingMasterByBillingMasterNo("41")).thenReturn(claim);
+        when(mockBillingmasterDao.invoiceNumberForClaim(41)).thenReturn(7);
         when(mockBillingDao.findForUpdate(7)).thenReturn(invoice);
         when(mockBillingmasterDao.lockForRemittance(41)).thenReturn(claim);
         // The form and the chart number of the claim, for the cases that make it a WorkSafeBC one.
@@ -374,7 +396,7 @@ class BillingReProcessBillControllerUnitTest extends CarlosUnitTestBase {
         when(createAndRegisterMock(ProviderDao.class).getProvider("BC55")).thenReturn(provider);
         if ("I".equals(status)) lastForm.setSubmit(BillingReProcessBillController.SUBMIT_REPROCESS_AND_RESUBMIT);
         try (var histories = Mockito.mockConstruction(BillingHistoryDAO.class)) {
-            assertThat(action.execute(request, response, lastForm)).isEqualTo(PageSupport.SUCCESS);
+            assertThat(submitCurrent(action)).isEqualTo(PageSupport.SUCCESS);
             verify(histories.constructed().getFirst()).createBillingHistoryArchive("41");
         }
         assertThat(claim.getBillingstatus()).isEqualTo("I".equals(status) ? "O" : status);
@@ -400,7 +422,7 @@ class BillingReProcessBillControllerUnitTest extends CarlosUnitTestBase {
         lastForm.setReferalPracCD2(type2);
         lastForm.setReferalPrac2(number2);
         try (var histories = Mockito.mockConstruction(BillingHistoryDAO.class)) {
-            assertThat(action.execute(request, response, lastForm)).isEqualTo(PageSupport.SUCCESS);
+            assertThat(submitCurrent(action)).isEqualTo(PageSupport.SUCCESS);
         }
         assertThat(claim.getReferralFlag1()).isEqualTo(stored1);
         assertThat(claim.getReferralFlag2()).isEqualTo(stored2);
@@ -417,7 +439,7 @@ class BillingReProcessBillControllerUnitTest extends CarlosUnitTestBase {
         provider.setOhipNo(practitioner);
         when(createAndRegisterMock(ProviderDao.class).getProvider("BC55")).thenReturn(provider);
 
-        assertThat(action.execute(request, response, lastForm)).isEqualTo(PageSupport.NONE);
+        assertThat(submitCurrent(action)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(claim.getBillingstatus()).isEqualTo("R");
         assertThat(invoice.getProviderNo()).isEqualTo("BC54");
@@ -438,7 +460,7 @@ class BillingReProcessBillControllerUnitTest extends CarlosUnitTestBase {
         service.setGstFlag(taxable);
         when(fees.findGst(eq("A12345"), any())).thenReturn(List.of(service));
         try (var histories = Mockito.mockConstruction(BillingHistoryDAO.class)) {
-            assertThat(action.execute(request, response, lastForm)).isEqualTo(PageSupport.SUCCESS);
+            assertThat(submitCurrent(action)).isEqualTo(PageSupport.SUCCESS);
             verify(histories.constructed().getFirst()).createBillingHistoryArchive("41");
         }
         assertThat(invoice.getBillingtype()).isEqualTo("Pri");
@@ -452,9 +474,9 @@ class BillingReProcessBillControllerUnitTest extends CarlosUnitTestBase {
         request.removeParameter("billingmasterNo");
         request.setParameter("billCheck", "7_41");
         doReturn(action.submittedForm(lastForm)).when(action)
-                .createBillingReProcessBill2Form("41", mockBillingmasterDao, request);
+                .massEditForm(eq(request), any());
         try (var histories = Mockito.mockConstruction(BillingHistoryDAO.class)) {
-            assertThat(action.execute(request, response, lastForm)).isEqualTo("save");
+            assertThat(submitCurrent(action)).isEqualTo("save");
             verify(histories.constructed().getFirst()).createBillingHistoryArchive("41");
         }
         verify(transactions).commit(any());
@@ -471,7 +493,7 @@ class BillingReProcessBillControllerUnitTest extends CarlosUnitTestBase {
         doReturn(0.0).when(action.msp).getAmountOwing("41", "12.50", "MSP");
         when(mockBillingDao.findByBillingMasterNo(41)).thenReturn(List.<Object[]>of(new Object[]{claim, invoice}));
         try (var histories = Mockito.mockConstruction(BillingHistoryDAO.class)) {
-            assertThat(action.execute(request, response, lastForm)).isEqualTo(PageSupport.SUCCESS);
+            assertThat(submitCurrent(action)).isEqualTo(PageSupport.SUCCESS);
             verify(histories.constructed().getFirst()).createBillingHistoryArchive("41", expected, MSPReconcile.PAYTYPE_IA);
         }
         assertThat(claim.getBillingstatus()).isEqualTo(MSPReconcile.SETTLED);
@@ -488,7 +510,7 @@ class BillingReProcessBillControllerUnitTest extends CarlosUnitTestBase {
         lastForm.setSubmit(submit);
         lastForm.setAdjAmount("");
         try (var histories = Mockito.mockConstruction(BillingHistoryDAO.class)) {
-            assertThat(action.execute(request, response, lastForm)).isEqualTo(PageSupport.SUCCESS);
+            assertThat(submitCurrent(action)).isEqualTo(PageSupport.SUCCESS);
             verify(histories.constructed().getFirst()).createBillingHistoryArchive("41");
         }
         assertThat(claim.getBillingstatus()).isEqualTo(expected);
@@ -514,7 +536,7 @@ class BillingReProcessBillControllerUnitTest extends CarlosUnitTestBase {
         lastForm.setIcbcClaim("LU005213");
         lastForm.setSubmit(button);
         try (var _ = Mockito.mockConstruction(BillingHistoryDAO.class)) {
-            assertThat(action.execute(request, response, lastForm)).isEqualTo(PageSupport.SUCCESS);
+            assertThat(submitCurrent(action)).isEqualTo(PageSupport.SUCCESS);
         }
         assertThat(claim.getBillingstatus()).isEqualTo(claimStatus);
         assertThat(invoice.getStatus()).isEqualTo(invoiceStatus);
@@ -531,7 +553,7 @@ class BillingReProcessBillControllerUnitTest extends CarlosUnitTestBase {
         claim.setMvaClaimCode(stored);
         lastForm.setMvaClaim(posted);
         try (var _ = Mockito.mockConstruction(BillingHistoryDAO.class)) {
-            assertThat(action.execute(request, response, lastForm)).isEqualTo(PageSupport.SUCCESS);
+            assertThat(submitCurrent(action)).isEqualTo(PageSupport.SUCCESS);
         }
         assertThat(claim.getMvaClaimCode()).isEqualTo(expected);
     }
@@ -565,7 +587,7 @@ class BillingReProcessBillControllerUnitTest extends CarlosUnitTestBase {
         invoice.setStatus("B");
         lastForm.setSubmit(button);
         try (var _ = Mockito.mockConstruction(BillingHistoryDAO.class)) {
-            assertThat(action.execute(request, response, lastForm)).isEqualTo(PageSupport.SUCCESS);
+            assertThat(submitCurrent(action)).isEqualTo(PageSupport.SUCCESS);
         }
         assertThat(claim.getBillingstatus()).isEqualTo(claimStatus);
         assertThat(invoice.getStatus()).isEqualTo(invoiceStatus);
@@ -585,7 +607,7 @@ class BillingReProcessBillControllerUnitTest extends CarlosUnitTestBase {
         lastForm.setSubmit(button);
         lastForm.setService_code("12346");
         try (var history = Mockito.mockConstruction(BillingHistoryDAO.class)) {
-            assertThat(action.execute(request, response, lastForm)).isEqualTo(PageSupport.NONE);
+            assertThat(submitCurrent(action)).isEqualTo(PageSupport.NONE);
             assertThat(history.constructed()).isEmpty();
         }
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
@@ -606,7 +628,7 @@ class BillingReProcessBillControllerUnitTest extends CarlosUnitTestBase {
         lastForm.setDependentNo(dependent);
         lastForm.setSubmit(button);
         try (var history = Mockito.mockConstruction(BillingHistoryDAO.class)) {
-            assertThat(action.execute(request, response, lastForm)).isEqualTo(PageSupport.NONE);
+            assertThat(submitCurrent(action)).isEqualTo(PageSupport.NONE);
             assertThat(history.constructed()).isEmpty();
         }
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
@@ -625,7 +647,7 @@ class BillingReProcessBillControllerUnitTest extends CarlosUnitTestBase {
         workSafeForm.setW_phn("9012372173");
         lastForm.setSubmit(button);
         try (var _ = Mockito.mockConstruction(BillingHistoryDAO.class)) {
-            assertThat(action.execute(request, response, lastForm)).isEqualTo(PageSupport.SUCCESS);
+            assertThat(submitCurrent(action)).isEqualTo(PageSupport.SUCCESS);
         }
         assertThat(workSafeForm.getW_phn()).isEqualTo("9012372173");
     }
@@ -678,8 +700,6 @@ class BillingReProcessBillControllerUnitTest extends CarlosUnitTestBase {
         claim.setServiceDate("20261015");
         invoice.setBillingtype("ICBC");
         invoice.setStatus("B");
-        when(mockBillingmasterDao.getBillingmaster("41")).thenReturn(claim);
-        when(mockBillingmasterDao.getBilling(7)).thenReturn(invoice);
         request.removeParameter("billingmasterNo");
         request.setParameter("billCheck", "7_41");
         request.setParameter("submitOperation", BillingReProcessBillController.SUBMIT_REPROCESS_AND_RESUBMIT);
@@ -692,7 +712,7 @@ class BillingReProcessBillControllerUnitTest extends CarlosUnitTestBase {
         claim.setBillingstatus(previous);
         var service = createAndRegisterMock(BillingServiceDao.class);
         try (var histories = Mockito.mockConstruction(BillingHistoryDAO.class)) {
-            assertThat(action.execute(request, response, lastForm)).isEqualTo(PageSupport.SUCCESS);
+            assertThat(submitCurrent(action)).isEqualTo(PageSupport.SUCCESS);
             verify(histories.constructed().getFirst()).createBillingHistoryArchive("41");
         }
         verifyNoInteractions(service);
@@ -717,7 +737,7 @@ class BillingReProcessBillControllerUnitTest extends CarlosUnitTestBase {
         try (var histories = Mockito.mockConstruction(BillingHistoryDAO.class);
              var letters = Mockito.mockConstruction(MSPBillingNote.class);
              var messages = Mockito.mockConstruction(BillingNote.class)) {
-            assertThat(action.execute(request, response, lastForm)).isEqualTo(PageSupport.SUCCESS);
+            assertThat(submitCurrent(action)).isEqualTo(PageSupport.SUCCESS);
             verify(histories.constructed().getFirst()).createBillingHistoryArchive("41");
             verify(letters.constructed().getFirst()).addNote("41", "BC54", "Test correspondence");
             verify(messages.constructed().getFirst()).addNote("41", "BC54", "Test message");
@@ -741,7 +761,7 @@ class BillingReProcessBillControllerUnitTest extends CarlosUnitTestBase {
         patient.setHin("9411800006");
         lastForm.setInsurerCode("");
         try (var _ = Mockito.mockConstruction(BillingHistoryDAO.class)) {
-            assertThat(action.execute(request, response, lastForm)).isEqualTo(PageSupport.SUCCESS);
+            assertThat(submitCurrent(action)).isEqualTo(PageSupport.SUCCESS);
         }
         assertThat(claim.getPhn()).isEqualTo("9411800006");
         assertThat(claim.getNameVerify()).isEqualTo("F TE");
@@ -757,7 +777,7 @@ class BillingReProcessBillControllerUnitTest extends CarlosUnitTestBase {
         claim.setServiceDate("20251231");
         lastForm.setServiceDate(typed);
         try (var _ = Mockito.mockConstruction(BillingHistoryDAO.class)) {
-            assertThat(action.execute(request, response, lastForm)).isEqualTo(PageSupport.SUCCESS);
+            assertThat(submitCurrent(action)).isEqualTo(PageSupport.SUCCESS);
         }
         assertThat(claim.getServiceDate()).isEqualTo("20260105");
         assertThat(invoice.getBillingDate()).isEqualTo("2026-01-05");
@@ -772,7 +792,7 @@ class BillingReProcessBillControllerUnitTest extends CarlosUnitTestBase {
         invoice.setBillingDate(billed);
         lastForm.setServiceDate(typed);
         try (var history = Mockito.mockConstruction(BillingHistoryDAO.class)) {
-            assertThat(action.execute(request, response, lastForm)).isEqualTo(PageSupport.NONE);
+            assertThat(submitCurrent(action)).isEqualTo(PageSupport.NONE);
             assertThat(history.constructed()).isEmpty();
         }
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
@@ -799,7 +819,7 @@ class BillingReProcessBillControllerUnitTest extends CarlosUnitTestBase {
         invoice.setBillingDate(billed);
         lastForm.setServiceDate(posted);
         try (var _ = Mockito.mockConstruction(BillingHistoryDAO.class)) {
-            assertThat(action.execute(request, response, lastForm)).isEqualTo(PageSupport.SUCCESS);
+            assertThat(submitCurrent(action)).isEqualTo(PageSupport.SUCCESS);
         }
         assertThat(claim.getServiceDate()).isEqualTo(stored);
         assertThat(invoice.getBillingDate()).isEqualTo(billed);
@@ -826,7 +846,7 @@ class BillingReProcessBillControllerUnitTest extends CarlosUnitTestBase {
         lastForm.setServiceDate(stored);
         lastForm.setSubmit(button);
         try (var history = Mockito.mockConstruction(BillingHistoryDAO.class)) {
-            assertThat(action.execute(request, response, lastForm)).isEqualTo(PageSupport.NONE);
+            assertThat(submitCurrent(action)).isEqualTo(PageSupport.NONE);
             assertThat(history.constructed()).isEmpty();
         }
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
@@ -837,10 +857,47 @@ class BillingReProcessBillControllerUnitTest extends CarlosUnitTestBase {
         assertThat(claim.getBillingCode()).isNotEqualTo("12345");
     }
 
-    /** Bill Status posts many bills at once. One that needs a correction must not hold up the others. */
+    @Test
+    void shouldRefuseDuplicateClaims_beforeWritingHistory() throws Exception {
+        request.setMethod("POST");
+        request.addParameter("billCheck", "7_41", "7_041");
+        var controller = newController(BillingReProcessBillController.class);
+        assertThat(controller.execute(request, response, new BillingReProcessBillForm())).isEqualTo(PageSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+        verifyNoInteractions(mockBillingmasterDao, mockBillingDao, mockBillingHistoryDao);
+    }
+
+    @Test
+    void shouldRejectSave_whenTheBoundClaimDiffersFromThePostedNumber() throws Exception {
+        request.setMethod("POST");
+        request.addParameter("billingmasterNo", "41");
+        BillingReProcessBillForm form = new BillingReProcessBillForm();
+        form.setBillingmasterNo("42");
+
+        var controller = newController(BillingReProcessBillController.class);
+        assertThat(controller.execute(request, response, form)).isEqualTo(PageSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+        verifyNoInteractions(mockBillingmasterDao, mockBillingDao, mockBillingHistoryDao, transactions);
+    }
+
+    @Test
+    void shouldRollBackEarlierLine_whenNextClaimDisappears() throws Exception {
+        var action = spy(edit("O"));
+        request.removeParameter("billingmasterNo");
+        request.addParameter("billCheck", "7_41", "8_42");
+        when(mockBillingmasterDao.invoiceNumberForClaim(42)).thenReturn(null);
+        doReturn(action.submittedForm(lastForm)).when(action).massEditForm(eq(request), any());
+        try (var histories = Mockito.mockConstruction(BillingHistoryDAO.class)) {
+            assertThat(action.execute(request, response, lastForm)).isEqualTo(PageSupport.NONE);
+            verify(histories.constructed().getFirst()).createBillingHistoryArchive("41");
+        }
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
+        verify(transactions).commit(argThat(TransactionStatus::isRollbackOnly));
+    }
+
     @ParameterizedTest(name = "{0}")
-    @CsvSource({"Reprocess and Resubmit Bill,R,O", "Settle Bill,S,S"})
-    void shouldNameTheRefusedBillAndSaveTheOthers_whenReprocessingSeveralBills(
+    @CsvSource({"Reprocess and Resubmit Bill,R,R", "Settle Bill,S,S"})
+    void shouldCommitOnlyACompleteSelection_whenReprocessingSeveralBills(
             String operation, String unclear, String clear) throws Exception {
         edit("");
         request.removeParameter("billingmasterNo");
@@ -857,13 +914,10 @@ class BillingReProcessBillControllerUnitTest extends CarlosUnitTestBase {
         otherInvoice.setBillingtype("MSP");
         when(mockBillingDao.findForUpdate(8)).thenReturn(otherInvoice);
         when(mockBillingmasterDao.lockForRemittance(42)).thenReturn(other);
-        when(mockBillingmasterDao.getBillingMasterByBillingMasterNo("42")).thenReturn(other);
-        when(mockBillingmasterDao.getBilling(7)).thenReturn(invoice);
-        when(mockBillingmasterDao.getBilling(8)).thenReturn(otherInvoice);
+        when(mockBillingmasterDao.invoiceNumberForClaim(42)).thenReturn(8);
         for (Billingmaster line : List.of(claim, other)) {
             line.setClarificationCode("00");
             line.setBillAmount("12.50");
-            when(mockBillingmasterDao.getBillingmaster(String.valueOf(line.getBillingmasterNo()))).thenReturn(line);
         }
         try (var _ = Mockito.mockConstruction(BillingHistoryDAO.class);
              var _ = Mockito.mockConstruction(MSPBillingNote.class);
@@ -874,6 +928,7 @@ class BillingReProcessBillControllerUnitTest extends CarlosUnitTestBase {
         assertThat(claim.getBillingstatus()).isEqualTo(unclear);
         assertThat(claim.getServiceDate()).isEqualTo("20260230");
         assertThat(other.getBillingstatus()).isEqualTo(clear);
+        verify(transactions).commit(argThat(tx -> tx.isRollbackOnly() == "R".equals(unclear)));
         assertThat(request.getAttribute(BillingReProcessBillController.NOT_SAVED)).isEqualTo("S".equals(unclear) ? Map.of()
                 : Map.of("7", "billing.billingCorrection.alert.validServiceDate"));
     }
@@ -886,7 +941,7 @@ class BillingReProcessBillControllerUnitTest extends CarlosUnitTestBase {
         claim.setServiceDate(stored);
         lastForm.setServiceDate(posted);
         try (var _ = Mockito.mockConstruction(BillingHistoryDAO.class)) {
-            assertThat(action.execute(request, response, lastForm)).isEqualTo(PageSupport.SUCCESS);
+            assertThat(submitCurrent(action)).isEqualTo(PageSupport.SUCCESS);
         }
         assertThat(claim.getServiceDate()).isEqualTo(saved);
     }
@@ -910,8 +965,6 @@ class BillingReProcessBillControllerUnitTest extends CarlosUnitTestBase {
         claim.setServiceDate("20261015");
         claim.setOinInsurerCode(storedInsurer);
         claim.setOinRegistrationNo("123456789");
-        when(mockBillingmasterDao.getBillingmaster("41")).thenReturn(claim);
-        when(mockBillingmasterDao.getBilling(7)).thenReturn(invoice);
         request.removeParameter("billingmasterNo");
         request.setParameter("billCheck", "7_41");
         request.setParameter("submitOperation", BillingReProcessBillController.SUBMIT_REPROCESS_AND_RESUBMIT);
@@ -944,7 +997,7 @@ class BillingReProcessBillControllerUnitTest extends CarlosUnitTestBase {
         claim.setOinInsurerCode("AB");
         claim.setOinRegistrationNo("123456789");
         try (var _ = Mockito.mockConstruction(BillingHistoryDAO.class)) {
-            assertThat(action.execute(request, response, lastForm)).isEqualTo(PageSupport.SUCCESS);
+            assertThat(submitCurrent(action)).isEqualTo(PageSupport.SUCCESS);
         }
         assertThat(claim.getOinInsurerCode()).isEqualTo(insurer);
         assertThat(claim.getOinRegistrationNo()).isEqualTo(registration);
@@ -964,7 +1017,7 @@ class BillingReProcessBillControllerUnitTest extends CarlosUnitTestBase {
         claim.setOinInsurerCode(billed);
         claim.setOinRegistrationNo(number);
         try (var _ = Mockito.mockConstruction(BillingHistoryDAO.class)) {
-            assertThat(action.execute(request, response, lastForm)).isEqualTo(PageSupport.SUCCESS);
+            assertThat(submitCurrent(action)).isEqualTo(PageSupport.SUCCESS);
         }
         assertThat(claim.getOinInsurerCode()).isEqualTo(insurer);
         assertThat(claim.getPhn()).isEqualTo(phn);
@@ -986,7 +1039,7 @@ class BillingReProcessBillControllerUnitTest extends CarlosUnitTestBase {
         claim.setServiceDate("20261014");
 
         try (var _ = Mockito.mockConstruction(BillingHistoryDAO.class)) {
-            assertThat(action.execute(request, response, lastForm)).isEqualTo(PageSupport.NONE);
+            assertThat(submitCurrent(action)).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
             assertThat(request.getAttribute(RefusalNotice.KEY_ATTRIBUTE)).isEqualTo("error.refusal.healthNumberMissing");
             assertThat(claim.getBillingstatus()).isEqualTo("R");
@@ -994,7 +1047,7 @@ class BillingReProcessBillControllerUnitTest extends CarlosUnitTestBase {
 
             lastForm.setStatus("");
             lastForm.setSubmit(BillingReProcessBillController.SUBMIT_SETTLE);
-            assertThat(action.execute(request, response, lastForm)).as("a settled claim is not sent").isEqualTo(PageSupport.SUCCESS);
+            assertThat(submitCurrent(action)).as("a settled claim is not sent").isEqualTo(PageSupport.SUCCESS);
         }
         assertThat(claim.getBillingstatus()).isEqualTo("S");
         assertThat(claim.getOinInsurerCode()).isEqualTo(billed);
@@ -1013,8 +1066,6 @@ class BillingReProcessBillControllerUnitTest extends CarlosUnitTestBase {
         claim.setServiceDate("20261015");
         claim.setOinInsurerCode("AB");
         claim.setOinRegistrationNo("123456789");
-        when(mockBillingmasterDao.getBillingmaster("41")).thenReturn(claim);
-        when(mockBillingmasterDao.getBilling(7)).thenReturn(invoice);
         request.removeParameter("billingmasterNo");
         request.setParameter("billCheck", "7_41");
         request.setParameter("submitOperation", BillingReProcessBillController.SUBMIT_REPROCESS_AND_RESUBMIT);
@@ -1038,7 +1089,7 @@ class BillingReProcessBillControllerUnitTest extends CarlosUnitTestBase {
         claim.setOinInsurerCode("AB");
         claim.setOinRegistrationNo("");
         try (var _ = Mockito.mockConstruction(BillingHistoryDAO.class)) {
-            assertThat(action.execute(request, response, lastForm)).isEqualTo(PageSupport.SUCCESS);
+            assertThat(submitCurrent(action)).isEqualTo(PageSupport.SUCCESS);
         }
         assertThat(claim.getOinInsurerCode()).isEmpty();
     }
@@ -1055,7 +1106,7 @@ class BillingReProcessBillControllerUnitTest extends CarlosUnitTestBase {
         try (var _ = Mockito.mockConstruction(BillingHistoryDAO.class);
              var messages = Mockito.mockConstruction(BillingNote.class,
                      (note, context) -> when(note.hasNote("41")).thenReturn(existing))) {
-            assertThat(action.execute(request, response, lastForm)).isEqualTo(PageSupport.SUCCESS);
+            assertThat(submitCurrent(action)).isEqualTo(PageSupport.SUCCESS);
             verify(messages.constructed().getFirst(), times(existing ? 1 : 0))
                     .addNote(eq("41"), any(), eq(" "));
         }
@@ -1070,7 +1121,7 @@ class BillingReProcessBillControllerUnitTest extends CarlosUnitTestBase {
         patient.setFirstName("\u00c9MILE-FAKE");
         patient.setLastName("E\u0301THIER-FAKE");
         try (var _ = Mockito.mockConstruction(BillingHistoryDAO.class)) {
-            assertThat(action.execute(request, response, lastForm)).isEqualTo(PageSupport.SUCCESS);
+            assertThat(submitCurrent(action)).isEqualTo(PageSupport.SUCCESS);
         }
         assertThat(claim.getNameVerify()).isEqualTo("E ET");
     }
@@ -1080,7 +1131,7 @@ class BillingReProcessBillControllerUnitTest extends CarlosUnitTestBase {
         var action = edit("O");
         claim.setBillingstatus(null);
         try (var histories = Mockito.mockConstruction(BillingHistoryDAO.class)) {
-            assertThat(action.execute(request, response, lastForm)).isEqualTo(PageSupport.SUCCESS);
+            assertThat(submitCurrent(action)).isEqualTo(PageSupport.SUCCESS);
             verify(histories.constructed().getFirst()).createBillingHistoryArchive("41");
         }
         assertThat(claim.getBillingstatus()).isEqualTo("O");
@@ -1092,7 +1143,7 @@ class BillingReProcessBillControllerUnitTest extends CarlosUnitTestBase {
         var action = edit("R");
         lastForm.setSubmissionCode("E");
         lastForm.setDebitRequestDate("bad");
-        assertThatThrownBy(() -> action.execute(request, response, lastForm)).isInstanceOf(IllegalArgumentException.class)
+        assertThatThrownBy(() -> submitCurrent(action)).isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("debit request date");
         verify(transactions).rollback(any());
         verifyNoInteractions(mockBillingHistoryDao);
@@ -1103,7 +1154,7 @@ class BillingReProcessBillControllerUnitTest extends CarlosUnitTestBase {
     void shouldRollBackBeforeArchiving_whenTheAdjustmentIsInvalid(String amount) {
         var action = edit("O");
         lastForm.setAdjAmount(amount);
-        assertThatThrownBy(() -> action.execute(request, response, lastForm)).isInstanceOf(IllegalArgumentException.class)
+        assertThatThrownBy(() -> submitCurrent(action)).isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("Invalid BC billing adjustment");
         verify(transactions).rollback(any());
         verifyNoInteractions(mockBillingHistoryDao);
@@ -1115,8 +1166,10 @@ class BillingReProcessBillControllerUnitTest extends CarlosUnitTestBase {
     void shouldRejectSave_whenBillNumberMalformed(String parameter, String value) throws Exception {
         request.setMethod("POST");
         request.addParameter(parameter, value);
+        BillingReProcessBillForm form = new BillingReProcessBillForm();
+        form.setBillingmasterNo(request.getParameter("billingmasterNo"));
 
-        assertThat(newController(BillingReProcessBillController.class).execute(request, response, new BillingReProcessBillForm())).isEqualTo(PageSupport.NONE);
+        assertThat(newController(BillingReProcessBillController.class).execute(request, response, form)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         verifyNoInteractions(mockBillingmasterDao, mockBillingDao, mockBillingHistoryDao);
     }
@@ -1130,6 +1183,7 @@ class BillingReProcessBillControllerUnitTest extends CarlosUnitTestBase {
         BillingReProcessBillForm form = new BillingReProcessBillForm();
         form.setBillingmasterNo("41");
 
+        when(mockBillingmasterDao.invoiceNumberForClaim(41)).thenReturn(null);
         assertThat(action.execute(request, response, form)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
         verify(mockBillingmasterDao, never()).update(any(Billingmaster.class));
@@ -1225,7 +1279,7 @@ class BillingReProcessBillControllerUnitTest extends CarlosUnitTestBase {
         claim.setOinRegistrationNo("12345678");
 
         try (var _ = Mockito.mockConstruction(BillingHistoryDAO.class)) {
-            assertThat(action.execute(request, response, lastForm)).isEqualTo(PageSupport.SUCCESS);
+            assertThat(submitCurrent(action)).isEqualTo(PageSupport.SUCCESS);
         }
 
         assertThat(claim.getOinInsurerCode()).isEqualTo("IN");
@@ -1242,7 +1296,7 @@ class BillingReProcessBillControllerUnitTest extends CarlosUnitTestBase {
         claim.setOinInsurerCode(insurer);
         claim.setOinRegistrationNo(number);
         try (var histories = Mockito.mockConstruction(BillingHistoryDAO.class)) {
-            assertThat(action.execute(request, response, lastForm)).isEqualTo(PageSupport.NONE);
+            assertThat(submitCurrent(action)).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
             assertThat(request.getAttribute(RefusalNotice.KEY_ATTRIBUTE))
                     .isEqualTo("billing.billingCorrection.alert.institutionalNumber");
