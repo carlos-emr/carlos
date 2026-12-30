@@ -1,5 +1,49 @@
 # Chart export with synthetic records
 
+## Ubuntu 26.04 installation and first browser export
+
+We built a local test Deb from the clean `3241264a985` WAR and ran the interactive
+debconf installer for Ontario. The test used a synthetic address index, omitted
+DrugRef and the eForm renderer and used no demo or clinic records. The CLI was a
+local integration of the 1.6.2 source pin `5981350` and [draft #65](https://github.com/carlos-emr/carlos-ctl/pull/65).
+Neither package is a release.
+
+The installer reported `CDS_SETUP_READY` with two independent keys, private storage
+and the host time zone. The container lacked a running systemd manager. The
+migration command could not confirm service state and the install remained
+incomplete. We ran the installed `carlos-ctl finish-install --boot` recovery
+command, verified all 158 Flyway entries and 532 tables, then started nginx and
+the packaged Tomcat launcher with its normal service account and preflight checks.
+Both keys stayed unchanged. Repeating setup repair also preserved the properties
+file byte for byte. A normal systemd boot remains unverified.
+
+The operator completed first sign-in in Chromium, enabled password-only delivery
+and added one fictional patient. The chart's **Export** button prefilled that
+patient. The default selection of 16 categories required `_lab_sensitive`, which
+the new administrator lacked. The application refused submission with HTTP 403
+and created no job. No permissions were changed.
+
+For a transfer excluding laboratory results we cleared just that category, kept
+**Reports** selected and submitted again. The job processed one chart and held
+zero. The browser downloaded an encrypted ZIP and retrieved the password
+separately. The checker read every entry in the inner ZIP.
+
+![Ready status for the synthetic transfer](installed-setup.png)
+
+We then applied only the two language bundles from `94e52128caa` to the
+disposable application. The default refusal still left all 16 categories selected
+and the job count unchanged. The 15-category transfer, password and download
+checks passed again from that screen. Both languages fit at 375 and 1280 px.
+
+| English at 375 px | French at 375 px |
+| --- | --- |
+| ![English category choices](categories-en.png) | ![French category choices](categories-fr.png) |
+
+All 2,786 CLI tests passed across the paired integration run and its follow-up.
+The first run passed 2,782 tests using MariaDB 11.8.6 and CARLOS's
+current generated preflight data. Three application tests required the installed
+webapp and one required a migrated schema. All four passed with those inputs.
+
 ## Installed comparison after release integration
 
 The [CARLOS draft](https://github.com/carlos-emr/carlos/pull/7676) at `910eb1d962c`
