@@ -153,6 +153,20 @@ class LabViewerAndPreviewJspIntegrationTest {
         }
     }
 
+    @ParameterizedTest
+    @CsvSource({"LAB, NM|K^Potassium||4.1|mmol/L, 4.1", "PTH, TX|||FAKE findings, FAKE findings"})
+    void shouldShowTheMeditechConsentNotice_besideTheResultInViewerAndPreview(String application, String row,
+                                                                            String value) throws Exception {
+        String message = narrative(application, "TEST^FAKE report") + "OBX|1|" + row + "||||||F|||20261001110000\r";
+        int lab = pages.store("MEDITECH", message.replace("\rOBR|", "\rZPD|||Y\rOBR|"));
+
+        for (Document page : List.of(pages.viewer(lab), pages.preview(lab))) {
+            var marks = page.select("a[title='Do Not Disclose Without Explicit Patient Consent']");
+            assertThat(marks.eachText()).containsExactly("(BLOCKED)");
+            assertThat(marks.first().parent().text()).contains(value);
+        }
+    }
+
     /** OLIS releases a result that the patient blocked to its named recipient, with a mark. */
     @Test
     void shouldMarkTheReleasedResult_whenThePatientBlockedItInOlis() throws Exception {
