@@ -55,7 +55,7 @@ final class CourseRules {
     private static final Set<String> DIVIDED_WORDS = Set.of("divided", "split", "div");
 
     static final Spec REST_DAY_SPEC = PhraseRuleTable.specWords("CourseRules.restDay",
-            CourseRules::restDay, "rest");
+            CourseRules::restDay, "rest", "repeat");
     static final Spec ORDINAL_DAY_SPEC = PhraseRuleTable.specWords("CourseRules.ordinalDay",
             CourseRules::ordinalDay, "the", "at", "of");
     static final Spec LENGTH_OF_ALL_STEPS_SPEC = PhraseRuleTable.specAny("CourseRules.lengthOfAllSteps",
@@ -160,8 +160,14 @@ final class CourseRules {
     /** A numbered rest day completes each cycle, including the final one. "Twice more" excludes the first. */
     static int restDay(SigPhraseScan scan, int i) {
         SigTokens tokens = scan.tokens;
-        if (!tokens.is(i, "rest") || !tokens.is(i + 1, "day") || !tokens.isNumber(i + 2)
-                || !(scan.lastBeforeJoint() instanceof Course course) || !course.eachDay()) {
+        if (!(scan.lastBeforeJoint() instanceof Course course) || !course.eachDay()) {
+            return NOT_MINE;
+        }
+        if (tokens.is(i, "repeat") && tokens.is(i + 1, "this", "the") && tokens.is(i + 2, "cycle")) {
+            scan.doubt(SigDoubt.BOUNDARY_WORDS, i, i + 3);
+            return i + 3;
+        }
+        if (!tokens.is(i, "rest") || !tokens.is(i + 1, "day") || !tokens.isNumber(i + 2)) {
             return NOT_MINE;
         }
         int at = tokens.skip(i + 3, ",");
@@ -284,7 +290,7 @@ final class CourseRules {
         int end = range ? tokens.at(at + 4).wholeValue() : day;
         boolean header = from || range;
         if (day < 2 || end < day || !read.days().sameValue(ExactAmount.of(day - 1))
-                || (header ? !scan.isAfterThen() : !read.isOpen() || read.schedules() == 0)) {
+                || (header ? !scan.isAfterThen() : !read.isOpen() || !read.isLater())) {
             scan.doubt(SigDoubt.BOUNDARY_WORDS, i, next);
         } else if (range) {
             scan.add(new SigPhrase.DayHeader(Course.of(ExactAmount.of(end - day + 1), 1).everyDay()));
@@ -378,7 +384,7 @@ final class CourseRules {
             int start = scan.tokens.clauseStart(i);
             Course before = scan.last(Course.class);
             if (offset > 0 && before.eachDay() && before.days().wholeValue() == offset - leftOut) {
-                // "days 1-3. Also ... days 2-4" has four elapsed days. The overlap is deliberate only with addition.
+                // "days 1-3. Also ... days 2-4" has four elapsed days with an explicit addition.
                 if (scan.tokens.is(start, "also") && scan.doses.opensDose(start + 1) && !scan.hasSteps()) {
                     return scan.dosing(days.phrase().startingAfter(offset), days.next());
                 }
@@ -808,7 +814,12 @@ final class CourseRules {
             for (SigPhrase phrase : scan.phrases()) {
                 ExactAmount length = lengthOf(phrase);
                 if (length != null) {
-                    days = days.plus(length);
+                    if (phrase instanceof Course course && course.offset() > 0) {
+                        ExactAmount end = ExactAmount.of(course.offset()).plus(length);
+                        days = end.isAbove(days) ? end : days;
+                    } else {
+                        days = days.plus(length);
+                    }
                     open = false;
                     single |= phrase instanceof Schedule;
                     schedules = 0;

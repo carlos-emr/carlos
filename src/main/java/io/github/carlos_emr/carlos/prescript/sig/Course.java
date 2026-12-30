@@ -40,6 +40,7 @@ record Course(ExactAmount days, ExactAmount amount, int unitDays, Counted counte
         this(days, amount, unitDays, counted, 0);
     }
 
+    /** Keep the duration and the offset from day one separate for overlapping ranges. */
     Course startingAfter(int elapsedDays) {
         return new Course(days, amount, unitDays, counted, elapsedDays);
     }

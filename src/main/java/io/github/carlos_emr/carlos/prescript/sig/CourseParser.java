@@ -281,7 +281,8 @@ final class CourseParser {
     PhraseMatch<Course> ofWholeTreatment(int i) {
         boolean total = false;
         int at = tokens.is(i, "x", "for", "over") ? i + 1 : i;
-        if (tokens.at(at).text().equalsIgnoreCase("un") && tokens.is(at + 1, "total") && tokens.is(at + 2, "of")) {
+        if (tokens.isFrench() && tokens.is(at + 1, "total") && tokens.is(at + 2, "of")
+                && tokens.at(at).text().equalsIgnoreCase("un")) {
             at++;                                                                  // "pour un total de 10 jours"
         }
         while (tokens.is(at, BEFORE_LENGTH) && !isOneUnit(at) || total && tokens.is(at, ":", "duration", "length")) {
@@ -386,16 +387,20 @@ final class CourseParser {
     }
 
     /**
-     * Reads {@code x 48 hours} after a schedule: whole days written in hours.
+     * Reads whole days in hours and exact partial days with an explicit first event.
      *
      * @param i int position
+     * @param hourly whether the schedule gives an hourly interval
      * @return PhraseMatch the length, or {@code null}
      */
     PhraseMatch<Course> hours(int i, boolean hourly) {
         AmountParser.Range count = tokens.is(i, "x", "for", "over", "during") ? amounts.range(i + 1) : null;
-        if (hourly && count != null && count.whole() > 0 && tokens.in(count.next(), SigVocabulary.HOUR_WORDS)) {
+        // A whole number of three-hour units has an exact decimal day length on the card.
+        if (hourly && count != null && count.min().sameValue(count.max()) && count.whole() > 0
+                && count.whole() % 3 == 0 && tokens.in(count.next(), SigVocabulary.HOUR_WORDS)) {
             int at = tokens.skip(count.next() + 1, ",");
-            if (tokens.is(at, "first") && tokens.is(at + 1, "at") && tokens.is(at + 2, "start")) {
+            if (tokens.is(at, "first") && tokens.is(at + 1, "at") && tokens.is(at + 2, "start")
+                    && (tokens.isEnd(at + 3) || tokens.endsSentence(at + 3))) {
                 ExactAmount days = ExactAmount.of(count.whole()).dividedBy(ExactAmount.of(HOURS_A_DAY));
                 return new PhraseMatch<>(Course.of(days, 1), at + 3);
             }

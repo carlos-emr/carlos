@@ -368,6 +368,12 @@ final class SigPhraseParser {
                 int symptom = tokens.skip(i + 2, "of");
                 int end = Math.min(tokens.sentenceEnd(i), symptom + 1);
                 if (end > symptom && tokens.isWord(symptom) && !tokens.is(symptom, "overdose", "emergency")) {
+                    if (i == 0 && scan.conditions.initiatesCourse(end)) {
+                        scan.add(new SigPhrase.OnCondition(SigPhrase.OnCondition.Target.INITIATION,
+                                tokens.span(i, end + 3)));
+                        i = end + 4;
+                        continue;
+                    }
                     scan.add(new SigPhrase.OnCondition(SigPhrase.OnCondition.Target.UNRESOLVED, tokens.span(i, end)));
                 }
             }
@@ -395,6 +401,13 @@ final class SigPhraseParser {
     private static int readAt(SigPhraseScan scan, int i, PassedText passed, boolean indexed) {
         // A mandatory change can follow advice, a food remark or a reminder. Consume the
         // complete phrase in every mode so the same words cannot also become an unread amount.
+        if (scan.tokens.in(i, ConditionParser.HOLD_VERBS) && !scan.hasSteps() && scan.hasOneDose()) {
+            int next = scan.conditions.conditionalDayOmission(i, scan.last(Course.class), scan.last(Schedule.class));
+            if (next > i) {
+                scan.add(new SigPhrase.OnCondition(SigPhrase.OnCondition.Target.OMISSION, scan.tokens.span(i, next)));
+                return next;
+            }
+        }
         boolean stop = scan.tokens.is(i, "stop", "discontinue");
         int end = stop ? scan.conditions.relativeStopEnd(i)
                 : scan.tokens.in(i, ConditionParser.HOLD_VERBS) ? scan.conditions.omissionEnd(i) : -1;

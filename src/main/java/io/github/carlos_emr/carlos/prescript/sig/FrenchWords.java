@@ -269,7 +269,15 @@ final class FrenchWords {
         if (word.equals("inclus") && tokens.is(i - 2, "jour") && tokens.isNumber(i - 1)) {
             return "inclusive";
         }
-        if (word.equals("renouveler") && tokens.is(i - 1, "à")) {
+        if (word.equals("commencer") && tokens.is(i + 1, "le") && tokens.is(i + 2, "traitement")
+                && tokens.is(i + 3, "puis")) {
+            return "begin";
+        }
+        if (tokens.is(i, "symptômes", "symptomes") && tokens.is(i - 1, "sans") && tokens.is(i - 2, "même", "meme")) {
+            return "symptoms";
+        }
+        if (word.equals("renouveler") && tokens.is(i - 1, "à")
+                && (tokens.is(i + 1, "dans") || tokens.is(i - 2, "mois") && tokens.is(i + 2, "fois"))) {
             return "renew";
         }
         if (word.equals("tout") && tokens.is(i + 1, "le") && tokens.is(i + 2, "traitement")) {

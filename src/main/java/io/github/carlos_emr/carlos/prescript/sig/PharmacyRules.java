@@ -406,8 +406,13 @@ final class PharmacyRules {
         DoseUnit.Written size = DoseUnit.of(tokens.at(i + 1).word());
         int at = tokens.skip(i + 2, ",", "take", "give");
         PhraseMatch<Dose> dose = scan.doses.dose(at);
-        return size != null && size.unit() == DoseUnit.MILLILITRE && size.scale() == 1 && dose != null
-                && dose.phrase().unit() == DoseUnit.MILLILITRE ? i + 2 : NOT_MINE;
+        if (size == null || size.unit() != DoseUnit.MILLILITRE || size.scale() != 1) {
+            return NOT_MINE;
+        }
+        if (dose == null || dose.phrase().unit() != DoseUnit.MILLILITRE) {
+            scan.doubt(SigDoubt.UNCONFIRMED_AMOUNT, i - 2, i + 2);
+        }
+        return i + 2;
     }
 
     /** Only a terminal refill count on a scheduled month-long course describes a later fill. */
