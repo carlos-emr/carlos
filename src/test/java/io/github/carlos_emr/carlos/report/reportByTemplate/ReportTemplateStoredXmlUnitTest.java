@@ -18,6 +18,7 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.test.xml.XmlGoldens;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
 import java.util.HashMap;
 import java.util.List;
@@ -89,6 +90,22 @@ class ReportTemplateStoredXmlUnitTest extends CarlosUnitTestBase {
         assertThat(manager.addUpdateTemplate(null, null, document, info)).isEqualTo("Saved Successfully");
         assertThat(stored.get()).isNotNull();
         return stored.get().getTemplateXml();
+    }
+
+    // Wiki examples at 89ffc6a41aa8, with the local title from #7838.
+    @ParameterizedTest
+    @CsvSource({"office0.xml, Office example", "desk-pair-local.xml, Desk pair - local numbers"})
+    void shouldStoreOneReportAndReopenItsXml_whenUploadingTrainingExample(String filename, String title) throws Exception {
+        try (var stream = getClass().getResourceAsStream("/report-by-template/" + filename)) {
+            assertThat(stream).isNotNull();
+            String xml = new String(stream.readAllBytes(), StandardCharsets.UTF_8).strip();
+
+            assertThat(upload(xml)).isEqualTo("Saved Successfully");
+            assertThat(rows).hasSize(1);
+            assertThat(stored.get().getTemplateTitle()).isEqualTo(title);
+            String reopened = new ReportManager().getTemplateXml(stored.get().getId().toString());
+            assertThat(reopened).isEqualToNormalizingNewlines(xml);
+        }
     }
 
     @Test
