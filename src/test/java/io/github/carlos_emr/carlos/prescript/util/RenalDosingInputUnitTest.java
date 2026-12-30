@@ -4,10 +4,15 @@ package io.github.carlos_emr.carlos.prescript.util;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
+
+import java.util.Date;
+import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -15,6 +20,36 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Tag("prescription")
 @DisplayName("Renal dosing observation validation")
 class RenalDosingInputUnitTest extends CarlosUnitTestBase {
+    @Test
+    void shouldReturnNoCreatinine_whenNeitherSourceHasAnObservation() {
+        var result = RenalDosingInput.selectCreatinine(List.of(), Double.NaN, null);
+        assertThat(result.micromoles()).isNaN();
+        assertThat(result.date()).isNull();
+        assertThat(result.hasUndatedLab()).isFalse();
+    }
+
+    @Test
+    void shouldKeepTheNewestLabOnATie_andFlagUndatedResults() {
+        Date earlier = new Date(1000);
+        Date latest = new Date(2000);
+        var result = RenalDosingInput.selectCreatinine(List.of(
+                Map.of("collDateDate", earlier, "result", "70", "units", "umol/L"),
+                Map.of("collDateDate", latest, "result", "90", "units", "umol/L"),
+                Map.of("result", "120", "units", "umol/L")), 80, latest);
+        assertThat(result.micromoles()).isEqualTo(90);
+        assertThat(result.date()).isEqualTo(latest);
+        assertThat(result.blocksHighlighting()).isTrue();
+    }
+
+    @Test
+    void shouldUseTheDatedMeasurement_whenNoLabHasADate() {
+        Date date = new Date(1000);
+        var result = RenalDosingInput.selectCreatinine(List.of(Map.of("result", "90", "units", "umol/L")), 80, date);
+        assertThat(result.micromoles()).isEqualTo(80);
+        assertThat(result.date()).isEqualTo(date);
+        assertThat(result.blocksHighlighting()).isTrue();
+    }
+
     @ParameterizedTest
     @CsvSource({"100,umol/L,100", "100,µmol/L,100", "100,μmol/L,100", "1,mg/dL,88.4", "100,in umol/L,100", "1,in mg/dL,88.4"})
     void shouldNormalizeCreatinine_whenUnitsAreExplicit(String value, String units, double expected) {

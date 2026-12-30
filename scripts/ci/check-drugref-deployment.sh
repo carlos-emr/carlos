@@ -280,9 +280,10 @@ database_root_password() {
 
 database_image() {
   local image
-  image=$(awk 'toupper($1) == "FROM" { print $2; exit }' "$DATABASE_DOCKERFILE")
-  if [[ -z $image ]]; then
-    error "No FROM line in ${DATABASE_DOCKERFILE#"$REPO_ROOT"/}"
+  # The first stage builds training data. Only the final stage supplies the database.
+  image=$(awk 'toupper($1) == "FROM" { image = $2 } END { print image }' "$DATABASE_DOCKERFILE")
+  if [[ $image != mariadb:?* ]]; then
+    error "Expected a MariaDB final stage in ${DATABASE_DOCKERFILE#"$REPO_ROOT"/}"
     return 1
   fi
   printf '%s\n' "$image"

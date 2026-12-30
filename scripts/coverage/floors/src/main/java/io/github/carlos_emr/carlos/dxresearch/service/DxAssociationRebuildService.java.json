@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/dxresearch/service/DxAssociationRebuildService.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 53,
+    "executableLines": 55,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "2c35b9495cb6598651a96f30f0bb0043dd1f4bea"
+    "sourceBlob": "9ae63eb8d2c2a854cccd782784af4ad4136ad560"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "7e780ba30b1d5313dfba520bbc4475ef98720ad3981e121523285bb252c704d1"
 }
