@@ -1484,15 +1484,7 @@ public class Hl7textResultsData {
         }
 
         lbData.requestingClient = info.getRequestingProvider();
-        lbData.reportStatus = info.getReportStatus();
-
-        // the "C" is for corrected excelleris labs
-        if (lbData.reportStatus != null && (lbData.reportStatus.equals("F") || lbData.reportStatus.equals("C"))) {
-            lbData.finalRes = true;
-        } else {
-            lbData.finalRes = false;
-        }
-
+        lbData.applyListingReportStatus(info.getReportStatus());
         lbData.discipline = info.getDiscipline();
         lbData.finalResultsCount = info.getFinalResultCount();
 
@@ -1621,15 +1613,7 @@ public class Hl7textResultsData {
             }
 
             lbData.requestingClient = hl7.getRequestingProvider();
-            lbData.reportStatus = hl7.getReportStatus();
-
-            // the "C" is for corrected excelleris labs
-            if (lbData.reportStatus != null && (lbData.reportStatus.equals("F") || lbData.reportStatus.equals("C"))) {
-                lbData.finalRes = true;
-            } else {
-                lbData.finalRes = false;
-            }
-
+            lbData.applyListingReportStatus(hl7.getReportStatus());
             lbData.discipline = hl7.getDiscipline();
             lbData.finalResultsCount = hl7.getFinalResultCount();
             labResults.add(lbData);
@@ -1748,17 +1732,8 @@ public class Hl7textResultsData {
             }
 
             lbData.requestingClient = requesting_client;
-            lbData.reportStatus = report_status;
-
-            // the "C" is for corrected excelleris labs
-            if (lbData.reportStatus != null && (lbData.reportStatus.equals("F") || lbData.reportStatus.equals("C"))) {
-                lbData.finalRes = true;
-            } else if (lbData.reportStatus != null && lbData.reportStatus.equals("X")) {
-                lbData.cancelledReport = true;
-            } else {
-                lbData.finalRes = false;
-            }
-
+            lbData.applyListingReportStatus(report_status);
+            lbData.cancelledReport = "X".equals(report_status);
             lbData.discipline = discipline;
             lbData.finalResultsCount = ConversionUtils.fromIntString(final_result_count);
             labResults.add(lbData);
