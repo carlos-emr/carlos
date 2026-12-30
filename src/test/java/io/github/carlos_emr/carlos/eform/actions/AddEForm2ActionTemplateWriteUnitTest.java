@@ -200,17 +200,18 @@ class AddEForm2ActionTemplateWriteUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @CsvSource({
-            "OPR-2017, imported.html, Draft copy, ''",
-            "Renamed, OPR v1.55, Draft copy, ''",
-            "OPR-2017, OPR v1.55, Provider:MRP, Yes",
-            "Other, other.html, Draft copy, Yes"
+            "OPR-2017, Custom title, Draft copy, ''",
+            "Renamed, OPR-2017, Draft copy, ''",
+            "OPR-2017, OPR-2017, Provider:MRP, Yes",
+            "Postpartum Visit, Postnatal_Visit, Draft copy, Yes"
     })
-    void shouldClearInheritedSignatureOnly_whenSavingOprDraft(String name, String file, String subject,
+    void shouldClearInheritedSignatureOnly_whenSavingOprDraft(String name, String title, String subject,
                                                              String expected) throws Exception {
         HashMap<String, Object> template = new HashMap<>();
         template.put("formName", name);
-        template.put("formFileName", file);
-        template.put("formHtml", "<form><input type='hidden' name='frm_signSaved' value='Yes'></form>");
+        template.put("formFileName", "OPR v1.55");
+        template.put("formHtml", "<title>" + title + "</title>"
+                + "<form id='OPR'><input type='hidden' name='frm_signSaved' value='Yes'></form>");
         eFormUtilMock.when(() -> EFormUtil.loadEForm(anyString())).thenReturn(template);
         mockRequest.setParameter("subject", subject);
         mockRequest.setParameter("frm_signSaved", "Yes");
