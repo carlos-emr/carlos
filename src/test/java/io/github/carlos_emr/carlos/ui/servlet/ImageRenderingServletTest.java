@@ -12,6 +12,7 @@
  */
 package io.github.carlos_emr.carlos.ui.servlet;
 
+import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.casemgmt.dao.ClientImageDAO;
 import io.github.carlos_emr.carlos.commn.model.DigitalSignature;
 import io.github.carlos_emr.carlos.commn.model.Provider;
@@ -23,12 +24,20 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SessionConstants;
 
 import jakarta.servlet.http.HttpServletResponse;
+import java.awt.image.BufferedImage;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import javax.imageio.ImageIO;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
@@ -36,6 +45,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -73,6 +83,54 @@ class ImageRenderingServletTest extends CarlosUnitTestBase {
         request.setParameter("digitalSignatureId", "42");
 
         servlet = new ImageRenderingServlet();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"png", "jpeg", "gif"})
+    void shouldServeOnlyTheConfiguredLogoWithItsImageType(String format, @TempDir Path directory) throws Exception {
+        Path logo = directory.resolve("clinic-logo");
+        ImageIO.write(new BufferedImage(2, 2, BufferedImage.TYPE_INT_RGB), format, logo.toFile());
+
+        requestClinicLogo(logo.toString());
+
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
+        assertThat(response.getContentType()).isEqualTo("image/" + format);
+        assertThat(response.getContentAsByteArray()).containsExactly(Files.readAllBytes(logo));
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {"   "})
+    void shouldReturnNotFoundWhenNoClinicLogoIsConfigured(String setting) throws Exception {
+        requestClinicLogo(setting);
+
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
+        assertThat(response.getContentAsByteArray()).isEmpty();
+    }
+
+    @Test
+    void shouldReturnNotFoundWhenTheConfiguredLogoIsMissing(@TempDir Path directory) throws Exception {
+        requestClinicLogo(directory.resolve("missing.png").toString());
+
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
+    }
+
+    @Test
+    void shouldRequireASignedInProviderForTheClinicLogo() throws Exception {
+        request.getSession().removeAttribute(SessionConstants.LOGGED_IN_PROVIDER);
+        requestClinicLogo(null);
+
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
+    }
+
+    private void requestClinicLogo(String setting) throws Exception {
+        request.setParameter("source", ImageRenderingServlet.Source.clinic_logo.name());
+        CarlosProperties properties = mock(CarlosProperties.class);
+        when(properties.getProperty("CLINIC_LOGO_FILE")).thenReturn(setting);
+        try (var configuration = mockStatic(CarlosProperties.class)) {
+            configuration.when(CarlosProperties::getInstance).thenReturn(properties);
+            servlet.doGet(request, response);
+        }
     }
 
     @Test

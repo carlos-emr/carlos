@@ -50,9 +50,9 @@ import java.util.List;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
- * Utility for loading clinic logo images and embedding them into PDF document headers.
+ * Utility for loading clinic logo images for appointment cards and PDF document headers.
  *
- * <p>Resolves the clinic logo from multiple sources in order of priority:</p>
+ * <p>Appointment cards use only {@code CLINIC_LOGO_FILE}. PDF headers resolve the logo in order of priority:</p>
  * <ol>
  *   <li>Multi-site configuration: site-specific logo from the document database</li>
  *   <li>Property {@code clinicLetterheadLogo}: file path to a letterhead logo image</li>
@@ -70,6 +70,24 @@ public final class ClinicLogoUtility {
     private static final Logger logger = MiscUtils.getLogger();
     private static final float HEADER_HEIGHT = 70f;
     private static final float LOGO_HEIGHT = 65f;
+
+    /**
+     * Returns the clinic's own appointment card logo, or null to print the contact details alone.
+     * The card and the image servlet use the same check so a missing file leaves no empty logo cell.
+     */
+    public static File resolveAppointmentCardLogo() {
+        String filename = CarlosProperties.getInstance().getProperty("CLINIC_LOGO_FILE");
+        if (filename == null || filename.isBlank()) {
+            return null;
+        }
+        try {
+            File logo = PathValidationUtils.validateConfiguredFile(filename, "clinic logo file");
+            return logo.canRead() && logo.length() > 0 ? logo : null;
+        } catch (SecurityException e) {
+            // PathValidationUtils already logged the configuration error.
+            return null;
+        }
+    }
 
     /**
      * Creates a PDF table containing the clinic logo image configured in CARLOS properties.
