@@ -371,6 +371,7 @@
             .chartspace-notes #cppBoxes { display: none !important; }
             .chartspace-notes #navigation-layout { display: block !important; }
             .chartspace-notes #content { margin: 0 !important; width: auto !important; left: 0 !important; right: 0 !important; }
+            .chartspace-notes #noteEditTxt { box-sizing: border-box; max-width: 100%; }
         </style>
         <% } %>
     </head>

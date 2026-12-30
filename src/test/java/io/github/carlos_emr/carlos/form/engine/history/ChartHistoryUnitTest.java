@@ -859,7 +859,7 @@ class ChartHistoryUnitTest {
 
             site.register("FAKE own name", "../form/one?demographic_no=", null, 5);
             assertThat(site.chart().offered()).containsExactly(
-                    new ChartForms.Offer("note", "one", "FAKE own name", 5, "/form/native?form=note&entry=one&demographic_no=7&formId=new"));
+                    new ChartForms.Offer("note", "one", "FAKE own name", 5, "/form/native?form=note&entry=one&demographic_no=7&formId=new", true));
 
             site.registered.clear();
             site.register("FAKE own name", "../form/one?demographic_no=", null, 0);
@@ -885,7 +885,7 @@ class ChartHistoryUnitTest {
             site.register("FAKE shown", "../form/two?x=1&demographic_no=", null, 8);
 
             assertThat(site.chart().offered()).containsExactly(
-                    new ChartForms.Offer("note", "two", "FAKE shown", 8, "/form/native?form=note&entry=two&demographic_no=7&formId=new"));
+                    new ChartForms.Offer("note", "two", "FAKE shown", 8, "/form/native?form=note&entry=two&demographic_no=7&formId=new", true));
         }
 
         @Test

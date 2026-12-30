@@ -15,11 +15,13 @@
  * /encounter/chartspace directly for CHARTSPACE_DEMOGRAPHIC_NO (default 2, a
  * FAKE- demo patient). It never writes and does not validate the schedule.
  *
- * Every page is shown with a known layout, Allergies alone in the right column,
+ * Every page is shown with a known layout, Allergies in the right column,
  * kept for this chart only in the window's sessionStorage as the page's own
  * "this chart only" layouts are (chartspace.js readTemporary): the placement
  * checks do not depend on the provider's preset (Cardiology turns Allergies
- * off), and the provider's saved layout is never touched.
+ * off), and the provider's saved layout is never touched. The real chart also
+ * checks the patient on each available add link and opens Allergies and Add
+ * Tickler without submitting either page.
  *
  * Per width: no horizontal scroll, the Allergies card leaves LOADING and shows
  * text, "More boxes" signals data with its yellow mark plus text (never red),
@@ -33,7 +35,7 @@
  * the first load asks for Allergies in a batch, ids=..., whose answer has the
  * injected block put in): at 1180 an HTTP 500 for the request carrying it, a
  * load error that ends in ERROR with text rather than LOADING; at 390 a
- * NO_ACCESS status (visible card, not hidden) and an OK with a 300-character
+ * NO_ACCESS status, a writable EMPTY and a read-only OK with a 300-character
  * unbroken name plus markup (no horizontal scroll, markup shown as text). Each
  * case checks that its route answered a request. The shell's .catch path is
  * covered by the fake-DOM test scripts/chartspace-shell.test.js, not here.
@@ -58,6 +60,7 @@ const {
   runCheck,
   wireStrictPage,
 } = require('./lib/playwright-harness');
+const { clickOpensPopup } = require('./lib/playwright-ui');
 
 const WIDTHS = [
   { width: 1180, height: 900 },
@@ -77,16 +80,21 @@ const ALLERGIES_ROUTE = (url) => url.pathname.endsWith('/encounter/chartspace/bl
 // The page's own key for a layout kept for one chart (chartspace.js TEMPORARY_KEY).
 const TEMPORARY_KEY = 'chartspace.layout.temporary';
 const FIXTURE_LAYOUT = { version: 2, top: [], left: [], right: ['allergies'] };
+// Keep a read-only box tucked so the drawer remains testable even when the
+// other boxes all stay visible to offer a first item.
+const LIVE_LAYOUT = {
+  ...FIXTURE_LAYOUT, right: ['allergies', 'medications', 'ticklers', 'eforms'], hidden: ['labs'],
+};
 
-/** Shows every ChartSpace page this page opens with FIXTURE_LAYOUT, for this window only. */
-async function useFixtureLayout(page, demographicNo) {
+/** Use a known layout for this window only. */
+async function useFixtureLayout(page, demographicNo, layout = FIXTURE_LAYOUT) {
   await page.addInitScript(({ key, value }) => {
     try {
       window.sessionStorage.setItem(key, value);
     } catch (e) {
       // No storage: the page shows the saved layout, and the placement checks say so.
     }
-  }, { key: TEMPORARY_KEY, value: JSON.stringify({ demographicNo, layout: FIXTURE_LAYOUT }) });
+  }, { key: TEMPORARY_KEY, value: JSON.stringify({ demographicNo, layout }) });
 }
 
 function pagePath(demographicNo) {
@@ -146,10 +154,55 @@ async function assertLinkedScripts(page, label) {
   }
 }
 
-async function checkWidth(page, baseUrl, demographicNo, viewport) {
+async function checkAddLinks(page, blocks, demographicNo, recorder) {
+  const config = page.locator('#cs-config');
+  const carlosRx = (await config.getAttribute('data-carlos-rx')) === 'true';
+  const contextPath = await config.getAttribute('data-context-path');
+  const routes = {
+    allergies: [carlosRx ? '/carlosrx/allergies' : '/rx/showAllergy', 'demographicNo'],
+    medications: [carlosRx ? '/carlosrx/prescribe' : '/rx/choosePatient', 'demographicNo'],
+    ticklers: ['/tickler/ViewAddTickler', 'demographic_no'],
+    eforms: ['/eform/efmformslistadd', 'demographic_no'],
+  };
+  for (const [id, [path, patientKey]] of Object.entries(routes)) {
+    const card = page.locator(`.cs-block[data-block="${id}"]`);
+    const link = card.locator('.cs-block-head .cs-add');
+    const block = blocks[id];
+    assert(block && block.status !== 'ERROR', `${id}: missing or failed block`);
+    if (!block.add?.length || block.status === 'NO_ACCESS') {
+      assert(await link.count() === 0, `${id}: add action without permission`);
+      continue;
+    }
+    assert(await link.isVisible() && await link.getAttribute('target') === '_blank', `${id}: no visible add link`);
+    const url = new URL(await link.getAttribute('href'), page.url());
+    assert(url.origin === new URL(page.url()).origin && url.pathname === contextPath + path
+      && url.searchParams.get(patientKey) === demographicNo, `${id}: wrong add destination or patient`);
+    if (id === 'allergies' || id === 'ticklers') {
+      const popup = await clickOpensPopup(page, link, { recorder, label: `chartspace-add-${id}` });
+      try {
+        const opened = new URL(popup.url());
+        assert(opened.pathname === url.pathname && opened.searchParams.get(patientKey) === demographicNo,
+          `${id}: popup lost the destination or patient`);
+        if (id === 'ticklers') {
+          const patient = popup.locator('form[name="serviceform"] input[name="demographic_no"]');
+          assert(await patient.inputValue() === demographicNo, 'Add Tickler form lost the chart patient');
+        }
+      } finally {
+        await popup.close();
+      }
+    }
+  }
+  assert(await page.locator('.cs-block[data-block="labs"] .cs-add').count() === 0,
+    'Labs has no add action');
+}
+
+async function checkWidth(page, baseUrl, demographicNo, viewport, recorder) {
   const label = `width ${viewport.width}`;
   await page.setViewportSize(viewport);
-  await gotoApp(page, baseUrl, pagePath(demographicNo));
+  const [response] = await Promise.all([
+    page.waitForResponse(r => ALLERGIES_ROUTE(new URL(r.url()))),
+    gotoApp(page, baseUrl, pagePath(demographicNo)),
+  ]);
   await assertNotErrorPage(page, label);
   const state = await waitForSettledCard(page);
   assert(state !== 'LOADING', `${label}: allergies card stayed in LOADING`);
@@ -196,20 +249,9 @@ async function checkWidth(page, baseUrl, demographicNo, viewport) {
   // A state with text, never a bare or empty card.
   const cardText = (await page.locator(CARD).evaluate((node) => node.innerText || node.textContent || '')).trim();
   assert(cardText.length > 0, `${label}: allergies card has no text in state ${state}`);
-  if (state === 'EMPTY') {
-    // The label and the count from one page state: a box settling between two reads changes both.
-    const hidden = await page.evaluate((card) => ({
-      label: (document.getElementById('cs-hidden-toggle') || {}).textContent || '',
-      count: document.querySelectorAll('#cs-hidden-panel .cs-block').length,
-      allergies: document.querySelectorAll(`#cs-hidden-panel ${card}`).length,
-    }), CARD);
-    assert(hidden.allergies === 1, `${label}: EMPTY allergies card is not inside #cs-hidden-panel`);
-    assert(hidden.label.includes(`(${hidden.count})`),
-      `${label}: hidden button does not show (${hidden.count}): ${JSON.stringify(hidden.label)}`);
-  } else {
-    assert(await page.locator(`#cs-hidden-panel ${CARD}`).count() === 0,
-      `${label}: ${state} allergies card unexpectedly sits in the hidden panel`);
-  }
+  assert(await page.locator(`#cs-right ${CARD}`).isVisible(), `${label}: ${state} allergies card is hidden`);
+  const count = await page.locator('#cs-hidden-panel .cs-block').count();
+  assert((await toggle.textContent()).includes(`(${count})`), `${label}: drawer count does not match its boxes`);
 
   // "More boxes" signals data with a yellow mark AND text, never colour alone, and never red: red in
   // the chart means an abnormal result.
@@ -284,7 +326,7 @@ async function checkWidth(page, baseUrl, demographicNo, viewport) {
   // Opening moves focus to the panel title; Esc closes the layer and hands focus
   // back to the button.
   if (!disabled) {
-    await toggle.click();
+    await toggle.press('Enter');
     assert(await toggle.getAttribute('aria-expanded') === 'true', `${label}: aria-expanded not true after click`);
     assert(await page.locator('#cs-hidden-panel').isVisible(), `${label}: hidden panel not visible after click`);
     assert(await page.evaluate(() => document.activeElement && document.activeElement.id) === 'cs-hidden-title',
@@ -294,6 +336,9 @@ async function checkWidth(page, baseUrl, demographicNo, viewport) {
     assert(!(await page.locator('#cs-hidden-panel').isVisible()), `${label}: hidden panel still visible after Esc`);
     assert(await page.evaluate(() => document.activeElement && document.activeElement.id) === 'cs-hidden-toggle',
       `${label}: focus did not return to the hidden button after Esc`);
+  }
+  if (viewport === WIDTHS[0]) {
+    await checkAddLinks(page, (await response.json()).blocks, demographicNo, recorder);
   }
   return state;
 }
@@ -331,6 +376,13 @@ async function checkInjected(context, config, demographicNo, injected) {
     const state = await waitForSettledCard(page);
     assert(answered > 0, `${label}: no request for Allergies reached the injected route`);
     assert(state === expectedState, `${label}: ended in data-state=${state}, expected ${expectedState}`);
+    const add = page.locator(`${CARD} .cs-block-head .cs-add`);
+    if (injected.expectAdd) {
+      assert(await add.isVisible(), `${label}: missing action to add the first allergy`);
+      assert((await add.getAttribute('aria-label'))?.trim().length > 1, `${label}: add link lacks a label`);
+    } else {
+      assert(await add.count() === 0, `${label}: add action without permission`);
+    }
     const text = (await page.locator(CARD).evaluate((node) => node.innerText || '')).trim();
     assert(text.length > 0 && await page.locator(CARD).isVisible(), `${label}: ${state} allergies card has no visible text`);
     await assertAnnouncer(page, label);
@@ -437,9 +489,9 @@ async function main() {
       throw new SkipCheck(`login did not succeed with the configured credentials: ${error.message}`);
     }
     wireStrictPage(page, 'chartspace', recorder);
-    await useFixtureLayout(page, demographicNo);
+    await useFixtureLayout(page, demographicNo, LIVE_LAYOUT);
     for (const viewport of WIDTHS) {
-      const state = await checkWidth(page, config.baseUrl, demographicNo, viewport);
+      const state = await checkWidth(page, config.baseUrl, demographicNo, viewport, recorder);
       console.log(`ok ${viewport.width}px allergies=${state}`);
     }
     assertStrictPage(recorder);
@@ -447,6 +499,12 @@ async function main() {
     console.log('ok 1180px injected HTTP 500 -> ERROR');
     await checkInjected(context, config, demographicNo, noAccessCase());
     console.log('ok 390px injected NO_ACCESS -> visible card, not hidden');
+    await checkInjected(context, config, demographicNo, {
+      label: 'injected-empty', viewport: WIDTHS[2], status: 200, expectedState: 'EMPTY', expectAdd: true,
+      body: JSON.stringify({ status: 'EMPTY', items: [],
+        add: [{ editor: 'rx' }] }),
+    });
+    console.log('ok 390px injected EMPTY -> visible add link');
     await checkInjected(context, config, demographicNo, longTextCase());
     console.log('ok 390px injected long text and markup -> OK, no scroll, text only');
     await context.close();

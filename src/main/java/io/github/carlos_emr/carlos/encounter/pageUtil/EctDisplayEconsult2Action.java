@@ -192,7 +192,7 @@ public class EctDisplayEconsult2Action extends EctDisplayAction {
     }
 
     /** The launch state is a convenience here: when it cannot be read, the reports are still listed. */
-    private static boolean isLaunchConfigured() {
+    public static boolean isLaunchConfigured() {
         try {
             ContextualLaunchService launch = SpringUtils.getBean(ContextualLaunchService.class);
             return launch != null && launch.isEnabled();

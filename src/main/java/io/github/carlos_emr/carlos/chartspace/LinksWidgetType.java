@@ -128,13 +128,7 @@ public class LinksWidgetType implements ChartSpaceWidgetType {
         if (!securityInfoManager.hasPrivilege(context.loggedInInfo(), "_eform", "r", String.valueOf(patient))) {
             return new RowBlockDto(BlockStatus.NO_ACCESS, List.of());
         }
-        String visit = "";
-        if (context.appointmentNo() != null && context.appointmentNo() > 0) {
-            var appointment = appointments.find(context.appointmentNo().intValue());
-            if (appointment != null && appointment.getDemographicNo() == patient && !"D".equals(appointment.getStatus())) {
-                visit = "&appointment=" + context.appointmentNo();
-            }
-        }
+        String visit = context.visitParameter(appointments, "appointment");
         List<RowBlockDto.Row> rows = new ArrayList<>();
         Object ids = settings.get("eforms");
         if (ids instanceof List<?> list) {
