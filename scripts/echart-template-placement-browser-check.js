@@ -11,7 +11,7 @@ const {openChart, firstNotes, messages} = require('./lib/echart-notes-page');
   try {
     let answer;
     const {page, errors, dialogs} = await openChart(browser, {
-      notes: () => ({body: firstNotes().replace(/<\/div>$/, '<span data-template="FAKE &amp; &lt;test&gt;"></span></div>')}),
+      notes: () => ({body: firstNotes({templates: ['FAKE & <test>']})}),
       entry: params => params.has('templateName') ? new Promise(resolve => { answer = resolve; }) : {body: ''}
     });
     const editor = page.locator('#caseNote_note0');
