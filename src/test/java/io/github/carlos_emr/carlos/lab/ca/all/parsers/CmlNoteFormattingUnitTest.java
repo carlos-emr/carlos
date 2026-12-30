@@ -31,12 +31,40 @@ class CmlNoteFormattingUnitTest {
     private static final String RESULT = "OBX|1|NM|K^Potassium^L||4.1|mmol/L|3.5-5.0|N|||F";
 
     private static CMLHandler report(String... segments) throws HL7Exception {
+        return reportWithIdentifiers("9999999999", "", segments);
+    }
+
+    private static CMLHandler reportWithIdentifiers(String externalId, String alternateId, String... segments)
+            throws HL7Exception {
         CMLHandler handler = new CMLHandler();
         handler.init(String.join("\r",
                 "MSH|^~\\&|CML|CARLOSTEST|OSCAR|OSCAR|20261001101500||ORU^R01|MSG1|P|2.3",
-                "PID||9999999999|ACC1||FAKE^PATIENT||19800102|F",
+                "PID||" + externalId + "|ACC1|" + alternateId + "|FAKE^PATIENT||19800102|F",
                 String.join("\r", segments)) + "\r");
         return handler;
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "'', 1234567890^AB, 1234567890, AB",
+            "MU9876543210, 0123456789^XY^ON, 0123456789, XY",
+            "'', 1234567890, 1234567890, ''",
+            "'', 1234567890^^ON, 1234567890, ''",
+            "'', 1234567890^7^M10, 1234567890, ''",
+            "'', 1234567890^AB^M11, 1234567890, ''",
+            "'', 1234567890^A1, 1234567890, ''",
+            "'', 1234567890^ABC, 1234567890, ''",
+            "'', LOCAL^AB, LOCAL, ''",
+            "MU9876543210^XY, '', 9876543210, ''",
+            "MU9876543210, ^AB^ON, 9876543210, ''",
+            "'', ^AB, '', ''"
+    })
+    void shouldKeepTheVersionSeparate_whenReadingCmlPatientIdentifiers(String externalId, String alternateId,
+            String number, String version) throws HL7Exception {
+        CMLHandler handler = reportWithIdentifiers(externalId, alternateId, ORDER, RESULT);
+
+        assertThat(handler.getHealthNum()).isEqualTo(number);
+        assertThat(handler.getHealthNumVersion()).isEqualTo(version);
     }
 
     @Test
