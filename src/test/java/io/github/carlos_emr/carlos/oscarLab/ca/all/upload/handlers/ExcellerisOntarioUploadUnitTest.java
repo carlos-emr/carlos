@@ -72,7 +72,7 @@ class ExcellerisOntarioUploadUnitTest {
         String body = fixtureBody().replaceFirst("PROTEIN ELECTROPHORESIS[|]F", "PROTEIN ELECTROPHORESIS|" + firstStatus);
         var report = Factory.getHandler(FEED, body);
         // LabResultData looks up the audit DAO on construction.
-        try (var spring = mockStatic(SpringUtils.class)) {
+        try (var _ = mockStatic(SpringUtils.class)) {
             var listing = new LabResultData(LabResultData.HL7TEXT);
             listing.applyListingReportStatus(report.getOrderStatus());
 
