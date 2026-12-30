@@ -38,11 +38,15 @@ A renewal with a quantity of `7 days` keeps that unit when the directions change
 
 For a taper, an explicit total includes the earlier steps. Three tablets on day one, two on day two and one daily from day three for a total of ten days gives 13 tablets. An inclusive end on day twelve gives 15. If the last step of that French taper says only `pendant 10 jours`, the card clears a calculated quantity and asks for review. The prescriber can enter a quantity and keep the original directions.
 
-For overlapping steps, the parser counts both doses when the addition is explicit. Morning doses on days 1–3 **plus** evening doses on days 2–4 give six doses over four days. A written daily maximum still applies to the days with both doses. If one tablet daily follows those six doses, a quantity of ten covers eight days. A rest day counts toward elapsed time in each repeated cycle. When a separate step follows `repeat this cycle twice more`, the card asks for review because the repeat count cannot safely apply to the whole course.
+For overlapping steps, the parser counts both doses when the addition is explicit. Morning doses on days 1–3 **plus** evening doses on days 2–4 give six doses over four days. A written daily maximum still applies to the days with both doses. If one tablet daily follows those six doses, a quantity of ten covers eight days.
+
+A rest day counts toward elapsed time in each repeated cycle. In `1 tab daily days 1-2, rest day 3, repeat this cycle twice more. Then 1 tab daily x 5 days`, the first phase supplies six tablets over nine days. The next phase adds five tablets over five days. The result is **11 tablets over 14 days**. An explicit `x 3 cycles` includes the initial cycle. A later step without a clear boundary or an unresolved repeat period leaves the calculation open for review.
 
 A bottle size such as `flacon de 60 mL` gives no dose by itself. A separate `1 mL par jour pendant 3 semaines` gives 21 mL. A typed quantity such as `1 bottle` stays in place. For a scheduled course such as `1 sachet le soir 1 mois à renouveler 1 fois`, the suggestion covers the first 30 sachets. No refill is created.
 
-Two recognized names for different ingredients at the start of the directions, such as `Corvasal Coversyl`, require review even when one is selected on the card. The parser recognizes a small set of names. Always check the product against the original directions.
+Before removing a product name, the parser checks recognized headings against each other and the selected product. `Lasix Norvasc` and a Norvasc instruction on a Lasix card prompt review. `Lasix Furosemide` names the same ingredient. A manual quantity stays available for review.
+
+The offline index comes from the [DrugRef snapshot](../../database/mysql/development-drugref.sql) at build time. It uses exact, unambiguous single-ingredient names for human products, with a few French aliases. A shared name or ingredient stem cannot prove dose or strength equivalence. Unknown names, combinations and products introduced after the snapshot need a prescriber check. Always confirm the product against the original directions.
 
 ### When the product changes
 

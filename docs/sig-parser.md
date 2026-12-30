@@ -519,7 +519,7 @@ For proposed rules and unscored cases, see [Which dose does a phrase modify?](rx
 
 ### Trying it out
 
-The package uses only the JDK, so the compiled classes are enough. After `mvn compile`:
+The package uses only the JDK. Run `mvn compile` to generate the offline product-name index as well as the classes. Keep `prescript/sig/drugref-names.tsv` on the classpath when moving the compiled parser. [GenerateSigCatalogue.java](../scripts/build/GenerateSigCatalogue.java) reads the bundled DrugRef data at build time. Rebuild the WAR when refreshing the snapshot. No patient text goes to DrugRef during parsing.
 
 ```text
 $ jshell --class-path target/classes
