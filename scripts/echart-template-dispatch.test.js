@@ -10,7 +10,9 @@ test('template closures preserve hostile names and legacy module commands still 
   const name = "Patient's A&B + ü; <script>";
   const requests = [];
   const field = {value: name};
-  const context = {ctx: '/carlos', document: {getElementById: () => field}, autoCompleted: {},
+  const editor = {value: '', selectionStart: 0, selectionEnd: 0};
+  const context = {ctx: '/carlos', caseNote: 'note', lostNoteLock: false, autoCompleted: {},
+    document: {getElementById: id => id === 'note' ? editor : field},
     CarlosAjax: {request: (url, opts) => requests.push({url, opts})},
     writeToEncounterNote() {}, initTemplateFeatures() {}, insertTemplateError: 'failed', alert() {}};
   vm.createContext(context);

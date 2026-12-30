@@ -2304,15 +2304,7 @@ function updateCPPNote() {
     function writeToEncounterNote(request) {
         if (holdNoteInsertion(function () { writeToEncounterNote(request); })) return;
 
-        //$("templatejs").update(request.responseText);
-        var text = request.responseText;
-        text = text.replace(/\\u000A/g, "\u000A");
-        text = text.replace(/\\u000D/g, "");
-        text = text.replace(/\\u003E/g, "\u003E");
-        text = text.replace(/\\u003C/g, "\u003C");
-        text = text.replace(/\\u005C/g, "\u005C");
-        text = text.replace(/\\u0022/g, "\u0022");
-        text = text.replace(/\\u0027/g, "\u0027");
+        var text = decodeEncounterText(request.responseText);
 
         //if( $(caseNote).value.length > 0 )
         //$(caseNote).value += "\n\n";
@@ -2343,24 +2335,92 @@ function updateCPPNote() {
         setCaretPosition($(caseNote), curPos);
     }
 
-    var insertTemplateError;
-    function ajaxInsertTemplate(varpage) { //fetch template
+    function decodeEncounterText(text) {
+        text = text.replace(/\\u000A/g, "\u000A");
+        text = text.replace(/\\u000D/g, "");
+        text = text.replace(/\\u003E/g, "\u003E");
+        text = text.replace(/\\u003C/g, "\u003C");
+        text = text.replace(/\\u005C/g, "\u005C");
+        text = text.replace(/\\u0022/g, "\u0022");
+        text = text.replace(/\\u0027/g, "\u0027");
+        return text;
+    }
 
-        if (varpage != 'null') {
-            var page = ctx + "/encounter/InsertTemplate";
-            var params = "templateName=" + encodeURIComponent(varpage) + "&version=2";
-            CarlosAjax.request(page, {
-                    method: 'post',
-                    postBody: params,
-                    evalScripts: true,
-                    onSuccess: writeToEncounterNote,
-                    onFailure: function () {
-                        alert(insertTemplateError);
-                    }
-                }
-            );
+    var insertTemplateError;
+    function ajaxInsertTemplate(name) {
+        if (name === 'null') return;
+        const editor = document.getElementById(caseNote);
+        if (!editor || editor.disabled || editor.readOnly || lostNoteLock) {
+            alert(insertTemplateError);
+            return;
+        }
+        const original = editor.value;
+        const start = editor.selectionStart;
+        const end = editor.selectionEnd;
+        const direction = editor.selectionDirection;
+
+        function applyTemplate(text, append) {
+            // A response can also wait behind Sign & Save or a measurement draft.
+            // Check the actual textarea (ids can be reused) and range after that wait.
+            if (holdNoteInsertion(function () { applyTemplate(text, append); })) return;
+            if (editor !== document.getElementById(caseNote) || editor.value !== original ||
+                    editor.disabled || editor.readOnly || lostNoteLock ||
+                    editor.selectionStart !== start || editor.selectionEnd !== end) {
+                alert(insertTemplateError);
+                return;
+            }
+            editor.focus();
+            if (append) editor.setSelectionRange(original.length, original.length);
+            else editor.setSelectionRange(start, end, direction);
+            // Like noteFormatToolbar, use a native edit for Undo. Never fall back to
+            // assigning .value over a selection: that clears the clinician's undo history.
+            if (document.activeElement !== editor || !document.execCommand ||
+                    !document.execCommand('insertText', false, text)) {
+                editor.setSelectionRange(start, end, direction);
+                alert(insertTemplateError);
+                return;
+            }
+            adjustCaseNote();
         }
 
+        function loadTemplate(append) {
+            CarlosAjax.request(ctx + "/encounter/InsertTemplate", {
+                method: 'post',
+                postBody: "templateName=" + encodeURIComponent(name) + "&version=2",
+                onSuccess: function (response) {
+                    // A missing template can return only JSP whitespace. A session
+                    // redirect can return a login page with a successful HTTP status.
+                    const type = response.getResponseHeader('Content-Type');
+                    const text = decodeEncounterText(response.responseText);
+                    if (!/^text\/plain(?:;|$)/i.test(type) || !text.trim()) {
+                        alert(insertTemplateError);
+                        return;
+                    }
+                    applyTemplate(text, append);
+                },
+                onFailure: function () { alert(insertTemplateError); }
+            });
+        }
+
+        if (start === original.length) {
+            loadTemplate(true);
+            return;
+        }
+        const dialog = document.getElementById('templatePlacement');
+        dialog.querySelector('strong').textContent = name;
+        dialog.querySelector('[value="insert"]').hidden = start !== end;
+        dialog.querySelector('[value="replace"]').hidden = start === end;
+        dialog.returnValue = 'cancel'; // Escape must not repeat a previous choice.
+        dialog.addEventListener('close', function () {
+            if (document.getElementById(caseNote) !== editor || editor.value !== original) return;
+            // Closing a modal opened from the backslash shortcut can reset the
+            // textarea selection. Restore it before starting the asynchronous load.
+            editor.focus();
+            editor.setSelectionRange(start, end, direction);
+            if (dialog.returnValue === 'append') loadTemplate(true);
+            else if (dialog.returnValue === 'insert' || dialog.returnValue === 'replace') loadTemplate(false);
+        }, {once: true});
+        dialog.showModal();
     }
 
     /**

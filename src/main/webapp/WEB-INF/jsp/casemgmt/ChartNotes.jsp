@@ -487,6 +487,16 @@
     </form>
 </div>
 
+<dialog id="templatePlacement" aria-labelledby="templatePlacementTitle">
+    <form method="dialog">
+        <p id="templatePlacementTitle"><fmt:message key="encounter.templatePlacement.title"/> <strong></strong></p>
+        <button value="append" autofocus><fmt:message key="encounter.templatePlacement.append"/></button>
+        <button value="insert"><fmt:message key="encounter.templatePlacement.insert"/></button>
+        <button value="replace"><fmt:message key="encounter.templatePlacement.replace"/></button>
+        <button value="cancel"><fmt:message key="global.btnCancel"/></button>
+    </form>
+</dialog>
+
 <c:set var="outdatedDraftDiscard" value="true"/>
 <%@ include file="/WEB-INF/jsp/casemgmt/outdatedDraft.jspf" %>
 
