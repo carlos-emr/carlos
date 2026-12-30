@@ -42,6 +42,7 @@ import io.github.carlos_emr.carlos.commn.dao.PreventionDaoImpl;
 import io.github.carlos_emr.carlos.commn.dao.PreventionExtDaoImpl;
 import io.github.carlos_emr.carlos.commn.dao.ProfessionalContactDaoImpl;
 import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDaoImpl;
+import io.github.carlos_emr.carlos.commn.dao.SecRoleDaoImpl;
 import io.github.carlos_emr.carlos.commn.dao.SecurityDaoImpl;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementIssueDAO;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementIssueDAOImpl;
@@ -95,7 +96,7 @@ import org.springframework.transaction.annotation.EnableTransactionManagement;
 @Import({io.github.carlos_emr.carlos.demographic.cds.security.CdsFreshAuthorizationReadAspect.class, DrugDaoImpl.class, PartialDateDaoImpl.class, PreventionDaoImpl.class,
         io.github.carlos_emr.carlos.commn.dao.CVCMappingDaoImpl.class,
         io.github.carlos_emr.carlos.commn.dao.CVCImmunizationDaoImpl.class,
-        PreventionExtDaoImpl.class, SecObjPrivilegeDaoImpl.class, SecuserroleDaoImpl.class,
+        PreventionExtDaoImpl.class, SecObjPrivilegeDaoImpl.class, SecRoleDaoImpl.class, SecuserroleDaoImpl.class,
         SecobjprivilegeDaoImpl.class, SecurityInfoManagerImpl.class, ProviderDaoImpl.class,
         CdsLegacyProjectionDao.class, ContactDaoImpl.class, DemographicContactDaoImpl.class,
         MeasurementDaoImpl.class, MeasurementTypeDaoImpl.class, MeasurementsExtDaoImpl.class,

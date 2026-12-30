@@ -28,6 +28,7 @@ import io.github.carlos_emr.carlos.commn.dao.CdsExportRunDao;
 import io.github.carlos_emr.carlos.commn.dao.CdsExportEventDao;
 import io.github.carlos_emr.carlos.commn.dao.SecurityDaoImpl;
 import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDaoImpl;
+import io.github.carlos_emr.carlos.commn.dao.SecRoleDaoImpl;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDaoImpl;
 import io.github.carlos_emr.carlos.daos.security.SecobjprivilegeDaoImpl;
 import io.github.carlos_emr.carlos.daos.security.SecuserroleDaoImpl;
@@ -199,6 +200,7 @@ import org.springframework.transaction.annotation.EnableTransactionManagement;
     SecurityDaoImpl.class,
     ProviderDaoImpl.class,
     SecObjPrivilegeDaoImpl.class,
+    SecRoleDaoImpl.class,
     SecobjprivilegeDaoImpl.class,
     SecuserroleDaoImpl.class,
     SecurityInfoManagerImpl.class,
