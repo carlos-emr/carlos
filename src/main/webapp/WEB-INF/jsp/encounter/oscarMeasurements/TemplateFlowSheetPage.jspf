@@ -104,11 +104,14 @@
     String safeTempJsUri = SafeEncode.forJavaScriptAttribute(safeTempUri);
 
     int numElementsToShow = 4;
+    // Linked medications historically show every course in All, even when there are more than four.
+    int linkedDrugLimit = Integer.MAX_VALUE;
     Date sdate = null;
     Date edate = null;
     if ( request.getParameter("numEle") != null ){
         try{
             numElementsToShow = Integer.parseInt(request.getParameter("numEle"));
+            if (numElementsToShow > 0) linkedDrugLimit = numElementsToShow;
         }catch(Exception e){
       	  MiscUtils.getLogger().debug("might be ok, might no, not sure, some one else left this blank", e);
         }
@@ -992,6 +995,7 @@ function createAddAll(d,t,h){
 </script>
 
 <%
+    if ("lastOnly".equals(request.getParameter("show"))) linkedDrugLimit = 1;
     RxPrescriptionData prescriptData = new RxPrescriptionData();
     RxPrescriptionData.Prescription [] arr = {};
 
@@ -999,6 +1003,11 @@ function createAddAll(d,t,h){
     for(FlowSheetDrug fsd : atcCodes){
             arr = prescriptData.getPrescriptionScriptsByPatientATC(Integer.parseInt(demographic_no),fsd.getAtcCode());
             if (arr == null || arr.length == 0) continue;
+            if (linkedDrugLimit != Integer.MAX_VALUE) {
+                // Medication list position can put an older course first. Keep that order only for All.
+                Arrays.sort(arr, Comparator.comparing(RxPrescriptionData.Prescription::getRxDate,
+                        Comparator.nullsLast(Comparator.reverseOrder())));
+            }
 
 %>
 
@@ -1008,7 +1017,14 @@ function createAddAll(d,t,h){
     </div>
     <%
         out.flush();
-        for (RxPrescriptionData.Prescription pres : arr){
+        int coursesShown = 0;
+        for (RxPrescriptionData.Prescription pres : arr) {
+            if (coursesShown == linkedDrugLimit) break;
+            Date start = pres.getRxDate();
+            if (start != null && ((sdate != null && start.before(sdate)) || (edate != null && start.after(edate)))) {
+                continue;
+            }
+            coursesShown++;
     %>
     <div class="preventionProcedure"  onclick="javascript:fsPopup(465,635,'','addPreventionData')" >
         <p><%=SafeEncode.forHtmlContent(pres.getBrandName())%> <br/>
