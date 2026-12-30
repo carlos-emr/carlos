@@ -97,6 +97,12 @@ claims for Ontario-resident patients. It implements:
   With Ministry file management on, the upload is also copied to `ONEDT_INBOX`;
   when that copy fails (or no inbox is set) the import still runs and the RA
   page shows a separate warning (`raInboxCopyFailed`).
+  The provider's RA error report checks each service line separately. It shows
+  the invoice name only when the service date matches the billing date and both
+  records have the same nonblank health number. The comparison ignores field
+  padding and the separate card version, preserves the full reciprocal billing
+  number and withholds the name on a conflict between Ontario and reciprocal
+  billing. Unmatched lines still show the error and amounts.
   In RA Summary, the OB and colposcopy totals include payments for the
   selected provider's matching service codes (for example, P006A and A004A).
   Generating the summary stores both totals on the RA header; Report displays
