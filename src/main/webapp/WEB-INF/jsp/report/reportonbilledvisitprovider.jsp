@@ -151,7 +151,6 @@
         prop.setProperty("first_name", provider.firstName());
         prop.setProperty("last_name", provider.lastName());
         prop.setProperty("provider_type", provider.providerType());
-        prop.setProperty("specialty", provider.specialty());
         prop.setProperty("ohip_no", provider.ohipNo());
         vec.add(prop);
     }
@@ -169,15 +168,6 @@
             <th width="30%" nowrap><fmt:message key="report.reportonbilledvisitprovider.header.id"/></th>
             <th width="30%" nowrap><b><fmt:message key="report.reportonbilledvisitprovider.header.firstName"/></b></th>
             <th width="30%" nowrap><b><fmt:message key="report.reportonbilledvisitprovider.header.lastName"/></b></th>
-            <!--th width="10%" nowrap>
-                <b>providers type</b>
-              </th>
-              <th width="10%" nowrap>
-                <b>specialty</b>
-              </th>
-              <th width="10%" nowrap>
-                <b>ohip_no</b>
-              </th-->
             <th width="5%" nowrap><fmt:message key="report.reportonbilledvisitprovider.role.fp"/> <br>
                 <fmt:message key="report.reportonbilledvisitprovider.role.doctor"/>
             </th>
@@ -220,15 +210,6 @@
             </td>
             <td><carlos:encode value='<%= ((Properties) vec.get(i)).getProperty("last_name", "") %>' context="html"/>
             </td>
-            <!--td>
-              <%= ((Properties)vec.get(i)).getProperty("provider_type", "") %>
-            </td>
-            <td>
-              <%= ((Properties)vec.get(i)).getProperty("specialty", "") %>
-            </td>
-            <td>
-              <%= ((Properties)vec.get(i)).getProperty("ohip_no", "") %>
-            </td-->
             <td align="center" <%=bDoc ? "bgcolor=\"silver\"" : ""%> title="<fmt:message key='report.reportonbilledvisitprovider.role.doctor'/>">
                 <input type="radio"
                        name="type<carlos:encode value='<%= ((Properties)vec.get(i)).getProperty("provider_no", "") %>' context="htmlAttribute"/>"
