@@ -1152,6 +1152,20 @@ public class CdsExportAccessService {
     }
 
     /**
+     * Rebuild the operator account before allowing an administrator to change clinic policy.
+     *
+     * @param supplied LoggedInInfo from the authenticated web session
+     * @throws SecurityException for an invalid session, inactive account or provider, or missing administrator or chart privileges
+     */
+    public void requireSettingsAdministrator(LoggedInInfo supplied) {
+        run(() -> {
+            Security account = sessionAccount(supplied);
+            LoggedInInfo current = providerContext(account.getProviderNo(), null, account);
+            if (!privilege(current, "_admin", "w", null) || !privilege(current, "_demographic", "r", null)) deny();
+        });
+    }
+
+    /**
      * Metadata/history authorization without import admission, clinical writes, or a fabricated
      * export command.
      */

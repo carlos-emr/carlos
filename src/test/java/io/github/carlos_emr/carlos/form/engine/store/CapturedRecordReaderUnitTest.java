@@ -32,6 +32,7 @@ import io.github.carlos_emr.carlos.documentManager.htmlpdf.service.HtmlPdfTestSe
 import io.github.carlos_emr.carlos.form.engine.availability.FormAccess;
 import io.github.carlos_emr.carlos.form.engine.catalog.FormCatalog;
 import io.github.carlos_emr.carlos.form.engine.compiler.SampleRourke;
+import io.github.carlos_emr.carlos.form.engine.compiler.SamplePackage;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.CapturedReportService;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.MessageComposer;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.ReportCommand;
@@ -108,8 +109,8 @@ class CapturedRecordReaderUnitTest {
             var columns = new HashMap<String, LiveTable.Column>();
             for (String key : row.keySet()) {
                 String type = switch (key) {
-                    case "ID", "demographic_no", "form_id", "value" -> "int";
-                    case "formCreated", "c_birthDate" -> "date";
+                    case "ID", "demographic_no", "form_id", "value", "position", "walk_id", "hasPain" -> "int";
+                    case "formCreated", "c_birthDate", "day", "visitDate", "reviewedOn" -> "date";
                     case "formEdited", "lastUpdateDate" -> "datetime";
                     default -> "text";
                 };
@@ -161,6 +162,99 @@ class CapturedRecordReaderUnitTest {
         assertThat(capture.toString()).doesNotContain("FAKE Saved", LONG_NOTE);
     }
 
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
+    void shouldPrintAnUnfamiliarQuestionnaire_withOrWithoutAReport(boolean layout) throws Exception {
+        var sample = SamplePackage.of("first-form")
+                .edit("manifest.json", file -> file.put("id", "lantern").put("title", "Evening walk").put("edition", "autumn"))
+                .edit(SamplePackage.QUESTIONNAIRE, file -> {
+                    file.put("url", "https://carlos-emr.github.io/native-forms/Questionnaire/lantern").put("title", "Evening walk");
+                    file.set("item", SamplePackage.parse("""
+                            [{'linkId':'page-1','text':'Walk','type':'group','item':[
+                              {'linkId':'path','type':'string','text':'Which path did you take?'},
+                              {'linkId':'light','type':'boolean','text':'Did you need a light?'},
+                              {'linkId':'notes','type':'text','text':'What did you notice?'}]}]
+                            """));
+                })
+                .layout(file -> file.removeAll().putArray("pages").addObject().put("id", "walk").put("label", "Walk"))
+                .edit("assets/behaviour.json", file -> file.removeAll().put("format", 1))
+                .edit("assets/registration.json", file -> {
+                    file.removeAll().put("format", 1).putArray("entries").addObject().put("id", "lantern").put("label", "Evening walk");
+                    if (layout) file.putObject("chartExport").put("report", "trail").put("selection", "saved");
+                });
+        if (layout) {
+            sample.set("reports", "/reports", """
+                    {'trail':{'title':'Evening route','file':'walk',
+                      'sheets':[{'id':'route','body':[{'kind':'element','tag':'h1','items':['Route log']},
+                           {'kind':'element','tag':'p','items':['Trail: ',{'kind':'field','item':'path'}]},
+                           {'kind':'element','tag':'p','items':['Light: ',{'kind':'field','item':'light'}]},
+                           {'kind':'element','tag':'p','items':['Observations: ',{'kind':'field','item':'notes'}]}]},
+                           {'id':'unused','body':[{'kind':'element','tag':'p','items':['Do not export']}]}],
+                      'selections':{'saved':{'label':'Record','sheets':['route']}}}}
+                    """);
+        } else {
+            sample.remove("assets/reports.json").attachment(SamplePackage.QUESTIONNAIRE,
+                    file -> ((com.fasterxml.jackson.databind.node.ObjectNode) file.get("companions")).remove("reports"));
+        }
+        sample.write(directory);
+        FormPlan plan = SamplePackage.compiler().compile(directory);
+        String note = "Along the river. ".repeat(900) + "lastMarker";
+        var snapshot = Snapshot.of(new Answers(Map.of("path", Answer.of("River loop"), "light", Answer.NO,
+                "notes", Answer.of(note)), Map.of()), List.of()).json(plan);
+        String digest = org.apache.commons.codec.digest.DigestUtils.sha256Hex(Fingerprint.sha256(snapshot));
+        var row = Map.of("revision_id", "42", "demographic_no", "7", "provider_no", "5",
+                "snapshot", snapshot, "snapshot_sha256", "sha256:" + digest);
+        var completed = new HashMap<>(row);
+        completed.putAll(Map.of("instance_id", "21", "revision_no", "3", "is_complete", "1", "recorded_at", "2026-03-02 09:30:00"));
+        String created = "2026-02-01 11:00:00.000000";
+        var capture = new CapturedRecord("native_form_revision", plan.manifest(), completed, Map.of(), true, created, Map.of());
+        var stored = new CapturedRecordReader(mock(LiveTableLoader.class)).read(plan, null, 7, 42, capture);
+        assertThat(stored.created()).isEqualTo("2026-02-01T11:00:00");
+        assertThat(stored.edited()).isEqualTo("2026-03-02T09:30:00");
+        var user = new LoggedInInfo();
+        user.setLoggedInProvider(new Provider("5"));
+        var security = mock(SecurityInfoManager.class);
+        var granted = mock(SecurityInfoManager.PrivilegeSnapshot.class);
+        when(granted.hasPrivilege(any(), eq("r"), eq("7"))).thenReturn(true);
+        when(granted.isAllowedAccessToPatientRecord(7)).thenReturn(true);
+        when(security.readOnlySnapshot(eq(user), any())).thenReturn(granted);
+        var catalog = mock(FormCatalog.class);
+        when(catalog.release(plan.manifest())).thenReturn(Optional.of(plan));
+        var service = new CapturedReportService(new FormAccess(security), catalog, mock(RecordDirectory.class),
+                new PdfReportRenderer(HtmlPdfTestServices.newService()), new MessageComposer(),
+                new CapturedRecordReader(mock(LiveTableLoader.class)), mock(ProviderDao.class));
+        var choice = plan.chartExport().orElseThrow();
+        var command = new ReportCommand(plan.id(), 7, "42", plan.numbering(), null, null, choice.report(), choice.selection());
+        var pages = PrintedPdf.pages(service.render(user, plan, command, capture));
+        byte[] json = service.answers(user, plan, command, capture, java.time.ZoneId.of("America/Toronto"));
+        var answer = new com.fasterxml.jackson.databind.ObjectMapper().readTree(json);
+        assertThat(answer.path("resourceType").asText()).isEqualTo("QuestionnaireResponse");
+        assertThat(answer.path("status").asText()).isEqualTo("completed");
+        var earlier = new HashMap<>(completed);
+        earlier.putAll(Map.of("revision_id", "40", "revision_no", "1"));
+        for (boolean changed : List.of(false, true)) {
+            if (changed) {
+                String prior = snapshot.replace("River loop", "Other route");
+                earlier.put("snapshot", prior);
+                earlier.put("snapshot_sha256", "sha256:" + org.apache.commons.codec.digest.DigestUtils.sha256Hex(Fingerprint.sha256(prior)));
+            }
+            var history = new CapturedRecord(capture.table(), plan.manifest(), completed, Map.of(), true, created, earlier);
+            var response = service.answers(user, plan, command, history, java.time.ZoneOffset.UTC);
+            assertThat(new com.fasterxml.jackson.databind.ObjectMapper().readTree(response).path("status").asText())
+                    .isEqualTo(changed ? "amended" : "completed");
+        }
+        earlier.put("instance_id", "22");
+        assertThatThrownBy(() -> CapturedRecordReader.amended(new CapturedRecord(capture.table(), plan.manifest(), completed,
+                Map.of(), true, created, earlier))).isInstanceOf(StorageMismatch.class);
+        assertThat(answer.path("extension").toString()).contains(plan.manifest(), "Evening walk", "autumn");
+        assertThat(answer.path("item").toString()).contains("River loop", "lastMarker", "valueBoolean");
+        String text = String.join(" ", pages);
+        assertThat(pages.size()).isGreaterThan(1);
+        assertThat(text).containsOnlyOnce("River loop").containsOnlyOnce("lastMarker").doesNotContain("Do not export");
+        if (layout) assertThat(text).contains("Route log");
+        else assertThat(text).containsSubsequence("Which path did you take?", "River loop", "Did you need a light?", "No", "What did you notice?");
+    }
+
     private static FormPersistence server(Integer mode) {
         return new FormPersistence() {
             @Override
@@ -170,6 +264,57 @@ class CapturedRecordReaderUnitTest {
                 return type.cast(mode);
             }
         };
+    }
+
+    @Test
+    void shouldRestoreRepeatedChildAnswers_inTheMappedNumericOrder() throws Exception {
+        SamplePackage.of("first-form").file("assets/storage.json", """
+                {"format":1,"backend":"mapped","source":"routes",
+                 "record":{"id":"ID","patient":"demographic_no","author":{"column":"provider_no"},
+                 "created":{"column":"formCreated"},"edited":{"column":"formEdited"}},
+                 "children":{"days":{"kind":"rows","owner":"walk_id","order":"position","group":"walks"}},
+                 "fields":{"visitDate":{"column":"visitDate"},"weight":{"column":"weight"},"hasPain":{"column":"hasPain"},
+                   "painWhere":{"column":"painWhere"},"remarks":{"column":"remarks"},"totalMinutes":{"column":"totalMinutes"},
+                   "reviewedOn":{"column":"reviewedOn"},"walkDay":{"child":"days","key":["day"]},
+                   "walkMinutes":{"child":"days","key":["minutes"]}}}""".getBytes(java.nio.charset.StandardCharsets.UTF_8)).write(directory);
+        var plan = SamplePackage.compiler().compile(directory);
+        var root = new HashMap<String, String>();
+        root.putAll(Map.of("ID", "42", "demographic_no", "7", "provider_no", "5", "formCreated", "2026-01-01", "formEdited", "2026-01-01 11:00:00"));
+        for (String name : List.of("visitDate", "weight", "hasPain", "painWhere", "remarks", "totalMinutes", "reviewedOn")) root.put(name, null);
+        var days = List.of(Map.of("ID", "3", "walk_id", "42", "position", "10", "day", "2026-01-10", "minutes", "21"),
+                Map.of("ID", "4", "walk_id", "42", "position", "2", "day", "2026-01-02", "minutes", "12"));
+        var source = new HistorySource("routes", "Fake", Set.of(), "carlos", Map.of(
+                "record", new Relation("routes", "ID", "demographic_no", null, "formCreated", "formEdited", "provider_no", Map.of()),
+                "days", new Relation("days", null, null, "walk_id", null, null, null, Map.of())),
+                true, null, HistorySource.Listing.LISTED, HistorySource.Write.NONE, 0);
+        var tables = new LiveTableLoader(mock(FormPersistence.class)) {
+            @Override void load(Collection<String> names) { }
+            @Override Optional<LiveTable> find(String name) { return Optional.of(Visit.table(name, name.equals("days") ? days.getFirst() : root)); }
+        };
+        var capture = new CapturedRecord("routes", null, root, Map.of("days", days));
+        var saved = new CapturedRecordReader(tables).read(plan, source, 7, 42, capture);
+        assertThat(saved.answers().rows().get("walks")).extracting(Answers.Row::key).containsExactly("4", "3");
+
+        // A database using case-insensitive ordering can return 'apple' before 'Zebra'.
+        var textDays = days.stream().map(day -> {
+            Map<String, String> text = new HashMap<>(day);
+            text.put("position", "3".equals(day.get("ID")) ? "apple" : "Zebra");
+            return text;
+        }).toList();
+        var columns = new HashMap<>(Visit.table("days", textDays.getFirst()).columns());
+        var position = new LiveTable.Column("position", "varchar", false, true, null, false, false, "utf8mb4", 32, 128, 0, 0);
+        columns.put("position", position);
+        var textTables = new LiveTableLoader(mock(FormPersistence.class)) {
+            @Override void load(Collection<String> names) { }
+            @Override Optional<LiveTable> find(String name) {
+                return Optional.of(name.equals("days") ? new LiveTable(name, true, columns) : Visit.table(name, root));
+            }
+        };
+        var live = textDays.stream().sorted(MappedRowLoader.repeatedOrder(position, columns.get("ID"))).map(day -> day.get("ID")).toList();
+        assertThat(live).containsExactly("4", "3");
+        var textCapture = new CapturedRecord("routes", null, root, Map.of("days", textDays));
+        assertThat(new CapturedRecordReader(textTables).read(plan, source, 7, 42, textCapture).answers().rows().get("walks"))
+                .extracting(Answers.Row::key).containsExactlyElementsOf(live);
     }
 
     @Test

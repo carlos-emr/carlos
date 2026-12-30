@@ -228,7 +228,7 @@ RUN --mount=type=secret,id=validation_ca,required=true,mode=0444 set -e; \
       apt-get -o Acquire::https::No-Cache=true -o APT::Update::Error-Mode=any update \
         && DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::https::No-Cache=true install -y --no-install-recommends \
           ca-certificates systemd systemd-sysv dbus iproute2 procps curl \
-          nodejs npm poppler-utils tesseract-ocr tesseract-ocr-eng fonts-liberation gnupg libxml2-utils \
+          nodejs npm poppler-utils tesseract-ocr tesseract-ocr-eng fonts-liberation libxml2-utils \
           python3 python3-defusedxml openjdk-25-jdk-headless \
         && break; \
       test "$attempt" -lt 3 || exit 1; \
@@ -392,7 +392,7 @@ seeds_patient_list_fixture() {
   [ "$CARLOS_PROVINCE" != bc ] && [ "$INSTALL_DEMO_DATA" = true ]
 }
 
-# Runbook section 4 fixtures b, c, d and the CDS export PGP recipient, plus
+# Runbook section 4 fixtures b, c and d, plus
 # rx_fax_enabled for the Rx fax checks, CONSULTATION_AUTO_INCLUDE_MEDICATIONS
 # for the unique-medication-list check, and login_lock=true. Each is test-only
 # state on a disposable install; none relaxes a security default. login_lock
@@ -426,21 +426,6 @@ stage_fixtures() {
           UNION ALL SELECT '999998','2026-08-10','11:00:00','11:15:00','LOCAL_SEED_OBEC_REPORT_3',81,'','','','',NULL,'','','t',NOW(),'carlosdoc') seed
         WHERE NOT EXISTS (SELECT 1 FROM appointment WHERE name LIKE 'LOCAL_SEED_OBEC_REPORT_%');\"
     fi
-    G=/var/lib/carlos-emr/export-gnupg
-    if [ ! -d \"\$G\" ]; then
-      install -d -o carlos -g carlos -m 0700 \"\$G\"
-      runuser -u carlos -- gpg --homedir \"\$G\" --batch --passphrase '' \
-        --quick-gen-key 'CARLOS Export Validation <export-validation@carlos.invalid>' default default never 2>/dev/null
-    fi
-    printf '%s\n' '#!/bin/sh' \
-      '# PGP 2-style front end for GnuPG: carlos-export-pgp -e FILE RECIPIENT -> FILE.pgp' \
-      '[ \"\$1\" = -e ] && [ -n \"\$2\" ] && [ -n \"\$3\" ] || exit 2' \
-      'exec /usr/bin/gpg --batch --yes --trust-model always --output \"\$2.pgp\" --recipient \"\$3\" --encrypt \"\$2\"' \
-      > /usr/local/bin/carlos-export-pgp
-    chmod 0755 /usr/local/bin/carlos-export-pgp
-    sed -i \"s#^PGP_BIN: .*#PGP_BIN: /usr/local/bin/carlos-export-pgp#;
-            s#^PGP_KEY: .*#PGP_KEY: export-validation@carlos.invalid#;
-            s#^PGP_ENV: .*#PGP_ENV: GNUPGHOME=\$G#\" \"\$P\"
     if grep -qE '^rx_fax_enabled' \"\$P\"; then sed -i -E 's#^rx_fax_enabled.*#rx_fax_enabled=true#' \"\$P\";
     else echo 'rx_fax_enabled=true' >> \"\$P\"; fi
     if grep -qE '^login_lock' \"\$P\"; then sed -i -E 's#^login_lock.*#login_lock=true#' \"\$P\";
@@ -573,6 +558,8 @@ export SCREENSHOT_DIR=/tmp/carlos-shots ARTIFACT_DIR=/tmp/carlos-artifacts
 export STORED_DOCUMENT_EXPECT_CONTENT_UPDATES=true
 # This container is disposable: checks that change clinic-wide settings may run.
 export CARLOS_DISPOSABLE_VM=true EXCLUSIVE=1 CARLOS_LOG_JOURNAL_UNIT=carlos-emr.service
+# The first chart workflow can enable password delivery on this empty test clinic.
+export CDS_EXPORT_INITIALIZE_FIXTURE=true
 # stage_fixtures enabled this in the disposable install and restarted CARLOS.
 export CONSULTATION_AUTO_INCLUDE_MEDICATIONS=true
 # The installed province: 'suite' passes it as --province unless one is given.
@@ -580,7 +567,7 @@ export CARLOS_SUITE_PROVINCE=$suite_province
 export RX_FAX_DOCUMENT_DIR=/var/lib/carlos-emr/CarlosDocument/carlos/document
 export RX_FAX_ROUND_TRIP_TIMEOUT_MS=180000 RX_FAX_SPOOL_DIR=/var/lib/carlos-emr/catalina/temp
 export DRUGREF_UPDATE_TRIGGER=false DRUGREF_UPDATE_REQUIRE_STATUS=true
-export FIRST_NATIONS_DEMOGRAPHIC_NO=1 CDS_EXPORT_GNUPGHOME=/var/lib/carlos-emr/export-gnupg
+export FIRST_NATIONS_DEMOGRAPHIC_NO=1
 export NOTE_DEMOGRAPHIC_NO=2 PREVENTION_BRAND_QUERY=Tdap
 export BILLING_SUBMIT_DATE=2024-05-06 BILLING_OHIP_CODE=A007A BILLING_BONUS_CODE=Q040A
 export GROUP_DISK_SERVICE_DATE=2003-02-03 GROUP_DISK_PAID_CODE=A007A

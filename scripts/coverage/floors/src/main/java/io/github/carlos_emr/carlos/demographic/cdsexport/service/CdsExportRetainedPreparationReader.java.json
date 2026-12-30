@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportRetainedPreparationReader.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 242,
+    "executableLines": 247,
     "lines": 95.04,
     "instructions": 94.15,
-    "branches": 70.49,
-    "sourceBlob": "07dbe761585649342e9f026335823eccfd8921c8"
+    "branches": 70.49180327868852,
+    "sourceBlob": "e349c0e835ab57f0e75dd82ae019e3fe04247adc"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "729473ae0c8d6c63bdba88a2b478db1974f09ceb87c6fc89553f6f30e8197573"
 }

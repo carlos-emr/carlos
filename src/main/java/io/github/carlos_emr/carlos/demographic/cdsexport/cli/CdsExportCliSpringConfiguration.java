@@ -87,7 +87,7 @@ import org.springframework.transaction.annotation.EnableTransactionManagement;
     io.github.carlos_emr.carlos.commn.dao.CdsExportEformRenderReadDao.class,
     CdsExportEformRenderService.class,
     CdsExportEformRenderingSourceReader.class,
-    // The clinician's printed consultation letters and Rourke charts beside their data summaries.
+    // The clinician's printed consultation letters and encounter forms beside their data summaries.
     io.github.carlos_emr.carlos.commn.dao.CdsExportPrintedFormReadDao.class,
     // The letter's stored signature is checked and decrypted as the chart's Print does it.
     io.github.carlos_emr.carlos.commn.dao.DigitalSignatureDaoImpl.class,
@@ -103,7 +103,7 @@ import org.springframework.transaction.annotation.EnableTransactionManagement;
     PdfReportRenderer.class,
     CapturedReportService.class,
     CdsExportEngineFormComposer.class,
-    CdsExportRourkeChartComposer.class,
+    CdsExportEncounterFormComposer.class,
     io.github.carlos_emr.carlos.commn.dao.CdsExportHospitalReportReadDao.class,
     CdsExportHospitalReportScopeSourceReader.class,
     CdsExportHospitalReportSourceReader.class,

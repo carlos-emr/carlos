@@ -5,7 +5,7 @@
  * User path: Schedule ▸ Report ▸ Demographic Report Tool (report/DemographicReport)
  * ▸ select Demographic No and names, filter by last name and Demographic ID ▸ Run
  * Query ▸ Run Query And Save to Patient Set; then Schedule ▸ Administration ▸ Data
- * Management ▸ Demographic Export, where saved sets are offered by name.
+ * Management ▸ CDS export, where saved sets are offered by name.
  * Asserts: the query isolates the owned patient; the save writes exactly one
  * demographicSets row (demographic_no, set_name, archive='0'); the export page
  * lists the new set. Fixtures: the owned FAKE- patient from runWorkflow and a
@@ -125,7 +125,7 @@ async function workflow(s) {
     return;
   }
 
-  await s.step('the new set is offered by name where sets are consumed (Administration ▸ Demographic Export)', async () => {
+  await s.step('the new set is offered by name where sets are consumed (Administration ▸ CDS export)', async () => {
     // The Report link may have replaced the day sheet with the schedule shell; the
     // Administration control then lives in a fresh session of the same user.
     let schedule = s.schedule;
@@ -137,17 +137,17 @@ async function workflow(s) {
     }
     const {page: admin} = await clickOpensPopupOrNavigates(schedule, schedule.locator('#admin-panel, #admin2').first(),
       {context: schedule.context(), recorder, label: 'patient-set-administration', timeout: 20000});
-    const link = admin.getByRole('link', {name: 'Demographic Export', exact: true, includeHidden: true});
+    const link = admin.locator('a.xlink[rel$="/form/cdsExport"]');
     await revealAuditLink(admin, link, 20000);
     // The shell loads the export page into an iframe under #dynamic-content.
     await link.click();
     const iframe = admin.locator('#dynamic-content iframe').first();
     await iframe.waitFor();
     const exporter = await (await iframe.elementHandle()).contentFrame();
-    h.assert(exporter, 'The demographic export iframe did not load');
-    const options = exporter.locator('select#patientSet option');
+    h.assert(exporter, 'The CDS export iframe did not load');
+    const options = exporter.locator('#exportForm select#patientSet option');
     await options.first().waitFor({state: 'attached'});
-    await h.assertNotErrorPage(exporter, 'demographic export');
+    await h.assertNotErrorPage(exporter, 'CDS export');
     const named = options.filter({hasText: setName});
     h.assert(await named.count() === 1 && await named.getAttribute('value') === setName
       && (await named.innerText()).trim() === setName, 'The export page does not offer the new patient set by name');

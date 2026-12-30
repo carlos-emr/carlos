@@ -131,7 +131,7 @@ Files: .github/workflows/secret-scan.yml
        src/test/java/io/github/carlos_emr/carlos/commn/dao/FormImportChecksUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/commn/dao/forms/Rourke2009GraphReadUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportEngineFormComposerUnitTest.java
-       src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/RourkeExportPageJspIntegrationTest.java
+       src/test/legacy-export/java/io/github/carlos_emr/carlos/demographic/pageUtil/RourkeExportPageJspIntegrationTest.java
        src/test/java/io/github/carlos_emr/carlos/encounter/data/EctFormDataHistoryUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/form/BCAR2020FormSaveMariaDbIntegrationTest.java
        src/test/java/io/github/carlos_emr/carlos/form/BcNewbornSignaturesUnitTest.java

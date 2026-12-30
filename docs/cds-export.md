@@ -2045,7 +2045,7 @@ mode, and the authorization of the request and of each patient exactly as before
 | --- | --- |
 | `CdsExportCommand` | Keeps both lists sorted and refuses a duplicate; no count. |
 | `CdsExportWebCommandParser`, `CdsExportWebService.parameters`, the form | No count and no character limit of ours (`CdsExportWebService` refused a field over 120,000 characters, about 15,000 listed patients; it now checks only that each field is known and sent once). The packaged web server still bounds a form post: ModSecurity reads at most 16 MiB of a body without files (`SecRequestBodyNoFilesLimit`, under the 50 MiB of Tomcat's `maxPostSize` and nginx's `client_max_body_size`), about two million patient numbers; a longer list goes through the patients file. |
-| `CdsExportCliArguments` | `--physicians` takes any number the command line holds. |
+| `CdsExportCliArguments` | Both `--physicians` and `--active-physicians` take any number the command line holds. |
 | `CdsExportSelectionFileService` | Reads the patients file as a stream, one number at a time, with the same strict rules (UTF-8, the two members once each, version 1, positive numbers, none twice) and the same proof that the file did not change while it was read. It keeps one `int` per patient. |
 | `CdsExportSelectionService` | A roster of more than 100 physicians is read as statements of 100 physicians each, every group through its own keyset cursor, merged by patient number; the staged selection is in ascending patient number as before. Explicit patients were already read 256 at a time. |
 | `CdsExportCohortService` | Checks a roster row's physician by binary search of the sorted list, not by scanning it for every patient. |
@@ -2365,7 +2365,7 @@ attempt keeps them) and `keptUntil` (the earliest time a kept attempt is due for
 **What is not reused, and what adoption does not repeat.**
 
 - A chart whose build read something its capture does not hold is never adopted: a printed
-  consultation letter and a printed Rourke chart read live reference rows
+  consultation letter and a printed encounter form read live reference rows
   (`CdsExportChartInputs.uncaptured`). Such a chart is built again in every attempt.
 - A rendered eForm is part of the capture, so a chart is adopted only when the rendering's bytes
   are identical. A renderer that stamps a time on its output makes every capture differ and the
@@ -3025,6 +3025,27 @@ its PDF title and its Notes add the stored save time, "Revision n of m, saved <t
 (`formEdited`, `timeStamp` or `save_date` as stored, a local wall-clock value), so revisions of
 one form can be told apart. A revision whose save time is absent or zero is labelled without it.
 
+**Export entry points.** `/form/cdsExport` and the CLI use the CDS chart service.
+`/form/exportForms` uses the installed package for standalone exports, including
+Rourke 2009 XML. The former demographic and dedicated XML actions, their JSPs
+and the three bundled CDS XMLBeans libraries have been removed. No legacy URL is
+forwarded and no legacy grant expands to bulk export access. Check the
+[upgrade procedure](cds-export-operator-guide.md#check-export-access-before-upgrading)
+before deployment. The [Ontario and BC comparison](cds-chart-comparison.md)
+uses a separate historical application and records outstanding clinical differences.
+
+A package can declare every XML destination and still
+lack required clinical data for an individual record. If either compatible package
+release declares `allFieldsRequired`, the standalone export withholds XML with missing
+elements by default. **Include incomplete XML for review** puts those files under
+`incomplete/` in the ZIP. Both choices report the missing elements and their causes.
+The separate **Include saved form as FHIR R4** option adds the same saved revision under
+`source/`, even when incomplete XML is withheld. Leave it unchecked to limit disclosure.
+Neither option overrides a refusal. The XML check covers element presence only.
+Chart summaries, printing and access checks are unchanged.
+See the [operator procedure](cds-export-operator-guide.md#export-a-form-separately)
+and [outside format rules](native-forms/spec/README.md#outside-formats).
+
 **Printed forms beside data summaries.** A `CdsExportDataSummaryOccurrenceService.Printer` adds the
 record as CARLOS EMR prints it as a second Reports entry, after the record's data summary, which
 stays the lossless accounting. Two printers are registered (web context by component scan, CLI in
@@ -3080,31 +3101,42 @@ stays the lossless accounting. Two printers are registered (web context by compo
   `ConsultationPDFCreatorRequestPathUnitTest` (page text, drawing instructions and images) and
   prints a directory specialist's letter exactly as before; its health-care-team letter is the
   corrected one above.
-- `CdsExportRourkeChartComposer` prints at most one attachment for each of
-  `formRourke2017` and `formRourke2020` when Reports is selected. Earlier revisions
-  keep their summaries. The patient, table and latest numeric ID must match the
-  captured `ReportRevision`. A missing identity always refuses the print.
-- `CdsExportEngineFormComposer` resolves a ledger digest to its approved presenter
-  or original release. A missing known release cannot be replaced with the active
-  release. For older CARLOS digests never registered here and identified legacy
-  rows without a digest, the catalogue must supply one approved reader for the
-  captured table and edition. Capture stores the rendering manifest, source,
-  edition, form and selection (or refusal) separately from the visit. Recheck the
-  choice before rendering. A stale rendering pin cannot authorize a different
-  package. A fresh attempt recaptures the chart.
-- Both web and CLI use `CapturedReportService` and the engine's mapped column
-  and child codecs. The report uses the saved name, birth date, FSA, stored
-  ticks, 2017 supplemental notes and 2020 note columns from the summary snapshot.
-  No clinical rows are reloaded, suggested answers applied or ledger entries
-  created. The summary preserves blank, SQL NULL and unknown values. Report
-  `print`, selection `all`, must select only `page1` through `page4` in order.
-  Long answers may add continuation pages. Growth charts are excluded.
-- The guides are licensed work, so an approved installed package is their only
-  source. The export must never read the pages or artwork bundled with the
-  original forms. A legacy visit with no package for its table refuses the print
-  with `FORM_PACKAGE_NOT_INSTALLED`, a process without the engine with
-  `FORM_ENGINE_NOT_RUNNING`. A faulty or ambiguous package refuses it too. See the
-  [operator rollout and rollback procedure](cds-export-operator-guide.md#rourke-package-rollout-and-recovery).
+- `CdsExportEncounterFormComposer` prints the latest eligible revision in each encounter-form
+  history. The summary planner groups child rows and continuations before deciding which revision
+  is latest. The printer checks the patient and record identity and supplies every registered
+  companion relation, including empty ones. The approved inventory and package must match the capture.
+- `CdsExportEngineFormComposer` resolves a saved manifest to its approved presenter or original
+  release. A known missing or revoked release cannot silently switch to the active package. A
+  pre-ledger visit or an unregistered earlier digest needs one approved reader for its physical
+  source. Any recorded edition must match. Capture pins the rendering manifest, form, edition,
+  source, report and selection or a fixed refusal, independently of the writing release.
+  The optional `formRevisions` list carries a pin per saved version, including independent histories in engine storage. Older manifests retain their JSON shape. A prior named selection can replay only with
+  the same approved package, report and selection. A missing pin never grants a new print.
+- Both web and CLI call `CapturedReportService`, which checks the current grant, package and
+  patient permissions for each reader. It decodes captured mapped rows or checks the saved
+  engine snapshot against its digest. No defaults, chart refresh, live operations or ledger writes
+  are involved. [Package registration](native-forms/spec/README.md#registration) can choose a
+  report and selection. Otherwise the only report supplies the paper, several reports are
+  ambiguous, and forms without reports print ordered questions and answers. A renderer failure
+  keeps the data summary and a code. Package artwork stays outside CARLOS. See the
+  [operator procedure](cds-export-operator-guide.md#rourke-package-rollout-and-recovery).
+- The first summary PDF for an eligible revision carries `saved-form.xml` in the
+  [CARLOS saved-fields format](native-forms/spec/README.md#saved-form-xml).
+  The writer receives the reassembled captured rows from the same read as FHIR.
+  An authorized pre-tracking record without a package can supply the XML alone
+  when its capture and current resolution both say `FORM_PACKAGE_NOT_INSTALLED`.
+  Both the provider and a delegating operator must pass the patient's form read
+  check and every site policy for that table, including any author restriction.
+  The check uses the captured author and repeats reader resolution after authorization.
+  A denied, missing tracked, revoked, broken, ambiguous or changed reader cannot
+  qualify through that exception. A failed XML attachment leaves any FHIR file and
+  the summary intact and records `FORM_XML_FAILED`. Rendering the summary as HTML
+  still supplies the exact record as a separate text report.
+- Each eligible revision, including earlier ones, embeds `answers.fhir.json` in the first PDF of the
+  data summary. This R4 QuestionnaireResponse uses the captured clinical time zone and records the
+  form name, edition, presenting manifest SHA-256 and, when known, the saving manifest SHA-256.
+  The same form and patient permissions apply. Missing approval or a conversion failure leaves the
+  original summary intact with a reason in Notes. An HTML fallback has no PDF attachments.
 
 A printed entry is expected and emitted only when `CdsExportRunControl.recordReadable` answers that
 every current identity holds the record's read object (`_con`, `_form`) at role and patient level
@@ -3135,7 +3167,7 @@ identifier and a random six-letter tag on each font subset. The export removes t
 derives the identifier from the table and record id, and renames the subset tags in file order.
 The data summary PDF itself (`HtmlPdfRenderService`) is not normalized.
 
-Consultation responses, archived consultation request versions, other encounter forms and every
+Consultation responses, archived consultation request versions, and every
 earlier form revision remain data summaries only.
 
 **Archived consultation request versions.** Each update of a consultation request first copies
@@ -3496,7 +3528,13 @@ workbook title and dictionary/XSD `k` length ambiguity are recorded explicitly.
 ## Cohort, authorization and package components
 
 `CdsExportSelectionService` uses bounded scalar projections in the existing demographic
-DAO. The physician-roster selector uses the primary-provider/MRP association in `demographic.provider_no` and includes every patient status. It does not reinterpret this association as the separate enrolment field. Explicit patient requests must
+DAO. Both physician-roster selectors use the primary-provider/MRP association in
+`demographic.provider_no`, independently of enrolment. The existing `PHYSICIAN_ROSTER`
+includes every status. The optional `ACTIVE_PHYSICIAN_ROSTER` matches the legacy provider
+picker by filtering `patient_status = 'AC'` before each page limit. This filters the
+starting charts only. Merge Records grouping and disclosure checks still apply to
+every member. The selection mode is part of the durable command. A resume uses the
+sealed membership after capture. Explicit patient requests must
 return their exact selected IDs; a missing patient cannot silently shrink the cohort.
 Membership pages share one read-only repeatable-read transaction and stream to encrypted
 staging. The returned start/end database timestamps describe read bounds, rather than an
@@ -3579,6 +3617,42 @@ a name no file system can carry goes in the single-token `Unassigned` folder. No
 is invented or altered. The ReadMe lists that folder as "No primary physician recorded". Package byte agreement does not establish clinical completeness,
 attachment-reference closure, supporting-file content, disclosure authority or READY.
 There is deliberately no ledger API that can publish this intermediate byte proof.
+
+## Installer-managed delivery
+
+On a new Debian configuration the installer sets `cds.export.settingsRoot`. Only this explicit
+mode permits browser policy management. A deployment with file policies retains its existing
+authority and certificate pins. The service-owned directory is mode 0700. The administrator
+page replaces one mode-0600 policy atomically and does not accept paths. Enablement defaults
+off. The command line and browser read the same policy. The managed audit ID is `clinic` and
+the recipient IDs are `clinic-password`, `clinic-certificate` and
+`clinic-unprotected-acknowledged`. The last ID explicitly accepts external protection and
+requires the administrator’s opt-in. HTTP additionally requires a positive acknowledgement.
+
+Enabling delivery leaves clinical permissions unchanged. In particular, the browser selects
+**Laboratory results** by default and shows its required `_lab_sensitive` read permission.
+On a fresh installation, a provider without this permission receives `CDS_EXPORT_ACCESS_DENIED`
+before job creation. The browser keeps the selected categories for the operator to review.
+
+The accepted job binds the clinic policy, delivery choice and key or certificate fingerprint.
+Recheck before publication and download. Staging remains encrypted for every delivery.
+Certificate delivery uses the existing CMS format. Password mode streams the validated ZIP as
+a single AES-256 entry in an outer ZIP. A separate root-owned 32-byte key supplies the
+per-run, per-attempt password through HMAC-SHA256. No password enters a job, URL, log or status
+response. The web status field `passwordAvailable` is true only for a verified, published
+password ZIP. The browser uses the current job’s saved delivery profile, clears the password
+control when the status goes stale and treats an absent flag as false. It checks the job
+again after waiting for the CSRF token. An authorized password request uses the download lease, checks the cohort and
+commits `DELIVERY_PASSWORD_ACCESSED` before returning the password with caching disabled.
+Unprotected delivery streams the validated ZIP without a wrapper and records
+`UNPROTECTED_DELIVERY_ACKNOWLEDGED` at acceptance.
+
+The OntarioMD 5.2 final migration requirements v1.1, DP01.08 and DP01.09, pages 9–10,
+require safeguards for all transferred personal health information at rest and in transit,
+access to the appropriate tools and keys, and instructions for generation, compression,
+encryption and transfer. See the [operator steps](cds-export-operator-guide.md#start-on-a-new-debian-installation)
+and [reviewed source](cds-export-spec-review.json). When using external protection, the clinic
+must secure every component throughout the transfer.
 
 ## Installed integration evidence
 

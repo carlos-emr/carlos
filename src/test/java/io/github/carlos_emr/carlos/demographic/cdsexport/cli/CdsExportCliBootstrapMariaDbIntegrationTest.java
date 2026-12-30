@@ -81,7 +81,7 @@ class CdsExportCliBootstrapMariaDbIntegrationTest {
         settings.setProperty("db_name", url.substring(slash + 1));
         settings.setProperty("db_username", jdbc.getProperty("jdbcUser"));
         settings.setProperty("db_password", jdbc.getProperty("jdbcPassword"));
-        settings.setProperty("billregion", "ON");
+        settings.setProperty("billregion", jdbc.getProperty("billregion", "ON"));
         var generation = SampleGeneration.ofSamples(formRoot);
         settings.setProperty("carlos.forms.root", formRoot.toString());
         settings.setProperty("cds.export.enabled", "false");

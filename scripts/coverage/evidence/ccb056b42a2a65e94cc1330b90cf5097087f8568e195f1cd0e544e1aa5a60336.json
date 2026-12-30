@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "44acdfb638e7b64793b482b94450be9f7b3eb84a",
+  "comparisonSha256": "302c1a5e93d07ace23d6285b480202b4f3e66c732fe6f48cd10f704be864cb7a",
+  "baselineCommit": "7fb697b3eae3115d862603cd6aa522b30e9e973a",
+  "baselineSourceTree": "44acdfb638e7b64793b482b94450be9f7b3eb84a",
+  "baselineReportSha256": "9b700c1d331dd870b4bba6cdd52e50420fe018284f09d785f0dc5af8401cc854",
+  "baselineLane": "JDK 25 clean build with DAO, chart export, crosswalk and form suites (682 passed, 16 database-specific skips)",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DemographicDaoImpl.java": {
+      "executableLines": 1405,
+      "lines": 55.08896797153025,
+      "instructions": 53.59401955146636,
+      "branches": 52.252252252252255,
+      "sourceBlob": "9b294f857ab723baadca08c9a368e44fefe8deaf"
+    }
+  }
+}

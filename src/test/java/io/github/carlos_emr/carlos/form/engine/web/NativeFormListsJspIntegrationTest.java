@@ -46,6 +46,8 @@ import org.junit.jupiter.api.io.TempDir;
 /** The history of a form and the administration report, rendered by the real JSP compiler. */
 @Tag("integration")
 class NativeFormListsJspIntegrationTest {
+    private static final String SETTINGS = "/WEB-INF/jsp/demographic/cdsExportSettings.jsp";
+    private static final String EXPORT = "/WEB-INF/jsp/form/engine/export-forms.jsp";
     private static final String HISTORY = "/WEB-INF/jsp/form/engine/history.jsp";
     private static final String HANDLERS = "/WEB-INF/jsp/form/engine/handlers.jsp";
     private static final String HOSTILE = "\"><img src=x onerror=alert(1)>'&amp;${1+1}";
@@ -65,7 +67,7 @@ class NativeFormListsJspIntegrationTest {
         patient.setDateOfBirth("02");
         var patients = mock(DemographicManager.class);
         when(patients.getDemographic(any(LoggedInInfo.class), any(Integer.class))).thenReturn(patient);
-        server = JspRenderServer.builder(directory).jsp(HISTORY, HANDLERS).bean(DemographicManager.class, patients)
+        server = JspRenderServer.builder(directory).jsp(HISTORY, HANDLERS, EXPORT, SETTINGS).bean(DemographicManager.class, patients)
                 .bean(DemographicCustDao.class, mock(DemographicCustDao.class)).start();
     }
 
@@ -84,6 +86,54 @@ class NativeFormListsJspIntegrationTest {
     private static HistoryPage history(String language, List<HistoryPage.Row> rows, List<HistoryPage.Problem> problems, int page, int pages) {
         return new HistoryPage(language, WebFixture.PATIENT, HOSTILE, rows, problems, rows.size(), page, pages, page > 1 ? "/form/nativeHistory?a=1&page=1" : null,
                 page < pages ? "/form/nativeHistory?a=1&page=3" : null, "/encounter/ViewFormlist?demographic_no=12");
+    }
+
+    @Test
+    void shouldAllowAutomaticTokenInjection_onBothNativePostForms() throws Exception {
+        for (String jsp : List.of(EXPORT, SETTINGS)) {
+            var page = server.render(jsp, request -> {}).assertOk().document();
+            var form = page.selectFirst("form[method=post]");
+            assertThat(form).isNotNull();
+            assertThat(page.select("form")).hasSize(1);
+            assertThat(form.attr("action")).startsWith("/").doesNotStartWith("//")
+                    .endsWith(jsp.equals(EXPORT) ? "/form/exportForms" : "/form/cdsExportSettings");
+            assertThat(form.select("input[name=CSRF-TOKEN]")).isEmpty();
+            assertThat(form.select("script")).isEmpty();
+        }
+    }
+
+    @Test
+    void shouldOfferSavedFields_withoutAnInstalledPackage() throws Exception {
+        var page = server.render(EXPORT, request -> {
+            request.setAttribute("plans", List.of());
+            request.setAttribute("patientSets", List.of(HOSTILE));
+        }).assertOk().document();
+        assertThat(page.select("#choice, button[type=submit], #xmlOptions, img")).isEmpty();
+        assertThat(page.select("#chartExport[type=button]")).hasSize(1);
+        assertThat(page.select("#chartScope").text()).contains("Reports", "saved-form.xml");
+        assertThat(page.select("#patient")).hasSize(1);
+        assertThat(page.select("#patientSet option").last().val()).isEqualTo(HOSTILE);
+    }
+
+    @Test
+    void shouldEncodeFormNamesAndPatientSets_onTheExportScreen() throws Exception {
+        var page = server.render(EXPORT, request -> {
+            request.setAttribute("plans", List.of(java.util.Map.of("id", "trail", "title", HOSTILE, "edition", "1",
+                    "formats", List.of(java.util.Map.of("key", "trip", "title", HOSTILE)))));
+            request.setAttribute("patientSets", List.of(HOSTILE));
+        }).assertOk().document();
+        assertThat(page.select("img")).isEmpty();
+        assertThat(page.select("#choice optgroup option").eachAttr("value")).containsExactly("trail/pdf", "trail/fhir", "trail/fhir-xml", "trail/xml-trip");
+        assertThat(page.select("#patientSet option").last().val()).isEqualTo(HOSTILE);
+        assertThat(page.select("form input[name=CSRF-TOKEN]")).isEmpty();
+        assertThat(page.select("form input[name=acknowledged][required]")).hasSize(1);
+        assertThat(page.select("form input[name=includeIncompleteXml][type=checkbox][value=yes]")).hasSize(1);
+        assertThat(page.select("form input[name=includeIncompleteXml][checked]")).isEmpty();
+        assertThat(page.select("label[for=includeIncompleteXml]").text()).contains("Include incomplete XML for review");
+        assertThat(page.select("#xmlHelp").text()).contains("incomplete/", "-review.txt");
+        assertThat(page.select("form input[name=includeSourceFhir][type=checkbox][value=yes]")).hasSize(1);
+        assertThat(page.select("form input[name=includeSourceFhir][checked]")).isEmpty();
+        assertThat(page.select("#sourceHelp").text()).contains("full saved form", "source/", "identifiers");
     }
 
     @Test

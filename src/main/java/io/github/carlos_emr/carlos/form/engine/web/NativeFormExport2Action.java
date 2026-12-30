@@ -22,6 +22,7 @@ package io.github.carlos_emr.carlos.form.engine.web;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.ExportedForm;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycle;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal;
+import io.github.carlos_emr.carlos.form.engine.lifecycle.QuestionnaireResponseComposer;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;

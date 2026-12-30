@@ -103,6 +103,8 @@ public class CdsExportDisclosurePolicyService {
     /** Resolves only registered opaque identifiers; request-supplied paths and certificates are never inputs. */
     public Resolved resolve(CdsExportCommand command, Instant now) {
         Objects.requireNonNull(command); Objects.requireNonNull(now); Path root;
+        var clinic = new CdsExportClinicSettings(settings);
+        if (clinic.managed()) return managed(clinic, command, now);
         try { root = CdsExportProtectedFiles.absolute(settings.getProperty("cds.export.policyRoot", "")); }
         catch (IOException invalid) { throw new CdsExportReviewException(Reason.AUDIT_ACCESS_UNAVAILABLE); }
         byte[] manifestBytes = read(root.resolve("policy.json"), POLICY_FILE_BYTES, Reason.AUDIT_ACCESS_UNAVAILABLE);
@@ -136,6 +138,73 @@ public class CdsExportDisclosurePolicyService {
         if (!MessageDigest.isEqual(manifestBytes, read(root.resolve("policy.json"), POLICY_FILE_BYTES, Reason.AUDIT_ACCESS_UNAVAILABLE))) unavailable(Reason.SOURCE_CHANGED);
         String digest = arrangementDigest(manifestBytes, senderBytes, recipientBytes, certificateBytes, auditBytes);
         return new Resolved(sender.namespace(), sender.physicianGroup(), sender.groupContactInformation(), recipient.certificateSha256(), certificate, digest, audit.description());
+    }
+
+    private Resolved managed(CdsExportClinicSettings clinic, CdsExportCommand command, Instant now) {
+        try {
+            var policy = clinic.current();
+            if (policy == null || !policy.enabled() || !CdsExportClinicSettings.AUDIT.equals(command.auditPlanId()))
+                unavailable(Reason.AUDIT_ACCESS_UNAVAILABLE);
+            X509Certificate certificate = null;
+            String pin;
+            byte[] choice = command.recipientId().getBytes(StandardCharsets.US_ASCII);
+            switch (command.recipientId()) {
+                case CdsExportClinicSettings.CERTIFICATE -> {
+                    certificate = policy.recipientCertificate();
+                    if (certificate == null) unavailable(Reason.RECIPIENT_UNAVAILABLE);
+                    pin = CdsExportClinicSettings.fingerprint(certificate);
+                    CdsExportDeliveryComposer.validateRecipient(certificate, pin, now);
+                }
+                case CdsExportClinicSettings.PASSWORD -> {
+                    byte[] key = deliveryKey();
+                    try {
+                        pin = arrangementDigest(choice, key);
+                    } finally {
+                        java.util.Arrays.fill(key, (byte) 0);
+                    }
+                }
+                case CdsExportClinicSettings.UNPROTECTED -> {
+                    if (!policy.allowUnprotected()) unavailable(Reason.RECIPIENT_UNAVAILABLE);
+                    pin = arrangementDigest(choice);
+                }
+                default -> throw new CdsExportReviewException(Reason.RECIPIENT_UNAVAILABLE);
+            }
+            return new Resolved(policy.namespace(), policy.clinic(), policy.contact(), pin, certificate,
+                    arrangementDigest(policy.bytes(), choice), policy.audit());
+        } catch (IOException invalid) {
+            throw new CdsExportReviewException(Reason.RECIPIENT_UNAVAILABLE);
+        }
+    }
+
+    private byte[] deliveryKey() throws IOException {
+        var root = CdsExportProtectedFiles.absolute(settings.getProperty("cds.export.masterKeyRoot", ""));
+        var bytes = files.read(root.resolve("delivery.hmac"), 32);
+        if (bytes == null || bytes.length != 32) throw new IOException("CDS_EXPORT_DELIVERY_KEY_INVALID");
+        return bytes;
+    }
+
+    /** Domain-separated per-attempt password. The independent installer key never encrypts staging files. */
+    char[] password(CdsExportJobDocumentDto job, String runId, long epoch) throws IOException {
+        if (!settings.containsKey(CdsExportClinicSettings.ROOT)
+                || !CdsExportClinicSettings.PASSWORD.equals(job.command().recipientId()))
+            throw new IOException("CDS_EXPORT_PASSWORD_UNAVAILABLE");
+        byte[] key = deliveryKey();
+        try {
+            if (!arrangementDigest(job.command().recipientId().getBytes(StandardCharsets.US_ASCII), key)
+                    .equals(job.recipientFingerprint())) throw new IOException("CDS_EXPORT_DELIVERY_KEY_CHANGED");
+            var mac = javax.crypto.Mac.getInstance("HmacSHA256");
+            mac.init(new javax.crypto.spec.SecretKeySpec(key, "HmacSHA256"));
+            var value = mac.doFinal(("CARLOS-CDS-ZIP-1/" + runId + "/" + epoch).getBytes(StandardCharsets.US_ASCII));
+            try {
+                return HexFormat.of().formatHex(value, 0, 16).toCharArray();
+            } finally {
+                java.util.Arrays.fill(value, (byte) 0);
+            }
+        } catch (java.security.GeneralSecurityException failure) {
+            throw new IOException("CDS_EXPORT_PASSWORD_UNAVAILABLE");
+        } finally {
+            java.util.Arrays.fill(key, (byte) 0);
+        }
     }
 
     /** Rechecks expiry, revocation and exact accepted policy bytes before capture, encryption and publication. */

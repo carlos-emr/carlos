@@ -43,9 +43,10 @@ public record CdsExportArtifactContextDto(int protocol, String runId, long epoch
                 || archive.archive().plaintextBytes() != delivery.zipBytes() || !ciphertext.plaintextSha256().equals(delivery.ciphertextSha256())
                 || ciphertext.plaintextBytes() != delivery.ciphertextBytes())) invalid();
     }
-    /** One CMS object, or a tar archive of CMS parts for a package larger than one AES-GCM message. */
+    /** Certificate, password or explicitly acknowledged unprotected delivery. */
     private static final Set<String> PROFILES =
-            Set.of("cms-aes256gcm-rsa-oaep-sha256-v1", "tar-cms-aes256gcm-rsa-oaep-sha256-v2");
+            Set.of("cms-aes256gcm-rsa-oaep-sha256-v1", "tar-cms-aes256gcm-rsa-oaep-sha256-v2",
+                    "zip-aes256-password-v1", "zip-unprotected-v1");
     public boolean encrypted() { return ciphertext != null; }
     private static boolean hash(String value) { return value != null && value.matches("[0-9a-f]{64}"); }
     private static boolean purpose(CdsExportStagedFileDto file, String expected) { return file != null && file.purpose().equals(expected); }

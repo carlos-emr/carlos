@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "ec339bb503807f8ed129987ea3195c428b92c2cb",
+  "comparisonSha256": "d92b80983ecf80ebbbd4003d1f91af7d6260125f259c8fa86337ffeecfc203c0",
+  "baselineCommit": "8b712e1b36f66e855630c9dd7d2071b27f86a566",
+  "baselineSourceTree": "ec339bb503807f8ed129987ea3195c428b92c2cb",
+  "baselineReportSha256": "bcf139df8b293ce64885167def85b9334061cc2481b9d779febc1404001100c7",
+  "baselineLane": "JDK 25 and MariaDB 11.8: 164 CLI wiring, authorization and selection checks plus three protected merged-chart export and import cases in a root-owned Ubuntu test container",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/cli/CdsExportCliSpringConfiguration.java": {
+      "executableLines": 15,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "f64531ee75fd945c1068e23cabf20941025615f3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/cli/CdsCliSpringConfiguration.java": {
+      "executableLines": 12,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "b02650f2c6da21f6a15ce044d5336bacc598cd9b"
+    }
+  }
+}

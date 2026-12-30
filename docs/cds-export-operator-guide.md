@@ -9,7 +9,197 @@ Read the [implementation contract](cds-export.md), [standards review](cds-export
 and [release process](release-process.md) before enabling a deployment. Passing
 XML validation does not establish clinical completeness or OntarioMD certification.
 
-## Prepare the deployment
+## Start on a new Debian installation
+
+The package sets up private storage under `/var/lib/carlos-emr/cds-export`, creates independent
+staging and delivery keys under `/etc/carlos-emr/cds-export-keys` and uses the clinic time zone.
+Back up the keys and configuration with the data. A lost key must be restored from backup.
+
+1. Sign in with administrator write access and demographic read access. Under **Administration**
+   → **Data Management**, open **CDS 5.2 export (runs in the background)** and then
+   **Chart export settings**. Sites with existing file policies continue using the registered
+   recipient and audit IDs and do not have a browser settings page.
+2. Supply the stable sender ID, clinic name, contact, recipient and agreed instructions for audit
+   access. Verify any public recipient certificate with the recipient independently. Paste only a
+   public X.509 certificate. Enable chart exports and save. Changing the policy invalidates delivery
+   of jobs bound to the previous policy.
+3. In the chart, choose **Export** and check the prefilled number. Alternatively choose a named
+   patient set, a roster or patient numbers. Set membership is resolved at submission. Each
+   patient still requires access. Keep **Reports** selected for encounter forms.
+   **Laboratory results** is selected by default and requires `_lab_sensitive` read access,
+   even for a chart with no lab results. No role has that right on a fresh installation.
+   If the transfer requires lab results, arrange authorized access before submitting.
+   Clear **Laboratory results** only if the agreed transfer excludes them. A refusal
+   for a missing right creates no job.
+4. Keep password protection unless another approved delivery method applies. Submit the job and
+   check its status. Download the package after processing. For a password ZIP, use **Show ZIP
+   password** separately. This repeats the authorization check and records password access. Send
+   the password over a different secure channel. Use an AES-compatible archive reader such as
+   7-Zip to extract the inner `cds-export.zip` on private encrypted storage. Extract that ZIP to
+   read the transfer files. The certificate option uses the CMS instructions below.
+5. An administrator may permit unencrypted delivery. The operator must explicitly acknowledge the
+   warning for each submission. Protect the ZIP in storage and during transfer, including all
+   extracted files, audit material, ReadMe and event log. An unprotected ZIP supplies no transport
+   or storage protection on its own.
+
+The companion CLI change in [carlos-ctl #65](https://github.com/carlos-emr/carlos-ctl/pull/65)
+also retries setup during `finish-install`, including automatic recovery on boot. A failed
+retry keeps the incomplete-install marker. These commands and the recovery hook require
+a CLI release containing that change. The currently pinned 1.6.2 predates it.
+
+On the paired CLI, `sudo carlos-ctl cds-export setup-status` checks the installation and
+`sudo carlos-ctl cds-export repair-setup` provisions missing defaults. Repair leaves configured
+paths, properties and keys intact. Resolve setup warnings before enabling admission. Restart the
+application after editing its property files.
+
+If setup reports `CDS_SETUP_RESTORE_KEY`, restore the original staging key named by
+`cds.export.masterKey.active`. For `CDS_SETUP_RESTORE_DELIVERY_KEY`, restore
+`delivery.hmac` from the same installation. Keep both in the configured master key
+directory. The setup helper refuses to create substitute keys for a configured store.
+`CDS_SETUP_ZONE_INVALID` means the clinic needs a valid time zone such as
+`America/Toronto`. A mismatch between import and export time zones also requires review.
+
+### Managed configuration and custom storage
+
+`CDS_SETUP_PROPERTIES` means setup could not safely read or update
+`/etc/carlos-emr/carlos.properties`. A root-owned link can point directly to a
+root-owned regular file. Keep every directory in both paths root-owned and free of
+group or other write access. Repair appends missing defaults in place and keeps the
+link, target inode and existing policy configuration. Resolve any concurrent edit
+in the managed source before retrying.
+
+`CDS_SETUP_ACCESS` means the `carlos` service account cannot reach or use a required
+path. Check search permission on every parent and read access to the properties
+and key files. Typical modes are `0750 root:carlos` for protected directories,
+`0640 root:carlos` for files and `0700 carlos:carlos` for private data directories.
+Keep shared service data outside home and temporary directories.
+
+The packaged service permits writes to the `store`, `import` and `settings`
+directories under `/var/lib/carlos-emr/cds-export`. For a custom export store,
+import staging directory or settings directory, create the private directory
+first. If setup reports `CDS_SETUP_SANDBOX`, use `sudo systemctl edit carlos-emr`
+to grant access to each required directory. For example, an installation with
+three custom directories could use this drop-in.
+
+```ini
+[Service]
+ReadWritePaths=/srv/clinic/cds/store
+ReadWritePaths=/srv/clinic/cds/import
+ReadWritePaths=/srv/clinic/cds/settings
+```
+
+Include only the directories in use. Keep the selection, policy and key roots
+read-only for the service. Run `sudo systemctl daemon-reload` and
+`sudo systemctl restart carlos-emr`, then repeat `sudo carlos-ctl cds-export setup-status`.
+Setup refuses custom writable locations outside the packaged roots if it cannot
+confirm a grant from systemd. Retain the original store and keys for existing jobs.
+
+### Export a form separately
+
+Open **Export forms** under **Administration** → **Data Management** or on the CDS page.
+Enter one patient number or choose one patient set. Choose the output for your recipient.
+
+| Need | Choose | What you receive |
+| --- | --- | --- |
+| A specific outside format such as Rourke 2009 | The XML format named by the approved package | Package-defined elements, selected revisions and a list of missing or omitted fields when applicable |
+| All recorded answers in a standard XML format | **FHIR R4 XML** | A `record-N.fhir.xml` QuestionnaireResponse for each eligible revision, including earlier saves. **FHIR R4 JSON** carries the same information |
+| The latest printable version | **PDF** | The latest eligible record for each form instance |
+| Original saved fields without a form package | **Export saved forms in a chart** | The CDS chart with Reports and required demographics preselected. Review the selection before submitting. Reports can contain other documents |
+
+The first three downloads are independent of the chart job. In the chart, open the
+first summary PDF of an eligible form revision and save **saved-form.xml** from
+its attachments. This CARLOS XML preserves field names, values and related rows.
+It also works for a record saved before package tracking when no package claims
+its table. Site restrictions still apply, including any author-only rule. Binary
+fields carry their size and checksum, plus text when the encoding is known.
+Check Reports Notes for any refusal. A chart summary remains available
+even if the attachment cannot be included. Confirm which XML format your recipient
+accepts. A receiver expecting a 2011 patient document cannot use a FHIR response
+or the saved fields file as a drop-in replacement.
+
+By default, the ZIP withholds XML with missing required elements. To inspect those
+files, select **Include incomplete XML for review** before downloading. The ZIP puts
+them in `incomplete/record-N.xml`. XML with no missing required elements stays at the
+root as `record-N.xml`. The option leaves PDF, FHIR and record refusals unchanged.
+
+To see the underlying answers, select **Include saved form as FHIR R4**. This separate
+checkbox adds `source/record-N.fhir.json` for the same eligible revision, even when
+its incomplete XML is withheld. A refused record supplies no source file. Leave the
+box unchecked to limit disclosure. The file can contain answers the XML omits,
+patient and record identifiers, and the author. Choose standalone FHIR R4 for all revisions.
+Both XML options reset after submission. Select them again for each download.
+
+**The ZIP is unencrypted.** Acknowledge the protection requirements and use secure
+storage and transfer.
+
+1. For XML, `records` in `result.txt` counts only XML documents, including review copies.
+   When required elements are missing, check `incompleteXmlIncluded` and
+   `incompleteXmlWithheld`. If you requested saved forms, check `sourceFhirIncluded`
+   and `sourceFhirFailed`. A FHIR encoding failure leaves the XML decision unchanged.
+   `incompleteCharts` counts each affected chart once.
+2. Match files by `N`. Each eligible record gets a number, including withheld records,
+   so the XML filenames can skip numbers. With either choice, look in the ZIP root
+   for `record-N-missing.txt` listing absent required elements and `record-N-omitted.txt`
+   listing saved answers the format could not carry. Each list appears when needed.
+3. If present, open `record-N-review.txt` for [reasons and source identifiers](native-forms/spec/README.md#xml-review-reasons).
+   Compare them with the saved revision and the requested demographics. A value may
+   exist elsewhere in the chart or be unusable in this format. The report also flags
+   explicit unassessed defaults where the edition has no corresponding question.
+   Those elements count as present.
+4. In the FHIR `QuestionnaireResponse`, match question identifiers to `linkId`.
+   Check the item's `stored-value` extension if it has no typed answer.
+
+When reviewing history, keep the package that saved each record installed. A change
+to the missing-element check alone leaves the XML rules compatible. The stricter
+check applies. If a release lacks the selected format or uses different mapping
+rules, the ZIP skips that record, counts the chart as incomplete and checks the
+remaining eligible records individually. A change to the installed generation
+during the export stops further reads for that chart.
+
+The download does not validate the recipient's XML schema (XSD). Check conformance
+before delivery, even if every element is present. Use only packages released for your
+clinic and validated with your recipient. For a recipient that needs Rourke 2009 XML, use the
+[package and approval instructions](https://github.com/carlos-emr/carlos-forms-rourke/pull/3)
+and verify a synthetic import. If the recipient accepts saved answers instead,
+choose the FHIR or chart option above. Neither alternative invents missing values.
+
+### Check export access before upgrading
+
+The old **Demographic Export** and dedicated Rourke XML pages have been removed.
+Replace bookmarks with `/form/cdsExport` for charts and `/form/exportForms` for
+standalone forms. Old requests do not redirect or submit jobs. Check the
+[Ontario and BC comparison](cds-chart-comparison.md) with the clinic before rollout.
+
+1. Review the operators who previously used `_demographicExport`. The new pages
+   require `_demographic` read and either `_admin` write or `_cds_export` write.
+   The two Administration menus also require `_admin` or `_admin.backup` read to show
+   **Data Management**. Backup or old export access alone grants no export rights.
+   Only assign `_cds_export` write to operators authorized to export multiple charts.
+   The upgrade makes no automatic grants.
+2. Complete [setup](#start-on-a-new-debian-installation) before staff need charts.
+   The CDS menu stays available for setup when admission is off. The patient chart
+   button appears only when export is enabled, a profile qualifies and the operator
+   has the required rights. The old PGP settings cannot enable CDS or configure
+   its recipient. Check delivery and decryption with a synthetic chart.
+3. Exercise each role with a single patient, a patient set, a denied patient and
+   a form with a narrower read right. Verify the review report, the expected chart
+   summaries and each required form package. Resolve any held charts or refused
+   prints before promising a complete delivery.
+
+**Check the patient list before switching provider exports.** To reproduce the
+legacy provider picker, choose **Primary provider (MRP) roster — active patients
+only (AC)**. The existing all-status option also selects inactive patients.
+In both modes, a selected chart brings its entire Merge Records group, which
+can include inactive records. Confirm authority to disclose the full group.
+
+**Confirm the spelling of each saved patient set.** CDS matches the exact name,
+including case and accents, even if the database treats two names as equivalent.
+It excludes archived memberships and counts each selected patient number once.
+If no members remain, CDS refuses the selection. It never runs a saved query in
+place of an empty set. Check the membership first if the old export relied on
+either behaviour. The same name check applies when exporting a form separately.
+
+## Prepare a deployment with file policies
 
 1. Install the matching application and CLI candidate, apply the normal forward
    Flyway migrations, and retain database, document and durable CDS storage backups
@@ -112,10 +302,18 @@ and patients with no primary physician are in the `Unassigned` folder; neither h
 ## Submit and recover a browser job
 
 Open the normal authenticated CDS Export page. Choose the authorizing provider,
-optional facility, either the primary-provider/MRP roster or explicit patient
+optional facility, a patient set, the primary-provider/MRP roster or explicit patient
 numbers, the clinical categories, registered recipient and approved audit
-arrangement. Demographics are always selected. Roster selection includes every
-patient status; it is independent of enrolment.
+arrangement. Demographics are always selected. Choose either all patient statuses
+or active (`AC`) patients only for an MRP roster. Both use the assigned provider
+independently of enrolment. Patient status is checked when the roster is captured.
+Resuming from that selection preserves the original list.
+
+On a clinic-managed site, **Show ZIP password** appears only when the selected
+job has a downloadable password-protected package. Changing the delivery choice
+for a new submission leaves earlier jobs unchanged. For a certificate or an
+acknowledged unprotected ZIP, use **Download package**. If the page loses its
+connection, refresh the saved job before trying to download again.
 
 Keep the generated submission key. Submit once. HTTP 202 confirms an immutable
 durable request; processing continues online after the response. Reload or reopen
@@ -602,8 +800,14 @@ sudo carlos-ctl cds-export --provider 123456 \
   --submission-key transfer-2026-11-08
 ```
 
-The file may list any number of patients and `--physicians` any number of
-physicians; no count or file size refuses a request. A patient named twice, a
+For an MRP roster, replace `--patients-file` and its path with `--physicians 123456`
+for all statuses or `--active-physicians 123456` for active patients only.
+Both options accept a comma-separated list. Use the matching application and
+CLI versions. An older engine cannot accept the new selector. Keep all workers
+on a compatible version while those jobs exist.
+
+The file may list any number of patients and either roster option accepts any
+number of physicians. A patient named twice, a
 number that is not a positive integer, or anything beside the two members still
 refuses the file. The web form takes the same lists; a list too long for the
 packaged web server's form limit (16 MiB for a form without files, ModSecurity's
@@ -749,7 +953,7 @@ Fix the cause, then resume (`--resume RUN_ID`, or **Resume export**). The resume
 through the whole roster again: every chart is read, authorized and audited exactly as before,
 and a kept chart is adopted only when the patient's records, rows and stored document files
 alike, are exactly the ones it was built from. A chart whose records changed, a patient who was
-held, and a chart printed from live reference data (a consultation letter or a Rourke chart) are
+held, and a chart printed from live reference data (a consultation letter or an encounter form) are
 built again; a patient no longer selected is not exported. Adopted charts are copied into the
 new attempt, recorded in the chart audit and counted: the status reports `adoptedCharts` and
 `builtCharts`, and the page "N chart(s) adopted unchanged from a stopped attempt; M built from
@@ -965,12 +1169,13 @@ entry beside their data summary (which stays the complete record):
 - each consultation request: the consultation letter CARLOS prints (Report class
   Other Letter, SubClass "Consultation request letter", the referral date and the
   referring provider);
-- the latest eligible Rourke Baby Record revision in each of 2017 and 2020. Each
-  edition gets at most one printed PDF with guides 1–4, plus continuation pages
-  when needed, without growth charts (Report class Medical Records Report,
-  SubClass "Rourke Baby Record 2017"/"2020", the form date and the form's provider).
-  The guides come only from an approved Rourke package installed at the site. Without one the
-  visit is exported as its data summary. Earlier revisions keep their data summaries. See [Rourke package rollout and recovery](#rourke-package-rollout-and-recovery).
+- the latest eligible revision of each encounter form. Reports includes one additional
+  PDF when an approved package can print it. Earlier revisions keep their summaries.
+  The package selects the report and sheets. A package without a print layout produces
+  a list of questions and answers in order. The summary always contains the stored fields.
+  Check the package's [chart export setting](native-forms/spec/README.md#registration)
+  if it offers several reports. The site must grant access to every required source,
+  and both providers must meet any extra package or source restrictions for this patient.
 
 The printed entry is made only when the exporting provider (and the operator, for a
 delegated export) holds read rights on consultations (`_con`) or forms (`_form`) for
@@ -1093,9 +1298,12 @@ package-created `_carlos_demo_seed_complete` marker is ruled local operational.
 
 The Rourke Baby Record guides are licensed work. The export prints them only with the
 layout, wording and artwork of an approved installed package. CARLOS never substitutes
-pages of its own. Install and approve the Rourke packages before an upgrade if the clinic
-needs the printed guides in its exports. Without a package, each eligible revision
-keeps its data summary. For the latest revision, check the summary's Notes.
+pages of its own. Upgrade both readers before installing packages with `chartExport`.
+For 2017 and 2020 verify that `print` with selection `all` produces only guides 1–4
+and any continuation pages. The 2006 and 2009 packages use the same selection and
+2000 selects the answers sheet. Check that no growth charts appear. Keep the writing
+packages or approve compatible presenters for existing records. Without a package,
+check the latest summary's Notes.
 A legacy visit with no configured reader gives `FORM_PACKAGE_NOT_INSTALLED`.
 A missing saved release gives `FORM_RELEASE_MISSING`. A process without the form
 engine gives `FORM_ENGINE_NOT_RUNNING`.
@@ -1294,60 +1502,6 @@ Reviewed provider preferences, report definitions, referral directories and mess
 locks do not block a clinical export merely by existing. Their contents are not
 published or executed. The [source rulings](cds-export-source-rulings.md) identify
 the exact tables and owning evidence; clinical instances remain separately gated.
-
-## The legacy CDS 4 export
-
-The older demographic export (Demographic Export, template CMS4) remains available and is not
-this exporter. It now names the laboratory without the HL7 type suffix and writes the
-laboratory's test name as TestName when no other name was imported, exports weights whose unit
-text was edited ("kg", "Kilograms") and converts weights recorded in pounds to kilograms (to
-0.01 kg), and puts the patient alert first in NoteAboutPatient (#3959). A document larger than
-`cds.legacyExport.maxEmbeddedDocumentBytes` (bytes; default 64 MB, at most 1 GB) is not read
-into memory: it is copied into the archive beside its patient's XML, as
-`document_<chart>_<document>.<extension>`, and its report's FilePath names that file, as the CDS
-schema allows (#3968). Nothing has to be transferred separately, and an importer that resolves
-FilePath, as CARLOS does, finds the document in the package. The per-document limit alone does
-not bound memory, because every embedded document of a chart is held Base64-encoded in that
-patient's XML until it is written. `cds.legacyExport.maxEmbeddedPatientBytes` (bytes; default
-256 MB, at most 1 GB; an unset, non-numeric or non-positive value means the default) is the
-most document bytes embedded for one patient: documents are embedded in chart order until the
-next one would pass that total, and that document and every later one of the patient is carried
-as a file in the same way. Neither limit leaves a document out; they only decide between
-embedded Content and a FilePath. A document that cannot be exported at all (its file cannot be
-read or copied, or its id cannot name a file) no longer stops the export: the other documents
-and patients are exported, and `ExportEvent.log` in the archive names the document, its patient
-and the reason, which the ReadMe's error count points to. Only a failure of the export itself,
-such as its working directory disappearing, still fails the whole export.
-
-HRM reports follow the same two limits and count against the same per-patient total. While an
-HRM report file is parsed, its Base64 media is decoded straight into the export's working
-directory instead of into memory; it is then embedded, or carried as
-`hrm_<chart>_<HRM document>_<report>.<extension>` with FilePath (a text report as a UTF-8 `.txt`
-file). What remains in memory is one HRM file's report fields and text at a time. An HRM file
-that cannot be read or parsed is recorded in `ExportEvent.log`; it used to count as a file with
-no reports and was left out without a word.
-
-A chart that cannot be exported no longer stops the export or disappears from it. If its file
-cannot be named or written, the chart is recorded in `ExportEvent.log` by chart number and
-reason, and the charts after it are still exported; the export used to stop there, drop every
-later chart and report success. A contact-only record is noted in the log. When anything was
-left out (a chart, a document, an HRM report, a chart refused by a patient directive), the
-archive is still produced but the response is not a success: `X-Export-Status` is `incomplete`,
-`X-Export-Incomplete-Count` gives the number of charts affected and
-`X-Export-Incomplete-Charts` their numbers (as many as fit in 1,000 characters). The export page
-downloads the archive and shows a warning naming the charts instead of its success message; the
-ReadMe has a "Charts exported incompletely" line and `ExportEvent.log` an entry for each item,
-both without that limit, and the audit record's outcome is `incomplete`. A failure that leaves
-nothing writable (the working directory gone, the disk refusing every write) fails the export
-as a whole. A chart with no most responsible provider is exported at the top of the archive and
-counted in the ReadMe as "No most responsible physician"; it used to fail the whole export.
-A download that cannot start is answered as an error, and one that breaks off part-way is
-audited as `stream_failed`; both used to be reported and audited as a success.
-
-Each generated file is re-read with the JDK's predefined-entity ceilings
-lifted, so a large chart's escaped notes are no longer reported as failing the schema, and a
-file that cannot be re-read is reported as such rather than as a schema failure (#5845).
-
 
 ## Charts linked by Merge Records
 

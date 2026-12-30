@@ -37,16 +37,52 @@ import java.time.Instant;
  * <p>{@code legacyLabReports} is the number of legacy-format laboratory reports (MDS, CML and BC
  * PathNet routes) the latest attempt wrote in Reports because the job selected LaboratoryResults
  * without Reports; 0 for any other job, and until the attempt has packaged its charts.
+ *
+ * <p>{@code passwordAvailable} identifies a published password ZIP. Retrieving its password
+ * still requires a fresh authorized download lease.
  */
 public record CdsExportJobDto(String id, CdsExportState state, long revision, Long totalPatients,
         long processedPatients, long blockedPatients, boolean cancelRequested, boolean workerOwned,
         long epoch, String safeCode, Instant createdAt, Instant updatedAt, boolean artifactAvailable,
         long keptCharts, Instant keptUntil, long adoptedCharts, long builtCharts,
-        long legacyLabReports) {
+        long legacyLabReports, boolean passwordAvailable) {
     public CdsExportJobDto {
         if (keptCharts < 0 || adoptedCharts < 0 || builtCharts < 0 || legacyLabReports < 0
                 || (keptCharts == 0) != (keptUntil == null))
             throw new IllegalArgumentException("CDS_EXPORT_STATUS_INVALID");
+    }
+    /**
+     * Construct a status observation without a verified delivery profile. Password retrieval
+     * stays unavailable until the published package is verified.
+     *
+     * @param id String job identifier
+     * @param state CdsExportState last recorded phase
+     * @param revision long version of the observed job
+     * @param totalPatients Long selection size, or null while discovery is incomplete
+     * @param processedPatients long number of patients accounted for
+     * @param blockedPatients long number of patients held out of delivery
+     * @param cancelRequested boolean whether cancellation has been requested
+     * @param workerOwned boolean whether a worker currently holds the job
+     * @param epoch long execution attempt number
+     * @param safeCode String diagnostic code safe for the operator, or null
+     * @param createdAt Instant when the job was created
+     * @param updatedAt Instant when the job was last updated
+     * @param artifactAvailable boolean whether the transfer package is available
+     * @param keptCharts long largest number of reusable charts kept by one stopped attempt
+     * @param keptUntil Instant earliest erasure deadline, or null when no charts are kept
+     * @param adoptedCharts long number of charts reused in the latest attempt
+     * @param builtCharts long number of charts built in the latest attempt
+     * @param legacyLabReports long count of legacy laboratory reports written in Reports
+     * @throws IllegalArgumentException if keptCharts, adoptedCharts, builtCharts or legacyLabReports
+     *         is negative, or if keptUntil does not match whether charts were kept
+     */
+    public CdsExportJobDto(String id, CdsExportState state, long revision, Long totalPatients,
+            long processedPatients, long blockedPatients, boolean cancelRequested, boolean workerOwned,
+            long epoch, String safeCode, Instant createdAt, Instant updatedAt, boolean artifactAvailable,
+            long keptCharts, Instant keptUntil, long adoptedCharts, long builtCharts, long legacyLabReports) {
+        this(id, state, revision, totalPatients, processedPatients, blockedPatients, cancelRequested, workerOwned,
+                epoch, safeCode, createdAt, updatedAt, artifactAvailable, keptCharts, keptUntil, adoptedCharts,
+                builtCharts, legacyLabReports, false);
     }
     /** An observation with resume evidence and no legacy laboratory report written in Reports. */
     public CdsExportJobDto(String id, CdsExportState state, long revision, Long totalPatients,

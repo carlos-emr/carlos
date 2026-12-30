@@ -361,6 +361,10 @@ final class CdsExportDataSummaryPlanner {
                 if (link.parent().equals(table)) result.addAll(link.parentColumns());
         if (rule.revisionGroup() != null) result.add(rule.revisionGroup());
         if (CONTINUES.containsKey(table)) result.add(CONTINUES.get(table));
+        if (CdsExportDataSummaryRegistry.ENGINE_REVISIONS.equals(table)) {
+            result.add("is_complete");
+            result.add("revision_no");
+        }
         if (rule.event() != null) {
             result.add(rule.event().dateColumn());
             if (rule.event().timeColumn() != null) result.add(rule.event().timeColumn());

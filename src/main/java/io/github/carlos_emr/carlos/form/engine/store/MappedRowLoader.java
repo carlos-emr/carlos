@@ -39,6 +39,7 @@ import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.math.BigDecimal;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -77,6 +78,20 @@ class MappedRowLoader {
         }
     }
 
+    /** Use the same exact strings on live reads and captured rows, independent of database collation. */
+    static Comparator<Map<String, String>> repeatedOrder(Column position, Column identity) {
+        return order(position).thenComparing(order(identity)).thenComparing(row -> row.values().toString());
+    }
+
+    private static Comparator<Map<String, String>> order(LiveTable.Column column) {
+        if (column == null) return (a, b) -> 0;
+        Comparator<String> values = switch (column.kind()) {
+            case INTEGER, DECIMAL, FLOAT -> Comparator.comparing(BigDecimal::new);
+            default -> Comparator.naturalOrder();
+        };
+        return Comparator.comparing(row -> row.get(column.name()), Comparator.nullsFirst(values));
+    }
+
     Optional<Rows> load(MappedLayout layout, int demographicNo, int id, boolean lock) {
         var record = select(layout.record(), id, demographicNo, List.of(), lock);
         if (record.isEmpty()) return Optional.empty();
@@ -87,7 +102,9 @@ class MappedRowLoader {
             if (child.order() != null) order.add(child.order());
             if (child.identity() != null) order.add(child.identity());
             var rows = select(child.scope(), id, demographicNo, order, lock);
-            if (child.identity() == null && child.order() == null) rows = rows.stream().sorted(Comparator.comparing(row -> row.values().toString())).toList();
+            if (child.child().kind() == Child.Kind.ROWS) {
+                rows = rows.stream().sorted(repeatedOrder(child.order(), child.identity())).toList();
+            } else if (child.identity() == null && child.order() == null) rows = rows.stream().sorted(Comparator.comparing(row -> row.values().toString())).toList();
             children.put(role, rows);
             if (child.child().kind() != Child.Kind.ROWS) cells.put(role, rows.stream().collect(Collectors.groupingBy(child::keyOf)));
         });

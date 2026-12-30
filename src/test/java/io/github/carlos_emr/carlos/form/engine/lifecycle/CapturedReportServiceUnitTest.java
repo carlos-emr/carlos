@@ -23,6 +23,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -101,12 +102,61 @@ class CapturedReportServiceUnitTest {
     }
 
     @Test
+    void shouldExcludeUnrelatedPlannerRows_beforeHandingTheCaptureToTheReader() throws Exception {
+        var original = capture;
+        capture = new CapturedRecord(original.table(), null, original.record(), Map.of("planner", List.of(Map.of("owner", "42"))));
+        service.render(user, plan, command, capture);
+        verify(reader).read(plan, directory.source(plan.numbering()).orElseThrow(), 7, 42, original);
+    }
+
+    @Test
+    void shouldKeepTheSavingReleasesRestrictions_whenASiteApprovesAReplacement() {
+        String original = "b".repeat(64);
+        capture = new CapturedRecord(capture.table(), original, capture.record(), capture.children());
+        var access = new HistorySource.Access(List.of(), Set.of(), false, "_billing");
+        when(directory.releaseAccess(plan.id(), original)).thenReturn(Optional.of(access));
+        when(rights.hasPrivilege("_billing", "r", "7")).thenReturn(false);
+        refused(FormRefusal.Code.DENIED);
+        verifyNoInteractions(reader, renderer);
+    }
+
+    @Test
+    void shouldCheckTheNarrowerRight_ofTheCurrentPackage() {
+        var current = mock(FormPlan.class);
+        when(current.right()).thenReturn("_billing");
+        when(catalog.current(plan.id())).thenReturn(Optional.of(current));
+        when(rights.hasPrivilege("_billing", "r", "7")).thenReturn(false);
+        refused(FormRefusal.Code.DENIED);
+        verifyNoInteractions(reader, renderer);
+    }
+
+    @Test
+    void shouldForbidOtherValidSelections_whenThePackageNamesTheChartReport() {
+        command = new ReportCommand(plan.id(), 7, "42", plan.numbering(), null, null, "print", "growth");
+        refused(FormRefusal.Code.INVALID);
+        verifyNoInteractions(reader, renderer);
+    }
+
+    @Test
     void shouldRejectAnEditorOrAnUnselectedReport_beforeReading() {
         command = new ReportCommand(plan.id(), 7, "42", plan.numbering(), "editor", null, "print", "all");
         refused(FormRefusal.Code.INVALID);
         command = new ReportCommand(plan.id(), 7, "42", plan.numbering(), null, null, "print", null);
         refused(FormRefusal.Code.INVALID);
         verifyNoInteractions(reader, renderer);
+    }
+
+    @Test
+    void shouldRefuseInvalidCompletionHistory_beforeEncodingAnAnswer() throws Exception {
+        var snapshot = new CapturedRecord(plan.numbering(), null, Map.of("provider_no", "5", "is_complete", "1"),
+                Map.of(), true, null, Map.of("is_complete", "1"));
+        var source = directory.source(plan.numbering()).orElseThrow();
+        var record = reader.read(plan, source, 7, 42, capture);
+        when(reader.read(plan, source, 7, 42, snapshot)).thenReturn(record);
+        assertThatThrownBy(() -> service.answers(user, plan, command, snapshot, java.time.ZoneOffset.UTC))
+                .isInstanceOf(FormRefusal.class).extracting("code").isEqualTo(FormRefusal.Code.INVALID);
+        verify(reader).read(plan, source, 7, 42, snapshot);
+        verifyNoInteractions(renderer);
     }
 
     @Test
@@ -136,6 +186,29 @@ class CapturedReportServiceUnitTest {
     }
 
     @Test
+    void shouldCheckSiteRightsForUnclaimedRecords_withoutReadingTheRecordAgain() throws Exception {
+        var source = directory.source(plan.numbering()).orElseThrow();
+        var site = new HistorySource.Access(List.of("_additional"), Set.of(), false, "_specific");
+        var extra = new HistorySource("alias", source.label(), source.names(), source.origin(), source.relations(),
+                true, site, source.listing(), source.write(), 0);
+        when(directory.sources()).thenReturn(List.of(source, extra));
+        service.requireSourceAccess(user, 7, capture);
+        when(rights.hasPrivilege("_additional", "r", "7")).thenReturn(false);
+        assertThatThrownBy(() -> service.requireSourceAccess(user, 7, capture))
+                .isInstanceOf(FormRefusal.class).extracting("code").isEqualTo(FormRefusal.Code.DENIED);
+        when(rights.hasPrivilege("_additional", "r", "7")).thenReturn(true);
+        when(rights.hasPrivilege("_specific", "r", "7")).thenReturn(false);
+        assertThatThrownBy(() -> service.requireSourceAccess(user, 7, capture))
+                .isInstanceOf(FormRefusal.class).extracting("code").isEqualTo(FormRefusal.Code.DENIED);
+        var other = new CapturedRecord("other", null, Map.of(), Map.of());
+        service.requireSourceAccess(user, 7, other);
+        when(rights.hasPrivilege("_form", "r", "7")).thenReturn(false);
+        assertThatThrownBy(() -> service.requireSourceAccess(user, 7, other))
+                .isInstanceOf(FormRefusal.class).extracting("code").isEqualTo(FormRefusal.Code.DENIED);
+        verifyNoInteractions(reader, renderer);
+    }
+
+    @Test
     void shouldRefuseDelegatedAccess_whenOperatorIsNotTheAuthor() {
         var account = new Security();
         account.setSecurityNo(8);
@@ -145,6 +218,10 @@ class CapturedReportServiceUnitTest {
         operator.setStatus("1");
         when(providers.getProvider("8")).thenReturn(operator);
         refused(FormRefusal.Code.DENIED);
+        var source = directory.source(plan.numbering()).orElseThrow();
+        when(directory.sources()).thenReturn(List.of(source));
+        assertThatThrownBy(() -> service.requireSourceAccess(user, 7, capture))
+                .isInstanceOf(FormRefusal.class).extracting("code").isEqualTo(FormRefusal.Code.DENIED);
         verifyNoInteractions(reader, renderer);
     }
 

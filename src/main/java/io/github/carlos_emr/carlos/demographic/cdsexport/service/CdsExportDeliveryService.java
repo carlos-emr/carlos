@@ -90,6 +90,16 @@ public class CdsExportDeliveryService {
                             "DELIVERY_CMS",
                             output -> {
                                 try (var input = store.open(prepared.archive().archive())) {
+                                    if (policy.certificate() == null) {
+                                        String choice = lease.document().command().recipientId();
+                                        var archive = prepared.archive().archive();
+                                        proof[0] = CdsExportDeliveryComposer.zip(input, output, policy.recipientFingerprint(),
+                                                archive.plaintextBytes(), archive.plaintextSha256(), choice,
+                                                CdsExportClinicSettings.PASSWORD.equals(choice)
+                                                        ? disclosure.password(lease.document(), lease.runId(), lease.epoch())
+                                                        : null, control::checkpoint);
+                                        return;
+                                    }
                                     proof[0] =
                                             new CdsExportDeliveryComposer()
                                                     .compose(

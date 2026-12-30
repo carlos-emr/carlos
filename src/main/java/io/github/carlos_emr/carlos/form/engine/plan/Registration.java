@@ -34,7 +34,16 @@ import java.util.regex.Pattern;
 public record Registration(Map<String, String> names, List<Entry> entries, Set<String> aliasNames, Set<String> aliasClasses,
                            List<PathAlias> aliasPaths, Map<String, Parameter> parameters,
                            Access access, boolean longitudinal, List<Presentation> presentations, Set<String> historySources,
-                           String badgeOperation, String attachableReport, String right) {
+                           String badgeOperation, String attachableReport, String right, ChartExport chartExport) {
+    /** An explicit chart print. A null selection uses the report's default. */
+    public record ChartExport(String report, String selection) { }
+
+    public Registration(Map<String, String> names, List<Entry> entries, Set<String> aliasNames, Set<String> aliasClasses, List<PathAlias> aliasPaths,
+                        Map<String, Parameter> parameters, Access access, boolean longitudinal, List<Presentation> presentations, Set<String> historySources,
+                        String badgeOperation, String attachableReport, String right) {
+        this(names, entries, aliasNames, aliasClasses, aliasPaths, parameters, access, longitudinal, presentations, historySources, badgeOperation, attachableReport, right, null);
+    }
+
     /** Usual right of a form, also of a record without an installed package. */
     public static final String FORM = "_form";
     /** A package cannot ask for another one. */

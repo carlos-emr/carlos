@@ -54,6 +54,18 @@ class CdsExportDataSummaryRegistryUnitTest {
             Set.of("mdsNTE", "mdsOBR", "mdsOBX", "mdsPID", "mdsPV1", "mdsZMC", "mdsZMN", "mdsZRG");
 
     @Test
+    void shouldDetermineChildTables_fromAllRegisteredFormLinks() {
+        for (var root : CdsExportDataSummaryRegistry.FORMS) {
+            assertThat(CdsExportDataSummaryRegistry.formRoot(root)).isTrue();
+            var children = CdsExportDataSummaryRegistry.formChildren(root);
+            for (var table : CdsExportDataSummaryRegistry.tables()) {
+                var rule = CdsExportDataSummaryRegistry.rule(table);
+                assertThat(children.contains(table)).isEqualTo(rule.links().stream().anyMatch(link -> root.equals(link.parent())));
+            }
+        }
+    }
+
+    @Test
     void shouldRegisterExactlyTheDocumentTables_ofTheSourceCatalogue() {
         var catalogue = CdsExportSourceCatalogue.current();
         assertThat(CdsExportDataSummaryRegistry.tables())

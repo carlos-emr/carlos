@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/lifecycle/OutsideFormExport.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 126,
+    "lines": 95.23809523809524,
+    "instructions": 91.46496815286625,
+    "branches": 79.05405405405405,
+    "sourceBlob": "7c9535b0d5bac19f111c8eee57b3a9e3bc4103de"
+  },
+  "evidenceSha256": "051e7db0f1279698100db149872e1f12196d1b75078ec8724b0fd7f15bca3e7d"
+}

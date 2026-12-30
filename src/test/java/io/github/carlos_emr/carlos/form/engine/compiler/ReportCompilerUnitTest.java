@@ -24,7 +24,17 @@ import static org.assertj.core.api.Assertions.assertThatNoException;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
 import io.github.carlos_emr.carlos.form.engine.spec.SpecException;
+import io.github.carlos_emr.carlos.form.engine.lifecycle.ExportedForm;
+import io.github.carlos_emr.carlos.form.engine.lifecycle.OutsideFormExport;
+import io.github.carlos_emr.carlos.form.engine.store.Answer;
+import io.github.carlos_emr.carlos.form.engine.store.Answers;
+import io.github.carlos_emr.carlos.form.engine.store.RecordRef;
+import io.github.carlos_emr.carlos.form.engine.store.StoredRecord;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -52,6 +62,245 @@ class ReportCompilerUnitTest {
         return catchThrowableOfType(SpecException.class, () -> compile(form));
     }
 
+    private SamplePackage outside() {
+        return SamplePackage.of("first-form").attachment(SamplePackage.QUESTIONNAIRE, file ->
+                ((com.fasterxml.jackson.databind.node.ObjectNode) file.get("companions")).putObject("exports")
+                        .put("path", "assets/exports.json").put("sha256", "0".repeat(64)))
+                .file("assets/exports.json", """
+                        {"format":1,"exports":{"trail":{"title":"Fictional walk","type":"xml","element":"trip",
+                        "records":"latestOfEach","fields":[{"name":"who","patient":"name"},
+                        {"name":"distance","answer":"weight","number":"whole"},
+                        {"name":"date","answer":"visitDate","date":"iso"},
+                        {"name":"rest","firstTicked":[{"answer":"hasPain","code":"Y"}],"ifUnticked":"unknown"}]}}}
+                        """.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void shouldExportAFictionalFormat_withEscapedTextAndExplicitOmissions() throws Exception {
+        outside().write(folder);
+        var plan = SamplePackage.compiler().compile(folder);
+        var answers = new io.github.carlos_emr.carlos.form.engine.store.Answers(java.util.Map.of(
+                "weight", io.github.carlos_emr.carlos.form.engine.store.Answer.of("5.5"),
+                "hasPain", io.github.carlos_emr.carlos.form.engine.store.Answer.YES,
+                "visitDate", io.github.carlos_emr.carlos.form.engine.store.Answer.of("2026-05-01"),
+                "remarks", io.github.carlos_emr.carlos.form.engine.store.Answer.of("Not mapped")), java.util.Map.of());
+        var record = new io.github.carlos_emr.carlos.form.engine.store.StoredRecord(
+                new io.github.carlos_emr.carlos.form.engine.store.RecordRef(plan.numbering(), 1), 7, "5", null, null,
+                plan.manifest(), "unknown", answers, java.util.List.of(), "fake", true, true, true);
+        var exported = new io.github.carlos_emr.carlos.form.engine.lifecycle.ExportedForm(plan, record, java.time.ZoneOffset.UTC);
+        var file = io.github.carlos_emr.carlos.form.engine.lifecycle.OutsideFormExport.write(exported, "trail", java.util.Map.of("name", "A & B"));
+        assertThat(new String(file.content(), java.nio.charset.StandardCharsets.UTF_8))
+                .contains("<trip><who>A &amp; B</who><distance>6</distance><date>2026-05-01</date><rest>Y</rest></trip>");
+        assertThat(file.omitted()).containsExactly("remarks");
+        var unanswered = new io.github.carlos_emr.carlos.form.engine.store.StoredRecord(record.ref(), 7, "5", null, null,
+                plan.manifest(), "unknown", new io.github.carlos_emr.carlos.form.engine.store.Answers(java.util.Map.of(), java.util.Map.of()),
+                java.util.List.of(), "fake", true, true, true);
+        var empty = new io.github.carlos_emr.carlos.form.engine.lifecycle.ExportedForm(plan, unanswered, java.time.ZoneOffset.UTC);
+        var defaulted = io.github.carlos_emr.carlos.form.engine.lifecycle.OutsideFormExport.write(empty, "trail", java.util.Map.of());
+        assertThat(new String(defaulted.content(), java.nio.charset.StandardCharsets.UTF_8)).contains("<rest>unknown</rest>");
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"unknown", "hasPain", "walkDay"})
+    void shouldRejectOutsideReferences_toMissingRepeatedOrWronglyTypedQuestions(String id) {
+        var form = outside().set("exports", "/exports/trail/fields/1/answer", "'" + id + "'");
+        assertThat(refused(form)).extracting(SpecException::pointer).asString().startsWith("/exports/trail/fields/1");
+    }
+
+    private static final String EXTRA_FIELD = "/exports/trail/fields/-";
+
+    private OutsideFormExport.Document writeTrip(SamplePackage sample, Map<String, Answer> values) throws Exception {
+        sample.write(folder);
+        var plan = SamplePackage.compiler().compile(folder);
+        var record = new StoredRecord(new RecordRef(plan.numbering(), 1), 7, "5", null, null,
+                plan.manifest(), "unknown", new Answers(values, Map.of()), List.of(), "fake", true, true, true);
+        return OutsideFormExport.write(new ExportedForm(plan, record, ZoneOffset.UTC), "trail", Map.of());
+    }
+
+    private SamplePackage numberedStops() {
+        return outside().set("exports", EXTRA_FIELD, """
+                {"name":"start","answer":"remarks","integerList":{"following":["middle","end"],"minimum":1,"maximum":20}}
+                """);
+    }
+
+    @Test
+    void shouldPreserveDeclaredOrderAndMeasurements_whenTextContainsExplicitStops() throws Exception {
+        var sample = numberedStops()
+                .set("exports", EXTRA_FIELD, "{'name':'conditions','unassessed':'U'}")
+                .set("exports", EXTRA_FIELD, "{'name':'length','answer':'painWhere','number':'wholeText','scale':{'factor':1000,'below':100}}")
+                .set("exports", EXTRA_FIELD, "{'name':'departure','answer':'visitDate','date':'isoUtc'}");
+        var file = writeTrip(sample, Map.of("remarks", Answer.of("20, 1; 3"),
+                "painWhere", Answer.of("3.6255"), "visitDate", Answer.of("2026-01-15")));
+        assertThat(new String(file.content(), StandardCharsets.UTF_8)).contains(
+                "<start>20</start><middle>1</middle><end>3</end><conditions>U</conditions>",
+                "<length>3626</length><departure>2026-01-15Z</departure>");
+        assertThat(file.omitted()).isEmpty();
+        var copy = new OutsideFormExport.Document(file.content(), file.omitted());
+        file.content()[0] = 0;
+        assertThat(file).isEqualTo(copy).hasSameHashCodeAs(copy);
+        assertThat(file.toString()).doesNotContain("3626");
+    }
+
+    @Test
+    void shouldWriteOnlyExplicitItems_whenThereAreMoreSlotsThanAnswers() throws Exception {
+        var file = writeTrip(numberedStops(), Map.of("remarks", Answer.of("  4  2 ")));
+        assertThat(new String(file.content(), StandardCharsets.UTF_8))
+                .contains("<start>4</start><middle>2</middle>").doesNotContain("<end>");
+        assertThat(file.omitted()).isEmpty();
+        assertThat(file.missing()).isEmpty();
+    }
+
+    @Test
+    void shouldListOnlyMissingRequiredElements_inDestinationOrder() throws Exception {
+        var sample = numberedStops().set("exports", "/exports/trail/allFieldsRequired", "true")
+                .set("exports", EXTRA_FIELD, "{'name':'description','textLines':['painWhere']}")
+                .set("exports", EXTRA_FIELD, "{'name':'assessment','unassessed':'U'}")
+                .set("exports", EXTRA_FIELD, "{'name':'return','firstTicked':[{'answer':'hasPain','code':'yes'}]}");
+        var file = writeTrip(sample, Map.of("remarks", Answer.of("4 2")));
+        assertThat(file.missing()).containsExactly("who", "distance", "date", "end", "return");
+        assertThat(file.omitted()).isEmpty();
+        assertThat(new String(file.content(), StandardCharsets.UTF_8))
+                .contains("<rest>unknown</rest>", "<description>", "<assessment>U</assessment>")
+                .doesNotContain("<distance>", "<end>", "<return>");
+        assertThat(file).isNotEqualTo(new OutsideFormExport.Document(file.content(), file.omitted()));
+        assertThat(file.toString()).doesNotContain("return");
+    }
+
+    @Test
+    void shouldReportBothUnusableAnswersAndMissingElements_whenTheListIsAmbiguous() throws Exception {
+        var sample = numberedStops().set("exports", "/exports/trail/allFieldsRequired", "true");
+        var file = writeTrip(sample, Map.of("remarks", Answer.of("4-7"), "weight", Answer.of("6.5")));
+        assertThat(file.missing()).containsExactly("who", "date", "start", "middle", "end");
+        assertThat(file.omitted()).containsExactly("remarks");
+    }
+
+    @Test
+    void shouldRejectRequiredFlag_whenItIsNotABoolean() {
+        var sample = outside().set("exports", "/exports/trail/allFieldsRequired", "'yes'");
+        assertThat(refused(sample)).isNotNull();
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"1-3", "3,3", "2,,3", "2, ,3", "1,2,", "1 2 3 4", "1 0", "21", "1 and 2", "01", "99999999999"})
+    void shouldReconcileTheEntireList_withoutEmittingAPartialGuess(String input) throws Exception {
+        var file = writeTrip(numberedStops(), Map.of("remarks", Answer.of(input)));
+        assertThat(new String(file.content(), StandardCharsets.UTF_8)).doesNotContain("<start>", "<middle>", "<end>");
+        assertThat(file.omitted()).containsExactly("remarks");
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"100", "3500", "3 kg", "-1", "0", "3e2"})
+    void shouldReconcileAmbiguousMeasurements_withoutUnitGuessing(String input) throws Exception {
+        var sample = outside().set("exports", EXTRA_FIELD,
+                "{'name':'length','answer':'painWhere','number':'wholeText','scale':{'factor':1000,'below':100}}");
+        var file = writeTrip(sample, Map.of("painWhere", Answer.of(input)));
+        assertThat(new String(file.content(), StandardCharsets.UTF_8)).doesNotContain("<length>");
+        assertThat(file.omitted()).containsExactly("painWhere");
+    }
+
+    @Test
+    void shouldCombineTextInPackageOrder_withoutLosingEitherSource() throws Exception {
+        var sample = outside().set("exports", EXTRA_FIELD, "{'name':'notes','textLines':['remarks','painWhere']}");
+        var file = writeTrip(sample, Map.of("remarks", Answer.of("First & second"), "painWhere", Answer.of("<third>")));
+        assertThat(new String(file.content(), StandardCharsets.UTF_8))
+                .contains("<notes>First &amp; second\n&lt;third></notes>");
+        assertThat(file.omitted()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
+    void shouldWriteAnEmptyString_whenNoTextLineIsRecorded(boolean required) throws Exception {
+        var sample = outside().set("exports", "/exports/trail/allFieldsRequired", Boolean.toString(required))
+                .set("exports", EXTRA_FIELD, "{'name':'notes','textLines':['remarks','painWhere']}")
+                .set("exports", EXTRA_FIELD, "{'name':'location','answer':'painWhere'}");
+        var file = writeTrip(sample, Map.of("remarks", Answer.BLANK));
+        assertThat(new String(file.content(), StandardCharsets.UTF_8))
+                .contains("<notes></notes>").doesNotContain("<location>");
+        assertThat(file.omitted()).isEmpty();
+        if (required) assertThat(file.missing()).containsExactly("who", "distance", "date", "location");
+        else assertThat(file.missing()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {
+            "{'name':'new','answer':'remarks','integerList':{'following':['start'],'minimum':1,'maximum':5}}",
+            "{'name':'new','answer':'remarks','integerList':{'following':['next'],'minimum':5,'maximum':1}}",
+            "{'name':'new','answer':'weight','integerList':{'following':['next'],'minimum':1,'maximum':5}}",
+            "{'name':'new','textLines':['remarks','walkDay']}", "{'name':'new','textLines':['remarks','weight']}",
+            "{'name':'new','answer':'weight','omitCode':'1'}", "{'name':'new','unassessed':'0','answer':'weight'}",
+            "{'name':'new','unassessed':'0','date':'iso'}", "{'name':'new','patient':'name','ifUnticked':'0'}",
+            "{'name':'new','answer':'weight','scale':{'factor':1,'below':10}}"})
+    void shouldRejectInvalidDestinationsAndConversions_beforeInstallation(String rule) {
+        var sample = numberedStops().set("exports", EXTRA_FIELD, rule);
+        assertThat(refused(sample)).extracting(SpecException::pointer).asString().startsWith("/exports/trail/fields");
+    }
+
+    private SamplePackage shapes() {
+        return SamplePackage.of("shape-map").attachment(SamplePackage.QUESTIONNAIRE, file ->
+                ((com.fasterxml.jackson.databind.node.ObjectNode) file.get("companions")).putObject("exports")
+                        .put("path", "assets/exports.json").put("sha256", "0".repeat(64)))
+                .file("assets/exports.json", """
+                        {"format":1,"exports":{"trail":{"title":"Fake route","type":"xml","element":"trip",
+                        "records":"latestOfEach","fields":[{"name":"size","answer":"shapeSize","omitCode":"3"},
+                        {"name":"shape","firstTicked":[{"answer":"circleSeen","code":"C"},
+                        {"answer":"squareSeen","code":"S"}],"ifUnticked":"unknown"}]}}}
+                        """.getBytes(StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void shouldReconcileBothMarks_whenAnExclusiveChoiceHasTwoAnswers() throws Exception {
+        var sample = shapes().set("behaviour", "/choices", "[{'members':['circleSeen','squareSeen'],'relation':'exclusive'}]");
+        var file = writeTrip(sample, Map.of("circleSeen", Answer.YES, "squareSeen", Answer.YES));
+        assertThat(new String(file.content(), StandardCharsets.UTF_8)).doesNotContain("<shape>");
+        assertThat(file.omitted()).containsExactlyInAnyOrder("circleSeen", "squareSeen");
+    }
+
+    @Test
+    void shouldReconcileAdditionalMarks_whenMultipleSelectionsAreAllowed() throws Exception {
+        var file = writeTrip(shapes(), Map.of("circleSeen", Answer.YES, "squareSeen", Answer.YES));
+        assertThat(new String(file.content(), StandardCharsets.UTF_8)).contains("<shape>C</shape>");
+        assertThat(file.omitted()).containsExactly("squareSeen");
+    }
+
+    @Test
+    void shouldConsumeNegativeMarksAfterTheSelectedOption_andKeepAValidChoice() throws Exception {
+        var file = writeTrip(shapes(), Map.of("circleSeen", Answer.YES, "squareSeen", Answer.NO, "shapeSize", Answer.of("1")));
+        assertThat(new String(file.content(), StandardCharsets.UTF_8)).contains("<size>1</size><shape>C</shape>");
+        assertThat(file.omitted()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"3", "11"})
+    void shouldReconcileChoiceCodes_whenUnsetOrUnrepresentable(String input) throws Exception {
+        var value = input.equals("3") ? Answer.of(input) : new Answer(Answer.State.UNREPRESENTED, input);
+        var file = writeTrip(shapes(), Map.of("shapeSize", value));
+        assertThat(new String(file.content(), StandardCharsets.UTF_8)).doesNotContain("<size>");
+        assertThat(file.omitted()).containsExactly("shapeSize");
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(ints = {1, 128, 129, 255})
+    void shouldReconcileAnOmittedChoice_forSupportedCodeLengths(int length) throws Exception {
+        String code = "x".repeat(length);
+        var sample = outside().set("questionnaire", "/item/0/item/3", """
+                {"linkId":"painWhere","type":"choice","answerOption":[
+                {"valueCoding":{"system":"urn:example:locations","code":"%s","display":"Unset"}}]}
+                """.formatted(code))
+                .set("exports", EXTRA_FIELD, "{'name':'location','answer':'painWhere','omitCode':'%s'}".formatted(code));
+        var file = writeTrip(sample, Map.of("painWhere", Answer.of(code)));
+        assertThat(new String(file.content(), StandardCharsets.UTF_8)).doesNotContain("<location>");
+        assertThat(file.omitted()).containsExactly("painWhere");
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(ints = {0, 256})
+    void shouldRejectOmitCode_whenOutsideTheChoiceCodeLengthLimits(int length) {
+        var sample = shapes().set("exports", "/exports/trail/fields/0/omitCode", "'" + "x".repeat(length) + "'");
+        var failure = refused(sample);
+        assertThat(failure.code()).isEqualTo(SpecException.Code.SCHEMA);
+        assertThat(failure.pointer()).isEqualTo("/exports/trail/fields/0/omitCode");
+    }
+
     private static SamplePackage plot(String type, String min, String max, String corner) {
         String x = type.equals("date") ? "{'item': 'measuredOn'}" : "5";
         return SamplePackage.of("shape-map").set("reports", "/plots", PLOT.formatted(type, min, max, corner, corner, corner, x))
@@ -69,6 +318,30 @@ class ReportCompilerUnitTest {
         var form = plot("decimal", "0", "10", "1").set("reports", "/plots/chart/notices", "{'x': %s, 'y': %s, 'width': %s, 'height': %s}".formatted(x, y, width, height));
         if (part == null) compile(form);
         else assertThat(refused(form)).hasMessageContaining(message).extracting(SpecException::pointer).isEqualTo("/plots/chart/notices" + part.replace("'", ""));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"report, missing", "selection, missing"})
+    void shouldRefuseUnknownChartReferences_inRegistration(String field, String value) {
+        var form = SamplePackage.of("first-form").set("registration", "/chartExport", "{'report':'diary'}")
+                .set("registration", "/chartExport/" + field, "'" + value + "'");
+        assertThat(refused(form)).extracting(SpecException::pointer).isEqualTo("/chartExport/" + field);
+    }
+
+    @Test
+    void shouldRequireAChartChoice_onlyWhenThePackageHasMultipleReports() throws Exception {
+        var sample = SamplePackage.of("first-form").edit("assets/reports.json", file -> {
+            var definitions = (com.fasterxml.jackson.databind.node.ObjectNode) file.get("reports");
+            var other = definitions.get("diary").deepCopy();
+            ((com.fasterxml.jackson.databind.node.ObjectNode) other).put("file", "record");
+            definitions.set("record", other);
+        });
+        sample.write(folder);
+        assertThat(SamplePackage.compiler().compile(folder).chartExport()).isEmpty();
+        sample.set("registration", "/chartExport", "{'report':'record'}").write(folder);
+        var paper = SamplePackage.compiler().compile(folder).chartExport().orElseThrow();
+        assertThat(paper.report()).isEqualTo("record");
+        assertThat(paper.selection()).isNull();
     }
 
     @Test

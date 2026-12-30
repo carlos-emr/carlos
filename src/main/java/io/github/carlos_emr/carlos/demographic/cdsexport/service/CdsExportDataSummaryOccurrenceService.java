@@ -43,6 +43,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import org.springframework.beans.factory.ObjectProvider;
@@ -64,8 +65,8 @@ import org.springframework.stereotype.Service;
  * summary by default, and a faithful rendering can replace it for one kind without changing
  * capture or emission.
  *
- * <p>A record a {@link Printer} prints (a current consultation request, the current Rourke 2017 or
- * 2020 revision) also gets the clinician's own printed document as a second Reports entry beside
+ * <p>A record a {@link Printer} prints (a current consultation request, a current encounter-form
+ * revision) also gets the clinician's own printed document as a second Reports entry beside
  * its data summary, which stays the lossless accounting. The printed entry is made only when every
  * current identity may read the record's own security object, and a printed form that cannot be
  * produced never holds the patient: the data summary is exported with a note naming the reason
@@ -220,6 +221,17 @@ public class CdsExportDataSummaryOccurrenceService {
          * so the inventory and the emission agree.
          */
         boolean prints(CdsExportDataSummaryPlanner.Group group);
+
+        default boolean suppliesAnswers(CdsExportDataSummaryPlanner.Group group) {
+            return false;
+        }
+
+        /** A successful return authorizes saved fields. Empty means there is no FHIR mapping.
+         * A refusal never authorizes disclosure, even if a previously pinned reader disappeared. */
+        default Optional<byte[]> answers(CdsExportDataSummaryPlanner.Group group, Plan plan,
+                               io.github.carlos_emr.carlos.utility.LoggedInInfo reader) throws IOException {
+            throw new PrintRefusal(RENDER_FAILED);
+        }
 
         /** The security object the chart requires to read the record. */
         String readObject();
@@ -396,8 +408,51 @@ public class CdsExportDataSummaryOccurrenceService {
             Map<String, CdsExportEformRenderings.Rendering> renderings,
             Map<String, String> demographic,
             CdsExportDataSummaryRowsReader.Result stored,
-            Map<String, ReportRevision> reportRevisions)
+            Map<String, ReportRevision> reportRevisions,
+            java.time.ZoneId zone,
+            Map<String, CdsExportDataSummaryPlanner.Row> precedingCompletions)
             implements AutoCloseable {
+        Plan(List<CdsExportDataSummaryPlanner.Group> groups, CdsExportDataSummaryHtmlComposer.Patient patient,
+             List<Hidden> withheld, Map<String, CdsExportEformRenderings.Rendering> renderings, Map<String, String> demographic,
+             CdsExportDataSummaryRowsReader.Result stored, Map<String, ReportRevision> reportRevisions, java.time.ZoneId zone) {
+            this(groups, patient, withheld, renderings, demographic, stored, reportRevisions, zone, completions(groups));
+        }
+
+        /** Index only row references. Snapshots stay in the protected capture until a response needs them. */
+        private static Map<String, CdsExportDataSummaryPlanner.Row> completions(List<CdsExportDataSummaryPlanner.Group> groups) {
+            var histories = new java.util.HashMap<String, TreeMap<Long, CdsExportDataSummaryPlanner.Row>>();
+            for (var group : groups) {
+                if (!group.first() || group.detached() || !CdsExportDataSummaryRegistry.ENGINE_REVISIONS.equals(group.table())) continue;
+                var row = group.root();
+                String number = row.text("revision_no");
+                if (!"1".equals(row.text("is_complete")) || row.text("instance_id") == null
+                        || number == null || !number.matches("[1-9][0-9]{0,9}")) continue;
+                histories.computeIfAbsent(row.text("instance_id"), ignored -> new TreeMap<>())
+                        .put(Long.valueOf(number), row);
+            }
+            var previous = new java.util.HashMap<String, CdsExportDataSummaryPlanner.Row>();
+            for (var history : histories.values()) {
+                CdsExportDataSummaryPlanner.Row last = null;
+                for (var row : history.values()) {
+                    if (last != null) previous.put(row.text("revision_id"), last);
+                    last = row;
+                }
+            }
+            return Map.copyOf(previous);
+        }
+
+        Map<String, String> previousCompletion(String revision) throws IOException {
+            var previous = precedingCompletions.get(revision);
+            if (previous == null) return Map.of();
+            return (stored == null ? previous : stored.load(previous)).assessed().fields();
+        }
+
+        Plan(List<CdsExportDataSummaryPlanner.Group> groups, CdsExportDataSummaryHtmlComposer.Patient patient,
+             List<Hidden> withheld, Map<String, CdsExportEformRenderings.Rendering> renderings, Map<String, String> demographic,
+             CdsExportDataSummaryRowsReader.Result stored, Map<String, ReportRevision> reportRevisions) {
+            this(groups, patient, withheld, renderings, demographic, stored, reportRevisions, java.time.ZoneOffset.UTC);
+        }
+
         Plan {
             reportRevisions = Map.copyOf(reportRevisions);
             groups = List.copyOf(groups);
@@ -600,6 +655,7 @@ public class CdsExportDataSummaryOccurrenceService {
             var reportRevisions = new java.util.HashMap<String, ReportRevision>();
             source.capture().tables().forEach((name, scope) -> {
                 if (scope.reportRevision() != null) reportRevisions.put(name, scope.reportRevision());
+                for (var pin : scope.formRevisions()) reportRevisions.put(name + "#" + pin.record(), pin);
             });
             var plan =
                     new Plan(
@@ -615,7 +671,7 @@ public class CdsExportDataSummaryOccurrenceService {
                             renderings,
                             read.demographic(),
                             read,
-                            reportRevisions);
+                            reportRevisions, zone);
             complete = true;
             return plan;
         } catch (IOException | RuntimeException | Error failure) {
@@ -883,9 +939,19 @@ public class CdsExportDataSummaryOccurrenceService {
                             authorize);
                     emitted += 2;
                 } else {
+                    byte[] pdf = rendered.pdf();
+                    if (planned.first()) {
+                        for (var printer : printers) {
+                            if (!printer.suppliesAnswers(planned)) continue;
+                            var result = attachAnswers(pdf, printer, planned, plan, patient.patient(), control);
+                            pdf = result.pdf();
+                            notes += result.notice();
+                            break;
+                        }
+                    }
                     appendPdf(
                             group,
-                            rendered.pdf(),
+                            pdf,
                             notes,
                             patientKey,
                             identity,
@@ -1460,6 +1526,46 @@ public class CdsExportDataSummaryOccurrenceService {
             // The data summary still carries every stored value; only the category is recorded.
             return new PrintOutcome(null, RENDER_FAILED);
         }
+    }
+
+    /**
+     * The saved-field XML and FHIR use one authorized capture, including all parts and child rows.
+     * An untracked record with no installed reader can supply the original fields alone. Never
+     * treat a denied, ambiguous, broken or changed package as an unclaimed table.
+     */
+    Renderer.Rendered attachAnswers(byte[] pdf, Printer printer, CdsExportDataSummaryPlanner.Group group,
+                                    Plan plan, int patient, CdsExportRunControl control) {
+        if (!control.recordReadable(patient, printer.readObject())) return missingAnswers(pdf, NOT_AUTHORIZED);
+        var reader = control.authorizeRendering(patient);
+        try {
+            var whole = plan.whole(group);
+            var answers = printer.answers(whole, plan, reader);
+            var result = answers.isEmpty()
+                    ? missingAnswers(pdf, CdsExportEngineFormComposer.PACKAGE_NOT_INSTALLED)
+                    : new Renderer.Rendered(CdsExportDataSummaryPdfService.withAnswers(pdf, answers.get()),
+                            " Form answers are attached as answers.fhir.json (FHIR R4).");
+            return attachSavedForm(result, whole);
+        } catch (PrintRefusal refused) {
+            return missingAnswers(pdf, refused.reason());
+        } catch (SecurityException denied) {
+            return missingAnswers(pdf, NOT_AUTHORIZED);
+        } catch (IOException | RuntimeException failure) {
+            return missingAnswers(pdf, RENDER_FAILED);
+        }
+    }
+
+    private static Renderer.Rendered attachSavedForm(Renderer.Rendered summary, CdsExportDataSummaryPlanner.Group whole) {
+        try {
+            var xml = CdsExportSavedFormXml.write(whole);
+            return new Renderer.Rendered(CdsExportDataSummaryPdfService.withSavedForm(summary.pdf(), xml),
+                    summary.notice() + " Saved fields and related rows are attached as saved-form.xml (CARLOS XML).");
+        } catch (IOException | RuntimeException failure) {
+            return new Renderer.Rendered(summary.pdf(), summary.notice() + " Saved fields XML unavailable (FORM_XML_FAILED).");
+        }
+    }
+
+    private static Renderer.Rendered missingAnswers(byte[] pdf, String reason) {
+        return new Renderer.Rendered(pdf, " Form answers unavailable (" + reason + ").");
     }
 
     /** The data summary's Notes: the statement, the revision and what became of its printed form. */

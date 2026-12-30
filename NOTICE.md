@@ -74,6 +74,15 @@ under GPL-3.0-or-later where permitted. The native form migration entries in
 [`database/mysql/REUSE.toml`](database/mysql/REUSE.toml) preserve the original
 Flyway checksums. Clinical content and third-party materials keep their own terms.
 
+CARLOS wrote the new Export forms and Chart export settings pages, including
+their original wording and layout, under AGPL-3.0-or-later. The same licence
+covers the [chart comparison](docs/cds-chart-comparison.md), its original tables
+and the comparison script. The chart composer and adaptations of the existing
+CDS chart page retain GPL-3.0-or-later. The English and French `cdsExportMessages`
+bundles identify the new text separately from the inherited chart messages.
+The [source annotations](src/REUSE.toml) record the older grants where the
+headers lack an SPDX identifier.
+
 Some tests, scripts and documentation pages with work by outside authors were moved to a
 new licence in December 2026.
 [`outside-authors-2026-12-24.md`](docs/legal/relicensing/outside-authors-2026-12-24.md)

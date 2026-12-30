@@ -36,6 +36,7 @@ import org.springframework.stereotype.Component;
 @Component("submitCdsExport2Action")
 @Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
 public class SubmitCdsExport2Action extends ActionSupport {
+    private final transient ExportPatientSets sets;
     private final transient SecurityInfoManager securityInfoManager;
     private final transient CdsExportWebService web;
     private final transient CdsExportWebCommandParser parser;
@@ -55,7 +56,8 @@ public class SubmitCdsExport2Action extends ActionSupport {
             CdsExportWebService web,
             CdsExportWebCommandParser parser,
             CdsExportService exports,
-            SecurityInfoManager securityInfoManager) {
+            SecurityInfoManager securityInfoManager, ExportPatientSets sets) {
+        this.sets = sets;
         this.web = web;
         this.parser = parser;
         this.exports = exports;
@@ -83,10 +85,23 @@ public class SubmitCdsExport2Action extends ActionSupport {
                             "selection",
                             "physicianNos",
                             "patientNos",
+                            "patientSet",
                             "categories",
                             "recipientId",
+                            "acknowledged",
                             "auditPlanId"),
                     false);
+            if (io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportClinicSettings.UNPROTECTED.equals(recipientId)
+                    && !"yes".equals(request.getParameter("acknowledged")))
+                throw new IllegalArgumentException("CDS_EXPORT_SELECTION_INVALID");
+            String set = request.getParameter("patientSet");
+            if ("PATIENT_SET".equals(selection)) {
+                if (patientNos != null || physicianNos != null) throw new IllegalArgumentException("CDS_EXPORT_SELECTION_INVALID");
+                patientNos = sets.members(set).stream().map(String::valueOf).collect(java.util.stream.Collectors.joining(","));
+                selection = "SELECTED_PATIENTS";
+            } else if (set != null) {
+                throw new IllegalArgumentException("CDS_EXPORT_SELECTION_INVALID");
+            }
             var command =
                     parser.parse(
                             submissionKey,

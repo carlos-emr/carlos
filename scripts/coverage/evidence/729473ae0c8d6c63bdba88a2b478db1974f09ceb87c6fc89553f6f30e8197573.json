@@ -1,0 +1,82 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "345d023eb26aa4b7d6fd1d2f6b1f41a8179cabf5",
+  "comparisonSha256": "fa39c819bf99ef46ee6398d3bf956a05092a6766c1461788493636d0edf77fb5",
+  "baselineCommit": "2eea301aeaff10edead771fa32a332e70f13479e",
+  "baselineSourceTree": "345d023eb26aa4b7d6fd1d2f6b1f41a8179cabf5",
+  "baselineReportSha256": "d20022956d83a296fdb78787ec04ae575b707dcac739dcb710ceb4d42515c9be",
+  "baselineLane": "JDK 25 CDS export and navigation (3660 passed, four file-ownership cases passed separately in a root-owned test container), followed by DAO, selection, CLI and history tests (446 passed, 16 require MariaDB)",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DemographicDao.java": {
+      "executableLines": 5,
+      "lines": 20.0,
+      "instructions": 60.0,
+      "branches": 0.0,
+      "sourceBlob": "008807ec18765f9f82d40bd29c45c8ddc59bd6a8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DemographicDaoImpl.java": {
+      "executableLines": 1400,
+      "lines": 54.714285714285715,
+      "instructions": 53.11371189134518,
+      "branches": 52.14932126696833,
+      "sourceBlob": "55977839d33e6ad09dcd4b311672d1cb76230ec5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/cli/CdsExportCli.java": {
+      "executableLines": 262,
+      "lines": 79.38931297709924,
+      "instructions": 83.39960238568588,
+      "branches": 79.16666666666667,
+      "sourceBlob": "837778ea5d274c0aa312d6990743bf572193e67a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/cli/CdsExportCliArguments.java": {
+      "executableLines": 105,
+      "lines": 88.57142857142857,
+      "instructions": 91.0569105691057,
+      "branches": 75.53191489361703,
+      "sourceBlob": "afe901f441775237bc35035af1401f12ca52821a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/command/CdsExportCommand.java": {
+      "executableLines": 30,
+      "lines": 93.33333333333333,
+      "instructions": 92.2279792746114,
+      "branches": 59.25925925925926,
+      "sourceBlob": "af3222c982b292581061b138a362ce05585126ad"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportHistoryExtensions.java": {
+      "executableLines": 114,
+      "lines": 94.73684210526316,
+      "instructions": 93.79746835443038,
+      "branches": 57.46268656716418,
+      "sourceBlob": "e2c18978679aef01cdad09dd621611d410c9a1f7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportHistoryFieldReconciler.java": {
+      "executableLines": 480,
+      "lines": 91.25,
+      "instructions": 92.64643009833262,
+      "branches": 67.88511749347259,
+      "sourceBlob": "cb94d5921d0e0e2ee4e4a8635ce7fac186504870"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportHistoryOccurrenceService.java": {
+      "executableLines": 599,
+      "lines": 66.110183639399,
+      "instructions": 64.13724843286045,
+      "branches": 58.75,
+      "sourceBlob": "c32694e4b1d1a2d5a010c5db8f2bbbf584639764"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportRetainedPreparationReader.java": {
+      "executableLines": 247,
+      "lines": 94.33198380566802,
+      "instructions": 93.70370370370371,
+      "branches": 70.49180327868852,
+      "sourceBlob": "e349c0e835ab57f0e75dd82ae019e3fe04247adc"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportSelectionService.java": {
+      "executableLines": 137,
+      "lines": 89.78102189781022,
+      "instructions": 88.96321070234114,
+      "branches": 75.0,
+      "sourceBlob": "9c5e1a4d55ef37ca46f6f272db01a13cc55fc9e9"
+    }
+  }
+}

@@ -995,6 +995,10 @@ class MutatorActionGetRejectionContractUnitTest {
      */
     private static final Set<String> CONDITIONAL_MUTATORS =
             Set.of(
+                    // Only a view is available on GET. Saving settings or disclosing records
+                    // requires POST. Covered by CdsExportWebActionsUnitTest.
+                    "io.github.carlos_emr.carlos.demographic.cdsexport.web.CdsExportSettings2Action",
+                    "io.github.carlos_emr.carlos.form.engine.web.ExportForms2Action",
                     "io.github.carlos_emr.carlos.flowsheet.Flowsheet2Action",
                     "io.github.carlos_emr.carlos.report.ClinicalReports.PageUtil.RunClinicalReport2Action",
                     "io.github.carlos_emr.carlos.lab.pageUtil.ForwardingRules2Action",

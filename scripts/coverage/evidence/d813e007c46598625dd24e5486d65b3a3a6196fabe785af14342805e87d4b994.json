@@ -1,0 +1,89 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "7859f431f987c2d300db502d50c3a958794a5db3",
+  "comparisonSha256": "3cfd1afdf51b2f5bd0c5afc9d1482a8b7dbe78e14b4d2c7f38da02182a7a0f00",
+  "baselineCommit": "a25da0223738a0e6913c36da7de17c870e012738",
+  "baselineSourceTree": "7859f431f987c2d300db502d50c3a958794a5db3",
+  "baselineReportSha256": "14406207e7d7a995bca3335d0eaee8408241022ac2787d66a0e1a85e4bfc4578",
+  "baselineLane": "Focused JDK 25 CDS delivery, chart and native form tests (278 passed, zero skipped)",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDeliveryComposer.java": {
+      "executableLines": 185,
+      "lines": 92.97297297297297,
+      "instructions": 92.05378973105134,
+      "branches": 66.66666666666667,
+      "sourceBlob": "83d4e78320facf235ef6ff2119eb3a218db453e5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportEngineFormComposer.java": {
+      "executableLines": 132,
+      "lines": 96.21212121212122,
+      "instructions": 93.71614301191767,
+      "branches": 85.5072463768116,
+      "sourceBlob": "491d5d8a43a65ae99cc470e11bc44a03f721a076"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/web/CdsExportDownload2Action.java": {
+      "executableLines": 59,
+      "lines": 98.30508474576271,
+      "instructions": 96.58119658119658,
+      "branches": 75.0,
+      "sourceBlob": "f5a84e454eebec88f95123a2c436e9bf33e441cd"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/web/CdsExportSettings2Action.java": {
+      "executableLines": 56,
+      "lines": 96.42857142857143,
+      "instructions": 95.63492063492063,
+      "branches": 75.0,
+      "sourceBlob": "11e8efd70b92b35b6e1e978791bd831f84428bf7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/engine/compiler/ExportCompiler.java": {
+      "executableLines": 59,
+      "lines": 98.30508474576271,
+      "instructions": 94.87179487179488,
+      "branches": 92.5925925925926,
+      "sourceBlob": "07c42c1dd99039112fb5f38cbec8c12941040a9d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/engine/lifecycle/CapturedReportService.java": {
+      "executableLines": 102,
+      "lines": 91.17647058823529,
+      "instructions": 84.62566844919786,
+      "branches": 58.92857142857143,
+      "sourceBlob": "fc5d919251fd660233e80738c9223ee75bb9187d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/engine/lifecycle/OutsideFormExport.java": {
+      "executableLines": 115,
+      "lines": 94.78260869565217,
+      "instructions": 90.76923076923077,
+      "branches": 76.08695652173913,
+      "sourceBlob": "229eeedbfd9946663b3ba4789043f5e9cd26fd9e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/engine/lifecycle/QuestionnaireResponseComposer.java": {
+      "executableLines": 81,
+      "lines": 100.0,
+      "instructions": 99.84227129337539,
+      "branches": 92.5925925925926,
+      "sourceBlob": "ab0c4cf58ceffc87eeb0320998d0aac4fd98e368"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/engine/plan/ExportFormat.java": {
+      "executableLines": 7,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "51f09236e4664691e43245d3b20148ca18556d35"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/engine/web/ExportForms2Action.java": {
+      "executableLines": 128,
+      "lines": 68.75,
+      "instructions": 62.87339971550498,
+      "branches": 43.61702127659574,
+      "sourceBlob": "e5e7d21c75d30bb92da8d1dd72e79a056cfea51a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/engine/web/NativeFormExport2Action.java": {
+      "executableLines": 14,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "4fafcca35bdeee6913f283af293a737a874da319"
+    }
+  }
+}

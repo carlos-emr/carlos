@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/compiler/ExportCompiler.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 60,
+    "lines": 98.33333333333333,
+    "instructions": 94.91916859122402,
+    "branches": 92.5925925925926,
+    "sourceBlob": "842965d7305fad7d62963dc4052081b3d8d8845b"
+  },
+  "evidenceSha256": "5fcd3a133aacc899412c5bdee01e446edccb6a4363db86886719a0afed58c00e"
+}

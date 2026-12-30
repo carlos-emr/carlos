@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/plan/ExportFormat.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 10,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "1a6833cf639e4269098733d5c3e33bb56c0ff405"
+  },
+  "evidenceSha256": "97236726cd3d8098c885985bafde21ab3d506e566614b76d4c97a88e7288865c"
+}

@@ -631,13 +631,15 @@
                                                        value="Update Record">
                                                 <input type="hidden" name="dboperation"
                                                        value="update_record">
-                                                <security:oscarSec roleName="<%=roleName$%>"
-                                                                   objectName="_demographicExport"
-                                                                   rights="r" reverse="<%=false%>">
+                                                <% if (io.github.carlos_emr.carlos.demographic.cdsexport.web.CdsExportWebService.maySubmitFromChart(
+                                                        io.github.carlos_emr.carlos.utility.LoggedInInfo.getLoggedInInfoFromSession(request),
+                                                        io.github.carlos_emr.carlos.utility.SpringUtils.getBean(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class),
+                                                        () -> io.github.carlos_emr.carlos.utility.SpringUtils.getBean(
+                                                                io.github.carlos_emr.carlos.demographic.cdsexport.assembler.CdsExportViewModelAssembler.class).submissionEnabled())) { %>
                                                     <input type="button"
                                                            value="<fmt:message key="demographic.demographiceditdemographic.msgExport"/>"
-                                                           data-record-click="open" data-url="<%= request.getContextPath() %>/demographic/DemographicExport?demographicNo=<%=demographic.getDemographicNo()%>">
-                                                </security:oscarSec>
+                                                           data-record-click="open" data-url="<%= request.getContextPath() %>/form/cdsExport#patient=<%=SafeEncode.forUriComponent(demographic.getDemographicNo().toString())%>">
+                                                <% } %>
                                                 <c:if test="${requestScope.masterRecordEditable}">
                                                     <span id="swipeButton" style="display: inline;">
                                                         <input type="button" name="Button"

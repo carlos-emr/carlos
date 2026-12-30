@@ -26,10 +26,10 @@ package io.github.carlos_emr.carlos.demographic.cdsexport.service;
  *
  * <p>A finished chart may be adopted by a later attempt only when it is a function of its capture
  * and of the attempt's build parameters ({@link CdsExportChartFingerprints}). The printed forms are
- * not: a consultation letter and a Rourke chart print the clinic letterhead, the specialist
+ * not: a consultation letter and an encounter form print the clinic letterhead, the specialist
  * directory, provider names and billing numbers, program names, the configured logo file and
  * clinic settings as they are when the form is printed ({@link
- * CdsExportConsultationLetterComposer}, {@link CdsExportRourkeChartComposer}). Each printer marks
+ * CdsExportConsultationLetterComposer}, {@link CdsExportEncounterFormComposer}). Each printer marks
  * the chart here, so a chart with a printed form is never adopted: it is built again, as a fresh
  * attempt would build it.
  *

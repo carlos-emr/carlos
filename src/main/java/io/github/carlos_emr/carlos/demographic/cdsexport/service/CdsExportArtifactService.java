@@ -362,6 +362,41 @@ public class CdsExportArtifactService {
                     lease.context().delivery().encryptionProfile());
         }
 
+        /**
+         * Inspect the lease's delivery profile without opening the artifact or consuming the lease.
+         *
+         * @return boolean true for a plain or password-protected ZIP, false for CMS delivery
+         */
+        public boolean zip() {
+            String profile = lease.context().delivery().encryptionProfile();
+            return CdsExportDeliveryComposer.PLAIN_PROFILE.equals(profile)
+                    || CdsExportDeliveryComposer.PASSWORD_PROFILE.equals(profile);
+        }
+
+        /**
+         * Recheck current cohort authority and record the disclosure before returning the password.
+         * Consumes this single-use lease. The caller must clear the returned array after use.
+         *
+         * @return char[] containing the delivery password
+         * @throws IOException if the protected password cannot be recovered or disclosure cannot be recorded
+         * @throws SecurityException if authorization fails or this is not an unused password delivery
+         */
+        public char[] password() throws IOException {
+            if (closed || used || !CdsExportDeliveryComposer.PASSWORD_PROFILE.equals(
+                    lease.context().delivery().encryptionProfile())) throw new SecurityException();
+            used = true;
+            authority();
+            ledger.downloadCheckpoint(lease);
+            char[] password = disclosure.password(lease.document(), lease.runId(), lease.epoch());
+            try {
+                ledger.finishPasswordAccess(lease);
+                completed = true;
+                return password;
+            } finally {
+                if (!completed) java.util.Arrays.fill(password, (char) 0);
+            }
+        }
+
         private void local() {
             if (Thread.currentThread().isInterrupted()
                     || clock.getAsLong() - progress.get()

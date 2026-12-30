@@ -144,6 +144,8 @@ class CdsPathInventoryTest(unittest.TestCase):
             'src/main/java/io/github/carlos_emr/carlos/commn/model/Drug.java',
             'src/main/java/io/github/carlos_emr/carlos/form/engine/catalog/FormCatalog.java',
             'src/main/resources/native-forms/report.properties',
+            'src/main/webapp/WEB-INF/jsp/form/engine/export-forms.jsp',
+            'src/main/webapp/js/export-forms.js',
             'src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionData.java',
             'src/main/java/io/github/carlos_emr/carlos/prescript/data/UniqueMedicationList.java',
             'src/main/java/io/github/carlos_emr/carlos/prescript/data/MedicationActivity.java',

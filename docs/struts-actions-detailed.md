@@ -212,8 +212,8 @@ Patient demographic management and related functions.
 | demographic/AddRelation | io.github.carlos_emr.carlos.demographic.pageUtil.AddDemographicRelationship2Action | Adds patient relationships |
 | demographic/Contact | io.github.carlos_emr.carlos.commn.web.Contact2Action | Manages patient contact information |
 | demographic/DeleteRelation | io.github.carlos_emr.carlos.demographic.pageUtil.DeleteDemographicRelationship2Action | Deletes patient relationships |
-| demographic/DemographicExport | io.github.carlos_emr.carlos.demographic.pageUtil.DemographicExportAction42Action | Exports demographic data |
-| demographic/eRourkeExport | io.github.carlos_emr.carlos.demographic.pageUtil.RourkeExport2Action | Exports Rourke assessment data |
+| form/cdsExport | viewCdsExport2Action | Opens the CDS chart export and job status page |
+| form/exportForms | io.github.carlos_emr.carlos.form.engine.web.ExportForms2Action | Exports authorized records with installed form packages |
 | DemographicExtService | io.github.carlos_emr.carlos.commn.web.DemographicExtService2Action | Provides external demographic services |
 | demographic/printClientLabLabelAction | io.github.carlos_emr.carlos.demographic.PrintClientLabLabel2Action | Prints client lab labels |
 | demographic/printDemoAddressLabelAction | io.github.carlos_emr.carlos.demographic.PrintDemoAddressLabel2Action | Prints patient address labels |

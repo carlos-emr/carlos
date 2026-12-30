@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.commn.web;
 
+import io.github.carlos_emr.carlos.commn.dao.SecRoleDao;
 import io.github.carlos_emr.carlos.demographic.cds.security.CdsFreshAuthorizationReadAspect;
 import io.github.carlos_emr.carlos.demographic.cdsexport.cli.CdsExportCliSpringConfiguration;
 import io.github.carlos_emr.carlos.demographic.cdsimport.cli.CdsCliSpringConfiguration;
@@ -67,6 +68,10 @@ class AdviceWiringUnitTest {
             context.getEnvironment().setActiveProfiles(profile);
             context.register(configuration);
             verifyInfrastructure(context, 2);
+            // SecurityInfoManager must distinguish provider numbers from role names in both CLIs.
+            assertThat(context.getDefaultListableBeanFactory().getBeanNamesForType(SecRoleDao.class, true, false))
+                    .as("role lookup in %s", profile)
+                    .hasSize(1);
         }
     }
 
