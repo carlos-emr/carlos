@@ -31,6 +31,8 @@ package io.github.carlos_emr.carlos.provider.web;
 import java.util.Comparator;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
@@ -130,6 +132,12 @@ public class ProviderPropertyController extends PageSupport {
     private static final String TICKLER_PROVIDER = "provider";
     private static final String PROVIDER_CLOSE_LABEL = "providerbtnClose";
 
+    // These selectors share the dispatch map, but only the tickler page has assignee outcomes.
+    private static final Set<String> TICKLER_OPERATIONS = Set.of("viewTicklerTaskAssignee", "saveTicklerTaskAssignee");
+    // Neither page has an old chart link form. A save used to change the preference before failing.
+    private static final Set<String> CHART_LINK_OPERATIONS = Set.of(
+            "viewHideOldEchartLinkInAppt", "saveHideOldEchartLinkInAppt");
+
     /** Shared, thread-safe ObjectMapper (safe after configuration). */
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
 
@@ -187,6 +195,11 @@ public class ProviderPropertyController extends PageSupport {
     @Outcome(name = "genPreventionPrefs", view = "/WEB-INF/jsp/provider/setPreventionPrefs.jsp")
     @Outcome(name = "genLabMacroPrefs", view = "/WEB-INF/jsp/provider/setLabMacroPrefs.jsp")
     public String setProviderStaleDate(HttpServletRequest request, HttpServletResponse response, PageMessages messages) {
+        String[] operations = request.getParameterValues("method");
+        if (operations != null && Arrays.stream(operations).anyMatch(operation ->
+                CHART_LINK_OPERATIONS.contains(operation) || TICKLER_OPERATIONS.contains(operation))) {
+            return rejectMisplacedPreference(request, response, operations);
+        }
         return execute(request, response, messages);
     }
 
@@ -195,7 +208,24 @@ public class ProviderPropertyController extends PageSupport {
     @Outcome(name = "complete", view = "/WEB-INF/jsp/provider/setTicklerPreferences.jsp")
     @Outcome(name = "error", view = "/WEB-INF/jsp/provider/setTicklerPreferences.jsp?error")
     public String setTicklerPreferences(HttpServletRequest request, HttpServletResponse response, PageMessages messages) {
+        String[] operations = request.getParameterValues("method");
+        if (operations == null || operations.length != 1 || !TICKLER_OPERATIONS.contains(operations[0])) {
+            return rejectMisplacedPreference(request, response, operations);
+        }
         return execute(request, response, messages);
+    }
+
+    /** A recognized save still requires POST, even on a page that cannot perform it. */
+    private String rejectMisplacedPreference(HttpServletRequest request, HttpServletResponse response, String[] operations) {
+        if (operations != null && operations.length == 1 && changesPreference(operations[0])
+                && refuseUnlessPost(request, response)) {
+            return NONE;
+        }
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+    }
+
+    private boolean changesPreference(String method) {
+        return method != null && methodMap.containsKey(method) && !method.startsWith("view");
     }
 
     /**
@@ -214,7 +244,7 @@ public class ProviderPropertyController extends PageSupport {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         String method = request.getParameter("method");
-        boolean isMutating = method != null && methodMap.containsKey(method) && !method.startsWith("view");
+        boolean isMutating = changesPreference(method);
         if (isMutating && refuseUnlessPost(request, response)) {
             return NONE;
         }

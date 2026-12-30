@@ -9,7 +9,7 @@ Every change that a clinic, an administrator or a developer can notice is writte
 
 **How a number becomes a row there.** While a module is worked on, its differences have numbers of their own, such as `rx-1`, in `differences/<module>.md` and in `tables/later/<module>.tsv` (the
 comparison of both versions reads them there). When the module is merged, each entry that somebody can notice becomes a row of the page with the next free number; an entry that
-nobody can notice gets none. The rows are renumbered once, at the end. The older numbers with D come from one common list; the next free one is D140.
+nobody can notice gets none. The rows are renumbered once, at the end. The older numbers with D come from one common list; the next free one is D141.
 
 ## Numbers that are rows already (D-number → row)
 
@@ -105,6 +105,10 @@ D138. Imported Rich Text Letters that omitted the image helper could open with a
 ## Disease registry
 
 D139. The registry accepts each checked diagnosis with its own coding system and code. The first Spring form could ignore these selections or fail when an unused field was absent. A clicked code takes precedence over checked boxes, then typed codes. A malformed pair stops the whole submission before any write. An unknown coding system gives a code error and other valid diagnoses can still be saved. `DxResearchControllerTest` covers the registry and Ontario billing return paths.
+
+## Provider preferences
+
+D140. The Tickler window accepts only requests to view or save the default assignee. Other preferences sent there could open the wrong form or change a setting before failing. The stale date window also refuses assignee requests. Neither page accepts requests for the missing old chart link form. A save sent by GET or HEAD still receives 405 with POST as the allowed method. `ProviderPreferenceRoutesUnitTest` verifies that these refusals leave the settings alone.
 
 ## Test fixtures
 
