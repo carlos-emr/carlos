@@ -100,8 +100,9 @@ public class MEDITECHHandler implements MessageHandler {
 
         // MEDITECH sends one optional ZPD after PID. ZPD-3 applies to every order and result.
         var patient = msg.getRESPONSE().getPATIENT();
-        reportBlocked = patient.getNonStandardNames().contains("ZPD")
-                && "Y".equalsIgnoreCase(Terser.get((Segment) patient.get("ZPD"), 3, 0, 1, 1));
+        String indicator = patient.getNonStandardNames().contains("ZPD")
+                ? Terser.get((Segment) patient.get("ZPD"), 3, 0, 1, 1) : null;
+        reportBlocked = "Y".equals(indicator) || "y".equals(indicator);
     }
 
     protected Terser getTerser() {
