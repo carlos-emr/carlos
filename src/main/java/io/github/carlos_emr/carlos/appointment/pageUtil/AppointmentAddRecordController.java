@@ -172,6 +172,12 @@ public final class AppointmentAddRecordController extends PageSupport {
 
         int apptId;
         try (FormSubmissionGuard.Claim claim = attempt.claim()) {
+            // Replays above show the saved booking. A new booking needs a complete slot.
+            if (StringUtils.isBlank(a.getProviderNo()) || a.getAppointmentDate() == null
+                    || a.getStartTime() == null || a.getEndTime() == null) {
+                response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+                return NONE;
+            }
             String mcNumber = request.getParameter("appt_mc_number");
             // The appointment and its MC number commit together, so the claim learns whether
             // anything was stored and a failed booking can be retried from the same form.

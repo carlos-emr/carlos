@@ -13,6 +13,7 @@
 package io.github.carlos_emr.carlos.appointment.pageUtil;
 
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
 
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.OtherIdManager;
@@ -32,6 +33,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -130,6 +133,10 @@ class AppointmentAddRecordControllerSubmissionUnitTest extends CarlosUnitTestBas
 
     /** One POST of the Add Appointment form, as the browser sends it. */
     private String submit(String token) throws Exception {
+        return submit(token, form -> { });
+    }
+
+    private String submit(String token, Consumer<MockHttpServletRequest> change) throws Exception {
         request = new MockHttpServletRequest();
         request.setSession(session);
         request.setMethod("POST");
@@ -143,12 +150,66 @@ class AppointmentAddRecordControllerSubmissionUnitTest extends CarlosUnitTestBas
         if (token != null) {
             request.setParameter(FormSubmissionGuard.PARAMETER, token);
         }
+        change.accept(request);
         response = new MockHttpServletResponse();
         return newController(AppointmentAddRecordController.class).execute(request, response);
     }
 
     private String rendering() {
         return FormSubmissionGuard.issue(session, FormSubmissionGuard.Scope.APPOINTMENT_ADD, null);
+    }
+
+    @Test
+    void shouldRejectAnEmptyPost_beforeBooking() throws Exception {
+        assertThat(submit(null, MockHttpServletRequest::removeAllParameters)).isEqualTo(PageSupport.NONE);
+        assertNothingBooked();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"provider_no", "appointment_date", "start_time", "end_time"})
+    void shouldAllowCorrection_whenARequiredSlotFieldIsMissing(String field) throws Exception {
+        String token = rendering();
+
+        assertThat(submit(token, form -> form.removeParameter(field))).isEqualTo(PageSupport.NONE);
+        assertNothingBooked();
+
+        assertThat(submit(token)).isEqualTo(PageSupport.SUCCESS);
+        verify(appointments).persist(any(Appointment.class));
+        verify(events).appointmentCreated(any(), eq("501"), eq("999998"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"appointment_date", "start_time", "end_time"})
+    void shouldRefuseAValueThatCannotBeParsed_beforeBooking(String field) throws Exception {
+        assertThat(submit(null, form -> form.setParameter(field, "-1"))).isEqualTo(PageSupport.NONE);
+        assertNothingBooked();
+    }
+
+    @Test
+    void shouldRejectABlankProvider_beforeBooking() throws Exception {
+        assertThat(submit(null, form -> form.setParameter("provider_no", " "))).isEqualTo(PageSupport.NONE);
+        assertNothingBooked();
+    }
+
+    private void assertNothingBooked() {
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(request.getAttribute("success")).isNull();
+        assertThat(transactions.commits).isZero();
+        assertThat(transactions.rollbacks).isZero();
+        verify(appointments, never()).persist(any(Appointment.class));
+        verify(events, never()).appointmentCreated(any(), anyString(), anyString());
+        otherIds.verifyNoInteractions();
+    }
+
+    @Test
+    void shouldShowTheBooking_whenARepeatHasLostItsSlotFields() throws Exception {
+        String token = rendering();
+        assertThat(submit(token)).isEqualTo(PageSupport.SUCCESS);
+
+        assertThat(submit(token, form -> form.removeParameter("start_time"))).isEqualTo(PageSupport.SUCCESS);
+        assertThat(request.getAttribute("apptId")).isEqualTo(501);
+        verify(appointments).persist(any(Appointment.class));
+        verify(events).appointmentCreated(any(), eq("501"), eq("999998"));
     }
 
     @Test

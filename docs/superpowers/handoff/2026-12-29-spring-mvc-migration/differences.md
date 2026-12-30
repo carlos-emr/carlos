@@ -9,7 +9,7 @@ Every change that a clinic, an administrator or a developer can notice is writte
 
 **How a number becomes a row there.** While a module is worked on, its differences have numbers of their own, such as `rx-1`, in `differences/<module>.md` and in `tables/later/<module>.tsv` (the
 comparison of both versions reads them there). When the module is merged, each entry that somebody can notice becomes a row of the page with the next free number; an entry that
-nobody can notice gets none. The rows are renumbered once, at the end. The older numbers with D come from one common list; the next free one is D150.
+nobody can notice gets none. The rows are renumbered once, at the end. The older numbers with D come from one common list; the next free one is D151.
 
 ## Numbers that are rows already (D-number → row)
 
@@ -151,6 +151,10 @@ D148. Submitting a new patient without a first name, last name or sex could leav
 ## eForm group names and counts
 
 D149. A pasted blank name could create an unusable group and a long name could fail during storage. The page and the server now reject blank names and names longer than 20 Unicode code points. Names containing text keep their exact spelling and spacing. Submitting the same group again reuses its marker and extra markers no longer inflate membership counts. `AddGroupControllerUnitTest`, `EFormGroupDaoIntegrationTest`, `EFormGroupMembershipUnitTest` and `scripts/admin-panel-request-failure.test.js` cover these changes.
+
+## Booking an appointment
+
+D150. An incomplete appointment could reach the database and produce a server error. For a new booking a blank provider or a missing or unreadable date, start time or end time now gives 400 before saving. The same form can be corrected. Repeating a completed submission still shows the saved booking. `AppointmentAddRecordControllerSubmissionUnitTest` covers each case.
 
 ## Test fixtures
 
