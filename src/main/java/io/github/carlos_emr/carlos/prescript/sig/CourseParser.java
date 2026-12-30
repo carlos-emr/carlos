@@ -212,9 +212,10 @@ final class CourseParser {
      * supply, as in {@code dispense 7 days at a time}, is no length.
      *
      * @param i int position after {@code mitte} or {@code dispense}
+     * @param scheduledMitte whether a dose schedule precedes this explicit Mitte instruction
      * @return PhraseMatch the length, or {@code null}
      */
-    PhraseMatch<Course> supplied(int i) {
+    PhraseMatch<Course> supplied(int i, boolean scheduledMitte) {
         int at = tokens.is(i, "for", "x") ? i + 1 : i;
         // "a 3 month supply"
         at = tokens.is(at, "a", "another") && tokens.isNumber(at + 1) ? at + 1 : at;
@@ -222,6 +223,13 @@ final class CourseParser {
         found = found == null ? length(at, true) : found;
         if (found == null) {
             return null;
+        }
+        if (scheduledMitte && tokens.is(found.next() - 1, "day", "days", "d")) {
+            int atInterval = tokens.is(found.next(), ",") ? found.next() + 1 : found.next();
+            if (isReleaseInterval(atInterval)) {
+                // "mitte 30 days q28 days" supplies 30 days. Keep the release interval in the written SIG.
+                return new PhraseMatch<>(found.phrase(), atInterval + 3);
+            }
         }
         int after = tokens.skip(found.next(), "with", "and", "no");
         boolean refills = tokens.is(tokens.isNumber(after)
@@ -231,6 +239,12 @@ final class CourseParser {
                 && !tokens.is(found.next(), "at", "each", "per", "every", "or", "to", "-");
         return named || refills || tokens.isEnd(found.next()) || tokens.is(found.next(), ".", ",", ";", ")", "\n")
                 ? found : null;
+    }
+
+    private boolean isReleaseInterval(int i) {
+        return tokens.is(i, "q") && tokens.isNumber(i + 1) && tokens.at(i + 1).wholeValue() > 0
+                && tokens.is(i + 2, "day", "days", "d")
+                && (tokens.isEnd(i + 3) || tokens.endsSentence(i + 3) || tokens.is(i + 3, ",", ")"));
     }
 
     /**

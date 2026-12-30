@@ -116,6 +116,7 @@ class AddPreventionDataDisambiguateJspIntegrationTest {
     private static final String PAGE = "/WEB-INF/jsp/prevention/AddPreventionDataDisambiguate.jsp";
     private static final String ADD = "/WEB-INF/jsp/prevention/AddPreventionData.jsp";
     private static final String REVIEW = "/WEB-INF/jsp/prevention/review.jsp";
+    private static final String CLOSE = "/WEB-INF/jsp/prevention/close.jsp";
     private static final int MARKUP_PATIENT = 1001;
     private static final int ACCENTED_PATIENT = 1002;
     private static final int CHART_PATIENT = 1003;
@@ -215,7 +216,7 @@ class AddPreventionDataDisambiguateJspIntegrationTest {
                 .jsp(PAGE)
                 .jsp(ADD)
                 .jsp(INDEX)
-                .jsp(REVIEW)
+                .jsp(REVIEW, CLOSE)
                 .bean(ProviderDao.class, mock(ProviderDao.class))
                 .bean(DHIRSubmissionManager.class, mock(DHIRSubmissionManager.class))
                 .bean(UserPropertyDAO.class, mock(UserPropertyDAO.class))
@@ -344,6 +345,22 @@ class AddPreventionDataDisambiguateJspIntegrationTest {
         } finally {
             if (old == null) properties.remove("dhir.enabled");
             else properties.setProperty("dhir.enabled", old);
+        }
+    }
+
+    @Test
+    void shouldReportTheSameLocalCompletion_whenClosingOrReviewingForDhir() throws Exception {
+        String patient = String.valueOf(ACCENTED_PATIENT);
+        for (String page : List.of(CLOSE, REVIEW)) {
+            Document html = server.request(page).header("Accept-Language", "en").render(request -> {
+                signIn(request);
+                request.setAttribute("bundle", new Bundle());
+                request.setAttribute("demographicNo", patient);
+                request.setAttribute("completedPrevention", Map.of(
+                        "patient", patient, "provider", "99", "type", "Inf", "date", "2026-10-03"));
+            }).assertOk().document();
+            assertThat(html.select("script[data-patient=" + patient + "][data-provider=99][data-type=Inf]"
+                    + "[data-date=2026-10-03][data-completed=Completed]")).as(page).hasSize(1);
         }
     }
 

@@ -60,6 +60,7 @@
 
 </head>
 <body onload="closeWin();">
+<%@ include file="flowsheetCompletion.jspf" %>
 Click to
 <a href="javascript: function myFunction() {return false; }"
    onclick="window.close();">Close</a>

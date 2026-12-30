@@ -5,7 +5,8 @@
 
 # Demo data files
 
-Clinical files about test patients, for the development database and for the optional demo data of the Debian package.
+These test documents serve the legacy development profile and the BC Debian demo.
+The [Ontario practice](../../../docs/ontario-demo.md) generates its own reports.
 
 - `documents/` holds lab report PDFs. A PDF cannot carry a comment header, so their notice is here:
   Copyright (c) 2025. Magenta Health. All Rights Reserved. GPL-3.0-or-later.
@@ -23,4 +24,4 @@ letters, logos, accreditation marks and signatures:
 | `TEST__TEST6_LabReport.pdf` | BC Cancer |
 | `TESTPAT-FN-ONE__TESTPAT-LN-REFERRAL_LabReport.pdf` | BC Cancer |
 
-`seed_data.sh` copies the files in both folders into the document directory, so keep notes like this one outside them.
+In the legacy profile, `seed_data.sh` copies the files in both folders into the document directory, so keep notes like this one outside them.

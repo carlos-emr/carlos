@@ -81,6 +81,46 @@ class StagedSigStateMachineUnitTest {
     }
 
     @Test
+    void shouldKeepTheTimeBasedMitte_whenRenewingWithADailyRange() {
+        Prescription renewal = newTabletCard("PERCOCET", "5 mg/325 mg", null);
+        renewal.setSpecial("Percocet 1 tab po 6 times per day - may release today");
+        renewal.setQuantity("7");
+        renewal.setUnitName("days");
+        renewal.markIssuedRenewal();
+        editDirections(renewal, "Percocet 1-2 tab po q4 times per day mitte 7 days");
+
+        assertThat(renewal.getFrequencyCode()).isEqualTo("QID");
+        assertThat(renewal.getDispenseQuantityText()).isEqualTo("7 days");
+        assertThat(renewal.getDuration()).isEqualTo("7");
+        assertThat(renewal.getTakeMin()).isEqualTo(1);
+        assertThat(renewal.getTakeMax()).isEqualTo(2);
+    }
+
+    @Test
+    void shouldReplaceTheCarriedCountButRespectAManualCount_whenMitteHasAReleaseInterval() {
+        String written = "Percocet 1 tab po 4 times per day, mitte 30 days q28 days";
+        Prescription renewal = newTabletCard("PERCOCET", "5 mg/325 mg", null);
+        renewal.setSpecial("Percocet 1-2 tab po q6times per day prn");
+        renewal.setQuantity("240");
+        renewal.markIssuedRenewal();
+        editDirections(renewal, written);
+
+        assertThat(renewal.getSpecial()).isEqualTo(written);
+        assertThat(renewal.getFrequencyCode()).isEqualTo("QID");
+        assertThat(renewal.getPrn()).isFalse();
+        assertThat(renewal.getDispenseQuantityText()).isEqualTo("120");
+        assertThat(renewal.getDuration()).isEqualTo("30");
+        assertThat(renewal.isDurationEstimatedFromQuantity()).isFalse();
+        assertThat(StagedSigNoticeFormatter.notice(renewal, request)).isEqualTo("Quantity updated (was 240).");
+
+        editQuantity(renewal, "150");
+        editDirections(renewal, written + ".");
+        assertThat(renewal.getDispenseQuantityText()).isEqualTo("150");
+        assertThat(renewal.getDuration()).isEqualTo("30");
+        assertThat(StagedSigNoticeFormatter.notice(renewal, request)).contains("120");
+    }
+
+    @Test
     void shouldEnforceNewCardQuantityOwnershipInvariants_acrossDirectionsAndQuantityEdits() {
         Prescription card = newTabletCard("METFORMIN", "500 mg", "30");
         assertThat(card.getStagedSig().quantityOrigin()).isEqualTo(QuantityOrigin.DEFAULT);

@@ -32,6 +32,62 @@ import static org.assertj.core.api.Assertions.assertThat;
 class SigInterpretationUnitTest {
 
     @Test
+    void shouldUseTheExplicitDailyCount_whenTimesHasALeadingQ() {
+        for (String frequency : new String[]{"q4 times per day", "q4times per day", "Q4 TIMES DAILY", "q 4 times a day"}) {
+            ParsedSig answer = SigParser.parse("Percocet 1-2 tab po " + frequency + " mitte 7 days", ProductContext.EMPTY);
+            assertThat(answer.frequencyCode()).as(frequency).isEqualTo("QID");
+            assertThat(answer.suggestedQuantity()).isEqualTo(56);
+            assertThat(answer.quantityKind()).isEqualTo(ParsedSig.QuantityKind.BOUND);
+            assertThat(answer.prn()).isFalse();
+        }
+        ParsedSig prn = SigParser.parse("Percocet 1-2 tab po q6times per day prn", ProductContext.EMPTY);
+        assertThat(prn.frequencyCode()).isEqualTo("6 times daily");
+        assertThat(prn.prn()).isTrue();
+        assertThat(prn.suggestedQuantityText()).isEmpty();
+        assertThat(prn.unreadText()).isEmpty();
+        ParsedSig capped = SigParser.parse("1 tab q6times per day prn, max 3 tabs per day x 10 days", ProductContext.EMPTY);
+        assertThat(capped.suggestedQuantity()).isEqualTo(30);
+        assertThat(capped.atMost()).isTrue();
+    }
+
+    @Test
+    void shouldKeepHoursAndUnqualifiedQDistinctFromDailyCounts() {
+        String dose = "1-2 tab po ";
+        for (String frequency : new String[]{"q4", "q4 times", "q4 times per week", "q4h 4 times per day", "q0 times per day"}) {
+            assertThat(SigParser.parse(dose + frequency + " mitte 7 days", ProductContext.EMPTY)
+                    .suggestedQuantityText()).as(frequency).isEmpty();
+        }
+        ParsedSig hourly = SigParser.parse(dose + "q4h mitte 7 days", ProductContext.EMPTY);
+        assertThat(hourly.frequencyCode()).isEqualToIgnoringCase("Q4H");
+        assertThat(hourly.suggestedQuantity()).isEqualTo(84);
+    }
+
+    @Test
+    void shouldCountOneMitteSupply_whenAnIntervalFollowsTheSupplyLength() {
+        String sig = "Percocet 1 tab po 4 times per day, mitte 30 days";
+        for (String suffix : new String[]{" q28 days", ", q28 days", " Q28D.", " q 28 days", ""}) {
+            ParsedSig answer = SigParser.parse(sig + suffix, ProductContext.EMPTY);
+            assertThat(answer.suggestedQuantity()).as(suffix).isEqualTo(120);
+            assertThat(answer.duration()).isEqualTo("30");
+            assertThat(answer.durationSpecifiedByUser()).isTrue();
+            assertThat(answer.frequencyCode()).isEqualTo("QID");
+            assertThat(answer.skippedWords()).isEmpty();
+        }
+        ParsedSig cycle = SigParser.parse("1 tab BID x 21 days q28d", ProductContext.EMPTY);
+        assertThat(cycle.frequencyCode()).contains("21 days of 28");
+        assertThat(cycle.suggestedQuantity()).isEqualTo(42);
+    }
+
+    @Test
+    void shouldRequireAnIndependentScheduleAndOneSupply_whenReadingAReleaseInterval() {
+        for (String sig : new String[]{"1 tab mitte 30 days q28 days", "1 tab daily mitte 30 days q0 days",
+                "1 tab BID x 7 days then 1 tab mitte 30 days q28 days",
+                "1 tab BID x 7 days then 1 tab daily mitte 30 days q28 days"}) {
+            assertThat(SigParser.parse(sig, ProductContext.EMPTY).suggestedQuantityText()).as(sig).isEmpty();
+        }
+    }
+
+    @Test
     void shouldRetainTheCondition_whenItMovesAroundTheSameCourse() {
         String course = "prendre 1 comprimé le matin 1 comprimé le soir pendant 3 mois";
         String condition = "en cas d’angoisse";

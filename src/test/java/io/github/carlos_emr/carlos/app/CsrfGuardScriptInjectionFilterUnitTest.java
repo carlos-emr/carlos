@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.app;
 
+import io.github.carlos_emr.carlos.eform.util.EFormRendererRequestAuthorization;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.FilterChain;
@@ -270,6 +271,49 @@ class CsrfGuardScriptInjectionFilterUnitTest {
 
         assertThat(response.getContentAsString())
                 .isEqualTo("<html><body>" + "x".repeat(filler) + "ab" + SCRIPT + "</BODY></html>");
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(ints = {1, 2, 3, 4, 5, 6})
+    @DisplayName("should preserve every split of a mixed-case tag at the capture bound")
+    void shouldInjectOnce_whenClosingTagStraddlesCaptureLimit(int split) throws Exception {
+        for (String tag : List.of("</HeAd>", "</bOdY>")) {
+            MockHttpServletResponse response = new MockHttpServletResponse();
+            String prefix = "文".repeat(CsrfGuardScriptInjectionFilter.MAX_CAPTURE_CHARS - split);
+            withEnabledCsrfGuard(() -> filter.doFilter(largeForward(), response, (req, res) -> {
+                res.setContentType("text/html;charset=UTF-8");
+                var writer = res.getWriter();
+                writer.write(prefix);
+                writer.write(tag, 0, split);
+                for (int i = split; i < tag.length(); i++) {
+                    char[] slice = {'!', tag.charAt(i), '<'};
+                    writer.write(slice, 1, 1);
+                    slice[1] = '?';
+                    writer.flush();
+                }
+                writer.write("é &amp; 🩺</body>");
+            }));
+            assertThat(response.getContentAsString()).isEqualTo(prefix + SCRIPT + tag + "é &amp; 🩺</body>");
+        }
+    }
+
+    @Test
+    @DisplayName("should scan again from the first new character after a false partial closing tag")
+    void shouldFindAdjacentTag_whenHeldPrefixDoesNotMatch() throws Exception {
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        String filler = "x".repeat(CsrfGuardScriptInjectionFilter.MAX_CAPTURE_CHARS);
+        withEnabledCsrfGuard(() -> filter.doFilter(largeForward(), response, (req, res) -> {
+            res.setContentType("text/html;charset=UTF-8");
+            var writer = res.getWriter();
+            writer.write(filler);
+            writer.write("<div>".toCharArray());
+            writer.write("</bo");
+            writer.write("", 0, 0);
+            writer.flush();
+            writer.write("!</HEAD>!", 1, 3);
+            writer.write("EAD></body>");
+        }));
+        assertThat(response.getContentAsString()).isEqualTo(filler + "<div></bo" + SCRIPT + "</HEAD></body>");
     }
 
     @Test
@@ -569,6 +613,32 @@ class CsrfGuardScriptInjectionFilterUnitTest {
 
         verify(chain).doFilter(request, response);
         assertThat(response.getContentAsString()).doesNotContain("/csrfguard");
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"/oneId/logoutReturn", "/WEB-INF/jsp/login/oneIdLogoutReturn.jsp"})
+    @DisplayName("should leave the OneID logout return unchanged even if it contains a closing tag")
+    void shouldPreserveLogoutReturn_whenForwarded(String path) throws Exception {
+        var request = largeForward();
+        request.setServletPath(path);
+        assertUnmodifiedForward(request);
+    }
+
+    @Test
+    @DisplayName("should leave a forwarded renderer response unchanged")
+    void shouldPreserveRendererOutput_whenInjectionIsSuppressed() throws Exception {
+        var request = largeForward();
+        request.setAttribute(EFormRendererRequestAuthorization.SKIP_HTML_INJECTION_ATTRIBUTE, true);
+        assertUnmodifiedForward(request);
+    }
+
+    private void assertUnmodifiedForward(MockHttpServletRequest request) throws Exception {
+        var response = new MockHttpServletResponse();
+        withEnabledCsrfGuard(() -> filter.doFilter(request, response, (req, res) -> {
+            res.setContentType("text/html");
+            res.getWriter().write(PROVIDER_PAGE);
+        }));
+        assertThat(response.getContentAsString()).isEqualTo(PROVIDER_PAGE);
     }
 
     @Test

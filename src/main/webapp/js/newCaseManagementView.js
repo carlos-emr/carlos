@@ -424,6 +424,32 @@
         registerMeasurementWindow(measurementWindow);
     }
 
+    // Bind a new prevention to the exact chart editor that opened it. A named popup
+    // can be reused, and the clinician can change notes while the form is open.
+    var flowsheetPreventions = new WeakMap();
+    function registerFlowsheetPrevention(source, patient, type, label) {
+        flowsheetPreventions.delete(source);
+        var reference = heldNoteReference();
+        var editor = document.getElementById(caseNote);
+        if (!isExpectedMeasurementSource(source) || patient !== String(demographicNo)
+                || !editor || editor.readOnly || reference === null || !type || !label) return;
+        flowsheetPreventions.set(source, {editor: editor, reference: reference, type: type, label: label,
+            draftEditor: document.forms.caseManagementEntryForm.elements.encounterDraftEditor?.value});
+    }
+
+    function completeFlowsheetPrevention(source, saved) {
+        var target = flowsheetPreventions.get(source);
+        flowsheetPreventions.delete(source);
+        if (!target || saved.patient !== String(demographicNo) || saved.provider !== String(providerNo)
+                || saved.type !== target.type || !saved.date || heldNoteReference() !== target.reference
+                || document.forms.caseManagementEntryForm.elements.encounterDraftEditor?.value !== target.draftEditor) return;
+        var text = target.label + ' (' + saved.completed + ') ' + saved.date;
+        pasteToEncounterNote(text, target.editor, function (editor) {
+            editor.dispatchEvent(new Event('input', {bubbles: true}));
+            autoSave();
+        }, source);
+    }
+
     function measurementLoaded(name) {
         registerMeasurementWindow(openWindows[name]);
     }

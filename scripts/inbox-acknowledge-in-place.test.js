@@ -204,7 +204,7 @@ function setup(mode, items, shortPreview = false, hasMoreData = false, page = 1)
     HTMLFormElement: {prototype: {submit() { assert.equal(this, form); state.submits++; }}},
     filter: '', activeTypeFilter: null, ackToggleState: false,
     hasMoreData, isFetchingData: false, currentFetchRequest: null, rapidReviewState: false,
-    page, pageSize: 20, inboxSearchFormData: 'query.status=N', inboxContextPath: '/carlos',
+    page, pageSize: 20, listPageSize: 100, inboxSearchFormData: 'query.status=N', inboxContextPath: '/carlos',
     showInboxhubStats() {}, updateInboxhubListProgress() {},
     // The real one empties the screen through resetDataPageCount(); the bookkeeping half of
     // that reset is run here so a fetch has the same effect on the pending-advance state.

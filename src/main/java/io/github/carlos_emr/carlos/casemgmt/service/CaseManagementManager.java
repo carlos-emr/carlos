@@ -138,6 +138,9 @@ public interface CaseManagementManager {
 
     boolean canWriteIssue(LoggedInInfo actor, CaseManagementIssue issue, Integer programId);
 
+    /** For rendering one issue list only. Mutations must call canWriteIssue with the current issue. */
+    Set<Long> writableIssueIdsForDisplay(LoggedInInfo actor, Integer programId, List<CaseManagementIssue> issues);
+
     public List<CaseManagementIssue> getIssues(String demographic_no, List accessRight);
 
     public boolean inAccessRight(String right, String issueAccessType, List accessRight);

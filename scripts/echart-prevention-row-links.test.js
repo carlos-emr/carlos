@@ -34,15 +34,20 @@ test('the record needle matches the encoded edit handler the action emits for an
 const fs = require('node:fs');
 const vm = require('node:vm');
 const path = require('node:path');
-const closeSource = fs.readFileSync(path.join(__dirname,
-  '../src/main/webapp/WEB-INF/jsp/prevention/close.jsp'), 'utf8')
-  .match(/function closeWin\(\)[\s\S]*?(?=<\/script>)/)[0];
+const page = name => fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/prevention', name), 'utf8');
+const closeSource = page('close.jsp').match(/function closeWin\(\)[\s\S]*?(?=<\/script>)/)[0];
+const completionSource = page('flowsheetCompletion.jspf').match(/<script [^>]*>([\s\S]*?)<\/script>/)[1];
 
-function closePopup(opener, name = 'prevention42') {
+function showResult(opener, name = 'prevention42', dataset = {}, register = () => {}, result = 'close.jsp') {
   const calls = [];
   const self = { opener, name, close: () => calls.push('close'),
     setTimeout: (fn, delay) => { calls.push(delay); fn(); } };
-  vm.runInNewContext(closeSource + '\ncloseWin();', { self });
+  register(self);
+  assert.match(page(result), /<%@ include file="flowsheetCompletion.jspf" %>/);
+  if (dataset.patient) {
+    vm.runInNewContext(completionSource, { self, document: { currentScript: { dataset } } });
+  }
+  if (result === 'close.jsp') vm.runInNewContext(closeSource + '\ncloseWin();', { self });
   return calls;
 }
 
@@ -50,21 +55,79 @@ test('registered heading and row popups close without reloading an unsaved chart
   for (const name of ['prevention42', 'addPreventionData42']) {
     const opener = { reloadWindows: { [name]: '/panel' },
       location: { reload: () => assert.fail('must preserve unsaved chart') } };
-    assert.deepEqual(closePopup(opener, name), ['close']);
+    assert.deepEqual(showResult(opener, name), ['close']);
   }
 });
 
 test('an unregistered popup reloads its list even if another window is registered', () => {
   let reloaded = 0;
-  assert.deepEqual(closePopup({ reloadWindows: { otherWindow: '/panel' },
+  assert.deepEqual(showResult({ reloadWindows: { otherWindow: '/panel' },
     location: { reload: () => reloaded++ } }), ['close']);
   assert.equal(reloaded, 1);
 });
 
 test('standalone and closed parents are safe, while legacy refreshInfo remains supported', () => {
-  assert.deepEqual(closePopup(null), []);
-  assert.deepEqual(closePopup({ closed: true }), []);
+  assert.deepEqual(showResult(null), []);
+  assert.deepEqual(showResult({ closed: true }), []);
   let refreshed = 0;
-  assert.deepEqual(closePopup({ refreshInfo: () => refreshed++ }), [5000, 'close']);
+  assert.deepEqual(showResult({ refreshInfo: () => refreshed++ }), [5000, 'close']);
   assert.equal(refreshed, 1);
+});
+
+const chartSource = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/newCaseManagementView.js'), 'utf8');
+const preventionSource = chartSource.slice(chartSource.indexOf('var flowsheetPreventions ='),
+  chartSource.indexOf('function measurementLoaded('));
+const pasteSource = chartSource.slice(chartSource.indexOf('function pasteToEncounterNote('),
+  chartSource.indexOf('function writeToEncounterNote('));
+
+function deliver(record = {}, changeEditor = () => {}, result = 'close.jsp') {
+  const editor = {value: 'Initial note', dispatchEvent() {}};
+  const draft = [];
+  const chart = {
+    demographicNo: '42', providerNo: '99', caseNote: 'note', editor, noteId: '0', Event,
+    document: {getElementById: () => chart.editor,
+      forms: {caseManagementEntryForm: {elements: {encounterDraftEditor: {value: 'original.0'}}}}},
+    heldNoteReference: () => chart.noteId,
+    isExpectedMeasurementSource: source => source === chart.source,
+    noteInsertionHeld: () => false, holdNoteInsertion: () => false,
+    adjustCaseNote() {}, setCaretPosition() {}, autoSave: () => draft.push(chart.editor.value),
+  };
+  vm.runInNewContext(preventionSource + pasteSource, chart);
+  const sheet = {opener: chart, location: {reload() {}}};
+  const saved = {patient: '42', provider: '99', type: 'Inf', completed: 'Completed', date: '2026-10-03', ...record};
+  let popup;
+  const calls = showResult(sheet, 'addPreventionData', saved, source => {
+    popup = chart.source = source;
+    chart.registerFlowsheetPrevention(source, '42', 'Inf', 'Flu Vaccine');
+    changeEditor(chart);
+  }, result);
+  assert.deepEqual(calls, result === 'close.jsp' ? ['close'] : []);
+  const beforeRepeat = draft.slice();
+  chart.completeFlowsheetPrevention(popup, saved); // a repeated close callback
+  assert.deepEqual(draft, beforeRepeat, 'a repeated callback must not append to the note');
+  return {draft, original: editor.value, current: chart.editor.value};
+}
+
+test('a flowsheet completion appends once to the original draft before the sheet reloads', () => {
+  const expected = 'Initial note\nFlu Vaccine (Completed) 2026-10-03';
+  assert.deepEqual(deliver(), {draft: [expected], original: expected, current: expected});
+});
+
+test('Save & Submit delivers the local dose before any decision and leaves DHIR review open', () => {
+  const expected = 'Initial note\nFlu Vaccine (Completed) 2026-10-03';
+  assert.deepEqual(deliver({}, undefined, 'review.jsp'), {draft: [expected], original: expected, current: expected});
+});
+
+test('other patients, clinicians, prevention types and stale or read-only notes keep their text', () => {
+  const unchanged = {draft: [], original: 'Initial note', current: 'Initial note'};
+  for (const record of [{patient: '43'}, {provider: '100'}, {type: 'Pneu-P-23'}, {date: ''}]) {
+    assert.deepEqual(deliver(record), unchanged);
+  }
+  assert.deepEqual(deliver({}, chart => { chart.noteId = '7'; }), unchanged);
+  assert.deepEqual(deliver({}, chart => {
+    chart.document.forms.caseManagementEntryForm.elements.encounterDraftEditor.value = 'original.1';
+  }), unchanged);
+  assert.deepEqual(deliver({}, chart => { chart.editor.readOnly = true; }), unchanged);
+  assert.deepEqual(deliver({}, chart => { chart.editor = {value: 'Other note'}; }),
+    {...unchanged, current: 'Other note'});
 });

@@ -1,0 +1,10 @@
+# SPDX-FileCopyrightText: 2026 CARLOS Contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
+version = 1
+
+[[annotations]]
+# Match both the standalone filenames and the packaged Ontario artifacts.
+path = ["clinic.sql", "referrals.sql", "FAKE-*.pdf", "REUSE.toml",
+        "demo-additive-on.sql.gz", "demo-name-sanitization-on.sql", "documents-on/FAKE-*.pdf"]
+SPDX-FileCopyrightText = "2026 CARLOS Contributors"
+SPDX-License-Identifier = "AGPL-3.0-or-later"

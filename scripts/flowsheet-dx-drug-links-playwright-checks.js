@@ -12,14 +12,18 @@
  *   - a reload of that page shows the flowsheet again and saves nothing more;
  *   - linking the drug saves one flowsheet_drug row and comes back to the flowsheet, which shows it linked instead
  *     of offering it again;
+ *   - selected counts, date windows, Last Only and All apply to linked prescription dates (#7783);
  *   - LAST: the same drug clicked in a flowsheet opened before the link (a second window) comes back to the
  *     flowsheet and saves nothing more.
- * Fixtures: the owned FAKE- patient, with one active ICD-9 250 diagnosis and one current FAKE drug (ATC C10AA05),
+ * Fixtures: the owned FAKE- patient, with one active ICD-9 250 diagnosis and five FAKE courses (one current, ATC C10AA05),
  * both set-up rather than the behaviour under test. Every row the check writes or makes the application write is
  * keyed to that patient; cleanup deletes the patient's flowsheet_dx and flowsheet_drug rows, the diagnosis and the
- * drug, and asserts each is gone.
+ * courses, and asserts each is gone.
  */
+const assert = require('node:assert/strict');
 const h = require('./lib/playwright-harness');
+const { applyLimits } = require('./lib/flowsheet-review');
+const { clickAndAwaitReload } = require('./lib/playwright-ui');
 const { runWorkflow } = require('./lib/workflow-session');
 
 const TIMEOUT = 30000;
@@ -35,6 +39,7 @@ const STEP = {
   dx: 'linking the diagnosis saves it once and comes back to the flowsheet, showing it linked',
   reload: 'a reload of that page shows the flowsheet again and saves nothing more',
   drug: 'linking the drug saves it once and comes back to the flowsheet, showing it linked instead of offering it',
+  count: 'linked courses show the latest dates per selected count on screen and in print',
   repeat: 'the same drug clicked in a flowsheet opened before the link saves nothing more',
 };
 
@@ -79,11 +84,12 @@ async function workflow(s) {
       (SELECT COUNT(*) FROM flowsheet_drug WHERE demographic_no=${patient} AND flowsheet=${q(TEMPLATE)}
         AND atc_code=${q(ATC)}))`);
   let dxId = null;
-  let drugId = null;
+  const today = Date.parse(sql.value('SELECT CURDATE()'));
+  const dates = [0, 30, 60, 90, 120].map(days => new Date(today - days * 86400000).toISOString().slice(0, 10));
   s.cleanup(() => {
     sql.execute(`DELETE FROM flowsheet_dx WHERE demographic_no=${patient}; DELETE FROM flowsheet_drug WHERE demographic_no=${patient}`);
     if (dxId) sql.execute(`DELETE FROM dxresearch WHERE dxresearch_no=${dxId} AND demographic_no=${patient}`);
-    if (drugId) sql.execute(`DELETE FROM drugs WHERE drugid=${drugId} AND demographic_no=${patient}`);
+    sql.execute('DELETE FROM drugs WHERE demographic_no=? AND ATC=?', [patient, ATC]);
     h.assert(sql.value(`SELECT (SELECT COUNT(*) FROM flowsheet_dx WHERE demographic_no=${patient})
       + (SELECT COUNT(*) FROM flowsheet_drug WHERE demographic_no=${patient})
       + (SELECT COUNT(*) FROM dxresearch WHERE demographic_no=${patient})
@@ -92,11 +98,14 @@ async function workflow(s) {
   dxId = sql.value(`INSERT INTO dxresearch (demographic_no,start_date,update_date,status,dxresearch_code,coding_system,association,providerNo)
     VALUES (${patient},CURDATE(),NOW(),'A',${q(DX_CODE)},${q(DX_SYSTEM)},0,${q(provider)}); SELECT LAST_INSERT_ID()`);
   h.assert(/^[1-9]\d*$/.test(dxId), 'The diagnosis fixture was not created');
-  drugId = sql.value(`INSERT INTO drugs (provider_no,demographic_no,rx_date,end_date,written_date,customName,special,archived,
-      archived_reason,create_date,position,lastUpdateDate,dispenseInternal,quantity,duration,durunit,freqcode,ATC)
-    VALUES (${q(provider)},${patient},CURDATE(),DATE_ADD(CURDATE(),INTERVAL 30 DAY),CURDATE(),'FAKE atorvastatin',
-      'FAKE atorvastatin 20 mg OD',0,'',NOW(),1,NOW(),0,'30','30','D','OD',${q(ATC)}); SELECT LAST_INSERT_ID()`);
-  h.assert(/^[1-9]\d*$/.test(drugId), 'The drug fixture was not created');
+  // Reverse the positions so the medication list starts with the oldest prescription.
+  sql.transaction(dates.map((date, i) => ({
+    query: `INSERT INTO drugs (provider_no,demographic_no,rx_date,end_date,written_date,BN,GN,special,archived,
+        archived_reason,create_date,position,lastUpdateDate,dispenseInternal,quantity,duration,durunit,freqcode,ATC)
+      VALUES (?,?,?,DATE_ADD(?,INTERVAL 29 DAY),?,'FAKE atorvastatin','Atorvastatin',
+        'FAKE atorvastatin 20 mg OD',0,'',NOW(),?,NOW(),0,'30','30','D','OD',?)`,
+    parameters: [provider, patient, date, date, date, dates.length - i, ATC],
+  })));
 
   let flowsheet;
   await s.step(STEP.offered, async () => {
@@ -139,6 +148,31 @@ async function workflow(s) {
     h.assert(await drugLink(flowsheet).count() === 0, 'The linked drug is still offered as a link');
     h.assert(await flowsheet.locator('#rxFullListing span[style*="yellow"]').count() === 1,
       'The flowsheet does not show the drug as linked');
+  });
+
+  await s.step(STEP.count, async () => {
+    const rows = flowsheet.locator('.preventionSection').filter({
+      has: flowsheet.locator('.headPrevention').getByText('Atorvastatin', { exact: true }),
+    }).locator('.preventionProcedure:visible');
+    async function expectDates(expected) {
+      for (const media of ['screen', 'print']) {
+        await flowsheet.emulateMedia({ media });
+        const shown = (await rows.allInnerTexts()).map(row => row.split('Date:').at(-1).trim());
+        assert.deepEqual(shown, expected, media + ' linked prescription dates');
+      }
+      await flowsheet.emulateMedia({ media: 'screen' });
+    }
+    await expectDates([...dates].reverse());
+    for (const count of [1, 2, 3]) {
+      await applyLimits(flowsheet, { count });
+      await expectDates(dates.slice(0, count));
+    }
+    await applyLimits(flowsheet, { count: 2, start: dates[3], end: dates[1] });
+    await expectDates(dates.slice(1, 3));
+    await clickAndAwaitReload(flowsheet, flowsheet.getByRole('link', { name: 'Last Only', exact: true }));
+    await expectDates(dates.slice(0, 1));
+    await clickAndAwaitReload(flowsheet, flowsheet.getByRole('link', { name: 'All', exact: true }));
+    await expectDates([...dates].reverse());
   });
 
   await s.step(STEP.repeat, async () => {

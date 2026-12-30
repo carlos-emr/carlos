@@ -133,6 +133,7 @@ class LabDataControllerUnitTest extends CarlosUnitTestBase {
     void shouldExcludeReportWhenOneStoredPatientIsLockedOrTheDisplayedPatientIsMissing() {
         var links = createAndRegisterMock(PatientLabRoutingDao.class);
         var security = createAndRegisterMock(SecurityInfoManager.class);
+        when(security.readOnlySnapshot(any(), any())).thenCallRealMethod();
         var actor = mock(io.github.carlos_emr.carlos.utility.LoggedInInfo.class);
         when(security.hasPrivilegeReadOnly(actor, "_lab", "r", null)).thenReturn(true);
         when(security.hasPrivilegeReadOnly(actor, "_lab", "r", "42")).thenReturn(true);
@@ -171,6 +172,7 @@ class LabDataControllerUnitTest extends CarlosUnitTestBase {
         createAndRegisterMock(ProviderLabRoutingDao.class);
         createAndRegisterMock(QueueDocumentLinkDao.class);
         var security = createAndRegisterMock(SecurityInfoManager.class);
+        when(security.readOnlySnapshot(any(), any())).thenCallRealMethod();
         var actor = mock(io.github.carlos_emr.carlos.utility.LoggedInInfo.class);
         when(security.hasPrivilegeReadOnly(actor, "_lab", "r", null)).thenReturn(true);
         LabResultData first = report("10", "Patient A", "N");
@@ -367,6 +369,7 @@ class LabDataControllerUnitTest extends CarlosUnitTestBase {
         createAndRegisterMock(ProviderLabRoutingDao.class);
         createAndRegisterMock(QueueDocumentLinkDao.class);
         var security = createAndRegisterMock(SecurityInfoManager.class);
+        when(security.readOnlySnapshot(any(), any())).thenCallRealMethod();
         when(security.hasPrivilegeReadOnly(any(), eq("_edoc"), eq("r"), isNull())).thenReturn(true);
         var reader = createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.DocumentDao.class);
         var stored = new io.github.carlos_emr.carlos.commn.model.Document(99);

@@ -1908,13 +1908,35 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
     @Override
     public boolean canWriteIssue(LoggedInInfo actor, CaseManagementIssue issue, Integer programId) {
         if (actor == null || StringUtils.isBlank(actor.getLoggedInProviderNo())) return false;
-        var settings = CarlosProperties.getInstance();
-        if (settings.isProgramsEnabled()) {
+        if (CarlosProperties.getInstance().isProgramsEnabled()) {
             return programId != null && issue.isWriteAccess(actor.getLoggedInProviderNo(), programId);
         }
-        String roleName = issue.getIssue() == null ? null : issue.getIssue().getRole();
-        return !StringUtils.isBlank(roleName) && clinicIssueRoles(actor.getLoggedInProviderNo(), false)
-                .stream().anyMatch(role -> com.google.common.base.Ascii.equalsIgnoreCase(role.getName(), roleName));
+        return hasClinicWriteRole(issue, clinicIssueRoles(actor.getLoggedInProviderNo(), false));
+    }
+
+    private static boolean hasClinicWriteRole(CaseManagementIssue issue, List<Secrole> writable) {
+        String name = issue.getIssue() == null ? null : issue.getIssue().getRole();
+        return !StringUtils.isBlank(name) && writable.stream()
+                .anyMatch(role -> com.google.common.base.Ascii.equalsIgnoreCase(role.getName(), name));
+    }
+
+    @Override
+    public Set<Long> writableIssueIdsForDisplay(LoggedInInfo actor, Integer programId, List<CaseManagementIssue> issues) {
+        if (actor == null || StringUtils.isBlank(actor.getLoggedInProviderNo()) || issues.isEmpty()) return Set.of();
+        String providerNo = actor.getLoggedInProviderNo();
+        boolean programs = CarlosProperties.getInstance().isProgramsEnabled();
+        if (programs && programId == null) return Set.of();
+        List<Secrole> writable = programs ? List.of() : clinicIssueRoles(providerNo, false);
+        // Resolve each role inside this transaction. Only display hints leave the service.
+        Map<String, Boolean> byRole = new HashMap<>();
+        Set<Long> ids = new HashSet<>();
+        for (CaseManagementIssue issue : issues) {
+            if (issue.getId() == null || issue.getIssue() == null) continue;
+            boolean allowed = byRole.computeIfAbsent(issue.getIssue().getRole(), role -> programs
+                    ? issue.isWriteAccess(providerNo, programId) : hasClinicWriteRole(issue, writable));
+            if (allowed) ids.add(issue.getId());
+        }
+        return ids;
     }
 
     private List<Secrole> clinicIssueRoles(String providerNo, boolean includeRead) {
@@ -1925,12 +1947,9 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
                         assignment.getRoleName() != null
                         && com.google.common.base.Ascii.equalsIgnoreCase(role.getName(), assignment.getRoleName())))
                 .toList();
-        return roles.stream().filter(role -> {
-            String target = com.google.common.base.Ascii.toLowerCase(role.getName()) + ISSUES_SUFFIX;
-            return actorRoles.contains(role) || actorRoles.stream().anyMatch(actor ->
-                    roleProgramAccessDAO.hasAccess(WRITE_PREFIX + target, actor.getId())
-                    || (includeRead && roleProgramAccessDAO.hasAccess("read " + target, actor.getId())));
-        }).toList();
+        Set<Long> granted = roleProgramAccessDAO.findIssueRolesGrantedTo(
+                actorRoles.stream().map(Secrole::getId).toList(), includeRead);
+        return roles.stream().filter(role -> actorRoles.contains(role) || granted.contains(role.getId())).toList();
     }
 
     private static List<CaseManagementIssue> issuesFacilityFiltering(List<CaseManagementIssue> issues) {

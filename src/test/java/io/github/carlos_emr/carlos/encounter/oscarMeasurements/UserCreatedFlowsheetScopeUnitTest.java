@@ -78,9 +78,11 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
 import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
@@ -1006,5 +1008,19 @@ class UserCreatedFlowsheetScopeUnitTest extends CarlosUnitTestBase {
                         || FlowSheetUserCreated.isProviderScope(scope) && FlowSheetUserCreated.isProviderScope(row.getScope()))
                 .filter(row -> Objects.equals(owner.apply(row), wanted) && value.equals(column.apply(row)))
                 .findFirst().orElse(null);
+    }
+
+    @Test
+    void shouldLoadAgainOnFirstChart_whenTheStartupAttemptThrows() {
+        var config = spy(configuration);
+        doThrow(new IllegalStateException("synthetic preload failure")).doCallRealMethod().when(config).loadFlowsheets();
+        var previous = MeasurementTemplateFlowSheetConfig.INSTANCE.getAndSet(config);
+        try {
+            assertThatThrownBy(MeasurementTemplateFlowSheetConfig::getInstance).isInstanceOf(IllegalStateException.class);
+            assertThat(MeasurementTemplateFlowSheetConfig.getInstance().getFlowSheet("builtin").getMeasurementList())
+                    .containsExactly("WT", "BP");
+        } finally {
+            MeasurementTemplateFlowSheetConfig.INSTANCE.set(previous);
+        }
     }
 }

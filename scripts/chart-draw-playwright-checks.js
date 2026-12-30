@@ -342,6 +342,51 @@ function checkFixture(fixture, result) {
     charts.slice(0, -1).forEach(chart => assert.ok(!chart.legend || chart.legend.length === 0, `${name}: only the bottom panel has a legend`));
 }
 
+// #7782: the medication panel reduces the shared date margins to 5%. Measure the ink in the
+// PNG source canvas, since a correct label string can still be clipped at either plot edge.
+async function checkLabLabelEdges(page, screenshotDirectory) {
+    const fixture = JSON.parse(fs.readFileSync(path.join(FIXTURES, 'actualLab-plusmeds.json'), 'utf8'));
+    await page.setViewportSize({ width: fixture.width, height: fixture.height });
+    const [line, range] = fixture.input.datasets;
+    const data = [{ x: Date.UTC(2026, 8, 3, 9), y: 0.42, labelDate: '2026.09.03 09:00' },
+        { x: Date.UTC(2026, 8, 30, 16, 30), y: 0.52, labelDate: '2026.09.30 16:30' }];
+    const lab = { ...fixture.input, timeZone: 'UTC', yLabel: 'L/L', medicationPanel: false, medications: [],
+        datasets: [{ ...line, label: 'HEMATOCRIT', data },
+            { ...range, data: data.map(({ x }) => ({ x, low: 0.36, high: 0.46 })) }] };
+    const inkWidths = () => page.evaluate(() => {
+        const chart = Chart.getChart(document.querySelector('canvas'));
+        const { left, right } = chart.chartArea;
+        // The two labels are on separate rows. Only label ink is black within the plot.
+        return chart.carlosItemLabels.map(({ y, fontSize }) => {
+            const { data, width } = chart.ctx.getImageData(Math.ceil(left) + 1, Math.floor(y) - fontSize - 3,
+                Math.floor(right) - Math.ceil(left) - 2, fontSize + 4);
+            let first = width, last = -1;
+            for (let i = 0; i < data.length; i += 4) {
+                if (Math.max(data[i], data[i + 1], data[i + 2]) >= 128) continue;
+                const x = (i / 4) % width;
+                first = Math.min(first, x);
+                last = Math.max(last, x);
+            }
+            return last - first + 1;
+        });
+    });
+    await draw(page, lab, fixture.width, fixture.height);
+    const full = await inkWidths();
+    assert.equal(full.length, 2);
+    assert.ok(full.every(width => width > 100), 'both complete date and value labels are visible without medication');
+    const day = Date.UTC(2026, 8, 14);
+    const combined = await draw(page, { ...lab, medicationPanel: true,
+        medications: [{ name: 'One-day example', start: day, end: day }] }, fixture.width, fixture.height);
+    if (screenshotDirectory) await page.screenshot({ path: buildArtifactPath(screenshotDirectory, 'lab-label-edges') });
+    const [plot, meds] = combined.charts;
+    assert.equal(plot.x.min, meds.x.min);
+    assert.equal(plot.x.max, meds.x.max);
+    assert.deepEqual(plot.itemLabels.map(label => label.text), ['2026.09.03 09:00  0.42', '2026.09.30 16:30  0.52']);
+    const visible = await inkWidths();
+    full.forEach((width, index) => assert.ok(Math.abs(visible[index] - width) <= 2,
+        `lab label ${index} retains its full width with medication (${visible[index]} vs ${width} pixels)`));
+}
+
 async function main() {
     let browser;
     try {
@@ -377,6 +422,8 @@ async function main() {
             }
             assert.deepEqual(errors, [], `${fixture.name}: page errors`);
         }
+
+        await checkLabLabelEdges(page, screenshotDirectory);
 
         const frenchInput = JSON.parse(fs.readFileSync(path.join(__dirname,
             'fixtures/chart/french-date-ticks.json'), 'utf8'));

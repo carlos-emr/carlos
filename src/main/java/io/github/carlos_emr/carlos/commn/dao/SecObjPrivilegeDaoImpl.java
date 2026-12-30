@@ -47,6 +47,8 @@ import org.springframework.cache.CacheManager;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.interceptor.SimpleKey;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 @Repository
 @SuppressWarnings("unchecked")
@@ -154,6 +156,7 @@ public class SecObjPrivilegeDaoImpl extends AbstractDaoImpl<SecObjPrivilege> imp
     }
 
     @Override
+    @Transactional(propagation = Propagation.SUPPORTS)
     public List<SecObjPrivilege> findByObjectNames(Collection<String> objectNames) {
         if (objectNames == null || objectNames.isEmpty()) {
             return Collections.emptyList();

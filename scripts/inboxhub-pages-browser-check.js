@@ -244,7 +244,7 @@ async function check() {
         // more acknowledgements before the first repair returns and verify every ID.
         const result = await tab.evaluate(() => {
             toggleRapidReview(false);
-            const sizes = {HL7: 100, DOC: 20, HRM: 20};
+            const sizes = {HL7: 100, DOC: 100, HRM: 100};
             const sources = Object.entries(sizes).map(([type, size]) => ({
                 type, size, items: Array.from({length: size * 2 + 2}, (_, i) => i + 1),
             }));
@@ -268,12 +268,14 @@ async function check() {
             last().send(render(3));
             return {
                 pages: repairs.map(r => r.number),
-                shifted: ['HL7_201', 'DOC_41', 'HRM_41'].every(key => boundary.includes(key)),
+                sizes: repairs.map(r => Number(r.params.get('pageSize'))),
+                shifted: ['HL7_201', 'DOC_201', 'HRM_201'].every(key => boundary.includes(key)),
                 actual: ids().sort(),
                 expected: sources.flatMap(({type, items}) => items.map(id => type + '_' + id)).sort(),
             };
         });
         assert.deepEqual(result.pages, [2, 2, 2]);
+        assert.deepEqual(result.sizes, [100, 100, 100]);
         assert.equal(result.shifted, true);
         assert.deepEqual(result.actual, result.expected);
 
@@ -314,7 +316,7 @@ async function check() {
 
         // The logged-in provider acknowledges a report that is still NEW for the
         // selected provider. Exercise both the broadcast and an eager opener.
-        for (const [type, size] of [['HL7', 100], ['DOC', 20], ['HRM', 20]]) {
+        for (const [type, size] of [['HL7', 100], ['DOC', 100], ['HRM', 100]]) {
             for (const count of [0, 1]) {
                 const restored = await tab.evaluate(({type, size, count}) => {
                     const results = Array.from({length: size}, (_, i) => row(type, i + 1)).join('');

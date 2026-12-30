@@ -26,6 +26,7 @@ import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.SecObjPrivilege;
 import io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey;
+import io.github.carlos_emr.carlos.inboxhub.inboxdata.InboxPatientFilter;
 import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
 import io.github.carlos_emr.carlos.lab.service.LabPatientAccess;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManagerImpl;
@@ -134,8 +135,45 @@ public class PatientLabRoutingDaoIntegrationTest extends CarlosTestBase {
                 var visible = LabPatientAccess.visibleResults(page, security, patientLabRoutingDao, login);
                 assertThat(visible).containsExactlyElementsOf(page.subList(1, size));
                 assertThat(visible).allMatch(LabResultData::isMatchedToPatient);
-                // One role read, one policy read and one routing query at either chart size.
-                assertThat(stats.getPrepareStatementCount() - before).isLessThanOrEqualTo(3L);
+                // Routing, provider/role name collision check (#7751), active roles and policy rows.
+                assertThat(stats.getPrepareStatementCount() - before).isLessThanOrEqualTo(4L);
+            }
+        } finally {
+            stats.setStatisticsEnabled(enabled);
+        }
+    }
+
+    @Test
+    void shouldReadLabPermissionsOncePerWindow_whenTheInboxGrowsFromOneToOneHundredPatients() {
+        var login = new LoggedInInfo();
+        login.setLoggedInProvider(new Provider("999768"));
+        var security = new SecurityInfoManagerImpl();
+        applicationContext.getAutowireCapableBeanFactory().autowireBean(security);
+        var grant = new SecObjPrivilege();
+        grant.setId(new SecObjPrivilegePrimaryKey("999768", "_lab"));
+        grant.setPrivilege("r");
+        entityManager.persist(grant);
+        var ids = new ArrayList<Integer>();
+        for (int id = 84001; id <= 84100; id++) {
+            ids.add(id);
+            createRouting(id + 1000, id, "HL7");
+        }
+        entityManager.flush();
+        entityManager.clear();
+
+        var stats = entityManager.getEntityManagerFactory().unwrap(SessionFactory.class).getStatistics();
+        boolean enabled = stats.isStatisticsEnabled();
+        stats.setStatisticsEnabled(true);
+        try {
+            for (int size : List.of(1, 100)) {
+                var page = ids.subList(0, size);
+                var filter = new InboxPatientFilter(security, login, patientLabRoutingDao::findRoutesByLabNos,
+                        ignored -> List.of());
+                long before = stats.getPrepareStatementCount();
+                var visible = filter.prepareLabs(page);
+                assertThat(page).allMatch(id -> visible.test(id + 1000, id));
+                // One routing query, two identity queries and one batch of at most 301 object names.
+                assertThat(stats.getPrepareStatementCount() - before).isLessThanOrEqualTo(4L);
             }
         } finally {
             stats.setStatisticsEnabled(enabled);

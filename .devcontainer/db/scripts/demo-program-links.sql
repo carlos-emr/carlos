@@ -22,6 +22,20 @@
 -- table with these same rows first, so this file is a no-op there.
 -- ---------------------------------------------------------------------------
 
+-- The Ontario training program needs the physician role for the six
+-- synthetic clinicians and the existing carlosdoc account. Select by both
+-- number and synthetic identity so this is a no-op on the legacy/BC roster.
+INSERT INTO program_provider (program_id, provider_no, role_id, team_id)
+SELECT pr.id, p.provider_no, 1, NULL
+FROM provider p JOIN program pr ON pr.id = 10034
+WHERE (p.provider_no = '999998' OR
+       (p.provider_no IN ('810000','810001','810002','810003','810004','810005')
+        AND p.first_name = 'FAKE-River'))
+  AND EXISTS (SELECT 1 FROM provider WHERE provider_no='810000'
+              AND first_name='FAKE-River' AND last_name='FAKE-Cedar')
+  AND NOT EXISTS (SELECT 1 FROM program_provider x
+                  WHERE x.program_id = pr.id AND x.provider_no = p.provider_no);
+
 INSERT INTO program_provider (program_id, provider_no, role_id, team_id)
 SELECT pr.id, p.provider_no, m.role_id, NULL
 FROM (SELECT '999998' AS provider_no, 2 AS role_id

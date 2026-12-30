@@ -54,6 +54,7 @@ The modern test framework documentation has its own dedicated directory with com
 
 Key testing resources:
 
+- [eChart note body projection](echart-note-body-projection.md) — selected fields, paired HTTP measurements and the decision for #7771.
 - [Test-only release issue follow-up](ui-tests/test-only-release-issues.md) — per-ticket harness repairs, validation scope, and outstanding packaged acceptance for release 2026.08.
 - Modern Test Framework Guide (JUnit 5)
 - Test Writing Best Practices

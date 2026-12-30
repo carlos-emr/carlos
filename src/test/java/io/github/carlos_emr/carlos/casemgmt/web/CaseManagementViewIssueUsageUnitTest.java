@@ -63,8 +63,8 @@ class CaseManagementViewIssueUsageUnitTest extends CarlosUnitTestBase {
         var used = issue(92L, 7L);
         var unused = issue(91L, 8L);
         when(manager.getIssues(101, false)).thenReturn(List.of(used, unused, used));
-        when(manager.canWriteIssue(actor, used, 3)).thenReturn(writable);
-        when(manager.canWriteIssue(actor, unused, 3)).thenReturn(writable);
+        when(manager.writableIssueIdsForDisplay(actor, 3, List.of(used, unused, used)))
+                .thenReturn(writable ? Set.of(91L, 92L) : Set.of());
 
         var rows = new ArrayList<CheckBoxBean>();
         load(() -> loader.addLocalIssues(actor, provider, rows, 101, true, 3));
@@ -81,9 +81,8 @@ class CaseManagementViewIssueUsageUnitTest extends CarlosUnitTestBase {
         var unused = issue(91L, 8L);
         when(unused.isResolved()).thenReturn(true);
         when(manager.getIssues(101, null)).thenReturn(List.of(used, unused, used));
-        // In a program, the manager asks each issue for the signed-in provider's access.
-        when(manager.canWriteIssue(actor, used, 3)).thenCallRealMethod();
-        when(manager.canWriteIssue(actor, unused, 3)).thenCallRealMethod();
+        // The editor shares the chart loader. Resolve each distinct issue role once for this provider.
+        when(manager.writableIssueIdsForDisplay(actor, 3, List.of(used, unused, used))).thenCallRealMethod();
         when(used.isWriteAccess(provider, 3)).thenReturn(writable);
         when(unused.isWriteAccess(provider, 3)).thenReturn(writable);
 
@@ -92,16 +91,20 @@ class CaseManagementViewIssueUsageUnitTest extends CarlosUnitTestBase {
 
         assertRows(rows, used, unused, writable);
         assertThat(rows.get(1).getIssueDisplay().getResolved()).isEqualTo("resolved");
+        verify(manager).writableIssueIdsForDisplay(actor, 3, List.of(used, unused, used));
+        verify(used).isWriteAccess(provider, 3);
         verify(unused).isWriteAccess(provider, 3);
     }
 
     private CaseManagementIssue issue(long caseId, long catalogId) {
         var issue = new Issue();
         issue.setCode("FAKE-" + catalogId);
+        issue.setRole("FAKE-ROLE-" + catalogId);
         when(issues.getIssue(catalogId)).thenReturn(issue);
         var local = mock(CaseManagementIssue.class);
         when(local.getId()).thenReturn(caseId);
         when(local.getIssue_id()).thenReturn(catalogId);
+        when(local.getIssue()).thenReturn(issue);
         return local;
     }
 

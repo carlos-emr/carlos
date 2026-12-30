@@ -76,7 +76,7 @@ file is retained as documentation of what was dropped and why.
 - `database/mysql/updates/` — **frozen**, historical/reference only (see its `README.md`). A few
   entries are still applied for demo seeding (RTL eform) and read by regression tests.
 - `database/mysql/build-demo.sh` — the filter that trims the demo dataset to the live (pruned)
-  schema. Its output, the dev-only demo dataset `development.sql`, is written to (and lives at)
+  schema for BC and legacy regression tests. It writes `development.sql` to
   `.devcontainer/db/scripts/development.sql`, not under `database/mysql/`.
 - The legacy build files (`createdatabase_*.sh`, `oscarinit*.sql`, `oscardata*.sql`, `icd*.sql`,
   `measurementMapData.sql`, `caisi/initcaisi*.sql`, `olis/olisinit.sql`, `bc_*.sql`) and the old
@@ -86,6 +86,12 @@ Migrations are also copied onto the WAR classpath at `db/migration` (a build `<r
 `pom.xml`) so the boot-time gate can read them.
 
 ## Demo data and strict `sql_mode`
+
+New development databases and the opt-in Ontario Debian demo use the
+[Ontario training generator](ontario-demo.md). Both load charts first,
+apply the native Rich Text Letter updates, then save referrals. The older
+snapshot remains the source for the BC package and the explicit legacy
+development profile.
 
 The development database runs MariaDB's **default strict `sql_mode`**: the devcontainer `my.cnf` sets
 none. A value that does not fit its column (text for an `INT`, an over-long string, an invalid datetime)

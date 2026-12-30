@@ -499,8 +499,9 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
         var ids = Set.of(10, 11, 12, 13, 14, 15, 16, 17);
         when(messages.findTypesByIds(ids)).thenReturn(Map.of(
                 10, "CML", 11, "CLS", 12, "GDML", 13, "ExcellerisON", 14, "OLIS_HL7", 15, " ", 16, "MDS"));
+        when(infos.findLabIdsWithRelatedRows(any())).thenReturn(List.of(12, 13));
 
-        var versions = Hl7textResultsData.preloadListingVersions(ids);
+        var versions = Hl7textResultsData.preloadInboxVersions(ids);
         assertThat(versions.ordinary()).containsOnlyKeys(16);
         assertThat(versions.ordinaryIds(16)).containsExactly(16);
         assertThat(versions.specializedTypes()).containsExactlyInAnyOrderEntriesOf(Map.of(

@@ -105,6 +105,15 @@ echo 'Applying drugref2 schema patches...'
 $SQL drugref2 < /database/mysql/drugref/2026-04-19-drugref-tc-atc-f.sql
 
 # --- Development-only demo data (carlos only; never applied to a production database) ---
+profile=${CARLOS_DEMO_PROFILE:-ontario}
+case "$profile" in
+  ontario) echo 'Loading Ontario training charts...'
+           $SQL carlos < /training/clinic.sql ;;
+  legacy)  echo 'Loading the regression snapshot...' ;;
+  *) echo "Unknown CARLOS_DEMO_PROFILE: $profile" >&2; exit 1 ;;
+esac
+
+if [ "$profile" = legacy ]; then
 # development.sql is a full demo snapshot (truncate+reload) filtered to the live schema. It replaces
 # the baseline reference rows with the demo dataset (patients, appointments, notes, etc.).
 echo 'Loading demo data for development...'
@@ -145,15 +154,14 @@ done
 # demo-additive-exclude.txt drops the security tables, so Flyway rows stand.)
 echo 'Re-applying security-object migrations undone by the demo snapshot...'
 sh /scripts/reapply_security_migrations.sh "${MIG}" carlos -u root
+fi
 echo 'Restoring current Administration privileges...'
 $SQL carlos < /scripts/development_privileges.sql
 echo 'Seeding fake referral specialists and provider links...'
 $SQL carlos < /scripts/demo-provider-links.sql
-# Guarded no-ops here (development.sql truncate-reloads both tables with
-# these rows), kept for parity with the deb's carlos-ctl demo-data flow,
-# where the additive transform excludes the raw statements and these files
-# are the only source of the program-10034 enrolments and the ExternalNote
-# issue row. See scripts/demo-additive-exclude.txt (SPECIAL section).
+# Both installation paths add program memberships through guarded statements.
+# The legacy snapshot already contains its memberships. See the SPECIAL section
+# in scripts/demo-additive-exclude.txt for the tables excluded from bulk loads.
 $SQL carlos < /scripts/demo-program-links.sql
 $SQL carlos < /scripts/demo-issue-codes.sql
 $SQL carlos < /scripts/demo-specialists.sql
@@ -182,6 +190,10 @@ $SQL carlos < /database/mysql/updates/update-2026-06-29-rtl-attachment-route-fix
 # Without it the RTL falls back to the single shared stamp.png for every provider.
 echo 'Adding Rich Text Letter provider stamp fields...'
 $SQL carlos < /database/mysql/updates/update-2026-09-20-rtl-provider-stamp-fields.sql
+if [ "$profile" = ontario ]; then
+    echo 'Loading Ontario referrals against the installed eForms...'
+    $SQL carlos < /training/referrals.sql
+else
 # The snapshot's HRM rows name report files that never shipped, so every HRM
 # list is empty. Point one demographic-1 report at the fixture that
 # seed_data.sh copies into the document store (deb parity: carlos-ctl demo-data
@@ -205,6 +217,7 @@ $SQL carlos < /database/mysql/migration/common/V1.0.59.79__migrate_facility_flag
 # equivalent: demo-additive-exclude.txt drops `clinic`, so the Flyway value stands there.)
 echo 'Renaming the demo clinic away from the upstream placeholder...'
 $SQL carlos -e "UPDATE clinic SET clinic_name = 'CARLOS Demo Clinic' WHERE TRIM(clinic_name) IN ('MHI Org', 'McMaster Hospital');"
+fi
 # Administration fixtures for the data-backed Administration screens the demo
 # snapshot leaves empty. admin_test_data.sql is shared with the deb demo load
 # (carlos-ctl demo-data); admin_test_account.sql adds the devcontainer-only

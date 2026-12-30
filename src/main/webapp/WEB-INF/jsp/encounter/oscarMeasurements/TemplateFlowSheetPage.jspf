@@ -63,6 +63,7 @@
 <%@ page import="io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementsDataBean" %>
 
 <%@ page import="io.github.carlos_emr.carlos.prevention.PreventionData" %>
+<%@ page import="io.github.carlos_emr.carlos.prevention.PreventionTypeAliases" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData" %>
 <%@ page import="io.github.carlos_emr.carlos.dxresearch.bean.dxResearchBean" %>
 <%@ page import="io.github.carlos_emr.carlos.dxresearch.bean.dxResearchBeanHandler" %>
@@ -104,11 +105,14 @@
     String safeTempJsUri = SafeEncode.forJavaScriptAttribute(safeTempUri);
 
     int numElementsToShow = 4;
+    // Linked medications historically show every course in All, even when there are more than four.
+    int linkedDrugLimit = Integer.MAX_VALUE;
     Date sdate = null;
     Date edate = null;
     if ( request.getParameter("numEle") != null ){
         try{
             numElementsToShow = Integer.parseInt(request.getParameter("numEle"));
+            if (numElementsToShow > 0) linkedDrugLimit = numElementsToShow;
         }catch(Exception e){
       	  MiscUtils.getLogger().debug("might be ok, might no, not sure, some one else left this blank", e);
         }
@@ -349,7 +353,7 @@ div.headPrevention p {
     }
 
 
-    function fsPopup(width,height,url,windowName) {
+    function fsPopup(width,height,url,windowName,preventionLink) {
     	<%
     		if(OscarRoleObjectPrivilege.hasPrivilegeWithOptionalOverride(
                         securityInfoManager, loggedInInfo,
@@ -360,6 +364,10 @@ div.headPrevention p {
 	if (measurementPopup != null && window.opener != null && !window.opener.closed
 			&& typeof window.opener.registerNestedMeasurementWindow === "function") {
 		window.opener.registerNestedMeasurementWindow(window, measurementPopup);
+		if (preventionLink && typeof window.opener.registerFlowsheetPrevention === "function") {
+			window.opener.registerFlowsheetPrevention(measurementPopup, getDemographicNo(),
+					preventionLink.dataset.preventionType, preventionLink.textContent.trim());
+		}
 	}
 	return measurementPopup;
     	<%}%>
@@ -896,7 +904,8 @@ value="<%= SafeEncode.forHtmlAttribute(measure) %>"/>
     <div class="headPrevention">
         <c:set var="__enc_4"><carlos:encode value='<%= io.github.carlos_emr.carlos.util.StringUtils.noNull(prevType) %>' context="uriComponent"/></c:set>
         <p data-carlos-tooltip-header="<%= SafeEncode.forHtmlAttribute((String) h2.get("display_name")) %>" data-carlos-tooltip-warnings="<%= SafeEncode.forHtmlAttribute(joinTooltipWarnings(mi.getWarning(measure), mi.getRecommendation(measure))) %>" data-carlos-tooltip-body="<%= SafeEncode.forHtmlAttribute((String) h2.get("guideline")) %>">
-            <a href="javascript: function myFunction() {return false; }"  onclick="javascript:fsPopup(465,635,'${ pageContext.request.contextPath }/prevention/ViewAddPreventionData?prevention=<carlos:encode value='${__enc_4}' context="javaScriptAttribute"/>&amp;demographic_no=<%= safeDemoNoJsUri %>','addPreventionData<%=Math.abs( prevType.hashCode() ) %>')">
+            <a data-prevention-type="<carlos:encode value='<%= PreventionTypeAliases.current(prevType) %>' context="htmlAttribute"/>"
+               href="javascript: function myFunction() {return false; }"  onclick="javascript:fsPopup(465,635,'${ pageContext.request.contextPath }/prevention/ViewAddPreventionData?prevention=<carlos:encode value='${__enc_4}' context="javaScriptAttribute"/>&amp;demographic_no=<%= safeDemoNoJsUri %>','addPreventionData<%=Math.abs( prevType.hashCode() ) %>',this)">
                 <span title="<carlos:encode value='<%= (String) h2.get("guideline") %>' context="htmlAttribute"/>" style="font-weight:bold;"><carlos:encode value='<%= (String) h2.get("display_name") %>' context="html"/></span>
             </a>
             &nbsp;
@@ -992,6 +1001,7 @@ function createAddAll(d,t,h){
 </script>
 
 <%
+    if ("lastOnly".equals(request.getParameter("show"))) linkedDrugLimit = 1;
     RxPrescriptionData prescriptData = new RxPrescriptionData();
     RxPrescriptionData.Prescription [] arr = {};
 
@@ -999,6 +1009,11 @@ function createAddAll(d,t,h){
     for(FlowSheetDrug fsd : atcCodes){
             arr = prescriptData.getPrescriptionScriptsByPatientATC(Integer.parseInt(demographic_no),fsd.getAtcCode());
             if (arr == null || arr.length == 0) continue;
+            if (linkedDrugLimit != Integer.MAX_VALUE) {
+                // Medication list position can put an older course first. Keep that order only for All.
+                Arrays.sort(arr, Comparator.comparing(RxPrescriptionData.Prescription::getRxDate,
+                        Comparator.nullsLast(Comparator.reverseOrder())));
+            }
 
 %>
 
@@ -1008,7 +1023,14 @@ function createAddAll(d,t,h){
     </div>
     <%
         out.flush();
-        for (RxPrescriptionData.Prescription pres : arr){
+        int coursesShown = 0;
+        for (RxPrescriptionData.Prescription pres : arr) {
+            if (coursesShown == linkedDrugLimit) break;
+            Date start = pres.getRxDate();
+            if (start != null && ((sdate != null && start.before(sdate)) || (edate != null && start.after(edate)))) {
+                continue;
+            }
+            coursesShown++;
     %>
     <div class="preventionProcedure"  onclick="javascript:fsPopup(465,635,'','addPreventionData')" >
         <p><%=SafeEncode.forHtmlContent(pres.getBrandName())%> <br/>
