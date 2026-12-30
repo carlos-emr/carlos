@@ -130,7 +130,7 @@ public final class EFormRenderAssetServlet extends HttpServlet {
             }
 
             if (EFormAssetResolver.isInSubfolder(validatedFileName)) {
-                serveFromSubfolder(validatedFileName, response);
+                serveFromSubfolder(validatedFileName, response, request.getParameter(EFormLegacyLayout.CSS_FLAG));
                 return;
             }
 
@@ -156,7 +156,8 @@ public final class EFormRenderAssetServlet extends HttpServlet {
             // Step 6: Direct file-open sink alongside PathValidationUtils validation
             // nosemgrep: semgrep.carlos.httpservlet-path-traversal -- assetFile is the file that DisplayImage2Action.getImageFile confined to the image folder, from a validated single name
             try (InputStream stream = Files.newInputStream(assetFile.toPath())) {
-                stream.transferTo(response.getOutputStream());
+                EFormLegacyLayout.transferAsset(stream, response.getOutputStream(), resolvedType.get(),
+                        request.getParameter(EFormLegacyLayout.CSS_FLAG));
             }
         } catch (ServletException | IOException e) {
             throw e;
@@ -178,7 +179,7 @@ public final class EFormRenderAssetServlet extends HttpServlet {
     }
 
     /** Step 5 and 6 for a file in a folder of its own: exactly the named one, under the same rules. */
-    private static void serveFromSubfolder(String relativeName, HttpServletResponse response) throws IOException {
+    private static void serveFromSubfolder(String relativeName, HttpServletResponse response, String cssFlag) throws IOException {
         Optional<String> contentType = EFormAssetResolver.contentTypeInSubfolder(relativeName);
         if (contentType.isEmpty()) {
             EFormRenderLoopbackSupport.sendErrorQuietly(
@@ -198,7 +199,7 @@ public final class EFormRenderAssetServlet extends HttpServlet {
                 return;
             }
             setAssetHeaders(response, contentType.get(), EFormAssetResolver.fileNameOf(relativeName));
-            asset.content().transferTo(response.getOutputStream());
+            EFormLegacyLayout.transferAsset(asset.content(), response.getOutputStream(), contentType.get(), cssFlag);
         }
     }
 

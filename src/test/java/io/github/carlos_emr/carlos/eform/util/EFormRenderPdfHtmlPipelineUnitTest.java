@@ -26,7 +26,7 @@ package io.github.carlos_emr.carlos.eform.util;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -34,6 +34,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.EFormDao;
 import io.github.carlos_emr.carlos.commn.model.EFormValue;
+import io.github.carlos_emr.carlos.documentManager.ConvertToEdoc;
+import io.github.carlos_emr.carlos.eform.EFormUtil;
 import io.github.carlos_emr.carlos.eform.data.EForm;
 import io.github.carlos_emr.carlos.managers.NioFileManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -42,6 +44,7 @@ import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -878,10 +881,46 @@ class EFormRenderPdfHtmlPipelineUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldNotReadBlankTemplate_whenNoInputHoldsAPictureAddress(@TempDir Path images) {
-        compose("<!DOCTYPE html><html><body><input name=\"note\" value=\"FAKE note\"></body></html>", images);
+    void shouldRenderLegacyLayoutFromTemplate_withoutPersistingIt(@TempDir Path images) {
+        String template = "<html><head><style>input{width:80;line-height:1.2}</style>"
+                + "<link rel='stylesheet' href='${oscar_image_path}form.css'></head>"
+                + "<body><input value='FAKE left:300' name='note' style='left:300;top:0'></body></html>";
+        blankTemplate(template);
+        EForm form = new EForm();
+        form.setFid("12");
+        form.setDemographicNo("101");
+        form.setFormHtml(template);
+        form.setValues(new ArrayList<>(List.of("note")), new ArrayList<>(List.of("FAKE left:300")));
+        String saved = EFormUtil.toEFormData(form).getFormData();
+        assertThat(saved).startsWithIgnoringCase("<!doctype html>").contains("left:300;", "width:80;")
+                .doesNotContain("carlos-quirks", "300px", "80px");
+        form.setImagePath("/carlos");
+        String beforeDisplay = form.getFormHtml();
+        String screen = form.renderForDisplay();
+        assertThat(form.getFormHtml()).isEqualTo(beforeDisplay);
+        assertThat(screen).contains("displayImage?imagefile=form.css&amp;carlosQuirks=1");
+        for (String output : List.of(screen, compose(saved, images).html(), compose(template, images).html())) {
+            assertThat(output).startsWithIgnoringCase("<!doctype html>")
+                    .containsOnlyOnce("@layer carlos-quirks")
+                    .contains("left:300px;top:0", "input{width:80px;line-height:1.2}", "FAKE left:300",
+                            "form.css&amp;carlosQuirks=1");
+        }
+    }
 
-        verifyNoInteractions(eFormDao);
+    @Test
+    void shouldLeaveDeclaredTemplateAlone_andReadItOnce(@TempDir Path images) {
+        String html = "<!DOCTYPE html><input style='left:31' name='note' value='FAKE note'>";
+        blankTemplate(html);
+        assertThat(compose(html, images).html()).contains("left:31").doesNotContain("31px", "carlos-quirks");
+        verify(eFormDao).findById(12);
+    }
+
+    @Test
+    void shouldKeepOntarioLabDoctype_andSupplyHtml5OnlyWhenMissing() {
+        assertThat(ConvertToEdoc.parseDocument("<html></html>").outerHtml()).startsWithIgnoringCase("<!doctype html>");
+        assertThat(ConvertToEdoc.parseDocument(" \n<!DOCTYPE><html></html>").documentType().name()).isEmpty();
+        assertThat(EFormLegacyLayout.needsLayer(" \n<!DOCTYPE><html></html>")).isFalse();
+        assertThat(EFormLegacyLayout.needsLayer("<!-- note --><!DOCTYPE html>")).isTrue();
     }
 
     @ParameterizedTest(name = "{0}")

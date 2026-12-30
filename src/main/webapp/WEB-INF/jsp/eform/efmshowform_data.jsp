@@ -243,5 +243,5 @@
     // controls who can author templates. The shared policy limits the resources they can load.
     response.setHeader("Content-Security-Policy", EFormContentSecurityPolicy.RENDERED_FORM);
     response.setHeader("X-Content-Type-Options", "nosniff");
-    out.print(eForm.getFormHtml()); // CodeQL[java/xss] eform HTML is intentionally unencoded
+    out.print(eForm.renderForDisplay()); // CodeQL[java/xss] eform HTML is intentionally unencoded
 %>
