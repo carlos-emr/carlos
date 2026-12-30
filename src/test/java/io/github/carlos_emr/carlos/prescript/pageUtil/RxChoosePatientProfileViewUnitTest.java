@@ -72,9 +72,9 @@ class RxChoosePatientProfileViewUnitTest extends CarlosUnitTestBase {
         registerMock(AllergyDao.class, mock(AllergyDao.class));
         registerMock(PartialDateDao.class, mock(PartialDateDao.class));
         registerMock(DemographicManager.class, mock(DemographicManager.class));
-        Demographic chart = new Demographic();
-        chart.setDemographicNo(1001);
-        RxPatientData.Patient patient = new RxPatientData.Patient(chart);
+        Demographic demographic = new Demographic();
+        demographic.setDemographicNo(1001);
+        RxPatientData.Patient patient = new RxPatientData.Patient(demographic);
         patients = mockStatic(RxPatientData.class);
         patients.when(() -> RxPatientData.getPatient(any(LoggedInInfo.class), anyInt())).thenReturn(patient);
 

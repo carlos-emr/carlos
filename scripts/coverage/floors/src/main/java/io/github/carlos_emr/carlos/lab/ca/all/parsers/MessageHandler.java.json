@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/MessageHandler.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 61,
+    "executableLines": 79,
     "lines": 100.0,
     "instructions": 99.48586118251929,
     "branches": 93.50649350649351,
-    "sourceBlob": "458ea1d1ab9d6312a05dca32859d5794ff312f8d"
+    "sourceBlob": "3671a9391a56dd07cbd032e121b3eb65ebd2ccb3"
   },
-  "evidenceSha256": "43a68465c954a0571f6692fa9f8a860f7009b87c4e19d044d018f71ebf7ca4ac"
+  "evidenceSha256": "7e780ba30b1d5313dfba520bbc4475ef98720ad3981e121523285bb252c704d1"
 }

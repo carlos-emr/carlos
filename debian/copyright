@@ -311,6 +311,7 @@ Comment:
 
 Files: .github/workflows/package-smoke.yml
        scripts/build/GenerateJdbcRows.java
+       scripts/build/GenerateSigCatalogue.java
        src/main/java/io/github/carlos_emr/carlos/billing/CA/BC/dao/TeleplanRemittanceLocks.java
        src/main/java/io/github/carlos_emr/carlos/commn/dao/CdsImportCoordinatorDao.java
        src/main/java/io/github/carlos_emr/carlos/commn/dao/RaImportPaymentDateLocks.java

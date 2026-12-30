@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "08d7717329a97c66c5e468ac68a3a7f530909f41",
+  "comparisonSha256": "10e9a035ed7af7cd5cca92bc265da0f27879bfc120b1f4d5e9a50300d2aa19e2",
+  "baselineCommit": "6e2faee8ecc6c41d4cc5f9e5a2b40029408a8811",
+  "baselineSourceTree": "08d7717329a97c66c5e468ac68a3a7f530909f41",
+  "baselineReportSha256": "d64c891eb66f3f636c4e8551a890eae6abefc505f4497761cc44ab83ca70e53c",
+  "baselineLane": "JDK 25 H2 chart and tickler tests, phone raw-reader policy and form-engine architecture",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/TicklerDaoImpl.java": {
+      "executableLines": 527,
+      "lines": 71.15749525616698,
+      "instructions": 61.18669690098262,
+      "branches": 43.45238095238095,
+      "sourceBlob": "bdbefc814962cb4dbd3e3548ff64b87a30f5ba3f"
+    }
+  }
+}

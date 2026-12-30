@@ -487,8 +487,8 @@ final class SigAnswerComposer {
     }
 
     private String frequencyCode() {
-        if (often == null || often.isOnce() || reading.steps().stream()
-                .anyMatch(step -> step.course() != null && step.course().offset() > 0)) {
+        if (often == null || often.isOnce() || reading.steps().stream().anyMatch(step -> step.course() != null
+                && (step.course().offset() > 0 || step.course().counted() == Course.Counted.REPEATED_PHASE))) {
             return "";
         }
         // The times of several doses make one schedule only when everything was understood.

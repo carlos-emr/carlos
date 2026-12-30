@@ -61,7 +61,8 @@ RELEASE_BUILD_INPUTS = frozenset({
 
 
 def runtime_path(path):
-    return (path.startswith(("src/main/", "database/", ".devcontainer/", "local_repo/", "third-party/"))
+    return (path.startswith(("src/main/", "database/", ".devcontainer/", "local_repo/", "third-party/",
+                            "scripts/ontario-clinic/"))
             or path.startswith("debian/") and not path.startswith(("debian/assets/tests/", "debian/tests/"))
             or path in ("pom.xml", "package.json", "package-lock.json")
             or path in RELEASE_BUILD_INPUTS)
