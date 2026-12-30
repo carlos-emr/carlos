@@ -51,7 +51,6 @@ Each belongs to the module that owns the page. Look in the patch of the module f
 | Number | Module | What happens |
 |---|---|---|
 | D5 | documents | `eform/uploadHtml` loses the subject and does not show why it refused |
-| D8 | demographic | `report/ManageLetters` refuses without a message |
 | D14 | admin | the page posts the same value twice, as `functionId` and `functionid` |
 | D16 | admin | the choice "print without asking" is never stored: six boxes without a value |
 | D17 | rx | the stand-alone allergy search finds nothing: four boxes without a value, below `/rx/` and `/carlosrx/` |
@@ -167,6 +166,10 @@ D152. Previewing an incoming PDF after it had been filed or removed could show a
 ## Diagnosis quick lists
 
 D153. Opening the editor without a valid list name or adding codes with a missing or unsupported coding system could cause a server error. The editor now returns 400 before changing the list in these cases. A valid name can still start a new list. Removing a marked code still uses its own coding system. `DxResearchQuickListInputUnitTest` covers these cases.
+
+## Patient letter template uploads
+
+D8. If a letter template upload stopped early, the template manager could return without a message. The page now explains why it saved nothing. Each message appears once. Template validation and deletion messages remain in place. `ErrorListPagesJspIntegrationTest` checks the populated and empty views.
 
 ## Test fixtures
 

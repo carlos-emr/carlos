@@ -75,6 +75,11 @@
     <body>
     <div class="container">
     <div class="searchBox">
+    <c:if test="${not empty actionErrors}">
+        <div class="alert alert-danger" role="alert">
+            <carlos:messages value="${actionErrors}" cssClass="errorMessage mb-0"/>
+        </div>
+    </c:if>
     <c:if test="${requestScope.letterUploadFailed eq true}">
     <div id="letterUploadFailed" class="alert alert-danger" role="alert">
         <div><fmt:message key="report.ManageLetters.uploadFailed"/></div>
