@@ -87,6 +87,7 @@
                 || !(job.totalPatients === null || Number.isSafeInteger(job.totalPatients) && job.totalPatients >= 0)
                 || ![job.processedPatients, job.blockedPatients].every(n => Number.isSafeInteger(n) && n >= 0)
                 || ![job.cancelRequested, job.workerOwned, job.artifactAvailable, job.complete, job.heldBack, job.waiting].every(v => typeof v === 'boolean')
+                || !(job.passwordAvailable === undefined || typeof job.passwordAvailable === 'boolean')
                 || !(job.safeCode === null || /^CDS_EXPORT_[A-Z0-9_]{1,85}$/.test(job.safeCode))
                 // Resume evidence (counts and a time); absent from an older server's answer.
                 || ![job.keptCharts, job.adoptedCharts, job.builtCharts, job.legacyLabReports].every(n => n === undefined || Number.isSafeInteger(n) && n >= 0)
@@ -123,7 +124,10 @@
         const label = job.heldBack
             ? text('heldBack', job.blockedPatients)
             : job.state === 'READY' && !job.complete ? text('readyUnavailable') : stateLabel(job.state);
-        return {label, complete: job.complete, downloadable: job.complete || job.heldBack, terminal: FINAL.has(job.state),
+        const downloadable = job.complete || job.heldBack;
+        return {label, complete: job.complete, downloadable, terminal: FINAL.has(job.state),
+            // A status from an older server has no delivery evidence.
+            passwordAvailable: downloadable && job.passwordAvailable === true,
             // The ledger counts a patient as processed only when the package is published, so a job a
             // worker is running shows its selection, never a frozen "0 of N". A job no worker owns
             // (waiting, or stopped by a restart) is not shown as working.
@@ -304,8 +308,10 @@
             byId('reportExport').disabled = !fresh || busy || transferring || !current;
             byId('downloadExport').disabled = !fresh || busy || transferring || !shown?.downloadable;
             if (root.dataset.managed === 'true') {
-                byId('revealPassword').disabled = byId('downloadExport').disabled;
-                byId('passwordRunId').value = current?.id || '';
+                const showPassword = fresh && shown?.passwordAvailable;
+                byId('passwordForm').hidden = !showPassword;
+                byId('revealPassword').disabled = !showPassword || busy || transferring;
+                byId('passwordRunId').value = showPassword ? current.id : '';
             }
             byId('cancelExport').disabled = !fresh || busy || !shown?.canCancel;
             byId('resumeExport').disabled = !fresh || busy || !shown?.canResume || root.dataset.canResume !== 'true';
@@ -326,12 +332,15 @@
             else { progress.max = Math.max(1, current.totalPatients); progress.value = current.processedPatients; }
             controls();
         }
-        function artifactForm(id, csrfId, needsPackage) {
-            byId(id).addEventListener('submit', async function (event) {
+        function artifactForm(formId, csrfId, allowed) {
+            byId(formId).addEventListener('submit', async function (event) {
                 event.preventDefault();
-                if (!fresh || busy || !current || needsPackage && !(current.complete || current.heldBack)) { notice(text('refreshBeforeDownload'), true); return; }
                 try {
+                    const id = current?.id;
                     if (global.csrfTokenReady) await global.csrfTokenReady;
+                    if (!fresh || busy || transferring || !current || current.id !== id || !allowed(presentation(current))) {
+                        notice(text('refreshBeforeDownload'), true); return;
+                    }
                     const token = document.querySelector('input[name="CSRF-TOKEN"]')?.value;
                     if (!token) throw new Error('CDS_EXPORT_CSRF_UNAVAILABLE');
                     byId(csrfId).value = token;
@@ -340,7 +349,6 @@
                     this.target = this.dataset.window + '-' + (++transferWindows);
                     HTMLFormElement.prototype.submit.call(this);
                     transferring = true; controls(); notice(text('downloadStarted'));
-                    const id = current.id;
                     setTimeout(() => {
                         transferring = false; controls();
                         // The package may have expired or been withdrawn meanwhile.
@@ -350,7 +358,7 @@
             });
         }
         if (root.dataset.managed === 'true') {
-            artifactForm('passwordForm', 'passwordCsrf', true);
+            artifactForm('passwordForm', 'passwordCsrf', shown => shown.passwordAvailable);
             const delivery = () => {
                 const plain = byId('recipientId').value === 'clinic-unprotected-acknowledged';
                 byId('plainWarning').hidden = !plain;
@@ -361,8 +369,8 @@
             byId('recipientId').addEventListener('change', delivery);
             delivery();
         }
-        artifactForm('exportDownloadForm', 'downloadCsrf', true);
-        artifactForm('exportReportForm', 'reportCsrf', false);
+        artifactForm('exportDownloadForm', 'downloadCsrf', shown => shown.downloadable);
+        artifactForm('exportReportForm', 'reportCsrf', () => true);
         function stale() {
             fresh = false; controls();
             byId('exportConnection').textContent = text('stale');

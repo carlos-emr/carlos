@@ -702,6 +702,22 @@ class CdsExportWebActionsUnitTest {
     }
 
     @Test
+    void shouldExposeOnlyPasswordAvailability_forAnAuthorizedDownloadableJob() throws Exception {
+        var ready = new CdsExportJobDto(UUID.randomUUID().toString(), CdsExportState.READY,
+                5, 2L, 2, 1, false, false, 1, null, Instant.EPOCH, Instant.EPOCH,
+                true, 0, null, 0, 2, 0, true);
+        var action = new CdsExportStatus2Action(web, exports, security);
+        action.setRunId(ready.id());
+        when(exports.observe(viewer, ready.id())).thenReturn(ready);
+        action.execute();
+        verify(exports).observe(viewer, ready.id());
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getContentAsString())
+                .contains("\"passwordAvailable\":true", "\"heldBack\":true")
+                .doesNotContain("\"password\"", "recipientId", "encryptionProfile", "recipientFingerprint");
+    }
+
+    @Test
     void shouldKeepObservationParametersUnambiguous_forWebActionsContract() throws Exception {
         var action = new CdsExportStatus2Action(web, exports, security);
         action.setSubmissionKey("saved-key");
@@ -725,7 +741,7 @@ class CdsExportWebActionsUnitTest {
         assertThat(response.getStatus()).isEqualTo(200);
         verify(exports).observe(viewer, job.id());
         assertThat(response.getContentAsString())
-                .contains(job.id(), "\"waiting\":true", "\"complete\":false");
+                .contains(job.id(), "\"waiting\":true", "\"complete\":false", "\"passwordAvailable\":false");
     }
 
     @ParameterizedTest

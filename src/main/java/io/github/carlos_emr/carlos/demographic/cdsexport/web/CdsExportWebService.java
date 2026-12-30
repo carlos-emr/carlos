@@ -320,6 +320,7 @@ public class CdsExportWebService {
         value.put("createdAt", row.createdAt().toString());
         value.put("updatedAt", row.updatedAt().toString());
         value.put("artifactAvailable", row.artifactAvailable());
+        value.put("passwordAvailable", row.passwordAvailable());
         value.put("waiting", row.waiting());
         value.put("complete", row.complete());
         value.put("heldBack", row.heldBack());

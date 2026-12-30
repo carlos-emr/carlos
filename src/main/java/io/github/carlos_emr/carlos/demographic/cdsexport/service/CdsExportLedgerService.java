@@ -1956,11 +1956,15 @@ public class CdsExportLedgerService {
         // The latest attempt: what it adopted and built, as its recorded checkpoint says.
         var latest =
                 run.getOwnerEpoch() < 1 ? null : attempts.find(run.getId(), run.getOwnerEpoch());
+        boolean passwordAvailable = false;
         if (available) {
             if (latest == null || !"PUBLISHED".equals(latest.getState())) available = false;
             else
                 try {
-                    available = published(run, latest, context(latest), now);
+                    var saved = context(latest);
+                    available = published(run, latest, saved, now);
+                    passwordAvailable = available && CdsExportDeliveryComposer.PASSWORD_PROFILE.equals(
+                            saved.delivery().encryptionProfile());
                 } catch (IllegalStateException | IllegalArgumentException invalid) {
                     available = false;
                 }
@@ -2000,7 +2004,8 @@ public class CdsExportLedgerService {
                 keptUntil,
                 adopted,
                 built,
-                legacyLaboratoryReports(run, run.getOwnerEpoch()));
+                legacyLaboratoryReports(run, run.getOwnerEpoch()),
+                passwordAvailable);
     }
 
     private static CdsExportState state(CdsExportRun run) {

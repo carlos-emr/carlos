@@ -37,16 +37,28 @@ import java.time.Instant;
  * <p>{@code legacyLabReports} is the number of legacy-format laboratory reports (MDS, CML and BC
  * PathNet routes) the latest attempt wrote in Reports because the job selected LaboratoryResults
  * without Reports; 0 for any other job, and until the attempt has packaged its charts.
+ *
+ * <p>{@code passwordAvailable} identifies a published password ZIP. Retrieving its password
+ * still requires a fresh authorized download lease.
  */
 public record CdsExportJobDto(String id, CdsExportState state, long revision, Long totalPatients,
         long processedPatients, long blockedPatients, boolean cancelRequested, boolean workerOwned,
         long epoch, String safeCode, Instant createdAt, Instant updatedAt, boolean artifactAvailable,
         long keptCharts, Instant keptUntil, long adoptedCharts, long builtCharts,
-        long legacyLabReports) {
+        long legacyLabReports, boolean passwordAvailable) {
     public CdsExportJobDto {
         if (keptCharts < 0 || adoptedCharts < 0 || builtCharts < 0 || legacyLabReports < 0
                 || (keptCharts == 0) != (keptUntil == null))
             throw new IllegalArgumentException("CDS_EXPORT_STATUS_INVALID");
+    }
+    /** Without a verified delivery profile there is no password to offer. */
+    public CdsExportJobDto(String id, CdsExportState state, long revision, Long totalPatients,
+            long processedPatients, long blockedPatients, boolean cancelRequested, boolean workerOwned,
+            long epoch, String safeCode, Instant createdAt, Instant updatedAt, boolean artifactAvailable,
+            long keptCharts, Instant keptUntil, long adoptedCharts, long builtCharts, long legacyLabReports) {
+        this(id, state, revision, totalPatients, processedPatients, blockedPatients, cancelRequested, workerOwned,
+                epoch, safeCode, createdAt, updatedAt, artifactAvailable, keptCharts, keptUntil, adoptedCharts,
+                builtCharts, legacyLabReports, false);
     }
     /** An observation with resume evidence and no legacy laboratory report written in Reports. */
     public CdsExportJobDto(String id, CdsExportState state, long revision, Long totalPatients,

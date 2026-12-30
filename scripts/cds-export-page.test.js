@@ -222,7 +222,7 @@ test('a submission key is a version 4 UUID even where randomUUID is withheld', (
 
 function pageHarness(search) {
     const vm = require('node:vm'), fs = require('node:fs');
-    const nodes = new Map(), timers = new Map(), pending = [];
+    const nodes = new Map(), timers = new Map(), pending = [], submitted = [];
     let initialize, serial = 0;
     function node(nodeId) {
         if (!nodes.has(nodeId)) nodes.set(nodeId, {value: '', textContent: '', dataset: {}, events: {},
@@ -239,6 +239,7 @@ function pageHarness(search) {
         crypto: require('node:crypto'), confirm: () => true, addEventListener() {}};
     vm.runInNewContext(fs.readFileSync(require.resolve('../src/main/webapp/js/demographic/cds-export.js'), 'utf8'), {
         window, document, URLSearchParams, AbortController,
+        HTMLFormElement: {prototype: {submit() { submitted.push(this); }}},
         setTimeout(callback, delay) { const token = ++serial; timers.set(token, {callback, delay}); return token; },
         clearTimeout(token) { timers.delete(token); },
         fetch(url, options) { return new Promise(resolve => pending.push({url, options, resolve})); }
@@ -248,9 +249,78 @@ function pageHarness(search) {
             return name === 'Content-Type' ? 'application/json' : '1';
         }}, async json() { return {apiVersion: 1, ok: status < 300, ...data}; }});
     }
-    return {node, timers, pending, answer, initialize: () => initialize(),
+    return {node, timers, pending, answer, window, submitted, initialize: () => initialize(),
         settle: () => new Promise(resolve => setImmediate(resolve))};
 }
+
+test('only a saved password ZIP offers password retrieval, independent of the next submission', async () => {
+    const page = pageHarness('');
+    page.node('cdsExport').dataset.managed = 'true';
+    page.node('recipientId').value = 'clinic-password';
+    page.initialize();
+    page.answer(page.pending.shift(), {jobs: [], nextAfter: '', mayHaveMore: false});
+    await page.settle();
+    const form = page.node('passwordForm');
+    const submit = () => form.events.submit.call(form, {preventDefault() {}});
+    const ready = job({state: 'READY', artifactAvailable: true, complete: true, waiting: false,
+        totalPatients: 2, processedPatients: 2});
+    async function open(row) {
+        page.node('runId').value = row.id;
+        const opened = page.node('openExport').events.click();
+        assert.equal(form.hidden, true);
+        assert.equal(page.node('passwordRunId').value, '');
+        page.answer(page.pending.shift(), {job: row});
+        await opened;
+        assert.equal(page.node('downloadExport').disabled, false);
+    }
+    await open({...ready, passwordAvailable: true});
+    assert.equal(form.hidden, false);
+    assert.equal(page.node('revealPassword').disabled, false);
+    // Older status replies omit the flag. A certificate or plain ZIP sends false.
+    for (const row of [ready, {...ready, passwordAvailable: false}]) {
+        await open(row);
+        assert.equal(form.hidden, true);
+        assert.equal(page.node('revealPassword').disabled, true);
+        await submit();
+        assert.equal(page.submitted.length, 0);
+    }
+    page.node('recipientId').value = 'clinic-certificate';
+    page.node('recipientId').events.change();
+    await open({...ready, passwordAvailable: true, complete: false, heldBack: true, blockedPatients: 1});
+    assert.equal(form.hidden, false);
+    assert.equal(page.node('revealPassword').disabled, false);
+    assert.equal(page.node('passwordRunId').value, id);
+    await submit();
+    assert.deepEqual(page.submitted, [form]);
+    assert.equal(page.node('revealPassword').disabled, true);
+    for (const value of ['true', 1, null])
+        assert.throws(() => checkedJob({...ready, passwordAvailable: value}), /STATUS_INVALID/);
+    assert.equal(presentation(job({passwordAvailable: true})).passwordAvailable, false);
+});
+
+test('a password request waiting for CSRF cannot transfer to another job', async () => {
+    const page = pageHarness('?runId=' + id);
+    page.node('cdsExport').dataset.managed = 'true';
+    page.initialize();
+    const ready = job({state: 'READY', artifactAvailable: true, complete: true, waiting: false,
+        totalPatients: 1, processedPatients: 1, passwordAvailable: true});
+    page.answer(page.pending.shift(), {jobs: [], nextAfter: '', mayHaveMore: false});
+    page.answer(page.pending.shift(), {job: ready});
+    await page.settle();
+    let resolve;
+    page.window.csrfTokenReady = new Promise(done => { resolve = done; });
+    const form = page.node('passwordForm');
+    const pending = form.events.submit.call(form, {preventDefault() {}});
+    const other = 'b8fe0033-468d-468c-ae0e-b11d372b533b';
+    page.node('runId').value = other;
+    const opened = page.node('openExport').events.click();
+    page.answer(page.pending.shift(), {job: {...ready, id: other}});
+    await opened;
+    resolve();
+    await pending;
+    assert.equal(page.node('passwordRunId').value, other);
+    assert.equal(page.submitted.length, 0);
+});
 
 /**
  * The page with a clock the test moves: timers fire when advance() passes them, and a request

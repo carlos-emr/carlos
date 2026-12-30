@@ -146,7 +146,7 @@
                 <button id="downloadExport" type="submit" class="btn btn-success" disabled><c:choose><c:when test="${managed}"><fmt:message key="settings.download" bundle="${cdsx}"/></c:when><c:otherwise><fmt:message key="download" bundle="${cdsx}"/></c:otherwise></c:choose></button>
             </form>
             <c:if test="${managed}">
-                <form id="passwordForm" method="POST" action="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/form/cdsExportDownload" target="_blank" data-window="cdsPassword">
+                <form id="passwordForm" method="POST" action="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/form/cdsExportDownload" target="_blank" data-window="cdsPassword" hidden>
                     <input type="hidden" name="apiVersion" value="1">
                     <input type="hidden" name="artifact" value="password">
                     <input type="hidden" id="passwordRunId" name="runId">
