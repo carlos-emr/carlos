@@ -34,6 +34,9 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 
 import io.github.carlos_emr.carlos.commn.model.Allergy;
@@ -94,6 +97,25 @@ class AllergyServiceEndpointTest extends CarlosRestTestBase {
         AllergyResponse payload = response.readEntity(AllergyResponse.class);
         assertThat(payload.getAllergies()).singleElement()
                 .satisfies(row -> assertThat(row.getStartDate()).isEqualTo(java.sql.Date.valueOf("2020-01-01")));
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {"No reaction noted", "  Hives & swelling  ", "NULL"})
+    void shouldPreserveStoredReaction_whenReadingActiveAllergiesWithOrWithoutPrecision(String reaction) {
+        Allergy source = createTestAllergy(42, "Synthetic allergy");
+        // Match JPA field access. The write-side setter normalizes empty strings to null.
+        injectDependency(source, "reaction", reaction);
+        when(mockAllergyManager.getActiveAllergies(any(LoggedInInfo.class), eq(123))).thenReturn(List.of(source));
+
+        for (String path : List.of("/allergies/active", "/allergies/active/precision")) {
+            try (RestTestResponse response = request().path(path).query("demographicNo", 123).get()) {
+                assertThat(response.getStatus()).as(path).isEqualTo(200);
+                var value = responseJson(response).at("/allergies/0/reaction");
+                assertThat(value.isNull()).as(path).isEqualTo(reaction == null);
+                assertThat(value.textValue()).as(path).isEqualTo(reaction);
+            }
+        }
     }
 
     /** Tests for GET /allergies/active endpoint. */

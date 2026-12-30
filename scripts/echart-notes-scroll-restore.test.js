@@ -71,6 +71,12 @@ function makePane(noteHeights, viewportHeight = 100) {
   const container = {
     id: 'encMainDiv',
     children: [],
+    prepend({inserted, browserAnchoring}) {
+      this.children = inserted.concat(this.children);
+      if (browserAnchoring && wrapper.scrollTop > 0) {
+        wrapper.scrollTop += inserted.reduce((sum, note) => sum + note.height, 0);
+      }
+    },
     get firstElementChild() { return this.children[0] || null; },
     contains(node) { return this.children.includes(node); },
     height() { return this.children.reduce((sum, note) => sum + note.height, 0); },
@@ -124,8 +130,7 @@ function setup(pane) {
     ctx: '/carlos', chartContext: '',
     notesFilterParams: '',
     notesLoadsInFlight: 0,
-    notesLoadSequence: 0,
-    notesActiveLoadId: 0,
+    notesActiveLoad: null,
     notesFirstPageLoading: false,
     loadAllAwaitsNotes: false,
     notesLastBatchSize: -1,
@@ -142,36 +147,28 @@ function setup(pane) {
     notesOpenAwaitedNewNote() {},
     stopNotesScrollCheck() { context.pollStopped = true; },
     pollStopped: false,
+    document: { createElement: () => ({content: {querySelectorAll: () => []}}) },
+    initializeNoteBatch() {},
     CarlosAjax: {
       updater(target, url, options) {
-        // notesLoader() names only a success container (#3609), so a failed fetch's error
-        // body is never inserted into the pane; the batch itself still lands in #encMainDiv.
-        requests.push({ container: target.success, url, options });
+        requests.push({ fragment: target.success.content, options });
       },
     },
   });
   vm.runInContext(CODE, context);
 
-  /**
-   * Answers a request the way CarlosAjax.updater does: onSuccess, then the insert at the
-   * top, then onComplete. `browserAnchoring` stands in for a browser that adjusts
-   * scrollTop itself during the insert (it only can when scrollTop was not 0).
-   */
+  /** Stage the response, letting the simulated browser optionally anchor during prepend. */
   function respond(request, { heights = [], ok = true, browserAnchoring = false } = {}) {
     if (ok) {
-      request.options.onSuccess();
-      const inserted = heights.map(pane.note);
-      const insertedHeight = heights.reduce((sum, height) => sum + height, 0);
-      request.container.children = inserted.concat(request.container.children);
-      if (browserAnchoring && pane.wrapper.scrollTop > 0) {
-        pane.wrapper.scrollTop += insertedHeight;
-      }
-      context.notesLastBatchSize = heights.length;
+      const offset = new URLSearchParams(request.options.postBody).get('offset');
+      request.fragment.inserted = heights.map(pane.note);
+      request.fragment.browserAnchoring = browserAnchoring;
+      request.fragment.querySelectorAll = () => [{dataset: {offset, size: String(heights.length)}, remove() {}}];
     }
     request.options.onComplete();
   }
 
-  return { context, requests, respond };
+  return { context, requests, respond, elements };
 }
 
 /** Where a note sits in the visible pane, in px from the pane's top edge. */
@@ -316,14 +313,16 @@ test('a load superseded by a newer chart render does not scroll the newer render
 
 test('a batch that lands in a container the chart has since replaced is not followed', () => {
   const pane = makePane([60, 60, 60]);
-  const { context, requests, respond } = setup(pane);
+  const { context, requests, respond, elements } = setup(pane);
 
   context.notesLoader(20, 20, 1);
   // The container this request targets is detached; the pane now holds a new one.
   const replaced = makePane([60]).container;
-  const stale = requests[0].container;
+  elements.encMainDiv = replaced;
   pane.wrapper.contains = (node) => node === replaced || replaced.contains(node);
-  respond({ ...requests[0], container: stale }, { heights: [100] });
+  respond(requests[0], { heights: [100] });
 
+  assert.equal(pane.container.children.length, 3);
+  assert.equal(replaced.children.length, 1);
   assert.equal(pane.wrapper.scrollTop, 0);
 });

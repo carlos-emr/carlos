@@ -12,7 +12,7 @@
 		<notes>Excluded patients are counted neither in % Eligible nor in % Ineligible, as in the coverage rate of the bonus. The patient list shows them with the status Ineligible.</notes>
 	</heading>
 	<indicatorQuery>
-		<version>12-25-2026</version>
+		<version>12-29-2026</version>
 		<params>
 			<!-- 
 				Required parameter providers. Value options are:
@@ -64,11 +64,15 @@
 					IFNULL(PAP.id, 0) AS pap, 
 					IFNULL(PAP.refused, -1) AS refused,
 					IFNULL(TRACK.service_code,'') AS bexclusion,
-					IF(dxr.dxresearch_code IS NULL, 0, 1) AS dxexclusion
+					IF(DX.demographic_no IS NULL, 0, 1) AS dxexclusion
 			
 				FROM demographic d
-				LEFT JOIN dxresearch dxr 
-				ON ( d.demographic_no = dxr.demographic_no AND IFNULL(dxr.status, 'A') != 'D' AND dxr.dxresearch_code LIKE ${dxexclusion} )
+				LEFT JOIN (
+					SELECT DISTINCT dxr.demographic_no
+					FROM dxresearch dxr
+					WHERE IFNULL(dxr.status, 'A') != 'D'
+					AND dxr.dxresearch_code LIKE ${dxexclusion}
+				) DX ON (d.demographic_no = DX.demographic_no)
 			
 				-- GET ALL CURRENT PAP ENTRIES FROM PREVENTIONS
 				LEFT JOIN ( 
@@ -113,12 +117,11 @@
 				AND d.provider_no LIKE ${provider}
 				AND FLOOR( ABS( DATEDIFF( STR_TO_DATE( CONCAT(d.year_of_birth,",",d.month_of_birth,",",d.date_of_birth), '%Y,%m,%d' ), NOW() ) / 365.25 ) ) 
 				BETWEEN ${lowerLimit.age} AND ${upperLimit.age}
-				GROUP BY d.demographic_no HAVING COUNT(d.demographic_no) > -1
 			) fin
 		</query>
 	</indicatorQuery>
 	<drillDownQuery>
-		<version>12-25-2026</version>
+		<version>12-29-2026</version>
 		<params>
 			<parameter id="provider" name="provider_no" value="loggedInProvider" />
 			<parameter id="exclusionCode" name="billing_exclusion_code" value="'Q140A'" />
@@ -150,7 +153,7 @@
 			<column id="today" name="IFNULL(ROUND( DATEDIFF( NOW(), DATE(PAP.prevention_date)) / 365.25 * 12, 1 ), 0)" title="Today" primary="false" />
 			<column id="status" name="CASE
 					WHEN IFNULL(PAP.refused, -1) = 2
-						OR dxr.dxresearch_code IS NOT NULL
+						OR DX.demographic_no IS NOT NULL
 						OR ( TRACK.exclusion_date IS NOT NULL
 							AND ( IFNULL(PAP.refused, 1) = 1 OR DATE(TRACK.exclusion_date) >= DATE(PAP.prevention_date) ) )
 					THEN 'Ineligible'
@@ -185,7 +188,7 @@
 		
 				CASE
 					WHEN IFNULL(PAP.refused, -1) = 2
-						OR dxr.dxresearch_code IS NOT NULL
+						OR DX.demographic_no IS NOT NULL
 						OR ( TRACK.exclusion_date IS NOT NULL
 							AND ( IFNULL(PAP.refused, 1) = 1 OR DATE(TRACK.exclusion_date) >= DATE(PAP.prevention_date) ) )
 					THEN 'Ineligible'
@@ -211,8 +214,12 @@
 				IFNULL(TRACK.service_code,0) AS 'Tracking / Exclusion Code',
 				IFNULL(BILL.service_code,0) AS 'Service Code'
 			FROM demographic d
-			LEFT JOIN dxresearch dxr 
-			ON ( d.demographic_no = dxr.demographic_no AND IFNULL(dxr.status, 'A') != 'D' AND dxr.dxresearch_code LIKE ${dxexclusion} )
+			LEFT JOIN (
+				SELECT DISTINCT dxr.demographic_no
+				FROM dxresearch dxr
+				WHERE IFNULL(dxr.status, 'A') != 'D'
+				AND dxr.dxresearch_code LIKE ${dxexclusion}
+			) DX ON (d.demographic_no = DX.demographic_no)
 		
 			-- GET ALL PAP ENTRIES FROM PREVENTIONS
 			LEFT JOIN ( 
@@ -279,7 +286,7 @@
 			AND d.roster_status LIKE ${rosterstatus}
 			AND FLOOR( ABS( DATEDIFF( STR_TO_DATE( CONCAT(d.year_of_birth,",",d.month_of_birth,",",d.date_of_birth), '%Y,%m,%d' ), NOW() ) / 365.25 ) ) 
 			BETWEEN ${lowerLimit.age} AND ${upperLimit.age}
-			GROUP BY d.demographic_no HAVING COUNT(d.demographic_no) > -1
+			ORDER BY d.demographic_no
 		</query>
 	</drillDownQuery>
 	<shared>true</shared>

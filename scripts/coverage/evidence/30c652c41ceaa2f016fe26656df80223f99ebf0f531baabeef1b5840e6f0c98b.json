@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "25bb6253b54835b3f9fc61588e27f25a994e5a8f",
+  "comparisonSha256": "61981cbcd1ce41391e66169ba79440ea0ee01c8943b1e187baeb1cb058014d32",
+  "baselineCommit": "0af1481d3d357d4186a6faf7899eac9558848139",
+  "baselineSourceTree": "25bb6253b54835b3f9fc61588e27f25a994e5a8f",
+  "baselineReportSha256": "98ddcb8ec57a5da4b0be905a5e32c17d8fc5fc61fdf31b84225142e0776e9efc",
+  "baselineLane": "Focused Teleplan Send tests for #7129 on JDK 25 and H2 (TeleplanBatchSendServiceUnitTest, TeleplanBatchSendServiceIntegrationTest, TeleplanUnconfirmedSendDaoIntegrationTest, ManageTeleplan2ActionUnitTest, TeleplanResponseLogOwnTransactionIntegrationTest). 219 tests passed, no failures or skips.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/billing/CA/BC/dao/TeleplanResponseLogDao.java": {
+      "executableLines": 4,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "df7e9f6c626d75e3e8d78eb0eeb2b663e8f6d722"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/data/TeleplanUnconfirmedSendDao.java": {
+      "executableLines": 70,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "757ac3d997d7c3685aa7a99c8cf4b5cd5598f4e1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/ManageTeleplan2Action.java": {
+      "executableLines": 429,
+      "lines": 88.34498834498835,
+      "instructions": 88.33883388338833,
+      "branches": 84.23423423423424,
+      "sourceBlob": "af7ff8738a386c7fd9dd8d190b6d0041bc1dda04"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/service/TeleplanBatchSendService.java": {
+      "executableLines": 159,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "1a2ac1a3c0034f68c27254eb6aa51cba526b36ba"
+    }
+  }
+}

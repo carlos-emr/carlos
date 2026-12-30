@@ -145,6 +145,18 @@ class BillingONItemUnitTest {
         }
 
         @Test
+        void shouldKeepLegacyOpenLineRecoverable_whenBillIsDeletedTwice() {
+            BillingONItem item = new BillingONItem();
+            item.deleteWithBill();
+            item.deleteWithBill();
+            assertThat(item.isDeleted()).isTrue();
+            assertThat(item.correctionStatus()).isEqualTo(BillingONItem.OPEN);
+
+            item.markDeleted();
+            assertThat(item.correctionStatus()).isEqualTo(BillingONItem.DELETED);
+        }
+
+        @Test
         void shouldReportDeleted_whenStatusIsD() {
             BillingONItem item = new BillingONItem();
             item.setStatus(BillingONItem.DELETED);

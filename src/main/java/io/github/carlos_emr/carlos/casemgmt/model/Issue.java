@@ -206,15 +206,18 @@ public class Issue extends BaseObject {
         if (source == null) {
             return null;
         }
+        // A previously loaded case issue can leave an initialized proxy in the
+        // persistence context. Its inherited fields do not hold the target data.
+        Issue target = org.hibernate.Hibernate.unproxy(source, Issue.class);
         Issue copy = new Issue();
-        copy.id = source.id;
-        copy.code = source.code;
-        copy.description = source.description;
-        copy.role = source.role;
-        copy.update_date = source.update_date == null ? null : new Date(source.update_date.getTime());
-        copy.priority = source.priority;
-        copy.type = source.type;
-        copy.sortOrderId = source.sortOrderId;
+        copy.id = target.id;
+        copy.code = target.code;
+        copy.description = target.description;
+        copy.role = target.role;
+        copy.update_date = target.update_date == null ? null : new Date(target.update_date.getTime());
+        copy.priority = target.priority;
+        copy.type = target.type;
+        copy.sortOrderId = target.sortOrderId;
         return copy;
     }
 }

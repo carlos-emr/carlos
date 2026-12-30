@@ -25,6 +25,7 @@
  * Modifications made by Magenta Health in 2024.
  
  * <p>
+ * Modifications by CARLOS Contributors, 2026.
  * Now maintained by the CARLOS EMR Project (2026+).
  * https://github.com/carlos-emr/carlos
  * CARLOS has no affiliation with OSCAR or McMaster University.
@@ -96,7 +97,7 @@ public class ConsultResponseDaoImpl extends AbstractDaoImpl<ConsultationResponse
         if (!excludedPatients.isEmpty()) query.setParameter("excludedPatients", excludedPatients);
         query.setFirstResult(Math.max(0, filter.getStartIndex()));
         query.setMaxResults(Math.max(0, filter.getNumToReturn()));
-        return query.getResultList();
+        return ConsultationSearchPatients.prepareForSnapshot(query.getResultList());
     }
 
     private String getSearchQuery(ConsultationResponseSearchFilter filter, boolean selectCountOnly,
@@ -105,7 +106,7 @@ public class ConsultResponseDaoImpl extends AbstractDaoImpl<ConsultationResponse
                 "select " + (groupByPatient ? "cr.demographicNo, count(*)" : selectCountOnly ? "count(*)" : "cr, sp, d, p") +
                         // Outer: a stored response whose referring doctor is missing or unknown is listed too.
                         " from ConsultationResponse cr left join ProfessionalSpecialist sp on sp.id = cr.referringDocId," +
-                        " Demographic d left outer join d.provider p where d.demographicNo = cr.demographicNo ");
+                        " Demographic d left outer join Provider p on p.providerNo = d.providerNo where d.demographicNo = cr.demographicNo ");
 
         if (filter.getAppointmentStartDate() != null) {
             sql.append("and cr.appointmentDate >= :appointmentStartDate ");

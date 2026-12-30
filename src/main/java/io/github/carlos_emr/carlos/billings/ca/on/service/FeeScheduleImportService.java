@@ -173,8 +173,11 @@ public class FeeScheduleImportService {
         String morePrices = line.pricesSummary();
         String defaultDescription = billingServiceDao.searchDescBillingCode(line.feeCode(), REGION_ON);
 
-        BigDecimal newPrice = firstNonZero(line.gpFee(), line.specialistFee(), line.assistantCompFee());
-        addChange(changes, compareBillingCode(line, "A", newPrice, morePrices, defaultDescription, request, errors, today, timeline));
+        BigDecimal price = primaryFee(line);
+        if (price != null) {
+            addChange(changes, compareBillingCode(line, "A", price, morePrices,
+                    defaultDescription, request, errors, today, timeline));
+        }
 
         BigDecimal technicalFee = suffixFee(line.feeCode(), 'B', line.assistantCompFee(),
                 request.updateAssistantFeesValue());
@@ -191,6 +194,24 @@ public class FeeScheduleImportService {
         }
 
         return changes;
+    }
+
+    /**
+     * An unpriced A on a §4.11 exception gets no proposal, even on a forced import.
+     * Its assistant column cannot price A, and zero would overwrite a local fee (#7168).
+     */
+    private static BigDecimal primaryFee(FeeScheduleLine line) {
+        if (BillingMoney.isNonZero(line.gpFee())) {
+            return line.gpFee();
+        }
+        if (BillingMoney.isNonZero(line.specialistFee())) {
+            return line.specialistFee();
+        }
+        if (FeeCodeSuffixExceptions.hasOwnFee(line.feeCode(), 'B')
+                || FeeCodeSuffixExceptions.hasOwnFee(line.feeCode(), 'C')) {
+            return null;
+        }
+        return line.assistantCompFee();
     }
 
     /**
@@ -538,16 +559,6 @@ public class FeeScheduleImportService {
             throw new IllegalArgumentException("The " + column + " " + LogSafe.sanitizeForDisplay(raw)
                     + " is not a yyyyMMdd date", e);
         }
-    }
-
-    private BigDecimal firstNonZero(BigDecimal first, BigDecimal second, BigDecimal third) {
-        if (first.compareTo(BigDecimal.ZERO) != 0) {
-            return first;
-        }
-        if (second.compareTo(BigDecimal.ZERO) != 0) {
-            return second;
-        }
-        return third;
     }
 
     private List<BillingService> ontarioVersions(String code) {

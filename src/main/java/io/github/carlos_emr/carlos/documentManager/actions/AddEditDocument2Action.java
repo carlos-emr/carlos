@@ -75,6 +75,7 @@ import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
 import io.github.carlos_emr.carlos.managers.ProgramManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.FileValidationException;
+import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
@@ -171,18 +172,19 @@ public class AddEditDocument2Action extends ActionSupport implements UploadedFil
             throw new SecurityException("missing required sec object (_edoc)");
         }
         if (rejectNonPost()) return NONE;
+        ResourceBundle props = ResourceBundle.getBundle("oscarResources", LocaleUtils.resolveBundleLocale(request));
         String queueId = request.getParameter("queue");
-        if (queueId != null && !"-1".equals(queueId)) {
-            IncomingDocumentCapacityResponse.requireQueueAccess(securityInfoManager,
-                    LoggedInInfo.getLoggedInInfoFromSession(request), queueId);
+        if (queueId != null && !"-1".equals(queueId)
+                && !IncomingDocumentCapacityResponse.mayUseQueue(securityInfoManager,
+                        LoggedInInfo.getLoggedInInfoFromSession(request), queueId)) {
+            sendHtml5UploadError(props, HttpServletResponse.SC_FORBIDDEN, "dms.error.queueAccessDenied");
+            return NONE;
         }
-        ResourceBundle props = ResourceBundle.getBundle("oscarResources");
 
         File uploadedDocFile = this.getDocFile();
         if (uploadedDocFile == null) {
             if ("filenameinvalid".equals(docFileBindErrorKey)) {
-                response.setHeader("oscar_error", props.getString("dms.error.invalidFilename"));
-                response.sendError(HttpServletResponse.SC_BAD_REQUEST, props.getString("dms.error.invalidFilename"));
+                sendHtml5UploadError(props, HttpServletResponse.SC_BAD_REQUEST, "dms.error.invalidFilename");
                 return NONE;
             }
             sendHtml5UploadError(props, HttpServletResponse.SC_BAD_REQUEST, ERROR_ZERO_SIZE_KEY);
@@ -203,8 +205,7 @@ public class AddEditDocument2Action extends ActionSupport implements UploadedFil
         try {
             fileName = resolveSanitizedUploadedFileName(validatedSource, this.docFileFileName);
         } catch (FileValidationException e) {
-            response.setHeader("oscar_error", props.getString("dms.error.invalidFilename"));
-            response.sendError(HttpServletResponse.SC_BAD_REQUEST, props.getString("dms.error.invalidFilename"));
+            sendHtml5UploadError(props, HttpServletResponse.SC_BAD_REQUEST, "dms.error.invalidFilename");
             return NONE;
         }
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
@@ -1245,10 +1246,9 @@ this.getSource(), 'A', this.getObservationDate(), reviewerId, reviewDateTime, th
 
     private void sendHtml5UploadError(ResourceBundle props, int statusCode, String errorKey) throws IOException {
         String message = props.getString(errorKey);
-        // Servlet response headers are ISO-8859-1, so a localized message reaches the browser
-        // mangled the moment it leaves Latin-1 -- the Polish and Portuguese bundles do. Strip the
-        // header copy to printable ASCII (which also removes CR/LF, so nothing in the message can
-        // inject a header) and leave the body, which the client shows, intact.
+        // noswfupload reads headers, since sendError can render an HTML body. Percent-encoding
+        // preserves the localized text. Keep the printable ASCII fallback for older clients.
+        response.setHeader("oscar_error_utf8", SafeEncode.forUriComponent(message));
         response.setHeader("oscar_error", message.replaceAll("[^\\x20-\\x7E]", "?"));
         response.sendError(statusCode, message);
     }

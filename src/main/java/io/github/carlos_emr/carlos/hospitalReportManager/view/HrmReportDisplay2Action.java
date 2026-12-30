@@ -174,10 +174,6 @@ public class HrmReportDisplay2Action extends ActionSupport {
     }
 
     private HRMDocument findDocument(int reportId) {
-        HRMDocument doc = hrmDocumentDao.find(reportId);
-        if (doc != null) {
-            return doc;
-        }
         List<HRMDocument> rows = hrmDocumentDao.findById(reportId);
         return (rows == null || rows.isEmpty()) ? null : rows.get(0);
     }

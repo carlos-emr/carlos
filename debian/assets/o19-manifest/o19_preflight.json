@@ -2,7 +2,7 @@
  "format": 2,
  "kind": "o19-preflight",
  "generator": "scripts/migration/o19/generate_manifests.py",
- "SCHEMA_MAP_VERSION": "o19map-14+03e94ac3",
+ "SCHEMA_MAP_VERSION": "o19map-14+dec31481",
  "O19_PROFILE": "on",
  "SUPPORTED_PROVINCES": [
   "on",

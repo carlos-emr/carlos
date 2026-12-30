@@ -29,7 +29,6 @@ import io.github.carlos_emr.carlos.billings.ca.on.dto.BillingClaimHeaderDto;
 import io.github.carlos_emr.carlos.billings.ca.on.support.BillingOnConstants;
 import io.github.carlos_emr.carlos.billings.ca.on.dto.BillingClaimItemDto;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnClaimLoader;
-import io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnHistoryBalanceCalculator;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnHistoryBalanceService;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOnHistoryViewModel;
 import io.github.carlos_emr.carlos.commn.model.BillingStatus;
@@ -157,8 +156,7 @@ public class BillingOnHistoryViewModelAssembler {
                 }
 
                 boolean isPat = "PAT".equals(strBillType) || "PAT Settled".equals(strBillType);
-                BillingOnHistoryBalanceCalculator.Result balanceResult =
-                        BillingOnHistoryBalanceCalculator.Result.ZERO;
+                BillingOnHistoryBalanceService.Result balanceResult = BillingOnHistoryBalanceService.Result.ZERO;
                 if (isPat) {
                     // Patient-bill balances are the only rows where operators
                     // expect running payment/discount/credit math in-history;

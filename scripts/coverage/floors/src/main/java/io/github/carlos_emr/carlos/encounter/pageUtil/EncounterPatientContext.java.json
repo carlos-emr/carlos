@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EncounterPatientContext.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 82,
-    "lines": 96.34,
-    "instructions": 98.01,
-    "branches": 87.04,
-    "sourceBlob": "76615f28bda3980f8d53e3931cca52a5b34c9f59"
+    "executableLines": 2,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "8603e9722c767a0581c11253832f6ce696abac23"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "59faccb13c023d56e173589715debd90e6d18073fc5e24bb49cd608ef883037d"
 }

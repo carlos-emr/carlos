@@ -44,6 +44,20 @@ not limited by this ceiling.
 The site-access lookup fails closed: if the `_site_access_privacy` check errors, the operation fails.
 It is never treated as unrestricted.
 
+## Provider numbers and role names
+
+The provider editor accepts new numbers from `1` through `999999`, without leading zeros.
+Automatic numbering checks the generated number. An edit can keep an existing identifier
+of one to six ASCII letters or digits, including leading zeros, only on the exact stored record.
+Both operations refuse numbers matching a configured role or security object.
+
+The privilege table uses one column for roles and individual providers. If a legacy provider
+number matches a configured role after trimming and ignoring ASCII case, the role owns the
+group. Only an active assignment grants its rights, at ordinary role priority. This also
+applies to restrictions, including patient-specific rows. **Before upgrading**, review any
+same-named groups and reconcile individual grants and restrictions with the intended roles.
+The change does not rename existing accounts or rewrite privilege rows.
+
 ## Concurrent changes
 
 Role assignments (`ProviderRoleUpdateService`), role rights (`ProviderPrivilegeService`), login creation,

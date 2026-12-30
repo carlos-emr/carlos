@@ -132,16 +132,18 @@ class AddEditServiceCodeViewModelAssemblerUnitTest {
         search.setParameter("service_code", "E400B");
         var page = assembler.assemble(search, null);
         assertThat(page.getAction()).isEqualTo("editE400B");
+        assertThat(page.getProp()).containsEntry("value", "").containsEntry("percentage", "0.50");
         String id = page.getProp().getProperty("billingservice_no");
         assertThat(id).isEqualTo("42");
 
         var persister = new ServiceCodePersister(billingServiceDao, billingPercLimitDao);
         var result = persister.saveOrAdd(new ServiceCodePersister.AddEditServiceCodeRequest(
-                "Save", page.getAction(), "E400B", id, legacy.getDescription(), ".00",
+                "Save", page.getAction(), "E400B", id, legacy.getDescription(), page.getProp().getProperty("value"),
                 "0.60", "2005-08-28", "9999-12-31", false, "-1", "", ""));
 
         assertThat(result.alert()).isEqualTo("success");
         assertThat(legacy.getPercentage()).isEqualTo("0.60");
+        assertThat(legacy.getValue()).isEqualTo(".00");
         assertThat(legacy.getRegion()).isNull();
         verify(billingServiceDao).merge(same(legacy));
         verify(billingServiceDao, never()).persist(any(BillingService.class));
@@ -234,8 +236,28 @@ class AddEditServiceCodeViewModelAssemblerUnitTest {
     }
 
     @Test
+    void shouldKeepTheFeeVisible_whenItIsNotAPercentagePlaceholder() {
+        BillingService fee = row(1, "A001A", "2025-01-01");
+        when(billingServiceDao.findByServiceCode("A001A")).thenReturn(List.of(fee));
+        var search = new MockHttpServletRequest();
+        search.setParameter("submitFrm", "Search");
+        search.setParameter("service_code", "A001A");
+
+        fee.setValue(".00");
+        assertThat(assembler.assemble(search, null).getProp()).containsEntry("value", ".00");
+
+        // Genuine conflicts must still reach the browser's fee-versus-percentage check.
+        fee.setValue("10.00");
+        fee.setPercentage("0.25");
+        assertThat(assembler.assemble(search, null).getProp())
+                .containsEntry("value", "10.00").containsEntry("percentage", "0.25");
+    }
+
+    @Test
     void shouldRenderUsableBounds_whenReadingDatedPercentageLimits() {
         BillingService older = row(1, "A001A", "2025-01-01");
+        older.setValue(".00");
+        older.setPercentage("0.25");
         BillingService newer = row(2, "A001A", "2026-01-01");
         when(billingServiceDao.findByServiceCode("A001A")).thenReturn(List.of(newer, older));
         when(billingServiceDao.find(1)).thenReturn(older);
@@ -265,6 +287,7 @@ class AddEditServiceCodeViewModelAssemblerUnitTest {
         AddEditServiceCodeViewModel prior = assembler.assemble(select, null);
 
         assertThat(prior.getProp()).containsEntry("billingservice_date", "2025-01-01")
+                .containsEntry("value", "").containsEntry("percentage", "0.25")
                 .containsEntry("min", "5").containsEntry("max", "9");
         assertThat(prior.getCodes()).containsEntry("1", "2025-01-01").containsEntry("2", "2026-01-01");
         verify(billingPercLimitDao, never()).merge(any(BillingPercLimit.class));
@@ -282,7 +305,7 @@ class AddEditServiceCodeViewModelAssemblerUnitTest {
 
         assertThat(vm.getCodes()).isEmpty();
         assertThat(vm.getAction()).isEqualTo("search");
-        assertThat(vm.getAlert()).isEqualTo("error");
+        assertThat(vm.getAlert()).isEqualTo("danger");
         assertThat(vm.getMessage()).isEqualTo(ENTRY_MISMATCH_A001A);
         assertThat(vm.getProp().getProperty("service_code")).isEqualTo("A001A");
         verify(billingServiceDao, never()).findByServiceCode(anyString());
@@ -300,7 +323,7 @@ class AddEditServiceCodeViewModelAssemblerUnitTest {
 
         AddEditServiceCodeViewModel model = assembler.assemble(request, null);
 
-        assertThat(model.getAlert()).isEqualTo("error");
+        assertThat(model.getAlert()).isEqualTo("danger");
         assertThat(model.getMessage()).isEqualTo(ENTRY_MISMATCH_A001A);
         assertThat(model.getAction()).isEqualTo("search");
         assertThat(model.getCodes()).isEmpty();
@@ -320,7 +343,7 @@ class AddEditServiceCodeViewModelAssemblerUnitTest {
 
         AddEditServiceCodeViewModel vm = assembler.assemble(req, null);
 
-        assertThat(vm.getAlert()).isEqualTo("error");
+        assertThat(vm.getAlert()).isEqualTo("danger");
         assertThat(vm.getMessage()).isEqualTo(ENTRY_MISMATCH_A001A).doesNotContain("77");
         assertThat(vm.getCodes()).isEmpty();
         assertThat(vm.getAction()).isEqualTo("search");
@@ -337,7 +360,7 @@ class AddEditServiceCodeViewModelAssemblerUnitTest {
 
         AddEditServiceCodeViewModel vm = assembler.assemble(req, null);
 
-        assertThat(vm.getAlert()).isEqualTo("error");
+        assertThat(vm.getAlert()).isEqualTo("danger");
         assertThat(vm.getMessage()).isEqualTo(ENTRY_MISMATCH_A001A);
         assertThat(vm.getCodes()).isEmpty();
         assertThat(vm.getAction()).isEqualTo("search");
@@ -410,13 +433,15 @@ class AddEditServiceCodeViewModelAssemblerUnitTest {
                         "2026-01-01", "9999-12-31", false, "3,color:red;", "10.00", "90.00"));
         AddEditServiceCodeViewModel page = assembler.assemble(addReq, null, refusal);
 
-        assertThat(page.getAlert()).isEqualTo("error");
+        assertThat(page.getAlert()).isEqualTo("danger");
+        assertThat(page.getMessage()).contains("The selected Service Code has an entry for this Issue Date.");
         assertThat(page.getAction()).isEqualTo("editA003A");
         assertThat(page.getCodes()).containsExactly(Map.entry("42", "2026-01-01"));
         // The JSP selects the submitted row ID.
         Properties rendered = page.getProp();
         assertThat(rendered.getProperty("billingservice_date")).isEqualTo("2026-01-01");
         assertThat(rendered.getProperty("displaystyle")).isEqualTo("3");
+        assertThat(rendered.getProperty("value")).isEmpty();
         assertThat(rendered.getProperty("percentage")).isEqualTo("0.50");
         assertThat(rendered.getProperty("min")).isEqualTo("10.00");
         assertThat(rendered.getProperty("max")).isEqualTo("90.00");
@@ -434,6 +459,7 @@ class AddEditServiceCodeViewModelAssemblerUnitTest {
         assertThat(save.alert()).isEqualTo("success");
         assertThat(sameDateRow.getDescription()).isEqualTo("Dup");
         assertThat(sameDateRow.getPercentage()).isEqualTo("0.50");
+        assertThat(sameDateRow.getValue()).isEqualTo(".00");
         assertThat(sameDateRow.getDisplayStyle()).isEqualTo(3);
         assertThat(newest.getDescription()).isEqualTo("Row 43");
         verify(billingServiceDao, times(1)).merge(any(BillingService.class));
@@ -468,7 +494,7 @@ class AddEditServiceCodeViewModelAssemblerUnitTest {
                             "Save", "editA001A", "A001A", postedRowId, "New description", "12.34", "",
                             "2026-05-01", "9999-12-31", false, "3,color:red;", "", "")));
 
-            assertThat(page.getAlert()).as("row id %s", postedRowId).isEqualTo("error");
+            assertThat(page.getAlert()).as("row id %s", postedRowId).isEqualTo("danger");
             assertThat(page.getMessage()).as("row id %s", postedRowId)
                     .isEqualTo("A001A is not updated. Action failed! Try edit it again.");
             assertThat(page.getAction()).as("row id %s", postedRowId).isEqualTo("search");

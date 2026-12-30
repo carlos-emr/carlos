@@ -48,6 +48,9 @@ public interface SecurityInfoManager {
     public static final String DELETE = "d";
     public static final String NORIGHTS = "o";
 
+    /** Whether a privilege group is reserved for a configured role or policy pseudo-role. */
+    boolean isRoleGroup(String group);
+
     public List<Secuserrole> getRoles(LoggedInInfo loggedInInfo);
 
     public List<Secobjprivilege> getSecurityObjects(LoggedInInfo loggedInInfo);

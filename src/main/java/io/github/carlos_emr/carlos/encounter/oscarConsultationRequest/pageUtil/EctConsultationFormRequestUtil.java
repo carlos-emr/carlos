@@ -253,7 +253,7 @@ public class EctConsultationFormRequestUtil {
 
     public boolean estRequestFromId(LoggedInInfo loggedInInfo, String id, boolean editing) {
 
-        ConsultationRequest cr = consultationRequestDao.find(Integer.parseInt(id));
+        ConsultationRequest cr = consultationRequestDao.getConsultation(Integer.parseInt(id));
         List<ConsultationRequestExt> extras = cr == null ? List.of() : consultationRequestExtDao.getConsultationRequestExts(cr.getId());
         if (editing && cr != null) {
             editVersion = ConsultationEditVersion.of(cr, extras, SpringUtils.getBean(

@@ -63,7 +63,14 @@ for (const status of [200, 409]) test(`popup response arriving before its page e
   const answer = popupResponse({ status });
   answer.frame = () => frame;
   answer.request = () => ({ method: () => 'GET', isNavigationRequest: () => true });
-  const chart = { locator: () => ({ click: async () => { context.emit('response', answer); context.emit('page', page); } }) };
+  const chart = new EventEmitter();
+  chart.waitForEvent = name => new Promise(resolve => chart.once(name, resolve));
+  chart.locator = () => ({ click: async () => {
+    context.emit('page', { unrelated: true });
+    context.emit('response', answer);
+    context.emit('page', page);
+    chart.emit('popup', page);
+  } });
   if (status === 200) assert.equal(await openSelectionPopup(context, chart, { baseUrl: expected.baseUrl }), page);
   else await assert.rejects(openSelectionPopup(context, chart, { baseUrl: expected.baseUrl }), /HTTP 409/);
   assert.equal(context.listenerCount('response'), 0);

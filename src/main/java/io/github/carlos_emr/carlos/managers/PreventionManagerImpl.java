@@ -166,7 +166,7 @@ public class PreventionManagerImpl implements Serializable, PreventionManager {
 
     @Override
     public Prevention getPrevention(LoggedInInfo loggedInInfo, Integer id) {
-        Prevention result = preventionDao.find(id);
+        Prevention result = preventionDao.findWithExtensions(id);
 
         // --- log action ---
         if (result != null) {

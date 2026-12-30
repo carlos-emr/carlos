@@ -94,7 +94,10 @@ class LabMutationMethodUnitTest extends CarlosUnitTestBase {
         request.setParameter("labType", "HL7");
         SecurityInfoManager security = createAndRegisterMock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(), eq("_lab"), eq("w"), isNull())).thenReturn(true);
-        createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao.class);
+        var routings = createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao.class);
+        var unmatched = new io.github.carlos_emr.carlos.commn.model.PatientLabRouting();
+        unmatched.setDemographicNo(0);
+        when(routings.findByLabNoAndLabType(169, "HL7")).thenReturn(java.util.List.of(unmatched));
         createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao.class);
         createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao.class);
         io.github.carlos_emr.carlos.utility.LoggedInInfo info = mock(io.github.carlos_emr.carlos.utility.LoggedInInfo.class);
@@ -109,7 +112,7 @@ class LabMutationMethodUnitTest extends CarlosUnitTestBase {
             if (failureStage == 2) {
                 logActionMock.when(() -> io.github.carlos_emr.carlos.log.LogAction.addLog("999998",
                         io.github.carlos_emr.carlos.log.LogConst.ACK, io.github.carlos_emr.carlos.log.LogConst.CON_HL7_LAB,
-                        "169", request.getRemoteAddr(), "")).thenThrow(new IllegalStateException("injected audit failure"));
+                        "169", request.getRemoteAddr(), (String) null)).thenThrow(new IllegalStateException("injected audit failure"));
             }
             if (failureStage == 0) request.setParameter("ajaxcall", "yes");
             data.when(() -> io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData.updateReviewedReportStatus(
@@ -135,7 +138,7 @@ class LabMutationMethodUnitTest extends CarlosUnitTestBase {
             } else {
                 logActionMock.verify(() -> io.github.carlos_emr.carlos.log.LogAction.addLog("999998",
                         io.github.carlos_emr.carlos.log.LogConst.ACK, io.github.carlos_emr.carlos.log.LogConst.CON_HL7_LAB,
-                        "169", request.getRemoteAddr(), ""));
+                        "169", request.getRemoteAddr(), (String) null));
             }
         }
     }

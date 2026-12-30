@@ -626,7 +626,13 @@ public class BillingONCHeader1DaoImpl extends AbstractDaoImpl<BillingONCHeader1>
             }
         }
 
-        app.and("bi.status != 'D'");
+        // Keep the existing report filter for legacy items. Only the explicit Deleted Bill
+        // report also shows lines that were deleted with the bill and can be restored.
+        if (BillingONCHeader1.DELETED.equals(statusType)) {
+            app.and("(bi.status != 'D' OR bi.statusBeforeBillDelete IS NOT NULL)");
+        } else {
+            app.and("bi.status != 'D'");
+        }
 
         app.and("ch1.payProgram in (:payPrograms)", "payPrograms", payPrograms);
         app.and("ch1.status = :status", "status", statusType);

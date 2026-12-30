@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.billings.ca.on.service;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.DocumentBean;
+import io.github.carlos_emr.carlos.billings.ca.on.MohFileStore;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 
@@ -46,6 +47,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
@@ -249,6 +251,8 @@ class OnRaImportServiceUnitTest {
         when(db.getFilename()).thenReturn("PA0001.001-2");
         request.setAttribute("documentBean", db);
 
+        MohFileStore.RaUpload upload = mock(MohFileStore.RaUpload.class);
+        request.setAttribute(MohFileStore.RaUpload.class.getName(), upload);
         try (MockedStatic<PathValidationUtils> pathMock = mockStatic(PathValidationUtils.class)) {
             pathMock.when(() -> PathValidationUtils.validatePath(anyString(), any(File.class)))
                     .thenReturn(new File("/tmp/PA0001.001-2"));
@@ -258,6 +262,7 @@ class OnRaImportServiceUnitTest {
             OnRaImportService.ImportOutcome outcome = service.importDocumentBeanFileOutcome(request);
 
             assertThat(outcome).isEqualTo(OnRaImportService.ImportOutcome.POSSIBLE_DUPLICATE);
+            verifyNoInteractions(upload);
             assertThat(outcome.ok()).isTrue();
             assertThat(request.getAttribute("raAlreadyImported")).isEqualTo(Boolean.TRUE);
             assertThat(request.getAttribute("raPossiblyAlreadyImported")).isEqualTo(Boolean.TRUE);

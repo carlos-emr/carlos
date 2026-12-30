@@ -1,0 +1,75 @@
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
+package io.github.carlos_emr.carlos.report;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
+import io.github.carlos_emr.carlos.commn.dao.BilledProviderReportDao;
+import io.github.carlos_emr.carlos.commn.dao.BilledProviderReportDao.ProviderDetails;
+import io.github.carlos_emr.carlos.commn.dao.BilledProviderReportDao.ProviderRole;
+import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.test.web.JspRenderServer;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Set;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+@Tag("integration")
+@Tag("web")
+@Tag("report")
+class ReportProviderRolesJspIntegrationTest {
+    private static final String PAGE = "/WEB-INF/jsp/report/reportonbilledvisitprovider.jsp";
+
+    @Test
+    void shouldEnableOnlyPermittedRoleChanges_whenAdministratorHasLimitedScope(@TempDir Path directory) throws Exception {
+        var actor = new LoggedInInfo();
+        var provider = new Provider();
+        provider.setProviderNo("999990");
+        actor.setLoggedInProvider(provider);
+        var targets = mock(UserAdminTargetValidator.class);
+        when(targets.filterAdministrableProviderNos(eq(actor), anyCollection()))
+                .thenReturn(Set.of("990001", "990003", "990004", "990005"));
+        when(targets.assignableRoleNames(actor)).thenReturn(List.of("nurse", "resident"));
+        var report = mock(BilledProviderReportDao.class);
+        when(report.providers()).thenReturn(List.of(
+                new ProviderDetails("990001", "FAKE", "Allowed", "nurse", "", ""),
+                new ProviderDetails("990002", "FAKE", "Outside", "nurse", "", ""),
+                new ProviderDetails("990003", "FAKE", "Unassignable default", "doctor", "", "12345"),
+                new ProviderDetails("990004", "FAKE", "Multiple", "nurse", "", ""),
+                new ProviderDetails("990005", "FAKE", "Editable", "nurse", "", "")));
+        when(report.providerRoles()).thenReturn(List.of(
+                new ProviderRole("990004", "FAKE", "Multiple", "nurse"),
+                new ProviderRole("990004", "FAKE", "Multiple", "doctor"),
+                new ProviderRole("990005", "FAKE", "Editable", "nurse")));
+
+        try (var server = JspRenderServer.builder(directory).jsp(PAGE).grantRole("admin", "r")
+                .bean(BilledProviderReportDao.class, report).bean(UserAdminTargetValidator.class, targets).start()) {
+            var page = server.render(PAGE, request -> {
+                request.getSession().setAttribute("userrole", "admin");
+                request.getSession().setAttribute("user", actor.getLoggedInProviderNo());
+                LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), actor);
+                request.setAttribute("canManageProviderRoles", true);
+            }).assertOk().document();
+
+            // The batch submits all checked, enabled radios, even those the administrator never touched.
+            assertThat(page.select("input[type=radio][checked]:not([disabled])").eachAttr("name"))
+                    .containsExactly("type990001");
+            assertThat(page.select("input[name=type990002]:not([disabled])")).isEmpty();
+            assertThat(page.select("input[name=type990003][value=doctor][disabled]")).hasSize(1);
+            assertThat(page.select("input[name=type990003][value=nurse]:not([disabled])")).hasSize(1);
+
+            // An update replaces all clinical roles, so one protected role disables both rows.
+            assertThat(page.select("select[name=name990004][disabled]")).hasSize(2);
+            assertThat(page.select("tr:has(select[name=name990004]) input[name=buttonUpdate][disabled]")).hasSize(2);
+            assertThat(page.select("select[name=name990005]:not([disabled]) option[value=doctor][disabled]")).hasSize(1);
+            assertThat(page.select("select[name=name990005] option[value=resident]:not([disabled])")).hasSize(1);
+        }
+    }
+}

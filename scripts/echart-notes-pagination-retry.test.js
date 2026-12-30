@@ -72,10 +72,9 @@ function setup() {
   const container = {
     id: 'encMainDiv',
     children: [],
-    get firstChild() { return this.children[0] || null; },
+    prepend(fragment) { this.children = fragment.children.concat(this.children); },
     get firstElementChild() { return this.children[0] || null; },
     contains(node) { return this.children.includes(node); },
-    removeChild(node) { this.children.splice(this.children.indexOf(node), 1); },
   };
   const wrapper = {
     id: 'encMainDivWrapper',
@@ -108,6 +107,13 @@ function setup() {
       if (handle) timers.cleared += 1;
       timers.handle = null;
     },
+    document: {
+      createElement(tag) {
+        assert.equal(tag, 'template');
+        return {content: {children: [], querySelectorAll() { return this.marker ? [this.marker] : []; }}};
+      },
+    },
+    initializeNoteBatch() {},
     CarlosAjax: {
       updater(target, url, options) {
         const params = new URLSearchParams(options.postBody);
@@ -134,18 +140,14 @@ function setup() {
     };
     return element;
   }
-  /** What CarlosAjax.updater does with a 2xx body: insert it at the top of the container. */
-  function insertAtTop(nodes) {
-    container.children = nodes.concat(container.children);
-  }
-
-  /** The server rendered `notes` notes: onSuccess, the insert, the fragment scripts, then onComplete. */
-  function succeed(request, notes) {
-    request.options.onSuccess();
-    const batch = [];
-    for (let i = 0; i < notes; i += 1) batch.push(node(`note${serial++}`, true));
-    insertAtTop(batch);
-    context.notesLastBatchSize = notes;
+  /** The updater parses the 2xx fragment into the request's own template. */
+  function succeed(request, notes, offset = request.offset) {
+    const fragment = request.target.success.content;
+    for (let i = 0; i < notes; i += 1) fragment.children.push(node(`note${serial++}`, true));
+    fragment.marker = {
+      dataset: {size: String(notes), offset: String(offset)},
+      remove() { delete fragment.marker; },
+    };
     request.options.onComplete();
   }
 
@@ -154,11 +156,10 @@ function setup() {
     request.options.onComplete();
   }
 
-  /** A 2xx that was not the fragment (expired.jsp, domain-error.jsp): inserted, but no scripts ran. */
+  /** A 2xx that was not the fragment (expired.jsp, domain-error.jsp): no batch marker. */
   function failWithPage(request) {
-    request.options.onSuccess();
     const page = node(`page${serial++}`, false);
-    insertAtTop([page]);
+    request.target.success.content.children.push(page);
     request.options.onComplete();
     return page;
   }
@@ -345,9 +346,8 @@ test('a failed Load All can be tried again and the poll can still page', () => {
   assert.equal(s.requests.length, 3, 'after a full load the poll does not re-request the inserted notes');
 });
 
-test('a 200 page that is not the fragment is taken back out of the pane and counts as a failure', () => {
-  // expired.jsp and domain-error.jsp answer 200; CarlosAjax.updater has already inserted them
-  // above the notes by the time the loader learns no fragment script ran.
+test('a 200 page that is not the fragment stays out of the pane and counts as a failure', () => {
+  // expired.jsp and domain-error.jsp answer 200 without a batch marker.
   const s = chartWithFirstPage();
   const notesBefore = s.container.children.slice();
   s.pollTick();
@@ -377,7 +377,7 @@ test('a rendered batch stays in the pane', () => {
   assert.equal(s.container.children.length, 23);
 });
 
-test('a superseded load that rendered first cannot make the newer load\'s failure look like a success', () => {
+test('a superseded load that finished first cannot make the newer load\'s failure look like a success', () => {
   const s = chartWithFirstPage();
   s.pollTick();
   const stale = s.requests[1];
@@ -385,8 +385,7 @@ test('a superseded load that rendered first cannot make the newer load\'s failur
   s.context.notesLoadFirstPage();
   const fresh = s.requests[2];
 
-  // The older response lands first: its fragment script writes its count, then its
-  // completion is skipped as superseded.
+  // The older response lands first, but its count belongs to the old pane.
   s.succeed(stale, 20);
   // The newer load then fails.
   s.fail(fresh);
@@ -441,7 +440,7 @@ test('the body of a failed response is never inserted into the notes pane', () =
   s.pollTick();
   const { target } = s.requests[1];
 
-  assert.equal(target.success, s.context.$('encMainDiv'), 'a rendered batch goes into #encMainDiv');
+  assert.notEqual(target.success, s.container, 'even a 200 response must be checked before insertion');
   assert.equal(target.failure, undefined,
     'an error page, a CSRF rejection text or a login page must not land at the top of the chart');
 });
@@ -487,4 +486,88 @@ test('stopping and starting the poll is idempotent and never leaks a timer', () 
   s.context.stopNotesScrollCheck();
   assert.equal(s.timers.cleared, 2);
   assert.ok(!s.pollArmed());
+});
+
+test('Load All waits for a pending page and coalesces clicks until the chart is complete', () => {
+  const s = chartWithFirstPage();
+  s.pollTick();
+  s.context.notesLoadAll();
+  s.context.notesLoadAll();
+  assert.equal(s.requests.length, 2);
+  assert.equal(s.context.notesOffset, 20);
+  s.succeed(s.requests[1], 20);
+  assert.equal(s.requests[2].offset, 40);
+  assert.equal(s.requests[2].numToReturn, 1000000);
+  s.context.notesLoadAll();
+  s.succeed(s.requests[2], 5);
+  s.pollTick();
+  assert.equal(s.requests.length, 3);
+  assert.equal(s.container.children.length, 45);
+  assert.equal(s.indicator.visible, false);
+});
+
+test('a queued Load All retries from the failed page and rejects a marker for another offset', () => {
+  const s = chartWithFirstPage();
+  s.pollTick();
+  s.context.notesLoadAll();
+  s.fail(s.requests[1]);
+  assert.equal(s.indicator.visible, true);
+  assert.equal(s.requests.length, 2);
+  s.context.notesRetryLoad();
+  assert.equal(s.requests[2].offset, 20);
+  assert.equal(s.requests[2].numToReturn, 1000000);
+  s.succeed(s.requests[2], 5, 40);
+  assert.equal(s.indicator.visible, true);
+  assert.equal(s.container.children.length, 20);
+  s.context.notesRetryLoad();
+  s.succeed(s.requests[3], 25);
+  assert.equal(s.container.children.length, 45);
+  assert.equal(s.indicator.visible, false);
+});
+
+test('a new render cancels pending pagination and its queued Load All in either completion order', () => {
+  for (const staleFirst of [true, false]) {
+    const s = chartWithFirstPage();
+    s.pollTick();
+    s.context.notesLoadAll();
+    s.container.children = [];
+    s.context.notesLoadFirstPage();
+    const [, stale, fresh] = s.requests;
+    if (staleFirst) s.succeed(stale, 20);
+    s.succeed(fresh, 10);
+    if (!staleFirst) s.succeed(stale, 20);
+    assert.equal(s.requests.length, 3);
+    assert.equal(s.container.children.length, 10);
+    assert.equal(s.context.notesLastBatchSize, 10);
+    assert.equal(s.context.notesOffset, 0);
+    assert.equal(s.context.notesLoadsInFlight, 0);
+    assert.equal(s.indicator.visible, false);
+  }
+});
+
+test('the scroll poll preserves a queued Load All on failure and still respects the retry cap', () => {
+  const s = chartWithFirstPage();
+  s.pollTick();
+  s.context.notesLoadAll();
+  s.fail(s.requests[1]);
+  for (let i = 2; i <= MAX_FAILED_LOADS; i++) {
+    s.pollTick();
+    assert.equal(s.requests[i].offset, 20);
+    assert.equal(s.requests[i].numToReturn, 1000000);
+    s.fail(s.requests[i]);
+  }
+  s.pollTick();
+  assert.equal(s.requests.length, 1 + MAX_FAILED_LOADS);
+  assert.equal(s.indicator.visible, true);
+  assert.ok(!s.pollArmed());
+});
+
+test('only the initial notes request carries the page opening', () => {
+  const s = setup();
+  s.context.document.body = { dataset: { timelineOpening: 'page', sidebarOpening: 'page' } };
+  s.context.notesLoader(0, 20, 1);
+  s.context.notesLoader(0, 20, 1);
+  assert.equal(new URLSearchParams(s.requests[0].options.postBody).get('formOpening'), 'page');
+  assert.equal(new URLSearchParams(s.requests[1].options.postBody).has('formOpening'), false);
+  assert.equal(s.context.document.body.dataset.sidebarOpening, 'page');
 });

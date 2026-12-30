@@ -2,7 +2,7 @@
  "format": 9,
  "kind": "o19map-schema",
  "generator": "scripts/migration/o19/generate_manifests.py",
- "SCHEMA_MAP_VERSION": "o19map-14+03e94ac3",
+ "SCHEMA_MAP_VERSION": "o19map-14+dec31481",
  "O19_PROFILE": "on",
  "O19_SOURCE_COMMIT": "a7900d569d3faf741993e5e1da8c14021bbefede",
  "O19_STABLE_SOURCE_COMMIT": "b425be066fa17f7dff0a4e0ee58e41bf89b83d81",
@@ -1941,7 +1941,10 @@
     "status",
     "timestamp"
    ],
-   "chunk_by": "id"
+   "chunk_by": "id",
+   "held": {
+    "status_before_bill_delete": "added by CARLOS (V1.0.59.131__track_lines_deleted_with_bill.sql); no OSCAR line has it"
+   }
   },
   "billing_on_item_payment": {
    "class": "copy",
@@ -14994,7 +14997,8 @@
    "dx1",
    "dx2",
    "status",
-   "timestamp"
+   "timestamp",
+   "status_before_bill_delete"
   ],
   "billing_on_item_payment": [
    "id",

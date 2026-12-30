@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/MeasurementOffsets.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 11,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "583b1cecc0f314a11e06d3a4c4bd3c35981eb12e"
+  },
+  "evidenceSha256": "8058d4d58ffcff7d54b45690d2b5cf011598dc3c9e3252a1d3d5803536a9dee4"
+}

@@ -22,14 +22,8 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.Calendar;
-import java.util.Comparator;
-import java.util.Date;
 import java.util.GregorianCalendar;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.ListIterator;
 
@@ -42,6 +36,7 @@ import io.github.carlos_emr.BillingItemBean;
 import io.github.carlos_emr.MyDateFormat;
 import io.github.carlos_emr.carlos.billing.CA.dao.BillingDetailDao;
 import io.github.carlos_emr.carlos.billing.CA.model.BillingDetail;
+import io.github.carlos_emr.carlos.billings.ca.service.LegacyBillingCorrectionVersion;
 import io.github.carlos_emr.carlos.commn.dao.BillingDao;
 import io.github.carlos_emr.carlos.commn.dao.RecycleBinDao;
 import io.github.carlos_emr.carlos.commn.model.Billing;
@@ -185,34 +180,6 @@ public class BillingCorrectionSubmitService {
     }
 
     static String rowState(Billing b, List<BillingDetail> details) {
-        StringBuilder state = new StringBuilder();
-        for (Object field : new Object[] {b.getStatus(), b.getTotal(), b.getContent(), b.getHin(), b.getDob(),
-                b.getVisitType(), b.getVisitDate(), b.getClinicRefCode(), b.getProviderNo(), b.getUpdateDate()}) {
-            appendField(state, field);
-        }
-        details.stream().sorted(Comparator.comparing(BillingDetail::getId, Comparator.nullsFirst(Comparator.naturalOrder())))
-                .forEach(detail -> {
-                    for (Object field : new Object[] {detail.getId(), detail.getStatus(), detail.getServiceCode(),
-                            detail.getServiceDesc(), detail.getBillingAmount(), detail.getDiagnosticCode(),
-                            detail.getAppointmentDate(), detail.getBillingUnit()}) {
-                        appendField(state, field);
-                    }
-                });
-        try {
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
-                    .digest(state.toString().getBytes(StandardCharsets.UTF_8)));
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 is unavailable", e);
-        }
-    }
-
-    /** Length-prefixed, so no field's text can be read as a boundary between two fields. */
-    private static void appendField(StringBuilder state, Object field) {
-        String text = field instanceof Date date ? Long.toString(date.getTime()) : field == null ? null : field.toString();
-        if (text == null) {
-            state.append("-;");
-        } else {
-            state.append(text.length()).append(':').append(text).append(';');
-        }
+        return LegacyBillingCorrectionVersion.of(b, details);
     }
 }

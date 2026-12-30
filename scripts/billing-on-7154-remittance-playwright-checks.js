@@ -247,9 +247,16 @@ async function b4(s) {
   check(first.length === 1 && first[0][1] === names[0] && s.sql.value('SELECT COUNT(*) FROM radetail WHERE raheader_no=?',
     [first[0][0]]) === '1', 'First RA upload did not create its header and detail');
   const original = raSnapshot(s.sql, ra);
+  const originals = files.dirs.map(dir => path.join(dir, names[0])).filter(file => fs.existsSync(file));
+  check(originals.length > 0, 'The imported RA was not stored');
+  const bytes = originals.map(file => fs.readFileSync(file));
   const again = await files.upload(admin, names[1], ra.text);
   const warning = await again.locator('.alert-warning').filter({ hasText: 'Remittance advice not imported' }).allInnerTexts();
   const named = warning.some(message => message.includes(names[0]));
+  check(files.dirs.every(dir => !candidates(dir, names[1]).length),
+    'The refused renamed RA remained in the document directory or inbox');
+  check(originals.every((file, i) => fs.readFileSync(file).equals(bytes[i])),
+    'Refusing a renamed RA changed the original file');
   const renamed = ra.ids();
   const originalUnchanged = same(raSnapshot(s.sql, ra), original);
   await files.upload(admin, names[2], empty.text);

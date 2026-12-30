@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "7f0262969dfd6884feeee69f50db6f28a13a2c47",
+  "comparisonSha256": "4ab77c56b2b20ab223ebf424cd2503d4700cd487256949cdeb3dc635e24cabe1",
+  "baselineCommit": "f94fb55de5743f517f060a78252df1c2714eb9bf",
+  "baselineSourceTree": "7f0262969dfd6884feeee69f50db6f28a13a2c47",
+  "baselineReportSha256": "608fbe2ed1b15dfcc594b999827a70e0f21c653841c0909b6093836d055070c7",
+  "baselineLane": "Issue #7688. Corrected lab version fallback and prevention publication order. Review coverage of lab and prevention edge cases. JDK 25, Maven Surefire, JaCoCo 0.8.16, 1,122 focused tests, no failures or skips. Retain higher existing floors.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/Hl7TextMessageDaoImpl.java": {
+      "executableLines": 50,
+      "lines": 48.0,
+      "instructions": 52.5,
+      "branches": 100.0,
+      "sourceBlob": "2d13e54d3de7dcf4669ddd485daae238414a0542"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/LabServiceDateCache.java": {
+      "executableLines": 114,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "7b35c9b20ef205a6351ee171fb97048217bf9771"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/Hl7textResultsData.java": {
+      "executableLines": 839,
+      "lines": 68.41477949940405,
+      "instructions": 67.97715791785636,
+      "branches": 61.93181818181818,
+      "sourceBlob": "43ad35e2392ad5d37eef0d9b4c82590ea594dd58"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prevention/PreventionPageData.java": {
+      "executableLines": 64,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "ca8ad254dca5315183d7a6e23116f36be19e1bd1"
+    }
+  }
+}

@@ -1042,7 +1042,7 @@ class FeeScheduleImportServiceUnitTest {
 
         assertThat(result.validationErrors()).isEmpty();
         assertThat(prices(result)).containsExactly(
-                Map.entry("J102A", "26.00"), Map.entry("J102B", "26.00"), Map.entry("J102C", "28.50"));
+                Map.entry("J102B", "26.00"), Map.entry("J102C", "28.50"));
     }
 
     @Test
@@ -1080,7 +1080,7 @@ class FeeScheduleImportServiceUnitTest {
                 new FeeScheduleImportRequest(true, false, false, null, null));
 
         assertThat(prices(result)).containsExactly(
-                Map.entry("J102A", "26.00"), Map.entry("J102B", "26.00"), Map.entry("J102C", "28.50"));
+                Map.entry("J102B", "26.00"), Map.entry("J102C", "28.50"));
     }
 
     @Test
@@ -1095,7 +1095,42 @@ class FeeScheduleImportServiceUnitTest {
                 new FeeScheduleImportRequest(true, false, false, new BigDecimal("5.00"), new BigDecimal("7.00")));
 
         assertThat(prices(result)).containsExactly(
-                Map.entry("X001A", "37.40"), Map.entry("X001B", "37.40"), Map.entry("X001C", "14.45"));
+                Map.entry("X001B", "37.40"), Map.entry("X001C", "14.45"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"X001", "G176", "P015"})
+    void shouldLeaveExistingAFeesAlone_whenAnExceptionLacksGpAndSpecialistFees(String code) {
+        // Both suffixes, B only and C only respectively. In particular, CARLOS seeds X001A
+        // at 33.01. Force must neither overwrite that with X001B nor reset the fee to zero.
+        BillingServiceDao billingServiceDao = mock(BillingServiceDao.class);
+        when(billingServiceDao.findByServiceCode(code + "A"))
+                .thenReturn(List.of(row(code + "A", 7, "2009-10-24", "33.01", null)));
+
+        FeeScheduleImportResult result = newService(billingServiceDao).preview(
+                stream(feeLine(code, "00000000000", "00000374000", "00000000000", "00000000000", "00000144500")),
+                new FeeScheduleImportRequest(false, false, true, null, null));
+
+        assertThat(result.validationErrors()).isEmpty();
+        assertThat(prices(result)).doesNotContainKey(code + "A");
+    }
+
+    @Test
+    void shouldPreferSpecialistForA_whenAnExceptionHasNoGpFee() {
+        FeeScheduleImportResult result = newService(mock(BillingServiceDao.class)).preview(
+                stream(feeLine("J102", "00000000000", "00000260000", "00000310000", "00000000000", "00000000000")),
+                new FeeScheduleImportRequest(true, false, false, null, null));
+
+        assertThat(prices(result)).containsExactly(Map.entry("J102A", "31.00"), Map.entry("J102B", "26.00"));
+    }
+
+    @Test
+    void shouldKeepTheAssistantFallbackForA_whenCodeIsNotAnException() {
+        FeeScheduleImportResult result = newService(mock(BillingServiceDao.class)).preview(
+                stream(feeLine("R441", "00000000000", "00001032800", "00000000000", "00000000000", "00000000000")),
+                new FeeScheduleImportRequest(true, false, false, null, null));
+
+        assertThat(prices(result)).containsExactly(Map.entry("R441A", "103.28"));
     }
 
     @Test

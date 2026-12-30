@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingOnClaimLoader.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 381,
+    "executableLines": 382,
     "lines": 83.33333333333333,
     "instructions": 84.71615720524018,
     "branches": 83.33333333333333,
-    "sourceBlob": "54a61811f102a4df08b344dd93a122075cb1be80"
+    "sourceBlob": "2aff22200d1a08b144232b7034eb839f73aa0254"
   },
-  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+  "evidenceSha256": "9e547505a00c22c92222d6a424b29835f9652400688b74231c96aba0523712aa"
 }

@@ -45,6 +45,7 @@
 
         <action name="web/inboxhub/Inboxhub" class="io.github.carlos_emr.carlos.inboxhub.display.ManageInboxhub2Action" method="execute">
             <result name="success">/WEB-INF/jsp/web/inboxhub/Inboxhub.jsp</result>
+            <result name="displayPatients">/WEB-INF/jsp/web/inboxhub/InboxhubPatients.jsp</result>
             <result name="displayList">/WEB-INF/jsp/web/inboxhub/InboxhubListMode.jsp</result>
             <result name="displayView">/WEB-INF/jsp/web/inboxhub/InboxhubViewMode.jsp</result>
             <result name="unauthorized">/WEB-INF/jsp/error/securityError.jsp</result>

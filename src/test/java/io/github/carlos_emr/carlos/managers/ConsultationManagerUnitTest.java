@@ -37,6 +37,7 @@ import io.github.carlos_emr.carlos.commn.dao.ConsultRequestDao;
 import io.github.carlos_emr.carlos.commn.dao.ConsultResponseDao;
 import io.github.carlos_emr.carlos.commn.dao.ConsultResponseDocDao;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestArchiveDao;
+import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestDao;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestExtArchiveDao;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestExtDao;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationServiceDao;
@@ -140,6 +141,9 @@ public class ConsultationManagerUnitTest extends CarlosUnitTestBase {
     private ConsultRequestDao mockConsultRequestDao;
 
     @Mock
+    private ConsultationRequestDao mockRequestDetails;
+
+    @Mock
     private ConsultResponseDao mockConsultResponseDao;
 
     @Mock
@@ -235,6 +239,7 @@ public class ConsultationManagerUnitTest extends CarlosUnitTestBase {
 
         // Inject dependencies using reflection
         injectDependency(consultationManager, "consultationRequestDao", mockConsultRequestDao);
+        injectDependency(consultationManager, "consultationRequestDtoDao", mockRequestDetails);
         injectDependency(consultationManager, "consultationResponseDao", mockConsultResponseDao);
         injectDependency(consultationManager, "serviceDao", mockServiceDao);
         injectDependency(consultationManager, "professionalSpecialistDao", mockProfessionalSpecialistDao);
@@ -417,9 +422,9 @@ public class ConsultationManagerUnitTest extends CarlosUnitTestBase {
     class GetRequest {
         @Test
         void shouldReturnNull_whenRequestDoesNotExist() {
-            when(mockConsultRequestDao.find(TEST_REQUEST_ID)).thenReturn(null);
+            when(mockRequestDetails.getConsultation(TEST_REQUEST_ID)).thenReturn(null);
             assertThat(consultationManager.getRequest(mockLoggedInInfo, TEST_REQUEST_ID)).isNull();
-            verify(mockConsultRequestDao).find(TEST_REQUEST_ID);
+            verify(mockRequestDetails).getConsultation(TEST_REQUEST_ID);
         }
 
 
@@ -428,7 +433,7 @@ public class ConsultationManagerUnitTest extends CarlosUnitTestBase {
         void shouldReturnConsultationRequest_whenValidIdProvided() {
             // Given
             ConsultationRequest expected = createRequestWithId(TEST_REQUEST_ID);
-            when(mockConsultRequestDao.find(TEST_REQUEST_ID)).thenReturn(expected);
+            when(mockRequestDetails.getConsultation(TEST_REQUEST_ID)).thenReturn(expected);
 
             // When
             ConsultationRequest result = consultationManager.getRequest(mockLoggedInInfo, TEST_REQUEST_ID);
@@ -436,13 +441,13 @@ public class ConsultationManagerUnitTest extends CarlosUnitTestBase {
             // Then
             assertThat(result).isNotNull();
             assertThat(result.getId()).isEqualTo(TEST_REQUEST_ID);
-            verify(mockConsultRequestDao).find(TEST_REQUEST_ID);
+            verify(mockRequestDetails).getConsultation(TEST_REQUEST_ID);
         }
 
         @Test
         @DisplayName("should return null for an unknown request id instead of failing while logging")
         void shouldReturnNull_whenRequestIdUnknown() {
-            when(mockConsultRequestDao.find(TEST_REQUEST_ID)).thenReturn(null);
+            when(mockRequestDetails.getConsultation(TEST_REQUEST_ID)).thenReturn(null);
 
             assertThat(consultationManager.getRequest(mockLoggedInInfo, TEST_REQUEST_ID)).isNull();
         }
@@ -452,7 +457,7 @@ public class ConsultationManagerUnitTest extends CarlosUnitTestBase {
         void shouldCheckReadPrivilege_whenGettingRequest() {
             // Given
             ConsultationRequest request = createRequestWithId(TEST_REQUEST_ID);
-            when(mockConsultRequestDao.find(TEST_REQUEST_ID)).thenReturn(request);
+            when(mockRequestDetails.getConsultation(TEST_REQUEST_ID)).thenReturn(request);
 
             // When
             consultationManager.getRequest(mockLoggedInInfo, TEST_REQUEST_ID);
@@ -1212,7 +1217,7 @@ public class ConsultationManagerUnitTest extends CarlosUnitTestBase {
             services.add(createService(1, "Cardiology"));
             services.add(createService(2, "Referring Doctor"));
             services.add(createService(3, "Neurology"));
-            when(mockServiceDao.findActive()).thenReturn(services);
+            when(mockServiceDao.findActiveWithSpecialists()).thenReturn(services);
 
             // When
             List<ConsultationServices> result = consultationManager.getConsultationServices();
@@ -1229,7 +1234,7 @@ public class ConsultationManagerUnitTest extends CarlosUnitTestBase {
             List<ConsultationServices> services = new ArrayList<>();
             services.add(createService(1, "Cardiology"));
             services.add(createService(2, "Neurology"));
-            when(mockServiceDao.findActive()).thenReturn(services);
+            when(mockServiceDao.findActiveWithSpecialists()).thenReturn(services);
 
             // When
             List<ConsultationServices> result = consultationManager.getConsultationServices();
@@ -1242,7 +1247,7 @@ public class ConsultationManagerUnitTest extends CarlosUnitTestBase {
         @DisplayName("should return empty list when no active services exist")
         void shouldReturnEmptyList_whenNoActiveServicesExist() {
             // Given
-            when(mockServiceDao.findActive()).thenReturn(new ArrayList<>());
+            when(mockServiceDao.findActiveWithSpecialists()).thenReturn(new ArrayList<>());
 
             // When
             List<ConsultationServices> result = consultationManager.getConsultationServices();

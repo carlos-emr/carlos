@@ -79,12 +79,17 @@ ExecCondition=+/usr/lib/carlos-emr/carlos-emr-o19-guard
 # it while waiting for this start. The launcher verifies the effective
 # configuration as carlos, inside the same JVM that starts Tomcat.
 ExecStartPre=+/usr/lib/carlos-emr/carlos-emr-config-preflight reconcile
+# Only these two hooks can update cache markers in the root-owned base.
+# The launcher validates and clears the writable work tree as carlos.
+ExecStartPre=+/usr/lib/carlos-emr/carlos-emr-jsp-cache start
 ExecStart=/usr/lib/carlos-emr/carlos-emr-tomcat run
 # catalina.sh run execs the JVM, so systemd's SIGTERM reaches Java directly and
 # Tomcat performs its normal shutdown. 143 is 128+SIGTERM, which is what a JVM
 # exits with when it is asked to stop; without this systemd records every clean
 # stop as a failure.
 SuccessExitStatus=143
+# Failure to save the JSP cache only costs a cold start.
+ExecStopPost=-+/usr/lib/carlos-emr/carlos-emr-jsp-cache stop
 Restart=on-failure
 RestartSec=15s
 # A cold start explodes no WARs but does deploy a very large application and

@@ -33,6 +33,7 @@ import io.github.carlos_emr.carlos.form.engine.history.HistoryUnavailable;
 import io.github.carlos_emr.carlos.form.engine.status.HandlerProblem;
 import io.github.carlos_emr.carlos.form.engine.status.HandlerState;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.utility.EformTextOverflowException;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.PDFGenerationException;
 import org.junit.jupiter.api.AfterEach;
@@ -330,4 +331,17 @@ class EformDataManagerImplCreatePdfUnitTest extends CarlosUnitTestBase {
         org.assertj.core.api.Assertions.assertThat(stored.isCurrent()).isFalse();
     }
 
+
+    @Test
+    @DisplayName("keep text overflow distinct from an approvable omission or a capacity retry")
+    void shouldPreserveOverflow_whenRenderingSavedForm() throws Exception {
+        when(eFormBrowserPdfService.renderSavedEformPdf(loggedInInfo, 77, (EFormRenderApproval) null))
+                .thenThrow(new EformTextOverflowException());
+
+        PDFGenerationException failure = catchThrowableOfType(PDFGenerationException.class,
+                () -> manager.createEformPDF(loggedInInfo, 77));
+
+        assertThat(failure).isExactlyInstanceOf(EformTextOverflowException.class);
+        assertThat(failure.isRetryable()).isFalse();
+    }
 }

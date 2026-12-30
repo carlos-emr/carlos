@@ -47,6 +47,43 @@ import static org.mockito.Mockito.verifyNoInteractions;
 @DisplayName("eForm utilities")
 class EFormUtilUnitTest extends CarlosUnitTestBase {
 
+    @Test
+    void shouldRequireActiveRoleForLibraryForms_whenProviderNumberIsARole() {
+        var login = mock(LoggedInInfo.class);
+        when(login.getLoggedInProviderNo()).thenReturn("intake");
+        var security = createAndRegisterMock(SecurityInfoManager.class);
+        when(security.isRoleGroup("intake")).thenReturn(true);
+        assertThat(EFormUtil.listEFormsForLogin(null, EFormUtil.DATE, EFormUtil.CURRENT, null)).isEmpty();
+        assertThat(EFormUtil.listEFormsForLogin(new LoggedInInfo(), EFormUtil.DATE, EFormUtil.CURRENT, null)).isEmpty();
+        var library = createAndRegisterMock(EFormDao.class);
+        var form = mock(io.github.carlos_emr.carlos.commn.model.EForm.class);
+        when(form.getId()).thenReturn(23);
+        when(form.getFormDate()).thenReturn(new Date(0));
+        when(form.getFormTime()).thenReturn(new Date(0));
+        when(form.getRoleType()).thenReturn("restricted");
+        when(library.findByStatus(true, EFormDao.EFormSortOrder.DATE)).thenReturn(List.of(form));
+        when(library.findLibraryInGroup(true, "group", EFormUtil.DATE)).thenReturn(List.of(
+                new EFormListingRow("17", "23", "Form", "", "", "2026-01-01", "12:00", "restricted")));
+        var privileges = createAndRegisterMock(SecObjPrivilegeDao.class);
+        var grant = new SecObjPrivilege();
+        grant.setId(new SecObjPrivilegePrimaryKey("intake", "_eform.restricted"));
+        grant.setPrivilege("r");
+        when(privileges.findByObjectNames(List.of("_eform.restricted"))).thenReturn(List.of(grant));
+
+        assertThat(EFormUtil.listEFormsForLogin(login, EFormUtil.DATE, EFormUtil.CURRENT, null)).isEmpty();
+        assertThat(EFormUtil.listEFormsForLogin(login, EFormUtil.DATE, EFormUtil.CURRENT, "group")).isEmpty();
+        assertThat(EFormUtil.listEForms(EFormUtil.DATE, EFormUtil.CURRENT, "intake")).hasSize(1);
+        assertThat(EFormUtil.listEForms(EFormUtil.DATE, EFormUtil.CURRENT, "group", "intake")).hasSize(1);
+        var role = new Secuserrole();
+        role.setRoleName("intake");
+        when(security.getRoles(login)).thenReturn(List.of(role));
+        assertThat(EFormUtil.listEFormsForLogin(login, EFormUtil.DATE, EFormUtil.CURRENT, null)).hasSize(1);
+        assertThat(EFormUtil.listEFormsForLogin(login, EFormUtil.DATE, EFormUtil.CURRENT, "group")).hasSize(1);
+        when(form.getRoleType()).thenReturn("", (String) null);
+        assertThat(EFormUtil.listEForms(EFormUtil.DATE, EFormUtil.CURRENT, "")).hasSize(1);
+        assertThat(EFormUtil.listEForms(EFormUtil.DATE, EFormUtil.CURRENT, "")).hasSize(1);
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"", "Intake"})
     void shouldListRestrictedPatientFormsUsingLiveRolesAndProviderIdentity(String group) {

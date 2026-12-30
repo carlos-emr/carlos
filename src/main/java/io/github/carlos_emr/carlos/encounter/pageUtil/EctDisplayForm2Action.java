@@ -40,6 +40,7 @@ import io.github.carlos_emr.carlos.form.engine.history.HistoryEntry;
 import io.github.carlos_emr.carlos.form.engine.operation.HistoryMarkResolver;
 import io.github.carlos_emr.carlos.form.engine.operation.HistoryMarkResolver.Mark;
 import io.github.carlos_emr.carlos.utility.LogSafe;
+import io.github.carlos_emr.carlos.form.engine.history.ChartOpening;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -70,7 +71,8 @@ public class EctDisplayForm2Action extends EctDisplayAction {
         } else {
             try {
                 // First, because somebody with the right of billing alone gets no box when no form asks for it.
-                ChartForms forms = SpringUtils.getBean(FormHistory.class).chart(loggedInInfo, Integer.parseInt(bean.demographicNo));
+                ChartForms forms = ChartOpening.SIDEBAR.read(request.getParameter("formOpening"),
+                        () -> SpringUtils.getBean(FormHistory.class).chart(loggedInInfo, Integer.parseInt(bean.demographicNo)));
                 String winName = "Forms" + bean.demographicNo;
 
                 // set text for lefthand module title

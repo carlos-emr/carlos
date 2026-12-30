@@ -22,6 +22,8 @@
 package io.github.carlos_emr.carlos.tickler.dao;
 
 import io.github.carlos_emr.carlos.commn.model.Tickler;
+import io.github.carlos_emr.carlos.commn.model.TicklerComment;
+import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.OscarLog;
 import org.hibernate.Hibernate;
 import org.hibernate.Session;
@@ -60,6 +62,35 @@ public class TicklerDaoFindIntegrationTest extends TicklerDaoBaseIntegrationTest
     @Nested
     @DisplayName("Find by ID")
     class FindById {
+
+        @ParameterizedTest
+        @ValueSource(booleans = {true, false})
+        void shouldPreserveDetachedCommentsAndOptionalAuthors_whenLoadingDetailOrPatientList(boolean detail) {
+            Tickler tickler = createTickler(2001, "Comment history", Tickler.STATUS.A);
+            entityManager.persist(new Provider("755401", "Clinician", "doctor", "F", "00", "Synthetic"));
+            for (String number : Arrays.asList("755401", "755402", "", null)) {
+                TicklerComment comment = new TicklerComment();
+                comment.setTicklerNo(tickler.getId());
+                comment.setProviderNo(number);
+                comment.setMessage("Comment " + number);
+                entityManager.persist(comment);
+            }
+            entityManager.flush();
+            entityManager.clear();
+            Tickler found = detail ? ticklerDao.find(tickler.getId())
+                    : ticklerDao.search_tickler_bydemo(2001, "A", new Date(0), new Date(System.currentTimeMillis() + 86400000L))
+                            .stream().filter(t -> t.getId().equals(tickler.getId())).findFirst().orElseThrow();
+            entityManager.clear();
+            assertThat(found.getComments()).extracting(TicklerComment::getProviderNo)
+                    .containsExactlyInAnyOrder("755401", "755402", "", null);
+            assertThat(found.getComments()).allSatisfy(comment -> {
+                if ("755401".equals(comment.getProviderNo())) {
+                    assertThat(comment.getProvider().getLastName()).isEqualTo("Clinician");
+                } else {
+                    assertThat(comment.getProvider()).isNull();
+                }
+            });
+        }
 
         @Test
         @DisplayName("should return tickler when valid ID is provided")

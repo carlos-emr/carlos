@@ -49,8 +49,9 @@ ONEID_HTTP = ROOT / "debian" / "assets" / "nginx" / "conf.d" / "carlos-emr-oneid
 SMART_HTTP = ROOT / "debian" / "assets" / "nginx" / "conf.d" / "carlos-emr-smart-http.conf"
 MOBILE_HTTP = ROOT / "debian" / "assets" / "nginx" / "conf.d" / "carlos-emr-mobile-http.conf"
 STATIC_HTTP = ROOT / "debian" / "assets" / "nginx" / "conf.d" / "carlos-emr-static-http.conf"
+CAMERA_HTTP = ROOT / "debian" / "assets" / "nginx" / "conf.d" / "carlos-emr-camera-http.conf"
 PROXY_PARAMS = ROOT / "debian" / "assets" / "nginx" / "proxy-params.conf"
-HTTP_FILES = (LIMITS, SITE_HTTP, ONEID_HTTP, SMART_HTTP, MOBILE_HTTP, STATIC_HTTP)
+HTTP_FILES = (LIMITS, SITE_HTTP, ONEID_HTTP, SMART_HTTP, MOBILE_HTTP, STATIC_HTTP, CAMERA_HTTP)
 
 
 def http_text():
@@ -1009,6 +1010,39 @@ class TestIpv6RateLimitKeyAndEnforcingCsp(unittest.TestCase):
                     capture_output=True, text=True, env=env, check=False,
                 )
                 self.assertEqual(probe6.returncode, expected)
+
+
+class TestChartSpaceCamera(unittest.TestCase):
+
+    def test_front_door_owns_one_permissions_policy_and_keeps_other_features_off(self):
+        headers = SITE.parent / "snippets" / "carlos-emr-headers.conf"
+        block = parse(tokenize(headers.read_text(encoding="utf-8")))[0]
+        policies = [args for args in directives(block, "add_header") if args[0].lower() == "permissions-policy"]
+        self.assertEqual(policies, [[
+            "Permissions-Policy", "camera=$carlos_camera, microphone=(), geolocation=(), payment=(), usb=()", "always",
+        ]])
+        proxy = parse(tokenize(PROXY_PARAMS.read_text(encoding="utf-8")))[0]
+        self.assertIn(["Permissions-Policy"], directives(proxy, "proxy_hide_header"))
+
+    def test_only_get_of_the_chartspace_page_allows_the_same_origin_camera(self):
+        maps = [children for name, args, children in parse(tokenize(http_text()))[0]
+                if name == "map" and args == ["$request_method:$request_uri", "$carlos_camera"]]
+        self.assertEqual(len(maps), 1)
+        default, exception = maps[0]
+        self.assertEqual(default, ("default", ["()"], None))
+        pattern, values, _ = exception
+        self.assertEqual(values, ["(self)"])
+        # A literal nginx map key or ~* would also match mixed-case paths.
+        self.assertTrue(pattern.startswith("~^"))
+        page = "/carlos/encounter/chartspace"
+        for request in ("GET:" + page, "GET:" + page + "?demographicNo=1"):
+            self.assertRegex(request, pattern[1:])
+        for request in (
+            "HEAD:" + page, "POST:" + page, "GET:" + page + "/", "GET:" + page + "/photo",
+            "GET:" + page + "/block?ids=photos", "GET:" + page + "Extra", "GET:" + page + ";x=1",
+            "GET:/carlos/encounter/ChartSpace", "GET:/carlos/?next=" + page,
+        ):
+            self.assertNotRegex(request, pattern[1:])
 
 
 class TestStaticAssetCompressionAndCaching(unittest.TestCase):

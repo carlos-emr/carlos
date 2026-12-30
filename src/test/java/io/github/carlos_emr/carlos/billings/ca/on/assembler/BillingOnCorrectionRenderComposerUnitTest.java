@@ -193,6 +193,28 @@ class BillingOnCorrectionRenderComposerUnitTest {
     }
 
     @Test
+    void shouldRenderOnlyRecoverableLines_whenBillIsDeleted() {
+        BillingONCHeader1 bill = new BillingONCHeader1();
+        bill.setStatus("D");
+        BillingONItem settled = item(1, "A007A", "1", "30.00", "S");
+        settled.deleteWithBill();
+        bill.addBillingItem(settled);
+        bill.addBillingItem(item(2, "A007A", "1", "99.00", "D"));
+        bill.addBillingItem(item(3, "K005A", "1", "40.00", "O"));
+
+        List<BillingOnCorrectionViewModel.BillItemEntry> rows = composer.loadBillItems(bill, true);
+
+        assertThat(rows).extracting(BillingOnCorrectionViewModel.BillItemEntry::fee)
+                .containsExactly("30.00", "40.00");
+        assertThat(rows).extracting(BillingOnCorrectionViewModel.BillItemEntry::status)
+                .containsExactly("checked", "");
+        String version = composer.correctionVersion(bill);
+        settled.markDeleted();
+        assertThat(composer.correctionVersion(bill)).isNotEqualTo(version);
+        assertThat(bill.correctionItems()).hasSize(1);
+    }
+
+    @Test
     void shouldComputeTheCorrectionVersion_fromTheBillAndItsExtensions() {
         BillingONCHeader1 bill = new BillingONCHeader1();
         ReflectionTestUtils.setField(bill, "id", 42);

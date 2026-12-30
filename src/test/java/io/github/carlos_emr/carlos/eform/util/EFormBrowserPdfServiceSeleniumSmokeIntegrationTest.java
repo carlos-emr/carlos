@@ -45,8 +45,10 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import io.github.carlos_emr.carlos.test.browser.SmokeDriverService;
+import io.github.carlos_emr.carlos.utility.EformTextOverflowException;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
@@ -75,6 +77,60 @@ class EFormBrowserPdfServiceSeleniumSmokeIntegrationTest {
     @AfterAll
     static void stopDriverService() {
         DRIVER_SERVICE.close();
+    }
+
+    @Test
+    @DisplayName("detect clipped Other Tests after print styles and allow fitting text despite hidden controls")
+    void shouldCheckVisibleTextareas_inPrintLayout() throws Exception {
+        String chromiumBinary = findChromiumBinary();
+        assumeTrue(chromiumBinary != null, "no headless Chromium binary available on this host");
+        RenderBrowser driver = startDriverOrSkip(EFormBrowserPdfService.buildBrowserOptions(
+                chromiumBinary, true, "http://127.0.0.1"));
+        try {
+            driver.setTimeouts(Duration.ofSeconds(30), Duration.ofSeconds(30));
+            // A wider print font deterministically reproduces #7316 without relying on host fonts.
+            driver.executeScript("document.documentElement.innerHTML = arguments[0];", """
+                    <head><style>
+                      textarea { width: 10px; height: 10px; overflow: hidden; }
+                      #OtherTests { width: 210px; height: 168px; border: 0; font: 8px/14px monospace; }
+                      @media print { #OtherTests { font-size: 12px; } .screen { display: none; } }
+                    </style></head>
+                    <body>
+                    <textarea id="OtherTests">Tissue transglutaminase IgA antibody
+                    Glucose-6-phosphate dehydrogenase
+                    Thyroid stimulating immunoglobulin
+                    Serum free light chain measurement
+                    Methylmalonic acid (serum sample)
+                    Anti-smooth muscle antibody screen
+                    Serum immunofixation electrophoresis
+                    Copper
+                    C-reactive protein</textarea>
+                    <textarea hidden>Stored internal data</textarea>
+                    <textarea style="opacity:0">Invisible value</textarea>
+                    <textarea style="visibility:hidden">Another hidden value</textarea>
+                    <div style="height:0; overflow:hidden"><textarea>Clipped copy</textarea></div>
+                    <textarea placeholder="Long placeholder text"></textarea>
+                    <textarea class="DoNotPrint">Toolbar content</textarea>
+                    </body>""");
+            driver.executeScript(EFormBrowserPdfService.PREPARE_PRINT_JS);
+            EFormBrowserPdfService.requirePrintableText(driver);
+            driver.executeCdpCommand("Emulation.setEmulatedMedia", Map.of("media", "print"));
+            assertThatThrownBy(() -> EFormBrowserPdfService.requirePrintableText(driver))
+                    .isExactlyInstanceOf(EformTextOverflowException.class);
+
+            String fitting = "Glucose\nMagnesium\nFolate\nHbA1c\nLipids\nFerritin\nANA\nB12\nGGT\nHIV\nCopper\nC-reactive protein";
+            driver.executeScript("document.getElementById('OtherTests').value = arguments[0];", fitting);
+            EFormBrowserPdfService.requirePrintableText(driver);
+            Map<String, Object> result = driver.executeCdpCommand("Page.printToPDF", Map.of(
+                    "preferCSSPageSize", true, "printBackground", true, "scale", 1.0));
+            byte[] pdf = Base64.getDecoder().decode((String) result.get("data"));
+            try (var doc = org.apache.pdfbox.Loader.loadPDF(pdf)) {
+                assertThat(new org.apache.pdfbox.text.PDFTextStripper().getText(doc))
+                        .contains("Copper", "C-reactive protein");
+            }
+        } finally {
+            driver.quit();
+        }
     }
 
     @Test

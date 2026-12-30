@@ -190,3 +190,5 @@ bc/V1.0.59.126__grant_system_provider_ticklers.sql
 on/V1.0.59.127__index_oneid_token_cleanup_by_login.sql
 on/V1.0.59.128__raise_olis_answer_limit.sql
 on/V1.0.59.129__record_for_whom_olis_was_asked.sql
+common/V1.0.59.130__index_demographic_statuses.sql
+on/V1.0.59.131__track_lines_deleted_with_bill.sql

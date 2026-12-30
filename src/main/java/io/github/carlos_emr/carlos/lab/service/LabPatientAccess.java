@@ -2,9 +2,14 @@
 package io.github.carlos_emr.carlos.lab.service;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
-import java.util.Set;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
 import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
@@ -122,15 +127,81 @@ public final class LabPatientAccess {
         }
     }
 
-    /** Filter the actual lab rows, not a caller-supplied demographic or provider filter. */
+    private record Report(String type, int number) { }
+
+    /**
+     * Filter by every stored owner of the actual report, preserving list order and duplicates.
+     * The caller's global lab gate still covers reports without a patient. Rows with
+     * an invalid segment ID or no lab type are dropped.
+     *
+     * @param results {@code List<LabResultData>} to check before grouping or rendering
+     * @param security SecurityInfoManager providing the request's patient privileges
+     * @param routings PatientLabRoutingDao providing source-specific ownership
+     * @param info LoggedInInfo for the requesting user
+     * @return {@code ArrayList<LabResultData>} containing only rows with no locked owner
+     * @throws SecurityException if a null DAO result prevents resolution of ownership
+     * @since 2026-12-29
+     */
     public static ArrayList<LabResultData> visibleResults(List<LabResultData> results,
             SecurityInfoManager security, PatientLabRoutingDao routings, LoggedInInfo info) {
+        Map<String, Set<Integer>> bySource = new HashMap<>();
+        for (LabResultData lab : results) {
+            Integer labNo = positiveIdentity(lab.segmentID);
+            if (labNo != null && lab.labType != null) {
+                bySource.computeIfAbsent(lab.labType, ignored -> new LinkedHashSet<>()).add(labNo);
+            }
+        }
+
+        Map<Report, Set<Integer>> owners = new HashMap<>();
+        bySource.forEach((type, numbers) -> {
+            var routes = routings.findDemographicNosByLabTypeAndLabNos(type, numbers);
+            if (routes == null) throw new SecurityException("lab ownership could not be resolved");
+            routes.forEach((number, patients) -> owners.put(new Report(type, number), patients));
+        });
+        Set<Integer> locked = lockedPatients(owners, security, info);
+
         ArrayList<LabResultData> visible = new ArrayList<>();
         for (LabResultData lab : results) {
             Integer labNo = positiveIdentity(lab.segmentID);
-            if (labNo != null && lab.labType != null
-                    && isAllowedLab(security, routings, info, labNo, lab.labType)) visible.add(lab);
+            if (labNo == null || lab.labType == null) continue;
+            var patients = owners.getOrDefault(new Report(lab.labType, labNo), Set.of());
+            if (!Collections.disjoint(patients, locked)) continue;
+            cachePatientMatch(lab, patients);
+            visible.add(lab);
         }
         return visible;
+    }
+
+    private static Set<Integer> lockedPatients(Map<Report, Set<Integer>> owners,
+            SecurityInfoManager security, LoggedInInfo info) {
+        Set<Integer> patients = new HashSet<>();
+        for (var links : owners.values()) {
+            for (Integer patient : links) {
+                if (patient != null && patient > 0) patients.add(patient);
+            }
+        }
+        if (patients.isEmpty()) return patients;
+        Set<String> objects = new HashSet<>();
+        for (Integer patient : patients) {
+            objects.add("_demographic$" + patient);
+            objects.add("_eChart$" + patient);
+        }
+        var snapshot = security.readOnlySnapshot(info, objects);
+        patients.removeIf(snapshot::isAllowedAccessToPatientRecord);
+        return patients;
+    }
+
+    private static void cachePatientMatch(LabResultData lab, Set<Integer> owners) {
+        if (lab.isMatchedToPatient != null || LabResultData.DOCUMENT.equals(lab.labType)
+                || LabResultData.HRM.equals(lab.labType)) return;
+        boolean matched = false;
+        boolean unmatched = false;
+        for (Integer patient : owners) {
+            if (patient == null || patient == 0) unmatched = true;
+            else matched = true;
+        }
+        // Only a mix of linked and unlinked routes makes the colour depend on which row
+        // findDemographics returns first. Leave those few to the original lazy lookup.
+        if (!matched || !unmatched) lab.isMatchedToPatient = matched;
     }
 }

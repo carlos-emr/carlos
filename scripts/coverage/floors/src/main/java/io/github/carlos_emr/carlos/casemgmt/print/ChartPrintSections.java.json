@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/casemgmt/print/ChartPrintSections.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 43,
+    "lines": 69.76744186046511,
+    "instructions": 68.52791878172589,
+    "branches": 58.62068965517241,
+    "sourceBlob": "d827a0eb976fd5131bc70197fd7788250138eff5"
+  },
+  "evidenceSha256": "9be684212b6abf20b126b708057f13c8387c97ba362e24bf2da53b0f9915a330"
+}

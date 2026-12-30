@@ -66,6 +66,19 @@ class LeftNavBarDisplayJspIntegrationTest {
     }
 
     @Test
+    void shouldKeepTheHeadingWithoutAPlus_whenThereIsNoAction() throws Exception {
+        NavBarDisplayDAO dao = module("FAKE Hospital Reports", null);
+        dao.setRightHeadingID("hrm");
+        dao.setRightURL("  ");
+
+        Document box = render(dao, true);
+
+        assertTitleOnColour(box, "FAKE Hospital Reports");
+        assertThat(box.select("#menuTitlehrm")).hasSize(1);
+        assertThat(box.select("#menuTitlehrm a")).isEmpty();
+    }
+
+    @Test
     void shouldPutTheTitleOnTheModulesColour_whenTheReaderMayNotAdd() throws Exception {
         Document box = render(module("FAKE Consultations", "consultation"), false);
 

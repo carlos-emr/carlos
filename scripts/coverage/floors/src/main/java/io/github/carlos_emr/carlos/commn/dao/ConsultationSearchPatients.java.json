@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/ConsultationSearchPatients.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 6,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "7ee0c0ee397e54583e77150408ddbc53e9c66dae"
+  },
+  "evidenceSha256": "cd9f3a22b296ac9f2c0edca15daaa36b35928e03a7ba456535532b2fbdcc43bc"
+}

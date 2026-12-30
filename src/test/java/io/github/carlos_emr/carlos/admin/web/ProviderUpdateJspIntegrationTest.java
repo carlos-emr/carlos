@@ -11,6 +11,7 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.MyDateFormat;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
@@ -21,6 +22,8 @@ import io.github.carlos_emr.carlos.commn.dao.ProviderArchiveDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderBillCenterDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderSiteDao;
+import io.github.carlos_emr.carlos.commn.dao.SecObjectNameDao;
+import io.github.carlos_emr.carlos.commn.dao.SecRoleDao;
 import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.Provider;
@@ -29,6 +32,7 @@ import io.github.carlos_emr.carlos.commn.model.ProviderData;
 import io.github.carlos_emr.carlos.commn.model.OscarLog;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.LookupListManager;
+import io.github.carlos_emr.carlos.managers.ProviderNumberValidator;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao;
 import io.github.carlos_emr.carlos.security.AccountAccessRevocationService;
@@ -80,6 +84,10 @@ class ProviderUpdateJspIntegrationTest {
         when(records.findByProviderNo("990001")).thenAnswer(call -> stored);
 
         ProviderDao providers = mock(ProviderDao.class);
+        for (String number : List.of("Doctor", "810101", "810102", "007A")) {
+            when(providers.getProvider(number)).thenAnswer(call -> new Provider(number));
+        }
+        when(providers.getProvider("007a")).thenAnswer(call -> new Provider("007A"));
         when(providers.getProvider("990001")).thenAnswer(call -> {
             Provider provider = new Provider();
             provider.setProviderNo("990001");
@@ -98,6 +106,10 @@ class ProviderUpdateJspIntegrationTest {
         doAnswer(call -> billCentres.add(call.<ProviderBillCenter>getArgument(0).getBillCenterCode()))
                 .when(centres).persist(any(ProviderBillCenter.class));
 
+        SecRoleDao roles = mock(SecRoleDao.class);
+        when(roles.findAllNames()).thenReturn(List.of("doctor", "810101"));
+        SecObjectNameDao objects = mock(SecObjectNameDao.class);
+        when(objects.findDistinctObjectNames()).thenReturn(List.of("810102"));
         SecurityInfoManager security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(), any(), any(), any())).thenReturn(true);
         UserAdminTargetValidator targets = mock(UserAdminTargetValidator.class);
@@ -125,6 +137,7 @@ class ProviderUpdateJspIntegrationTest {
                 .grantRole("admin", "x", security)
                 .bean(ProviderDataDao.class, records)
                 .bean(ProviderDao.class, providers)
+                .bean(ProviderNumberValidator.class, new ProviderNumberValidator(roles, objects))
                 .bean(ProviderSiteDao.class, mock(ProviderSiteDao.class))
                 .bean(ProviderArchiveDao.class, mock(ProviderArchiveDao.class))
                 .bean(ProviderBillCenterDao.class, centres)
@@ -195,6 +208,64 @@ class ProviderUpdateJspIntegrationTest {
         JspRenderServer.Request request = server.request(ROUTE).post();
         fields.forEach(request::parameter);
         return send(request);
+    }
+
+    @Test
+    void shouldRefuseInvalidReservedOrMismatchedNumbers_beforeWritingEvenTheBillingCentre() throws Exception {
+        Map<String, String> form = fields(openForm());
+        form.put("billcenter", "FC");
+        audit.clear();
+        for (String number : List.of("-new-", "Doctor", "810101", "810102", "007a", "999999")) {
+            form.put("provider_no", number);
+
+            JspRenderServer.RenderedPage answer = post(form);
+
+            assertThat(answer.status()).as(number).isEqualTo(400);
+            assertThat(answer.document().select("[role=alert]").text()).contains("provider number", "Nothing was saved");
+            assertThat(updates).isEmpty();
+            assertThat(billCentres).isEmpty();
+            assertThat(audit).isEmpty();
+        }
+    }
+
+    @Test
+    void shouldKeepTheBillingCentre_whenTheNumberIsOutsideTheConfiguredRange() throws Exception {
+        Map<String, String> form = fields(openForm());
+        form.put("provider_type", "doctor");
+        form.put("billcenter", "FC");
+        CarlosProperties settings = CarlosProperties.getInstance();
+        String maximum = "multioffice.formalize.doctor.maximum.provider.id";
+        Map<String, Object> before = new LinkedHashMap<>();
+        try {
+            Map.of("multioffice.formalize.provider.id", "on",
+                    "multioffice.formalize.doctor.minimum.provider.id", "100000", maximum, "200000")
+                    .forEach((key, value) -> before.put(key, settings.setProperty(key, value)));
+
+            assertThat(post(form).assertOk().document().select("h1").text()).contains("out of range");
+            assertThat(updates).isEmpty();
+            assertThat(billCentres).isEmpty();
+
+            settings.setProperty(maximum, "999999");
+            post(form).assertOk();
+            assertThat(billCentres).containsExactly("FC");
+        } finally {
+            before.forEach((key, value) -> {
+                if (value == null) {
+                    settings.remove(key);
+                } else {
+                    settings.put(key, value);
+                }
+            });
+        }
+    }
+
+    @Test
+    void shouldAllowAnUnchangedLegacyNumber_whenItIsNotReserved() throws Exception {
+        Map<String, String> form = fields(openForm());
+        form.put("provider_no", "007A");
+
+        assertThat(post(form).assertOk().document().select("h2").text()).contains(UPDATED);
+        assertThat(updates).extracting(Provider::getProviderNo).containsExactly("007A");
     }
 
     @Test

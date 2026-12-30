@@ -30,6 +30,7 @@ package io.github.carlos_emr.carlos.casemgmt.service.impl;
 
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
@@ -319,21 +320,13 @@ public class DefaultNoteService implements NoteService {
             logger.debug("FETCHED " + localNotes.size() + " NOTES IN " + (System.currentTimeMillis() - intTime) + "ms");
             intTime = System.currentTimeMillis();
 
-            List<CaseManagementNote> groupNotes = new ArrayList<>();
-            for (Long id : groupNoteIds) {
-                groupNotes.add(visibleGroups.get(id));
-            }
-
-            logger.debug("FETCHED " + groupNotes.size() + " GROUP NOTES IN " + (System.currentTimeMillis() - intTime)
-                    + "ms");
-            intTime = System.currentTimeMillis();
-
             List<BillingONCHeader1> invoices = invoiceIds.isEmpty() ? List.of() : billingONCHeader1Dao.getInvoicesByIds(invoiceIds);
 
             logger.debug(
                     "FETCHED " + invoices.size() + " INVOICES IN " + (System.currentTimeMillis() - intTime) + "ms");
             intTime = System.currentTimeMillis();
 
+            var localNotesById = indexNotes(localNotes);
             var editors = caseManagementNoteDao.getTimelineEditors(localNotes);
             for (CaseManagementNote note : localNotes) {
                 note.setEditors(Objects.requireNonNull(editors.get(note.getId()), "Missing editor result for a selected note"));
@@ -347,7 +340,7 @@ public class DefaultNoteService implements NoteService {
             for (EChartNoteEntry entry : slice) {
                 if (entry.getType().equals("local_note")) {
                     Long noteId = (Long) entry.getId();
-                    notesToDisplay.add(new NoteDisplayLocal(loggedInInfo, findNote(noteId, localNotes),
+                    notesToDisplay.add(new NoteDisplayLocal(loggedInInfo, takeNote(noteId, localNotesById),
                             pageIssues.getOrDefault(noteId, List.of())));
                 } else if (entry.getType().equals("eform")) {
                     notesToDisplay.add(new NoteDisplayNonNote(findEform((String) entry.getId(), eForms)));
@@ -357,7 +350,8 @@ public class DefaultNoteService implements NoteService {
                 } else if (entry.getType().equals("invoice")) {
                     notesToDisplay.add(new NoteDisplayNonNote(findInvoice((Integer) entry.getId(), invoices)));
                 } else if (entry.getType().equals("group_note")) {
-                    CaseManagementNote note = findNote(((Integer) entry.getId()).longValue(), groupNotes);
+                    // Each selected link displays the same authorized body, including repeated links.
+                    CaseManagementNote note = visibleGroups.get(((Integer) entry.getId()).longValue());
                     NoteDisplayLocal disp = new NoteDisplayLocal(loggedInInfo, note,
                             pageIssues.getOrDefault(note.getId(), List.of()));
                     disp.setReadOnly(true);
@@ -666,14 +660,20 @@ public class DefaultNoteService implements NoteService {
         }
     }
 
-    private CaseManagementNote findNote(Long id, List<CaseManagementNote> notes) {
+    /** Retain DAO order within each ID so every selected occurrence consumes exactly one local body. */
+    private static Map<Long, ArrayDeque<CaseManagementNote>> indexNotes(List<CaseManagementNote> notes) {
+        Map<Long, ArrayDeque<CaseManagementNote>> byId = HashMap.newHashMap(notes.size());
         for (CaseManagementNote note : notes) {
-            if (id.equals(note.getId())) {
-                notes.remove(note);
-                return note;
-            }
+            byId.computeIfAbsent(note.getId(), ignored -> new ArrayDeque<>(1)).addLast(note);
         }
-        return null;
+        return byId;
     }
 
+    private static CaseManagementNote takeNote(Long noteId, Map<Long, ArrayDeque<CaseManagementNote>> byId) {
+        ArrayDeque<CaseManagementNote> matches = byId.get(noteId);
+        if (matches == null || matches.isEmpty()) {
+            throw new IllegalStateException("Missing body for a selected local note");
+        }
+        return matches.removeFirst();
+    }
 }

@@ -38,6 +38,7 @@ import io.github.carlos_emr.carlos.eform.util.EFormRenderApproval;
 import io.github.carlos_emr.carlos.eform.util.EFormRenderApprovalService;
 import io.github.carlos_emr.carlos.managers.EformDataManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.EformTextOverflowException;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -241,5 +242,23 @@ class DownloadEFormPdf2ActionUnitTest {
         assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         org.mockito.Mockito.verifyNoInteractions(documentAttachmentManager);
+    }
+
+    @Test
+    @DisplayName("an earlier approval cannot release a clipped download")
+    void shouldRefuseClippedDownload_evenWithApproval() throws Exception {
+        request.setParameter("fdid", "42");
+        request.setParameter("demographicNo", "123");
+        request.setParameter("renderApproval", "ticket");
+        EFormRenderApproval approval = org.mockito.Mockito.mock(EFormRenderApproval.class);
+        when(renderApprovalService.consume(request, loggedInInfo, 42, "123",
+                EFormRenderApprovalService.Operation.DOWNLOAD, "ticket")).thenReturn(approval);
+        when(documentAttachmentManager.renderEFormPacketWithCompleteness(eq(request), any(), eq(approval)))
+                .thenThrow(new EformTextOverflowException());
+
+        assertThat(action.execute()).isEqualTo("error");
+        assertThat(request.getAttribute("errorMessage")).asString().contains("multiline field", "enlarge");
+        assertThat(request.getAttribute("eFormPDF")).isNull();
+        assertThat(request.getAttribute("renderApproval")).isNull();
     }
 }
