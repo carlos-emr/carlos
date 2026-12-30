@@ -1229,19 +1229,26 @@ async function checkFreeTextMeasurement({
       older.flatMap((text) => [freeTextType, patientNo, providerNo, text]));
       await page.reload();
       const history = page.locator('tr.data td[title="data"]');
+      const assertHistoryHint = async (expected) => {
+        const hint = await page.locator('p.mb-1').innerText();
+        assert(hint === expected, `Expected measurement history hint "${expected}", got "${hint}"`);
+      };
       const first = (await history.allTextContents()).map((text) => text.trim());
       assert(first.length === 50 && first[0] === freeTextCaseVariant && first[1] === freeTextReport,
         'History did not start with the two most recent reports in deterministic order');
+      await assertHistoryHint('Page 1 · Next Page ↓');
       await page.locator('a[rel="next"]').click();
       await page.waitForURL((url) => url.searchParams.get('historyPage') === '1');
       const second = (await history.allTextContents()).map((text) => text.trim());
       assert(second.length === 2 && await page.locator('a[rel="next"]').count() === 0
         && first.slice(2).concat(second).every((text, index) => text === older[49 - index]),
       'Paging lost, duplicated or reordered a report with matching timestamps');
+      await assertHistoryHint('Page 2');
       await page.locator('a[rel="prev"]').click();
       await page.waitForURL((url) => url.searchParams.get('historyPage') === '0');
       assert(await history.count() === 50 && (await history.first().textContent()).trim() === freeTextCaseVariant,
         'Returning to the first history page did not restore the latest report');
+      await assertHistoryHint('Page 1 · Next Page ↓');
       recordEndpoint('WEB', '/encounter/oscarMeasurements/SetupDisplayHistory', response,
         'uncached blank-validation type renders full 4,000-char encoded report in history');
     } finally {
