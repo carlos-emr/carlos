@@ -82,7 +82,7 @@ Both caches are local to a running JVM. The request checks run on every call. Se
 
 ## Edits, failure and recovery
 
-- A provider preview uses `method=check` with exactly one of `layout` or `preset`. The response has `layout`, `checked` and `widgetKeys`. The chart window holds the preview for that patient. The editor queues writes and ignores superseded responses. Separate windows have no shared editing lock.
+- A provider preview uses `POST encounter/chartspace/layoutCheck` with exactly one of `layout` or `preset`. The response has `layout`, `checked` and `widgetKeys`. The chart window holds the preview for that patient. The editor queues writes and ignores superseded responses. Separate windows have no shared editing lock.
 - A successful save, preset selection or reset returns the effective `layout`, `source` and `customised`. A provider override can still win after a clinic write. An invalid request returns an error. The editor must keep failed edits visible and avoid claiming a save.
 - A malformed saved layout can fall back to a lower priority. A partially usable layout can still display valid boxes. When widget definitions or settings would be lost the page warns, and an ordinary save to that affected scope is refused. Explicit reset or preset replacement is a deliberate discard. See [recovery steps](configuration.md#recover-a-layout).
 - The legacy editor saves encounter text. Optional Markdown formatting is a display choice. HTML encoding protects the rendering context and does not convert stored notes to HTML. See [eChart preferences](../echart-display-preferences.md).

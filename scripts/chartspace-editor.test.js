@@ -42,6 +42,16 @@ const ANSWER = ({ layout, version, clinicVersion, source = 'PROVIDER', customise
   json: () => Promise.resolve({ layout, source, customised, version, clinicVersion, conflict: status === 409 })
 });
 
+/** What each address does, and to whose layout. */
+const OPERATIONS = {
+  layoutSave: { does: 'save', whose: 'provider' },
+  layoutReset: { does: 'reset', whose: 'provider' },
+  layoutPreset: { does: 'preset', whose: 'provider' },
+  layoutCheck: { does: 'check', whose: 'provider' },
+  layoutClinicSave: { does: 'save', whose: 'clinic' },
+  layoutClinicReset: { does: 'reset', whose: 'clinic' }
+};
+
 const settle = async () => {
   for (let i = 0; i < 6; i++) {
     await new Promise((resolve) => setImmediate(resolve));
@@ -169,7 +179,14 @@ function attach({ template, buttons = [], opener, extra, versions, storage } = {
       due.forEach((fn) => fn());
       await settle();
     },
-    sent: (i) => Object.fromEntries(requests[i].init.body),
+    /** The fields of a request, with what its address stands for. */
+    sent: (i) => {
+      const fields = Object.fromEntries(requests[i].init.body);
+      const [, operation] = /^\/carlos\/encounter\/chartspace\/(\w+)$/.exec(requests[i].url);
+      assert.ok(operation in OPERATIONS, operation);
+      assert.ok(!('method' in fields) && !('scope' in fields), 'the address says it');
+      return { ...fields, ...OPERATIONS[operation] };
+    },
     $: (id) => doc.getElementById(id)
   };
 }
@@ -199,7 +216,7 @@ test('Reset waits for the save on its way and is not undone by its answer', asyn
   page.requests[0].resolve(OK(JSON.parse(page.sent(0).layout)));
   await settle();
   assert.equal(page.requests.length, 2);
-  assert.equal(page.sent(1).method, 'reset');
+  assert.equal(page.sent(1).does, 'reset');
   assert.equal(page.layout().sizes.topRows, 11, 'the save\'s answer is not drawn over the reset');
   const reset = { version: 2, left: ['allergies'] };
   page.requests[1].resolve(OK(reset));
@@ -212,7 +229,7 @@ test('from a chart, a check answered after Discard does not bring the discarded 
   const page = attach({ template: { sample: 'some', from: 'echart' }, buttons: ['cs-layout-discard'], opener });
   page.change();
   await page.tick();
-  assert.equal(page.sent(0).method, 'check');
+  assert.equal(page.sent(0).does, 'check');
   page.$('cs-layout-discard').dispatch('click');
   assert.deepEqual(page.told, [{ layout: START, saved: true }]);
   page.requests[0].resolve(OK(JSON.parse(page.sent(0).layout)));
@@ -239,7 +256,7 @@ test('from a chart, a checked change goes to that chart with the keys the server
   const page = attach({ template: { sample: 'some', from: 'echart' }, opener });
   page.change();
   await page.tick();
-  assert.equal(page.sent(0).method, 'check');
+  assert.equal(page.sent(0).does, 'check');
   const checked = JSON.parse(page.sent(0).layout);
   checked.widgets = { w1: { type: 'latestResult', title: 'Weight', settings: { types: ['WT'] } } };
   const widgetKeys = { w1: 'a'.repeat(64) };
@@ -277,14 +294,14 @@ test('a change made while Reset is on its way is sent only once Reset is answere
   page.$('cs-layout-reset').dispatch('click');
   await settle();
   assert.equal(page.requests.length, 1);
-  assert.equal(page.sent(0).method, 'reset');
+  assert.equal(page.sent(0).does, 'reset');
   page.change();
   await page.tick();
   assert.equal(page.requests.length, 1, 'the save waits for Reset, so it cannot be overwritten by it');
   page.requests[0].resolve(OK({ version: 2, left: ['allergies'] }));
   await settle();
   assert.equal(page.requests.length, 2);
-  assert.equal(page.sent(1).method, 'save');
+  assert.equal(page.sent(1).does, 'save');
   assert.equal(JSON.parse(page.sent(1).layout).sizes.topRows, 11, 'the newer edit is what the server keeps');
   assert.deepEqual(page.reloaded, [], 'Reset\'s late answer neither redraws nor reloads the page');
   assert.equal(page.layout().sizes.topRows, 11);
@@ -307,7 +324,7 @@ test('from a chart, a preset checked after Discard neither reaches the chart nor
   select.value = 'wide';
   select.dispatch('change');
   await settle();
-  assert.equal(page.sent(0).method, 'check');
+  assert.equal(page.sent(0).does, 'check');
   assert.equal(page.sent(0).preset, 'wide');
   page.$('cs-layout-discard').dispatch('click');
   page.requests[0].resolve(OK({ version: 2, preset: 'wide', left: ['allergies'] }));
@@ -344,7 +361,7 @@ test('from a chart, Save pressed while a preset is being checked is sent after i
   assert.deepEqual(page.reloaded, []);
   assert.equal(select.value, 'classic');
   assert.equal(page.requests.length, 2);
-  assert.equal(page.sent(1).method, 'save');
+  assert.equal(page.sent(1).does, 'save');
   assert.deepEqual(JSON.parse(page.sent(1).layout), START, 'what the page showed when Save was pressed');
   page.requests[1].resolve(OK(START));
   await settle();
@@ -361,7 +378,7 @@ test('a failed save that Reset replaced is not sent again when the template edit
   page.requests[0].resolve(REFUSED);
   await settle();
   assert.equal(page.requests.length, 2);
-  assert.equal(page.sent(1).method, 'reset');
+  assert.equal(page.sent(1).does, 'reset');
   page.requests[1].resolve(OK({ version: 2, left: ['allergies'] }));
   await settle();
   page.$('cs-layout-done').dispatch('click');
@@ -383,7 +400,7 @@ test('from a chart, a new box checked after the dialog is closed and Discard pre
   await settle();
   // The first request is the list the dialog opened on (Latest result's measurements).
   assert.match(page.requests[0].url, /widgetOptions\?list=measurements$/);
-  assert.equal(page.sent(1).method, 'check');
+  assert.equal(page.sent(1).does, 'check');
   assert.ok(JSON.stringify(JSON.parse(page.sent(1).layout).widgets).includes('photos'));
   adder.close();
   page.$('cs-layout-discard').dispatch('click');
@@ -404,7 +421,7 @@ test('a header item saved after the dialog is closed and the layout changed does
   byClass(adder, 'btn-primary')[0].dispatch('click');
   await settle();
   assert.equal(page.requests.length, 1);
-  assert.equal(page.sent(0).method, 'save');
+  assert.equal(page.sent(0).does, 'save');
   adder.close();
   page.change();
   page.requests[0].resolve(OK(JSON.parse(page.sent(0).layout)));
@@ -456,11 +473,11 @@ test('clinic save precedes reset and Done waits for both outcomes', async () => 
   page.$('cs-layout-done').dispatch('click');
   await settle();
   assert.equal(page.requests.length, 1);
-  assert.equal(page.sent(0).method, 'save');
+  assert.equal(page.sent(0).does, 'save');
   assert.deepEqual(page.closed, []);
   page.requests[0].resolve(OK(START));
   await settle();
-  assert.equal(page.sent(1).method, 'reset');
+  assert.equal(page.sent(1).does, 'reset');
   assert.deepEqual(page.closed, []);
   page.requests[1].resolve(OK(START));
   await settle();
@@ -475,15 +492,15 @@ test('a provider change waiting for its timer is saved, not dropped, when the cl
   page.$('cs-layout-reset-clinic').dispatch('click');
   await settle();
   assert.equal(page.requests.length, 1, 'one write at a time');
-  assert.equal(page.sent(0).method, 'save');
-  assert.equal(page.sent(0).scope, 'provider');
+  assert.equal(page.sent(0).does, 'save');
+  assert.equal(page.sent(0).whose, 'provider');
   const saved = JSON.parse(page.sent(0).layout);
   assert.equal(saved.sizes.topRows, 11);
   page.requests[0].resolve(OK(saved));
   await settle();
   assert.equal(page.requests.length, 2);
-  assert.equal(page.sent(1).method, 'reset');
-  assert.equal(page.sent(1).scope, 'clinic');
+  assert.equal(page.sent(1).does, 'reset');
+  assert.equal(page.sent(1).whose, 'clinic');
   page.requests[1].resolve(OK(saved));
   await settle();
   assert.equal(page.layout().sizes.topRows, 11);
@@ -501,13 +518,13 @@ test('a change made while a save is on its way is still saved, and not redrawn o
   await settle();
   page.requests[0].resolve(OK(first));
   await settle();
-  assert.equal(page.sent(1).method, 'reset');
+  assert.equal(page.sent(1).does, 'reset');
   // The server answers with what it holds: the first save, not the change still to be sent.
   page.requests[1].resolve(OK(first));
   await settle();
   assert.equal(page.layout().sizes.topRows, 12, 'the reset\'s answer is not drawn over the newer change');
   assert.equal(page.requests.length, 3);
-  assert.equal(page.sent(2).method, 'save');
+  assert.equal(page.sent(2).does, 'save');
   assert.equal(JSON.parse(page.sent(2).layout).sizes.topRows, 12);
 });
 
@@ -520,15 +537,15 @@ test('a failed provider save is still sent again by Done after the clinic defaul
   await settle();
   page.$('cs-layout-reset-clinic').dispatch('click');
   await settle();
-  assert.equal(page.sent(1).method, 'reset');
+  assert.equal(page.sent(1).does, 'reset');
   page.requests[1].resolve(OK(START));
   await settle();
   assert.equal(page.layout().sizes.topRows, 11, 'the unsaved change stays on the page');
   page.$('cs-layout-done').dispatch('click');
   await settle();
   assert.equal(page.requests.length, 3, 'Done sends the change that failed');
-  assert.equal(page.sent(2).method, 'save');
-  assert.equal(page.sent(2).scope, 'provider');
+  assert.equal(page.sent(2).does, 'save');
+  assert.equal(page.sent(2).whose, 'provider');
   assert.equal(JSON.parse(page.sent(2).layout).sizes.topRows, 11);
 });
 
@@ -537,14 +554,14 @@ test('from a chart, resetting the clinic default keeps the chart\'s unsaved prev
   page.change();
   page.$('cs-layout-reset-clinic').dispatch('click');
   await settle();
-  assert.equal(page.sent(0).method, 'check', 'the change waiting for its timer is shown on the chart first');
+  assert.equal(page.sent(0).does, 'check', 'the change waiting for its timer is shown on the chart first');
   const preview = JSON.parse(page.sent(0).layout);
   assert.equal(preview.sizes.topRows, 11);
   page.requests[0].resolve(OK(preview));
   await settle();
   assert.deepEqual(page.told, [{ layout: preview, saved: false }]);
-  assert.equal(page.sent(1).method, 'reset');
-  assert.equal(page.sent(1).scope, 'clinic');
+  assert.equal(page.sent(1).does, 'reset');
+  assert.equal(page.sent(1).whose, 'clinic');
   // The provider's saved layout, which is not what the chart shows.
   page.requests[1].resolve(OK(START));
   await settle();
@@ -552,8 +569,8 @@ test('from a chart, resetting the clinic default keeps the chart\'s unsaved prev
   assert.equal(page.told.length, 1, 'and the chart is not told anything else');
   page.$('cs-layout-keep').dispatch('click');
   await settle();
-  assert.equal(page.sent(2).method, 'save');
-  assert.equal(page.sent(2).scope, 'provider');
+  assert.equal(page.sent(2).does, 'save');
+  assert.equal(page.sent(2).whose, 'provider');
   assert.equal(JSON.parse(page.sent(2).layout).sizes.topRows, 11);
 });
 
@@ -593,7 +610,7 @@ test('from a chart that shows the saved layout, a clinic reset is shown on the c
   const page = chartEditor();
   page.$('cs-layout-reset-clinic').dispatch('click');
   await settle();
-  assert.equal(page.sent(0).method, 'reset');
+  assert.equal(page.sent(0).does, 'reset');
   const clinic = { version: 2, right: ['allergies'], sizes: { topRows: 8 } };
   page.requests[0].resolve(OK(clinic));
   await settle();
@@ -611,7 +628,7 @@ test('an editor reopened over a chart that shows a layout for it alone keeps tha
   assert.deepEqual(page.layout(), START, 'and this page keeps showing it');
   page.$('cs-layout-keep').dispatch('click');
   await settle();
-  assert.equal(page.sent(1).method, 'save');
+  assert.equal(page.sent(1).does, 'save');
   assert.deepEqual(JSON.parse(page.sent(1).layout), START);
 });
 
@@ -650,14 +667,14 @@ test('a refused Save for every chart stays unsaved after a chart-only check succ
   page.change();
   page.$('cs-layout-keep').dispatch('click');
   await settle();
-  assert.equal(page.sent(0).method, 'save');
+  assert.equal(page.sent(0).does, 'save');
   page.requests[0].resolve(REFUSED);
   await settle();
   assert.equal(page.$('cs-layout-status').textContent, 'Not saved');
   // A later change is checked for the chart alone: that it was checked saves nothing.
   page.change();
   await page.tick();
-  assert.equal(page.sent(1).method, 'check');
+  assert.equal(page.sent(1).does, 'check');
   page.requests[1].resolve(OK(JSON.parse(page.sent(1).layout)));
   await settle();
   page.$('cs-layout-done').dispatch('click');
@@ -672,7 +689,7 @@ test('a refused Save for every chart stays unsaved after a chart-only check succ
   assert.equal(page.requests.length, 2, 'neither sends anything: only Save stores it');
   page.$('cs-layout-keep').dispatch('click');
   await settle();
-  assert.equal(page.sent(2).method, 'save');
+  assert.equal(page.sent(2).does, 'save');
   page.requests[2].resolve(OK(JSON.parse(page.sent(2).layout)));
   await settle();
   page.$('cs-layout-done').dispatch('click');
@@ -688,19 +705,19 @@ test('clinic reset then save: the save goes after the reset, with the layout sho
   page.$('cs-layout-done').dispatch('click');
   await settle();
   assert.equal(page.requests.length, 1, 'the save waits, so a slow reset cannot land on top of it');
-  assert.equal(page.sent(0).method, 'reset');
-  assert.equal(page.sent(0).scope, 'clinic');
+  assert.equal(page.sent(0).does, 'reset');
+  assert.equal(page.sent(0).whose, 'clinic');
   page.requests[0].resolve(OK(START));
   await settle();
   assert.equal(page.requests.length, 2);
-  assert.equal(page.sent(1).method, 'save');
-  assert.equal(page.sent(1).scope, 'clinic');
+  assert.equal(page.sent(1).does, 'save');
+  assert.equal(page.sent(1).whose, 'clinic');
   assert.deepEqual(JSON.parse(page.sent(1).layout), START, 'not the change made after it was pressed');
   assert.deepEqual(page.closed, [], 'Done waits for the clinic save');
   page.requests[1].resolve(OK(START));
   await settle();
   // Done also sent the change still waiting (checked for the chart alone), after the clinic save.
-  assert.equal(page.sent(2).method, 'check');
+  assert.equal(page.sent(2).does, 'check');
   assert.deepEqual(page.closed, []);
   page.requests[2].resolve(OK(JSON.parse(page.sent(2).layout)));
   await settle();
@@ -728,7 +745,7 @@ test('a refused Reset or preset leaves the editor open when Done was pressed dur
     }
     page.$('cs-layout-done').dispatch('click');
     await settle();
-    assert.equal(page.sent(0).method, operation);
+    assert.equal(page.sent(0).does, operation);
     page.requests[0].resolve(REFUSED);
     await settle();
     assert.deepEqual(page.closed, [], operation);
@@ -737,7 +754,7 @@ test('a refused Reset or preset leaves the editor open when Done was pressed dur
     page.change();
     page.$('cs-layout-done').dispatch('click');
     await settle();
-    assert.equal(page.sent(1).method, 'save');
+    assert.equal(page.sent(1).does, 'save');
     page.requests[1].resolve(OK(JSON.parse(page.sent(1).layout)));
     await settle();
     assert.deepEqual(page.closed, [true]);
@@ -872,7 +889,7 @@ test('Reset sends the version it is based on, and a refusal shows the layout now
   const page = attach({ buttons: ['cs-layout-reset'], versions: { provider: 'v1', clinic: 'c1' } });
   page.$('cs-layout-reset').dispatch('click');
   await settle();
-  assert.equal(page.sent(0).method, 'reset');
+  assert.equal(page.sent(0).does, 'reset');
   assert.equal(page.sent(0).basedOn, 'v1');
   const elsewhere = { version: 2, left: ['allergies'], sizes: { topRows: 4 } };
   page.requests[0].resolve(ANSWER({ layout: elsewhere, version: 'v9', clinicVersion: 'c1', status: 409 }));
@@ -892,7 +909,7 @@ test('a preset sends the version it is based on, and a refusal shows the layout 
   select.value = 'cardiology';
   select.dispatch('change');
   await settle();
-  assert.equal(page.sent(0).method, 'preset');
+  assert.equal(page.sent(0).does, 'preset');
   assert.equal(page.sent(0).basedOn, 'v1');
   const elsewhere = { version: 2, left: ['allergies'], sizes: { topRows: 4 } };
   page.requests[0].resolve(ANSWER({ layout: elsewhere, version: 'v9', clinicVersion: 'c1', status: 409 }));
@@ -910,7 +927,7 @@ test('a provider autosave never moves the clinic\'s version on, so a clinic save
   await settle();
   page.$('cs-layout-save-clinic').dispatch('click');
   await settle();
-  assert.equal(page.sent(1).scope, 'clinic');
+  assert.equal(page.sent(1).whose, 'clinic');
   assert.equal(page.sent(1).basedOn, 'c0', 'another administrator\'s c1 was never shown here');
   page.change();
   await page.tick();
@@ -961,7 +978,7 @@ test('queued writes still follow a save that succeeded', async () => {
   page.$('cs-layout-reset').dispatch('click');
   page.requests[0].resolve(ANSWER({ layout: JSON.parse(page.sent(0).layout), version: 'v2', clinicVersion: 'c1' }));
   await settle();
-  assert.equal(page.sent(1).method, 'reset');
+  assert.equal(page.sent(1).does, 'reset');
   assert.equal(page.sent(1).basedOn, 'v2');
 });
 
@@ -1006,7 +1023,7 @@ test('from a chart, a Save refused while the provider went on editing warns, and
   assert.equal(page.layout().sizes.topRows, 11, 'the newer draft stays on the page');
   page.$('cs-layout-keep').dispatch('click');
   await settle();
-  assert.equal(page.sent(1).method, 'save');
+  assert.equal(page.sent(1).does, 'save');
   assert.equal(page.sent(1).basedOn, 'v1', 'still based on v1: refused again, never stored over v9 unseen');
 });
 
@@ -1117,7 +1134,7 @@ test('from a chart, Discard pressed while a Save is on its way restores the layo
   assert.equal(page.$('cs-layout-status').textContent, 'Changed elsewhere', 'the stored layout is the one shown');
   page.$('cs-layout-keep').dispatch('click');
   await settle();
-  assert.equal(page.sent(1).method, 'save');
+  assert.equal(page.sent(1).does, 'save');
   assert.equal(page.sent(1).basedOn, 'v9', 'a Save after Discard stands on the stored version');
 });
 
@@ -1207,7 +1224,7 @@ test('from a chart, a clinic save hands the chart the clinic version it stored, 
   await settle();
   page.$('cs-layout-save-clinic').dispatch('click');
   await settle();
-  assert.equal(page.sent(1).scope, 'clinic');
+  assert.equal(page.sent(1).whose, 'clinic');
   assert.equal(page.sent(1).basedOn, 'c0');
   page.requests[1].resolve(ANSWER({ layout: JSON.parse(page.sent(1).layout), version: '', clinicVersion: 'c1', source: 'CLINIC' }));
   await settle();
@@ -1262,7 +1279,7 @@ test('a clinic save refused for another administrator\'s change leaves a draft b
   assert.deepEqual(page.clinicTold, [], 'nothing this administrator stored');
   page.$('cs-layout-keep').dispatch('click');
   await settle();
-  assert.equal(page.sent(2).scope, 'provider');
+  assert.equal(page.sent(2).whose, 'provider');
   assert.equal(page.sent(2).clinicBasedOn, 'c0', 'refused by the server, not stored as if made from c9');
 });
 
@@ -1302,11 +1319,11 @@ const SERVER_FORM = (layout) => Object.assign({}, layout, { sizes: Object.assign
 
 test('a save whose lost answer hides that the server stored its own form of the layout is still recognised as this page\'s', async () => {
   const { page, first } = await lostThenRefused(SERVER_FORM);
-  assert.equal(page.sent(2).method, 'check', 'the server is asked what the unanswered layout became, storing nothing');
+  assert.equal(page.sent(2).does, 'check', 'the server is asked what the unanswered layout became, storing nothing');
   assert.deepEqual(JSON.parse(page.sent(2).layout), first);
   page.requests[2].resolve(OK(SERVER_FORM(first)));
   await settle();
-  assert.equal(page.sent(3).method, 'save', 'sent again');
+  assert.equal(page.sent(3).does, 'save', 'sent again');
   assert.equal(page.sent(3).basedOn, 'v2', 'based on the save that was stored after all');
   assert.equal(JSON.parse(page.sent(3).layout).sizes.topRows, 12, 'with the newer edit');
   assert.equal(page.layout().sizes.topRows, 12, 'which the page still shows');
@@ -1316,7 +1333,7 @@ test('a save whose lost answer hides that the server stored its own form of the 
 test('a refusal is still another window\'s when the lost save\'s own form differs, or cannot be asked for', async () => {
   for (const answerCheck of [(first) => OK(SERVER_FORM(Object.assign({}, first, { right: [] }))), () => REFUSED]) {
     const { page, first } = await lostThenRefused(SERVER_FORM);
-    assert.equal(page.sent(2).method, 'check');
+    assert.equal(page.sent(2).does, 'check');
     page.requests[2].resolve(answerCheck(first));
     await settle();
     assert.equal(page.requests.length, 3, 'nothing sent over the stored layout');
@@ -1335,8 +1352,8 @@ test('from a chart, Discard waits for an in-flight clinic reset and restores the
 
   page.$('cs-layout-reset-clinic').dispatch('click');
   await settle();
-  assert.equal(page.sent(1).method, 'reset');
-  assert.equal(page.sent(1).scope, 'clinic');
+  assert.equal(page.sent(1).does, 'reset');
+  assert.equal(page.sent(1).whose, 'clinic');
 
   // Press Discard while the clinic reset is still in flight.
   page.$('cs-layout-discard').dispatch('click');
@@ -1365,8 +1382,8 @@ test('from a chart, Save as clinic default tells the chart saved when the server
 
   page.$('cs-layout-save-clinic').dispatch('click');
   await settle();
-  assert.equal(page.sent(1).method, 'save');
-  assert.equal(page.sent(1).scope, 'clinic');
+  assert.equal(page.sent(1).does, 'save');
+  assert.equal(page.sent(1).whose, 'clinic');
   page.requests[1].resolve({
     ok: true,
     headers: { get: () => 'application/json' },
@@ -1401,8 +1418,8 @@ test('from a chart, Save as clinic default cancels a pending debounced preview c
   page.$('cs-layout-save-clinic').dispatch('click');
   await settle();
   assert.equal(page.requests.length, 1);
-  assert.equal(page.sent(0).method, 'save');
-  assert.equal(page.sent(0).scope, 'clinic');
+  assert.equal(page.sent(0).does, 'save');
+  assert.equal(page.sent(0).whose, 'clinic');
 
   page.requests[0].resolve({
     ok: true,
@@ -1423,13 +1440,13 @@ test('saving a clinic default in Preferences preserves the pending provider auto
   const edited = page.layout();
   page.$('cs-layout-save-clinic').dispatch('click');
   await settle();
-  assert.equal(page.sent(0).scope, 'clinic');
+  assert.equal(page.sent(0).whose, 'clinic');
   page.requests[0].resolve(OK(START));
   await page.tick();
   page.$('cs-layout-done').dispatch('click');
   await settle();
   assert.equal(page.requests.length, 2);
-  assert.equal(page.sent(1).scope, 'provider');
+  assert.equal(page.sent(1).whose, 'provider');
   assert.deepEqual(JSON.parse(page.sent(1).layout), edited);
 });
 
@@ -1441,7 +1458,7 @@ test('a provider override preserves the chart preview check already in flight du
   page.$('cs-layout-save-clinic').dispatch('click');
   page.requests[0].resolve(OK(edited));
   await settle();
-  assert.equal(page.sent(1).scope, 'clinic');
+  assert.equal(page.sent(1).whose, 'clinic');
   page.requests[1].resolve(OK(START));
   await settle();
   assert.deepEqual(page.told, [{ layout: edited, saved: false }]);
@@ -1452,7 +1469,7 @@ test('a failed clinic default save does not trap Done after Discard', async () =
   page.change();
   page.$('cs-layout-save-clinic').dispatch('click');
   await settle();
-  assert.equal(page.sent(0).scope, 'clinic');
+  assert.equal(page.sent(0).whose, 'clinic');
   page.requests[0].resolve(REFUSED);
   await settle();
   page.$('cs-layout-done').dispatch('click');
@@ -1486,13 +1503,13 @@ test('a refused clinic save does not arm a clinic reset, and a refused clinic re
   await settle();
   page.$('cs-layout-reset-clinic').dispatch('click');
   await settle();
-  assert.equal(page.sent(1).method, 'reset');
+  assert.equal(page.sent(1).does, 'reset');
   assert.equal(page.sent(1).basedOn, 'c0', 'refused clinic save does not confirm c9 for a reset');
   page.requests[1].resolve(ANSWER({ layout: START, version: 'v1', clinicVersion: 'c9', status: 409 }));
   await settle();
   page.$('cs-layout-save-clinic').dispatch('click');
   await settle();
-  assert.equal(page.sent(2).method, 'save');
+  assert.equal(page.sent(2).does, 'save');
   assert.equal(page.sent(2).basedOn, 'c0', 'refused clinic reset does not confirm c9 for a save');
 });
 
@@ -1533,7 +1550,7 @@ test('from a chart, a refused clinic save preserves a deferred preview so Done s
   // Save as clinic default before the preview debounce timer fires.
   page.$('cs-layout-save-clinic').dispatch('click');
   await settle();
-  assert.equal(page.sent(0).scope, 'clinic');
+  assert.equal(page.sent(0).whose, 'clinic');
   page.requests[0].resolve(ANSWER({ layout: START, version: '', clinicVersion: 'c9', source: 'CLINIC', status: 409 }));
   await settle();
   assert.equal(page.$('cs-layout-status').textContent, 'Clinic changed elsewhere', 'conflict message stays visible');
@@ -1546,7 +1563,7 @@ test('from a chart, a refused clinic save preserves a deferred preview so Done s
   page.$('cs-layout-done').dispatch('click');
   await settle();
   assert.equal(page.requests.length, 2);
-  assert.equal(page.sent(1).method, 'check');
+  assert.equal(page.sent(1).does, 'check');
   assert.deepEqual(JSON.parse(page.sent(1).layout), edited);
   page.requests[1].resolve(OK(edited));
   await settle();
@@ -1585,7 +1602,7 @@ test('a lost save matching a provider preset does not replace that preset with a
 
 test('after a conflict a later save in another window cannot be mistaken for the old lost save', async () => {
   const { page, first } = await lostThenRefused(() => ({ ...START, sizes: { topRows: 6 } }));
-  assert.equal(page.sent(2).method, 'check');
+  assert.equal(page.sent(2).does, 'check');
   page.requests[2].resolve(OK(first));
   await settle();
   assert.equal(page.$('cs-layout-status').textContent, 'Changed elsewhere');

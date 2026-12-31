@@ -147,7 +147,6 @@ import static org.mockito.Mockito.when;
 @Tag("contract")
 @DisplayName("Mutator 2Action GET/HEAD rejection contract")
 class MutatorActionGetRejectionContractUnitTest {
-    private static final String CHARTSPACE_LAYOUT = "io.github.carlos_emr.carlos.chartspace.ChartSpaceLayoutController";
     private static final String CHARTSPACE_PHOTO = "io.github.carlos_emr.carlos.chartspace.ChartSpacePhotoController";
     private static final String SCHEDULE_WORKSPACE_STATUS =
             "io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspaceStatusController";
@@ -426,12 +425,6 @@ class MutatorActionGetRejectionContractUnitTest {
                 Arguments.of(
                         "io.github.carlos_emr.carlos.admin.web.ClinicNbrManageController",
                         "_admin",
-                        "w"),
-                // Saves or resets a ChartSpace layout (#4349); _pref w for a provider's own, _admin w for
-                // the clinic's.
-                Arguments.of(
-                        CHARTSPACE_LAYOUT,
-                        "_pref",
                         "w"),
                 // Files a photo from the ChartSpace photo widget as a document (#4349).
                 Arguments.of(
@@ -1372,7 +1365,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.provider.web.ProviderPropertyController",
                     "io.github.carlos_emr.carlos.admin.web.EchartDisplaySettingsController",
                     "io.github.carlos_emr.carlos.admin.web.LabDisplaySettingsController",
-                    CHARTSPACE_LAYOUT,
                     CHARTSPACE_PHOTO,
                     "io.github.carlos_emr.carlos.admin.web.AdminNewGroupController",
                     // appt slice: AppointmentTypeController is the only migrated mutator; the appt

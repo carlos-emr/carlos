@@ -37,8 +37,8 @@ import java.util.Optional;
  * other (#6446 review).
  *
  * <p>A chart page is given its layout's widgets ({@link ViewChartSpaceController}), and a chart's
- * template editor is given each layout it checks for that chart only ({@link ChartSpaceLayoutController},
- * {@code method=check}), each widget with its key. The page sends the key back with every read of a
+ * template editor is given each layout it checks for that chart only
+ * ({@link ChartSpaceLayoutController#check}), each widget with its key. The page sends the key back with every read of a
  * widget box; {@link ChartSpaceWidgetResolver} answers the definition held under that key. So a box
  * built from a layout kept for one chart reads that layout's widget, and a window opened before
  * another window saved a change reads what it shows, whatever widget the provider's saved layout

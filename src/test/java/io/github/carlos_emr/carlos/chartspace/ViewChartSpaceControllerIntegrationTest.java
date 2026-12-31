@@ -89,15 +89,17 @@ class ViewChartSpaceControllerIntegrationTest extends CarlosWebTestBase {
                 "", ViewChartSpaceController.class,
                 "/template", ViewChartSpaceTemplateController.class,
                 "/block", ChartSpaceBlockController.class,
-                "/layout", ChartSpaceLayoutController.class,
+                "/layoutSave", ChartSpaceLayoutController.class,
                 "/photo", ChartSpacePhotoController.class,
                 "/noteSearch", ChartSpaceNoteSearchController.class,
                 "/widgetOptions", ChartSpaceWidgetOptionsController.class);
         routes.forEach((suffix, type) -> {
             assertThat(PageRoutes.of("/encounter/chartspace" + suffix).controllerType())
                     .as("controller of %s", suffix).isEqualTo(type);
-            // A controller holds the values of its request, so every request needs a new one.
-            assertThat(beans.getBean(type)).as("bean of %s", suffix).isNotSameAs(beans.getBean(type));
+            if (type != ChartSpaceLayoutController.class) {
+                // These hold the values of their request, so every request needs a new one.
+                assertThat(beans.getBean(type)).as("bean of %s", suffix).isNotSameAs(beans.getBean(type));
+            }
         });
     }
 
