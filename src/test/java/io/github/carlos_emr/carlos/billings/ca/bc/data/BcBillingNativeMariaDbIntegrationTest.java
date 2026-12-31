@@ -45,7 +45,6 @@ import org.springframework.test.context.transaction.TestTransaction;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 
 /** Native date/decimal/report behavior against a fresh physical BC Flyway schema. */
 @Tag("integration")
