@@ -5,20 +5,20 @@
 package io.github.carlos_emr.carlos.web;
 
 import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
+import java.util.SortedMap;
 import java.util.TreeMap;
-import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -29,7 +29,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * Pages only draw, and their scripts are files; docs/architecture/pages.md has the rules.
  *
  * <p>{@code policy/unfinished-pages.tsv} names the files that do not keep to it yet, with a count for each kind of
- * exception. A count can only fall. After finishing a page write the list again with this command:</p>
+ * exception. No count of a file can rise. After finishing a page write the list again with this command:</p>
  *
  * <pre>mvn test -Dtest=PageSourcePolicyUnitTest -Dcarlos.pages.writeList=true</pre>
  */
@@ -42,174 +42,128 @@ class PageSourcePolicyUnitTest {
     private static final Path LIST = PROJECT.resolve("src/test/resources/policy/unfinished-pages.tsv");
     private static final Path MEASURED = PROJECT.resolve("target/unfinished-pages.tsv");
     private static final String WRITE = "carlos.pages.writeList";
-    private static final String HEADER = "java\taccess\tinline\thandlers\taddresses\teval\tunpinned\tpolicy\tfile";
 
     private static final Pattern PAGE = Pattern.compile(".*\\.(?:jspf?|tagf?|html?)");
-    /** Libraries of others, and the files of an installed eForm, which has scripts of its own. */
-    private static final Pattern NOT_OURS = Pattern.compile("library/.*|WEB-INF/eform-assets/.*|.*\\.min\\.js");
+    private static final Pattern SCRIPT = Pattern.compile(".*\\.js");
     /**
      * These pages show the HTML of an installed eForm. That is the clinic's own and brings its scripts along, so the
      * policy for them is {@code EFormContentSecurityPolicy}.
      */
     private static final Set<String> SHOWS_AN_EFORM = Set.of(
             "WEB-INF/jsp/eform/efmshowform_data.jsp", "WEB-INF/jsp/eform/efmformadd_data.jsp");
+    /** Installed eForms link this script by its address. It brings its texts along, in the language of the user. */
+    private static final String SCRIPT_FOR_EFORMS = "WEB-INF/jsp/library/eforms/signatureControl.jsp";
 
-    private static final Pattern INCLUDED = Pattern.compile("<%@\\s*include\\s+file\\s*=\\s*([\"'])(.*?)\\1");
-    private static final Pattern SHOWN = Pattern.compile("<jsp:include\\s[^>]*?page\\s*=\\s*([\"'])([^\"'?<$]+?\\.jspf?)\\1");
     private static final Pattern WHOLE = Pattern.compile("<html\\b|<body\\b", Pattern.CASE_INSENSITIVE);
     private static final Pattern POLICY = Pattern.compile("<carlos:scriptPolicy\\s*/>");
-    private static final Pattern LINKED = Pattern.compile("(?:<carlos:script\\s[^>]*?src=\"|contextPath\\)?\\})(/[\\w./-]+\\.js)\\b");
+
+    private static final PageParts PARTS = new PageParts(WEBAPP, PageSourcePolicyUnitTest::pagesOf);
+    private static UnfinishedPages now;
+
+    @BeforeAll
+    static void countTheExceptions() {
+        SortedMap<String, int[]> found = new TreeMap<>();
+        Set<String> programs = files(PAGE).flatMap(PARTS::programs).collect(Collectors.toSet());
+        files(PAGE).forEach(page -> add(found, page, programs.contains(page) ? PageSource.ofProgram(PARTS.read(page))
+                : PageSource.ofPage(PARTS.read(page)), isWithoutPolicy(page) ? 1 : 0));
+        files(SCRIPT).forEach(script -> add(found, script, PageSource.ofScript(PARTS.read(script)), 0));
+        now = new UnfinishedPages(found);
+    }
 
     @Test
-    void shouldFindOnlyTheListedExceptions_inEveryPageAndScript() throws IOException {
-        Map<String, String> found = exceptions();
-        List<String> listed = Files.exists(LIST) ? Files.readAllLines(LIST) : List.of();
+    void shouldFindNoNewException_inAnyPageOrScript() throws IOException {
+        UnfinishedPages listed = UnfinishedPages.of(Files.exists(LIST) ? Files.readAllLines(LIST) : List.of());
+        // The counts of an earlier run must not be taken for those of today.
+        Files.deleteIfExists(MEASURED);
 
+        assertThat(listed.risen(now, PageSourcePolicyUnitTest::canHaveGiven)).as("""
+                %nExceptions that are not on the list. Finish the page and do not list it: move the Java into the page model \
+                and the script into a file, see docs/architecture/pages.md""").isEmpty();
         if (Boolean.getBoolean(WRITE)) {
-            if (!listed.isEmpty()) {
-                assertThat(raised(sums(listed), sums(lines(found))))
-                        .as("kinds of exception with a higher sum than on the list: finish the page, do not list it").isEmpty();
+            write(LIST, now.lines());
+        } else {
+            if (!now.lines().equals(listed.lines())) {
+                write(MEASURED, now.lines());
             }
-            Files.write(LIST, lines(found));
-            return;
+            assertThat(now.lines()).as("""
+                    %nSome counts are lower than on the list, which is good. Write the list again with -D%s=true. \
+                    What it would write is in %s.""", WRITE, MEASURED).isEqualTo(listed.lines());
         }
-        List<String> now = lines(found);
-        List<String> more = now.stream().filter(line -> !listed.contains(line)).toList();
-        List<String> fewer = listed.stream().filter(line -> !now.contains(line)).toList();
-        if (!more.isEmpty() || !fewer.isEmpty()) {
-            Files.write(MEASURED, now);
-        }
-        assertThat(List.of(more, fewer)).as("""
-                %nFound (first) and listed (second), where they differ. The columns are %s.
-                A count that rose: move the Java into the page model and the script into a file, see docs/architecture/pages.md.
-                Counts that fell: write the list again with -D%s=true. All counts of today are in %s.""",
-                        HEADER.replace('\t', ' '), WRITE, MEASURED)
-                .isEqualTo(List.of(List.of(), List.of()));
     }
 
     @Test
-    void shouldHaveNoScriptInside_whenAPageDeclaresThePolicy() throws IOException {
-        List<String> problems = new ArrayList<>();
-        for (String page : files(PAGE)) {
-            if (!POLICY.matcher(withIncluded(page)).find()) {
-                continue;
-            }
-            for (String part : parts(page, true)) {
-                PageSource source = PageSource.ofPage(read(part));
-                if (source.scripts() > 0) {
-                    problems.add(page + " shows " + part + ": " + source);
-                }
-                Matcher scripts = LINKED.matcher(read(part));
-                while (scripts.find()) {
-                    String file = scripts.group(1).substring(1);
-                    if (NOT_OURS.matcher(file).matches()) {
-                        continue;
-                    }
-                    PageSource script = PageSource.ofScript(read(file));
-                    if (script.scripts() > 0) {
-                        problems.add(page + " links " + file + ": " + script);
-                    }
-                }
-            }
+    void shouldHaveNothingThatTheBrowserRefuses_whenAPageDeclaresThePolicy() {
+        List<String> refused = new ArrayList<>();
+        files(PAGE).filter(page -> POLICY.matcher(PARTS.compiled(page)).find())
+                .forEach(page -> PARTS.refused(page).forEach(part -> refused.add(page + " " + part)));
+        assertThat(refused).isEmpty();
+    }
+
+    @Test
+    void shouldLinkTheScriptWithEachNamedAction_inAFinishedPage() {
+        List<String> missing = new ArrayList<>();
+        finished().filter(page -> page.endsWith(".jsp"))
+                .forEach(page -> PARTS.missing(page).forEach(name -> missing.add(page + " links no script with " + name)));
+        assertThat(missing).isEmpty();
+    }
+
+    @Test
+    void shouldEncodeEachValue_inAFinishedPage() {
+        List<String> raw = new ArrayList<>();
+        finished().forEach(page -> PageValues.unencoded(PARTS.read(page)).forEach(value -> raw.add(page + ": " + value)));
+        assertThat(raw).as("Values without an encoder that fits. The section on values in docs/architecture/pages.md has them").isEmpty();
+    }
+
+    /** Everybody copies it. */
+    @Test
+    void shouldKeepToTheRules_inTheExampleOfTheStandard() throws IOException {
+        String example = Files.readString(PROJECT.resolve("docs/architecture/pages.md")).split("\n## Example\n")[1];
+        String page = example.split("```jsp\n")[1].split("```")[0];
+        String script = example.split("```js\n")[1].split("```")[0];
+        assertThat(PageValues.unencoded(page)).isEmpty();
+        assertThat(List.of(PageSource.ofPage(page), PageSource.ofScript(script))).containsOnly(PageSource.FINISHED);
+    }
+
+    private static Stream<String> finished() {
+        return files(PAGE).filter(page -> !now.counts().containsKey(page));
+    }
+
+    private static boolean isWithoutPolicy(String page) {
+        if (!page.endsWith(".jsp") || SHOWS_AN_EFORM.contains(page)) {
+            return false;
         }
-        assertThat(problems).isEmpty();
+        String source = PARTS.compiled(page);
+        return WHOLE.matcher(source).find() && !POLICY.matcher(source).find();
     }
 
-    private static Map<String, String> exceptions() throws IOException {
-        Map<String, String> found = new TreeMap<>();
-        for (String page : files(PAGE)) {
-            PageSource source = PageSource.ofPage(read(page));
-            if (page.endsWith(".js.jsp")) {
-                // A program that the server writes is no file. It counts as one script inside a page.
-                source = new PageSource(source.java(), source.access(), 1, 0, 0, 0, 0);
-            }
-            boolean open = page.endsWith(".jsp") && !SHOWS_AN_EFORM.contains(page)
-                    && WHOLE.matcher(withIncluded(page)).find() && !POLICY.matcher(withIncluded(page)).find();
-            if (open || !source.equals(PageSource.FINISHED)) {
-                found.put(page, source + "\t" + (open ? 1 : 0));
-            }
-        }
-        for (String script : files(Pattern.compile(".*\\.js"))) {
-            PageSource source = PageSource.ofScript(read(script));
-            if (!source.equals(PageSource.FINISHED)) {
-                found.put(script, source + "\t0");
-            }
-        }
-        return found;
-    }
-
-    private static List<String> lines(Map<String, String> found) {
-        return Stream.concat(Stream.of(HEADER), found.entrySet().stream()
-                .map(entry -> entry.getValue() + "\t" + entry.getKey())).toList();
-    }
-
-    private static int[] sums(List<String> lines) {
-        int[] sums = new int[HEADER.split("\t").length - 1];
-        lines.stream().skip(1).map(line -> line.split("\t")).forEach(line ->
-                Arrays.setAll(sums, column -> sums[column] + Integer.parseInt(line[column])));
-        return sums;
-    }
-
-    private static List<String> raised(int[] before, int[] after) {
-        String[] names = HEADER.split("\t");
-        List<String> raised = new ArrayList<>();
-        for (int column = 0; column < before.length; column++) {
-            if (after[column] > before[column]) {
-                raised.add(names[column] + ": " + before[column] + " to " + after[column]);
-            }
-        }
-        return raised;
-    }
-
-    private static List<String> files(Pattern name) throws IOException {
-        try (Stream<Path> paths = Files.walk(WEBAPP)) {
-            return paths.filter(Files::isRegularFile).map(PageSourcePolicyUnitTest::name)
-                    .filter(file -> name.matcher(file).matches() && !NOT_OURS.matcher(file).matches())
-                    .sorted().toList();
+    private static void add(SortedMap<String, int[]> found, String file, PageSource source, int policy) {
+        if (policy > 0 || !source.equals(PageSource.FINISHED)) {
+            int[] counts = Arrays.copyOf(source.counts(), UnfinishedPages.COLUMNS.size());
+            counts[counts.length - 1] = policy;
+            found.put(file, counts);
         }
     }
 
-    private static String name(Path file) {
-        return WEBAPP.relativize(file).toString().replace('\\', '/');
+    /** A file that is gone has perhaps another name now, and a script or a part that a page names can come out of it. */
+    private static boolean canHaveGiven(String file, String newFile) {
+        return !Files.exists(WEBAPP.resolve(file)) || PARTS.read(file).contains(newFile.substring(newFile.lastIndexOf('/') + 1));
     }
 
-    private static String read(String file) {
-        try {
-            return Files.readString(WEBAPP.resolve(file));
-        } catch (IOException failure) {
-            throw new UncheckedIOException(failure);
-        }
+    private static List<String> pagesOf(String address) {
+        return PageRoutes.all().stream().filter(route -> route.address().equals(address))
+                .flatMap(route -> route.pages().stream()).map(page -> page.substring(1)).toList();
     }
 
-    /** The source of a page together with what it includes when it is compiled. */
-    private static String withIncluded(String page) {
-        StringBuilder all = new StringBuilder();
-        for (String part : parts(page, false)) {
-            all.append(read(part).replaceAll("(?s)<%--.*?--%>", ""));
-        }
-        return all.toString();
+    private static Stream<String> files(Pattern name) {
+        return PARTS.files(WEBAPP).filter(file -> name.matcher(file).matches() && !PageParts.NOT_OURS.matcher(file).matches()
+                && !SCRIPT_FOR_EFORMS.equals(file));
     }
 
-    /** The page and the files that it includes, if wanted also those that it shows with {@code <jsp:include>}. */
-    private static Set<String> parts(String page, boolean shown) {
-        Set<String> parts = new LinkedHashSet<>();
-        collect(page, shown, parts);
-        return parts;
-    }
-
-    private static void collect(String file, boolean shown, Set<String> parts) {
-        if (!Files.isRegularFile(WEBAPP.resolve(file)) || !parts.add(file)) {
-            return;
-        }
-        String source = read(file).replaceAll("(?s)<%--.*?--%>", "");
-        for (Pattern reference : shown ? List.of(INCLUDED, SHOWN) : List.of(INCLUDED)) {
-            Matcher references = reference.matcher(source);
-            while (references.find()) {
-                String target = references.group(2);
-                Path place = target.startsWith("/") ? WEBAPP.resolve(target.substring(1))
-                        : WEBAPP.resolve(file).resolveSibling(target);
-                collect(name(place.normalize()), shown, parts);
-            }
+    private static void write(Path file, List<String> lines) throws IOException {
+        if (lines.isEmpty()) {
+            Files.deleteIfExists(file);
+        } else {
+            Files.write(file, lines);
         }
     }
 }

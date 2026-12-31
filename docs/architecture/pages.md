@@ -158,6 +158,7 @@ The script only shows what has happened. The handler decides whether the user ma
 | `SpringUtils.getBean(XDao.class)`, `<jsp:useBean>` | The assembler has the DAO or service in its constructor |
 | `CarlosProperties.getInstance().getProperty(…)` | The assembler reads it and puts a flag or value into the record |
 | `response.sendRedirect(…); return;` | `return "redirect:/…"` in the handler |
+| `<jsp:forward page="/…"/>` | `return "forward:/…"` in the handler, or the name of the other page |
 | A question about a right | [Rights](#rights) |
 | A write | A `@PostMapping` with a transactional service, see [Web pages](../web-pages.md) |
 | `errorPage="…"` | Nothing. CARLOS shows its error page |
@@ -500,6 +501,7 @@ window.refreshLabs = () => carlosPage.load(list, list.dataset.address);
 The same holds for the ids and field names that somebody else reads or fills in. Without a caller, the function gets no
 global name. The content of an installed eForm is not a page of CARLOS. These rules do not apply to it, and the pages that
 show it (`efmshowform_data.jsp`, `efmformadd_data.jsp`) have [their own policy](../security/content-security-policy.md).
+The script `library/eforms/signatureControl.jsp` belongs to the eForms as well.
 
 ## The list of unfinished pages
 
@@ -507,24 +509,31 @@ show it (`efmshowform_data.jsp`, `efmformadd_data.jsp`) have [their own policy](
 
 | Column | Counts |
 | --- | --- |
-| `java` | Scriptlets, declarations, expressions and `jsp:useBean` |
-| `access` | Tags that decide about a right or fetch something, such as `security:oscarSec`, and `sessionScope`, `applicationScope`, `cookie` in EL |
-| `inline` | Script blocks with code |
-| `handlers` | `on…` attributes, also in HTML that a script builds |
+| `java` | Scriptlets, declarations, expressions, imports, `jsp:useBean` and `jsp:forward` |
+| `access` | Java in EL such as `CarlosProperties.getInstance()`, `sessionScope`, `cookie` and every other way to the session, and each tag of a library that is not JSTL and not the one of CARLOS, for example `security:oscarSec` |
+| `inline` | Script blocks with code, also in a text that a script writes into the page |
+| `handlers` | `on…` attributes, also in a text that a script or the page puts together |
 | `addresses` | `javascript:` addresses |
 | `eval` | `eval`, `new Function`, timers with a text |
-| `unpinned` | Links to scripts without an integrity value |
+| `unpinned` | Links to scripts and style sheets without an integrity value |
 | `policy` | 1 for a whole page that does not declare the script policy |
 
-The test fails when a count is higher than in the list and also when it is lower. After you have finished something, write
-the list anew. The command refuses a list with a higher sum:
+A page that answers with a script, and a part that is included in the middle of a `<script>`, count as one block with
+everything that is in it.
+
+The list only falls, file by file. The test fails
+
+- when a count of a file is higher than in the list, although others have fallen,
+- when a file is not in the list. A finished page gets no line. If you move something out of a listed page into a new file, that
+  file may have as much as the page has lost,
+- when a count is lower than in the list. That is good, so write the list anew:
 
 ```bash
 mvn test -Dtest=PageSourcePolicyUnitTest -Dcarlos.pages.writeList=true
 ```
 
-If two branches have changed the list, take either side of the conflict and run the command. The list goes away with its
-last line.
+The command refuses as well if anything has risen. If two branches have changed the list, take either side of the conflict and run
+it. When the last page is finished, the command deletes the file, and from then on nothing is allowed.
 
 ## Compare a page with the one before
 
@@ -651,7 +660,8 @@ change the name of a field or an address, leave the code and say why in the pull
 4. Move the scripts into a file, the events into attributes and the requests to `carlosPage`, and compare. Declare the policy.
 5. Remove what nobody uses any more: functions without a caller, imports, taglibs.
 6. Repair the [findings of SonarCloud](#without-findings-of-sonarcloud), and compare the pictures. This is a commit of its own.
-7. Write the [list](#the-list-of-unfinished-pages) anew. Adapt the checks in `scripts/` that use changed names.
+7. Write the [list](#the-list-of-unfinished-pages) anew. Adapt the checks in `scripts/` that use changed names, and the tests
+   that look for a line in the source of the page. What such a test promises is still tested afterwards, best on the drawn page.
 8. Use the page in a browser with the console open, with the mouse and with the keyboard.
 
 The view model, the assembler and the script of an old page are written along that page. So they keep its copyright notice in
