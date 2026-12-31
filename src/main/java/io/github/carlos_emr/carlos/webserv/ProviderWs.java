@@ -62,12 +62,25 @@ public class ProviderWs extends AbstractWs {
         return (getProviders2(active));
     }
 
+    /**
+     * The providers of the clinic, for every account that can sign in. Programs match providers with this list and
+     * sign in with the account of a doctor or a receptionist, so it asks for no further right; only an account with
+     * {@code _admin} READ gets the whole records, any other the short form.
+     *
+     * @param active Boolean the status of the providers to return, or {@code null} for all of them
+     * @return ProviderTransfer[] whole records or {@link ProviderTransfer#toShortForm short forms}, in the same order
+     */
     public ProviderTransfer[] getProviders2(Boolean active) {
         LoggedInInfo loggedInInfo = getLoggedInInfo();
-        requirePrivilege(loggedInInfo, "_admin", "r");
-        List<Provider> tempResults = providerManager.getProviders(loggedInInfo, active);
-        ProviderTransfer[] results = ProviderTransfer.toTransfers(tempResults);
-        return (results);
+        if (loggedInInfo == null) {
+            auditDenial(null, "_admin", "r", null);
+            throw new SecurityException("missing required sec object (_admin)");
+        }
+        List<Provider> providers = providerManager.getProviders(loggedInInfo, active);
+        if (getSecurityInfoManager().hasPrivilege(loggedInInfo, "_admin", "r", null)) {
+            return ProviderTransfer.toTransfers(providers);
+        }
+        return providers.stream().map(ProviderTransfer::toShortForm).toArray(ProviderTransfer[]::new);
     }
 
     public ProviderPropertyTransfer[] getProviderProperties(String providerNo, String propertyName) {

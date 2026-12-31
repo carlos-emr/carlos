@@ -12,6 +12,8 @@
  */
 package io.github.carlos_emr.carlos.eform;
 
+import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
+import io.github.carlos_emr.carlos.commn.model.EFormData;
 import io.github.carlos_emr.carlos.commn.model.enumerator.DocumentType;
 import io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManager;
 import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
@@ -22,11 +24,14 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
 
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
@@ -34,6 +39,7 @@ import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @DisplayName("EFormAttachDocs2Action Tests")
@@ -46,11 +52,15 @@ class EFormAttachDocs2ActionIntegrationTest extends CarlosWebTestBase {
     @Mock
     private DocumentAttachmentManager mockDocumentAttachmentManager;
 
+    @Mock
+    private EFormDataDao mockEFormDataDao;
+
     private EFormAttachDocs2Action action;
 
     @BeforeEach
     void setUp() {
         replaceSpringUtilsBean(DocumentAttachmentManager.class, mockDocumentAttachmentManager);
+        replaceSpringUtilsBean(EFormDataDao.class, mockEFormDataDao);
 
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(jakarta.servlet.http.HttpServletRequest.class)))
@@ -98,6 +108,30 @@ class EFormAttachDocs2ActionIntegrationTest extends CarlosWebTestBase {
                 DocumentType.HRM, DocumentType.FORM}) {
             order.verify(mockDocumentAttachmentManager).attachToEForm(
                     eq(mockLoggedInInfo), eq(type), any(), eq("999998"), eq(123), eq(456));
+        }
+    }
+
+    /** Opening the saved letter asks for its role; the provider who saved it may still attach to it. */
+    @ParameterizedTest
+    @CsvSource({"doctor,true,111,true", "doctor,false,999998,true", "null,false,111,true", "doctor,false,111,false"})
+    void shouldAttach_onlyForTheRoleOfTheLetterOrItsAuthor(String role, boolean mayReadRole, String savedBy,
+            boolean attached) throws Exception {
+        EFormData saved = new EFormData();
+        saved.setDemographicId(456);
+        saved.setRoleType(role);
+        saved.setProviderNo(savedBy);
+        when(mockEFormDataDao.find(123)).thenReturn(saved);
+        when(mockEFormDataDao.find((Object) 123)).thenReturn(saved);
+        when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_eform.doctor", "r", null)).thenReturn(mayReadRole);
+        mockRequest.addParameter("docNo", "10");
+
+        if (attached) {
+            action.execute();
+            assertThat(mockResponse.getContentAsString()).isEqualTo("ok");
+        } else {
+            assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class)
+                    .hasMessage("missing required sec object (_eform.doctor)");
+            verifyNoInteractions(mockDocumentAttachmentManager);
         }
     }
 

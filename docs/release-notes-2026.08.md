@@ -839,6 +839,13 @@ deeper path is not used. Then, and when the image itself cannot be loaded, the f
 that the saved signature cannot be shown, instead of an empty space that looks unsigned, and the
 value is kept unchanged. A new signature the form cannot accept is reported the same way.
 
+A printed form carries the signature stamp of a provider only when CARLOS can tell that this
+provider signed it: the provider saved the copy, or it was made from a copy that the provider
+saved. CARLOS cannot tell this for a form that a doctor signed and somebody else saved again
+before the update. Such a form can be saved again and keeps its text, but no signer is recorded and
+no stamp is printed. What these older copies do in the end is still open:
+[#7926](https://github.com/carlos-emr/carlos/issues/7926) defines the signing workflow.
+
 The signature position passed to `signatureControl.initialize` may be a whole or decimal number,
 also negative, in px, %, em, rem, cm, mm, in or pt. The size may be a number of pixels or a
 percentage.
@@ -984,6 +991,13 @@ behavior differently, this section is the current one.
   client that needs the billing identifiers reads the provider from `providerService`. The
   older REST rule that another provider's record is a summary unless the caller is that
   provider or an administrator is unchanged.
+- **The SOAP provider list is open to every account that can sign in.** `getProviders` and
+  `getProviders2` give an administrator (`_admin` read) the whole record. Any other account
+  gets number, names, specialty, status, team, type and the four billing identifiers of each
+  provider. Birth date, sex, address, telephone numbers, e-mail, title, activity, licence
+  number and confidentiality date are empty for these accounts, and `comments` is empty for
+  everyone. A program that reads one of these fields signs in with an administrator account.
+  See [provider billing identifiers](provider-billing-api-policy.md#the-soap-provider-list).
 - **`X-Carlos-Appointment-Write-Mode` is honoured on a deployed server.** The header was
   read from the wrong request object behind the service proxy and ignored. `guarded`
   now requires `editVersion` (HTTP 400 without it), `legacy-echo` ignores an echoed

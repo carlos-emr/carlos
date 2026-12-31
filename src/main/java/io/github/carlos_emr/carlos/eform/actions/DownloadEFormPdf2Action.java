@@ -32,6 +32,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManager;
 import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
 import io.github.carlos_emr.carlos.commn.model.EFormData;
+import io.github.carlos_emr.carlos.eform.SavedEFormAccess;
 import io.github.carlos_emr.carlos.eform.util.EFormRenderApproval;
 import io.github.carlos_emr.carlos.eform.util.EFormRenderApprovalService;
 import io.github.carlos_emr.carlos.eform.util.EFormRenderMessage;
@@ -147,11 +148,7 @@ public class DownloadEFormPdf2Action extends ActionSupport {
                 && !securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, eformData.getDemographicId())) {
             throw new SecurityException("Patient record access denied");
         }
-        String role = org.apache.commons.lang3.StringUtils.trimToNull(eformData.getRoleType());
-        if (role != null && !"null".equals(role)
-                && !securityInfoManager.hasPrivilege(loggedInInfo, "_eform." + role, SecurityInfoManager.READ, null)) {
-            throw new SecurityException("Restricted eForm");
-        }
+        SavedEFormAccess.requireRole(securityInfoManager, loggedInInfo, eformData);
 
         // Only a ticket matching this provider, session, form, patient and operation yields an
         // approval. A null one is not by itself an error — the gate simply refuses again.

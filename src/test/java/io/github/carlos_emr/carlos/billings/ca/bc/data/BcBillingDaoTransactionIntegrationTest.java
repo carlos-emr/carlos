@@ -120,6 +120,61 @@ class BcBillingDaoTransactionIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    void shouldFindTheInvoiceOfAClaim_withoutATransactionOfTheCaller() {
+        assertThat(masters.invoiceNumberForClaim(masterId)).isEqualTo(billId);
+    }
+
+    @Test
+    void shouldFindTheInvoiceOfAClaim_thatTheCallerHasNotCommitted() {
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            Billingmaster added = new Billingmaster();
+            added.setBillingNo(billId);
+            added.setDemographicNo(985560);
+            added.setBillingstatus("O");
+            entityManager.persist(added);
+            entityManager.flush();
+            int claim = added.getBillingmasterNo();
+            // This read has a transaction of its own and does not see the new claim.
+            assertThat(masters.getBillingmaster(claim)).isNull();
+            assertThat(masters.invoiceNumberForClaim(claim)).isEqualTo(billId);
+            status.setRollbackOnly();
+        });
+    }
+
+    @Test
+    void shouldFindNoInvoice_forAnUnknownClaim() {
+        assertThat(masters.invoiceNumberForClaim(999999999)).isNull();
+    }
+
+    @Test
+    void shouldOpenTheBill_forAnAdjustment() throws Exception {
+        String line = Integer.toString(masterId);
+        var request = new MockHttpServletRequest("GET", "/billing/CA/BC/reprocessBill");
+        request.addParameter("billingmaster_no", line);
+        request.getSession().setAttribute("user", "BC54");
+        var user = Mockito.mock(LoggedInInfo.class);
+        var access = Mockito.mock(SecurityInfoManager.class);
+        Mockito.when(access.hasPrivilege(user, "_billing", "w", null)).thenReturn(true);
+        Mockito.when(access.hasPrivilege(user, "_billing", "w", "985560")).thenReturn(true);
+        Mockito.when(access.isAllowedAccessToPatientRecord(user, 985560)).thenReturn(true);
+        var properties = CarlosProperties.getInstance();
+        Object previous = properties.setProperty("billregion", "BC");
+        try (var context = Mockito.mockStatic(ServletActionContext.class);
+             var session = Mockito.mockStatic(LoggedInInfo.class)) {
+            context.when(ServletActionContext::getRequest).thenReturn(request);
+            context.when(ServletActionContext::getResponse).thenReturn(new MockHttpServletResponse());
+            session.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(user);
+            var action = new BillingReProcessBill2Action();
+            ReflectionTestUtils.setField(action, "securityInfoManager", access);
+            assertThat(action.execute()).isEqualTo("success");
+        } finally {
+            if (previous == null) properties.remove("billregion");
+            else properties.put("billregion", previous);
+        }
+        assertThat(request.getAttribute("billingmaster_no")).isEqualTo(line);
+    }
+
+    @Test
     void shouldRollBackClaimAndHistory_whenTheNextSelectedClaimIsMissing() throws Exception {
         var jdbc = new JdbcTemplate(dataSource);
         jdbc.update("update billing set billingtype='MSP' where billing_no=?", billId);

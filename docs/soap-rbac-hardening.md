@@ -69,7 +69,7 @@ patient scope — identifiers only, never clinical content.
 | `LabUploadWs` | `uploadPDF`, `uploadDocumentReference` | Also `_edoc w` |
 | `ProgramWs` | `getAllPrograms` | `_pmm.programList r`, with the caller’s program domain applied unless the caller holds `_admin r` |
 | `ProgramWs` | `getAllProgramProviders` | `_pmm.staffList r`, with the caller’s program domain applied unless the caller holds `_admin r` |
-| `ProviderWs` | `getProviders`, `getProviders2` | `_admin r`. All provider transfers omit comments, which can contain SLP credentials. |
+| `ProviderWs` | `getProviders`, `getProviders2` | A signed-in account, without a further right. With `_admin r` each provider is the whole record; without it each provider is the short form with the billing identifiers (owner decision, 31 December 2026; see [provider billing identifiers](provider-billing-api-policy.md#the-soap-provider-list)). All provider transfers omit comments, which can contain SLP credentials. |
 | `ProviderWs` | `getLoggedInProviderTransfer` | `_pref r` |
 | `ProviderWs` | `getProviderProperties` | `_pref r` for self-reads; `_admin r` for cross-provider reads |
 | `FacilityWs` | `getAllFacilities` | `_admin r` |

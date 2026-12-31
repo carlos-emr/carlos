@@ -137,6 +137,27 @@ class BcCorrectionGatesUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldShowTheEmptyPage_whenNoInvoiceHasTheTypedNumber() throws Exception {
+        request.setParameter("billing_no", "999");
+
+        assertThat(new ViewBillingCorrection2Action(securityInfoManager, submitService).execute())
+                .isEqualTo(ActionSupport.SUCCESS);
+        assertThat(request.getAttribute(ViewBillingCorrectionValid2Action.ROW_STATE_ATTRIBUTE)).isNull();
+        assertThat(request.getAttribute(ViewBillingCorrection2Action.INVOICE_NUMBER_ATTRIBUTE)).isEqualTo(999);
+    }
+
+    @Test
+    void shouldRefuseTheInvoice_whenItNamesNoPatient() {
+        request.setParameter("billing_no", "77");
+        when(submitService.rowState(77)).thenReturn(STATE);
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                () -> new ViewBillingCorrection2Action(securityInfoManager, submitService).execute())
+                .isInstanceOf(SecurityException.class);
+        assertThat(request.getAttribute(ViewBillingCorrectionValid2Action.ROW_STATE_ATTRIBUTE)).isNull();
+    }
+
+    @Test
     void shouldReadNoInvoice_whenTheNumberIsPastTheLargestInvoiceNumber() throws Exception {
         request.setParameter("billing_no", "2147483648");
 

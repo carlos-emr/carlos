@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/webserv/ProviderWs.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 16,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "executableLines": 11,
-    "sourceBlob": "4833b6b9360b0979a404a23d369086bee2fc831e"
+    "sourceBlob": "6dbdcb77a17e8f09334d1d324765a1a493337f4d"
   },
-  "evidenceSha256": "08f4bbe0a2cddbba47e95100646ca95172c7f049b1d6177d1516172017b5afd8"
+  "evidenceSha256": "1773d50c290c5d777215b03052eb1ada43d1f71421f2ea8f08b6c5575be1b1d2"
 }

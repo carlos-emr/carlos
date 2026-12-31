@@ -99,6 +99,8 @@ class ManageEmails2ActionUnitTest extends CarlosUnitTestBase {
         when(emailComposeManager.getEmailConsentStatus(any(), anyInt())).thenReturn(new String[]{"Consent", "Yes"});
         when(emailComposeManager.getRecipients(any(), anyInt())).thenReturn(new List<?>[]{List.of(), List.of()});
         when(emailComposeManager.getAllSenderAccounts()).thenReturn(List.of());
+        when(emailComposeManager.currentAttachments(any()))
+                .thenAnswer(call -> new ArrayList<>(call.<EmailLog>getArgument(0).getEmailAttachments()));
         when(demographicManager.getDemographicFormattedName(any(), anyInt())).thenReturn("FAKE Patient");
         servletActionContext = mockStatic(ServletActionContext.class);
     }

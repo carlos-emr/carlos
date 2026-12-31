@@ -266,8 +266,12 @@ public class BillingmasterDAO {
         return loadBillingmaster(Integer.parseInt(billingmasterNo));
     }
 
-    /** Read only the parent key. Loading the entity here would cache its pre-lock state. */
-    @Transactional(propagation = Propagation.MANDATORY)
+    /**
+     * Read only the parent key. Loading the entity here would cache its pre-lock state.
+     * A save asks inside its own transaction and has to see what that transaction wrote.
+     * Opening a bill only reads and asks without a transaction, so the method then starts one.
+     */
+    @Transactional(propagation = Propagation.REQUIRED, readOnly = true)
     public Integer invoiceNumberForClaim(int claimNumber) {
         return entityManager.createQuery("select b.billingNo from Billingmaster b where b.billingmasterNo = :id", Integer.class)
                 .setParameter("id", claimNumber).getSingleResultOrNull();

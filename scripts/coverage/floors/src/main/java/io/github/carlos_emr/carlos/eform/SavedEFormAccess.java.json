@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/eform/SavedEFormAccess.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 9,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "befe1e9d4d89a80262eff3d2a1b9310c2b679415"
+  },
+  "evidenceSha256": "1773d50c290c5d777215b03052eb1ada43d1f71421f2ea8f08b6c5575be1b1d2"
+}

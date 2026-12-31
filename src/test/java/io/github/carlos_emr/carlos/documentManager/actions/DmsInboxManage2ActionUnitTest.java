@@ -878,6 +878,7 @@ class DmsInboxManage2ActionUnitTest extends CarlosUnitTestBase {
         request.getSession().setAttribute("userrole", "doctor");
         request.getSession().setAttribute("user", "991820");
         request.setParameter("view", "labs");
+        when(securityInfoManager.hasPrivilege(nullable(LoggedInInfo.class), eq("_lab"), eq("r"), isNull())).thenReturn(true);
         registerMock(ProviderLabRoutingDao.class, mock(ProviderLabRoutingDao.class));
 
         java.util.ArrayList<io.github.carlos_emr.carlos.lab.ca.on.LabResultData> occupiedButSkipped = new java.util.ArrayList<>();
@@ -890,6 +891,48 @@ class DmsInboxManage2ActionUnitTest extends CarlosUnitTestBase {
             assertThat((List<?>) request.getAttribute("labdocs")).isEmpty();
             assertThat(request.getAttribute("inboxPageFiltered")).isEqualTo(Boolean.TRUE);
         }
+    }
+
+    /** Documents ask for {@code _edoc} and laboratory reports for {@code _lab}, so each keeps its own rows. */
+    @ParameterizedTest
+    @CsvSource({"all,true,DOC HL7", "all,false,DOC", "labs,true,HL7", "labs,false,''"})
+    void shouldListLaboratoryReports_onlyWithTheLabRight(String view, boolean labRead, String listed) {
+        request.getSession().setAttribute("userrole", "receptionist");
+        request.getSession().setAttribute("user", "991820");
+        request.setParameter("view", view);
+        lenient().when(securityInfoManager.hasPrivilege(nullable(LoggedInInfo.class), eq("_lab"), eq("r"), isNull()))
+                .thenReturn(labRead);
+        var document = inboxRow("DOC", "77");
+        var report = inboxRow("HL7", "78");
+        registerMock(ProviderLabRoutingDao.class, mock(ProviderLabRoutingDao.class));
+        registerMock(InboxResultsDao.class, mock(InboxResultsDao.class, call ->
+                "readDocumentResults".equals(call.getMethod().getName())
+                        ? new io.github.carlos_emr.carlos.commn.dao.InboxDocumentResults(List.of(document), 0)
+                        : RETURNS_DEFAULTS.answer(call)));
+        try (var hrm = mockConstruction(io.github.carlos_emr.carlos.lab.ca.on.HRMResultsData.class);
+             var labs = mockConstruction(io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData.class,
+                     withSettings().defaultAnswer(call -> "populateLabResultsData".equals(call.getMethod().getName())
+                             ? new java.util.ArrayList<>(List.of(report)) : RETURNS_DEFAULTS.answer(call)));
+             var access = mockStatic(io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse.class,
+                     CALLS_REAL_METHODS)) {
+            access.when(() -> io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse
+                    .requireStoredDocumentListReadAccess(any(), any(), eq(77))).thenAnswer(call -> null);
+
+            assertThat(new DmsInboxManage2Action().prepareForContentPage()).isEqualTo("dms_page");
+
+            assertThat((List<?>) request.getAttribute("labdocs"))
+                    .extracting(row -> ((io.github.carlos_emr.carlos.lab.ca.on.LabResultData) row).labType)
+                    .containsExactlyInAnyOrder(listed.isEmpty() ? new String[0] : listed.split(" "));
+            assertThat(request.getAttribute("inboxPageFiltered")).isNull();
+            assertThat(labs.constructed()).hasSize(labRead ? 1 : 0);
+        }
+    }
+
+    private static io.github.carlos_emr.carlos.lab.ca.on.LabResultData inboxRow(String type, String segmentId) {
+        var row = mock(io.github.carlos_emr.carlos.lab.ca.on.LabResultData.class);
+        row.labType = type;
+        lenient().when(row.getSegmentID()).thenReturn(segmentId);
+        return row;
     }
 
     private static final class QueueTransactions extends org.springframework.transaction.support.AbstractPlatformTransactionManager {

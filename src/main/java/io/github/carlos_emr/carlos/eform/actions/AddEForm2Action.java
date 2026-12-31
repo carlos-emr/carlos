@@ -480,7 +480,7 @@ public class AddEForm2Action extends ActionSupport {
         EForm curForm = new EForm(fid, demographicNo, providerNo);
         int signerIndex = paramNames.indexOf(EFormStampSigner.FIELD);
         if (signerIndex >= 0) {
-            if (submittedValues.containsKey(EFormStampSigner.FIELD)) {
+            if (submittedValues.getOrDefault(EFormStampSigner.FIELD, List.of()).stream().distinct().count() > 1) {
                 throw new SecurityException("Ambiguous eForm signature stamp");
             }
             curForm.setStampSigner(verifiedSigner(paramValues.get(signerIndex), providerNo, claim.copySource(),

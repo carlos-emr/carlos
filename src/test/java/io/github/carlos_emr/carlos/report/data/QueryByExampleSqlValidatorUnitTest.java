@@ -465,6 +465,22 @@ class QueryByExampleSqlValidatorUnitTest {
     }
 
     @Test
+    @DisplayName("writes out the star of the provider tables without their hidden comments")
+    void shouldLeaveOutTheComments_whenAReportTakesEveryColumnOfAProviderTable() throws Exception {
+        for (String table : List.of("provider", "providerArchive")) {
+            var connection = importedDatabase(Map.of(table, new String[] {"provider_no", "comments", "last_name"}));
+            String sql = "SELECT p.*, d.sex FROM demographic d JOIN " + table + " p ON p.provider_no = d.provider_no";
+            String columns = sql.replace("p.*", "p.`provider_no`, p.`last_name`");
+            assertThat(QueryByExampleSqlValidator.validate(sql, properties).forReport(connection).sql())
+                    .isEqualTo(columns);
+            assertThat(QueryByExampleSqlValidator.validateTemplateStatement(sql, properties).forReport(connection).sql())
+                    .isEqualTo(columns);
+            assertThatThrownBy(() -> QueryByExampleSqlValidator.validateTemplateStatement(
+                    "SELECT comments FROM " + table, properties)).hasMessage("Queries may not read hidden columns");
+        }
+    }
+
+    @Test
     @DisplayName("asks once whether the database allows the star, and then runs the query as written")
     void shouldKeepTheStar_whenNoImportHasAddedAColumn() throws Exception {
         String sql = "SELECT *, d.* FROM Demographic d JOIN Demographic e ON e.demographic_no = d.demographic_no";

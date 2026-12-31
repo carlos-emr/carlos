@@ -32,6 +32,8 @@ class NewNoteAppointmentUnitTest extends CarlosUnitTestBase {
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> manager.makeNewNote("900001", "101", "", "8", Locale.CANADA))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThat(manager.makeNewNote("900001", "101", "", null, Locale.CANADA).getNote()).isEmpty();
+        for (String none : new String[]{null, "0"}) {
+            assertThat(manager.makeNewNote("900001", "101", "", none, Locale.CANADA).getNote()).isEmpty();
+        }
     }
 }

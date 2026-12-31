@@ -25,9 +25,12 @@ package io.github.carlos_emr.carlos.managers;
 import io.github.carlos_emr.carlos.commn.dao.EmailConfigDaoImpl;
 import io.github.carlos_emr.carlos.commn.dao.EmailLogDaoImpl;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
+import io.github.carlos_emr.carlos.commn.model.EmailAttachment;
 import io.github.carlos_emr.carlos.commn.model.EmailLog;
+import io.github.carlos_emr.carlos.commn.model.enumerator.DocumentType;
 import io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import java.util.List;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
@@ -61,8 +64,8 @@ class EmailComposeManagerWiringUnitTest {
             beans.registerSingleton("userPropertyDAO", mock(UserPropertyDAO.class));
             beans.registerSingleton("demographicManager", mock(DemographicManager.class));
             beans.registerSingleton("documentAttachmentManager", mock(DocumentAttachmentManager.class));
-            beans.registerSingleton("attachmentOwnershipService",
-                    mock(io.github.carlos_emr.carlos.documentManager.AttachmentOwnershipService.class));
+            var ownership = mock(io.github.carlos_emr.carlos.documentManager.AttachmentOwnershipService.class);
+            beans.registerSingleton("attachmentOwnershipService", ownership);
             beans.registerSingleton("formsManager", mock(FormsManager.class));
             beans.registerSingleton("patientConsentManager", mock(PatientConsentManager.class));
             beans.registerSingleton("nioFileManager", mock(NioFileManager.class));
@@ -75,9 +78,18 @@ class EmailComposeManagerWiringUnitTest {
             when(security.isAllowedAccessToPatientRecord(info, 7311)).thenReturn(false);
             assertThatThrownBy(() -> manager.prepareEmailForResend(info, 5)).isInstanceOf(SecurityException.class);
             when(security.isAllowedAccessToPatientRecord(info, 7311)).thenReturn(true);
-            log.setEmailAttachments(java.util.List.of(new io.github.carlos_emr.carlos.commn.model.EmailAttachment(
-                    "synthetic.pdf", null, io.github.carlos_emr.carlos.commn.model.enumerator.DocumentType.EFORM, 42)));
-            assertThatThrownBy(() -> manager.prepareEmailForResend(info, 5)).isInstanceOf(SecurityException.class);
+            var kept = new EmailAttachment("synthetic-kept.pdf", null, DocumentType.EFORM, 41);
+            var gone = new EmailAttachment("synthetic-gone.pdf", null, DocumentType.EFORM, 42);
+            var form = new EmailAttachment("synthetic-form.pdf", null, DocumentType.FORM, 43);
+            var unknown = new EmailAttachment("synthetic-unknown.pdf", null, null, 44);
+            log.setEmailAttachments(List.of(kept, gone, form, unknown));
+            when(ownership.allBelongToDemographic(DocumentType.EFORM, 7311, List.of(41))).thenReturn(true);
+            // An attachment that is no longer the patient's does not take the text of the sent email away.
+            assertThat(manager.prepareEmailForResend(info, 5)).isSameAs(log);
+            assertThat(manager.currentAttachments(log)).containsExactly(kept, form);
+            assertThat(log.getEmailAttachments()).as("the record of what was sent").hasSize(4);
+            log.setEmailAttachments(null);
+            assertThat(manager.currentAttachments(log)).isEmpty();
             clearInvocations(logs);
             when(security.hasPrivilege(info, "_email", SecurityInfoManager.READ, null)).thenReturn(false);
             assertThatThrownBy(() -> manager.prepareEmailForResend(info, 5)).isInstanceOf(SecurityException.class);

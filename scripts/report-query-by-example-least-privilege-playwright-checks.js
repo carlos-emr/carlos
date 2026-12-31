@@ -14,7 +14,7 @@
  *    alert, no result table, the planted secret nowhere in the page, no history row;
  *  - every CARLOS column the grant list hides (casemgmt_note.password,
  *    DigitalSignature.signatureImage) is refused by name and through SELECT *, while the table's
- *    other columns still answer;
+ *    other columns still answer. On the provider tables SELECT * answers without the hidden comments;
  *  - a column an OSCAR 19 import left behind (`import_archived_` in the list is a reserved column
  *    PREFIX, #7368, #7487) is refused by name, while SELECT * answers with every other column. With
  *    CARLOS_DISPOSABLE_HOST=true the check adds such a column to `clinic` itself, after the rights
@@ -45,6 +45,8 @@ const GRANT_LISTS = [
 ];
 // Reserved by the grant list: hides every column of the table whose name starts with it, case-insensitively.
 const ARCHIVE_PREFIX = 'import_archived_';
+// The tables whose * CARLOS writes out without their hidden CARLOS column (ReportingGrantList).
+const STAR_WITHOUT_HIDDEN_COLUMN = ['provider', 'providerArchive'];
 const isArchived = column => column.toLowerCase().startsWith(ARCHIVE_PREFIX);
 const ROW = /^\('([A-Za-z0-9_]+)', '(reportable|restricted)', (?:NULL|'([A-Za-z0-9_,]+)'), (?:NULL|'[^']+')\)[,;]$/;
 
@@ -174,6 +176,18 @@ async function workflow(s) {
     h.assert(historyCount() === before, `${label}: a refused query was recorded in history`);
   };
 
+  const assertStarLeavesOutHiddenColumns = async starTable => {
+    await runQuery(`SELECT t.*, ${h.sqlString(marker)} AS run FROM ${starTable} t LIMIT 1`);
+    h.assert(await visibleAlerts().count() === 0, `SELECT * was refused on ${starTable}, which has a hidden column`);
+    const headings = await frame.locator('table#results th').allTextContents();
+    const hiddenHere = named.filter(([name]) => name === starTable).map(([, column]) => column.toLowerCase());
+    const expected = sql.rows(`SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE()
+      AND TABLE_NAME=${h.sqlString(starTable)} AND EXTRA NOT LIKE '%INVISIBLE%' ORDER BY ORDINAL_POSITION`)
+      .map(([name]) => name).filter(name => !isArchived(name) && !hiddenHere.includes(name.toLowerCase()));
+    h.assert(JSON.stringify(headings.map(text => text.trim())) === JSON.stringify([...expected, 'run']),
+      `SELECT * on ${starTable} did not answer with exactly the columns that are not hidden`);
+  };
+
   await s.step('the page opens without the reporting-account warning', async () => {
     h.assert(await frame.locator('#queryReportingUnavailable').count() === 0,
       'Query by Example says its reporting account is unavailable');
@@ -205,9 +219,12 @@ async function workflow(s) {
       await assertDenied(`hidden column ${hiddenTable}.${column} by name`, before);
     }
     for (const hiddenTable of namedTables) {
+      if (STAR_WITHOUT_HIDDEN_COLUMN.includes(hiddenTable)) continue;
       await runQuery(`SELECT * FROM ${hiddenTable} WHERE 1=0`);
       await assertDenied(`hidden columns of ${hiddenTable} through *`, before);
     }
+    // Last, because the history records a query that answers.
+    for (const hiddenTable of STAR_WITHOUT_HIDDEN_COLUMN) await assertStarLeavesOutHiddenColumns(hiddenTable);
     // The marker literal ties the history row this successful run writes to the cleanup.
     await runQuery(`SELECT note_id, observation_date, ${h.sqlString(marker)} AS run
       FROM casemgmt_note WHERE demographic_no=${patient}`);
@@ -228,14 +245,7 @@ async function workflow(s) {
       const before = historyCount();
       await runQuery(`SELECT ${column} FROM ${importedTable}`);
       await assertDenied(`imported column of ${importedTable} by name`, before);
-      await runQuery(`SELECT t.*, ${h.sqlString(marker)} AS run FROM ${importedTable} t LIMIT 1`);
-      h.assert(await visibleAlerts().count() === 0, `SELECT * was refused on ${importedTable}, which has an imported column`);
-      const headings = await frame.locator('table#results th').allTextContents();
-      const expected = sql.rows(`SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE()
-        AND TABLE_NAME=${h.sqlString(importedTable)} AND EXTRA NOT LIKE '%INVISIBLE%'
-        AND LEFT(LOWER(COLUMN_NAME), ${ARCHIVE_PREFIX.length})<>${h.sqlString(ARCHIVE_PREFIX)} ORDER BY ORDINAL_POSITION`);
-      h.assert(JSON.stringify(headings.map(text => text.trim())) === JSON.stringify([...expected.map(([name]) => name), 'run']),
-        `SELECT * on ${importedTable} did not answer with exactly the columns that are not imported`);
+      await assertStarLeavesOutHiddenColumns(importedTable);
       h.assert(!(await frame.content()).includes(secret), `An imported column of ${importedTable} reached the page`);
     }
   });

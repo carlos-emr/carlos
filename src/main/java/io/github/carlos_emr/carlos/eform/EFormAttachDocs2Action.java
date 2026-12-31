@@ -43,6 +43,8 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.commons.lang3.StringUtils;
+import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
+import io.github.carlos_emr.carlos.commn.model.EFormData;
 import io.github.carlos_emr.carlos.commn.model.enumerator.DocumentType;
 import io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -66,6 +68,7 @@ public class EFormAttachDocs2Action extends ActionSupport {
 
     private final transient SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
     private final transient DocumentAttachmentManager documentAttachmentManager = SpringUtils.getBean(DocumentAttachmentManager.class);
+    private final transient EFormDataDao eFormDataDao = SpringUtils.getBean(EFormDataDao.class);
 
     /**
      * Validates the request identifiers and persists the selected attachment ids for each
@@ -105,6 +108,10 @@ public class EFormAttachDocs2Action extends ActionSupport {
         } catch (NumberFormatException e) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid requestId or demoNo");
             return NONE;
+        }
+        EFormData letter = eFormDataDao.find(requestIdInt.intValue());
+        if (letter != null) {
+            SavedEFormAccess.requireRole(securityInfoManager, loggedInInfo, letter);
         }
 
         try {
