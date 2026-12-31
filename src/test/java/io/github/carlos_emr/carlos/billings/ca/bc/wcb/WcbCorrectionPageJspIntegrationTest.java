@@ -1,14 +1,16 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
-package io.github.carlos_emr.carlos.billings.ca.bc.administration;
+package io.github.carlos_emr.carlos.billings.ca.bc.wcb;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.BillingStatusTypesDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanC12Dao;
+import io.github.carlos_emr.carlos.billing.CA.BC.model.TeleplanC12;
 import io.github.carlos_emr.carlos.billing.CA.dao.BillingDetailDao;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
 import io.github.carlos_emr.carlos.commn.dao.BillingBCDao;
@@ -18,7 +20,10 @@ import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.test.web.FieldNames;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
 import org.junit.jupiter.api.AfterAll;
@@ -29,6 +34,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.web.bind.annotation.BindParam;
 
 /**
  * Renders the WorkSafeBC correction page, whose save stores every list box as the page shows it and
@@ -37,7 +43,7 @@ import org.junit.jupiter.params.provider.ValueSource;
  */
 @Tag("integration")
 @Tag("billing")
-class TeleplanCorrectionWcbPageJspIntegrationTest {
+class WcbCorrectionPageJspIntegrationTest {
     private static final String PAGES = "/WEB-INF/jsp/billing/CA/BC/";
     private static final String PAGE = PAGES + "billingTeleplanCorrectionWCB.jsp";
     private static final int CLAIM = 41;
@@ -45,7 +51,9 @@ class TeleplanCorrectionWcbPageJspIntegrationTest {
     @TempDir
     static Path directory;
     private static final BillingmasterDAO CLAIMS = mock(BillingmasterDAO.class);
+    private static final TeleplanC12Dao REFUSALS = mock(TeleplanC12Dao.class);
     private static JspRenderServer server;
+    private static WcbCorrectionLoader pages;
 
     @BeforeAll
     static void startServer() throws Exception {
@@ -56,18 +64,18 @@ class TeleplanCorrectionWcbPageJspIntegrationTest {
         BillingBCDao visits = mock(BillingBCDao.class);
         when(visits.findBillingVisits(anyString())).thenReturn(List.of(new Object[] {"A", "FAKE office"},
                 new Object[] {"H", "FAKE hospital"}));
-        server = JspRenderServer.builder(directory).jsp(PAGE).grantRole("doctor", "w")
+        server = JspRenderServer.builder(directory).jsp(PAGE)
                 // The payment history has its own data and no part in the correction.
                 .file(PAGES + "billTransactions.jsp", "")
+                // The list of statuses fetches these.
                 .bean(ProviderDao.class, physicians)
                 .bean(BillingBCDao.class, visits)
                 .bean(BillingStatusTypesDao.class, mock(BillingStatusTypesDao.class))
-                .bean(BillingmasterDAO.class, CLAIMS)
-                .bean(TeleplanC12Dao.class, mock(TeleplanC12Dao.class))
                 .bean(BillingDetailDao.class, mock(BillingDetailDao.class))
                 .bean(ClinicLocationDao.class, mock(ClinicLocationDao.class))
                 .bean(DiagnosticCodeDao.class, mock(DiagnosticCodeDao.class))
                 .start();
+        pages = new WcbCorrectionLoader(CLAIMS, physicians, visits, REFUSALS);
     }
 
     @AfterAll
@@ -102,10 +110,8 @@ class TeleplanCorrectionWcbPageJspIntegrationTest {
 
     private static Document page(Object[] claim, String language) throws Exception {
         when(CLAIMS.select_user_bill_report_wcb(CLAIM)).thenReturn(List.<Object[]>of(claim));
-        return server.request(PAGE).parameter("billing_no", "41").header("Accept-Language", language).render(request -> {
-            request.getSession().setAttribute("userrole", "doctor");
-            request.getSession().setAttribute("user", "999998");
-        }).assertOk().document();
+        return server.request(PAGE).header("Accept-Language", language)
+                .render(request -> request.setAttribute("correction", pages.find(CLAIM).orElseThrow())).assertOk().document();
     }
 
     private static Document page(Object[] claim) throws Exception {
@@ -204,6 +210,68 @@ class TeleplanCorrectionWcbPageJspIntegrationTest {
     void shouldNameMonthAndDayOfBirth_inEveryLanguage(String language, String month, String day) throws Exception {
         assertThat(FieldNames.of(page(claimWithoutAnswers(), language), "input[name=monthOfBirth], input[name=dayOfBirth]"))
                 .containsExactly(month, day);
+    }
+
+    @Test
+    void shouldSendBothSavesToTheirOwnAddress_withOneNumberOfTheClaim() throws Exception {
+        Element form = page(claimWithoutAnswers()).selectFirst("form[name=TeleplanCorrectionFormWCB]");
+
+        assertThat(form.attr("method")).isEqualToIgnoringCase("post");
+        assertThat(form.attr("action")).isEqualTo("/carlos/billing/CA/BC/billingTeleplanCorrectionWCBSave");
+        assertThat(form.selectFirst("#settleBill").attr("formaction"))
+                .isEqualTo("/carlos/billing/CA/BC/billingTeleplanCorrectionWCBSettle");
+        // A repeated field is joined, so a second number made every save fail.
+        assertThat(form.select("[name=id]").eachAttr("value")).containsExactly("41");
+        assertThat(form.select("[name=billingNo]").eachAttr("value")).containsExactly("40");
+        assertThat(form.select("[name=correctionFormId]").eachAttr("value")).containsExactly("43");
+    }
+
+    @Test
+    void shouldOfferNoSave_forASettledClaim() throws Exception {
+        Object[] claim = claimWithoutAnswers();
+        claim[56] = "S";
+
+        assertThat(page(claim).select("input[type=submit]")).isEmpty();
+    }
+
+    /** A save stores every box that can be edited, so the form has to know each of them. */
+    @ParameterizedTest
+    @CsvSource({"19950,w_feeitem", "19951,w_extrafeeitem"})
+    void shouldReadEveryBox_thatCanBeEdited(String billed, String feeField) throws Exception {
+        Object[] claim = claimWithoutAnswers();
+        claim[13] = billed;
+        claim[54] = "19950";
+        claim[55] = "19951";
+        Set<String> read = Arrays.stream(WcbCorrectionForm.class.getDeclaredFields())
+                .map(field -> field.isAnnotationPresent(BindParam.class) ? field.getAnnotation(BindParam.class).value() : field.getName())
+                .collect(Collectors.toSet());
+        Element form = page(claim).selectFirst("form[name=TeleplanCorrectionFormWCB]");
+        List<String> editable = form.select("input[type=text]:not([readonly]), select, textarea").eachAttr("name");
+
+        assertThat(editable).hasSizeGreaterThan(30).contains(feeField).allMatch(read::contains);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"w_mname,1", "w_reporttype,1", "w_empname,25", "w_emparea,3", "w_empphone,7", "w_wcbno,25", "w_opaddress,25",
+            "w_opcity,25", "w_bp,5", "w_noi,5", "w_icd9,5", "w_ftreatment,25", "w_problem,160", "w_diagnosis,120",
+            "w_capreason,240", "billingUnit,3"})
+    void shouldLetNobodyTypeMore_thanTheColumnHolds(String name, String width) throws Exception {
+        assertThat(page(claimWithoutAnswers()).selectFirst("[name=" + name + "]").attr("maxlength")).isEqualTo(width);
+    }
+
+    @Test
+    void shouldSayWhyTheClaimWasRefused_forEveryCodeThatHasAText() throws Exception {
+        TeleplanC12 refusal = new TeleplanC12();
+        refusal.setDataSeq("0000009");
+        refusal.setExp1("AA");
+        refusal.setExp7("?!");
+        when(REFUSALS.select_c12_record("O", "41")).thenReturn(List.of(refusal));
+        try {
+            assertThat(page(claimWithoutAnswers()).select("ul > li").eachText()).singleElement().asString()
+                    .startsWith("0000009 AA - ");
+        } finally {
+            reset(REFUSALS);
+        }
     }
 
     @Test

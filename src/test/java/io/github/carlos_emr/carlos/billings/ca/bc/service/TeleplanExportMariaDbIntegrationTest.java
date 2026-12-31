@@ -6,10 +6,11 @@ import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanC12Dao;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.TeleplanC12;
 import io.github.carlos_emr.carlos.billing.CA.dao.BillActivityDao;
-import io.github.carlos_emr.carlos.billings.ca.bc.administration.TeleplanCorrectionWcbController;
-import io.github.carlos_emr.carlos.billings.ca.bc.administration.TeleplanCorrectionWcbForm;
 import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.TeleplanFileController;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
+import io.github.carlos_emr.carlos.billings.ca.bc.wcb.WcbCorrectionController;
+import io.github.carlos_emr.carlos.billings.ca.bc.wcb.WcbCorrectionLoader;
+import io.github.carlos_emr.carlos.billings.ca.bc.wcb.WcbCorrectionService;
 import io.github.carlos_emr.carlos.billings.ca.bc.wcb.WcbReportController;
 import io.github.carlos_emr.carlos.billings.ca.bc.wcb.WcbReportForm;
 import io.github.carlos_emr.carlos.billings.ca.bc.wcb.WcbReportLoader;
@@ -37,7 +38,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.context.ContextConfiguration;
-import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -45,6 +45,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.ui.ExtendedModelMap;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -436,8 +437,8 @@ class TeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
     private WcbPost postWcb(String ending, String extraFee) {
         var report = new java.util.HashMap<String, String>();
         // A browser submits empty text controls too.
-        for (var answer : WcbReportForm.class.getRecordComponents()) {
-            var field = answer.getAccessor().getAnnotation(org.springframework.web.bind.annotation.BindParam.class);
+        for (var answer : WcbReportForm.class.getDeclaredFields()) {
+            var field = answer.getAnnotation(org.springframework.web.bind.annotation.BindParam.class);
             if (field != null) report.put(field.value(), "");
         }
         report.putAll(java.util.Map.of("demographic_no", "985560", "w_duration", "0", "w_feeitem", "19950", "w_icd9", "250",
@@ -547,15 +548,6 @@ class TeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
     @org.junit.jupiter.params.provider.ValueSource(strings = {"19950", "19951"})
     void shouldPublishTheCorrectedWorkSafeClaim_afterTheFormAndUnitsCommit(String fee) throws Exception {
         makeWcbSource();
-        var request = new MockHttpServletRequest("POST", "/billing/CA/BC/billingTeleplanCorrectionWCB");
-        request.setParameter("id", String.valueOf(MASTER));
-        request.setParameter("billingNo", String.valueOf(BILL));
-        request.setParameter("correctionFormId", String.valueOf(wcbId));
-        request.setParameter("w_feeitem", fee);
-        request.setParameter("submit", "Submit");
-        var response = new MockHttpServletResponse();
-        var login = mock(LoggedInInfo.class);
-        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), login);
         var patients = mock(io.github.carlos_emr.carlos.managers.DemographicManager.class);
         var worker = new io.github.carlos_emr.carlos.commn.model.Demographic(985560, "Worker", "FAKE");
         worker.setHin("9012372173");
@@ -563,20 +555,24 @@ class TeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
         worker.setMonthOfBirth("01");
         worker.setDateOfBirth("02");
         worker.setCity("Victoria");
-        when(patients.getDemographic(login, "985560")).thenReturn(worker);
-        var action = newController(TeleplanCorrectionWcbController.class);
-        TeleplanCorrectionWcbForm form = new TeleplanCorrectionWcbForm();
-        ReflectionTestUtils.setField(action, "demographicManager", patients);
-        form.setStatus("W");
-        form.setProviderNo("91234");
-        form.setBillingUnit("2");
-        form.setW_feeitem(fee);
-        form.setW_duration("1");
-        form.setW_doi("2026-10-31");
-        form.setW_servicedate("2026-11-02");
-        form.setW_icd9("724");
-        action.execute(request, response, form);
-        assertThat(response.getStatus()).isEqualTo(302);
+        when(patients.getDemographic(any(), eq("985560"))).thenReturn(worker);
+        var everyRight = mock(SecurityInfoManager.class);
+        when(everyRight.hasPrivilege(any(), any(), any(), isNull())).thenReturn(true);
+        var corrections = new org.springframework.aop.framework.ProxyFactory(newController(WcbCorrectionService.class, patients));
+        corrections.setProxyTargetClass(true);
+        corrections.addAdvice(new org.springframework.transaction.interceptor.TransactionInterceptor(
+                SpringUtils.getBean(org.springframework.transaction.PlatformTransactionManager.class),
+                new org.springframework.transaction.annotation.AnnotationTransactionAttributeSource()));
+        try (var _ = new ClinicSettings().set("billregion", "BC");
+             var pages = PageServletFixture.with(everyRight, WcbCorrectionController.class, () -> new WcbCorrectionController(
+                     mock(WcbCorrectionLoader.class), (WcbCorrectionService) corrections.getProxy(), everyRight))) {
+            var request = pages.signedIn("POST", "/billing/CA/BC/billingTeleplanCorrectionWCBSave");
+            java.util.Map.of("id", String.valueOf(MASTER), "billingNo", String.valueOf(BILL), "correctionFormId", String.valueOf(wcbId),
+                    "status", "W", "providerNo", "91234", "billingUnit", "2", "w_feeitem", fee).forEach(request::setParameter);
+            java.util.Map.of("w_duration", "1", "w_doi", "2026-10-31", "w_servicedate", "2026-11-02", "w_icd9", "724")
+                    .forEach(request::setParameter);
+            assertThat(pages.send(request).getStatus()).isEqualTo(302);
+        }
 
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM wcb WHERE id=? AND w_servicedate='2026-11-02' "
                 + "AND w_icd9='724'", Integer.class, wcbId)).isOne();

@@ -369,7 +369,9 @@
 /billing/CA/BC/billingAddPrivateCode	POST	io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.FeeScheduleController#addPrivate	right:_billing:w only:BRITISH_COLUMBIA	view:/WEB-INF/jsp/billing/CA/BC/billingAddPrivateCode.jsp view:/WEB-INF/jsp/billing/CA/BC/billingPrivateCodeAdjust.jsp
 /billing/CA/BC/billingEditCodeSave	POST	io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.FeeScheduleController#saveFee	right:_billing:w only:BRITISH_COLUMBIA	-
 /billing/CA/BC/billingSetup	GET,POST	io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingBCSetupController#execute	right:_billing:r	success=view:/WEB-INF/jsp/billing/CA/BC/billingBC.jsp
-/billing/CA/BC/billingTeleplanCorrectionWCB	GET,POST	io.github.carlos_emr.carlos.billings.ca.bc.administration.TeleplanCorrectionWcbController#execute	right:_admin.billing:w	success=view:/WEB-INF/jsp/billing/CA/BC/billingTeleplanCorrectionWCB.jsp
+/billing/CA/BC/billingTeleplanCorrectionWCB	GET	io.github.carlos_emr.carlos.billings.ca.bc.wcb.WcbCorrectionController#show	right:_admin.billing:w only:BRITISH_COLUMBIA	view:/WEB-INF/jsp/billing/CA/BC/billingTeleplanCorrectionWCB.jsp
+/billing/CA/BC/billingTeleplanCorrectionWCBSave	POST	io.github.carlos_emr.carlos.billings.ca.bc.wcb.WcbCorrectionController#save	right:_admin.billing:w only:BRITISH_COLUMBIA	redirect:/billing/CA/BC/billingTeleplanCorrectionWCB
+/billing/CA/BC/billingTeleplanCorrectionWCBSettle	POST	io.github.carlos_emr.carlos.billings.ca.bc.wcb.WcbCorrectionController#settle	right:_admin.billing:w only:BRITISH_COLUMBIA	redirect:/billing/CA/BC/billingTeleplanCorrectionWCB
 /billing/CA/BC/billingView	GET	io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BcReceiptController#show	right:_billing:r only:BRITISH_COLUMBIA	view:/WEB-INF/jsp/billing/CA/BC/billingView.jsp
 /billing/CA/BC/billingViewReceipt	GET	io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BcReceiptController#receipt	right:_billing:r only:BRITISH_COLUMBIA	view:/WEB-INF/jsp/billing/CA/BC/billReceipt.jsp
 /billing/CA/BC/createBillingReportAction	GET,POST	io.github.carlos_emr.carlos.billings.ca.bc.MSP.AccountReportController#download	right:_billing:r only:BRITISH_COLUMBIA	-

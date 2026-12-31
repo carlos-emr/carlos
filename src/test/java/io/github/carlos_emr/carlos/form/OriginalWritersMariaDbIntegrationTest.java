@@ -430,8 +430,8 @@ class OriginalWritersMariaDbIntegrationTest {
                      new WcbReportService(SpringUtils.getBean(OriginalFormTable.class), SpringUtils.getBean(BillingmasterDAO.class)),
                      mock(WcbReportLoader.class)))) {
             request = pages.signedIn("POST", "/billing/CA/BC/formwcbSaveAndBill");
-            for (var answer : WcbReportForm.class.getRecordComponents()) {
-                BindParam field = answer.getAccessor().getAnnotation(BindParam.class);
+            for (var answer : WcbReportForm.class.getDeclaredFields()) {
+                BindParam field = answer.getAnnotation(BindParam.class);
                 if (field != null) request.setParameter(field.value(), "");
             }
             request.setParameter("demographic_no", Integer.toString(patient));

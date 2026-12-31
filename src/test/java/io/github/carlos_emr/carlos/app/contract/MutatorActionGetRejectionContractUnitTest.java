@@ -669,11 +669,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     // billCheck or billingmasterNo is save intent and needs POST.
                     // Covered by BillingReProcessBillControllerUnitTest.
                     "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingReProcessBillController",
-                    // BC WCB claim correction: GET with billing_no opens the correction page; id,
-                    // billingNo
-                    // or submit is save intent and needs POST. Covered by
-                    // TeleplanCorrectionWcbControllerUnitTest.
-                    "io.github.carlos_emr.carlos.billings.ca.bc.administration.TeleplanCorrectionWcbController",
                     // Login gate: GET renders the selector, but selectedFacilityId is mutation
                     // intent.
                     // Document manager: read methods permit GET; addIncomingDocument is POST-only.
@@ -829,9 +824,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.admin.web.ClinicNumberController",
                     "io.github.carlos_emr.carlos.lab.pageUtil.LabPatientController",
                     "io.github.carlos_emr.carlos.admin.web.ProviderLinkingRulesController",
-                    // BC billing administration is not in IN_SCOPE_PACKAGE_PREFIXES; the WCB
-                    // correction registers explicitly.
-                    "io.github.carlos_emr.carlos.billings.ca.bc.administration.TeleplanCorrectionWcbController",
                     "io.github.carlos_emr.carlos.mds.pageUtil.InboxReportController",
                     "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingReProcessBillController",
                     "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingSaveBillingController",
