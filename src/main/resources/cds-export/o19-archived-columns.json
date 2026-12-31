@@ -201,7 +201,8 @@
     "stable"
   ],
   "eform_data": [
-    "replaced_by_fdid"
+    "replaced_by_fdid",
+    "stamp_signer"
   ],
   "erefer_attachment": [
     "archived"
