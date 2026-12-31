@@ -490,8 +490,8 @@
 37	0	src/main/webapp/WEB-INF/jsp/oscarMDS/SegmentDisplay.jsp
 4	0	src/main/webapp/WEB-INF/jsp/oscarMDS/SelectProviderAltView.jsp
 6	0	src/main/webapp/WEB-INF/jsp/oscarMDS/documentsInQueues.jsp
-4	0	src/main/webapp/WEB-INF/jsp/oscarReport/ManageDemographicQueryFavourites.jsp
-93	0	src/main/webapp/WEB-INF/jsp/oscarReport/ReportDemographicReport.jsp
+2	0	src/main/webapp/WEB-INF/jsp/oscarReport/ManageDemographicQueryFavourites.jsp
+90	0	src/main/webapp/WEB-INF/jsp/oscarReport/ReportDemographicReport.jsp
 2	0	src/main/webapp/WEB-INF/jsp/oscarReport/RptByExample.jsp
 2	0	src/main/webapp/WEB-INF/jsp/oscarReport/RptByExamplesAllFavorites.jsp
 2	0	src/main/webapp/WEB-INF/jsp/oscarReport/RptByExamplesFavorite.jsp
