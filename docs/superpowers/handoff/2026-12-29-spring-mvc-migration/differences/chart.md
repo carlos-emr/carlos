@@ -92,3 +92,5 @@ Dnew-chart-61. (DEF-120) The address of the bill after "Sign, Save & Bill" had `
 Dnew-chart-62. An item of the summary boxes with an unreadable number of the note or position, or without the field that says whether its issues have changed, was a 500. It is a 400, and nothing is stored. `CaseManagementNoteRevisionConflictUnitTest`.
 
 Dnew-chart-63. (DEF-137) The role of an issue was a text field, in both editors. What was typed there was never stored, and Enter in it pressed the first "Delete". It is text. `ChartIssueIdentityJspIntegrationTest`.
+
+Dnew-chart-64. The consultation page gave Ocean's toolbar the address `/encounter/eRefer` in the attribute `data-erefer-endpoint`, and that address is gone (Dnew-chart-13). The attribute is gone as well. `OscarToolbar.js`, as Ocean served it on 31 December 2026, does not name it. The toolbar calls the function `eRefer` of the page. **Needs a referral with a real Ocean site.** `chartspace-ocean.test.js`.

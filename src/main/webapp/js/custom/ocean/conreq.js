@@ -229,12 +229,9 @@
     const referContainer = targetDoc.getElementById('oceanReferButton');
     const editContainer = targetDoc.getElementById('editOnOcean');
     const refInput = targetDoc.getElementById('ereferral_ref');
-    const contextPath = resolveContextPath(targetDoc);
 
     if (oceanAnchor) {
       oceanAnchor.setAttribute('data-ocean-origin', origin);
-      // Read by Ocean's own script, not by CARLOS.
-      oceanAnchor.setAttribute('data-erefer-endpoint', contextPath + '/encounter/eRefer');
     }
     if (referContainer) {
       referContainer.setAttribute('data-ocean-origin', origin);
