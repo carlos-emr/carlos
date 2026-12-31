@@ -81,7 +81,7 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
   Tests: `PreventionRecordControllerUnitTest`, `PreventionRecordServiceIntegrationTest`, `DhirReviewServiceUnitTest`, `PreventionPageControllerUnitTest`, `PreventionSettingsControllerUnitTest`,
   `VaccineCatalogueControllerUnitTest`, `RhWorkflowPagesRegressionUnitTest`, `ClinicalProseWafExclusionRegressionTest`, `scripts/prevention-form-links.test.js`, `scripts/prevention-h1n1-options.test.js`.
   Recordings: the stories that press Delete or save a setting send the old forms, which are refused.
-- rx-9 Review of phone numbers (`PhoneReview`): "Mark as seen" is `/admin/phoneReviewMarkSeen`; `/admin/phoneReview` shows the lists. An unknown name of a list and a number of a clinic that cannot be read are refused with 400 before anything is read.
+- rx-9 Review of phone numbers (`PhoneReview`): "Mark as seen" is `/admin/phoneReviewMarkSeen`; `/admin/phoneReview` shows the lists. An unknown name of a list and a number of a clinic that cannot be read are refused with 400 before anything is read. An unknown `method` shows the lists and an empty `page` or `list` counts as not given; before, both were refused with 400.
   Tests: `PhoneReviewControllerUnitTest`, `PhoneReviewViewModelAssemblerUnitTest`, `scripts/phone-numbers-playwright-checks.js`. Recordings: none press the button.
 - Defects that are older than the migration, prescriptions and messages:
   - The notes of a printed prescription and the form of a stored drug are saved only when the request says what the user has read (`originalVersion`, `originalComment` or `originalCommentHash`), 400 without it; before, such a request wrote over
@@ -92,13 +92,15 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
   - "All messages" below the messages of a patient leads to all messages of this patient, before to the mailbox of the user. Test: `scripts/messenger-mailbox-navigation.test.js`.
   - `/rx/RxReason`, `/carlosrx/RxReason`: a POST that names neither `addDrugReason` nor `archiveReason` is refused with 400; before, it filed a reason for the drug. Test: `RxPatientWriteAuthorizationUnitTest`.
   - A course whose end lies after the year 9999 (more than about 2.9 million days) is refused at the card with the message for a wrong duration or a wrong number of repeats; before, the drug was stored without an end date and nothing said so.
-    A course that comes from the text of the directions is stored as before. Test: `RxWriteScriptControllerCardCorrectionUnitTest`.
+    Still open: a course that ends after the year 9999 because of a typed quantity, a changed dose or frequency, or the text of the directions is stored without an end date, as before. Test: `RxWriteScriptControllerCardCorrectionUnitTest`.
   - `/rx/WriteScript`, `/carlosrx/WriteScript` with an unknown `parameterValue`: 400, before an empty 200. Test: `RxWriteScriptControllerWriteIsolationUnitTest`.
   - The two pages that search for a drug (`rx/SearchDrug3.jsp`, `carlosrx/SearchDrug.jsp`) end after they have sent the user away: to `acctLocked.html` when the prescriptions of the patient are locked, to `error.html` when they are not open.
     Before, the page was still put together, with all its queries, and thrown away. Test: `RxPageOutputEncodingJspIntegrationTest`.
 - rx-10 The prescribing page (`RxStashController`, `RxWriteScriptController`, `RxSavePrescriptionController`, `RxInstructionController`, `RxRenewalListController`, `RxSavedDrugController`, `RxRetiredEditorController`).
   - Each operation that `parameterValue` and `action` chose at `/rx/WriteScript`, `/rx/UpdateScript`, `/rx/search`, `/rx/stash`, `/rx/rxStashDelete` and the same below `/carlosrx/` has an address of its own; `moved-operations.tsv` lists them.
     Rights, HTTP methods, checks of the patient and of the version of a card, refusals and what is stored are the same.
+    The list of renewals, the earlier directions, the preview of the quantity and the edit of a card have no address below `/carlosrx/`: nothing called them there.
+  - `GET /rx/writeScript?action=update` shows the prescribing page; before, it was refused with 405. A POST with neither `action` nor `parameterValue` is refused with 400; before, it showed the page. Nothing sends either.
   - A custom drug or a note that cannot become a card shows the notice that a drug shows in this case ("could not be loaded"); before, the place of the card stayed empty without a word.
   - Taking a card away in the retired editor (`rx/WriteScript.jsp`) goes to `/rx/deleteStashCard` like the X of a card. A patient without an open page: 409, before `error.html`.
   - A changed mark for long-term medication is one transaction of `RxSavedDrugService`, as before of the controller: the copy is written, then the original is archived, and a failure leaves only the original.
@@ -118,7 +120,7 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
   Tests: `DrugProfileControllerUnitTest`, `DrugInformationControllerUnitTest`, `PrescriberSettingControllerUnitTest`, `RxRequestedPatientAccessUnitTest`, `MedicationReconciliationServiceUnitTest`, `RxInteractionWarningsControllerUnitTest`.
 - rx-12 One saved drug (`RxSavedDrugController`, `RxSavedDrugService`, `DrugRecordController`, and `clearShownCards` of `RxStashController`).
   - Deleting, discontinuing, hiding a drug in the chart and moving it in the list are one transaction each. Discontinue stores the drug, the note and the link between them together, as before; the text and all fields of the note are the same.
-  - Hiding and moving change one column of the row. Before, the whole row was written back as it had been read, so a change that somebody else had stored in between was lost: a drug that was discontinued at the same moment could come back.
+  - Hiding and moving change one column of the row. Before, the whole row was written back as it had been read, so the position, the two marks that hide a drug and the date of its last change could be overwritten with older ones. A drug that was discontinued at the same moment could not come back: the version column of `Drug` refused that write.
   - Two drugs that change places: both rows or none. If somebody else has moved one of them meanwhile, the answer is 409 and the list says that it was not changed; before, both got the same place.
   - `deleteDrug` and `clearStash` answer 204. `clearStash` sent the whole prescribing page, which no caller read.
   - A failure of the database while a drug is deleted: the page of the error with an incident number and status 500, before an empty 500.

@@ -1002,6 +1002,18 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
         assertThat(card.getRecordedQuantity()).isEqualTo("30");
     }
 
+    /** The text "null" is what a form sends for a value that is missing. It names no reason. */
+    @ParameterizedTest
+    @ValueSource(strings = {"", "null"})
+    void shouldSaveTheCard_whenItsReasonIsEmpty(String reason) throws Exception {
+        request.setParameter("draftRevision_1", card.getDraftRevision());
+        request.setParameter("drugName_1", "SYNTHETIC DRUG");
+        request.setParameter("reasonCode_1", reason);
+        doReturn("9001").when(page.saves).persistStash(request, mockLoggedInInfo, bean);
+
+        assertThat(page.saveCards(request, response)).isEqualTo("rx/SearchDrug3");
+    }
+
     private void assertDirectionsSaveRefused(String directions, String quantity) throws Exception {
         request.setParameter("draftRevision_1", card.getDraftRevision());
         request.setParameter("drugName_1", "SYNTHETIC DRUG");
