@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/SigLexer.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 383,
-    "lines": 98.43342036553524,
-    "instructions": 97.12467076382792,
-    "branches": 92.42636746143057,
-    "sourceBlob": "21b80c4ebde2831095b97d444830ff5bbb5464bf"
+    "executableLines": 391,
+    "lines": 98.46547314578005,
+    "instructions": 97.17514124293785,
+    "branches": 92.5311203319502,
+    "sourceBlob": "25d8513b5122cd3498dd2c3a8a0e4d20fd482c98"
   },
-  "evidenceSha256": "8603ea67d43296f67050103ffe1cd420a2b3f6d2d338deb7692306308c442def"
+  "evidenceSha256": "35d1ef4fbd6f8593a00e79b1a7fe24174ad4490d7c6115dd27dafb515f6be8b5"
 }
