@@ -971,7 +971,6 @@
         "scripts/hrm-report-list.test.js",
         "scripts/mutation-families.test.js",
         "scripts/owned-annotation-fixture.test.js",
-        "scripts/pmm-attach-source-context-checks.test.js",
         "scripts/renal-input-fixture.test.js",
         "scripts/throwaway-login-fixture.test.js",
         "scripts/uncertain-server-writes.test.js",
@@ -14744,7 +14743,7 @@
       "reason": "Measurement persistence and form action tests cover the shared duplicate-submission guard and failure recovery.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/healthtracker/HealthTrackerMeasurementPersisterUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/EctMeasurementsControllerUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/MeasurementEntryControllerUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -14754,11 +14753,11 @@
         "T28"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/EctMeasurementsController.java": {
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/MeasurementEntryController.java": {
       "reason": "Measurement persistence and form action tests cover the shared duplicate-submission guard and failure recovery.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/healthtracker/HealthTrackerMeasurementPersisterUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/EctMeasurementsControllerUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/MeasurementEntryControllerUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -21008,7 +21007,8 @@
       "reason": "Pins invalid stored values (non-two-part blood pressure, unreadable collection date, prescription without start date) being raised as GraphDataException and answered as a 422 graph page naming the problem (#5853).",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/MeasurementChartDataUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/MeasurementGraphErrorResponseUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/MeasurementGraphControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/MeasurementChartLoaderUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/GraphFailurePageUnitTest.java"
       ],
       "checks": [
@@ -21023,7 +21023,8 @@
       "reason": "Pins a failed graph answering an image load with the bare status and a window load with a short localized page carrying the same status, the right message per failure class and CARLOS error-page styling (#5853).",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/GraphFailurePageUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/MeasurementGraphErrorResponseUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/MeasurementGraphControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/MeasurementChartLoaderUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -21036,9 +21037,9 @@
     "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/MeasurementGraphController.java": {
       "reason": "Pins the measurement graph action answering 503/422/500 through the failure page, sending image headers only after a successful render, refusing raw lab sources without lab read, and drawing charts with reference ranges, daily replacement and medication rows correctly (#5853).",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/MeasurementGraphErrorResponseUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/MeasurementChartDataUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/MeasurementGraphChartMedsHeightUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/MeasurementGraphControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/MeasurementChartLoaderUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/MeasurementChartDataUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -25573,10 +25574,10 @@
         "T39"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/config/pageUtil/EctConAddInstitutionController.java": {
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/config/pageUtil/ConsultationInstitutionController.java": {
       "reason": "Directory creation tests exercise the consultation institution contact writer.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/phone/writers/EctConAddInstitutionControllerPhoneUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/config/pageUtil/ConsultationInstitutionControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/writers/DirectoryPhoneCreationIntegrationTest.java"
       ],
       "checks": [
@@ -25586,10 +25587,10 @@
         "T27"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/config/pageUtil/EctConAddSpecialistController.java": {
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/config/pageUtil/ConsultationSpecialistController.java": {
       "reason": "Check specialist contact form validation and its registered writer.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/config/pageUtil/EctConConfigurationWritesControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/config/pageUtil/ConsultationSpecialistControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneWriterInventoryUnitTest.java"
       ],
       "checks": [
@@ -25603,7 +25604,7 @@
       "reason": "Consultation request and fax tests exercise sender and recipient preparation before submission.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationFaxSubmitControllerUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormRequestControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationRequestControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormRequestUtilUnitTest.java"
       ],
       "checks": [
@@ -25618,7 +25619,7 @@
       "reason": "Consultation request and fax tests exercise sender and recipient preparation before submission.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationFaxSubmitControllerUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormRequestControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationRequestControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormRequestUtilUnitTest.java"
       ],
       "checks": [
@@ -25629,11 +25630,11 @@
         "T15"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormRequestController.java": {
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationRequestController.java": {
       "reason": "Consultation request and fax tests exercise sender and recipient preparation before submission.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationFaxSubmitControllerUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormRequestControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationRequestControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormRequestUtilUnitTest.java"
       ],
       "checks": [
@@ -25648,7 +25649,7 @@
       "reason": "Consultation request and fax tests exercise sender and recipient preparation before submission.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationFaxSubmitControllerUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormRequestControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationRequestControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormRequestUtilUnitTest.java"
       ],
       "checks": [
@@ -28129,7 +28130,7 @@
     "src/main/webapp/WEB-INF/jsp/encounter/oscarConsultationRequest/config/AddInstitution.jsp": {
       "reason": "Check institution contact declarations and the consultation configuration writer.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/phone/writers/EctConAddInstitutionControllerPhoneUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/config/pageUtil/ConsultationInstitutionControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFormControlsPolicyUnitTest.java"
       ],
       "checks": [
@@ -28144,7 +28145,8 @@
     "src/main/webapp/WEB-INF/jsp/encounter/oscarConsultationRequest/config/AddSpecialist.jsp": {
       "reason": "Check specialist editor contact declarations and the configuration save path.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/config/pageUtil/EctConConfigurationWritesControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/config/pageUtil/ConsultationSpecialistControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/config/pageUtil/AddSpecialistJspIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFormControlsPolicyUnitTest.java"
       ],
       "checks": [

@@ -85,7 +85,7 @@
 
             function loadIndicators() {
                 <c:set var="__enc_1"><carlos:encode value='<%= flowsheetId %>' context="uriComponent"/></c:set>
-                jQuery.getJSON("<%=request.getContextPath()%>/admin/Flowsheet?method=getIndicators&flowsheetId=<carlos:encode value='${__enc_1}' context="javaScript"/>", {},
+                jQuery.getJSON("<%=request.getContextPath()%>/admin/FlowsheetIndicators?flowsheetId=<carlos:encode value='${__enc_1}' context="javaScript"/>", {},
                     function (xml) {
                         var arr = new Array();
                         if (xml.indicators instanceof Array) {
@@ -106,7 +106,7 @@
 
 
             function saveItem() {
-                jQuery.post('<%=request.getContextPath()%>/admin/Flowsheet?method=saveFlowsheetItemTarget',
+                jQuery.post('<%=request.getContextPath()%>/admin/FlowsheetItemTargetSave',
                     jQuery('#theForm').serialize(),
                     function (data) {
                                                 <c:set var="__enc_2"><carlos:encode value='<%= flowsheetId %>' context="uriComponent"/></c:set>

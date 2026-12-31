@@ -36,11 +36,9 @@ import io.github.carlos_emr.carlos.commn.model.SystemPreferences;
 import io.github.carlos_emr.carlos.commn.model.GroupNoteLink;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import java.util.List;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.MockedStatic;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -52,8 +50,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
-
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 
 /** A committed baseline and real independent JPA transaction prove rollback after link retirement.
  * @since 2026-10-25
@@ -127,29 +123,10 @@ class GroupNoteSelectionRollbackIntegrationTest extends CaseManagementNoteDaoBas
             when(demographics.getDemographicNosByProvider("999998", true)).thenReturn(List.of(203));
             when(demographics.getDemographic("203")).thenReturn(recipient);
             var response=new MockHttpServletResponse();
-            try(MockedStatic<SpringUtils> beans=mockStatic(SpringUtils.class)) {
-                beans.when(()->SpringUtils.getBean(PlatformTransactionManager.class)).thenReturn(transactions);
-                beans.when(()->SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
-                beans.when(()->SpringUtils.getBean(CaseManagementManager.class)).thenReturn(manager);
-                beans.when(()->SpringUtils.getBean(DemographicDao.class)).thenReturn(demographics);
-                beans.when(()->SpringUtils.getBean(SystemPreferencesDao.class)).thenReturn(sysPrefs);
-                beans.when(()->SpringUtils.getBean(GroupNoteDao.class)).thenReturn(observed);
-                Object oldGroups=ReflectionTestUtils.getField(GroupNoteAction.class,"groupNoteDao");
-                Object oldDemographics=ReflectionTestUtils.getField(GroupNoteAction.class,"demographicDao");
-                try {
-                    ReflectionTestUtils.setField(GroupNoteAction.class,"groupNoteDao",observed);
-
-                    ReflectionTestUtils.setField(GroupNoteAction.class,"demographicDao",demographics);
-                    if(interleave)assertThatThrownBy(()->newController(GroupNoteSelectController.class).save(request, response)).isInstanceOf(SecurityException.class)
-                            .hasMessage("Existing group recipient is not writable");
-                    else assertThatThrownBy(()->newController(GroupNoteSelectController.class).save(request, response)).isInstanceOf(IllegalStateException.class)
-                            .hasMessage("Owned group replacement rollback probe");
-                } finally {
-                    ReflectionTestUtils.setField(GroupNoteAction.class,"groupNoteDao",oldGroups);
-
-                    ReflectionTestUtils.setField(GroupNoteAction.class,"demographicDao",oldDemographics);
-                }
-            }
+            var controller=GroupNotePages.controller(transactions,security,manager,demographics,observed,sysPrefs);
+            var refused=assertThatThrownBy(()->controller.save(request,response,login));
+            if(interleave)refused.isInstanceOf(SecurityException.class).hasMessage("Existing group recipient is not writable");
+            else refused.isInstanceOf(IllegalStateException.class).hasMessage("Owned group replacement rollback probe");
             assertThat(request.getSession().getAttribute(key)).isSameAs(form);
             assertThat(form.isGroupNote()).isFalse();assertThat(form.getGroupNoteClientIds()).isNull();
             assertThat(entityManager.createNativeQuery("SELECT * FROM GroupNoteLink WHERE noteId=:note AND demographicNo<>404 ORDER BY id")

@@ -68,8 +68,8 @@ class ResponseDefaultsFilterUnitTest {
     }
 
     /**
-     * Tomcat strips a path parameter before mapping, so {@code consultationClinicalData;.png} runs
-     * the clinical-data page (the container picks the page by the decoded path). The cache decision must follow the path
+     * Tomcat strips a path parameter before mapping, so {@code ViewConsultationFormRequest;.png} runs
+     * the consultation request (the container picks the page by the decoded path). The cache decision must follow the path
      * that runs, not the raw URI's static-looking suffix.
      */
     @Test
@@ -77,9 +77,9 @@ class ResponseDefaultsFilterUnitTest {
     void shouldDisableCaching_whenPathParameterGivesPageStaticSuffix() throws Exception {
         ResponseDefaultsFilter filter = new ResponseDefaultsFilter();
         MockHttpServletRequest request = new MockHttpServletRequest("GET",
-                "/carlos/oscarConsultationRequest/consultationClinicalData;.png");
+                "/carlos/encounter/oscarConsultationRequest/ViewConsultationFormRequest;.png");
         request.setContextPath("/carlos");
-        request.setServletPath("/oscarConsultationRequest/consultationClinicalData");
+        request.setServletPath("/encounter/oscarConsultationRequest/ViewConsultationFormRequest");
         MockHttpServletResponse response = new MockHttpServletResponse();
 
         filter.doFilter(request, response, (servletRequest, servletResponse) -> { });

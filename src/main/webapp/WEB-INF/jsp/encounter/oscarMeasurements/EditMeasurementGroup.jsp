@@ -37,7 +37,7 @@
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
 <%
-    String groupName = (String) session.getAttribute("groupName");
+    String groupName = (String) request.getAttribute("groupName");
 %>
 
 <link rel="stylesheet" type="text/css" href="<%= request.getContextPath() %>/css/encounterStyles.css">
@@ -47,12 +47,6 @@
         <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
         <title><fmt:message key="encounter.Measurements.msgEditMeasurementGroup"/></title>
         <link rel="stylesheet" type="text/css" media="all" href="<%= request.getContextPath() %>/share/css/extractedFromPages.css"/>
-
-        <script type="text/javascript">
-            function set(target) {
-                document.forms[0].forward.value = target;
-            };
-        </script>
 
     </head>
 
@@ -72,7 +66,7 @@
             <carlos:messages value="${actionErrors}" cssClass="errorMessage"/>
         </div>
     </c:if>
-    <form action="${pageContext.request.contextPath}/encounter/oscarMeasurements/EditMeasurementGroup" method="post">
+    <form action="${pageContext.request.contextPath}/encounter/oscarMeasurements/EditMeasurementGroupAddTypes" method="post">
         <table class="MainTable" id="scrollNumber1" name="encounterTable">
             <tr class="MainTableTopRow">
                 <td class="MainTableTopRowLeftColumn"><fmt:message key="encounter.Measurements.msgMeasurements"/></td>
@@ -105,27 +99,24 @@
                                     <tr>
                                         <td><select multiple="true" name="selectedAddTypes" size="10">
                                             <c:forEach var="allTypeDisplayName" items="${allTypeDisplayNames}">
-                                                <option value="${allTypeDisplayName.typeDisplayName}">
-                                                        ${allTypeDisplayName.typeDisplayName}
+                                                <option value="<carlos:encode value='${allTypeDisplayName}' context="htmlAttribute"/>">
+                                                        <carlos:encode value='${allTypeDisplayName}'/>
                                                 </option>
                                             </c:forEach>
                                         </select></td>
                                         <td><select multiple="true" name="selectedDeleteTypes" size="10">
                                             <c:forEach var="existingTypeDisplayName" items="${existingTypeDisplayNames}">
-                                                <option value="${existingTypeDisplayName.typeDisplayName}">
-                                                        ${existingTypeDisplayName.typeDisplayName}
+                                                <option value="<carlos:encode value='${existingTypeDisplayName}' context="htmlAttribute"/>">
+                                                        <carlos:encode value='${existingTypeDisplayName}'/>
                                                 </option>
                                             </c:forEach>
                                         </select></td>
                                     </tr>
                                     <tr>
-                                        <input type="hidden" name="forward" value="error"/>
-                                        <td><input type="button" name="button"
-                                                   value="<fmt:message key="encounter.oscarMeasurements.MeasurementsAction.addBtn"/>"
-                                                   onclick="set('add');submit();"/></td>
-                                        <td><input type="button" name="button"
-                                                   value="<fmt:message key="encounter.oscarMeasurements.MeasurementsAction.deleteBtn"/>"
-                                                   onclick="set('delete');submit();"/></td>
+                                        <td><input type="submit"
+                                                   value="<fmt:message key="encounter.oscarMeasurements.MeasurementsAction.addBtn"/>"/></td>
+                                        <td><input type="submit" formaction="${pageContext.request.contextPath}/encounter/oscarMeasurements/EditMeasurementGroupRemoveTypes"
+                                                   value="<fmt:message key="encounter.oscarMeasurements.MeasurementsAction.deleteBtn"/>"/></td>
                                     </tr>
                                     <tr>
                                         <td><input type="button" name="Button"
@@ -133,7 +124,7 @@
                                                    onClick="window.close()"></td>
                                         <td></td>
                                     </tr>
-                                    <input type="hidden" name="groupName" value="<%= groupName %>"/>
+                                    <input type="hidden" name="groupName" value="<carlos:encode value='<%= groupName %>' context="htmlAttribute"/>"/>
                                 </table>
                             </td>
                         </tr>

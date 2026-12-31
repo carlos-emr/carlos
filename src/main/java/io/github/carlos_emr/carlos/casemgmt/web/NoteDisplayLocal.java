@@ -95,10 +95,8 @@ public class NoteDisplayLocal implements NoteDisplay {
         }
 
         for (CaseManagementIssue caseManagementIssue : this.caseManagementIssues) {
-            for (int cppIdx = 0; cppIdx < CppUtils.cppCodes.length; cppIdx++) {
-                if (caseManagementIssue.getIssue().getCode().equals(CppUtils.cppCodes[cppIdx])) {
-                    return (true);
-                }
+            if (CppUtils.isCppCode(caseManagementIssue.getIssue().getCode())) {
+                return true;
             }
         }
 

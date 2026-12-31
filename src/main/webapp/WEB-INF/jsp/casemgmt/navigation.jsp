@@ -322,13 +322,13 @@
                         <% if (EctImmImmunizationData.hasImmunizations(bean.demographicNo)) { %>
                         <tr>
                             <td><a style="color:red" href="javascript:void(0)"
-                                   onClick="popupPage('<%=bsurl%>/encounter/immunization/initSchedule?demographic_no=<carlos:encode value='<%= chartPatientNo %>' context="uriComponent"/>');return false;">Immunizations</a>
+                                   onClick="popupPage('<%=bsurl%>/encounter/immunization/loadSchedule?demographic_no=<carlos:encode value='<%= chartPatientNo %>' context="uriComponent"/>');return false;">Immunizations</a>
                             </td>
                         </tr>
                         <% } else {%>
                         <tr>
                             <td><a href="javascript:void(0)"
-                                   onClick="popupPage('<%=bsurl%>/encounter/immunization/initSchedule?demographic_no=<carlos:encode value='<%= chartPatientNo %>' context="uriComponent"/>');return false;">Immunizations</a>
+                                   onClick="popupPage('<%=bsurl%>/encounter/immunization/loadSchedule?demographic_no=<carlos:encode value='<%= chartPatientNo %>' context="uriComponent"/>');return false;">Immunizations</a>
                             </td>
                         </tr>
                         <% } %>

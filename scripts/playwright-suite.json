@@ -6443,7 +6443,7 @@
       ],
       "timeoutSec": 240,
       "env": [],
-      "notes": "New consultation request \u25b8 Additional Fax Recipients \u25b8 Add Recipient refuses a number that isn't a fax number (alert, no row) and lists a valid one; Submit And Fax saves exactly one request with the chosen service, consultant and reason and opens the fax cover page (posting to ConsultationFormFax) addressed to the consultant's fax with the added recipient among its copy recipients and no fax job. With no active fax sender account, Send is refused with an alert and queues nothing; where an active sender exists that last step SKIPs before pressing Send (nothing ever leaves the host).",
+      "notes": "New consultation request \u25b8 Additional Fax Recipients \u25b8 Add Recipient refuses a number that isn't a fax number (alert, no row) and lists a valid one; Submit And Fax saves exactly one request with the chosen service, consultant and reason and opens the fax cover page (posting to ConsultationFormFaxQueue) addressed to the consultant's fax with the added recipient among its copy recipients and no fax job. With no active fax sender account, Send is refused with an alert and queues nothing; where an active sender exists that last step SKIPs before pressing Send (nothing ever leaves the host).",
       "fixtures": "The owned service, consultant and their link are in the clinic-wide service and consultant pickers while the run lasts, so the check must not run concurrently with other checks (live wrapper: EXCLUSIVE=1). FAKE- patient, service, consultant (with a fax number) and service link seeded by SQL. Cleanup deletes the request with its archive / ext rows, the consultation signature the save records for the owned patient, and every owned row, and asserts them gone.",
       "mutates": [
         "consultationServices",
@@ -8333,7 +8333,7 @@
         "Institution"
       ],
       "fixtures": "The owned consultant, department and institution are in the clinic-wide consultation directory while the run lasts, so the check must not run concurrently with other checks (live wrapper: EXCLUSIVE=1). Seeds two marker-named Institution, Department and professionalSpecialists rows each; deletes row A of each through the consultation directory and probes row B; cleanup deletes only the marker rows and asserts it.",
-      "notes": "Expected to FAIL at the last step 'every consultation-directory delete refused GET/HEAD and left the owned rows in place' until encounter/EditInstitutions, EditDepartments and EditSpecialists reject GET/HEAD (today each GET deletes the owned row)."
+      "notes": "encounter/DeleteInstitutions, DeleteDepartments and DeleteSpecialists answer POST only; the last step reports every GET or HEAD that was not refused."
     },
     {
       "name": "get-reject-provider-groups",
@@ -8513,7 +8513,7 @@
         "MYSQL_PASSWORD"
       ],
       "fixtures": "Seeds two FAKEPW measurement types and three marker-named measurement groups with style rows; cleanup deletes only those and asserts it.",
-      "notes": "EditMeasurementGroup forward=add/delete and SelectMeasurementGroup forward=delete refuse GET/HEAD (#3335). The last step also reports the /styles.css MIME errors of finding L87 if the group pages still raise them."
+      "notes": "EditMeasurementGroupAddTypes, EditMeasurementGroupRemoveTypes and DeleteMeasurementGroup refuse GET/HEAD (#3335). The last step also reports the /styles.css MIME errors of finding L87 if the group pages still raise them."
     },
     {
       "name": "document-queue-identity",
@@ -9495,7 +9495,7 @@
       "timeoutSec": 360,
       "env": [],
       "fixtures": "Owns the synthetic patient; deletes its marker consultationRequests rows and the CONSULTATION DigitalSignature rows the form files, asserts none remain. Save-only button: nothing is faxed or e-mailed.",
-      "notes": "A repeated click sends one RequestConsultation POST, because checkForm in ConsultationFormRequest.jsp covers the page. Enter twice on the focused Submit button sends two; the submission token of the form stores one request."
+      "notes": "A repeated click sends one RequestConsultationCreate POST, because checkForm in ConsultationFormRequest.jsp covers the page. Enter twice on the focused Submit button sends two; the submission token of the form stores one request."
     },
     {
       "name": "double-submit-rx",
@@ -9576,7 +9576,7 @@
       "timeoutSec": 420,
       "env": [],
       "fixtures": "Marker-named consultation services (FAKE-PW<hex>-<tag>); cleanup deletes the service rows (+serviceSpecialists) and asserts them gone. Touches no clinic-wide flag.",
-      "notes": "Every rapid activation and a reload of the confirmation add exactly one consultation service (#4225): the Add Service page carries a one-time FormSubmissionGuard token and EctConAddServiceController refuses GET/HEAD. Before the fix a slow-response re-click and a reload each added the service twice. double-submit-intentional-adds pins that a later, intentional add still works."
+      "notes": "Every rapid activation and a reload of the confirmation add exactly one consultation service (#4225): the Add Service page carries a one-time FormSubmissionGuard token and ConsultationServiceController refuses GET/HEAD. Before the fix a slow-response re-click and a reload each added the service twice. double-submit-intentional-adds pins that a later, intentional add still works."
     },
     {
       "name": "double-submit-intentional-adds",
@@ -12938,7 +12938,7 @@
       ],
       "timeoutSec": 300,
       "env": [],
-      "notes": "Issue #4673: two patients' charts in one login keep their own chart working state. A chart note list (viewNotesOpt, listNotes) or note search (CaseManagementView) that names no patient, a malformed one or two different ones is refused with 400; it fell back to the chart opened last in any window. A Disease Registry add (method=addToDx) by GET is refused with 405, naming a patient or not, and writes nothing: it fell back the same way and wrote with no privilege check; it now takes a POST with _dxresearch write for the patient; by POST, with the other chart entered last, it is refused (400) without one valid patient and files the code for the patient it names. An issue filter applied in A's chart is not applied to B's note list when B's list loads before A's own (the editor's filter handoff was login-wide, so B's list consumed it and showed none of B's notes; the overlap is held open by delaying A's note-list request). A new note from the notes service (POST ws/rs/notes/{patient}/getCurrentNote with note_edit=new, a REST client of this login) for A's chart, entered as a face-to-face visit as the day sheet's E link enters it, and for B's, entered after it as a telephone visit as its Master Record's E-Chart link enters it, carries each chart's own visit type; on release/2026.08 both took the visit type of the chart entered last, and a new note answered HTTP 500 (#4784, fixed here). A notes service save without a note body saves nothing. B's message opened from B's message list offers Write to Encounter for B, which opens B's chart with the message (on release/2026.08 the button never showed, and posted no message id). Write to Encounter from it, with B's new chart holding its note list back: A's note list, loaded meanwhile, does not carry the message (the login-wide bean held it for whichever note list rendered next), and B's new note does. The per-patient eChart text and draft-restore signal are not driven (the current chart clears the first after every save and the old-style view that shows the second is unreachable and fails on a missing JSP); unit tests cover both.",
+      "notes": "Issue #4673: two patients' charts in one login keep their own chart working state. A chart note list (CaseManagementViewNotesPage, CaseManagementViewListNotes) or note search (CaseManagementViewSearch) that names no patient, a malformed one or two different ones is refused with 400; it fell back to the chart opened last in any window. A Disease Registry add (CaseManagementViewAddToDiseaseRegistry) by GET is refused with 405, naming a patient or not, and writes nothing: it fell back the same way and wrote with no privilege check; it now takes a POST with _dxresearch write for the patient; by POST, with the other chart entered last, it is refused (400) without one valid patient and files the code for the patient it names. An issue filter applied in A's chart is not applied to B's note list when B's list loads before A's own (the editor's filter handoff was login-wide, so B's list consumed it and showed none of B's notes; the overlap is held open by delaying A's note-list request). A new note from the notes service (POST ws/rs/notes/{patient}/getCurrentNote with note_edit=new, a REST client of this login) for A's chart, entered as a face-to-face visit as the day sheet's E link enters it, and for B's, entered after it as a telephone visit as its Master Record's E-Chart link enters it, carries each chart's own visit type; on release/2026.08 both took the visit type of the chart entered last, and a new note answered HTTP 500 (#4784, fixed here). A notes service save without a note body saves nothing. B's message opened from B's message list offers Write to Encounter for B, which opens B's chart with the message (on release/2026.08 the button never showed, and posted no message id). Write to Encounter from it, with B's new chart holding its note list back: A's note list, loaded meanwhile, does not carry the message (the login-wide bean held it for whichever note list rendered next), and B's new note does. The per-patient eChart text and draft-restore signal are not driven (the current chart clears the first after every save and the old-style view that shows the second is unreachable and fails on a missing JSP); unit tests cover both.",
       "fixtures": "Owned FAKE patients A/B (B removed by the check, A by the harness); the notes saved in their charts and a copy of A's note as A's second note, their legacy eChart rows and one casemgmt_issue linked to A's note; the registry code A's add files (a refused request's is asserted absent); one message linked to B, delivered to the test provider. Every owned row is removed by key and asserted gone. No clinic-wide state is changed."
     },
     {
@@ -15424,7 +15424,7 @@
       ],
       "timeoutSec": 600,
       "env": [],
-      "notes": "Expected to FAIL at its last section's first step, '\"1 months\" is stored and the chart shortens the old note to one line, keeping the recent one in full', until the fix for issue #4818 (held finding 324), release fix PR #4820, reaches develop in the forward merge. The step then turns green; drop this note then. The eChart loads its notes through CaseManagementView method=viewNotesOpt, which never passes cme_note_date to ChartNotesAjax.jsp, so the chart always applies the one-year default. The schedule navigation steps run before it.",
+      "notes": "Expected to FAIL at its last section's first step, '\"1 months\" is stored and the chart shortens the old note to one line, keeping the recent one in full', until the fix for issue #4818 (held finding 324), release fix PR #4820, reaches develop in the forward merge. The step then turns green; drop this note then. The eChart loads its notes through CaseManagementViewNotesPage, which never passes cme_note_date to ChartNotesAjax.jsp, so the chart always applies the one-year default. The schedule navigation steps run before it.",
       "fixtures": "Throwaway login (lib/throwaway-login-fixture.js) with the test provider's program rows, plus an owned FAKE- patient with two signed notes (7 days and 3 months old); the shared test provider's preferences are never touched. Cleanup removes the notes and eChart row, the throwaway's default-program row, then the throwaway with its property rows."
     },
     {
@@ -20332,7 +20332,7 @@
       ],
       "timeoutSec": 180,
       "fixtures": "Owned FAKE- patient with one owned drug row and one owned measurement row, plus two custom authzReadFixture roles/logins (lab-only without _rx; lab+rx with _rx); cleanup deletes drug, measurement, logins, roles, and owned patient.",
-      "notes": "#6325, #6322: user without _rx opens ViewLabValuesGraph without medication picker or drug overlay and receives HTTP 403 on ChartMeds, rxincl, and actualLab-with-drug endpoints while non-med actualLab succeeds; user with _rx sees picker and medication graph PNG."
+      "notes": "#6325, #6322: user without _rx opens ViewLabValuesGraph without medication picker or drug overlay and receives HTTP 403 on the medication graph and on the lab graph with drugs while the lab graph without drugs succeeds; user with _rx sees picker and medication graph PNG."
     },
     {
       "name": "lab-unlink-archive-measurements",

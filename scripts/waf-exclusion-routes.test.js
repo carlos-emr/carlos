@@ -962,6 +962,8 @@ const PAGES_DIR = path.join(ROOT, 'src', 'main', 'webapp', 'WEB-INF', 'jsp');
 const ADDRESSES_READ_BY_HAND = new Map([
   // Back to the page that opened the search: an appointment, a tickler or a new patient.
   ['demographic/demographicsearch2apptresults.jsp', ['"<carlos:encode value=\'<%= originalpage %>\' context="javaScript"/>"']],
+  // checkForm gets the address from the button: the seven operations of RequestConsultation, which one rule (1099) names together.
+  ['encounter/oscarConsultationRequest/ConsultationFormRequest.jsp', ['address']],
   ['form/formlabreq07.jsp', ['"${formAction}"']], // <c:url value="form/formname">
   // acknowledgeForm_<segment>: comment (rule 1120) and label (1160).
   ['lab/CA/ALL/labDisplay.jsp', ['"lab/CA/ALL/PrintPDF"']],

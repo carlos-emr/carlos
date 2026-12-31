@@ -301,7 +301,7 @@ test('the coronary point-count parser reads the page\'s actual output format', (
 test('coronary calculator keeps its prediction until the encounter editor inserts it', () => {
   let editor = {value: 'Existing note', disabled: true};
   const chart = vm.createContext({
-    caseNote: 'caseNote',
+    caseNote: 'caseNote', measurementDraftPending: null,
     document: {forms: {caseManagementEntryForm: {}}, getElementById: () => editor},
     adjustCaseNote() {}, setCaretPosition() {},
   });

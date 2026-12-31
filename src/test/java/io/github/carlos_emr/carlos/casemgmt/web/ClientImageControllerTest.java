@@ -1,492 +1,252 @@
-/**
- * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
- * This software is published under the GPL GNU General Public License.
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 3
- * of the License, or (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
- *
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
- *
- * This software was written for CARLOS EMR Project
- * https://github.com/carlos-emr/carlos
- */
 package io.github.carlos_emr.carlos.casemgmt.web;
 
-import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
-import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
-import io.github.carlos_emr.carlos.casemgmt.model.ClientImage;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.casemgmt.service.ClientImageManager;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import jakarta.servlet.http.HttpServletRequest;
 import jakarta.persistence.PersistenceException;
-import java.io.File;
-import java.nio.file.Files;
-import java.util.List;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.ArgumentCaptor;
-import org.mockito.Mock;
-import org.mockito.MockedStatic;
-import org.mockito.MockitoAnnotations;
-import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.mock.web.MockMultipartHttpServletRequest;
+
+import java.io.IOException;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
-
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 
 @DisplayName("ClientImageController Unit Tests")
 @Tag("unit")
 @Tag("casemgmt")
 class ClientImageControllerTest extends CarlosUnitTestBase {
+    private static final String PAGE = "casemgmt/uploadimage";
+    private static final byte[] PHOTO = {1, 2, 3, 4};
 
-    private MockedStatic<LoggedInInfo> loggedInInfoMock;
-
-    @Mock
-    private ClientImageManager clientImageManager;
-
-    @Mock
-    private SecurityInfoManager securityInfoManager;
-
-    @Mock
-    private LoggedInInfo loggedInInfo;
-
-    private MockHttpServletRequest request;
-    private MockHttpServletResponse response;
-
-    private ClientImageController action;
-    private File tempUploadFile;
+    private final ClientImageManager images = mock(ClientImageManager.class);
+    private final SecurityInfoManager security = mock(SecurityInfoManager.class);
+    private final ClientImageController controller = new ClientImageController(images, security);
+    private final MockMultipartHttpServletRequest request = new MockMultipartHttpServletRequest();
+    private final MockHttpServletResponse response = new MockHttpServletResponse();
+    private final PageMessages messages = PageRequests.messages();
 
     @BeforeEach
     void setUp() {
-        MockitoAnnotations.openMocks(this);
-
-        request = new MockHttpServletRequest();
-        request.setMethod("POST");
-        response = new MockHttpServletResponse();
-        request.setParameter("method", "saveImage");
-        // Issue #4546: the Client Image Manager posts the patient it was opened for
+        PageServletFixture.signIn(request.getSession());
         request.setParameter("demographicNo", "123");
-
-        registerMock(ClientImageManager.class, clientImageManager);
-        registerMock(SecurityInfoManager.class, securityInfoManager);
-
-        loggedInInfoMock = mockStatic(LoggedInInfo.class);
-        loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
-                .thenReturn(loggedInInfo);
-
-        when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_demographic"), eq("w"), isNull()))
-                .thenReturn(true);
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "w", "123")).thenReturn(true);
-        when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, 123)).thenReturn(true);
-
-        action = newController(ClientImageController.class);
+        when(security.hasPrivilege(any(), eq("_demographic"), eq("w"), isNull())).thenReturn(true);
+        when(security.hasPrivilege(any(), eq("_demographic"), eq("w"), eq("123"))).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(any(), eq(123))).thenReturn(true);
     }
 
-    @AfterEach
-    void tearDown() throws Exception {
-        if (tempUploadFile != null) {
-            Files.deleteIfExists(tempUploadFile.toPath());
-        }
-        if (loggedInInfoMock != null) {
-            loggedInInfoMock.close();
-        }
+    private void choose(String name, String type) {
+        request.addFile(new MockMultipartFile("clientImage", name, type, PHOTO));
+    }
+
+    private String send(String handler) throws Exception {
+        return PageRequests.call(controller, handler, request, response, messages);
+    }
+
+    private void assertRefused(String handler, int status, String reason) throws Exception {
+        assertThat(send(handler)).isEqualTo(PAGE);
+        assertThat(response.getStatus()).isEqualTo(status);
+        assertThat(request.getAttribute("actionErrors")).isEqualTo(List.of(reason));
+        assertThat(request.getAttribute("success")).isNull();
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"image/jpeg", "Image/JPEG; charset=binary"})
-    @DisplayName("should save client image when a JPEG is uploaded, however its type is written")
-    void shouldSaveClientImage_whenJpegUploaded(String contentType) throws Exception {
-        tempUploadFile = File.createTempFile("client-image", ".jpeg");
-        byte[] expectedBytes = new byte[]{1, 2, 3, 4};
-        Files.write(tempUploadFile.toPath(), expectedBytes);
+    @CsvSource({"FAKE.jpeg, image/jpeg, jpeg", "FAKE.JPG, Image/JPEG; charset=binary, jpeg", "FAKE.a.gif, image/gif, gif"})
+    @DisplayName("should save the photo, however its type is written")
+    void shouldSavePhoto_whenGifOrJpegIsUploaded(String name, String contentType, String stored) throws Exception {
+        choose(name, contentType);
 
-        UploadedFile uploadedFile = mock(UploadedFile.class);
-        when(uploadedFile.getAbsolutePath()).thenReturn(tempUploadFile.getAbsolutePath());
-        when(uploadedFile.getOriginalName()).thenReturn("patient-photo.jpeg");
-        when(uploadedFile.getContentType()).thenReturn(contentType);
+        assertThat(send("save")).isEqualTo(PAGE);
 
-        action.withUploadedFiles(List.of(uploadedFile));
-
-        String result = action.execute(request, response);
-
-        ArgumentCaptor<ClientImage> imageCaptor = ArgumentCaptor.forClass(ClientImage.class);
-        verify(clientImageManager).saveClientImage(imageCaptor.capture());
-
-        ClientImage savedImage = imageCaptor.getValue();
-        assertThat(result).isEqualTo("success");
-        assertThat(savedImage.getDemographic_no()).isEqualTo(123);
-        assertThat(savedImage.getImage_type()).isEqualTo("jpeg");
-        assertThat(savedImage.getImage_data()).isEqualTo(expectedBytes);
+        verify(images).saveClientImage("123", PHOTO, stored);
+        assertThat(response.getStatus()).isEqualTo(200);
         assertThat(request.getAttribute("success")).isEqualTo(true);
     }
 
     @Test
-    @DisplayName("should save client image when GIF is uploaded")
-    void shouldSaveClientImage_whenGifUploaded() throws Exception {
-        tempUploadFile = File.createTempFile("client-image", ".gif");
-        byte[] expectedBytes = new byte[]{9, 8, 7, 6};
-        Files.write(tempUploadFile.toPath(), expectedBytes);
+    @DisplayName("should clear the photo of the posted patient and record it")
+    void shouldDeletePhoto_whenPosted() throws Exception {
+        assertThat(send("delete")).isEqualTo(PAGE);
 
-        UploadedFile uploadedFile = mock(UploadedFile.class);
-        when(uploadedFile.getAbsolutePath()).thenReturn(tempUploadFile.getAbsolutePath());
-        when(uploadedFile.getOriginalName()).thenReturn("patient-photo.gif");
-        when(uploadedFile.getContentType()).thenReturn("image/gif");
+        verify(images).deleteClientImage(123);
+        assertThat(request.getAttribute("success")).isEqualTo(true);
+        logActionMock.verify(() -> LogAction.addLogSynchronous(any(), eq("ClientImage2Action.deleteImage"), eq("clientId=123")));
+    }
 
-        action.withUploadedFiles(List.of(uploadedFile));
+    /** Issue #4546: the session names the patient whose photo manager was opened last, which can be another one. */
+    @ParameterizedTest
+    @ValueSource(strings = {"save", "delete"})
+    void shouldUseThePostedPatient_whenTheSessionNamesAnother(String handler) throws Exception {
+        request.getSession().setAttribute("clientId", "456");
+        choose("FAKE.jpg", "image/jpeg");
 
-        String result = action.execute(request, response);
+        send(handler);
 
-        ArgumentCaptor<ClientImage> imageCaptor = ArgumentCaptor.forClass(ClientImage.class);
-        verify(clientImageManager).saveClientImage(imageCaptor.capture());
-
-        ClientImage savedImage = imageCaptor.getValue();
-        assertThat(result).isEqualTo("success");
-        assertThat(savedImage.getImage_type()).isEqualTo("gif");
-        assertThat(savedImage.getImage_data()).isEqualTo(expectedBytes);
+        if (handler.equals("save")) {
+            verify(images).saveClientImage("123", PHOTO, "jpeg");
+        } else {
+            verify(images).deleteClientImage(123);
+        }
+        verifyNoMoreInteractions(images);
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"saveImage", "deleteImage"})
-    @DisplayName("should return error when the request names no patient, even with a session clientId")
-    void shouldReturnError_whenDemographicNoMissing(String method) {
+    @ValueSource(strings = {"save", "delete"})
+    void shouldRefuse_whenNoPatientIsNamedEvenWithOneInTheSession(String handler) throws Exception {
         request.removeParameter("demographicNo");
-        request.setParameter("method", method);
-        // A clientId left in the session by another photo manager must not stand in for the patient.
         request.getSession().setAttribute("clientId", "123");
+        choose("FAKE.jpg", "image/jpeg");
 
-        String result = action.execute(request, response);
-
-        assertThat(result).isEqualTo("photoError");
-        assertThat(response.getStatus()).isEqualTo(400);
-        assertThat(request.getAttribute("success")).isNull();
-        assertThat(action.getActionErrors()).contains("No client selected.");
-        verifyNoInteractions(clientImageManager);
+        assertRefused(handler, 400, "No client selected.");
+        verifyNoInteractions(images);
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"", " ", "abc", "12a", "-1", "0", "007x", "1.5", "2147483648", "99999999999"})
-    @DisplayName("should return error when the posted patient number is not a positive integer")
-    void shouldReturnError_whenDemographicNoInvalid(String value) {
+    @ValueSource(strings = {"", " ", "abc", "12a", "-1", "0", "007x", "0123", "1.5", "123,456", "2147483648", "99999999999"})
+    void shouldRefuse_whenThePatientIsNoPositiveInteger(String value) throws Exception {
         request.setParameter("demographicNo", value);
-        request.setParameter("method", "deleteImage");
 
-        String result = action.execute(request, response);
-
-        assertThat(result).isEqualTo("photoError");
-        assertThat(response.getStatus()).isEqualTo(400);
-        assertThat(request.getAttribute("success")).isNull();
-        assertThat(action.getActionErrors()).contains("No client selected.");
-        verifyNoInteractions(clientImageManager);
-    }
-
-    @Test
-    @DisplayName("should return error when the request names more than one patient")
-    void shouldReturnError_whenDemographicNoAmbiguous() {
-        request.setParameter("demographicNo", "123", "456");
-        request.setParameter("method", "deleteImage");
-
-        String result = action.execute(request, response);
-
-        assertThat(result).isEqualTo("photoError");
-        assertThat(response.getStatus()).isEqualTo(400);
-        assertThat(request.getAttribute("success")).isNull();
-        assertThat(action.getActionErrors()).contains("No client selected.");
-        verifyNoInteractions(clientImageManager);
-    }
-
-    @Test
-    @DisplayName("should return error when uploaded file extension is not supported")
-    void shouldReturnError_whenUploadedFileExtensionNotSupported() throws Exception {
-        tempUploadFile = File.createTempFile("client-image", ".bmp");
-        Files.write(tempUploadFile.toPath(), new byte[]{5, 4, 3, 2});
-
-        UploadedFile uploadedFile = mock(UploadedFile.class);
-        when(uploadedFile.getAbsolutePath()).thenReturn(tempUploadFile.getAbsolutePath());
-        when(uploadedFile.getOriginalName()).thenReturn("patient-photo.bmp");
-        when(uploadedFile.getContentType()).thenReturn("image/jpeg");
-
-        action.withUploadedFiles(List.of(uploadedFile));
-
-        String result = action.execute(request, response);
-
-        assertThat(result).isEqualTo("photoError");
-        assertThat(response.getStatus()).isEqualTo(400);
-        assertThat(request.getAttribute("success")).isNull();
-        assertThat(action.getActionErrors()).contains("Only GIF and JPG image types are allowed for the client photo.");
-        verifyNoInteractions(clientImageManager);
+        assertRefused("delete", 400, "No client selected.");
+        verifyNoInteractions(images);
     }
 
     @ParameterizedTest
-    @NullSource
-    @ValueSource(strings = {"text/html", "image/png", "image/svg+xml"})
-    @DisplayName("should refuse a file that is not sent as a GIF or JPEG image")
-    void shouldRefuseUploadedFile_whenItsContentTypeIsNotAPhoto(String contentType) throws Exception {
-        tempUploadFile = File.createTempFile("client-image", ".jpg");
-        Files.write(tempUploadFile.toPath(), new byte[]{1, 2, 3});
-        UploadedFile uploadedFile = mock(UploadedFile.class);
-        when(uploadedFile.getAbsolutePath()).thenReturn(tempUploadFile.getAbsolutePath());
-        when(uploadedFile.getOriginalName()).thenReturn("patient-photo.jpg");
-        when(uploadedFile.getContentType()).thenReturn(contentType);
+    @CsvSource({"123,456", "123,123"})
+    void shouldRefuse_whenThePatientIsNamedTwice(String first, String second) throws Exception {
+        request.setParameter("demographicNo", first, second);
 
-        action.withUploadedFiles(List.of(uploadedFile));
+        assertRefused("delete", 400, "No client selected.");
+        verifyNoInteractions(images);
+    }
 
-        assertThat(action.getActionErrors()).containsExactly("Only GIF and JPG image types are allowed for the client photo.");
-        // Even a controller that is asked in spite of the refusal does not have the file.
-        assertThat(action.execute(request, response)).isEqualTo("photoError");
-        assertThat(response.getStatus()).isEqualTo(400);
-        verifyNoInteractions(clientImageManager);
+    @ParameterizedTest
+    @CsvSource(value = {"FAKE.bmp, image/jpeg", "FAKE, image/jpeg", "jpeg, image/jpeg", "FAKE.jpg, NULL", "FAKE.jpg, text/html",
+            "FAKE.jpg, image/png", "FAKE.jpg, image/svg+xml"}, nullValues = "NULL")
+    void shouldRefuseTheFile_whenItIsNotSentAsGifOrJpeg(String name, String contentType) throws Exception {
+        choose(name, contentType);
+
+        assertRefused("save", 400, "Only GIF and JPG image types are allowed for the client photo.");
+        verifyNoInteractions(images);
     }
 
     @Test
-    @DisplayName("should return error when no image is uploaded")
-    void shouldReturnError_whenNoImageUploaded() {
-        String result = action.execute(request, response);
-
-        assertThat(result).isEqualTo("photoError");
-        assertThat(response.getStatus()).isEqualTo(400);
-        assertThat(request.getAttribute("success")).isNull();
-        assertThat(action.getActionErrors()).contains("Please select an image to upload.");
-        verifyNoInteractions(clientImageManager);
-    }
-    @ParameterizedTest
-    @ValueSource(strings = {"execute-save", "execute-delete", "saveImage", "deleteImage"})
-    @DisplayName("should refuse GET at every photo mutation entry point")
-    void shouldRefuseGet_atEveryMutationEntryPoint(String entry) throws Exception {
-        request.setMethod("GET");
-        request.setParameter("method", entry.equals("execute-delete") ? "deleteImage" : "saveImage");
-        String result = switch (entry) {
-            case "saveImage" -> action.saveImage(request, response);
-            case "deleteImage" -> action.deleteImage(request, response);
-            default -> PageRequests.answer(action, "execute", securityInfoManager, request, response);
-        };
-        assertThat(result).isEqualTo("none");
-        assertThat(response.getStatus()).isEqualTo(405);
-        assertThat(response.getHeader("Allow")).isEqualTo("POST");
-        assertThat(request.getAttribute("success")).isNull();
-        verifyNoInteractions(clientImageManager);
-    }
-
-    @Test
-    @DisplayName("should clear the selected patient photo on authorized POST")
-    void shouldDeleteSelectedPhoto_whenPosted() {
-        request.setParameter("method", "deleteImage");
-        assertThat(action.execute(request, response)).isEqualTo("success");
-        verify(clientImageManager).deleteClientImage(123);
-        assertThat(request.getAttribute("success")).isEqualTo(true);
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"saveImage", "deleteImage"})
-    @DisplayName("should return bad request from direct entry points without a patient")
-    void shouldReturnBadRequest_whenDirectEntryPointHasNoPatient(String method) {
-        request.removeParameter("demographicNo");
-
-        String result = "deleteImage".equals(method) ? action.deleteImage(request, response) : action.saveImage(request, response);
-
-        assertThat(result).isEqualTo("photoError");
-        assertThat(response.getStatus()).isEqualTo(400);
-        assertThat(action.getActionErrors()).containsExactly("No client selected.");
-        assertThat(request.getAttribute("success")).isNull();
-        verifyNoInteractions(clientImageManager);
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"execute", "deleteImage"})
-    @DisplayName("should retain server error status when photo deletion fails")
-    void shouldReturnServerError_whenImageDeletionFails(String entry) {
-        request.setParameter("method", "deleteImage");
-        doThrow(new DataAccessResourceFailureException("storage unavailable")).when(clientImageManager).deleteClientImage(123);
-
-        String result = "execute".equals(entry) ? action.execute(request, response) : action.deleteImage(request, response);
-
-        assertThat(result).isEqualTo("photoError");
-        assertThat(response.getStatus()).isEqualTo(500);
-        assertThat(action.getActionErrors()).containsExactly("Error deleting image.");
-        assertThat(request.getAttribute("success")).isNull();
+    void shouldAskForAnImage_whenNoneIsUploaded() throws Exception {
+        assertRefused("save", 400, "Please select an image to upload.");
+        verifyNoInteractions(images);
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"spring", "jpa"})
-    @DisplayName("should retain server error status when photo storage fails")
-    void shouldReturnServerError_whenImageStorageFails(String failure) throws Exception {
-        tempUploadFile = File.createTempFile("client-image", ".jpg");
-        Files.write(tempUploadFile.toPath(), new byte[]{1, 2, 3});
-        upload(tempUploadFile);
-        RuntimeException exception = "jpa".equals(failure)
-                ? new PersistenceException("storage unavailable") : new DataAccessResourceFailureException("storage unavailable");
-        doThrow(exception).when(clientImageManager).saveClientImage(any(ClientImage.class));
+    void shouldAnswerServerError_whenStorageFails(String kind) throws Exception {
+        RuntimeException failure = kind.equals("jpa") ? new PersistenceException("storage unavailable")
+                : new DataAccessResourceFailureException("storage unavailable");
+        doThrow(failure).when(images).saveClientImage(anyString(), any(), anyString());
+        choose("FAKE.jpg", "image/jpeg");
 
-        assertThat(action.execute(request, response)).isEqualTo("photoError");
-        assertThat(response.getStatus()).isEqualTo(500);
-        assertThat(action.getActionErrors()).containsExactly("Error saving image.");
-        assertThat(request.getAttribute("success")).isNull();
+        assertRefused("save", 500, "Error saving image.");
+    }
+
+    @Test
+    void shouldAnswerServerError_whenDeletionFails() throws Exception {
+        doThrow(new DataAccessResourceFailureException("storage unavailable")).when(images).deleteClientImage(123);
+
+        assertRefused("delete", 500, "Error deleting image.");
+        logActionMock.verifyNoInteractions();
+    }
+
+    @Test
+    void shouldAnswerServerError_whenTheFileCannotBeRead() throws Exception {
+        request.addFile(new MockMultipartFile("clientImage", "FAKE.jpg", "image/jpeg", PHOTO) {
+            @Override
+            public byte[] getBytes() throws IOException {
+                throw new IOException("FAKE file is gone");
+            }
+        });
+
+        assertRefused("save", 500, "Error saving image.");
+        verifyNoInteractions(images);
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"outside", "missing"})
-    @DisplayName("should return server error when the file is not where uploads are kept, or no longer there")
-    void shouldReturnServerError_whenUploadPathInvalid(String path) throws Exception {
-        File file = new File("photo.jpg").getAbsoluteFile();
-        if ("missing".equals(path)) {
-            file = File.createTempFile("client-image", ".jpg");
-            Files.delete(file.toPath());
-        }
-        upload(file);
-
-        assertThat(action.execute(request, response)).isEqualTo("photoError");
-        assertThat(response.getStatus()).isEqualTo(500);
-        assertThat(action.getActionErrors()).containsExactly("Error saving image.");
-        assertThat(request.getAttribute("success")).isNull();
-        verifyNoInteractions(clientImageManager);
-    }
-
-    private void upload(File file) {
-        UploadedFile uploaded = mock(UploadedFile.class);
-        when(uploaded.getAbsolutePath()).thenReturn(file.getAbsolutePath());
-        when(uploaded.getOriginalName()).thenReturn("photo.jpg");
-        when(uploaded.getContentType()).thenReturn("image/jpeg");
-        action.withUploadedFiles(List.of(uploaded));
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"saveImage", "deleteImage"})
-    @DisplayName("should propagate unexpected failures to the standard incident interceptor")
-    void shouldPropagateUnexpectedFailure_toIncidentHandling(String method) throws Exception {
-        request.setParameter("method", method);
+    @ValueSource(strings = {"save", "delete"})
+    @DisplayName("should let an unexpected failure go to the page with the incident number")
+    void shouldLetGo_whenAFailureIsUnexpected(String handler) {
         NullPointerException failure = new NullPointerException("unexpected failure");
-        if ("saveImage".equals(method)) {
-            tempUploadFile = File.createTempFile("client-image", ".jpg");
-            Files.write(tempUploadFile.toPath(), new byte[]{1, 2, 3});
-            upload(tempUploadFile);
-            doThrow(failure).when(clientImageManager).saveClientImage(any(ClientImage.class));
-        } else {
-            doThrow(failure).when(clientImageManager).deleteClientImage(123);
-        }
+        doThrow(failure).when(images).saveClientImage(anyString(), any(), anyString());
+        doThrow(failure).when(images).deleteClientImage(123);
+        choose("FAKE.jpg", "image/jpeg");
 
-        assertThatThrownBy(() -> action.execute(request, response)).isSameAs(failure);
-        assertThat(action.getActionErrors()).isEmpty();
-        assertThat(request.getAttribute("success")).isNull();
+        assertThatThrownBy(() -> send(handler)).isSameAs(failure);
+        assertThat(messages.hasErrors()).isFalse();
     }
 
     @Test
-    @DisplayName("should propagate audit failures after a successful photo deletion")
-    void shouldPropagateAuditFailure_afterPhotoDeletion() {
-        request.setParameter("method", "deleteImage");
+    @DisplayName("should let a failure of the audit go after the photo is deleted")
+    void shouldLetGo_whenTheAuditFails() {
         DataAccessResourceFailureException failure = new DataAccessResourceFailureException("audit unavailable");
-        logActionMock.when(() -> LogAction.addLogSynchronous(loggedInInfo,
-                "ClientImage2Action.deleteImage", "clientId=123")).thenThrow(failure);
+        logActionMock.when(() -> LogAction.addLogSynchronous(any(), eq("ClientImage2Action.deleteImage"), eq("clientId=123")))
+                .thenThrow(failure);
 
-        assertThatThrownBy(() -> action.execute(request, response)).isSameAs(failure);
-        verify(clientImageManager).deleteClientImage(123);
-        assertThat(action.getActionErrors()).isEmpty();
-        assertThat(request.getAttribute("success")).isNull();
-    }
-
-    /**
-     * Issue #4546: with two patients' photo managers open, the one opened last used to own the
-     * session-wide {@code clientId}, so Clear Photo in the first manager cleared the second
-     * patient's photo. The posted patient number is the only target.
-     */
-    @Test
-    @DisplayName("should clear the posted patient photo when the session clientId names another patient")
-    void shouldDeletePostedPatientPhoto_whenSessionClientIdNamesAnotherPatient() {
-        request.getSession().setAttribute("clientId", "456");
-        request.setParameter("method", "deleteImage");
-
-        assertThat(action.deleteImage(request, response)).isEqualTo("success");
-
-        verify(clientImageManager).deleteClientImage(123);
-        verify(clientImageManager, never()).deleteClientImage(456);
-    }
-
-    @Test
-    @DisplayName("should save the upload for the posted patient when the session clientId names another patient")
-    void shouldSaveImageForPostedPatient_whenSessionClientIdNamesAnotherPatient() throws Exception {
-        request.getSession().setAttribute("clientId", "456");
-        tempUploadFile = File.createTempFile("client-image", ".jpg");
-        Files.write(tempUploadFile.toPath(), new byte[]{1, 2, 3});
-        UploadedFile uploadedFile = mock(UploadedFile.class);
-        when(uploadedFile.getAbsolutePath()).thenReturn(tempUploadFile.getAbsolutePath());
-        when(uploadedFile.getOriginalName()).thenReturn("patient-photo.jpg");
-        when(uploadedFile.getContentType()).thenReturn("image/jpeg");
-        action.withUploadedFiles(List.of(uploadedFile));
-
-        assertThat(action.saveImage(request, response)).isEqualTo("success");
-
-        ArgumentCaptor<ClientImage> imageCaptor = ArgumentCaptor.forClass(ClientImage.class);
-        verify(clientImageManager).saveClientImage(imageCaptor.capture());
-        assertThat(imageCaptor.getValue().getDemographic_no()).isEqualTo(123);
+        assertThatThrownBy(() -> send("delete")).isSameAs(failure);
+        verify(images).deleteClientImage(123);
+        assertThat(messages.hasErrors()).isFalse();
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"saveImage", "deleteImage"})
-    @DisplayName("should refuse a photo change when the role lacks write access to the posted patient")
-    void shouldRefusePhotoChange_whenPatientWriteDenied(String method) {
-        request.setParameter("method", method);
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "w", "123")).thenReturn(false);
+    @CsvSource({"save,right", "delete,right", "save,record", "delete,record"})
+    void shouldRefuse_whenTheUserMayNotChangeThePatient(String handler, String missing) {
+        if (missing.equals("right")) {
+            when(security.hasPrivilege(any(), eq("_demographic"), eq("w"), eq("123"))).thenReturn(false);
+        } else {
+            when(security.isAllowedAccessToPatientRecord(any(), eq(123))).thenReturn(false);
+        }
+        choose("FAKE.jpg", "image/jpeg");
 
-        assertThatThrownBy(() -> action.execute(request, response))
-                .isInstanceOf(SecurityException.class)
-                .hasMessage("missing required sec object (_demographic)");
-        verifyNoInteractions(clientImageManager);
+        assertThatThrownBy(() -> send(handler)).isInstanceOf(SecurityException.class);
+        verifyNoInteractions(images);
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"saveImage", "deleteImage"})
-    @DisplayName("should refuse a photo change when the posted patient record is outside the user's access")
-    void shouldRefusePhotoChange_whenPatientRecordAccessDenied(String method) {
-        request.setParameter("method", method);
-        when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, 123)).thenReturn(false);
-
-        assertThatThrownBy(() -> action.execute(request, response))
-                .isInstanceOf(SecurityException.class)
-                .hasMessage("Unauthorized access to patient record");
-        verifyNoInteractions(clientImageManager);
+    @CsvSource({"/ClientImageSave", "/ClientImageDelete"})
+    void shouldAnswerOnlyPostsWithTheRightToWrite_atBothAddresses(String address) throws Exception {
+        try (PageServletFixture pages = PageServletFixture.with(security, ClientImageController.class, () -> controller)) {
+            for (String method : new String[]{"GET", "HEAD"}) {
+                var read = pages.signedIn(method, address);
+                read.setParameter("demographicNo", "123");
+                assertThat(pages.send(read).getStatus()).isEqualTo(405);
+            }
+            when(security.hasPrivilege(any(), eq("_demographic"), eq("w"), isNull())).thenReturn(false);
+            var write = pages.signedIn("POST", address);
+            write.setParameter("demographicNo", "123");
+            assertThat(pages.send(write).getStatus()).isEqualTo(403);
+        }
+        verify(security, never()).isAllowedAccessToPatientRecord(any(), anyInt());
+        verifyNoInteractions(images);
     }
-
-    @Test
-    @DisplayName("should refuse a photo change without demographic write before reading the patient")
-    void shouldRefusePhotoChange_whenDemographicWriteDenied() {
-        when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_demographic"), eq("w"), isNull()))
-                .thenReturn(false);
-
-        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", securityInfoManager, request))
-                .isInstanceOf(SecurityException.class)
-                .hasMessage("missing required sec object (_demographic)");
-        verify(securityInfoManager, never()).isAllowedAccessToPatientRecord(any(), anyInt());
-        verifyNoInteractions(clientImageManager);
-    }
-
 }

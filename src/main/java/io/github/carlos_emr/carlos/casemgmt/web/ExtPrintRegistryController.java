@@ -27,82 +27,60 @@
  * CARLOS has no affiliation with OSCAR or McMaster University.
  */
 
-
 package io.github.carlos_emr.carlos.casemgmt.web;
 
-import java.io.IOException;
-import java.util.Map;
-
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
-
-import org.apache.logging.log4j.Logger;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
-import org.springframework.web.bind.annotation.PostMapping;
+import io.github.carlos_emr.carlos.casemgmt.util.ExtPrintLoader;
 import io.github.carlos_emr.carlos.casemgmt.util.ExtPrintRegistry;
-import io.github.carlos_emr.carlos.casemgmt.util.ExtPrint;
-import io.github.carlos_emr.carlos.utility.MiscUtils;
-
-import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LogSafe;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
+import jakarta.servlet.http.HttpServletResponse;
+import org.apache.logging.log4j.Logger;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Controller;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.server.ResponseStatusException;
 
 /**
- * Authenticated chart print-extension registration endpoint. Only POST requests with
- * demographic write privilege may register; validation and capacity failures are explicit HTTP errors.
+ * Registers a section that a clinic adds to the printed chart. Only a section that is configured as a bean can be
+ * registered: the printing looks it up by its name, and any other name would take a place of the shared registry.
  *
  * @since 2019-10-11
  */
-@PageController
-public class ExtPrintRegistryController extends PageSupport {
-    private final Map<String, ExtPrint> printExtensions;
+@Controller
+public class ExtPrintRegistryController {
+    private static final Logger LOG = MiscUtils.getLogger();
+    private static final int MAX_NAME_LENGTH = 256;
 
-    private static Logger logger = MiscUtils.getLogger();
+    private final ExtPrintLoader sections;
 
-    /** @param printExtensions the configured extensions by the name of their bean */
-    public ExtPrintRegistryController(Map<String, ExtPrint> printExtensions) {
-        this.printExtensions = printExtensions;
+    public ExtPrintRegistryController(ExtPrintLoader sections) {
+        this.sections = sections;
     }
 
     /**
-     * Registers an extension using the authenticated POST contract.
-     *
-     * @return no view; registration is an AJAX operation
-     * @throws IOException if an error response cannot be written
+     * @param name what the page and the printed chart call the section
+     * @param bean {@code extPrint} and the name
      */
     @PostMapping("/casemgmt/ExtPrintRegistry")
     @RequiresPrivilege(value = "_demographic", level = SecurityInfoManager.WRITE)
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        return register(request, response);
-    }
-
-    /**
-     * Validates and registers an extension, including calls through the legacy method entry point.
-     *
-     * @return no view; malformed registrations receive 400 and a full registry receives 409
-     * @throws IOException if an error response cannot be written
-     */
-    public String register(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        String name = request.getParameter("name");
-        String bean = request.getParameter("bean");
-        // The print renderer resolves extPrint + name. Only configured extensions may consume
-        // global registry slots; arbitrary aliases must not exhaust the shared capacity.
-        if (name == null || name.isBlank() || name.length() > 256 || !("extPrint" + name).equals(bean)
-                || !printExtensions.containsKey(bean)) {
-            response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Unknown print extension");
-            return NONE;
+    public void register(@RequestParam(required = false) String name, @RequestParam(required = false) String bean,
+            HttpServletResponse response) {
+        if (name == null || name.isBlank() || name.length() > MAX_NAME_LENGTH || !("extPrint" + name).equals(bean)
+                || !sections.knows(bean)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         }
         try {
             ExtPrintRegistry.addEntry(name, bean);
         } catch (IllegalArgumentException _) {
-            response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid print extension registration");
-            return NONE;
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         } catch (IllegalStateException _) {
-            response.sendError(HttpServletResponse.SC_CONFLICT, "Print extension registry is full");
-            return NONE;
+            // The registry is full.
+            throw new ResponseStatusException(HttpStatus.CONFLICT);
         }
-        logger.info("ext print registry added {}:{}", LogSafe.sanitize(name), LogSafe.sanitize(bean)); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
-        return NONE;
+        LOG.info("ext print registry added {}:{}", LogSafe.sanitize(name), LogSafe.sanitize(bean)); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
+        response.setStatus(HttpServletResponse.SC_OK);
     }
 }

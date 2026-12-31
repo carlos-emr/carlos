@@ -283,7 +283,7 @@ legacyHarness.runLegacyCheck('specialist-add-cpso',async({cancellation})=>{
     await Promise.all([
       page.waitForResponse((response) => response.request().method() === 'POST'
         && new URL(response.url()).pathname.endsWith('/encounter/AddSpecialist'), { timeout: 30000 }),
-      page.locator('input[name="transType"][value="Add Specialist"]').click(),
+      page.locator('input[type="submit"][value="Add Specialist"]').click(),
     ]);
     cancellation?.throwIfCancelled();
     await page.waitForLoadState('domcontentloaded', { timeout: 30000 });
@@ -342,7 +342,7 @@ legacyHarness.runLegacyCheck('specialist-add-cpso',async({cancellation})=>{
     cancellation?.throwIfCancelled();
     await assertNotErrorPage(servicesPage, 'show all services');
     cancellation?.throwIfCancelled();
-    await servicesPage.locator(`a[href*="/encounter/ShowAllServices?serviceId=${specTypeValue}&"]`).first().click();
+    await servicesPage.locator(`a[href$="/encounter/ShowAllServices?serviceId=${specTypeValue}"]`).first().click();
     cancellation?.throwIfCancelled();
     await servicesPage.waitForLoadState('networkidle', { timeout: 30000 }).catch(() => {});
     cancellation?.throwIfCancelled();
@@ -417,8 +417,8 @@ legacyHarness.runLegacyCheck('specialist-add-cpso',async({cancellation})=>{
     cancellation?.throwIfCancelled();
     await Promise.all([
       listPage.waitForResponse((response) => response.request().method() === 'POST'
-        && new URL(response.url()).pathname.endsWith('/encounter/EditSpecialists'), { timeout: 30000 }),
-      listPage.locator('button[name="delete"]').click(),
+        && new URL(response.url()).pathname.endsWith('/encounter/DeleteSpecialists'), { timeout: 30000 }),
+      listPage.locator('button.btn-danger[type="submit"]').click(),
     ]);
     cancellation?.throwIfCancelled();
     await listPage.waitForLoadState('domcontentloaded', { timeout: 30000 });

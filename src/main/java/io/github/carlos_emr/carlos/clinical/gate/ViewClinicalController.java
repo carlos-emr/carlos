@@ -430,13 +430,6 @@ public final class ViewClinicalController extends PageSupport {
         return execute(request, response);
     }
 
-    @GetMapping("/encounter/oscarMeasurements/ViewProcessAddMeasurementGroupAction")
-    @Outcome(view = "/WEB-INF/jsp/encounter/oscarMeasurements/ProcessAddMeasurementGroupAction.jsp")
-    public String viewProcessAddMeasurementGroupAction(HttpServletRequest request, HttpServletResponse response)
-            throws Exception {
-        return execute(request, response);
-    }
-
     @GetMapping("/encounter/oscarMeasurements/ViewSelectMeasurementGroup")
     @Outcome(view = "/WEB-INF/jsp/encounter/oscarMeasurements/SelectMeasurementGroup.jsp")
     public String viewSelectMeasurementGroup(HttpServletRequest request, HttpServletResponse response)

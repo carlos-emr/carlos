@@ -47,7 +47,8 @@
     Actions:
         EctViewRequestController    - opens the form
         ConsultationFormValuesLoader - prepares form data (fillFormValues)
-        EctConsultationFormRequestController - processes submit/update/print/fax
+        ConsultationRequestController - saves the request, then confirms, prints or faxes it
+        ConsultationPrintPreviewController - prints the form without saving it
 
     Security: Requires "_con" read privilege for viewing. Write-only controls are gated separately.
 
@@ -783,7 +784,7 @@
         // Load services via AJAX - accepts callback for proper sequencing
         function loadServicesFromServer(callback) {
             var xhr = new XMLHttpRequest();
-            xhr.open('GET', '<%= request.getContextPath() %>/encounter/ConsultationLookup2Action?method=getServices', true);
+            xhr.open('GET', '<%= request.getContextPath() %>/encounter/ConsultationLookupServices', true);
             xhr.onreadystatechange = function() {
                 if (xhr.readyState === 4) {
                     if (xhr.status === 200) {
@@ -835,7 +836,7 @@
             }
 
             var xhr = new XMLHttpRequest();
-            xhr.open('GET', '<%= request.getContextPath() %>/encounter/ConsultationLookup2Action?method=getSpecialists&serviceId=' + serviceId, true);
+            xhr.open('GET', '<%= request.getContextPath() %>/encounter/ConsultationLookupSpecialists?serviceId=' + serviceId, true);
             xhr.onreadystatechange = function() {
                 if (xhr.readyState === 4) {
                     if (xhr.status === 200) {
@@ -1006,7 +1007,7 @@
         function loadAllSpecialistsData(callback) {
             jQuery.ajax({
                 <%-- A saved request can be for a service that is no longer in use. Its consultants stay in the list. --%>
-                url: ctx + '/encounter/ConsultationLookup2Action?method=getAllSpecialists<% if (requestId != null && consultUtil.getService() != null && !consultUtil.getService().isBlank()) { %>&savedServiceId=<carlos:encode value='<%= consultUtil.getService() %>' context="uriComponent"/><% } %>',
+                url: ctx + '/encounter/ConsultationLookupAllSpecialists<% if (requestId != null && consultUtil.getService() != null && !consultUtil.getService().isBlank()) { %>?savedServiceId=<carlos:encode value='<%= consultUtil.getService() %>' context="uriComponent"/><% } %>',
                 method: 'GET',
                 dataType: 'json',
                 success: function(data) {
@@ -1231,10 +1232,10 @@
 
     <script type="text/javascript">
 
-        function getClinicalData(data, target) {
+        function getClinicalData(kind, data, target) {
             jQuery.ajax({
                 method: "POST",
-                url: "${ pageContext.request.contextPath }/oscarConsultationRequest/consultationClinicalData",
+                url: "${ pageContext.request.contextPath }/oscarConsultationRequest/consultationClinicalData" + kind,
                 data: data,
                 dataType: 'JSON',
                 success: function (data) {
@@ -1292,8 +1293,8 @@
                 idx++;
                 jQuery.ajax({
                     method: "POST",
-                    url: "${ pageContext.request.contextPath }/oscarConsultationRequest/consultationClinicalData",
-                    data: { method: "fetchIssueNote", issueType: section.issueType, demographicNo: demographicNo },
+                    url: "${ pageContext.request.contextPath }/oscarConsultationRequest/consultationClinicalDataIssueNote",
+                    data: { issueType: section.issueType, demographicNo: demographicNo },
                     dataType: 'JSON',
                     success: function (data) {
                         appendAutoImportedClinicalSection(target, section.label, data.note);
@@ -1393,9 +1394,9 @@
                 }
                 var data = new Object();
                 var target = "#" + this.id.split("_")[1];
-                data.method = this.id.split("_")[0];
                 data.demographicNo = <carlos:encode value='<%= demo %>' context="javaScript"/>;
-                getClinicalData(data, target)
+                // The id is "fetch", the kind of data and the field: fetchAllergies_allergies
+                getClinicalData(this.id.split("_")[0].slice("fetch".length), data, target)
             });
 
             jQuery(document).on('click', '.clinicalData', function () {
@@ -1404,10 +1405,9 @@
                 }
                 var data = new Object();
                 var target = "#" + this.id.split("_")[1];
-                data.method = "fetchIssueNote";
                 data.issueType = this.id.split("_")[0];
                 data.demographicNo = <carlos:encode value='<%= demo %>' context="javaScript"/>;
-                getClinicalData(data, target)
+                getClinicalData("IssueNote", data, target)
             });
 
             // Auto-import configured CPP history sections for new consultations
@@ -1890,11 +1890,18 @@
         };
         var consultDateMessage = '${carlos:forJavaScript(consultInvalidDateMessage)}';
 
-        function checkForm(submissionVal, formName) {
+        /**
+         * Sends the form to the address of the pressed button, unless something has to be corrected first.
+         *
+         * options.faxNumber: the consultant needs a fax number
+         * options.unsaved: prints what is in the form without saving it, and the page stays
+         */
+        function checkForm(address, options) {
+            const form = document.EctConsultationFormRequest2Form;
             // A typed name is not a directory selection. The team picker has its own validation.
             var consultant = document.getElementById('specialist');
             var consultantInput = document.getElementById('specialistInput');
-            if (/^(Submit|Update)/.test(submissionVal) && consultantInput && consultant
+            if (!options?.unsaved && consultantInput && consultant
                     && !/^[1-9][0-9]*$/.test(consultant.value)) {
                 alert('Please select an active consultant from the consultant directory before saving.');
                 consultantInput.focus();
@@ -1904,17 +1911,15 @@
             // empty value, which would save the referral without that date or, on Update, clear the
             // stored one, and an unsaved Print Preview would print without it. Refuse it and name the
             // field instead (issue #5272).
-            if (/^(Submit|Update)/.test(submissionVal) || submissionVal === 'And Print Preview') {
-                var unreadableDate = ['referalDate', 'appointmentDate', 'followUpDate'].map(function (id) {
-                    return document.getElementById(id);
-                }).filter(function (input) {
-                    return input && !input.disabled && input.validity && input.validity.badInput;
-                })[0];
-                if (unreadableDate) {
-                    alert(consultDateMessage.replace('__FIELD__', consultDateLabels[unreadableDate.id]));
-                    unreadableDate.focus();
-                    return false;
-                }
+            var unreadableDate = ['referalDate', 'appointmentDate', 'followUpDate'].map(function (id) {
+                return document.getElementById(id);
+            }).filter(function (input) {
+                return input && !input.disabled && input.validity && input.validity.badInput;
+            })[0];
+            if (unreadableDate) {
+                alert(consultDateMessage.replace('__FIELD__', consultDateLabels[unreadableDate.id]));
+                unreadableDate.focus();
+                return false;
             }
             ShowSpin(true);
             var success = true;
@@ -1963,21 +1968,21 @@
                 return false;
             }
 
-            if ('Submit And Fax' === submissionVal && !faxNumber) {
+            if (options?.faxNumber && !faxNumber) {
                 alert('Please enter a valid 10 digit consultant fax number');
                 HideSpin();
                 return false;
             }
 
             // If the user clicks the 'Print Preview' button, ensure that their unsaved changes are preserved, allowing them to stay on the same page. Achieve this by making an AJAX call.
-            if ('And Print Preview' === submissionVal) {
-                getConsultFormPrintPreview(document.forms[formName]);
+            if (options?.unsaved) {
+                getConsultFormPrintPreview(form, address);
                 return false;
             }
 
             document.getElementById("saved").value = "true";
-            document.forms[formName].submission.value = submissionVal;
-            document.forms[formName].submit();
+            form.action = address;
+            form.submit();
             return true;
         }
     </script>
@@ -2442,11 +2447,10 @@ if (userAgent != null) {
         }
 
         // If the user clicks the 'Print Preview' button, ensure that their unsaved changes are preserved, allowing them to stay on the same page. Achieve this by making an AJAX call.
-        function getConsultFormPrintPreview(form) {
-            form.submission.value = "And Print Preview";
+        function getConsultFormPrintPreview(form, address) {
             jQuery.ajax({
                 type: "POST",
-                url: "${ pageContext.request.contextPath }/encounter/RequestConsultation",
+                url: address,
                 data: jQuery(form).serialize(),
                 dataType: "json",
                 success: function (data, status, xhr) {
@@ -2552,7 +2556,8 @@ if (userAgent != null) {
         <c:url var="currentConsultationUrl" value="/encounter/ViewRequest"><c:param name="requestId" value="${reqId}"/></c:url>
         <p class="mx-2"><a target="_blank" rel="noopener" href="${carlos:forHtmlAttribute(currentConsultationUrl)}"><fmt:message key="consultation.editConflict.reopen"/></a></p>
     </c:if>
-    <form id="EctConsultationFormRequest2Form" name="EctConsultationFormRequest2Form" action="${pageContext.request.contextPath}/encounter/RequestConsultation"
+    <%-- The pressed button sets the address. This one never adds a request. --%>
+    <form id="EctConsultationFormRequest2Form" name="EctConsultationFormRequest2Form" action="${pageContext.request.contextPath}/encounter/RequestConsultationUpdate"
                 method="post">
         <%
             EctConsultationFormRequest2Form thisForm = (EctConsultationFormRequest2Form) request.getAttribute("EctConsultationFormRequest2Form");
@@ -2642,7 +2647,6 @@ if (userAgent != null) {
         <input type="hidden" name="ext_appNo" value="<carlos:encode value='<%= appNo %>' context="htmlAttribute"/>">
         <input type="hidden" name="source"
                value="<carlos:encode value='<%= (requestId!=null)?thisForm.getSource():StringUtils.noNull(request.getParameter("source")) %>' context="htmlAttribute"/>">
-        <input type="hidden" name="submission" value="">
         <input type="hidden" id="saved" value="false">
         <input type="hidden" id="contextPath" value="${pageContext.request.contextPath}">
 
@@ -2911,34 +2915,34 @@ if (userAgent != null) {
                                 <% if (requestId != null && !requestId.isEmpty()) { %>
                                 <input name="update" type="button" class="btn btn-primary btn-sm"
                                        value="<fmt:message key="encounter.oscarConsultationRequest.ConsultationFormRequest.btnUpdate"/>"
-                                       onclick="return checkForm('Update Consultation Request','EctConsultationFormRequest2Form');"/>
+                                       onclick="return checkForm('${pageContext.request.contextPath}/encounter/RequestConsultationUpdate');"/>
                                 <input name="updateAndPrint" type="button" class="btn btn-primary btn-sm"
                                        value="<fmt:message key="encounter.oscarConsultationRequest.ConsultationFormRequest.btnUpdateAndPrint"/>"
-                                       onclick="return checkForm('Update Consultation Request And Print Preview','EctConsultationFormRequest2Form');"/>
+                                       onclick="return checkForm('${pageContext.request.contextPath}/encounter/RequestConsultationUpdateAndPrintPreview');"/>
                                 <input name="printPreview" type="button" class="btn btn-primary btn-sm" 
                                        value="<fmt:message key="global.btnPrint"/>"
-                                       onclick="return checkForm('And Print Preview','EctConsultationFormRequest2Form');"/>
+                                       onclick="return checkForm('${pageContext.request.contextPath}/encounter/RequestConsultationPrintPreview', {unsaved: true});"/>
 
                                 <%-- Boolean check (true/false, also yes/on) via CarlosProperties; the raw tag compared the literal "yes" only. --%>
                                 <% if (canFaxConsult) { %>
                                     <input id="fax_button" name="updateAndFax" type="button" class="btn btn-primary btn-sm"
                                            value="<fmt:message key="encounter.oscarConsultationRequest.ConsultationFormRequest.btnUpdateAndFax"/>"
-                                           onclick="return checkForm('Update And Fax','EctConsultationFormRequest2Form');"/>
+                                           onclick="return checkForm('${pageContext.request.contextPath}/encounter/RequestConsultationUpdateAndFax');"/>
                                 <% } %>
 
                                 <% } else { %>
                                 <input name="submitSaveOnly" type="button" class="btn btn-primary btn-sm"
                                        value="<fmt:message key="encounter.oscarConsultationRequest.ConsultationFormRequest.btnSubmit"/>"
-                                       onclick="return checkForm('Submit Consultation Request','EctConsultationFormRequest2Form'); "/>
+                                       onclick="return checkForm('${pageContext.request.contextPath}/encounter/RequestConsultationCreate');"/>
                                 <input name="submitAndPrint" type="button" class="btn btn-primary btn-sm"
                                        value="<fmt:message key="encounter.oscarConsultationRequest.ConsultationFormRequest.btnSubmitAndPrint"/>"
-                                       onclick="return checkForm('Submit Consultation Request And Print Preview','EctConsultationFormRequest2Form'); "/>
+                                       onclick="return checkForm('${pageContext.request.contextPath}/encounter/RequestConsultationCreateAndPrintPreview');"/>
 
                                 <%-- Boolean check (true/false, also yes/on) via CarlosProperties; the raw tag compared the literal "yes" only. --%>
                                 <% if (canFaxConsult) { %>
                                     <input id="fax_button" name="submitAndFax" type="button" class="btn btn-primary btn-sm"
                                            value="<fmt:message key="encounter.oscarConsultationRequest.ConsultationFormRequest.btnSubmitAndFax"/>"
-                                           onclick="return checkForm('Submit And Fax','EctConsultationFormRequest2Form');"/>
+                                           onclick="return checkForm('${pageContext.request.contextPath}/encounter/RequestConsultationCreateAndFax', {faxNumber: true});"/>
                                 <% } %>
 
                                 <% } %>
@@ -3249,7 +3253,7 @@ if (userAgent != null) {
                                                      rendered when CONSULTATION_PATIENT_WILL_BOOK is on (it is off by default),
                                                      and the marker is what lets the print preview and the update tell "the clinician
                                                      unchecked it" from "this deployment never showed it". See ConsultationPreviewOverlay
-                                                     and EctConsultationFormRequestController. --%>
+                                                     and ConsultationRequestPersister. --%>
                                                 <input type="hidden" name="patientWillBookRendered" value="1" /></td>
                                         </tr>
                                     </oscar:oscarPropertiesCheck>

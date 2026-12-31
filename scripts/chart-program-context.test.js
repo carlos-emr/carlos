@@ -33,10 +33,11 @@ test('chart URLs keep the window program across another chart opening and fragme
 
 test('chart context precedes partial query values without corrupting the completed request', () => {
     const page = chart('signed.context');
-    const url = new URL(page.chartActionUrl('/CaseManagementView?method=listNotes&providerNo=')
+    const url = new URL(page.chartActionUrl('/CaseManagementViewListNotes?hc=996633&providerNo=')
         + '4249&demographicNo=101&issue_code=MedHistory', 'https://clinic.test');
     assert.equal(url.searchParams.get('chartContext'), 'signed.context');
-    assert.equal(url.searchParams.get('method'), 'listNotes');
+    assert.equal(url.pathname, '/carlos/CaseManagementViewListNotes');
+    assert.equal(url.searchParams.get('hc'), '996633');
     assert.equal(url.searchParams.get('providerNo'), '4249');
     assert.equal(url.searchParams.get('demographicNo'), '101');
     assert.equal(url.searchParams.get('issue_code'), 'MedHistory');
@@ -44,8 +45,8 @@ test('chart context precedes partial query values without corrupting the complet
 
 test('legacy standalone chart requests retain their URL when no window context was issued', () => {
     const page = chart(null);
-    assert.equal(page.chartActionUrl('/CaseManagementView?method=view'),
-        '/carlos/CaseManagementView?method=view');
+    assert.equal(page.chartActionUrl('/CaseManagementView?tab=Notes'),
+        '/carlos/CaseManagementView?tab=Notes');
     assert.equal(page.chartActionUrl('/CaseManagementEntry'), '/carlos/CaseManagementEntry');
 });
 

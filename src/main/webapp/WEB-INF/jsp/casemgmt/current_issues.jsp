@@ -135,7 +135,7 @@
             } else {
             %><button type="button"
                     style="border: 0; padding: 0; background: transparent; font: inherit; text-decoration: underline; cursor: pointer; color: blue"
-                    onclick="document.caseManagementViewForm.hideActiveIssue.value='false';document.caseManagementViewForm.elements.namedItem('method').value='addToDx';document.caseManagementViewForm.issue_code.value='<%=SafeEncode.forJavaScriptAttribute(issue.code)%>';document.caseManagementViewForm.submit(); return false;">+Dx</button>
+                    onclick="document.caseManagementViewForm.hideActiveIssue.value='false';document.caseManagementViewForm.action='${pageContext.request.contextPath}/CaseManagementViewAddToDiseaseRegistry';document.caseManagementViewForm.issue_code.value='<%=SafeEncode.forJavaScriptAttribute(issue.code)%>';document.caseManagementViewForm.submit(); return false;">+Dx</button>
                 <%
                         }
                     }
@@ -146,13 +146,13 @@
 </table>
 <c:if test="${caseManagementViewForm.hideActiveIssue eq 'true'}">
 	<button type="button" style="border: 0; padding: 0; background: transparent; font: inherit; text-decoration: underline; cursor: pointer; color: blue"
-          onclick="document.caseManagementViewForm.hideActiveIssue.value='false';document.caseManagementViewForm.elements.namedItem('method').value='setHideActiveIssues';document.caseManagementViewForm.submit(); return false;">show
+          onclick="document.caseManagementViewForm.hideActiveIssue.value='false';document.caseManagementViewForm.submit(); return false;">show
 	resolved issues</button>
 </c:if>
 <c:choose>
     <c:when test="${caseManagementViewForm.hideActiveIssue ne 'true'}">
 	<button type="button" style="border: 0; padding: 0; background: transparent; font: inherit; text-decoration: underline; cursor: pointer; color: blue"
-          onclick="document.caseManagementViewForm.hideActiveIssue.value='true';document.caseManagementViewForm.elements.namedItem('method').value='setHideActiveIssues';document.caseManagementViewForm.submit(); return false;">hide
+          onclick="document.caseManagementViewForm.hideActiveIssue.value='true';document.caseManagementViewForm.submit(); return false;">hide
 	resolved issues</button>
     </c:when>
 </c:choose>

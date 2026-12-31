@@ -71,11 +71,11 @@ async function workflow(s){
   const mainBase=()=>{const value=readPatientState(sql,patient);delete value.echart;return value;};
   const state=owner=>{const ids=all.filter(lab=>lab.owner===owner).map(lab=>lab.id).filter(Boolean).join(',')||'0';return {clinical:owner===patient?mainBase():readPatientState(sql,owner),messages:sql.rows('SELECT * FROM hl7TextMessage WHERE lab_id IN('+ids+') ORDER BY lab_id'),metadata:sql.rows('SELECT * FROM hl7TextInfo WHERE lab_no IN('+ids+') ORDER BY lab_no'),routing:sql.rows("SELECT * FROM patientLabRouting WHERE lab_type='HL7' AND lab_no IN("+ids+") ORDER BY id"),providers:sql.rows("SELECT * FROM providerLabRouting WHERE lab_type='HL7' AND lab_no IN("+ids+") ORDER BY id")};};
   try{
-    guard=heldClinicalRequests(s,{identity:marker,matches:url=>url.origin===new URL(s.config.baseUrl).origin&&['/oscarMDS/SubmitLab','/lab/CA/ALL/PrintPDF','/encounter/GraphMeasurements'].some(route=>url.pathname.endsWith(route)),select:request=>{
+    guard=heldClinicalRequests(s,{identity:marker,matches:url=>url.origin===new URL(s.config.baseUrl).origin&&['/oscarMDS/SubmitLab','/lab/CA/ALL/PrintPDF','/encounter/GraphMeasurementsLabResults'].some(route=>url.pathname.endsWith(route)),select:request=>{
       const url=new URL(request.url()),body=new URLSearchParams(request.postData()||'');
       if(url.pathname.endsWith('/oscarMDS/SubmitLab')){const lab=all.find(lab=>lab.accession===body.get('accession'));h.assert(request.method()==='POST'&&lab&&body.get('lastname')===lab.marker,'Native lab submission escaped its owned accession/patient');return {kind:'entry',write:true,accession:lab.accession};}
       if(url.pathname.endsWith('/lab/CA/ALL/PrintPDF')){h.assert(request.method()==='POST'&&labs.some(lab=>lab.id===body.get('segmentID')),'Native Print selected another lab');return {kind:'print',write:false,labId:body.get('segmentID')};}
-      h.assert(request.method()==='GET'&&url.searchParams.get('method')==='actualLab'&&url.searchParams.get('demographic_no')===patient&&PANEL.some(test=>test.code===url.searchParams.get('identifier')),'Native Plot escaped its patient/test namespace');return {kind:'plot',write:false,code:url.searchParams.get('identifier')};
+      h.assert(request.method()==='GET'&&url.searchParams.get('demographic_no')===patient&&PANEL.some(test=>test.code===url.searchParams.get('identifier')),'Native Plot escaped its patient/test namespace');return {kind:'plot',write:false,code:url.searchParams.get('identifier')};
     }});s.cleanup(()=>guard.cleanup());await guard.install();
     await s.step('native Create Lab stores literal qualified/qualitative/numeric observations and exact patient/test/time identities',async()=>{
       for(const lab of all){const start=guard.records.length;try{

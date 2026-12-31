@@ -50,7 +50,7 @@
  *   TEST_PIN=2026
  *   GRAPH_DEMOGRAPHIC_NO=1
  *   GRAPH_MEASUREMENT_TYPE=ALT to override the default seeded measurement graph
- *   GRAPH_PATH=/encounter/GraphMeasurements?method=ChartMeds&demographic_no=1&drug=...
+ *   GRAPH_PATH=/encounter/GraphMeasurementsMedications?demographic_no=1&drug=...
  *   CARLOS_LOG_FILE=/path/to/catalina.out
  *   CARLOS_LOG_JOURNAL_UNIT=carlos-emr.service instead of CARLOS_LOG_FILE on Debian installs
  *   ALLOW_NON_LOCAL_BASE_URL=true only when intentionally targeting a non-local test app

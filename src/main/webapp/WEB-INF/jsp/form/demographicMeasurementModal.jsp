@@ -153,7 +153,7 @@
 
         local_jQuery.ajax({
             type: 'POST',
-            url: '<%=request.getContextPath()%>/encounter/MeasurementData?action=getMeasurementsByType&demographicNo=' + demographicNo + '&measurementType=' + measurementType,
+            url: '<%=request.getContextPath()%>/encounter/MeasurementDataByType?demographicNo=' + demographicNo + '&measurementType=' + measurementType,
             async: false,
             dataType: 'json',
             success: function (data) {
@@ -260,7 +260,7 @@
                         // If the user clicks save, complete an ajax call that will save a new measurement record to the database
                         local_jQuery.ajax({
                             type: 'POST',
-                            url: '<%=request.getContextPath()%>/encounter/MeasurementData?action=saveMeasurement&demographicNo=' + demographicNo + '&appointmentNo=' + appointmentNo + '&type=' + measurementType,
+                            url: '<%=request.getContextPath()%>/encounter/MeasurementDataSave?demographicNo=' + demographicNo + '&appointmentNo=' + appointmentNo + '&type=' + measurementType,
                             data: {
                                 value: currentValueInput.value,
                                 instruction: instructionSpan.textContent,

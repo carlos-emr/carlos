@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { withDataset } = require('./lib/dataset-double');
 const {completeEncounterForm} = require('../src/main/webapp/form/form-completion');
 
 const legacySource = fs.readFileSync(path.join(__dirname, '../src/main/webapp/encounter/js/encounter.js'), 'utf8');
@@ -39,7 +40,7 @@ function harness(kind, patient, appointment) {
     encounterConfig: {demographicNo: patient, appointmentNo: appointment,
       urls: {navSections: {forms: '/carlos/encounter/displayForms?hC=917611'}}},
     document: {
-      createElement() { return {setAttribute() {}}; },
+      createElement() { return withDataset({setAttribute() {}}); },
       getElementById(id) { return id === 'reloadDiv' ? reloadField : panels[id]; },
       querySelectorAll() { return [{value: patient}]; },
       querySelector(selector) { return selector === 'textarea[name="caseNote_note"]' ? editor : null; },

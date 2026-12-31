@@ -127,9 +127,15 @@ public final class FormSubmissionGuard {
         PROVIDER_ADD,
         /** {@code encounter/AddService} from Consultation configuration &gt; Add Service. */
         CONSULTATION_SERVICE_ADD,
+        /** {@code encounter/AddSpecialist} from Consultation configuration &gt; Add Specialist. */
+        CONSULTATION_SPECIALIST_ADD,
+        /** {@code encounter/AddInstitution} from Consultation configuration &gt; Add Institution. */
+        CONSULTATION_INSTITUTION_ADD,
+        /** {@code encounter/AddDepartment} from Consultation configuration &gt; Add Department. */
+        CONSULTATION_DEPARTMENT_ADD,
         /**
-         * {@code encounter/RequestConsultation} from the form of a new consultation request (Submit,
-         * Submit And Print Preview, Submit And Fax), bound to the patient.
+         * {@code encounter/RequestConsultationCreate}, {@code …CreateAndPrintPreview} and {@code …CreateAndFax}
+         * from the form of a new consultation request, bound to the patient.
          */
         CONSULTATION_CREATE,
         /** {@code Pregnancy} from the patient-bound Add pregnancy form. */

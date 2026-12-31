@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.casemgmt.web;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
 import io.github.carlos_emr.carlos.PMmodule.model.SecUserRole;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDaoBaseIntegrationTest;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
@@ -44,7 +45,6 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.util.ReflectionTestUtils;
 
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
@@ -59,7 +59,9 @@ import static org.mockito.Mockito.*;
  * @since 2026-10-25
  */
 class CaseManagementViewGroupNoteAccessIntegrationTest extends CaseManagementNoteDaoBaseIntegrationTest {
-    private CaseManagementViewController action;
+    private ChartNotesPageController action;
+    private GroupNoteLoader loader;
+    private SecurityInfoManager security;
     private CaseManagementManager manager;
     private MockHttpServletRequest request;
     private CaseManagementNote note;
@@ -90,9 +92,8 @@ class CaseManagementViewGroupNoteAccessIntegrationTest extends CaseManagementNot
             sysPrefs.persist(new SystemPreferences(SystemPreferences.CLINIC_SETTINGS_KEYS.enable_group_notes.name(), "true"));
             sysPrefs.flush();
         }
-        request = new MockHttpServletRequest("POST", "/CaseManagementView");
+        request = new MockHttpServletRequest("POST", "/CaseManagementViewNote");
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), user);
-        request.setParameter("method", "viewNote");
         request.setParameter("demographicNo", "202");
         request.setParameter("noteId", note.getId().toString());
         request.setParameter("raw", "false");
@@ -102,7 +103,7 @@ class CaseManagementViewGroupNoteAccessIntegrationTest extends CaseManagementNot
         manager = mock(CaseManagementManager.class);
         when(manager.isClientInProgramDomain("999998", "202")).thenReturn(true);
         when(manager.getNote(note.getId().toString())).thenAnswer(call -> caseManagementNoteDAO.getNote(note.getId()));
-        SecurityInfoManager security = mock(SecurityInfoManager.class);
+        security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(eq(user), anyString(), eq("r"), eq("202"))).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(user, 202)).thenReturn(true);
         SecUserRoleDao assignments = mock(SecUserRoleDao.class);
@@ -114,8 +115,12 @@ class CaseManagementViewGroupNoteAccessIntegrationTest extends CaseManagementNot
         Secrole reporter = new Secrole();
         reporter.setRoleName("doctor");
         when(reporters.getRole("1")).thenReturn(reporter);
-        action = newController(CaseManagementViewController.class, manager, security, groups, caseManagementNoteDAO, assignments,
-                reporters);
+        loader = newController(GroupNoteLoader.class, groups, caseManagementNoteDAO, assignments, reporters);
+        action = newController(ChartNotesPageController.class, manager, security, loader);
+    }
+
+    private String expand() throws Exception {
+        return PageRequests.answer(action, "note", security, request, new MockHttpServletResponse());
     }
 
     private List<Object> storedRow() {
@@ -131,16 +136,15 @@ class CaseManagementViewGroupNoteAccessIntegrationTest extends CaseManagementNot
             String reporterRole) throws Exception {
         note.setReporter_caisi_role(reporterRole);
         List<Object> before = storedRow();
-        ArrayList<NoteDisplay> visible = new ArrayList<>();
         try (var displays = mockConstruction(NoteDisplayLocal.class)) {
-            ReflectionTestUtils.invokeMethod(action, "addGroupNotes", user, visible, 202, null);
+            List<NoteDisplay> visible = loader.load(user, 202);
             assertThat(visible).containsExactlyElementsOf(displays.constructed());
             assertThat(visible).hasSize(1);
             verify(displays.constructed().getFirst()).setReadOnly(true);
             verify(displays.constructed().getFirst()).setGroupNote(true);
         }
 
-        assertThat(action.execute(request, new MockHttpServletResponse())).isEqualTo("displayNote");
+        assertThat(expand()).isEqualTo("casemgmt/displayNote");
 
         assertThat(request.getAttribute("noteStr")).isEqualTo(note.getNote());
         assertThat(request.getAttribute("raw")).isEqualTo(false);
@@ -159,7 +163,7 @@ class CaseManagementViewGroupNoteAccessIntegrationTest extends CaseManagementNot
         if ("edit".equals(boundary)) request.setParameter("raw", "true");
         List<Object> before = storedRow();
 
-        assertThatThrownBy(() -> action.execute(request, new MockHttpServletResponse())).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(this::expand).isInstanceOf(SecurityException.class);
 
         assertThat(request.getAttribute("noteStr")).isNull();
         assertThat(storedRow()).isEqualTo(before);

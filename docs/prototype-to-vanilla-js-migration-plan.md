@@ -814,7 +814,7 @@ This ensures consistent behavior across all browser versions and configurations.
 ### Server-Side AJAX Detection Methods
 
 Beyond the three HTTP header-based filters above, several controllers use **query/form parameters** to detect AJAX requests:
-- `EctMeasurementsController` — checks `request.getParameter("ajax")` to return different JSP results
+- `MeasurementEntryController` — checks `request.getParameter("ajax")` to return different JSP results
 - `EctSaveEncounterController` — checks `submitMethod=ajax` parameter
 - `CaseManagementEntryController` — checks `ajax` parameter, returns `"issueList_ajax"` result
 - `CreateHl7LabLabelController` — checks `ajaxcall` parameter, besides the header
@@ -855,7 +855,7 @@ fetch(url, {
 
 **The handlers that Prototype calls reach read request parameters** — none of them parses the request body directly (no `getInputStream()` or `getReader()` usage). This means the `Content-Type: application/x-www-form-urlencoded` requirement is absolute. Switching to `application/json` bodies would silently break ALL parameter reads.
 
-**Handlers that answer JSON set the content type `application/json`**, so callers can use `response.json()`: `DocumentPreviewController`, `ConsultationClinicalDataController`, `EctConsultationFormRequestController`, `DmsInboxManageController`, `isNoteEdited()` of `CaseManagementEntryController` and `listNotes()` of `CaseManagementViewController`.
+**Handlers that answer JSON set the content type `application/json`**, so callers can use `response.json()`: `DocumentPreviewController`, `ConsultationClinicalDataController`, `ConsultationPrintPreviewController`, `DmsInboxManageController`, `isNoteEdited()` of `CaseManagementEntryController`, and `ChartNotesPageController` and `CppBoxController` for the text of one note and for the CPP boxes in one answer.
 
 ### JSP Fragments with Inline Scripts (`evalScripts: true` Critical)
 

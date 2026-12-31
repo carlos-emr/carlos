@@ -31,10 +31,10 @@ test('raw seed proof cannot substitute missing/duplicate rows or the text NULL f
 });
 
 const identity = { baseUrl: new URL('https://127.0.0.1/carlos'), patient: '101', noteId: '52', token: 'actual-owned-token' };
-function request({ path = '/carlos/CaseManagementView', origin = 'https://127.0.0.1',
+function request({ path = '/carlos/CaseManagementViewNote', origin = 'https://127.0.0.1',
   method = 'POST', context = identity.token, fields = {} } = {}) {
   return { method: () => method, url: () => `${origin}${path}?chartContext=${context}`,
-    postData: () => new URLSearchParams({ method: 'viewNote', raw: 'false', noteId: '52', demographicNo: '101', ...fields }).toString() };
+    postData: () => new URLSearchParams({ raw: 'false', noteId: '52', demographicNo: '101', ...fields }).toString() };
 }
 
 test('the exact native fullView POST retains recipient, owner note and captured context', () => {
@@ -46,7 +46,7 @@ for (const [name, options] of [
   ['conflicting patient alias', { fields: { demographic_no: '202' } }],
   ['wrong note', { fields: { noteId: '53' } }],
   ['editor request', { fields: { raw: 'true' } }],
-  ['another action', { fields: { method: 'edit' } }],
+  ['another operation of the chart', { path: '/carlos/CaseManagementViewNotesPage' }],
   ['another captured chart', { context: 'foreign-token' }],
   ['another origin', { origin: 'https://example.invalid' }],
   ['another route', { path: '/carlos/OtherView' }],

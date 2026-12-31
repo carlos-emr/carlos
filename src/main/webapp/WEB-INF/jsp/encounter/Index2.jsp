@@ -31,10 +31,8 @@
 
 <%--
     Encounter Page (Index2.jsp)
-    The e-chart encounter view for patient clinical notes.
-
-    Data is prepared by EctIncomingEncounterController.setEncounterAttributes()
-    and rendered via JSTL/EL with OWASP encoding. Layout uses Bootstrap 5.
+    The door to the chart: checks the patient of the request and the rights for the chart, records
+    that the chart was read, and sends the window to the chart page with this encounter's values.
 
     @since 2001 (original), restructured 2026-02-20
 --%>

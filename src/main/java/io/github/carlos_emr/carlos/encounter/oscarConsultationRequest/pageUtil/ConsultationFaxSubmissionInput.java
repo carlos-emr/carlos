@@ -39,7 +39,6 @@ import java.util.Objects;
  * @param demographicNo         String trimmed patient demographic identifier
  * @param faxRecipientFragments List of JSON copy-to recipient fragments from {@code faxRecipients}
  * @param from                  String trimmed sender display name
- * @param method                String trimmed requested dispatch method
  * @param nativeCopies          List of native structured {@link FaxRecipient} copies
  * @param note                  String raw cover-page note text
  * @param recipient             String trimmed primary recipient display name
@@ -57,7 +56,6 @@ public record ConsultationFaxSubmissionInput(
         String demographicNo,
         List<String> faxRecipientFragments,
         String from,
-        String method,
         List<FaxRecipient> nativeCopies,
         String note,
         String recipient,
@@ -97,7 +95,6 @@ public record ConsultationFaxSubmissionInput(
                 : Arrays.stream(rawFragments).filter(Objects::nonNull).toList();
 
         String from = trimmed(request.getParameter("from"));
-        String method = trimmed(request.getParameter("method"));
 
         List<FaxRecipient> extractedCopies = FaxCoverForm.nativeCopies(request);
         List<FaxRecipient> nativeCopies = extractedCopies == null ? List.of() : List.copyOf(extractedCopies);
@@ -120,7 +117,6 @@ public record ConsultationFaxSubmissionInput(
                 demographicNo,
                 faxRecipientFragments,
                 from,
-                method,
                 nativeCopies,
                 note,
                 recipient,

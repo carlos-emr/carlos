@@ -42,18 +42,27 @@ import java.util.Map;
 import java.util.function.BiFunction;
 import java.util.stream.Stream;
 
+import jakarta.persistence.LockModeType;
 import jakarta.persistence.Query;
 import jakarta.persistence.criteria.Predicate;
 
 import org.apache.commons.lang3.StringUtils;
 import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 @Repository
 public class ProfessionalSpecialistDaoImpl extends AbstractDaoImpl<ProfessionalSpecialist> implements ProfessionalSpecialistDao {
 
     public ProfessionalSpecialistDaoImpl() {
         super(ProfessionalSpecialist.class);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public ProfessionalSpecialist findForUpdate(int id) {
+        return entityManager.find(ProfessionalSpecialist.class, id, LockModeType.PESSIMISTIC_WRITE);
     }
 
     /** {@inheritDoc} */

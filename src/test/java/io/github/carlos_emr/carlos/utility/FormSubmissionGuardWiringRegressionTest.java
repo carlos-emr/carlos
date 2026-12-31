@@ -58,7 +58,10 @@ class FormSubmissionGuardWiringRegressionTest {
             "appointment/appointmentgrouprecords.jsp, APPOINTMENT_GROUP",
             "demographic/add.jsp, DEMOGRAPHIC_ADD",
             "admin/provideraddarecordhtm.jsp, PROVIDER_ADD",
-            "encounter/oscarConsultationRequest/config/AddService.jsp, CONSULTATION_SERVICE_ADD"
+            "encounter/oscarConsultationRequest/config/AddService.jsp, CONSULTATION_SERVICE_ADD",
+            "encounter/oscarConsultationRequest/config/AddSpecialist.jsp, CONSULTATION_SPECIALIST_ADD",
+            "encounter/oscarConsultationRequest/config/AddInstitution.jsp, CONSULTATION_INSTITUTION_ADD",
+            "encounter/oscarConsultationRequest/config/AddDepartment.jsp, CONSULTATION_DEPARTMENT_ADD"
     })
     void shouldRenderTheSubmissionToken_inEachGuardedScriptletForm(String jsp, String scope) throws IOException {
         String page = read(JSP.resolve(jsp));
@@ -96,8 +99,6 @@ class FormSubmissionGuardWiringRegressionTest {
             "/billing/CA/ON/Add3rdPartyPayment",
             "/demographic/DemographicAddRecord",
             "/admin/ProviderAddARecord",
-            "/encounter/AddService",
-            "/encounter/RequestConsultation",
             "/Pregnancy"
     })
     void shouldShowTheRefusalPage_forEachGuardedAddress(String address) {

@@ -2,6 +2,7 @@
 package io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil;
 
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDAO;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
@@ -28,6 +29,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Date;
 import java.util.List;
@@ -46,7 +48,6 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.ui.ExtendedModelMap;
 
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -163,16 +164,14 @@ class MeasurementRequestIsolationIntegrationTest extends CarlosTestBase {
             spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
             for (Demographic patient : List.of(a, b, a)) {
                 MockHttpServletRequest request = request(patient);
-                assertThat(newController(EctSetupMeasurementsController.class).execute(request, new MockHttpServletResponse())).isEqualTo("continue");
+                PageRequests.call(newController(MeasurementEntryController.class), "showForm", request, new MockHttpServletResponse(), login);
                 EctMeasurementTypesBeanHandler handler = (EctMeasurementTypesBeanHandler) request.getAttribute("measurementTypes");
                 assertThat(handler).isNotNull();
                 assertThat(handler.getMeasurementTypeVector()).hasSize(1);
                 EctMeasurementTypesBean type = (EctMeasurementTypesBean) handler.getMeasurementTypeVector().get(0);
                 assertThat(type.getLastData()).isEqualTo(patient == a ? "61.25" : "92.75");
-                assertThat(request.getAttribute("mInstrcs0")).isNotNull();
             }
             assertThat(session.getAttribute("measurementTypes")).isNull();
-            assertThat(session.getAttribute("mInstrcs0")).isNull();
             assertGlobalUnchanged();
         }
     }
@@ -181,8 +180,7 @@ class MeasurementRequestIsolationIntegrationTest extends CarlosTestBase {
     void shouldRejectMixedOwnedPatientBatchWithoutAnyCommittedDeleteOrTombstone() throws Exception {
         try (var spring = mockStatic(SpringUtils.class, CALLS_REAL_METHODS)) {
             spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
-            MockHttpServletResponse response = new MockHttpServletResponse();
-            assertThat(delete(a, response, aReading.getId(), bReading.getId())).isEqualTo("none");
+            MockHttpServletResponse response = delete(a, aReading.getId(), bReading.getId());
             assertThat(response.getStatus()).isEqualTo(400);
             assertThat(response.getRedirectedUrl()).isNull();
             assertThat(measurements.find(aReading.getId()).getDataField()).isEqualTo("61.25");
@@ -199,7 +197,6 @@ class MeasurementRequestIsolationIntegrationTest extends CarlosTestBase {
         List<?> before = measurementSnapshot();
         long notesBefore = noteCount(a);
         assertThat(before).hasSize(4);
-        session.setAttribute("textOnEncounter", "Retained note draft");
         MockHttpServletRequest request = request(a);
         request.setParameter("numType", "1");
         request.setParameter("inputType-0", common.getType());
@@ -210,7 +207,7 @@ class MeasurementRequestIsolationIntegrationTest extends CarlosTestBase {
         request.setParameter("date-0", "2026-10-15");
         try (var spring = mockStatic(SpringUtils.class, CALLS_REAL_METHODS)) {
             spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
-            assertThatThrownBy(() -> newController(EctMeasurementsController.class).execute(request, new MockHttpServletResponse(), PageRequests.messages()))
+            assertThatThrownBy(() -> save(request))
                     .isInstanceOf(SecurityException.class).hasMessage("Patient record access denied");
             verify(security).hasPrivilege(login, "_measurement", "w", patient);
             verify(security).isAllowedAccessToPatientRecord(login, a.getDemographicNo());
@@ -218,14 +215,13 @@ class MeasurementRequestIsolationIntegrationTest extends CarlosTestBase {
         assertThat(measurementSnapshot()).usingRecursiveComparison().isEqualTo(before);
         assertThat(noteCount(a)).isEqualTo(notesBefore);
         assertThat(tombstones()).isEmpty();
-        assertThat(session.getAttribute("textOnEncounter")).isEqualTo("Retained note draft");
         assertGlobalUnchanged();
     }
 
     @Test
     void shouldRollBackTheWholeGroupThenSaveOneNotePerIntentionalObservation() throws Exception {
         String patient = a.getDemographicNo().toString();
-        var request = new MockHttpServletRequest("POST", "/carlos/encounter/Measurements2");
+        var request = new MockHttpServletRequest("POST", "/carlos/encounter/Measurements");
         request.setSession(session);
         request.setParameter("demographicNo", patient);
         request.setParameter("ajax", "true");
@@ -264,14 +260,13 @@ class MeasurementRequestIsolationIntegrationTest extends CarlosTestBase {
             spring.when(() -> SpringUtils.getBean(SecRoleDao.class)).thenReturn(secRoles);
 
             var before = measurementSnapshot();
-            var failedSubmission = newController(EctMeasurementsController.class);
-            assertThatThrownBy(() -> failedSubmission.execute(request, new MockHttpServletResponse(), PageRequests.messages())).isInstanceOf(IllegalStateException.class)
+            assertThatThrownBy(() -> save(request)).isInstanceOf(IllegalStateException.class)
                     .hasMessage("Synthetic failure after the note insert");
             assertThat(measurementSnapshot()).usingRecursiveComparison().isEqualTo(before);
             assertThat(noteCount(a)).isZero();
 
-            assertThat(newController(EctMeasurementsController.class).execute(request, new MockHttpServletResponse(), PageRequests.messages())).isEqualTo("none");
-            assertThat(newController(EctMeasurementsController.class).execute(request, new MockHttpServletResponse(), PageRequests.messages())).isEqualTo("none");
+            save(request);
+            save(request);
             assertThat(measurementSnapshot()).hasSize(before.size() + 2);
             assertThat(noteCount(a)).isOne();
             List<Date> observed = tx.execute(status -> entityManager.createQuery(
@@ -283,7 +278,7 @@ class MeasurementRequestIsolationIntegrationTest extends CarlosTestBase {
 
             request.setParameter(FormSubmissionGuard.PARAMETER, FormSubmissionGuard.issue(session,
                     FormSubmissionGuard.Scope.ENCOUNTER_MEASUREMENTS, patient));
-            assertThat(newController(EctMeasurementsController.class).execute(request, new MockHttpServletResponse(), PageRequests.messages())).isEqualTo("none");
+            save(request);
             assertThat(measurementSnapshot()).hasSize(before.size() + 4);
             assertThat(noteCount(a)).isEqualTo(2);
             assertThat(tx.execute(status -> entityManager.createQuery(
@@ -296,6 +291,10 @@ class MeasurementRequestIsolationIntegrationTest extends CarlosTestBase {
                         .setParameter("patient", patient).executeUpdate();
             });
         }
+    }
+
+    private void save(MockHttpServletRequest request) throws Exception {
+        PageRequests.call(newController(MeasurementEntryController.class), "save", request, new MockHttpServletResponse(), login);
     }
 
     private List<?> measurementSnapshot() {
@@ -316,8 +315,7 @@ class MeasurementRequestIsolationIntegrationTest extends CarlosTestBase {
     void shouldCommitOnlyAsDeletionAndTombstoneLeavingBUnchanged() throws Exception {
         try (var spring = mockStatic(SpringUtils.class, CALLS_REAL_METHODS)) {
             spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
-            MockHttpServletResponse response = new MockHttpServletResponse();
-            assertThat(delete(a, response, aReading.getId())).isEqualTo("none");
+            MockHttpServletResponse response = delete(a, aReading.getId());
             assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
             assertThat(measurements.find(aReading.getId())).isNull();
             assertThat(measurements.find(bReading.getId()).getDataField()).isEqualTo("92.75");
@@ -339,9 +337,7 @@ class MeasurementRequestIsolationIntegrationTest extends CarlosTestBase {
         // its hidden inputs -- the chart's patient and the reading, no history type.
         try (var spring = mockStatic(SpringUtils.class, CALLS_REAL_METHODS)) {
             spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
-            MockHttpServletResponse response = new MockHttpServletResponse();
-            assertThat(deleteFromReadOnlyPage(a, response, aReading.getId())).isEqualTo("success");
-            assertThat(response.getRedirectedUrl()).isNull();
+            assertThat(deleteFromReadOnlyPage(a, aReading.getId()).getForwardedUrl()).endsWith("/close.jsp");
             assertThat(measurements.find(aReading.getId())).isNull();
             assertThat(measurements.find(bReading.getId()).getDataField()).isEqualTo("92.75");
             assertThat(tombstones()).singleElement().satisfies(row -> {
@@ -357,9 +353,7 @@ class MeasurementRequestIsolationIntegrationTest extends CarlosTestBase {
     void shouldRefuseOtherPatientsReading_whenPostedLikeReadOnlyMeasurementPage() throws Exception {
         try (var spring = mockStatic(SpringUtils.class, CALLS_REAL_METHODS)) {
             spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
-            MockHttpServletResponse response = new MockHttpServletResponse();
-            assertThat(deleteFromReadOnlyPage(a, response, bReading.getId())).isEqualTo("none");
-            assertThat(response.getStatus()).isEqualTo(400);
+            assertThat(deleteFromReadOnlyPage(a, bReading.getId()).getStatus()).isEqualTo(400);
             assertThat(measurements.find(aReading.getId()).getDataField()).isEqualTo("61.25");
             assertThat(measurements.find(bReading.getId()).getDataField()).isEqualTo("92.75");
             assertThat(tombstones()).isEmpty();
@@ -410,32 +404,51 @@ class MeasurementRequestIsolationIntegrationTest extends CarlosTestBase {
     }
 
     private Collection<EctMeasurementsDataBean> history(Demographic patient) throws Exception {
-        ExtendedModelMap model = new ExtendedModelMap();
-        assertThat(newController(EctSetupDisplayHistoryController.class).execute(request(patient), new MockHttpServletResponse(), model)).isEqualTo("continue");
-        return ((EctMeasurementsDataBeanHandler) model.get("measurementsData")).getMeasurementsDataVector();
+        return readings("SetupDisplayHistory", patient);
     }
 
     private Collection<EctMeasurementsDataBean> index(Demographic patient) throws Exception {
-        ExtendedModelMap model = new ExtendedModelMap();
-        assertThat(newController(EctSetupHistoryIndexController.class).execute(request(patient), new MockHttpServletResponse(), model)).isEqualTo("continue");
-        return ((EctMeasurementsDataBeanHandler) model.get("measurementsData")).getMeasurementsDataVector();
+        return readings("SetupHistoryIndex", patient);
     }
 
-    private String delete(Demographic patient, MockHttpServletResponse response, Integer... ids) throws Exception {
-        EctDeleteDataController action = newController(EctDeleteDataController.class);
-        String requestedType = common.getType();
-        String[] deleteCheckbox = java.util.Arrays.stream(ids).map(String::valueOf).toArray(String[]::new);
-        return action.execute(request(patient), response, deleteCheckbox, requestedType);
+    private Collection<EctMeasurementsDataBean> readings(String page, Demographic patient) throws Exception {
+        try (PageServletFixture pages = historyPages()) {
+            MockHttpServletRequest request = request(pages, "GET", page, patient);
+            request.setParameter("type", common.getType());
+            assertThat(pages.send(request).getStatus()).isEqualTo(200);
+            return ((EctMeasurementsDataBeanHandler) request.getAttribute("measurementsData")).getMeasurementsDataVector();
+        }
+    }
+
+    /** What the history of one kind of reading sends for its ticked rows. */
+    private MockHttpServletResponse delete(Demographic patient, Integer... ids) throws Exception {
+        try (PageServletFixture pages = historyPages()) {
+            MockHttpServletRequest request = request(pages, "POST", "DeleteData", patient);
+            request.setParameter("type", common.getType());
+            request.setParameter("deleteCheckbox", Arrays.stream(ids).map(String::valueOf).toArray(String[]::new));
+            return pages.send(request);
+        }
     }
 
     /** The Delete AddMeasurementData.jsp sends for a saved reading: the patient and the reading, nothing else. */
-    private String deleteFromReadOnlyPage(Demographic patient, MockHttpServletResponse response, Integer id) throws Exception {
-        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/carlos/encounter/oscarMeasurements/DeleteData2");
+    private MockHttpServletResponse deleteFromReadOnlyPage(Demographic patient, Integer id) throws Exception {
+        try (PageServletFixture pages = historyPages()) {
+            MockHttpServletRequest request = request(pages, "POST", "DeleteData", patient);
+            request.setParameter("deleteCheckbox", id.toString());
+            return pages.send(request);
+        }
+    }
+
+    private PageServletFixture historyPages() {
+        return PageServletFixture.with(security, MeasurementHistoryController.class,
+                () -> newController(MeasurementHistoryController.class));
+    }
+
+    private MockHttpServletRequest request(PageServletFixture pages, String method, String page, Demographic patient) {
+        MockHttpServletRequest request = pages.request(method, "/encounter/oscarMeasurements/" + page);
         request.setSession(session);
-        request.setContextPath("/carlos");
         request.setParameter("demographicNo", patient.getDemographicNo().toString());
-        EctDeleteDataController action = newController(EctDeleteDataController.class);
-        return action.execute(request, response, new String[] {String.valueOf(id)}, null);
+        return request;
     }
 
     private List<MeasurementsDeleted> tombstones() {

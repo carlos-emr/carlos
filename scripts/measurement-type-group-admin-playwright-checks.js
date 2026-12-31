@@ -48,8 +48,7 @@ function consumeUnloadBeacons(recorder, mark) {
 }
 
 // Arms a wait for the popup's next document whose path ends with `route`, runs the
-// click, then waits for that document. Auto-submitting intermediate pages
-// (Process*MeasurementGroupAction) are skipped by the predicate.
+// click, then waits for that document, also behind a redirect.
 async function landOn(page, route, act) {
   const landed = page.waitForEvent('framenavigated', {
     timeout: 20000,
@@ -183,7 +182,7 @@ async function workflow(s) {
 
   await s.step('Modify Measurement Style opens the owned group without changing it', async () => {
     const popup = await open('Edit Measurement Group', 'measurement-group-style');
-    await landOn(popup, 'SelectMeasurementGroup', async () => (await selectGroup(popup, seededGroup, 'Modify Measurement Style')).click());
+    await landOn(popup, 'SelectMeasurementGroupStyle', async () => (await selectGroup(popup, seededGroup, 'Modify Measurement Style')).click());
     h.assert(await popup.locator('input[name="groupName"]').inputValue() === seededGroup, 'The style editor opened another group');
     h.assert(styles(seededGroup) === '1' && members(seededGroup).length === 1, 'Opening the style editor changed the group');
     await popup.close();
@@ -192,7 +191,7 @@ async function workflow(s) {
   await s.step('Delete in Edit Measurement Group removes the group after one confirmation', async () => {
     const popup = await open('Edit Measurement Group', 'delete-measurement-group');
     const button = await selectGroup(popup, seededGroup, 'Delete');
-    const dialogs = await h.withExpectedDialogs(popup, () => landOn(popup, 'SelectMeasurementGroup', () => button.click()));
+    const dialogs = await h.withExpectedDialogs(popup, () => landOn(popup, 'SetupGroupList', () => button.click()));
     h.assert(dialogs.length === 1 && dialogs[0].type === 'confirm'
       && dialogs[0].text === `Are you sure you want to delete ${seededGroup} group?`, 'Group delete did not ask exactly once');
     h.assert(styles(seededGroup) === '0' && members(seededGroup).length === 0, 'The deleted group still has rows');
@@ -208,8 +207,7 @@ async function workflow(s) {
     await popup.close();
   });
 
-  // Every step from here needs an Add form or a Process*MeasurementGroupAction page; before
-  // #3335 each of those links answered 405.
+  // Every step from here needs an Add form; before #3335 each of those links answered 405.
   await s.step('Add Measurement Type saves the new type with its validation rule', async () => {
     const popup = await open('Add Measurement Type', 'add-measurement-type');
     await popup.locator('#type').fill(created.type.toLowerCase());

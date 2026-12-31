@@ -26,196 +26,115 @@
  * https://github.com/carlos-emr/carlos
  * CARLOS has no affiliation with OSCAR or McMaster University.
  */
-
-
-/*
- * To change this template, choose Tools | Templates
- * and open the template in the editor.
- */
-
 package io.github.carlos_emr.carlos.decisionSupport.web;
 
-import java.util.ArrayList;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.decisionSupport.model.DSGuideline;
+import io.github.carlos_emr.carlos.decisionSupport.model.DecisionSupportException;
+import io.github.carlos_emr.carlos.decisionSupport.service.DSService;
+import io.github.carlos_emr.carlos.managers.DemographicManager;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.server.ResponseStatusException;
+
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
-
-import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
-import io.github.carlos_emr.carlos.commn.model.Demographic;
-import io.github.carlos_emr.carlos.decisionSupport.model.DSCondition;
-import io.github.carlos_emr.carlos.decisionSupport.model.DSConsequence;
-import io.github.carlos_emr.carlos.decisionSupport.model.DSDemographicAccess;
-import io.github.carlos_emr.carlos.decisionSupport.model.DSGuideline;
-import io.github.carlos_emr.carlos.decisionSupport.model.DSGuidelineFactory;
-import io.github.carlos_emr.carlos.decisionSupport.model.DecisionSupportException;
-import io.github.carlos_emr.carlos.decisionSupport.service.DSService;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
-
-import io.github.carlos_emr.carlos.demographic.data.DemographicData;
-
 /**
- * @author apavel
+ * Shows the decision support guidelines of a provider and, when a patient is named, what they say about that patient.
  */
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-
-@PageController
-public class DSGuidelineController extends PageSupport {
+@Controller
+@RequiresPrivilege("_demographic")
+public class DSGuidelineController {
     private final SecurityInfoManager securityInfoManager;
-
     private final DSService dsService;
+    private final DemographicManager demographicManager;
+    private final GuidelineConditionLoader conditions;
 
-    public DSGuidelineController(SecurityInfoManager securityInfoManager, DSService dsService) {
-
+    public DSGuidelineController(SecurityInfoManager securityInfoManager, DSService dsService,
+            DemographicManager demographicManager, GuidelineConditionLoader conditions) {
         this.securityInfoManager = securityInfoManager;
         this.dsService = dsService;
+        this.demographicManager = demographicManager;
+        this.conditions = conditions;
     }
 
-
-    @GetOrPostMapping("/encounter/decisionSupport/guidelineAction")
-    @RequiresPrivilege("_demographic")
-    @Outcome(name = "guidelineList", view = "/WEB-INF/jsp/encounter/decisionSupport/guidelineList.jsp")
-    @Outcome(name = "guidelineDetail", view = "/WEB-INF/jsp/encounter/decisionSupport/guidelineDetail.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        // The views require chart access; check it before evaluating any patient rules.
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_eChart", "r", null)) {
-            throw new SecurityException("missing required sec object (_eChart)");
-        }
-
-        String patient = request.getParameter("demographic_no");
-        if (patient != null && !patient.isBlank()) {
-            PatientRecordAccess.require(securityInfoManager, loggedInInfo, patient, "_demographic", "r");
-            PatientRecordAccess.require(securityInfoManager, loggedInInfo, patient, "_eChart", "r");
-        }
-        if ("detail".equals(request.getParameter("method"))) {
-            return detail(request, response);
-        }
-        return list(request);
-    }
-
-    public String list(HttpServletRequest request) throws DecisionSupportException {
-        String providerNo = request.getParameter("provider_no");
-        List<DSGuideline> providerGuidelines = new ArrayList<DSGuideline>();
-        if (providerNo != null)
-            providerGuidelines = dsService.getDsGuidelinesByProvider(providerNo);
-        request.setAttribute("guidelines", providerGuidelines);
-        String demographicNo = request.getParameter("demographic_no");
-        Map<Integer, Boolean> guidelineResults = new LinkedHashMap<>();
-        if (demographicNo != null && !demographicNo.isBlank()) {
-            LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-            for (DSGuideline guideline : providerGuidelines) {
-                guidelineResults.put(guideline.getId(), guideline.evaluateBoolean(loggedInInfo, demographicNo));
+    @GetMapping("/encounter/decisionSupport/guidelineList")
+    public String list(@RequestParam(name = "provider_no", required = false) String providerNo,
+            @RequestParam(name = "demographic_no", required = false) String demographicNo, LoggedInInfo user, Model model)
+            throws DecisionSupportException {
+        String patient = patient(demographicNo, user);
+        List<DSGuideline> guidelines = providerNo == null ? List.of() : dsService.getDsGuidelinesByProvider(providerNo);
+        Map<Integer, Boolean> results = new LinkedHashMap<>();
+        if (patient != null) {
+            for (DSGuideline guideline : guidelines) {
+                results.put(guideline.getId(), guideline.evaluateBoolean(user, patient));
             }
         }
-        request.setAttribute("guidelineResults", guidelineResults);
-        return "guidelineList";
+        model.addAttribute("guidelines", guidelines);
+        model.addAttribute("guidelineResults", results);
+        return "encounter/decisionSupport/guidelineList";
     }
 
-    public String detail(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        String guidelineId = request.getParameter("guidelineId");
-        String demographicNo = request.getParameter("demographic_no");
-        if (guidelineId == null) {
-            response.getWriter().println("guidelineId cannot be null");
-            return null;
+    @GetMapping("/encounter/decisionSupport/guidelineDetail")
+    public String detail(@RequestParam int guidelineId,
+            @RequestParam(name = "demographic_no", required = false) String demographicNo, LoggedInInfo user, Model model)
+            throws DecisionSupportException {
+        String patient = patient(demographicNo, user);
+        DSGuideline guideline = dsService.findGuideline(guidelineId);
+        if (guideline == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         }
-        DSGuidelineFactory factory = new DSGuidelineFactory();
-        DSGuideline dsGuideline = dsService.findGuideline(Integer.parseInt(guidelineId));
-        if (demographicNo == null || demographicNo.isBlank()) { //if just viewing details about guideline.
-            request.setAttribute("guideline", dsGuideline);
-            List<DSCondition> dsConditions = dsGuideline.getConditions();
-            List<ConditionResult> conditionResults = new ArrayList<ConditionResult>();
-            for (DSCondition dsCondition : dsConditions) {
-                conditionResults.add(new ConditionResult(dsCondition, null, null));
+        if (patient == null) {
+            model.addAttribute("conditionResults", conditions.load(guideline));
+        } else {
+            Demographic chart = demographicManager.getDemographic(user, patient);
+            if (chart == null) {
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND);
             }
-            request.setAttribute("conditionResults", conditionResults);
-            return "guidelineDetail";
+            model.addAttribute("patientName", chart.getFirstName() + " " + chart.getLastName());
+            model.addAttribute("consequences", guideline.evaluate(user, patient));
+            model.addAttribute("conditionResults", conditions.evaluate(guideline, user, patient));
         }
-        List<DSCondition> dsConditions = dsGuideline.getConditions();
-        List<ConditionResult> conditionResults = new ArrayList<ConditionResult>();
-        for (DSCondition dsCondition : dsConditions) { //if viewing details about guideline in regards to patient
-            DSGuideline testGuideline = factory.createBlankGuideline();
-            //BeanUtils.copyProperties(dsCondition, testGuideline);
-            ArrayList<DSCondition> testCondition = new ArrayList<DSCondition>();
-            testCondition.add(dsCondition);
-            testGuideline.setConditions(testCondition);
-            testGuideline.setConsequences(new ArrayList<DSConsequence>());
-            testGuideline.setTitle(dsGuideline.getTitle());
-            testGuideline.setParsed(true); //supress parsing of xml, othewrise would overwrite the condition
-            boolean result = testGuideline.evaluateBoolean(loggedInInfo, demographicNo);
-            DSDemographicAccess demographicAccess = new DSDemographicAccess(loggedInInfo, demographicNo);
-            String actualValues = demographicAccess.getDemogrpahicValues(dsCondition.getConditionType());
-            conditionResults.add(new ConditionResult(dsCondition, result, actualValues));
-        }
-        DemographicData demographicData = new DemographicData();
-        Demographic demographic = demographicData.getDemographic(LoggedInInfo.getLoggedInInfoFromSession(request), demographicNo);
-
-        request.setAttribute("patientName", demographic.getFirstName() + " " + demographic.getLastName());
-        request.setAttribute("guideline", dsGuideline);
-        request.setAttribute("consequences", dsGuideline.evaluate(loggedInInfo, demographicNo));
-        request.setAttribute("conditionResults", conditionResults);
-        request.setAttribute("demographicAccess", new DSDemographicAccess(loggedInInfo, demographicNo));
-        return "guidelineDetail";
-
+        model.addAttribute("guideline", guideline);
+        return "encounter/decisionSupport/guidelineDetail";
     }
 
     /**
-     * One row of the guideline detail view: a condition, its result for the patient and the
-     * patient values shown beside it.
+     * The address in the answers of the REST services {@code RecordUxService} ({@code list}) and
+     * {@code DecisionSupportSummary} ({@code detail}).
      */
-    public class ConditionResult {
-        DSCondition condition;
-        Boolean result;
-        String actualValues;
+    @GetMapping("/encounter/decisionSupport/guidelineAction")
+    public String published(@RequestParam String method) {
+        return switch (method) {
+            case "list" -> "forward:/encounter/decisionSupport/guidelineList";
+            case "detail" -> "forward:/encounter/decisionSupport/guidelineDetail";
+            default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        };
+    }
 
-        public ConditionResult(DSCondition condition, Boolean result, String actualValues) {
-            this.condition = condition;
-            this.result = result;
-            this.actualValues = actualValues;
+    /** The patient that the rules are asked about, whose chart the user may read, or null for the guidelines alone. */
+    private String patient(String demographicNo, LoggedInInfo user) {
+        if (!securityInfoManager.hasPrivilege(user, "_eChart", SecurityInfoManager.READ, null)) {
+            throw new SecurityException("missing required sec object (_eChart)");
         }
-
-        /**
-         * Whether the view lists patient values for this condition's module. When it does not,
-         * the view says so instead of reporting a missing value as an error (#6328).
-         *
-         * @return {@code true} when the condition's module has displayable patient values
-         */
-        public boolean isValuesShown() {
-            DSDemographicAccess.Module module = condition == null ? null : condition.getConditionType();
-            return module != null && module.displaysPatientValues();
+        if (demographicNo == null || demographicNo.isBlank()) {
+            return null;
         }
-
-        public void setCondition(DSCondition condition) {
-            this.condition = condition;
+        String patient = PatientRecordAccess.canonicalizePositiveDemographicNo(demographicNo);
+        if (patient == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         }
-
-        public DSCondition getCondition() {
-            return this.condition;
-        }
-
-        public void setResult(Boolean result) {
-            this.result = result;
-        }
-
-        public Boolean getResult() {
-            return this.result;
-        }
-
-        public void setActualValues(String actualValues) {
-            this.actualValues = actualValues;
-        }
-
-        public String getActualValues() {
-            return this.actualValues;
-        }
+        PatientRecordAccess.require(securityInfoManager, user, patient, "_demographic", SecurityInfoManager.READ);
+        PatientRecordAccess.require(securityInfoManager, user, patient, "_eChart", SecurityInfoManager.READ);
+        return patient;
     }
 }

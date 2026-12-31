@@ -102,7 +102,7 @@ async function visit({ p, base, sql }, t) {
     const submit = async () => {
       const [response] = await Promise.all([
         entry.waitForResponse(
-          (r) => r.request().method() === 'POST' && r.url().includes('/encounter/Measurements2?ajax=true')
+          (r) => r.request().method() === 'POST' && r.url().includes('/encounter/Measurements?ajax=true')
         ),
         entry.locator('#saveMeasurement').click(),
       ]);

@@ -146,11 +146,11 @@ test('the empty-team placeholder or no selection is refused before submit (#6202
   const placeholder = [{value: '', disabled: true}];
   placeholder.selectedIndex = 0;
   f.form.specialist.options = placeholder;
-  assert.equal(f.context.checkForm('Submit Consultation Request', 'EctConsultationFormRequest2Form'), false);
+  assert.equal(f.context.checkForm('/encounter/RequestConsultationCreate'), false);
   const none = [{value: '41', disabled: false}];
   none.selectedIndex = -1;
   f.form.specialist.options = none;
-  assert.equal(f.context.checkForm('Update Consultation Request', 'EctConsultationFormRequest2Form'), false);
+  assert.equal(f.context.checkForm('/encounter/RequestConsultationUpdate'), false);
   assert.deepEqual(f.alerts, Array(2).fill(
     'Please select a Consultant. Or add a Consultant using edit Health Care Team.'));
 });

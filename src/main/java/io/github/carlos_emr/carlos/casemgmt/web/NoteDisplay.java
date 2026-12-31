@@ -30,39 +30,23 @@ package io.github.carlos_emr.carlos.casemgmt.web;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Date;
+import java.util.function.Function;
 
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNoteLink;
 
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 
 public interface NoteDisplay {
-    public static Comparator<NoteDisplay> noteProviderComparator = new Comparator<NoteDisplay>() {
-        public int compare(NoteDisplay note1, NoteDisplay note2) {
-            if (note1 == null || note2 == null) {
-                return 0;
-            }
+    public static Comparator<NoteDisplay> noteProviderComparator = byText(NoteDisplay::getProviderName);
 
-            return note1.getProviderName().compareTo(note2.getProviderName());
-        }
-    };
+    public static Comparator<NoteDisplay> noteProgramComparator = byText(NoteDisplay::getProgramName);
 
-    public static Comparator<NoteDisplay> noteProgramComparator = new Comparator<NoteDisplay>() {
-        public int compare(NoteDisplay note1, NoteDisplay note2) {
-            if (note1 == null || note1.getProgramName() == null || note2 == null || note2.getProgramName() == null) {
-                return 0;
-            }
-            return note1.getProgramName().compareTo(note2.getProgramName());
-        }
-    };
+    public static Comparator<NoteDisplay> noteRoleComparator = byText(NoteDisplay::getRoleName);
 
-    public static Comparator<NoteDisplay> noteRoleComparator = new Comparator<NoteDisplay>() {
-        public int compare(NoteDisplay note1, NoteDisplay note2) {
-            if (note1 == null || note2 == null) {
-                return 0;
-            }
-            return note1.getRoleName().compareTo(note2.getRoleName());
-        }
-    };
+    /** Entries without the text, such as an invoice, which has no role, come last. */
+    private static Comparator<NoteDisplay> byText(Function<NoteDisplay, String> text) {
+        return Comparator.nullsLast(Comparator.comparing(text, Comparator.nullsLast(Comparator.naturalOrder())));
+    }
 
     public static Comparator<NoteDisplay> noteObservationDateComparator = observationDateComparator(false);
 

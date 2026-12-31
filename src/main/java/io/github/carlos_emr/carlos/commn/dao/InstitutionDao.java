@@ -37,4 +37,7 @@ import io.github.carlos_emr.carlos.commn.model.Institution;
 
 public interface InstitutionDao extends AbstractDao<Institution> {
     List<Institution> findAll();
+
+    /** Locks an institution until the transaction of the caller ends; null if there is no such institution. */
+    Institution findForUpdate(int id);
 }

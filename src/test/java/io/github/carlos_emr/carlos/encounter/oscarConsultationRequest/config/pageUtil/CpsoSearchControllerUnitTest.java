@@ -23,11 +23,12 @@ package io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pa
 
 import com.sun.net.httpserver.HttpServer;
 import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
-import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import java.io.IOException;
 import java.net.InetSocketAddress;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
@@ -36,16 +37,16 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
 /**
@@ -56,33 +57,33 @@ import static org.mockito.Mockito.when;
  */
 @Tag("unit")
 @DisplayName("CpsoSearchController unit tests")
-class CpsoSearchControllerUnitTest {
+class CpsoSearchControllerUnitTest extends CarlosUnitTestBase {
 
-    private HttpServer server;
-    private SecurityInfoManager securityInfoManager;
-    private LoggedInInfo loggedInInfo;
-    private String baseUrl;
+    private static final String NOBODY = "{\"totalcount\":0,\"results\":[]}";
+
+    private final SecurityInfoManager rights = mock(SecurityInfoManager.class);
     private final AtomicInteger redirectTargetHits = new AtomicInteger();
     private final AtomicReference<String> lastRequestBody = new AtomicReference<>();
-    private volatile int responseStatus = 200;
-    private volatile String responseBody = "{\"totalcount\":1,\"results\":[{\"name\":\"FAKE Doctor\"}]}";
-    private volatile String redirectLocation = null;
+    private final AtomicInteger responseStatus = new AtomicInteger(200);
+    private final AtomicReference<String> responseBody =
+            new AtomicReference<>("{\"totalcount\":1,\"results\":[{\"name\":\"FAKE Doctor\"}]}");
+    private final AtomicReference<String> redirectLocation = new AtomicReference<>();
+    private HttpServer server;
+    private String baseUrl;
+    private PageServletFixture pages;
 
     @BeforeEach
     void setUp() throws IOException {
-        securityInfoManager = mock(SecurityInfoManager.class);
-        loggedInInfo = new LoggedInInfo();
-        when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_admin,_admin.consult"), eq("w"), isNull()))
-                .thenReturn(true);
+        when(rights.hasPrivilege(any(), eq("_admin.consult"), eq("w"), isNull())).thenReturn(true);
 
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/search", exchange -> {
             lastRequestBody.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
-            if (redirectLocation != null) {
-                exchange.getResponseHeaders().set("Location", redirectLocation);
+            if (redirectLocation.get() != null) {
+                exchange.getResponseHeaders().set("Location", redirectLocation.get());
             }
-            byte[] payload = responseBody.getBytes(StandardCharsets.UTF_8);
-            exchange.sendResponseHeaders(responseStatus, payload.length);
+            byte[] payload = responseBody.get().getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(responseStatus.get(), payload.length);
             exchange.getResponseBody().write(payload);
             exchange.close();
         });
@@ -95,67 +96,54 @@ class CpsoSearchControllerUnitTest {
         });
         server.start();
         baseUrl = "http://127.0.0.1:" + server.getAddress().getPort();
-    }
-
-    /** The controller for this request, asking the test's own server instead of the CPSO's. */
-    private CpsoSearchController controller() {
-        return new CpsoSearchController() {
-            @Override
-            String searchEndpointUrl() {
-                return baseUrl + "/search";
-            }
-        };
+        // The test's own server answers instead of the register of the CPSO.
+        CpsoPhysicianLoader physicians = new CpsoPhysicianLoader(URI.create(baseUrl + "/search"));
+        pages = PageServletFixture.with(rights, CpsoSearchController.class, () -> new CpsoSearchController(physicians));
     }
 
     @AfterEach
     void tearDown() {
-        if (server != null) {
-            server.stop(0);
-        }
+        pages.close();
+        server.stop(0);
     }
 
-    private MockHttpServletRequest authenticatedRequest(String lastName, String firstName) {
-        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/CpsoSearchController");
-        request.getSession(true).setAttribute(loggedInInfo.getLoggedInInfoKey(), loggedInInfo);
+    private MockHttpServletResponse search(String lastName, String firstName) throws Exception {
+        MockHttpServletRequest request = pages.signedIn("GET", "/encounter/CpsoSearch");
         if (lastName != null) {
             request.setParameter("lastName", lastName);
         }
         if (firstName != null) {
             request.setParameter("firstName", firstName);
         }
-        return request;
+        return pages.send(request);
     }
 
     @Test
     @DisplayName("should refuse HTTP redirects without following Location header")
     void shouldRefuseHttpRedirects_whenUpstreamRespondsWith302() throws Exception {
-        responseStatus = 302;
-        redirectLocation = baseUrl + "/redirected";
-        responseBody = "";
-        MockHttpServletRequest request = authenticatedRequest("Smith", "Jo");
-        MockHttpServletResponse response = new MockHttpServletResponse();
+        responseStatus.set(302);
+        redirectLocation.set(baseUrl + "/redirected");
+        responseBody.set("");
 
-        try (var logs = mockStatic(LogAction.class)) {
-            CpsoSearchController action = controller();
-            assertThat(action.execute(request, response)).isNull();
-        }
+        assertThat(search("Smith", "Jo").getContentAsString()).contains("CPSO_SERVICE_UNAVAILABLE");
 
-        assertThat(redirectTargetHits.get()).isZero();
-        assertThat(response.getContentAsString()).contains("CPSO_SERVICE_UNAVAILABLE");
+        assertThat(redirectTargetHits).hasValue(0);
+    }
+
+    @Test
+    void shouldSayThatTheRegisterIsUnavailable_whenItsAnswerIsNotJson() throws Exception {
+        responseBody.set("<html>FAKE maintenance</html>");
+
+        assertThat(search("Smith", "Jo").getContentAsString())
+                .isEqualTo("{\"totalcount\":0,\"results\":[],\"errorCode\":\"CPSO_SERVICE_UNAVAILABLE\"}");
     }
 
     @Test
     @DisplayName("should return validated JSON when upstream responds 200 OK")
     void shouldReturnValidatedJson_whenUpstreamSucceeds() throws Exception {
-        MockHttpServletRequest request = authenticatedRequest("Smith", "Jo");
-        MockHttpServletResponse response = new MockHttpServletResponse();
+        MockHttpServletResponse response = search("Smith", "Jo");
 
-        try (var logs = mockStatic(LogAction.class)) {
-            CpsoSearchController action = controller();
-            assertThat(action.execute(request, response)).isNull();
-        }
-
-        assertThat(lastRequestBody.get()).isEqualTo("doctorType=Any&lastName=Smith&firstName=Jo");
+        assertThat(lastRequestBody).hasValue("doctorType=Any&lastName=Smith&firstName=Jo");
         assertThat(response.getContentType()).startsWith("application/json");
         assertThat(response.getContentAsString()).isEqualTo("{\"totalcount\":1,\"results\":[{\"name\":\"FAKE Doctor\"}]}");
     }
@@ -163,49 +151,31 @@ class CpsoSearchControllerUnitTest {
     @Test
     @DisplayName("should return empty JSON when both query parameters are blank")
     void shouldReturnEmptyJson_whenQueryParametersAreBlank() throws Exception {
-        MockHttpServletRequest request = authenticatedRequest("   ", "");
-        MockHttpServletResponse response = new MockHttpServletResponse();
-
-        CpsoSearchController action = controller();
-        assertThat(action.execute(request, response)).isNull();
-        assertThat(response.getContentAsString()).isEqualTo("{\"totalcount\":0,\"results\":[]}");
+        assertThat(search("   ", "").getContentAsString()).isEqualTo(NOBODY);
+        assertThat(lastRequestBody).hasNullValue();
     }
 
-    @Test
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
     @DisplayName("should return empty JSON when input exceeds max length")
-    void shouldReturnEmptyJson_whenInputExceedsMaxLength() throws Exception {
-        MockHttpServletRequest request = authenticatedRequest("A".repeat(101), null);
-        MockHttpServletResponse response = new MockHttpServletResponse();
+    void shouldReturnEmptyJson_whenInputExceedsMaxLength(boolean lastName) throws Exception {
+        String tooLong = "A".repeat(101);
 
-        CpsoSearchController action = controller();
-        assertThat(action.execute(request, response)).isNull();
-        assertThat(response.getContentAsString()).isEqualTo("{\"totalcount\":0,\"results\":[]}");
+        assertThat(search(lastName ? tooLong : null, lastName ? null : tooLong).getContentAsString()).isEqualTo(NOBODY);
+        assertThat(lastRequestBody).hasNullValue();
     }
 
     @Test
     @DisplayName("should return empty JSON when upstream response exceeds 512 KiB")
     void shouldReturnEmptyJson_whenUpstreamResponseExceedsSizeLimit() throws Exception {
-        responseBody = "{\"data\":\"" + "x".repeat(520 * 1024) + "\"}";
-        MockHttpServletRequest request = authenticatedRequest("Smith", null);
-        MockHttpServletResponse response = new MockHttpServletResponse();
+        responseBody.set("{\"data\":\"" + "x".repeat(520 * 1024) + "\"}");
 
-        try (var logs = mockStatic(LogAction.class)) {
-            CpsoSearchController action = controller();
-            assertThat(action.execute(request, response)).isNull();
-        }
-
-        assertThat(response.getContentAsString()).isEqualTo("{\"totalcount\":0,\"results\":[]}");
+        assertThat(search("Smith", null).getContentAsString()).isEqualTo(NOBODY);
     }
 
     @Test
-    @DisplayName("should throw SecurityException when privilege is missing")
-    void shouldThrowSecurityException_whenPrivilegeIsMissing() {
-        when(securityInfoManager.hasPrivilege(any(), eq("_admin,_admin.consult"), eq("w"), isNull())).thenReturn(false);
-        MockHttpServletRequest request = authenticatedRequest("Smith", null);
-
-        CpsoSearchController action = controller();
-        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", securityInfoManager, request))
-                .isInstanceOf(SecurityException.class)
-                .hasMessage("missing required sec object (_admin)");
+    void shouldNeedOneOfTheTwoRights_toSearch() {
+        DeclaredRights.assertNeeds(new CpsoSearchController(new CpsoPhysicianLoader()), "search",
+                SecurityInfoManager.WRITE, "_admin", "_admin.consult");
     }
 }

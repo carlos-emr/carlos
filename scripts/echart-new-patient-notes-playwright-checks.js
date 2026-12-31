@@ -143,7 +143,7 @@ function sql(query) {
 function recordNotesRequests(page, label) {
   page.on('request', (request) => {
     const body = request.postData() || '';
-    if (/(?:^|&)method=viewNotesOpt(?:&|$)/.test(body)) {
+    if (new URL(request.url()).pathname.endsWith('/CaseManagementViewNotesPage')) {
       const offsetMatch = /(?:^|&)offset=(\d+)/.exec(body);
       notesRequests.push({ label, offset: offsetMatch ? Number(offsetMatch[1]) : null });
     }
@@ -324,7 +324,7 @@ async function assertNotesPaginationSettles(echart) {
       }
     }
     throw new Error('notes pagination never stopped on a chart with no notes; '
-      + `${notesRequests.length} viewNotesOpt requests at offsets `
+      + `${notesRequests.length} CaseManagementViewNotesPage requests at offsets `
       + `${notesRequests.map((r) => r.offset).join(', ')}`);
   } finally {
     // Give the chart its real size back before the throbber assertions and the

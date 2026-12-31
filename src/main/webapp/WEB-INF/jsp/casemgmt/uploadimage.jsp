@@ -57,7 +57,6 @@
     }
 %>
 
-<%@ page import="io.github.carlos_emr.carlos.casemgmt.model.*" %>
 
 
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
@@ -144,9 +143,8 @@
     <button type="button" class="btn btn-secondary btn-sm" onclick="self.close();">Cancel</button>
     </c:when>
     <c:otherwise>
-    <form action="${pageContext.request.contextPath}/ClientImage" enctype="multipart/form-data"
+    <form action="${pageContext.request.contextPath}/ClientImageSave" enctype="multipart/form-data"
           method="post" onsubmit="return onPicUpload();">
-        <input type="hidden" name="method" value="saveImage"/>
         <%-- Ahead of the file part, so the patient is read before the image bytes. --%>
         <input type="hidden" name="demographicNo" value="<carlos:encode value="${photoDemographicNo}" context="htmlAttribute"/>"/>
         <div class="row align-items-center mb-3">
@@ -165,9 +163,8 @@
     </div>
 
     <div class="d-flex gap-2">
-        <form action="${pageContext.request.contextPath}/ClientImage" method="post"
+        <form action="${pageContext.request.contextPath}/ClientImageDelete" method="post"
               onsubmit="return confirm('Are you sure you want to remove the client photo?');">
-            <input type="hidden" name="method" value="deleteImage"/>
             <input type="hidden" name="demographicNo" value="<carlos:encode value="${photoDemographicNo}" context="htmlAttribute"/>"/>
             <button type="submit" class="btn btn-danger btn-sm">Clear Photo</button>
         </form>

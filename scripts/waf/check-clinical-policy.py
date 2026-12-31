@@ -1221,7 +1221,8 @@ def build_cases(phrases, corpus, repo=ROOT):
         *[(f"/carlos/{route}", ("label",), ()) for route in (
             "lab/CA/ALL/createLabLabel", "oscarMDS/UpdateStatus", "oscarMDS/AddReportComment", "oscarMDS/RunMacro",
             "lab/CA/ALL/PrintPDF")],
-        ("/carlos/encounter/oscarConsultationRequest/ConsultationFormFax", ("comments",), ()),
+        ("/carlos/encounter/oscarConsultationRequest/ConsultationFormFaxQueue", ("comments",), ()),
+        ("/carlos/encounter/oscarConsultationRequest/ConsultationFormFaxCancel", ("comments",), ()),
         ("/carlos/demographic/Contact", ("contact.note", "pcontact.note"), ()),
         ("/carlos/billing/CA/BC/UpdateBilling", ("messageNotes",), ()),
         ("/carlos/billing/CA/BC/formwcb", ("w_problem", "w_diagnosis", "w_clinicinfo", "w_capreason"), ()),
@@ -1248,7 +1249,9 @@ def build_cases(phrases, corpus, repo=ROOT):
         ("/carlos/billing/CA/ON/AddEditServiceCodeAdd", ("description",), ()),
         ("/carlos/tickler/EditTicklerTextSuggest", ("newTextSuggest", "activeText", "inactiveText"), ()),
         # Fields added to existing rules.
-        ("/carlos/encounter/RequestConsultation", ("address",), ()),
+        *[(f"/carlos/encounter/RequestConsultation{operation}", ("address",), ())
+          for operation in ("Create", "CreateAndPrintPreview", "CreateAndFax", "Update", "UpdateAndPrintPreview",
+                            "UpdateAndFax", "PrintPreview")],
         ("/carlos/rx/RxReason", ("archiveReason",), ()),
         *[(f"/carlos/{route}", ("pharmacyName", "pharmacyAddress"), ())
           for route in ("rx/addPharmacy", "rx/savePharmacy", "carlosrx/addPharmacy", "carlosrx/savePharmacy")],

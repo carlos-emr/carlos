@@ -88,8 +88,8 @@ class LegacyNavigationPatientIsolationUnitTest extends CarlosUnitTestBase {
         String source = source("casemgmt/navigation.jsp");
 
         assertThat(source)
-                .doesNotContain("/encounter/immunization/initSchedule')")
-                .contains("/encounter/immunization/initSchedule?demographic_no=<carlos:encode value='<%= chartPatientNo %>' context=\"uriComponent\"/>");
+                .doesNotContain("/encounter/immunization/loadSchedule')")
+                .contains("/encounter/immunization/loadSchedule?demographic_no=<carlos:encode value='<%= chartPatientNo %>' context=\"uriComponent\"/>");
     }
 
     @Test

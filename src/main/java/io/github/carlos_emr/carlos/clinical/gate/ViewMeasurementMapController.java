@@ -29,8 +29,7 @@ import org.springframework.web.bind.annotation.GetMapping;
  *
  * <p>Requires {@code _admin} or {@code _admin.measurements} read privilege and
  * accepts only {@code GET}/{@code HEAD} requests, matching the write-side
- * {@code EctAddMeasurementMapController} / {@code EctRemoveMeasurementMapController}
- * administrative boundary.</p>
+ * {@code MeasurementMapController} administrative boundary.</p>
  *
  * @since 2026-12-06
  */

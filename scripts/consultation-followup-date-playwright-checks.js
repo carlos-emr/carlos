@@ -166,13 +166,13 @@ async function workflow(s) {
     await control.evaluate(input => { input.type = 'text'; input.value = '2026-02-30'; });
     const mark = failureMark(s.recorder);
     const answered = form.waitForResponse(response => response.request().method() === 'POST'
-      && new URL(response.url()).pathname.endsWith('/encounter/RequestConsultation'), { timeout: 30000 });
+      && new URL(response.url()).pathname.endsWith('/encounter/RequestConsultationUpdate'), { timeout: 30000 });
     await clickAndAwaitReload(form, form.locator('input[name="update"]'), { label: 'Update with 2026-02-30' });
     const response = await answered;
     h.assert(followUp() === first,
       `The server stored the impossible date 2026-02-30 as ${JSON.stringify(followUp())}`);
     h.assert(response.status() === 400, `The server answered ${response.status()} to an impossible follow-up date, not 400`);
-    consumeExpectedFailure(s.recorder, mark, { status: 400, path: /\/encounter\/RequestConsultation$/ });
+    consumeExpectedFailure(s.recorder, mark, { status: 400, path: /\/encounter\/RequestConsultationUpdate$/ });
     h.assert(archivedFollowUps().length === archivedBefore, 'The refused update still archived a version of the referral');
     await form.close();
     h.assert(await reopenedValue('consult-followup-reopen') === first, 'After the refusals the referral does not reopen with its date');
@@ -207,7 +207,7 @@ async function workflow(s) {
       const alerts = await h.withExpectedDialogs(stale, async () => {
         const [reply] = await Promise.all([
           stale.waitForResponse(response => response.request().method() === 'POST'
-            && new URL(response.url()).pathname.endsWith('/encounter/RequestConsultation')),
+            && new URL(response.url()).pathname.endsWith('/encounter/RequestConsultationUpdate')),
           stale.waitForEvent('dialog'),
           clickAndAwaitReload(stale, stale.locator('input[name="update"]'), { label: 'Update the stale consultation' }),
         ]);
@@ -220,7 +220,7 @@ async function workflow(s) {
       h.assert(await entered.inputValue() === draft, 'The conflict lost the second session\'s entered text');
       const reopen = stale.getByRole('link', { name: /open current consultation/i });
       h.assert(await reopen.isVisible(), 'The conflict did not offer the current consultation');
-      consumeExpectedFailure(s.recorder, mark, { status: 409, path: /\/encounter\/RequestConsultation$/ });
+      consumeExpectedFailure(s.recorder, mark, { status: 409, path: /\/encounter\/RequestConsultationUpdate$/ });
       h.assert(followUp() === second && archivedFollowUps().length === archiveCount,
         'The refused update changed the stored consultation or archived another version');
       const [current] = await Promise.all([other.context.waitForEvent('page', { timeout: 20000 }), reopen.click()]);

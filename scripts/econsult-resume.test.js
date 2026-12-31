@@ -63,7 +63,7 @@ function browserWindow(options = {}) {
             return () => listeners[tagName === 'FORM' ? 'submit' : 'click']();
         },
         /** ONE ID sends the window to /econsult/resume. */
-        returnFromOneId(launchPath = '/carlos/econsult') {
+        returnFromOneId(launchPath = '/carlos/econsultContinue') {
             const waiting = {hidden: false};
             const nothing = {hidden: true};
             sentTo = null;
@@ -84,18 +84,18 @@ test('each window comes back to its own patient, whichever connects first', () =
 
     connectFirst();
     assert.equal(first.returnFromOneId().sentTo,
-        'https://emr.fake.example/carlos/econsult?demographicNo=1003&resumed=1');
+        'https://emr.fake.example/carlos/econsultContinue?demographicNo=1003');
     connectSecond();
     assert.equal(second.returnFromOneId().sentTo,
-        'https://emr.fake.example/carlos/econsult?demographicNo=1001&resumed=1');
+        'https://emr.fake.example/carlos/econsultContinue?demographicNo=1001');
 });
 
 test('the encounter and the service request come back with the patient', () => {
     const window = browserWindow();
     window.openEconsult('1003', 'FORM', 'FAKE e&1', 'FAKE-s1')();
 
-    assert.equal(window.returnFromOneId().sentTo, 'https://emr.fake.example/carlos/econsult'
-        + '?demographicNo=1003&encounterId=FAKE%20e%261&serviceRequestId=FAKE-s1&resumed=1');
+    assert.equal(window.returnFromOneId().sentTo, 'https://emr.fake.example/carlos/econsultContinue'
+        + '?demographicNo=1003&encounterId=FAKE%20e%261&serviceRequestId=FAKE-s1');
 });
 
 test('the link to the organization choice is remembered as well', () => {

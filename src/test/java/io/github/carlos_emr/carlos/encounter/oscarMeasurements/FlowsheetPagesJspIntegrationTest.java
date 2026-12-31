@@ -312,6 +312,7 @@ class FlowsheetPagesJspIntegrationTest {
         assertThat(page.select("#prevDate3[onchange*=masterDateFill]")).hasSize(1);
         assertThat(rendered.body()).contains("inputField: \"prevDate3\"").doesNotContain("prevDate4");
         assertThat(page.select("#measurementForm #saveMeasurement")).hasSize(1);
+        assertThat(page.select("#measurementForm").attr("onsubmit")).isEqualTo("return doSubmit()");
         assertThat(page.select("input[name=carlosFormSubmission]").val()).isNotBlank();
     }
 
@@ -368,7 +369,8 @@ class FlowsheetPagesJspIntegrationTest {
         var page = popup("WT").parameter("id", "17").render(this::logIn).assertOk().document();
 
         assertThat(page.select("#measurementForm").text()).contains("72.5", "FAKE saved comment");
-        assertThat(page.select("#measurementForm").attr("action")).endsWith("/DeleteData2");
+        assertThat(page.select("#measurementForm").attr("action")).endsWith("/DeleteData");
+        assertThat(page.select("#measurementForm[onsubmit]")).isEmpty();
         assertThat(page.select("input[name=deleteCheckbox]").val()).isEqualTo("17");
         assertThat(page.select("input[name=demographicNo]").val()).isEqualTo(PATIENT);
         assertThat(page.select("#deleteButton")).hasSize(1);

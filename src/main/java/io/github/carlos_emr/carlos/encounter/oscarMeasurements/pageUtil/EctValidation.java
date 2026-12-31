@@ -289,25 +289,4 @@ public class EctValidation {
         }
         return cssLocation;
     }
-
-    /*****************************************************************************************
-     * find the css name from the database
-     *
-     * @return String
-     ******************************************************************************************/
-    public String getCssName(String inputGroupName) {
-        String cssName = null;
-
-        MeasurementGroupStyleDao dao = SpringUtils.getBean(MeasurementGroupStyleDao.class);
-        MeasurementCSSLocationDao cssDao = SpringUtils.getBean(MeasurementCSSLocationDao.class);
-        List<MeasurementGroupStyle> styles = dao.findByGroupName(inputGroupName);
-        for (MeasurementGroupStyle style : styles) {
-            MeasurementCSSLocation location = cssDao.find(style.getCssId());
-
-            if (location != null) {
-                cssName = location.getLocation();
-            }
-        }
-        return cssName;
-    }
 }

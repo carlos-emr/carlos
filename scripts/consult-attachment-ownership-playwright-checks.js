@@ -110,7 +110,7 @@ async function fillAndAttach(form, reason, documentNo) {
   }, documentNo);
   await Promise.all([
     form.waitForResponse((response) => response.request().method() === 'POST'
-      && new URL(response.url()).pathname.endsWith('/encounter/RequestConsultation'), { timeout: 30000 }),
+      && new URL(response.url()).pathname.endsWith('/encounter/RequestConsultationCreate'), { timeout: 30000 }),
     form.locator('input[name="submitSaveOnly"]').click(),
   ]);
   await form.waitForLoadState('domcontentloaded', { timeout: 30000 });

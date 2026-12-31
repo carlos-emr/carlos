@@ -120,7 +120,7 @@
                             String id = (String) showAllServicesUtil.serviceIdVec.elementAt(i);
                             String desc = (String) showAllServicesUtil.serviceDescVec.elementAt(i);
                             String url = contextPath + "/encounter/ShowAllServices?serviceId="
-                                + SafeEncode.forUriComponent(id) + "&serviceDesc=" + SafeEncode.forUriComponent(desc);
+                                + SafeEncode.forUriComponent(id);
                     %>
                     <a href="<%= url %>" class="list-group-item list-group-item-action"><carlos:encode value='<%= desc %>' context="html"/></a>
                     <% } %>

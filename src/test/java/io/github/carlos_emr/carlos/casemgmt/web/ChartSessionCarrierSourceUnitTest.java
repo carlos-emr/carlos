@@ -184,7 +184,7 @@ class ChartSessionCarrierSourceUnitTest extends CarlosUnitTestBase {
             assertThat(jsp).as(page).contains("requestScope.readonly");
         }
         String controller = read(ROOT.resolve("src/main/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementViewController.java"));
-        assertThat(controller).contains("request.setAttribute(\"readonly\"");
+        assertThat(controller).contains("model.addAttribute(\"readonly\"");
     }
 
     @Test

@@ -116,9 +116,9 @@ test('each CPP add uses the matching legacy panel and refreshes only when the ed
     const { add, requests, events, editor } = cppFrame();
     add(block);
     const { panel, url, done } = requests[0];
-    assert.equal(url.pathname, '/carlos/CaseManagementView');
+    assert.equal(url.pathname, '/carlos/CaseManagementViewListNotes');
     assert.deepEqual(Object.fromEntries(url.searchParams), {
-      method: 'listNotes', cmd: panel.id, issue_code: code, title: 'encounter.' + label + '.title',
+      cmd: panel.id, issue_code: code, title: 'encounter.' + label + '.title',
       demographicNo: '42', appointment_no: '27', providerNo: 'a+b', chartContext: 'signed'
     });
     done(true);

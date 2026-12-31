@@ -9,7 +9,7 @@
  *
  * User path: Schedule ▸ Search ▸ Master Record ▸ E-Chart (first page of notes) ▸ scroll the note pane
  * to the top (older notes page in) ▸ "Load All Notes". The failures are injected at the network layer
- * with Playwright routes on the CaseManagementView?method=viewNotesOpt POST the pane makes, so the
+ * with Playwright routes on the CaseManagementViewNotesPage POST the pane makes, so the
  * application code is the real one end to end.
  *
  * Asserts, on an owned patient with 45 signed notes dated 10 days apart:
@@ -36,7 +36,7 @@
  * Fixtures: the owned FAKE-PW patient with 45 SQL-seeded notes (token FAKE-PW<hex> NOTEnn); every note,
  * eChart and note-support row of the patient is deleted in cleanup and asserted gone.
  * The 401 and 500s this check provokes are consumed from the strict recorder exactly as drawn (that
- * status on the CaseManagementView POST and the browser's console line for each); any other signal
+ * status on the CaseManagementViewNotesPage POST and the browser's console line for each); any other signal
  * stays strict.
  */
 const h = require('./lib/playwright-harness');
@@ -48,7 +48,7 @@ const PAGE = 20;
 const MAX_FAILED_LOADS = 3;
 const pad = n => String(n).padStart(2, '0');
 // Chart actions carry ?chartContext=...; match the action with or without a query.
-const NOTES_ROUTE = url => url.pathname.endsWith('/CaseManagementView');
+const NOTES_ROUTE = url => url.pathname.endsWith('/CaseManagementViewNotesPage');
 const NOTE_SAVE_ROUTE = url => url.pathname.endsWith('/CaseManagementEntry');
 
 /** A chart must become usable even while its print icon is still in flight. */
@@ -101,9 +101,9 @@ async function openChartBeforePrintIcon(s, firstPage) {
 
 /** The pagination POST the notes pane makes, or null for any other request to its address. */
 function paginationParams(request) {
-  if (request.method() !== 'POST') return null;
+  if (request.method() !== 'POST' || !NOTES_ROUTE(new URL(request.url()))) return null;
   const params = new URLSearchParams(request.postData() || '');
-  if (params.get('method') !== 'viewNotesOpt') return null;
+  if (!params.has('offset')) return null;
   return {offset: Number(params.get('offset')), numToReturn: Number(params.get('numToReturn'))};
 }
 
@@ -211,7 +211,7 @@ async function workflow(s) {
     let consumed = 0;
     for (let i = recorder.badResponses.length - 1; i >= 0; i -= 1) {
       const entry = recorder.badResponses[i];
-      if (entry.status === status && entry.method === 'POST' && /\/CaseManagementView(?:\?|$)/.test(entry.url)) {
+      if (entry.status === status && entry.method === 'POST' && /\/CaseManagementViewNotesPage(?:\?|$)/.test(entry.url)) {
         recorder.badResponses.splice(i, 1);
         consumed += 1;
       }
@@ -220,7 +220,7 @@ async function workflow(s) {
       const entry = recorder.consoleIssues[i];
       // Chrome's "Failed to load resource: the server responded with a status of NNN" line
       // carries the URL in its location, not in its text.
-      if (entry.text.includes(`status of ${status} (`) && /CaseManagementView/.test((entry.location && entry.location.url) || '')) {
+      if (entry.text.includes(`status of ${status} (`) && /CaseManagementViewNotesPage/.test((entry.location && entry.location.url) || '')) {
         recorder.consoleIssues.splice(i, 1);
       }
     }
@@ -230,7 +230,7 @@ async function workflow(s) {
   // What UnauthenticatedRejectionResolver answers an AJAX caller whose session has expired.
   const SESSION_EXPIRED = JSON.stringify({error: 'unauthenticated', message: 'Session expired, sign in again'});
   const ERROR_PAGE = '<!DOCTYPE html><html><body><h1>HTTP Status 500 - Internal Server Error</h1><p>CARLOS Error: injected by the check</p></body></html>';
-  // What CaseManagementView answers, with status 200, when the session has lost its role.
+  // What CaseManagementViewNotesPage answers, with status 200, when the session has lost its role.
   const EXPIRED_PAGE = '<!DOCTYPE html><html><head><title>Session Expired</title></head><body><h3>Your session has expired. Please login</h3></body></html>';
 
   let chart;

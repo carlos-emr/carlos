@@ -31,7 +31,7 @@ public final class EncounterPatientContext {
      * Returns the explicitly submitted patient ID; conflicting aliases or repeated values fail.
      * The session's last-opened chart is never a source of patient identity.
      *
-     * @throws IllegalArgumentException if the patient is missing, invalid, or ambiguous
+     * @throws InvalidPatientException if the patient is missing, invalid, or ambiguous
      */
     public static String requireDemographicNo(HttpServletRequest request) {
         String patient = null;
@@ -41,12 +41,12 @@ public final class EncounterPatientContext {
             for (String value : values) {
                 String candidate = canonicalPatient(value);
                 if (patient != null && !patient.equals(candidate)) {
-                    throw new IllegalArgumentException("Conflicting demographic numbers");
+                    throw new InvalidPatientException("Conflicting demographic numbers");
                 }
                 patient = candidate;
             }
         }
-        if (patient == null) throw new IllegalArgumentException("Missing required demographicNo");
+        if (patient == null) throw new InvalidPatientException("Missing required demographicNo");
         return patient;
     }
 
@@ -86,7 +86,7 @@ public final class EncounterPatientContext {
      * entered that chart (or has closed it), metadata naming only the logged-in provider and user,
      * today's date and no appointment. Never another chart window's entry (issue #4673).
      *
-     * @throws IllegalArgumentException if {@code demographicNo} is not a valid patient ID
+     * @throws InvalidPatientException if {@code demographicNo} is not a valid patient ID
      */
     public static EctSessionBean entryOrLoggedIn(HttpServletRequest request, LoggedInInfo loggedInInfo,
                                                  String demographicNo) {
@@ -111,7 +111,7 @@ public final class EncounterPatientContext {
      * unsigned notes' authors with it. Never the provider of another chart's entry: the login-wide
      * bean's is whichever chart was entered last (issue #4673).
      *
-     * @throws IllegalArgumentException if {@code demographicNo} is given but not a valid patient ID
+     * @throws InvalidPatientException if {@code demographicNo} is given but not a valid patient ID
      */
     public static String entryProvider(HttpServletRequest request, LoggedInInfo loggedInInfo, String demographicNo) {
         EctSessionBean entry = demographicNo == null ? null : findEncounter(request, demographicNo);
@@ -142,7 +142,7 @@ public final class EncounterPatientContext {
         String patient;
         try {
             patient = canonicalPatient(demographicNo);
-        } catch (IllegalArgumentException invalidPatient) {
+        } catch (InvalidPatientException noPatient) {
             return null;
         }
         HttpSession session = request.getSession(false);
@@ -200,7 +200,7 @@ public final class EncounterPatientContext {
 
     private static String canonicalPatient(String value) {
         if (value == null || !value.matches("[0-9]{1,10}")) {
-            throw new IllegalArgumentException("Invalid demographicNo");
+            throw new InvalidPatientException("Invalid demographicNo");
         }
         try {
             int patient = Integer.parseInt(value);
@@ -208,6 +208,6 @@ public final class EncounterPatientContext {
         } catch (NumberFormatException ignored) {
             // A numeric value outside the database identifier range is still invalid.
         }
-        throw new IllegalArgumentException("Invalid demographicNo");
+        throw new InvalidPatientException("Invalid demographicNo");
     }
 }

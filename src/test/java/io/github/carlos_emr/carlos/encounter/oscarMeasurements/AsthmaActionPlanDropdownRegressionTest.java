@@ -160,7 +160,7 @@ class AsthmaActionPlanDropdownRegressionTest {
                 .doesNotContain("type=\"hidden\" name=\"<%=\"inputValue-\"")
                 .contains("<span class=\"legacyValueNote\" id=\"<%=\"legacyValueNote-\"+ctr%>\">"
                         + "Recorded under an earlier option list; shown for reference only and not saved again.</span>")
-                .contains("saveAction = \"encounter/oscarMeasurements/DeleteData2\";")
+                .contains("saveAction = \"encounter/oscarMeasurements/DeleteData\";")
                 .doesNotContain("Array.from(f.elements).forEach(function(el) { el.disabled = true; });")
                 .contains("var isDataControl = /^(input|select|textarea|button)$/i.test(el.tagName) && el.type !== 'hidden';")
                 .contains("if (isDataControl && el.id !== 'deleteButton') { el.disabled = true; }")

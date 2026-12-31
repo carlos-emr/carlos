@@ -135,7 +135,7 @@
     }
 
     /**
-     * The address of the launch page on this page's own origin. Only plain path segments are
+     * The address that goes on with the launch, on this page's own origin. Only plain path segments are
      * accepted, so the rendered value can never supply a scheme or another host.
      */
     function launchUrl(path, note) {
@@ -149,7 +149,7 @@
         if (note.serviceRequestId) {
             url += '&serviceRequestId=' + encodeURIComponent(note.serviceRequestId);
         }
-        return url + '&resumed=1';
+        return url;
     }
 
     /** /econsult/resume: returns the window to its own patient's launch, or says what to do. */

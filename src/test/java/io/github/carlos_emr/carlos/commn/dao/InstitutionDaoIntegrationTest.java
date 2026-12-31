@@ -77,6 +77,16 @@ public class InstitutionDaoIntegrationTest extends CarlosTestBase {
             Institution found = institutionDao.find(saved.getId());
             assertThat(found.getId()).isEqualTo(saved.getId());
         }
+
+        @Test
+        @Tag("read")
+        void shouldFindTheInstitutionOrNothing_whenItIsLocked() throws Exception {
+            Institution saved = new Institution();
+            EntityDataGenerator.generateTestDataForModelClass(saved);
+            institutionDao.persist(saved);
+            assertThat(institutionDao.findForUpdate(saved.getId())).isSameAs(saved);
+            assertThat(institutionDao.findForUpdate(saved.getId() + 1)).isNull();
+        }
     }
 
     @Nested

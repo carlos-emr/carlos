@@ -118,7 +118,7 @@ class EConsultLaunchPageJspIntegrationTest {
 
         Document html = page(locale, request -> request.setAttribute("econsultResumeStatus", "CONNECTED"));
 
-        assertThat(html.select("#econsultResume[data-econsult-path$=/econsult][data-max-age-minutes=15]")).hasSize(1);
+        assertThat(html.select("#econsultResume[data-econsult-path$=/econsultContinue][data-max-age-minutes=15]")).hasSize(1);
         assertThat(html.select("#econsultResumeWaiting").text()).isEqualTo(text(locale, "smart.launch.resume.returning"));
         assertThat(html.select("#econsultResumeNothing[hidden]").text())
                 .isEqualTo(text(locale, "smart.launch.resume.connected"));

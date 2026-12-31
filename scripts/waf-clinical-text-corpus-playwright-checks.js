@@ -922,7 +922,7 @@ function rows(s, ctx) {
           await form.locator('#t_initialExamWT').dblclick();
           await form.locator('#currentMeasurementValue').fill('3.75');
           await form.locator('#currentMeasurementObservationDate').fill('2026-01-08');
-          const captured = await captureRequest(form, (url) => url.pathname.endsWith(`/${route}`) && url.searchParams.get('action') === 'saveMeasurement',
+          const captured = await captureRequest(form, (url) => url.pathname.endsWith(`/${route}`),
             () => form.locator('.meas-btn-save').click(), { timeout: 10000 });
           await rep.expectCount(s.sql, 'measurements', `demographicNo=${patient} AND type='WT' AND dataField='3.75'`, 1, 'the dialog\'s own measurement did not land');
           return captured;

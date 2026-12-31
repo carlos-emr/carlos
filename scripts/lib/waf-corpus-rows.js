@@ -118,8 +118,8 @@ const FACTS = {
   },
   'measurement-data': {
     title: 'measurement dialog (instruction)',
-    corpusStep: 'measurement dialog (instruction): the clinical corpus saves through /encounter/MeasurementData and lands exactly',
-    rules: ['1116'], route: 'encounter/MeasurementData', method: 'POST', args: ['instruction'],
+    corpusStep: 'measurement dialog (instruction): the clinical corpus saves through /encounter/MeasurementDataSave and lands exactly',
+    rules: ['1116'], route: 'encounter/MeasurementDataSave', method: 'POST', args: ['instruction'],
   },
   'measurement-comment': {
     title: 'measurement comment (Vitals)',

@@ -63,7 +63,7 @@
     DepartmentDao departmentDao = SpringUtils.getBean(DepartmentDao.class);
     InstitutitionDepartmentDao institutionDepartmentDao = SpringUtils.getBean(InstitutitionDepartmentDao.class);
 
-    String id = (String) request.getAttribute("id");
+    Integer id = (Integer) request.getAttribute("id");
     String name = (String) request.getAttribute("name");
 %>
 <!DOCTYPE html>
@@ -98,7 +98,7 @@
                 <p>Please check off all the departments offered by <carlos:encode value='<%= name %>' context="html"/>.</p>
 
                 <form action="${pageContext.request.contextPath}/encounter/UpdateInstitutionDepartment" method="post">
-                    <input type="hidden" name="id" value="<carlos:encode value='<%= id %>' context="htmlAttribute"/>">
+                    <input type="hidden" name="id" value="<carlos:encode value='${id}' context="htmlAttribute"/>">
                     <input type="submit" class="btn btn-primary mb-3" value="Update Institution Department">
 
                     <table class="table table-sm table-hover table-bordered">
@@ -111,7 +111,7 @@
                         <tbody>
                             <%
                                 for (Department i : departmentDao.findAll()) {
-                                    InstitutionDepartment assoc = institutionDepartmentDao.find(new InstitutionDepartmentPK(Integer.parseInt(id), i.getId()));
+                                    InstitutionDepartment assoc = institutionDepartmentDao.find(new InstitutionDepartmentPK(id, i.getId()));
                             %>
                             <tr>
                                 <td><input type="checkbox" name="specialists" value="<%=i.getId()%>" <%=assoc != null ? "checked" : ""%>></td>

@@ -104,7 +104,7 @@ public class DecisionSupportBlockLoader implements ChartSpaceBlockLoader {
                 List<RowFlag> flags = consequence.getConsequenceStrength() == DSConsequence.ConsequenceStrength.warning
                         ? List.of(RowFlag.HIGH_PRIORITY) : List.of();
                 String path = guideline.getId() == null ? ""
-                        : "/encounter/decisionSupport/guidelineAction?method=detail&guidelineId=" + guideline.getId()
+                        : "/encounter/decisionSupport/guidelineDetail?guidelineId=" + guideline.getId()
                         + "&provider_no=" + URLEncoder.encode(providerNo, StandardCharsets.UTF_8)
                         + "&demographic_no=" + patient + "&parentAjaxId=Guidelines";
                 rows.add(new RowBlockDto.Row(title, "", "", consequence.getText(), path, flags));

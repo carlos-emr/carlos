@@ -91,8 +91,8 @@
             <div class="col-md-9">
                 <p><fmt:message key="encounter.oscarConsultationRequest.config.EditInstitutions.msgClickOn"/></p>
 
-                <form action="${pageContext.request.contextPath}/encounter/EditInstitutions" method="post">
-                    <button type="submit" class="btn btn-danger mb-3" name="delete" value="Delete"
+                <form action="${pageContext.request.contextPath}/encounter/DeleteInstitutions" method="post">
+                    <button type="submit" class="btn btn-danger mb-3"
                            onclick="return confirm('Are you sure you want to delete the selected institutions?');"><fmt:message key="encounter.oscarConsultationRequest.config.EditInstitutions.btnDeleteInstitution"/></button>
                     <table class="table table-sm table-hover table-bordered">
                         <thead>

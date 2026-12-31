@@ -30,7 +30,7 @@ const { runWorkflow, expectValue } = require('./lib/workflow-session');
 
 const TEMPLATE = 'diab2';
 const MEASUREMENT = 'NRTF';
-const DELETE_ROUTE = '/encounter/oscarMeasurements/DeleteData2';
+const DELETE_ROUTE = '/encounter/oscarMeasurements/DeleteData';
 
 async function openFlowsheet(session, chart) {
   const link = chart.locator(`a[onclick*="ViewTemplateFlowSheet"][onclick*="template=${TEMPLATE}'"]`).first();

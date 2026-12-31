@@ -36,6 +36,11 @@ that also offers the form issues a new token, as Add Service does, so adding ano
 works. The guard identifies repeated submissions of one rendering. It does not deduplicate records
 by content.
 
+The four add forms of the consultation directory (`/encounter/AddService`, `/encounter/AddSpecialist`,
+`/encounter/AddInstitution`, `/encounter/AddDepartment`) have a scope each. `ConsultationDirectorySubmission` claims the
+token before the entries are checked, so a form that is refused can be sent again. A repeat of a stored form shows the
+confirmation again, with the name of the stored entry. An update carries no token: sending it again stores the same values.
+
 The Add pregnancy form uses `PREGNANCY_CREATE`, bound to its authorized patient. Both the first
 successful POST and a saved replay redirect to that patient's pregnancy history. The patient-row
 lock also prevents two different forms from creating concurrent current episodes. The token is
@@ -58,12 +63,12 @@ confirmation would report a message as sent that never was, so the compose page 
 with HTTP 409, what was submitted and `messenger.CreateMessage.msgChangedAfterSend`; that
 rendering has a new token, and sending from it delivers the changed message once.
 
-The form of a new consultation request uses `CONSULTATION_CREATE`, bound to the patient, for Submit,
-Submit And Print Preview and Submit And Fax. The spinner that covers the page stops a second mouse
+The form of a new consultation request uses `CONSULTATION_CREATE`, bound to the patient, for its three
+save buttons (`/encounter/RequestConsultationCreate`, `…CreateAndPrintPreview`, `…CreateAndFax`). The spinner that covers the page stops a second mouse
 click, but not a second Enter, and the print preview and the fax cover page are rendered straight
 from the POST, so a reload sends the form again. `ConsultationFormRequest.jsp` issues a token at
 each rendering of a new request, a refused one shown again included.
-`EctConsultationFormRequestController` claims it after the privilege checks and before it validates
+`ConsultationRequestController` claims it after the privilege checks and before it validates
 anything, because the first save has used up a drawn signature and the signature check would ask a
 repeat to sign again. What it records (`ConsultationCreateSubmission`) is the request's id, a
 SHA-256 of the posted fields, and whether the save warned that the signature was left out. A

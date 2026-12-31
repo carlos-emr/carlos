@@ -90,7 +90,7 @@ async function workflow(s) {
     const page = await context.newPage();
     for (const [tab, text] of [['Current Issues', 'Issue Filter'], ['Client History', 'Social History']]) {
       const response = tab === 'Current Issues'
-        ? await page.goto(url(`/CaseManagementView?method=view&demographicNo=${patient}&tab=${encodeURIComponent(tab)}`))
+        ? await page.goto(url(`/CaseManagementView?demographicNo=${patient}&tab=${encodeURIComponent(tab)}`))
         : (await Promise.all([page.waitForNavigation(), page.getByText(tab, {exact: true}).click()]))[0];
       h.assert(response.status() === 200, `${tab} returned HTTP ${response.status()}`);
       await h.assertNotErrorPage(page, tab);

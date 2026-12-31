@@ -18,7 +18,7 @@
  *      restores its rendered panel marker, marks module.recovered === true, and clears aria-busy.
  *   2. Aborts both attempts of displayTickler and verifies retry exhaustion settles to error
  *      without scheduling a third attempt.
- *   3. Aborts a non-display CaseManagementView POST and verifies it never retries.
+ *   3. Aborts a non-display CaseManagementViewListNotes POST and verifies it never retries.
  *   4. Aborts the first displayMessages attempt and stalls its replacement so real Chromium
  *      fires the configured 15s XHR timeout, surfacing the error and clearing busy state.
  *
@@ -215,7 +215,7 @@ async function main() {
     consumeInjectedFault(recorder, ticklerSince, injectedTicklerRequests);
     console.log('  PASS exhausted display retry fails cleanly after 2 attempts without infinite retry');
 
-    // 3. Non-display CaseManagementView POST never retries on a network error.
+    // 3. Non-display CaseManagementViewListNotes POST never retries on a network error.
     let cppAttempts = 0;
     const injectedCppRequests = new Set();
     const failCpp = async (route) => {
@@ -228,11 +228,11 @@ async function main() {
       await route.abort('failed');
     };
     const cppSince = { failures: recorder.requestFailures.length, console: recorder.consoleIssues.length };
-    await chartPage.route('**/CaseManagementView*', failCpp);
+    await chartPage.route('**/CaseManagementViewListNotes*', failCpp);
     try {
       await chartPage.evaluate(() => {
         window.requestNavbarColumn(
-          window.ctx + '/CaseManagementView?hc=009999&method=listNotes&issue_code=FamHistory',
+          window.ctx + '/CaseManagementViewListNotes?hc=009999&issue_code=FamHistory',
           'FamHistory',
           'cmd=FamHistory',
           'rightNavBar',
@@ -244,15 +244,15 @@ async function main() {
       }, undefined, { timeout });
       await new Promise((resolve) => setTimeout(resolve, 250));
     } finally {
-      await chartPage.unroute('**/CaseManagementView*', failCpp);
+      await chartPage.unroute('**/CaseManagementViewListNotes*', failCpp);
     }
-    assert(cppAttempts === 1, `Non-display CaseManagementView POST retried (${cppAttempts} attempts)`);
+    assert(cppAttempts === 1, `Non-display CaseManagementViewListNotes POST retried (${cppAttempts} attempts)`);
     assert((await chartPage.locator('#FamHistory').innerText()).includes('FamHistory Error: 0'),
-      'Failed CaseManagementView POST did not display error text');
+      'Failed CaseManagementViewListNotes POST did not display error text');
     assert(await chartPage.locator('#rightNavBar').getAttribute('aria-busy') === 'false',
-      'Right navbar stayed busy after failed CaseManagementView POST');
+      'Right navbar stayed busy after failed CaseManagementViewListNotes POST');
     consumeInjectedFault(recorder, cppSince, injectedCppRequests);
-    console.log('  PASS non-display CaseManagementView POST failed immediately with 1 attempt');
+    console.log('  PASS non-display CaseManagementViewListNotes POST failed immediately with 1 attempt');
 
     // 4. Stalled retry expires via Chromium's native XHR timeout (15s) and clears busy state.
     let msgsAttempts = 0;

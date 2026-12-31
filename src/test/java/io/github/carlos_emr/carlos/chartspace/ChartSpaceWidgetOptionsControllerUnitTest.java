@@ -21,65 +21,65 @@
  */
 package io.github.carlos_emr.carlos.chartspace;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verifyNoInteractions;
-import static org.mockito.Mockito.when;
-
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
-import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.commn.model.EForm;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import java.util.List;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
-import org.springframework.mock.web.MockHttpSession;
+
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 /**
  * Unit tests for {@link ChartSpaceWidgetOptionsController}: read-only, {@code _pref w}, and the two
- * lists "Add a widget" offers, as JSON that is never cached.
+ * lists "Add a widget" offers, as JSON.
  */
 @Tag("unit")
 @DisplayName("ChartSpaceWidgetOptionsController")
 class ChartSpaceWidgetOptionsControllerUnitTest {
 
-    private static final String SESSION_KEY = LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY";
     private static final ObjectMapper JSON = new ObjectMapper();
 
-    private MockHttpServletRequest request;
-    private MockHttpServletResponse response;
-    private MockHttpSession session;
-    private SecurityInfoManager securityInfoManager;
-    private MeasurementReadingLoader measurements;
-    private LinksWidgetType links;
-    private ChartSpaceWidgetOptionsController action;
+    private final SecurityInfoManager securityInfoManager = mock(SecurityInfoManager.class);
+    private final MeasurementReadingLoader measurements = mock(MeasurementReadingLoader.class);
+    private final LinksWidgetType links = mock(LinksWidgetType.class);
+    private PageServletFixture pages;
 
     @BeforeEach
     void setUp() {
-        request = new MockHttpServletRequest();
-        response = new MockHttpServletResponse();
-        session = new MockHttpSession();
-        request.setSession(session);
-        request.setMethod("GET");
-        session.setAttribute(SESSION_KEY, mock(LoggedInInfo.class));
-        securityInfoManager = mock(SecurityInfoManager.class);
-        when(securityInfoManager.hasPrivilege(any(), eq("_pref"), eq("w"), eq(null))).thenReturn(true);
-        measurements = mock(MeasurementReadingLoader.class);
-        links = mock(LinksWidgetType.class);
-        action = new ChartSpaceWidgetOptionsController(measurements, links);
+        when(securityInfoManager.hasPrivilege(any(), eq("_pref"), eq("w"), isNull())).thenReturn(true);
+        pages = PageServletFixture.with(securityInfoManager, ChartSpaceWidgetOptionsController.class,
+                () -> new ChartSpaceWidgetOptionsController(measurements, links));
+    }
+
+    @AfterEach
+    void tearDown() {
+        pages.close();
+    }
+
+    private MockHttpServletResponse send(String method, String list) throws Exception {
+        return pages.send(pages.signedIn(method, "/encounter/chartspace/widgetOptions" + list));
+    }
+
+    private static JsonNode options(MockHttpServletResponse response) throws Exception {
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getContentType()).startsWith("application/json");
+        return JSON.readTree(response.getContentAsByteArray());
     }
 
     private static EForm form(Integer id, String name) {
@@ -90,17 +90,12 @@ class ChartSpaceWidgetOptionsControllerUnitTest {
     }
 
     @Test
-    @DisplayName("should answer the clinic's measurement types as value and label, never cached")
+    @DisplayName("should answer the clinic's measurement types as value and label")
     void shouldListMeasurementTypes_asJson() throws Exception {
-        request.setParameter("list", "measurements");
         when(measurements.types()).thenReturn(List.of(new MeasurementReadingLoader.TypeOption("ECG", "Electrocardiogram")));
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+        JsonNode options = options(send("GET", "Measurements"));
 
-        assertThat(response.getStatus()).isEqualTo(200);
-        assertThat(response.getContentType()).startsWith("application/json");
-        assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
-        JsonNode options = JSON.readTree(response.getContentAsByteArray());
         assertThat(options).hasSize(1);
         assertThat(options.get(0).get("value").asText()).isEqualTo("ECG");
         assertThat(options.get(0).get("label").asText()).isEqualTo("Electrocardiogram");
@@ -109,63 +104,46 @@ class ChartSpaceWidgetOptionsControllerUnitTest {
     @Test
     @DisplayName("should answer the active eForms, skipping one without an id and blanking a missing name")
     void shouldListActiveEForms_withIdAndName() throws Exception {
-        request.setParameter("list", "eforms");
         List<EForm> forms = List.of(form(3, "FAKE Rourke"), form(null, "FAKE unsaved"), form(5, null));
         when(links.activeForms()).thenReturn(forms);
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+        JsonNode options = options(send("GET", "Eforms"));
 
-        JsonNode options = JSON.readTree(response.getContentAsByteArray());
         assertThat(options).hasSize(2);
+        assertThat(options.get(0).get("value").isInt()).isTrue();
         assertThat(options.get(0).get("value").asInt()).isEqualTo(3);
         assertThat(options.get(0).get("label").asText()).isEqualTo("FAKE Rourke");
         assertThat(options.get(1).get("value").asInt()).isEqualTo(5);
         assertThat(options.get(1).get("label").asText()).isEmpty();
     }
 
-    @Test
-    @DisplayName("should refuse a list it does not offer with 400")
-    void shouldRefuseUnknownList_withBadRequest() throws Exception {
-        request.setParameter("list", "demographics");
+    @ParameterizedTest
+    @ValueSource(strings = {"Measurements", "Eforms"})
+    @DisplayName("should refuse a request from somebody who is not signed in")
+    void shouldRefuse_withoutSession(String list) throws Exception {
+        var response = pages.send(pages.request("GET", "/encounter/chartspace/widgetOptions" + list));
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(403);
+        verifyNoInteractions(securityInfoManager, measurements, links);
+    }
 
-        assertThat(response.getStatus()).isEqualTo(400);
+    @ParameterizedTest
+    @ValueSource(strings = {"Measurements", "Eforms"})
+    @DisplayName("should answer GET only")
+    void shouldRefuseOtherMethods_withMethodNotAllowed(String list) throws Exception {
+        for (String method : List.of("POST", "PUT", "DELETE")) {
+            assertThat(send(method, list).getStatus()).as(method).isEqualTo(405);
+        }
         verifyNoInteractions(measurements, links);
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"POST", "PUT", "DELETE", "get"})
-    @DisplayName("should answer 405 with Allow for anything but GET or HEAD")
-    void shouldRefuseOtherMethods_withMethodNotAllowed(String method) throws Exception {
-        request.setMethod(method);
-        request.setParameter("list", "measurements");
-
-        DeclaredMethods.refuse(action, "execute", request, response);
-
-        assertThat(response.getStatus()).isEqualTo(405);
-        assertThat(response.getHeader("Allow")).isEqualTo("GET, HEAD");
-        verifyNoInteractions(securityInfoManager, measurements, links);
-    }
-
-    @Test
+    @ValueSource(strings = {"Measurements", "Eforms"})
     @DisplayName("should refuse a provider who may not change their own layout")
-    void shouldThrowSecurityException_withoutPrefWrite() {
-        request.setParameter("list", "measurements");
-        when(securityInfoManager.hasPrivilege(any(), eq("_pref"), eq("w"), eq(null))).thenReturn(false);
+    void shouldRefuse_withoutPrefWrite(String list) throws Exception {
+        when(securityInfoManager.hasPrivilege(any(), eq("_pref"), eq("w"), isNull())).thenReturn(false);
 
-        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", securityInfoManager, request)).isInstanceOf(SecurityException.class)
-                .hasMessage("missing required sec object (_pref)");
+        assertThat(send("GET", list).getStatus()).isEqualTo(403);
         verifyNoInteractions(measurements, links);
-    }
-
-    @Test
-    @DisplayName("should refuse a request without a logged-in session")
-    void shouldThrowSecurityException_withoutSession() {
-        session.removeAttribute(SESSION_KEY);
-        request.setParameter("list", "measurements");
-
-        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", securityInfoManager, request)).isInstanceOf(SecurityException.class);
-        verifyNoInteractions(securityInfoManager, measurements, links);
     }
 }

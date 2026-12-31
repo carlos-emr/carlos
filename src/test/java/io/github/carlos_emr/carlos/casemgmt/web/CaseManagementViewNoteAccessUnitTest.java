@@ -22,6 +22,7 @@
 package io.github.carlos_emr.carlos.casemgmt.web;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.casemgmt.common.NoteMarkdown;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
@@ -42,6 +43,7 @@ import io.github.carlos_emr.carlos.services.security.RolesManagerImpl;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.persistence.EntityManager;
+import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -51,10 +53,12 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
+import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.web.ErrorResponse;
 
 import java.util.List;
 
@@ -73,7 +77,7 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 /**
- * Expanding a shortened note and loading its editor use the same mapped viewNote method.
+ * Expanding a shortened note and loading its editor use the same address.
  * Neither a guessed note ID nor a token from another chart may bypass the list's patient,
  * record or reporter-role policy. The stored note's program can differ when that role is readable.
  *
@@ -82,7 +86,7 @@ import static org.mockito.Mockito.when;
 @Tag("unit")
 @Tag("casemgmt")
 class CaseManagementViewNoteAccessUnitTest extends CarlosUnitTestBase {
-    private CaseManagementViewController action;
+    private ChartNotesPageController action;
     private CaseManagementManager manager;
     private SecurityInfoManager security;
     private LoggedInInfo user;
@@ -133,7 +137,7 @@ class CaseManagementViewNoteAccessUnitTest extends CarlosUnitTestBase {
         when(manager.filterNotes(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(),
                 org.mockito.ArgumentMatchers.anyCollection(), org.mockito.ArgumentMatchers.any()))
                 .thenAnswer(call -> new java.util.ArrayList<>(call.<java.util.Collection<CaseManagementNote>>getArgument(2)));
-        action = newController(CaseManagementViewController.class, manager, security);
+        action = newController(ChartNotesPageController.class, manager, security);
     }
 
     private MockHttpServletRequest requestFor(String patient) {
@@ -141,10 +145,20 @@ class CaseManagementViewNoteAccessUnitTest extends CarlosUnitTestBase {
         result.setSession(session);
         result.setMethod("POST");
         if (patient != null) result.setParameter("demographicNo", patient);
-        result.setParameter("method", "viewNote");
         result.setParameter("noteId", "51");
         result.setParameter("raw", "true");
         return result;
+    }
+
+    /** Asks for the note as the page servlet does. */
+    private String readNote() throws Exception {
+        return PageRequests.answer(action, "note", security, request, response);
+    }
+
+    private void assertRefusedWith(HttpStatus status) {
+        assertThatThrownBy(this::readNote).asInstanceOf(InstanceOfAssertFactories.type(ErrorResponse.class))
+                .extracting(ErrorResponse::getStatusCode).isEqualTo(status);
+        assertThat(request.getAttribute("noteStr")).isNull();
     }
 
     private void capture(String program) {
@@ -160,10 +174,8 @@ class CaseManagementViewNoteAccessUnitTest extends CarlosUnitTestBase {
         if (patient == null) request.removeParameter("demographicNo");
         else request.setParameter("demographicNo", patient);
 
-        assertThat(action.execute(request, response)).isEqualTo("none");
+        assertRefusedWith(HttpStatus.BAD_REQUEST);
 
-        assertThat(response.getStatus()).isEqualTo(400);
-        assertThat(request.getAttribute("noteStr")).isNull();
         verifyNoInteractions(manager, security);
     }
 
@@ -171,10 +183,8 @@ class CaseManagementViewNoteAccessUnitTest extends CarlosUnitTestBase {
     void shouldRefuseBeforeLoadingNote_whenPatientAliasesConflict() throws Exception {
         request.setParameter("demographic_no", "202");
 
-        assertThat(action.viewNote(request, response)).isEqualTo("none");
+        assertRefusedWith(HttpStatus.BAD_REQUEST);
 
-        assertThat(response.getStatus()).isEqualTo(400);
-        assertThat(request.getAttribute("noteStr")).isNull();
         verifyNoInteractions(manager, security);
     }
 
@@ -185,10 +195,8 @@ class CaseManagementViewNoteAccessUnitTest extends CarlosUnitTestBase {
         if (id == null) request.removeParameter("noteId");
         else request.setParameter("noteId", id);
 
-        assertThat(action.viewNote(request, response)).isEqualTo("none");
+        assertRefusedWith(HttpStatus.BAD_REQUEST);
 
-        assertThat(response.getStatus()).isEqualTo(400);
-        assertThat(request.getAttribute("noteStr")).isNull();
         verifyNoInteractions(manager);
     }
 
@@ -196,10 +204,8 @@ class CaseManagementViewNoteAccessUnitTest extends CarlosUnitTestBase {
     void shouldRefuseBeforeLoadingNote_whenRepeatedNoteIdentitiesConflict() throws Exception {
         request.setParameter("noteId", "51", "52");
 
-        assertThat(action.viewNote(request, response)).isEqualTo("none");
+        assertRefusedWith(HttpStatus.BAD_REQUEST);
 
-        assertThat(response.getStatus()).isEqualTo(400);
-        assertThat(request.getAttribute("noteStr")).isNull();
         verifyNoInteractions(manager);
     }
 
@@ -208,7 +214,7 @@ class CaseManagementViewNoteAccessUnitTest extends CarlosUnitTestBase {
     void shouldRefuseBeforeLoadingNote_whenPatientReadPrivilegeIsMissing(String object) {
         when(security.hasPrivilege(user, object, "r", "101")).thenReturn(false);
 
-        assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(this::readNote).isInstanceOf(SecurityException.class);
 
         assertThat(request.getAttribute("noteStr")).isNull();
         verifyNoInteractions(manager);
@@ -218,7 +224,7 @@ class CaseManagementViewNoteAccessUnitTest extends CarlosUnitTestBase {
     void shouldRefuseBeforeLoadingNote_whenPatientRecordIsLocked() {
         when(security.isAllowedAccessToPatientRecord(user, 101)).thenReturn(false);
 
-        assertThatThrownBy(() -> action.viewNote(request, response)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(this::readNote).isInstanceOf(SecurityException.class);
 
         assertThat(request.getAttribute("noteStr")).isNull();
         verifyNoInteractions(manager);
@@ -228,7 +234,7 @@ class CaseManagementViewNoteAccessUnitTest extends CarlosUnitTestBase {
     void shouldRefuseWithoutPublishingText_whenStoredNoteBelongsToAnotherPatient() {
         note.setDemographic_no("202");
 
-        assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(this::readNote).isInstanceOf(SecurityException.class);
 
         assertThat(request.getAttribute("noteStr")).isNull();
         verify(manager).isClientInProgramDomain("4249", "101");
@@ -241,10 +247,8 @@ class CaseManagementViewNoteAccessUnitTest extends CarlosUnitTestBase {
     void shouldAnswerNotFoundWithoutPublishingText_whenNoteWasRemoved() throws Exception {
         when(manager.getNote("51")).thenReturn(null);
 
-        assertThat(action.viewNote(request, response)).isEqualTo("none");
+        assertRefusedWith(HttpStatus.NOT_FOUND);
 
-        assertThat(response.getStatus()).isEqualTo(404);
-        assertThat(request.getAttribute("noteStr")).isNull();
         verify(manager).isClientInProgramDomain("4249", "101");
         verify(manager).getNote("51");
         verifyNoMoreInteractions(manager);
@@ -255,7 +259,7 @@ class CaseManagementViewNoteAccessUnitTest extends CarlosUnitTestBase {
         capture("7");
         when(manager.filterNotes(user, "4249", List.of(note), "7")).thenReturn(List.of());
 
-        assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(this::readNote).isInstanceOf(SecurityException.class);
 
         assertThat(request.getAttribute("noteStr")).isNull();
         verify(manager).filterNotes(user, "4249", List.of(note), "7");
@@ -265,7 +269,7 @@ class CaseManagementViewNoteAccessUnitTest extends CarlosUnitTestBase {
     void shouldRefuseBeforeLoadingNote_whenPatientIsOutsideProgramAndReferralDomain() {
         when(manager.isClientInProgramDomain("4249", "101")).thenReturn(false);
 
-        assertThatThrownBy(() -> action.viewNote(request, response)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(this::readNote).isInstanceOf(SecurityException.class);
 
         assertThat(request.getAttribute("noteStr")).isNull();
         verify(manager).isClientInProgramDomain("4249", "101");
@@ -278,7 +282,7 @@ class CaseManagementViewNoteAccessUnitTest extends CarlosUnitTestBase {
         ChartProgramContext.remember(otherEntry, "9");
         request.setParameter("chartContext", ChartProgramContext.token(otherEntry));
 
-        assertThatThrownBy(() -> action.viewNote(request, response)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(this::readNote).isInstanceOf(SecurityException.class);
 
         assertThat(request.getAttribute("noteStr")).isNull();
         verifyNoInteractions(manager);
@@ -288,7 +292,7 @@ class CaseManagementViewNoteAccessUnitTest extends CarlosUnitTestBase {
     void shouldRefuseBeforeLoadingNote_whenContextIsForged() {
         request.setParameter("chartContext", "forged");
 
-        assertThatThrownBy(() -> action.viewNote(request, response)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(this::readNote).isInstanceOf(SecurityException.class);
 
         assertThat(request.getAttribute("noteStr")).isNull();
         verifyNoInteractions(manager);
@@ -303,7 +307,7 @@ class CaseManagementViewNoteAccessUnitTest extends CarlosUnitTestBase {
         when(manager.filterNotes(user, "4249", List.of(note), "7")).thenReturn(List.of(note));
         request.setParameter("raw", raw);
 
-        assertThat(action.execute(request, response)).isEqualTo("displayNote");
+        assertThat(readNote()).isEqualTo("casemgmt/displayNote");
 
         assertThat(request.getAttribute("noteStr")).isEqualTo(note.getNote());
         assertThat(request.getAttribute("raw")).isEqualTo(Boolean.parseBoolean(raw));
@@ -322,7 +326,7 @@ class CaseManagementViewNoteAccessUnitTest extends CarlosUnitTestBase {
         request.setParameter("demographic_no", "101");
         request.setParameter("noteId", "051", "51");
 
-        assertThat(action.viewNote(request, response)).isEqualTo("displayNote");
+        assertThat(readNote()).isEqualTo("casemgmt/displayNote");
 
         assertThat(request.getAttribute("noteStr")).isEqualTo(note.getNote());
         verify(manager).isClientInProgramDomain("4249", "101");
@@ -335,12 +339,12 @@ class CaseManagementViewNoteAccessUnitTest extends CarlosUnitTestBase {
     void editorReadsExactStoredTextAndPatientIdentity() throws Exception {
         request.setParameter("format", "json");
         note.setNote("  synthetic <sample> & café\nsecond line\n  ");
-        assertThat(action.execute(request, response)).isEqualTo("none");
+        assertThat(readNote()).isNull();
         var result = new com.fasterxml.jackson.databind.ObjectMapper().readTree(response.getContentAsString());
         assertThat(result.path("noteId").asText()).isEqualTo("51");
         assertThat(result.path("patient").asText()).isEqualTo("101");
         assertThat(result.path("text").asText()).isEqualTo(note.getNote());
-        assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
+        assertThat(response.getContentType()).startsWith("application/json");
     }
 
     private void prepareGroupRecipient() {
@@ -380,7 +384,7 @@ class CaseManagementViewNoteAccessUnitTest extends CarlosUnitTestBase {
         prepareGroupRecipient();
         note.setHistory("Owner history stays private to its original object");
 
-        assertThat(action.execute(request, response)).isEqualTo("displayNote");
+        assertThat(readNote()).isEqualTo("casemgmt/displayNote");
 
         assertThat(request.getAttribute("noteStr")).isEqualTo(note.getNote());
         assertThat(request.getAttribute("raw")).isEqualTo(false);
@@ -402,7 +406,7 @@ class CaseManagementViewNoteAccessUnitTest extends CarlosUnitTestBase {
         reporterAssignment.setRoleName("nurse");
         note.setReporter_caisi_role(reporterRole);
 
-        assertThat(action.execute(request, response)).isEqualTo("displayNote");
+        assertThat(readNote()).isEqualTo("casemgmt/displayNote");
 
         assertThat(request.getAttribute("noteStr")).isEqualTo(note.getNote());
         assertThat(request.getAttribute("raw")).isEqualTo(false);
@@ -415,7 +419,7 @@ class CaseManagementViewNoteAccessUnitTest extends CarlosUnitTestBase {
         if ("record".equals(boundary)) when(security.isAllowedAccessToPatientRecord(user, 101)).thenReturn(false);
         else when(security.hasPrivilege(user, boundary, "r", "101")).thenReturn(false);
 
-        assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(this::readNote).isInstanceOf(SecurityException.class);
 
         assertThat(request.getAttribute("noteStr")).isNull();
         assertThat(groupLink.isActive()).isTrue();
@@ -449,7 +453,7 @@ class CaseManagementViewNoteAccessUnitTest extends CarlosUnitTestBase {
         }
         String owner = note.getDemographic_no();
 
-        assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(this::readNote).isInstanceOf(SecurityException.class);
 
         assertThat(request.getAttribute("noteStr")).isNull();
         assertThat(note.getDemographic_no()).isEqualTo(owner);
@@ -477,7 +481,7 @@ class CaseManagementViewNoteAccessUnitTest extends CarlosUnitTestBase {
             // A typed note is told apart by its links (isDocumentNote, isEformData...); this one has none.
             createAndRegisterMock(io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteLinkDAO.class);
             request.setParameter("raw", "false");
-            action = newController(CaseManagementViewController.class, manager, security);
+            action = newController(ChartNotesPageController.class, manager, security);
         }
 
         @AfterEach
@@ -493,7 +497,7 @@ class CaseManagementViewNoteAccessUnitTest extends CarlosUnitTestBase {
         void shouldShowTheNoteAsTyped_whenTheClinicHasNotTurnedFormattingOn() throws Exception {
             CarlosProperties.getInstance().remove(NoteMarkdown.CLINIC_PROPERTY);
 
-            assertThat(action.viewNote(request, response)).isEqualTo("displayNote");
+            assertThat(readNote()).isEqualTo("casemgmt/displayNote");
 
             assertThat(request.getAttribute("formattedNote")).isEqualTo(false);
             verifyNoInteractions(preferences, issueNotes);
@@ -504,7 +508,7 @@ class CaseManagementViewNoteAccessUnitTest extends CarlosUnitTestBase {
             CarlosProperties.getInstance().setProperty(NoteMarkdown.CLINIC_PROPERTY, "true");
             when(preferences.isNoteFormattingShown("4249")).thenReturn(true);
 
-            assertThat(action.viewNote(request, response)).isEqualTo("displayNote");
+            assertThat(readNote()).isEqualTo("casemgmt/displayNote");
 
             assertThat(request.getAttribute("formattedNote")).isEqualTo(true);
         }
@@ -514,7 +518,7 @@ class CaseManagementViewNoteAccessUnitTest extends CarlosUnitTestBase {
             CarlosProperties.getInstance().setProperty(NoteMarkdown.CLINIC_PROPERTY, "true");
             when(preferences.isNoteFormattingShown("4249")).thenReturn(false);
 
-            assertThat(action.viewNote(request, response)).isEqualTo("displayNote");
+            assertThat(readNote()).isEqualTo("casemgmt/displayNote");
 
             assertThat(request.getAttribute("formattedNote")).isEqualTo(false);
         }
@@ -527,7 +531,7 @@ class CaseManagementViewNoteAccessUnitTest extends CarlosUnitTestBase {
             when(document.isDocumentNote()).thenReturn(true);
             when(manager.getNote("51")).thenReturn(document);
 
-            assertThat(action.viewNote(request, response)).isEqualTo("displayNote");
+            assertThat(readNote()).isEqualTo("casemgmt/displayNote");
 
             assertThat(request.getAttribute("formattedNote")).isEqualTo(false);
         }
@@ -538,7 +542,7 @@ class CaseManagementViewNoteAccessUnitTest extends CarlosUnitTestBase {
             when(preferences.isNoteFormattingShown("4249")).thenReturn(true);
             request.setParameter("raw", "true");
 
-            assertThat(action.viewNote(request, response)).isEqualTo("displayNote");
+            assertThat(readNote()).isEqualTo("casemgmt/displayNote");
 
             assertThat(request.getAttribute("formattedNote")).isEqualTo(false);
             verifyNoInteractions(preferences);

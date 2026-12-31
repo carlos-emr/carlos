@@ -27,8 +27,8 @@ after(async () => { await browser?.close(); });
  */
 async function openNote(fields, {before: openedOn = '0', saved = false} = {}) {
   const server = {note: openedOn, locks: new Set([openedOn]), drafts: [], refused: [], lastDraft: 41};
-  const notes = params => {
-    if (params.get('method') === 'viewNote') {
+  const notes = (params, query, path) => {
+    if (path === '/CaseManagementViewNote') {
       return {body: JSON.stringify({noteId: '501', patient: '1001', text: 'FAKE older note'})};
     }
     return {body: firstNotes({id: openedOn}).replace('<div id="txt501">', `<input type="hidden" id="signed501" value="false">

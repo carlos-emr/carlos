@@ -587,8 +587,8 @@ function assertCppSaveRedirect(posted, terminal, action, reloadUrl) {
   const expected = new URL(reloadUrl);
   const actual = new URL(terminal.url());
   expected.searchParams.sort(); actual.searchParams.sort();
-  assert(actual.href === expected.href, 'the CPP save redirected outside its expected CaseManagementView listing');
-  // The AJAX listNotes include renders viewNotes.jsp without setting Content-Type.
+  assert(actual.href === expected.href, 'the CPP save redirected outside its expected CaseManagementViewListNotes listing');
+  // The AJAX listing includes viewNotes.jsp without setting Content-Type.
   // The caller verifies the rendered note/reopen state, or the empty list after archive.
   const contentType = terminal.headers()['content-type'];
   assert(contentType === undefined || /^text\/html\b/i.test(contentType),
@@ -597,7 +597,7 @@ function assertCppSaveRedirect(posted, terminal, action, reloadUrl) {
 
 /** Bind both response listeners before clicking; a fast redirect must not escape the check. */
 async function saveCppDialog(page, sql, timeout, action, titlePattern, what) {
-  const reload = new URL('CaseManagementView', action);
+  const reload = new URL('CaseManagementViewListNotes', action);
   reload.search = await page.locator('#reloadUrl').inputValue();
   let postedRequest;
   const posted = page.waitForResponse(response => {
@@ -720,19 +720,20 @@ async function main() {
     // once and a fixed sleep decided whether the database had been written yet. The POST is the
     // event that matters, so wait for it, then let the box finish repainting from its reply.
     const initialAction = await chartPage.locator('#frmIssueNotes').evaluate(form => form.action);
-    const jsonListing = new URL('CaseManagementView', initialAction);
-    jsonListing.search = await chartPage.locator('#reloadUrl').inputValue();
-    assert(jsonListing.origin === chartUrl.origin && jsonListing.searchParams.get('demographicNo') === fixture.demographicNo,
+    const listing = new URL('CaseManagementViewListNotes', initialAction);
+    listing.search = await chartPage.locator('#reloadUrl').inputValue();
+    assert(listing.origin === chartUrl.origin && listing.searchParams.get('demographicNo') === fixture.demographicNo,
       'the CPP listing must belong to the open synthetic chart');
-    jsonListing.searchParams.set('json', 'true');
-    async function readJsonNotes() {
-      const response = await context.request.get(jsonListing.href);
+    // Asks the server for the listing again, so the box that the chart repainted is not its own proof.
+    async function readListedNotes() {
+      const response = await context.request.get(listing.href);
       try {
-        assert(response.status() === 200 && response.headers()['content-type']?.startsWith('application/json'),
-          'the CPP JSON caller must receive a successful JSON listing');
-        const result = await response.json();
-        assert(Array.isArray(result.Items), 'the CPP JSON listing omitted Items');
-        return result.Items;
+        assert(response.status() === 200, `the CPP listing answered HTTP ${response.status()}`);
+        const markup = await response.text();
+        assert(/class=["']topBox-notes["']/.test(markup), 'the CPP listing omitted its list of notes');
+        return await chartPage.evaluate(html => [...new DOMParser().parseFromString(html, 'text/html')
+          .querySelectorAll('.topBox-notes li a[onclick*="noteId="]')]
+          .map(link => ({id: /noteId=(\d+)/.exec(link.getAttribute('onclick'))[1], title: link.title})), markup);
       } finally {
         await response.dispose();
       }
@@ -758,9 +759,9 @@ async function main() {
       'the saved CPP item\'s note id');
     const reopen = box.locator(`a[onclick*="noteId=${noteId}"]`).first();
     assert(await reopen.count() > 0, 'the saved CPP item does not appear in the Medical History box, so it cannot be archived');
-    await step('the CPP panel, JSON listing and editor preserve the complete multiline note', async () => {
-      const listed = (await readJsonNotes()).filter(item => String(item.id) === noteId);
-      assert(listed.length === 1 && listed[0].note.replace(/\r\n/g, '\n') === fullNote, 'the JSON listing changed the note');
+    await step('the CPP panel, a fresh listing and the editor preserve the complete multiline note', async () => {
+      const listed = (await readListedNotes()).filter(item => item.id === noteId);
+      assert(listed.length === 1 && listed[0].title.replace(/\r\n/g, '\n').endsWith(fullNote), 'the fresh listing changed the note');
       const title = await reopen.getAttribute('title');
       assert(title && title.replace(/\r\n/g, '\n').endsWith(fullNote), 'the panel tooltip omitted part of the note');
       const visible = (await reopen.innerText()).trim();
@@ -893,8 +894,8 @@ async function main() {
     // An emptied section repaints blank (no placeholder row), so wait for the archived row to leave.
     await box.locator('.topBox-notes li').filter({hasText: stamp}).first().waitFor({state: 'detached', timeout});
     assert(!(await box.textContent()).includes(stamp), 'the archived CPP item remains in the active listing');
-    assert(!(await readJsonNotes()).some(item => item.note?.startsWith(stamp)),
-      'the archived CPP item remains in the JSON listing');
+    assert(!(await readListedNotes()).some(item => item.title.includes(stamp)),
+      'the archived CPP item remains in a fresh listing');
 
     const archivedRows = extensionRows(sql, stamp);
     assertExtensionValues(archivedRows, EDIT_START_DATE, EDIT_RESOLUTION_DATE, '');

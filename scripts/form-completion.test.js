@@ -354,7 +354,7 @@ function withChartPaste(f) {
   assert.ok(start > 0 && end > start, 'the production hold and paste are present');
   f.editor.id = 'caseNote_note7';
   const chart = {
-    caseNote: 'caseNote_note7', adjustCaseNote() {}, setCaretPosition() {}, console,
+    caseNote: 'caseNote_note7', measurementDraftPending: null, adjustCaseNote() {}, setCaretPosition() {}, console,
     document: {getElementById: id => (id === 'caseNote_note7' ? f.editor : null)},
   };
   vm.createContext(chart);

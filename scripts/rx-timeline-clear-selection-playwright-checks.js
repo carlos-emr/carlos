@@ -29,7 +29,7 @@ async function readTimeline(page) {
   // The chart is drawn by a separate image request; let it finish before reading or submitting,
   // or the next navigation aborts it.
   await page.waitForFunction(() => {
-    const img = document.querySelector('img[src*="method=ChartMeds"]');
+    const img = document.querySelector('img[src*="GraphMeasurementsMedications"]');
     // complete is also true for a failed image; a drawn chart has a size.
     return img && img.complete && img.naturalWidth > 0;
   });
@@ -37,7 +37,7 @@ async function readTimeline(page) {
     omitted: document.querySelector('.rx-timeline-omissions')?.textContent || '',
     checked: [...document.querySelectorAll('input[type="checkbox"][name="drug"]')].filter(box => box.checked).map(box => box.value).sort(),
     offered: [...document.querySelectorAll('input[type="checkbox"][name="drug"]')].map(box => box.value).sort(),
-    graphed: new URL(document.querySelector('img[src*="method=ChartMeds"]').src).searchParams.getAll('drug').sort(),
+    graphed: new URL(document.querySelector('img[src*="GraphMeasurementsMedications"]').src).searchParams.getAll('drug').sort(),
   }));
 }
 

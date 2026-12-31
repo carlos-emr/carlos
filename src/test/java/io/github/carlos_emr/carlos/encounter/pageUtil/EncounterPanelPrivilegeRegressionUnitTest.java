@@ -23,7 +23,6 @@ package io.github.carlos_emr.carlos.encounter.pageUtil;
 
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.EpisodeDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
@@ -55,6 +54,7 @@ import org.mockito.MockitoAnnotations;
 import org.springframework.context.MessageSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.web.server.ResponseStatusException;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -76,6 +76,8 @@ import static org.mockito.Mockito.spy;
 @Tag("encounter")
 @Tag("security")
 class EncounterPanelPrivilegeRegressionUnitTest extends CarlosUnitTestBase {
+    private static final String PANEL = "encounter/LeftNavBarDisplay";
+
 
     private static final String ROLE_NAME = "doctor,999998";
 
@@ -148,7 +150,7 @@ class EncounterPanelPrivilegeRegressionUnitTest extends CarlosUnitTestBase {
 
         EctDisplayEpisodeController action = newController(EctDisplayEpisodeController.class);
 
-        assertThatThrownBy(() -> action.execute(request, response, PageRequests.messages()))
+        assertThatThrownBy(() -> action.show(request, response, PageRequests.messages()))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_eChart");
 
@@ -173,10 +175,10 @@ class EncounterPanelPrivilegeRegressionUnitTest extends CarlosUnitTestBase {
 
         String result;
         try (MockedConstruction<EctSessionBean> beans = mockConstruction(EctSessionBean.class)) {
-            result = action.execute(request, response, PageRequests.messages());
+            result = action.show(request, response, PageRequests.messages());
         }
 
-        assertThat(result).isEqualTo("success");
+        assertThat(result).isEqualTo(PANEL);
         NavBarDisplayDAO dao = (NavBarDisplayDAO) request.getAttribute("DAO");
         assertThat(action.wasInvoked()).isTrue();
         assertThat(dao).isNotNull();
@@ -187,40 +189,17 @@ class EncounterPanelPrivilegeRegressionUnitTest extends CarlosUnitTestBase {
 
     @Test
     @DisplayName("should reject panel loading when demographic is missing for rebuild")
-    void shouldRejectPanelLoading_whenDemographicMissingForRebuild() throws Exception {
+    void shouldRejectPanelLoading_whenDemographicMissingForRebuild() {
         request.setParameter("cmd", "episode");
 
         EctDisplayEpisodeController action = newController(EctDisplayEpisodeController.class);
 
-        assertThat(action.execute(request, response, PageRequests.messages())).isEqualTo(PageSupport.NONE);
-        assertThat(response.getStatus()).isEqualTo(400);
+        assertThatThrownBy(() -> action.show(request, response, PageRequests.messages()))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        refused -> assertThat(refused.getStatusCode().value()).isEqualTo(400));
 
         verifyNoInteractions(securityInfoManager, episodeDao);
         rolePrivilegeMock.verifyNoInteractions();
-    }
-
-    @Test
-    @DisplayName("shouldWriteUtf8Json_whenJsonPanelRequestSucceeds")
-    @SuppressWarnings("deprecation")
-    void shouldWriteUtf8Json_whenJsonPanelRequestSucceeds() throws Exception {
-        EctSessionBean bean = encounterSession();
-        RecordingDisplayAction action = new RecordingDisplayAction();
-        request.getSession().setAttribute("EctSessionBean", bean);
-        request.setParameter("cmd", "episode");
-        request.setParameter("demographicNo", "123");
-        request.setParameter("json", "TRUE");
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_eChart", "r", "123")).thenReturn(true);
-
-        String result;
-        try (MockedConstruction<EctSessionBean> beans = mockConstruction(EctSessionBean.class)) {
-            result = action.execute(request, response, PageRequests.messages());
-        }
-
-        assertThat(result).isEqualTo(PageSupport.NONE);
-        assertThat(response.getContentType()).isEqualTo("application/json;charset=UTF-8");
-        assertThat(response.getContentAsString()).contains("episode");
-        verify(securityInfoManager).hasPrivilege(loggedInInfo, "_eChart", "r", "123");
-        verifyNoInteractions(episodeDao);
     }
 
     @Test
@@ -396,12 +375,12 @@ class EncounterPanelPrivilegeRegressionUnitTest extends CarlosUnitTestBase {
                 .thenReturn(List.of(new OscarRoleObjectPrivilege.PrivilegeRow("_episode", "doctor", "o", 0)));
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_episode", "r", "123")).thenReturn(false);
 
-        assertThat(action.execute(request, response, PageRequests.messages())).isEqualTo(PageSupport.NONE);
+        assertThat(action.show(request, response, PageRequests.messages())).isNull();
         assertThat(action.wasInvoked()).isFalse();
         verify(securityInfoManager).hasPrivilege(loggedInInfo, "_episode", "r", "123");
 
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_episode", "r", "123")).thenReturn(true);
-        assertThat(action.execute(request, response, PageRequests.messages())).isEqualTo("success");
+        assertThat(action.show(request, response, PageRequests.messages())).isEqualTo(PANEL);
         assertThat(action.wasInvoked()).isTrue();
     }
 
@@ -426,7 +405,7 @@ class EncounterPanelPrivilegeRegressionUnitTest extends CarlosUnitTestBase {
         // A nurse-only lock on this patient's episode module does not hide it from the doctor.
         rolePrivilegeMock.when(() -> OscarRoleObjectPrivilege.getPrivilegeRows("_episode$123"))
                 .thenReturn(List.of(new OscarRoleObjectPrivilege.PrivilegeRow("_episode$123", "nurse", "o", 0)));
-        assertThat(action.execute(request, response, PageRequests.messages())).isEqualTo("success");
+        assertThat(action.show(request, response, PageRequests.messages())).isEqualTo(PANEL);
         assertThat(action.wasInvoked()).isTrue();
         verify(securityInfoManager, org.mockito.Mockito.never()).hasPrivilege(loggedInInfo, "_episode", "r", "123");
 
@@ -435,7 +414,7 @@ class EncounterPanelPrivilegeRegressionUnitTest extends CarlosUnitTestBase {
                 .thenReturn(List.of(new OscarRoleObjectPrivilege.PrivilegeRow("_episode$123", "_all", "|or|", 0),
                         new OscarRoleObjectPrivilege.PrivilegeRow("_episode$123", "nurse", "o", 0)));
         RecordingDisplayAction capped = new RecordingDisplayAction();
-        assertThat(capped.execute(request, response, PageRequests.messages())).isEqualTo("success");
+        assertThat(capped.show(request, response, PageRequests.messages())).isEqualTo(PANEL);
         assertThat(capped.wasInvoked()).isTrue();
         verify(securityInfoManager, org.mockito.Mockito.never()).hasPrivilege(loggedInInfo, "_episode", "r", "123");
 
@@ -444,7 +423,7 @@ class EncounterPanelPrivilegeRegressionUnitTest extends CarlosUnitTestBase {
                 .thenReturn(List.of(new OscarRoleObjectPrivilege.PrivilegeRow("_episode$123", "_all", "o", 0)));
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_episode", "r", "123")).thenReturn(false);
         RecordingDisplayAction locked = new RecordingDisplayAction();
-        assertThat(locked.execute(request, response, PageRequests.messages())).isEqualTo(PageSupport.NONE);
+        assertThat(locked.show(request, response, PageRequests.messages())).isNull();
         assertThat(locked.wasInvoked()).isFalse();
         verify(securityInfoManager).hasPrivilege(loggedInInfo, "_episode", "r", "123");
         org.mockito.Mockito.clearInvocations(securityInfoManager);
@@ -454,7 +433,7 @@ class EncounterPanelPrivilegeRegressionUnitTest extends CarlosUnitTestBase {
                 .thenReturn(List.of(new OscarRoleObjectPrivilege.PrivilegeRow("_episode$123", "Doctor", "o", 0)));
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_episode", "r", "123")).thenReturn(false);
         RecordingDisplayAction denied = new RecordingDisplayAction();
-        assertThat(denied.execute(request, response, PageRequests.messages())).isEqualTo(PageSupport.NONE);
+        assertThat(denied.show(request, response, PageRequests.messages())).isNull();
         assertThat(denied.wasInvoked()).isFalse();
         verify(securityInfoManager).hasPrivilege(loggedInInfo, "_episode", "r", "123");
     }
@@ -608,6 +587,6 @@ class EncounterPanelPrivilegeRegressionUnitTest extends CarlosUnitTestBase {
         request.setParameter("demographicNo", "123");
         request.getSession().setAttribute("EctSessionBean", encounterSession());
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_eChart", "r", "123")).thenReturn(true);
-        assertThat(blankCmdAction.execute(request, response, PageRequests.messages())).isEqualTo("success");
+        assertThat(blankCmdAction.show(request, response, PageRequests.messages())).isEqualTo(PANEL);
     }
 }

@@ -42,7 +42,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
-import io.github.carlos_emr.carlos.flowsheet.FlowsheetOperations;
 import org.apache.tomcat.util.http.InvalidParameterException;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
@@ -125,8 +124,8 @@ public class HttpMethodGuardFilter implements Filter {
             // need the filter-level block; including it here would 405 the
             // legitimate render path.
             "documenterrorreportupload", // MOH report upload/import/apply endpoint; action also gates mutating prefixes
-            "newmeasurementmap",      // EctAddMeasurementMapController
-            "remapmeasurementmap",    // EctRemoveMeasurementMapController
+            "newmeasurementmap",      // MeasurementMapController
+            "remapmeasurementmap",
             // The SetupAddMeasurement{Type,Group} and SetupAddMeasuringInstruction routes are NOT
             // listed: they only load lists and render the Add form, and the Customize Measurements
             // links (and the group-definition continuation) open them by GET. Listing them made
@@ -241,9 +240,6 @@ public class HttpMethodGuardFilter implements Filter {
             Map.entry("/EditFaxNum", Set.of("faxNumber")),
             Map.entry("/setProviderColour", Set.of("colour")),
             Map.entry("/admin/UpdateDemographicProvider", Set.of("update")),
-            Map.entry("/encounter/EditSpecialists", Set.of("delete")),
-            Map.entry("/encounter/EditInstitutions", Set.of("delete")),
-            Map.entry("/encounter/EditDepartments", Set.of("delete")),
             Map.entry("/report/ViewReportFormConfig", Set.of("submit")),
             Map.entry("/report/ViewReportFormDemoConfig", Set.of("submit")),
             Map.entry("/report/ViewReportFormCaption", Set.of("submit")),
@@ -253,7 +249,6 @@ public class HttpMethodGuardFilter implements Filter {
 
     /** Action routes whose write methods are identified by their exact dispatch values. */
     public static final Map<String, Set<String>> MUTATOR_METHOD_VALUES_BY_ROUTE = Map.of(
-            "/admin/Flowsheet", FlowsheetOperations.MUTATING_METHODS,
             "/lookupListManagerAction", Set.of("order", "add", "remove"),
             "/eform/manageEForm", Set.of("importEForm")
     );
@@ -297,16 +292,9 @@ public class HttpMethodGuardFilter implements Filter {
                                           // matches MUTATOR_ACTION_PREFIXES, but the action itself
                                           // only renders a JSP — the actual write goes through
                                           // appointment/AddRecord (which IS a POST-only mutator).
-            "addmeasurementmap",         // EctAddMeasurementMapController (Customize Measurements ▸ Add
-                                          // Measurement Mapping, #3335): GET with no code to map
-                                          // renders the mapping form and its Search; the action
-                                          // answers 405 to any non-POST that names both an
-                                          // identifier and a loinc_code (a write). NewMeasurementMap,
-                                          // the same class's POST-only route, stays listed above.
-            "removemeasurementmap",      // EctRemoveMeasurementMapController (Remove/Remap Measurement
-                                          // Mapping, #3335): GET with no row id renders the table
-                                          // and its Search; the action answers 405 to any non-POST
-                                          // that names an id (a removal or remap).
+            "addmeasurementmap",         // MeasurementMapController: GET shows the mapping form and
+            "removemeasurementmap",      // the mapping table with their Search (#3335); only the
+                                          // POST of the same address writes.
             "addrhinjection",            // form/addRhInjection, the RH form's injection editor
                                           // (#4992): a ViewFormController wildcard view that only
                                           // renders addRhInjection.jsp. The injection itself is

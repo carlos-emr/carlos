@@ -69,7 +69,7 @@ async function workflow(s) {
       const expand=chart.locator(`#n${id} img[name="fullViewTrigger"]`);
       if(await expand.isVisible()) {
         const [expanded]=await Promise.all([chart.waitForResponse(r=>r.request().method()==='POST'
-          &&new URL(r.url()).pathname.endsWith('/CaseManagementView')&&new URLSearchParams(r.request().postData()||'').get('method')==='viewNote'),expand.click()]);
+          &&new URL(r.url()).pathname.endsWith('/CaseManagementViewNote')),expand.click()]);
         h.assert(expanded.status()===200,'Expanding the saved fracture note failed');
         await chart.waitForFunction(id=>document.getElementById('full'+id)?.value==='true',id);
       }

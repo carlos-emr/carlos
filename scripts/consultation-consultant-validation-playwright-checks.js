@@ -131,17 +131,17 @@ async function workflow(s) {
   await form.locator(`#labNoHL7${lab}`).check();
   await closeAttachments();
 
-  async function reject(id, submission, requestId) {
+  async function reject(id, operation, requestId) {
     const dialogs = await h.withExpectedDialogs(form, async () => {
       await Promise.all([
         form.waitForNavigation({ waitUntil: 'load' }),
-        form.evaluate(({ id, submission }) => {
+        form.evaluate(({ id, operation }) => {
           const f = document.getElementById('EctConsultationFormRequest2Form');
           f.elements.specialist.value = id || '';
           f.elements.specialist.disabled = id === null;
-          f.elements.submission.value = submission;
+          f.action = f.action.replace(/[^/]+$/, operation);
           f.requestSubmit(); // bypass the button's checkForm to exercise the server
-        }, { id, submission }),
+        }, { id, operation }),
       ]);
     });
     h.assert(dialogs.some(d => /active consultant/.test(d.text)), 'Server did not explain the consultant rejection');
@@ -227,7 +227,7 @@ async function workflow(s) {
   }
   await s.step('server rejects missing, malformed, nonexistent and inactive consultant ids on create', async () => {
     const absent = String(Number(sql.value('SELECT MAX(specId) FROM professionalSpecialists')) + 1000);
-    await reject(null, 'Submit Consultation Request');
+    await reject(null, 'RequestConsultationCreate');
     h.assert(await form.locator(`#delegate_labNoHL7${lab}`).inputValue() === `HL7:${lab}`, 'Lab selection was lost on retry');
     await openAttachments();
     h.assert(await form.locator(`#labNoHL7${lab}`).isChecked(), 'Retained lab was not checked in the dialog');
@@ -235,20 +235,20 @@ async function workflow(s) {
     await closeAttachments();
     h.assert(await form.locator(`#entry_labNoHL7${lab}`).count() === 0, 'Retained lab could not be removed');
     // CRS rule 942220 blocks integer-overflow payloads before the controller; the Java tests cover that boundary.
-    for (const id of ['', '0', 'abc', '-1', absent, inactive]) await reject(id, 'Submit Consultation Request');
+    for (const id of ['', '0', 'abc', '-1', absent, inactive]) await reject(id, 'RequestConsultationCreate');
   });
   let captured;
   await s.step('manual signature survives consultant rejection with the same capture key and preview', async () => {
     await pick('#specialistInput', `${marker}-0`);
     captured = await drawSignature();
-    await reject(inactive, 'Submit Consultation Request');
+    await reject(inactive, 'RequestConsultationCreate');
     await assertRetainedSignature(captured);
   });
   await s.step('active directory selection saves a consultation with its original manual signature', async () => {
     await pick('#specialistInput', `${marker}-0`);
     h.assert(await form.locator('#specialist').inputValue() === active, 'Retry picker did not select the active consultant');
     const saved = form.waitForResponse(response => response.request().method() === 'POST'
-      && new URL(response.url()).pathname.endsWith('/encounter/RequestConsultation'), {timeout: 30000});
+      && new URL(response.url()).pathname.endsWith('/encounter/RequestConsultationCreate'), {timeout: 30000});
     await form.locator('[name="submitSaveOnly"]').click({timeout: 10000});
     await saved;
     await form.waitForLoadState('domcontentloaded');
@@ -270,11 +270,11 @@ async function workflow(s) {
     await waitForm();
     h.assert(await form.locator('[name="reasonForConsultation"]').inputValue() === reason, 'Legacy referral is unreadable');
     h.assert(await form.locator('#serviceInput').inputValue() === marker, 'Legacy inactive service name was lost');
-    for (const id of ['', 'abc', inactive]) await reject(id, 'Update Consultation Request', requestId);
+    for (const id of ['', 'abc', inactive]) await reject(id, 'RequestConsultationUpdate', requestId);
     h.assert(sql.value(`SELECT IFNULL(specId,'unassigned') FROM consultationRequests WHERE requestId=${requestId}`) === 'unassigned',
       'Rejected update changed the legacy consultant');
     captured = await drawSignature();
-    await reject(inactive, 'Update Consultation Request', requestId);
+    await reject(inactive, 'RequestConsultationUpdate', requestId);
     await assertRetainedSignature(captured);
     await pick('#specialistInput', `${marker}-0`);
     await Promise.all([form.waitForNavigation({ waitUntil: 'load' }), form.locator('[name="update"]').click()]);

@@ -1231,7 +1231,7 @@ public final class CdsExportPatientTableReadSupport {
             if (this == MEASUREMENTS_DELETED)
                 return "d.`demographicNo`=:patient and "
                         + NOT_LABORATORY_FILED.formatted("d.`originalId`");
-            // Deleting an observation (EctDeleteDataController, a superseded HL7 version) moves the
+            // Deleting an observation (MeasurementHistoryController, a superseded HL7 version) moves the
             // measurements row to measurementsDeleted but leaves its extensions keyed by the old
             // id, so an extension belongs to the patient through either owner. The owner ids are
             // gathered once in a derived table: two OR'ed EXISTS would defeat the semi-join and

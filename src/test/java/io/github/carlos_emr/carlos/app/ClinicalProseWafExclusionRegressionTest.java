@@ -144,12 +144,16 @@ class ClinicalProseWafExclusionRegressionTest {
      */
     static Stream<Arguments> exemptedProseRoutes() {
         return Stream.of(
-                Arguments.of("1100", "/carlos/encounter/RequestConsultation", "POST",
+                Arguments.of("1100", "/carlos/encounter/(?:RequestConsultationCreate"
+                                + "|RequestConsultationCreateAndPrintPreview|RequestConsultationCreateAndFax"
+                                + "|RequestConsultationUpdate|RequestConsultationUpdateAndPrintPreview"
+                                + "|RequestConsultationUpdateAndFax|RequestConsultationPrintPreview)", "POST",
                         List.of("reasonForConsultation", "clinicalInformation", "concurrentProblems",
                                 "currentMedications", "allergies", "appointmentNotes", "address")),
-                Arguments.of("1101", "/carlos/encounter/AddSpecialist", "POST", List.of("annotation", "address")),
-                Arguments.of("1102", "/carlos/encounter/AddInstitution", "POST", List.of("annotation")),
-                Arguments.of("1103", "/carlos/encounter/AddDepartment", "POST", List.of("annotation")),
+                Arguments.of("1101", "/carlos/encounter/(?:AddSpecialist|UpdateSpecialist)", "POST",
+                        List.of("annotation", "address")),
+                Arguments.of("1102", "/carlos/encounter/(?:AddInstitution|UpdateInstitution)", "POST", List.of("annotation")),
+                Arguments.of("1103", "/carlos/encounter/(?:AddDepartment|UpdateDepartment)", "POST", List.of("annotation")),
                 Arguments.of("1104", "/carlos/tickler/DbTicklerAdd", "POST", List.of("ticklerMessage")),
                 Arguments.of("1105", "/carlos/tickler/EditTickler", "POST", List.of("newMessage")),
                 Arguments.of("1106", "/carlos/web/dashboard/display/AssignTickler", "POST",
@@ -168,7 +172,7 @@ class ClinicalProseWafExclusionRegressionTest {
                 Arguments.of("1114", "/carlos/rx/RxReason", "POST", List.of("comments", "archiveReason")),
                 Arguments.of("1115", "/carlos/(?:rx/addPharmacy|rx/savePharmacy|carlosrx/addPharmacy|carlosrx/savePharmacy)", "POST",
                         List.of("pharmacyNotes", "pharmacyName", "pharmacyAddress")),
-                Arguments.of("1116", "/carlos/encounter/MeasurementData", "POST", List.of("instruction")),
+                Arguments.of("1116", "/carlos/encounter/MeasurementDataSave", "POST", List.of("instruction")),
                 Arguments.of("1117", "/carlos/prevention/AddPrevention", "POST",
                         List.of("comments", "reason", "reasonOtherText", "neverReason", "location2", "providerName")),
                 Arguments.of("1118", "/carlos/documentManager/ManageDocument", "POST", List.of("documentDescription")),
@@ -245,7 +249,8 @@ class ClinicalProseWafExclusionRegressionTest {
                 Arguments.of("1159", "/carlos/tickler/ViewAddTickler", "POST", List.of("ticklerMessage")),
                 Arguments.of("1160", "/carlos/(?:lab/CA/ALL/createLabLabel|oscarMDS/UpdateStatus|oscarMDS/AddReportComment|"
                         + "oscarMDS/RunMacro|lab/CA/ALL/PrintPDF)", "POST", List.of("label")),
-                Arguments.of("1161", "/carlos/encounter/oscarConsultationRequest/ConsultationFormFax", "POST", List.of("comments")),
+                Arguments.of("1161", "/carlos/encounter/oscarConsultationRequest/(?:ConsultationFormFaxQueue|ConsultationFormFaxCancel)",
+                        "POST", List.of("comments")),
                 Arguments.of("1162", "/carlos/demographic/Contact", "POST", List.of("contact.note", "pcontact.note")),
                 Arguments.of("1163", "/carlos/billing/CA/BC/UpdateBilling", "POST", List.of("messageNotes")),
                 Arguments.of("1164", "/carlos/billing/CA/BC/formwcb", "POST",

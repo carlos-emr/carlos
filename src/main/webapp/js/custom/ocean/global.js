@@ -156,11 +156,11 @@
   }
 
   /**
-   * Submits queued Ocean eReferral attachment tokens to CARLOS's /encounter/eRefer POST endpoint
-   * using URL-encoded form parameters and same-origin credentials.
+   * Submits queued Ocean eReferral attachment tokens to CARLOS's /encounter/eReferAttach or
+   * /encounter/eReferEdit, using URL-encoded form parameters and same-origin credentials.
    *
    * @param {string} contextPath
-   * @param {string} methodName ("attachOceanEReferralConsult" | "editOceanEReferralConsult")
+   * @param {string} operation "Attach" for a new referral | "Edit" for a stored one
    * @param {string|number} demographicNo
    * @param {string} documentsTokenList
    * @param {string} [csrfHeaderName]
@@ -172,7 +172,7 @@
    */
   function postEReferAttachments(
     contextPath,
-    methodName,
+    operation,
     demographicNo,
     documentsTokenList,
     csrfHeaderName,
@@ -182,7 +182,6 @@
   ) {
     const base = typeof contextPath === 'string' ? contextPath.replace(/\/$/, '') : '';
     const body = new URLSearchParams();
-    body.set('method', String(methodName || ''));
     body.set('demographicNo', String(demographicNo || ''));
     body.set('documents', String(documentsTokenList || ''));
     if (requestId !== undefined && requestId !== null && String(requestId).trim() !== '') {
@@ -199,7 +198,7 @@
     if (csrfHeaderName && csrfTokenValue) {
       headers[csrfHeaderName] = csrfTokenValue;
     }
-    return root.fetch(base + '/encounter/eRefer', {
+    return root.fetch(base + '/encounter/eRefer' + operation, {
       method: 'POST',
       credentials: 'same-origin',
       headers: headers,

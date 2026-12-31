@@ -44,8 +44,6 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
@@ -53,18 +51,19 @@ import io.github.carlos_emr.carlos.decisionSupport.model.DSConsequence;
 import io.github.carlos_emr.carlos.decisionSupport.model.DSGuideline;
 import io.github.carlos_emr.carlos.decisionSupport.service.DSService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.util.StringUtils;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
+import org.springframework.stereotype.Controller;
 
 /**
  * @author apavel
  */
-
-@PageController
+@Controller
 public class EctDisplayDecisionSupportAlertsController extends EctDisplayController {
     private static final String CMD = "Guidelines";
     private static final Logger logger = MiscUtils.getLogger();
@@ -88,7 +87,7 @@ public class EctDisplayDecisionSupportAlertsController extends EctDisplayControl
 
             //set lefthand module heading and link
             String winName = "dsalert" + bean.demographicNo;
-            String dsPath = request.getContextPath() + "/encounter/decisionSupport/guidelineAction?method=list&provider_no=" + bean.providerNo + "&demographic_no=" + bean.demographicNo + "&parentAjaxId=" + CMD;
+            String dsPath = request.getContextPath() + "/encounter/decisionSupport/guidelineList?provider_no=" + bean.providerNo + "&demographic_no=" + bean.demographicNo + "&parentAjaxId=" + CMD;
             Dao.setLeftHeading(messages.text("global.decisionSupportAlerts"));
             Dao.setLeftPopup(500, 950, winName, dsPath);
 
@@ -120,7 +119,7 @@ public class EctDisplayDecisionSupportAlertsController extends EctDisplayControl
                         NavBarDisplayDAO.Item item = NavBarDisplayDAO.Item();
                         winName = dsConsequence.getConsequenceType().toString() + bean.demographicNo;
 
-                        url = "popupPage(500,950,'" + winName + "','" + request.getContextPath() + "/encounter/decisionSupport/guidelineAction?method=detail&guidelineId=" + dsGuideline.getId() + "&provider_no=" + bean.providerNo + "&demographic_no=" + bean.demographicNo + "&parentAjaxId=" + CMD + "'); return false;";
+                        url = "popupPage(500,950,'" + winName + "','" + request.getContextPath() + "/encounter/decisionSupport/guidelineDetail?guidelineId=" + dsGuideline.getId() + "&provider_no=" + bean.providerNo + "&demographic_no=" + bean.demographicNo + "&parentAjaxId=" + CMD + "'); return false;";
                         //Date date = (Date)curform.get("formDateAsDate");
                         //String formattedDate = DateUtils.getDate(date,dateFormat,request.getLocale());
                         key = StringUtils.maxLenString(dsConsequence.getText(), MAX_LEN_KEY, CROP_LEN_KEY, ELLIPSES);
@@ -136,7 +135,8 @@ public class EctDisplayDecisionSupportAlertsController extends EctDisplayControl
                         Dao.addItem(item);
                     }
                 } catch (Exception e) {
-                    logger.error("Unable to evaluate patient against a DS guideline '" + dsGuideline.getTitle() + "' of UUID '" + dsGuideline.getUuid() + "'", e);
+                    logger.error("The patient could not be compared with the guideline {}: {}",
+                            LogSafe.sanitize(dsGuideline.getUuid()), LogSafe.exceptionTrace(e));
                 }
             }
 
@@ -150,10 +150,8 @@ public class EctDisplayDecisionSupportAlertsController extends EctDisplayControl
 
     @GetOrPostMapping("/encounter/displayDecisionSupportAlerts")
     @RequiresSignIn("checks _eChart for the patient; a box that needs a right the user lacks stays empty")
-    @Outcome(view = "/WEB-INF/jsp/encounter/LeftNavBarDisplay.jsp")
-    @Outcome(name = "error", view = "/WEB-INF/jsp/encounter/LeftNavBarError.jsp", onFailure = true)
     public String displayDecisionSupportAlerts(HttpServletRequest request, HttpServletResponse response, PageMessages messages)
             throws IOException, ServletException {
-        return execute(request, response, messages);
+        return show(request, response, messages);
     }
 }

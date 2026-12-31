@@ -38,10 +38,7 @@ import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.demographic.pageUtil.DemographicMergeRecordController;
 import io.github.carlos_emr.carlos.eform.actions.DelEFormController;
 import io.github.carlos_emr.carlos.eform.actions.RestoreEFormController;
-import io.github.carlos_emr.carlos.encounter.oceanEReferal.pageUtil.OceanEReferralAttachmentController;
 import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ConsultationFaxSubmissionService;
-import io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctAddMeasurementGroupController;
-import io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctDefineNewMeasurementGroupController;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.security.CarlosMethodSecurity;
@@ -148,8 +145,6 @@ import static org.mockito.Mockito.when;
 @Tag("contract")
 @DisplayName("Mutator 2Action GET/HEAD rejection contract")
 class MutatorActionGetRejectionContractUnitTest {
-    private static final String CHARTSPACE_LAYOUT = "io.github.carlos_emr.carlos.chartspace.ChartSpaceLayoutController";
-    private static final String CHARTSPACE_PHOTO = "io.github.carlos_emr.carlos.chartspace.ChartSpacePhotoController";
     private static final String SCHEDULE_WORKSPACE_STATUS =
             "io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspaceStatusController";
     private static final String SCHEDULE_WORKSPACE_MOVE =
@@ -208,7 +203,6 @@ class MutatorActionGetRejectionContractUnitTest {
                 Arguments.of("io.github.carlos_emr.carlos.integration.smart.web.RevokeSmartGrantsController", "_admin.smart", "w"),
                 Arguments.of("io.github.carlos_emr.carlos.integration.smart.web.WithdrawSmartSigningKeyController", "_admin.smart", "w"),
                 Arguments.of("io.github.carlos_emr.carlos.integration.smart.web.SetSmartClientEnabledController", "_admin.smart", "w"),
-                Arguments.of("io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ConsultationHrmDetachController", "_con", "w"),
                 // Fetching hospital reports asks the HRM server and stores what is new. The hrm package
                 // is not in IN_SCOPE_PACKAGE_PREFIXES, so it registers explicitly.
                 Arguments.of("io.github.carlos_emr.carlos.integration.hrm.web.FetchHrmReportsController", "_hrm", "r"),
@@ -248,14 +242,6 @@ class MutatorActionGetRejectionContractUnitTest {
                         "_demographic",
                         "r"),
                 Arguments.of(
-                        "io.github.carlos_emr.carlos.encounter.immunization.config.pageUtil.EctImmCreateImmunizationSetConfigController",
-                        "_prevention",
-                        "w"),
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.encounter.immunization.config.pageUtil.EctImmInitConfigDeleteImmuSetController",
-                        "_demographic",
-                        "w"),
-                Arguments.of(
                         "io.github.carlos_emr.carlos.provider.web.ProviderRxInteractionWarningLevelController",
                         "_pref", "w"),
                 Arguments.of(
@@ -264,9 +250,6 @@ class MutatorActionGetRejectionContractUnitTest {
                 Arguments.of(
                         "io.github.carlos_emr.carlos.commn.web.DemographicExtServiceController",
                         "_demographic", "w"),
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctAddShortMeasurementController",
-                        "_measurement", "w"),
                 Arguments.of(
                         "io.github.carlos_emr.carlos.documentManager.actions.DocumentIntakeUploadController",
                         "_edoc", "w"),
@@ -403,17 +386,6 @@ class MutatorActionGetRejectionContractUnitTest {
                         "io.github.carlos_emr.carlos.admin.web.ClinicNbrManageController",
                         "_admin",
                         "w"),
-                // Saves or resets a ChartSpace layout (#4349); _pref w for a provider's own, _admin w for
-                // the clinic's.
-                Arguments.of(
-                        CHARTSPACE_LAYOUT,
-                        "_pref",
-                        "w"),
-                // Files a photo from the ChartSpace photo widget as a document (#4349).
-                Arguments.of(
-                        CHARTSPACE_PHOTO,
-                        "_edoc",
-                        "w"),
                 // Schedule Workspace (#7452): an appointment's status, an appointment's time or provider,
                 // and the schedule's group or site (session state, or the caller's saved preference).
                 Arguments.of(
@@ -457,84 +429,13 @@ class MutatorActionGetRejectionContractUnitTest {
                         "io.github.carlos_emr.carlos.form.pageUtil.FrmSelectController", "_form", "w"),
                 Arguments.of(
                         "io.github.carlos_emr.carlos.eform.actions.AddEFormController", "_eform", "w"),
-                // --- encounter / consultation ---
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EctConsultationFormRequestController",
-                        "_con",
-                        "w"),
-                // execute() renders the consultation PDF and queues per-recipient FaxJobs; it
-                // rejects
-                // GET/HEAD unconditionally after the _con/_fax auth checks (CoverPage.jsp POSTs,
-                // cancel is
-                // a method=cancel body param). Registered explicitly — the encounter package is not
-                // scanned.
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ConsultationFaxSubmitController",
-                        "_con",
-                        "r"),
-                // Ocean eReferral attach/edit queues patient records for an external service;
-                // rejects
-                // GET/HEAD before auth. Registered explicitly (the encounter package is not
-                // scanned).
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.encounter.oceanEReferal.pageUtil.OceanEReferralAttachmentController",
-                        "_con",
-                        "w"),
-                // Legacy encounter editor save (#4673): appends an eChart revision and signs or
-                // verifies
-                // the visit; rejects GET/HEAD after the global _demographic write check and before
-                // the
-                // patient, revision or appointment is read. Registered explicitly
-                // (encounter.pageUtil is
-                // not scanned).
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.encounter.pageUtil.EctSaveEncounterController",
-                        "_demographic",
-                        "w"),
                 // --- clinical measurements / flowsheets ---
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctMeasurementsController",
-                        "_measurement",
-                        "w"),
-                // Health Tracker save endpoint. Unconditional: it rejects non-POST before
-                // it looks at any parameter, so the restored tracker page cannot be made
-                // to write measurements from a link or an image tag.
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.HealthTrackerUpdateController",
-                        "_measurement",
-                        "w"),
-                // Measurement delete endpoint (DisplayHistory, newHistoryIndex, AddMeasurementData
-                // and the Health Tracker's fetch all POST to it). Unconditional: it 405s any
-                // non-POST before the privilege check and before any DAO lookup.
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctDeleteDataController",
-                        "_measurement",
-                        "d"),
                 // Customize Measurements writes (issue #3335). Every one is the target of a POST
                 // form
                 // and 405s any other method before its privilege check and before any DAO use; the
-                // pages that show those forms are separate GET routes (Setup*, View*). The two
-                // LOINC
-                // mapping actions render their own page on GET, so they are CONDITIONAL_MUTATORS.
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctDefineNewMeasurementGroupController",
-                        "_admin.measurements",
-                        "w"),
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctAddMeasurementGroupController",
-                        "_admin.measurements",
-                        "w"),
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctEditMeasurementGroupController",
-                        "_admin.measurements",
-                        "w"),
+                // pages that show those forms are separate GET routes (Setup*, View*).
                 Arguments.of(
                         "io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctEditMeasurementStyleController",
-                        "_admin.measurements",
-                        "w"),
-                // A group's decision support add/remove (the Add and Remove pages' POST forms).
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctMeasurementGroupDecisionSupportController",
                         "_admin.measurements",
                         "w"),
                 Arguments.of(
@@ -854,10 +755,6 @@ class MutatorActionGetRejectionContractUnitTest {
                         "io.github.carlos_emr.carlos.demographic.pageUtil.DeleteDemographicRelationshipController",
                         "_demographic",
                         "w"),
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.casemgmt.web.ClientImageController",
-                        "_demographic",
-                        "w"),
                 // --- eform (#3059, #4531) ---
                 Arguments.of(
                         "io.github.carlos_emr.carlos.eform.EformLogErrorController",
@@ -907,40 +804,7 @@ class MutatorActionGetRejectionContractUnitTest {
                 Arguments.of(
                         "io.github.carlos_emr.carlos.report.reportByTemplate.actions.RBTDeleteGroupController",
                         "_report",
-                        "r"),
-                // --- encounter consultation configuration (#4620) ---
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.EctConEnableReqRespController",
-                        "_admin,_admin.consult",
-                        "w"),
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.EctConDisplayServiceController",
-                        "_admin,_admin.consult",
-                        "w"),
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.EctConDisplayInstitutionController",
-                        "_admin,_admin.consult",
-                        "w"),
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.EctConAddServiceController",
-                        "_admin,_admin.consult",
-                        "w"),
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.EctConDeleteServicesController",
-                        "_admin,_admin.consult",
-                        "w"),
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.EctConAddSpecialistController",
-                        "_admin,_admin.consult",
-                        "w"),
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.EctConAddInstitutionController",
-                        "_admin,_admin.consult",
-                        "w"),
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.EctConAddDepartmentController",
-                        "_admin,_admin.consult",
-                        "w"));
+                        "r"));
     }
 
     /**
@@ -957,7 +821,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     // requires POST. Covered by CdsExportWebActionsUnitTest.
                     "io.github.carlos_emr.carlos.demographic.cdsexport.web.CdsExportSettingsController",
                     "io.github.carlos_emr.carlos.form.engine.web.ExportFormsController",
-                    "io.github.carlos_emr.carlos.flowsheet.FlowsheetController",
                     "io.github.carlos_emr.carlos.report.ClinicalReports.PageUtil.RunClinicalReportController",
                     "io.github.carlos_emr.carlos.lab.pageUtil.ForwardingRulesController",
                     "io.github.carlos_emr.carlos.providers.pageUtil.ProEditAddressController",
@@ -987,10 +850,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     // Administration > Clinic / Group Preference (#6612, #6649): write dispatches require POST + _admin w.
                     "io.github.carlos_emr.carlos.commn.web.ClinicManageController",
                     "io.github.carlos_emr.carlos.commn.web.GroupPreferenceController",
-                    // Measurement data: action=saveMeasurement/saveValues must be POST; its reads
-                    // permit GET.
-                    // Focused GET/HEAD cases in MeasurementDataControllerMethodGuardUnitTest.
-                    "io.github.carlos_emr.carlos.measurements.web.MeasurementDataController",
                     // PHCP provider settings: role mutations require POST; focused
                     // Alpha20RequestAuthorizationUnitTest.
                     "io.github.carlos_emr.carlos.report.gate.ReportProviderRolesController",
@@ -1065,12 +924,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.appointment.gate.ViewAppointmentSelfPostController",
                     // Decision: rejects GET when submit param starts with "save".
                     "io.github.carlos_emr.carlos.decision.gate.ViewDecisionController",
-                    // Chart entry (#4673): opening a chart permits GET; PEAttach=yes copies a note
-                    // into the
-                    // chart (the PMM attach popup) and must be a POST. Covered by
-                    // IncomingEncounterRequestIsolationUnitTest
-                    // (shouldRefuseToCopyANote_whenTheAttachIsNotPosted).
-                    "io.github.carlos_emr.carlos.encounter.pageUtil.EctIncomingEncounterController",
                     // Login gate: GET renders the selector, but selectedFacilityId is mutation
                     // intent.
                     // BC Teleplan: default page view permits GET; method dispatches are POST-only.
@@ -1187,20 +1040,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     // only
                     // oper=save and oper=del are POST-only (see AppointmentTypeControllerUnitTest).
                     "io.github.carlos_emr.carlos.appt.web.AppointmentTypeController",
-                    // Customize Measurements ▸ Edit Measurement Group: forward=type|style|dsHTML
-                    // only open an
-                    // editor; forward=delete removes the group and is POST-only (issue #3335).
-                    // Covered by
-                    // EctSelectMeasurementGroupControllerUnitTest.
-                    "io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctSelectMeasurementGroupController",
-                    // Customize Measurements ▸ Add / Remove-Remap Measurement Mapping: a GET
-                    // without write
-                    // parameters renders the page (and its Search); identifier+loinc_code (a
-                    // mapping) or id
-                    // (a removal/remap) is POST-only (issue #3335). Covered by
-                    // EctMeasurementMapWriteControllersUnitTest.
-                    "io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctAddMeasurementMapController",
-                    "io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctRemoveMeasurementMapController",
                     // BPMH form: method=save and method=print store the form and must be POST;
                     // opening it permits GET.
                     // Focused GET/HEAD cases in BpmhFormRetrieveControllerUnitTest.
@@ -1245,11 +1084,7 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.www.ClinicMessageController",
                     "io.github.carlos_emr.carlos.programs.web.ProgramAdminController",
                     "io.github.carlos_emr.carlos.programs.web.ProgramReferralController",
-                    "io.github.carlos_emr.carlos.programs.web.ProgramWaitlistController",
-                    // Consultation editors (#4620): bare GET opens edit form; delete param requires POST.
-                    "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.EctConEditSpecialistsController",
-                    "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.EctConEditInstitutionsController",
-                    "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.EctConEditDepartmentsController");
+                    "io.github.carlos_emr.carlos.programs.web.ProgramWaitlistController");
 
     /**
      * Actions whose source contains both {@code SC_METHOD_NOT_ALLOWED} and a
@@ -1278,7 +1113,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.demographic.cdsexport.web.ViewCdsExportController",
                     "io.github.carlos_emr.carlos.demographic.cdsexport.web.CdsExportStatusController",
                     "io.github.carlos_emr.carlos.demographic.cdsexport.web.CdsExportReportController",
-                    "io.github.carlos_emr.carlos.encounter.pageUtil.FormExistsController",
                     // Read-scope gates — permit GET, only 405 truly unsupported methods.
                     "io.github.carlos_emr.carlos.appointment.gate.ViewAppointmentController",
                     "io.github.carlos_emr.carlos.appointment.gate.ViewAppointmentWriteController",
@@ -1379,7 +1213,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.commn.web.BillingInvoiceController",
                     "io.github.carlos_emr.carlos.commn.web.BillingInvoicePrintController",
                     "io.github.carlos_emr.carlos.commn.web.BillingInvoiceListPrintController",
-                    "io.github.carlos_emr.carlos.flowsheet.FlowsheetController",
                     "io.github.carlos_emr.carlos.report.ClinicalReports.PageUtil.RunClinicalReportController",
                     "io.github.carlos_emr.carlos.lab.pageUtil.ForwardingRulesController",
                     "io.github.carlos_emr.carlos.providers.pageUtil.ProEditAddressController",
@@ -1389,20 +1222,14 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.commn.web.DemographicExtServiceController",
                     "io.github.carlos_emr.carlos.phone.review.PhoneReviewController",
                     "io.github.carlos_emr.carlos.dashboard.admin.DashboardManagerController",
-                    "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ConsultationHrmDetachController",
                     "io.github.carlos_emr.carlos.admin.lookUpLists.LookupListManagerController",
                     "io.github.carlos_emr.carlos.prescript.pageUtil.RxFavoriteGroupsController",
-                    "io.github.carlos_emr.carlos.encounter.immunization.config.pageUtil.EctImmCreateImmunizationSetConfigController",
-                    "io.github.carlos_emr.carlos.encounter.immunization.config.pageUtil.EctImmInitConfigDeleteImmuSetController",
                     // The form package is not in IN_SCOPE_PACKAGE_PREFIXES; its legacy form
                     // dispatcher registers here.
                     "io.github.carlos_emr.carlos.form.FrmController",
                     // The facility / PMmodule / commn admin dispatchers register explicitly (conditional mutators).
                     "io.github.carlos_emr.carlos.commn.web.ClinicManageController",
                     "io.github.carlos_emr.carlos.commn.web.GroupPreferenceController",
-                    // measurements.web is not in IN_SCOPE_PACKAGE_PREFIXES; its data dispatcher
-                    // registers here.
-                    "io.github.carlos_emr.carlos.measurements.web.MeasurementDataController",
                     "io.github.carlos_emr.carlos.lab.pageUtil.FileLabsOnBehalfController",
                     // The provider.web package is not in IN_SCOPE_PACKAGE_PREFIXES; its methodMap
                     // dispatcher is
@@ -1410,8 +1237,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.provider.web.ProviderPropertyController",
                     "io.github.carlos_emr.carlos.admin.web.EchartDisplaySettingsController",
                     "io.github.carlos_emr.carlos.admin.web.LabDisplaySettingsController",
-                    CHARTSPACE_LAYOUT,
-                    CHARTSPACE_PHOTO,
                     "io.github.carlos_emr.carlos.admin.web.AdminNewGroupController",
                     // appt slice: AppointmentTypeController is the only migrated mutator; the appt
                     // package is
@@ -1449,10 +1274,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.billings.ca.bc.quickbilling.QuickBillingBCController",
                     "io.github.carlos_emr.carlos.commn.web.FlowSheetCustomController",
                     "io.github.carlos_emr.carlos.commn.web.FlowSheetDrugController",
-                    "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EctConsultationFormRequestController",
-                    // (EctMeasurementsController, HealthTrackerUpdateController and EctDeleteDataController
-                    // are covered by
-                    // the encounter.oscarMeasurements. entry in IN_SCOPE_PACKAGE_PREFIXES.)
                     "io.github.carlos_emr.carlos.form.pageUtil.FrmSelectController",
                     "io.github.carlos_emr.carlos.form.pageUtil.FrmXmlUploadController",
                     "io.github.carlos_emr.carlos.provider.web.DocumentDescriptionTemplateController",
@@ -1472,21 +1293,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     // providers
                     // package is not in IN_SCOPE_PACKAGE_PREFIXES, so it registers explicitly here.
                     "io.github.carlos_emr.carlos.providers.pageUtil.ProEditPhoneNumController",
-                    // encounter slice: ConsultationFaxSubmitController queues PHI faxes; the
-                    // encounter package is
-                    // not in IN_SCOPE_PACKAGE_PREFIXES, so this single migrated mutator registers
-                    // explicitly.
-                    "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ConsultationFaxSubmitController",
-                    // encounter slice: OceanEReferralAttachmentController queues attachments for Ocean eReferral (issue
-                    // #3867).
-                    "io.github.carlos_emr.carlos.encounter.oceanEReferal.pageUtil.OceanEReferralAttachmentController",
-                    // encounter slice: EctSaveEncounterController writes the legacy editor's eChart
-                    // revision (#4673).
-                    "io.github.carlos_emr.carlos.encounter.pageUtil.EctSaveEncounterController",
-                    // encounter slice: EctIncomingEncounterController copies a note on PEAttach=yes
-                    // (#4673;
-                    // conditional mutator).
-                    "io.github.carlos_emr.carlos.encounter.pageUtil.EctIncomingEncounterController",
                     // security slice: MfaController's resetMfa is a POST-only privileged
                     // mutation; the security
                     // package is not in IN_SCOPE_PACKAGE_PREFIXES, so it registers explicitly
@@ -1554,7 +1360,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.admin.web.UpdateDemographicProviderController",
                     "io.github.carlos_emr.carlos.demographic.pageUtil.DemographicMergeRecordController",
                     "io.github.carlos_emr.carlos.demographic.pageUtil.DeleteDemographicRelationshipController",
-                    "io.github.carlos_emr.carlos.casemgmt.web.ClientImageController",
                     "io.github.carlos_emr.carlos.eform.actions.AddEFormController",
                     "io.github.carlos_emr.carlos.eform.EFormAttachDocsController",
                     "io.github.carlos_emr.carlos.eform.actions.RestoreEFormController",
@@ -1791,12 +1596,6 @@ class MutatorActionGetRejectionContractUnitTest {
                             new String[] {"_pref", "w"}),
                     Map.entry("io.github.carlos_emr.carlos.admin.web.UpdateDemographicProviderController",
                             new String[] {"_admin.misc", "r"}),
-                    Map.entry("io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.EctConEditSpecialistsController",
-                            new String[] {"_admin,_admin.consult", "w"}),
-                    Map.entry("io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.EctConEditInstitutionsController",
-                            new String[] {"_admin,_admin.consult", "w"}),
-                    Map.entry("io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.EctConEditDepartmentsController",
-                            new String[] {"_admin,_admin.consult", "w"}),
                     Map.entry("io.github.carlos_emr.carlos.report.gate.ReportFormConfigController",
                             new String[] {"_report", "w"}),
                     Map.entry("io.github.carlos_emr.carlos.report.gate.ReportFormDemoConfigController",

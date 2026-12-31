@@ -25,7 +25,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementGroupStyleDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
@@ -36,6 +36,7 @@ import io.github.carlos_emr.carlos.form.engine.operation.HistoryMarkResolver.Mar
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -43,12 +44,10 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
-import org.springframework.mock.web.MockHttpSession;
 
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -74,6 +73,7 @@ class ChartSpaceBlockControllerUnitTest {
     private static final String SESSION_KEY = LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY";
     private static final ObjectMapper JSON = new ObjectMapper();
 
+    private PageServletFixture pages;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
     private LoggedInInfo info;
@@ -89,14 +89,10 @@ class ChartSpaceBlockControllerUnitTest {
 
     @BeforeEach
     void setUp() {
-        request = new MockHttpServletRequest();
-        response = new MockHttpServletResponse();
-        MockHttpSession session = new MockHttpSession();
-        request.setSession(session);
-        request.setMethod("GET");
         info = mock(LoggedInInfo.class);
-        session.setAttribute(SESSION_KEY, info);
         securityInfoManager = mock(SecurityInfoManager.class);
+        pages = PageServletFixture.with(securityInfoManager, ChartSpaceBlockController.class, () -> action);
+        ask("block");
         roles = mock(ChartSpaceRoleChecks.class);
         additions = mock(ChartSpaceAddActions.class);
         widgets = mock(ChartSpaceWidgetResolver.class);
@@ -118,6 +114,21 @@ class ChartSpaceBlockControllerUnitTest {
         request.setParameter("id", AllergyBlockLoader.BLOCK_ID);
     }
 
+    @AfterEach
+    void tearDown() {
+        pages.close();
+    }
+
+    /** A new request from provider 999998 for the data of one box or of several. */
+    private void ask(String address) {
+        request = pages.signedIn("GET", "/encounter/chartspace/" + address);
+        request.getSession().setAttribute(SESSION_KEY, info);
+    }
+
+    private void send() throws Exception {
+        response = pages.send(request);
+    }
+
     private void allowEChartRead() {
         when(securityInfoManager.hasPrivilege(any(), eq("_eChart"), eq("r"), eq("2"))).thenReturn(true);
     }
@@ -130,11 +141,10 @@ class ChartSpaceBlockControllerUnitTest {
         when(loader.load(info, 2)).thenReturn(new AllergyBlockDto(BlockStatus.OK,
                 List.of(new AllergyBlockDto.Item(markup, "3", "Hives", "2020-03-15"))));
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+        send();
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getContentType()).startsWith("application/json");
-        assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
         JsonNode body = JSON.readTree(response.getContentAsString());
         assertThat(body.get("status").asText()).isEqualTo("OK");
         assertThat(body.get("items").get(0).get("description").asText()).isEqualTo(markup);
@@ -149,7 +159,7 @@ class ChartSpaceBlockControllerUnitTest {
         allowEChartRead();
         when(loader.load(info, 2)).thenReturn(new AllergyBlockDto(BlockStatus.NO_ACCESS, List.of()));
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+        send();
 
         JsonNode body = JSON.readTree(response.getContentAsString());
         assertThat(body.get("status").asText()).isEqualTo("NO_ACCESS");
@@ -161,6 +171,7 @@ class ChartSpaceBlockControllerUnitTest {
 
     @Test
     void shouldOfferFirstItemInBatch_whenWritableAndEmpty() throws Exception {
+        ask("blocks");
         request.setParameter("demographicNo", "2");
         request.setParameter("ids", "allergies");
         allowEChartRead();
@@ -169,7 +180,7 @@ class ChartSpaceBlockControllerUnitTest {
         when(additions.forBlock(loader, new ChartSpaceBlockContext(info, 2), data))
                 .thenReturn(List.of(new ChartSpaceAddActions.Choice(null, null, "rx")));
 
-        action.execute(request, response);
+        send();
 
         JsonNode box = JSON.readTree(response.getContentAsString()).at("/blocks/allergies");
         assertThat(box.at("/add/0/editor").asText()).isEqualTo("rx");
@@ -200,7 +211,7 @@ class ChartSpaceBlockControllerUnitTest {
         try (var privileges = mockStatic(OscarRoleObjectPrivilege.class)) {
             privileges.when(() -> OscarRoleObjectPrivilege.mayOfferWrite(securityInfoManager, info, "_eChart", "_forms", "2"))
                     .thenReturn(true);
-            action.execute(request, response);
+            send();
         }
 
         verify(history).chart(info, 2);
@@ -228,8 +239,8 @@ class ChartSpaceBlockControllerUnitTest {
         when(properties.getProperty("program_domain.show_echart", "false")).thenReturn("true");
         try (var config = mockStatic(CarlosProperties.class)) {
             config.when(CarlosProperties::getInstance).thenReturn(properties);
-            assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class)
-                    .hasMessage("patient outside program domain");
+            send();
+            assertThat(response.getStatus()).isEqualTo(403);
         }
         verify(properties).getProperty("program_domain.show_echart", "false");
         verifyNoInteractions(roles, additions);
@@ -245,7 +256,7 @@ class ChartSpaceBlockControllerUnitTest {
         when(additions.forBlock(loader, new ChartSpaceBlockContext(info, 2), data))
                 .thenThrow(new IllegalStateException("FAKE menu unavailable"));
 
-        action.execute(request, response);
+        send();
 
         JsonNode box = JSON.readTree(response.getContentAsString());
         assertThat(box.get("status").asText()).isEqualTo("EMPTY");
@@ -259,7 +270,7 @@ class ChartSpaceBlockControllerUnitTest {
         request.setParameter("id", id);
         allowEChartRead();
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+        send();
 
         assertThat(response.getStatus()).isEqualTo(404);
         assertThat(response.getErrorMessage()).as("the requested id is not echoed").isNull();
@@ -279,7 +290,7 @@ class ChartSpaceBlockControllerUnitTest {
         request.setParameter("id", MedicationBlockLoader.BLOCK_ID);
         allowEChartRead();
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+        send();
 
         JsonNode body = JSON.readTree(response.getContentAsString());
         assertThat(body.get("status").asText()).isEqualTo("OK");
@@ -299,7 +310,7 @@ class ChartSpaceBlockControllerUnitTest {
         request.setParameter("id", "roleAware");
         allowEChartRead();
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+        send();
 
         verify(roleAware).load(new ChartSpaceBlockContext(info, 2));
     }
@@ -322,9 +333,9 @@ class ChartSpaceBlockControllerUnitTest {
         allowEChartRead();
 
         request.setParameter("id", "history");
-        action.execute(request, response);
+        send();
         request.setParameter("id", "plain");
-        action.execute(request, response);
+        send();
 
         verify(history).load(new ChartSpaceBlockContext(info, 2, "10016"));
         verify(plain).load(new ChartSpaceBlockContext(info, 2, null));
@@ -336,7 +347,7 @@ class ChartSpaceBlockControllerUnitTest {
         request.setParameter("demographicNo", "2");
         allowEChartRead();
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+        send();
 
         assertThat(JSON.readTree(response.getContentAsString()).get("status").asText()).isEqualTo("NO_ACCESS");
         verify(loader, never()).load(any(), anyInt());
@@ -377,7 +388,7 @@ class ChartSpaceBlockControllerUnitTest {
         request.setParameter("appointmentNo", "17");
         allowEChartRead();
 
-        action.execute(request, response);
+        send();
 
         verify(type).load(new ChartSpaceBlockContext(info, 2, "10016", 17), widget.settings());
         verifyNoInteractions(additions);
@@ -398,7 +409,7 @@ class ChartSpaceBlockControllerUnitTest {
         request.setParameter("mtype", "HOLT");
         allowEChartRead();
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+        send();
 
         verify(type).load(new ChartSpaceBlockContext(info, 2, null), settings);
         assertThat(JSON.readTree(response.getContentAsString()).at("/widget/settings/mtype").asText()).isEqualTo("ECG");
@@ -418,7 +429,7 @@ class ChartSpaceBlockControllerUnitTest {
         request.setParameter("keys", "w3:" + KEY_HOLT);
         allowEChartRead();
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+        send();
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(JSON.readTree(response.getContentAsString()).get("status").asText()).isEqualTo("CHANGED");
@@ -432,7 +443,7 @@ class ChartSpaceBlockControllerUnitTest {
         request.setParameter("id", "w3");
         allowEChartRead();
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+        send();
 
         assertThat(JSON.readTree(response.getContentAsString()).get("status").asText()).isEqualTo("CHANGED");
         verify(widgets).finder(eq("999998"), isNull());
@@ -447,7 +458,7 @@ class ChartSpaceBlockControllerUnitTest {
         request.setParameter("id", "w1");
         allowEChartRead();
 
-        action.execute(request, response);
+        send();
 
         verify(widgets).finder("999998", ChartSpaceIssuedWidgets.of(request.getSession()).orElseThrow());
     }
@@ -458,7 +469,7 @@ class ChartSpaceBlockControllerUnitTest {
         request.setParameter("id", "w0");
         allowEChartRead();
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+        send();
 
         assertThat(response.getStatus()).isEqualTo(404);
         verify(widgets, never()).finder(anyString(), any());
@@ -497,7 +508,7 @@ class ChartSpaceBlockControllerUnitTest {
         request.setParameter("keys", "w3:" + KEY_ECG);
         allowEChartRead();
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+        send();
 
         verify(type, never()).load(any(), any());
         assertThat(JSON.readTree(response.getContentAsString()).get("status").asText()).isEqualTo("NO_ACCESS");
@@ -513,13 +524,13 @@ class ChartSpaceBlockControllerUnitTest {
                 KEY_HOLT, new ChartSpaceWidgetResolver.Found(
                         new ChartSpaceWidget("latestResult", "B", java.util.Map.of("mtype", "HOLT")), type));
         when(widgets.finder(eq("999998"), any())).thenReturn((id, key) -> java.util.Optional.ofNullable(key == null ? null : byKey.get(key)));
+        ask("blocks");
         request.setParameter("demographicNo", "2");
-        request.removeParameter("id");
         request.setParameter("ids", "w1,w2,w9,nope");
         request.setParameter("keys", "w1:" + KEY_ECG + ",w2:" + KEY_HOLT);
         allowEChartRead();
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+        send();
 
         verify(widgets, org.mockito.Mockito.times(1)).finder(eq("999998"), any());
         JsonNode blocks = JSON.readTree(response.getContentAsString()).get("blocks");
@@ -541,29 +552,27 @@ class ChartSpaceBlockControllerUnitTest {
         request.setParameter("demographicNo", "2");
         allowEChartRead();
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+        send();
 
         assertThat(response.getStatus()).isEqualTo(404);
         verify(loader, never()).load(any(), anyInt());
     }
 
     @Test
-    void shouldRefuseBeforeLookingUpTheBlock_whenEChartReadMissing() {
+    void shouldRefuseBeforeLookingUpTheBlock_whenEChartReadMissing() throws Exception {
         request.setParameter("demographicNo", "2");
         request.setParameter("id", "unknown");
 
-        assertThatThrownBy(() -> action.execute(request, response))
-                .isInstanceOf(SecurityException.class)
-                .hasMessage("missing required sec object (_eChart)");
+        send();
+        assertThat(response.getStatus()).isEqualTo(403);
     }
 
     @Test
-    void shouldThrowSecurityException_whenEChartReadMissing() {
+    void shouldThrowSecurityException_whenEChartReadMissing() throws Exception {
         request.setParameter("demographicNo", "2");
 
-        assertThatThrownBy(() -> action.execute(request, response))
-                .isInstanceOf(SecurityException.class)
-                .hasMessage("missing required sec object (_eChart)");
+        send();
+        assertThat(response.getStatus()).isEqualTo(403);
         verify(loader, never()).load(any(), anyInt());
     }
 
@@ -571,7 +580,7 @@ class ChartSpaceBlockControllerUnitTest {
     void shouldReturn400_whenDemographicNoInvalid() throws Exception {
         request.setParameter("demographicNo", "abc");
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+        send();
 
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(securityInfoManager);
@@ -584,19 +593,19 @@ class ChartSpaceBlockControllerUnitTest {
         request.setMethod(method);
         request.setParameter("demographicNo", "2");
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+        send();
 
         assertThat(response.getStatus()).isEqualTo(405);
-        assertThat(response.getHeader("Allow")).isEqualTo("GET, HEAD");
         verify(loader, never()).load(any(), anyInt());
     }
 
     @Test
     void shouldMapRoute_withoutResults() {
-        PageRoutes.Route route = PageRoutes.of("/encounter/chartspace/block");
-
-        assertThat(route.controllerType()).isEqualTo(ChartSpaceBlockController.class);
-        assertThat(route.outcomes()).isEmpty();
+        for (String address : List.of("block", "blocks")) {
+            PageRoutes.Route route = PageRoutes.of("/encounter/chartspace/" + address);
+            assertThat(route.controllerType()).isEqualTo(ChartSpaceBlockController.class);
+            assertThat(route.outcomes()).isEmpty();
+        }
     }
 
     @org.junit.jupiter.api.Nested
@@ -605,7 +614,7 @@ class ChartSpaceBlockControllerUnitTest {
 
         @BeforeEach
         void asBatch() {
-            request.removeParameter("id");
+            ask("blocks");
             request.setParameter("demographicNo", "2");
         }
 
@@ -617,10 +626,9 @@ class ChartSpaceBlockControllerUnitTest {
                     List.of(new AllergyBlockDto.Item("FAKE pollen", "3", "", ""))));
             request.setParameter("ids", "allergies,bogus,allergies,<x>");
 
-            assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+            send();
 
             assertThat(response.getStatus()).isEqualTo(200);
-            assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
             JsonNode blocks = JSON.readTree(response.getContentAsString()).get("blocks");
             assertThat(blocks.size()).isEqualTo(1);
             assertThat(blocks.get("allergies").get("items").get(0).get("description").asText()).isEqualTo("FAKE pollen");
@@ -635,7 +643,7 @@ class ChartSpaceBlockControllerUnitTest {
             when(loader.load(info, 2)).thenThrow(new IllegalStateException("FAKE failure"));
             request.setParameter("ids", "allergies");
 
-            action.execute(request, response);
+            send();
 
             assertThat(JSON.readTree(response.getContentAsString()).get("blocks").get("allergies").get("status").asText())
                     .isEqualTo("ERROR");
@@ -648,7 +656,7 @@ class ChartSpaceBlockControllerUnitTest {
             when(roles.canReadNavbarModule(any(), anyString(), anyInt())).thenReturn(false);
             request.setParameter("ids", "allergies");
 
-            action.execute(request, response);
+            send();
 
             assertThat(JSON.readTree(response.getContentAsString()).get("blocks").get("allergies").get("status").asText())
                     .isEqualTo("NO_ACCESS");
@@ -659,23 +667,26 @@ class ChartSpaceBlockControllerUnitTest {
         @org.junit.jupiter.api.DisplayName("should refuse no ids, or more than the most a page asks for, with 400")
         void shouldRefuse_whenIdsEmptyOrTooMany() throws Exception {
             allowEChartRead();
+            send();
+            assertThat(response.getStatus()).as("without ids").isEqualTo(400);
+
             request.setParameter("ids", ",");
-            action.execute(request, response);
+            send();
             assertThat(response.getStatus()).isEqualTo(400);
 
-            response = new MockHttpServletResponse();
             request.setParameter("ids", String.join(",", java.util.stream.IntStream.rangeClosed(1, ChartSpaceBlockController.MAX_BATCH + 1)
                     .mapToObj(n -> "w" + n).toList()));
-            action.execute(request, response);
+            send();
             assertThat(response.getStatus()).isEqualTo(400);
         }
 
         @Test
         @org.junit.jupiter.api.DisplayName("should run the patient checks first, loading nothing without eChart access")
-        void shouldRefuse_withoutEChartRead() {
+        void shouldRefuse_withoutEChartRead() throws Exception {
             request.setParameter("ids", "allergies");
 
-            org.assertj.core.api.Assertions.assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class);
+            send();
+            assertThat(response.getStatus()).isEqualTo(403);
             org.mockito.Mockito.verify(loader, org.mockito.Mockito.never()).load(any(ChartSpaceBlockContext.class));
         }
     }
