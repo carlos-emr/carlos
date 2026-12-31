@@ -24,10 +24,6 @@ The owner, 31 December: "we need to keep clearing sonarcloud unless it is wrong"
 4. `UpdateController.java:88` keeps a similar value in the session under a `NOSONAR` that is older than this work.
 5. Most findings in pages go with the rewriting of the pages ([pages.md](pages.md)); repairing them twice is a waste.
 
-## SpotBugs, at 69e44e51a7c
+## SpotBugs
 
-The check passes. GitHub shows 28 new alerts; all were read, none needs a change of the code:
-
-- `BackupFileLoader` lines 86 and 111, `ServerLogLoader` lines 81 and 83 (`PATH_TRAVERSAL_IN`, medium): the directory comes from the server's settings, and the name from the request goes through `PathValidationUtils` first.
-- 14 `STRUTS2_ENDPOINT` on `admin/gate/View*Controller`: notices for classes in the old form (a method `execute` that gives back a `String`). They go away with step 5 of the [README](README.md).
-- 10 `IMPROPER_UNICODE` and `SERVLET_HEADER` notices in filters and in `app/mvc`: comparisons of media types and header names without regard to upper and lower case. The rule of the project is a `@SuppressFBWarnings` with a reason and a comment beside it, once somebody is at work in the class.
+At 7db33645ea6 it was red with four alerts about paths (`BackupFileLoader`, `ServerLogLoader`). All four are wrong: the directory comes from the settings of the clinic, and a name from a request goes through `PathValidationUtils`. The methods say so now with `@SuppressFBWarnings` and a comment, as the project wants it, and so do two notices about upper and lower case. What is left are `STRUTS2_ENDPOINT` notices for classes in the old form (a method `execute` that gives back a `String`); they go away with step 5 of the [README](README.md).

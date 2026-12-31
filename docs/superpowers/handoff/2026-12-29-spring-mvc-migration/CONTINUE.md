@@ -8,13 +8,13 @@ SPDX-License-Identifier: CC-BY-4.0
 
 **Keep this PR in draft.** The Struts runtime has been removed. The comparison and application redesign are unfinished. The 29 December [README](README.md) is the original plan. This checkpoint supersedes its old counts, release position and prompt. Read the PR body, README, [rules](rules.md), [decisions](answers.md), [recorded access findings](security-findings.md), then [Web pages](../../../web-pages.md). Use this file with [validation](VALIDATION.md), [design acceptance](DESIGN.md), [the architecture guide](../../../architecture/mvc.md) and [the differences register](differences.md).
 
-## Where the work stands, 31 December 2026, 18:16 UTC
+## Where the work stands, 31 December 2026, 19:48 UTC
 
-fbd86cf202e is the last state of the code. The text of the pull request has the exact numbers, what was checked and what is open; it is brought up to date with every push.
+9983b506e4c is the last state of the code. The text of the pull request has the exact numbers, what was checked and what is open; it is brought up to date with every push.
 
 **Read [remaining/README.md](remaining/README.md) next.** It lists what is still to be done, in order, with a note for each part, the unfinished patches and the tools. Where an older text here says something else, that folder is right.
 
-**Orders of the owner on 31 December, the newest last:** "might be good to push and then keep checking"; "landing on the branch with notes on what is needed to still be done needs to be the priority"; "we need to keep clearing sonarcloud unless it is wrong"; "you can keep working on unfinished but get the finished in". So a part goes up when it compiles, its own tests and the tests over all pages pass, and the local gates are green. Reviews and browser checks go on beside, and findings are repaired on top.
+**Orders of the owner on 31 December, the newest last:** "might be good to push and then keep checking"; "landing on the branch with notes on what is needed to still be done needs to be the priority"; "we need to keep clearing sonarcloud unless it is wrong"; "you can keep working on unfinished but get the finished in". So a part goes up when it compiles, its own tests and the tests over all pages pass, and the local gates are green. Reviews and browser checks go on beside, and findings are repaired on top; "sign off on dco my behalf" (the comment after every push, see the first step in the list of what is left).
 
 | Part | State |
 | --- | --- |
@@ -22,7 +22,7 @@ fbd86cf202e is the last state of the code. The text of the pull request has the 
 | Prepared patches of the table in [README](README.md) | All but `filter-out`, the last step, are on the branch or worked into the line of their module. Do not apply them again |
 | Review threads of the first round | Answered in the threads; the owner closes them |
 | Modules on the branch | Every module, with the converted parts of each: billing in both provinces, chart, prescriptions with messenger and ticklers, administration, demographics with the reports, laboratory, and the connections to other systems. Also the common parts (validation, tracing, the test for writes) and the standard for pages with its tools |
-| Still in the transitional form | 186 controllers; 410 have the finished form. [remaining/README.md](remaining/README.md) names what each module has left |
+| Still in the transitional form | 186 controllers; 406 have the finished form. [remaining/README.md](remaining/README.md) names what each module has left |
 | Not begun | The complete comparison on the converted controllers, nearly all pages and scripts, most helper classes, the steps of Spring Security, coverage records of renamed classes |
 
 ## Where to start

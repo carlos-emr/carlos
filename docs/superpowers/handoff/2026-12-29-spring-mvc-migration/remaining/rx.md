@@ -6,7 +6,7 @@ Patches `rx-printed-prescription.patch`, `rx-course-without-end-date-tests.patch
 
 # rx: prescriptions, allergies, pharmacies, drug reference, messenger, ticklers, preventions, phone review (and eForms, not begun)
 
-Final head: 27bcb984ac7, on 858c09c435c. Everything up to 6b78ab1600d was read by four reviewers; no blocking finding is open. The seven commits after it have no review.
+Final head: 27bcb984ac7, on 858c09c435c. Everything up to 6b78ab1600d was read by four reviewers; no blocking finding is open. A further reader read the later commits on 31 December, up to `5d85f15cabb`: no finding that needs a repair.
 
 ## Converted
 

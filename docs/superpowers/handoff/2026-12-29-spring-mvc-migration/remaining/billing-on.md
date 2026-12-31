@@ -32,7 +32,6 @@ Final commit: `52d1dba0c2e` (on top of `fee9d651630`, which is joined already). 
 
 - `GenerateRaSummaryViewModelAssembler:187,264` looks a claim number up in the older table in every mode. Its two pages are linked only by each other.
 - Hospital and batch bills write no audit entry; the ordinary bill does (`BillingEntryController:208`).
-- With `isNewONbilling` off, "-B" never finds the claim that "B" has saved ("Unable to delete billing record."); nothing wrong is deleted.
 - The file of a claim batch stays on the disk when the transaction of its provider is rolled back (`OhipReportGenerationService:221-227`, on purpose); the next run writes it again.
 - `BillingCorrectionRecordService.updateBillingClaimHeader(header, request)` has no caller. `billings/OHIP/ExtractBean` has none outside its test.
 - `BillingONPaymentDaoImpl:186` formats amounts in the language of the server (`NumberFormat.getCurrencyInstance()`).

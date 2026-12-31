@@ -9,7 +9,7 @@ Patch `integration-next.patch` applies to db13d638ca9528db38fc40a042342bc59cad1b
 Two lines, both on 858c09c435c. Both compile (main and tests).
 
 - **First set**, head db13d638ca9: 40 commits, reviewed twice, code approved. The last commit is the table `persistence-ownership.tsv`, made with its generator.
-- **Second set**, head d1627796523: 11 commits on b58f6e462de (a commit of the first set). Laboratory reports, windows of the Inbox, filing for colleagues, fax recipients, uploads of laboratory files. **Not reviewed, and only its tables of addresses were checked by tests.**
+- **Second set**, head d1627796523: 11 commits on b58f6e462de (a commit of the first set). Laboratory reports, windows of the Inbox, filing for colleagues, fax recipients, uploads of laboratory files. **Reviewed once on 31 December, without a finding; only its tables of addresses were checked by tests.**
 - The two join with conflicts in three files only: the index `differences.md` (keep both lines), `page-routes.tsv` and `page-data.tsv` (take one side, then write them anew: `mvn test -Dtest=PageRouteTableUnitTest,PageDataUnitTest -Dcarlos.updateRouteSnapshot=true`).
 
 ## Converted

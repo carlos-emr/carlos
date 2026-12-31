@@ -10,7 +10,7 @@ Final head: `a74970163bd` (it contains 02f27766ad9). The patch `demographic-wait
 - Registry of diagnoses, quick lists, dashboards, contact windows; patient sets, relations, merging; CDS import and export, retained CDS values; clinical programs.
 - Reports: configured reports, provider roles, report templates and their groups, patient list by appointment, eligibility file (OBEC), clinical reports, day sheet, chronic disease (CDM) reports, demographic report, Query by Example, patient letters.
 - Each change has an address of its own and is stored in a transaction of a service. Changed behaviour: `docs/superpowers/handoff/2026-12-29-spring-mvc-migration/differences/demographic.md`, 1 to 38 (28 is a gap).
-- Not reviewed yet: `ReportFormFieldsController` (3b5c55ad62a) and everything between 39ba62768b8 and the final head (repairs of programs, patient sets, letters, template upload, CDM reports).
+- A further reader read the later commits on 31 December, up to `a785a569a49`, with `ReportFormFieldsController`: no finding.
 
 ## Tests
 - Run of 54 classes at 39ba62768b8 (1518 tests) and of 28 classes at 6935259fc0c with MariaDB (603 tests): 10 red cases in 7 classes, all faults of the tests. After the repair these 7 classes and the lists of routes and controllers are green (9 classes, 88 tests, with MariaDB). The rest was not run again on the final head, which compiles.

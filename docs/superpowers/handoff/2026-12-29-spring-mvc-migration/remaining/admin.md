@@ -10,7 +10,7 @@ Final head: `b1ead52869f`. The patch `admin-next.patch` applies to it. "Dnew-adm
 - Administration: roles, privileges, unlock, login records, clinic messages, issue codes, lookup lists, REST clients, lab key pairs and the key manager, clinic numbers, backups, clinic logo, flowsheets, text templates, reports of the log, reassigning patients, merging patients (page), jobs, queues, provider linking rules, usage report.
 - Providers: adding and changing a provider record (one transaction), signature, stamp, signature pad, preference windows, laboratory and chart preferences, scratch pad, antenatal and annual planner lists.
 - Schedule: week setting, holidays, template codes, day templates, one date, groups of providers, group page and repeats of an appointment, appointment types.
-- Reviewed by four readers up to `71f16ea2121`; "administration" and "provider preferences" are approved. **Not reviewed**: every commit after it (preference services, group page, alternating weeks, Enter key) and the merged pages of provider record, key manager and administration (merge `585efdeea8a`).
+- Reviewed by four readers up to `71f16ea2121`; "administration" and "provider preferences" are approved. A further reader read the later commits on 31 December, up to `5d85f15cabb` (preference services, group page, alternating weeks, provider record, key manager, administration): one small finding, now in the register as admin-2-5.
 
 ## Tests
 - Run of 29 classes, 613 tests, on the state before the repairs of the schedule: 30 red. 29 were the new tests that show the faults; the other one (`AppointmentGroupServiceUnitTest.shouldStoreTheMcNumber_ofEachBooking`) depended on the order of the classes and is repaired.
