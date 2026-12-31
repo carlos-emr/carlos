@@ -8,7 +8,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Map;
+import java.util.Set;
 
 import jakarta.servlet.http.HttpServletRequest;
 import org.jsoup.nodes.Document;
@@ -85,7 +85,7 @@ class ConfiguredReportPagesJspIntegrationTest {
         report.setReportName(NAME);
         when(REPORTS.find(7)).thenReturn(report);
         when(SERVICE.filters(7)).thenReturn(List.of(filter(1, "FAKE <b>first</b>", SCRIPT), filter(2, "FAKE second", null)));
-        when(SERVICE.run(anyInt(), any())).thenReturn(new Table(
+        when(SERVICE.run(anyInt(), any(), any())).thenReturn(new Table(
                 List.of("Name <b>&\"", "Amount", "Date"), List.of(Arrays.asList("<b>FAKE</b>", "10", "31/12/2025"), Arrays.asList(null, "", "x"))));
         when(SERVICE.csv(any())).thenReturn("FAKE file".getBytes(StandardCharsets.UTF_8));
     }
@@ -117,9 +117,9 @@ class ConfiguredReportPagesJspIntegrationTest {
         assertThat(file.body()).isEqualTo("FAKE file");
         assertThat(file.header("Content-Type").orElseThrow()).startsWith("text/csv");
         @SuppressWarnings("unchecked")
-        ArgumentCaptor<Map<String, String>> sent = ArgumentCaptor.forClass(Map.class);
-        verify(SERVICE, times(2)).run(eq(7), sent.capture());
-        assertThat(sent.getAllValues()).allSatisfy(values -> assertThat(values).containsEntry("filter_1", "on").doesNotContainKey("filter_2"));
+        ArgumentCaptor<Set<String>> ticked = ArgumentCaptor.forClass(Set.class);
+        verify(SERVICE, times(2)).run(eq(7), ticked.capture(), any());
+        assertThat(ticked.getAllValues()).allSatisfy(filters -> assertThat(filters).containsExactly("1"));
     }
 
     @Test
