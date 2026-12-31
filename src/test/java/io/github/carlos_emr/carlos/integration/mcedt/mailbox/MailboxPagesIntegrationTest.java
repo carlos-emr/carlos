@@ -170,6 +170,49 @@ class MailboxPagesIntegrationTest {
     }
 
     @Test
+    void shouldNameEveryField_forAScreenReader() throws Exception {
+        MailboxPage shown = list(new ResourceFilterForm("000123", null, null, 1), sent(1, ResourceStatus.UPLOADED));
+
+        assertThat(spokenNames(tab("Upload", Map.of("tab", "upload", "files", List.of(file("FAKE & <1>.txt"))))))
+                .containsExactly("Select file FAKE & <1>.txt", "Type of file FAKE & <1>.txt");
+        assertThat(spokenNames(tab("Sent", Map.of("tab", "sent", "sentPage", shown)))).containsExactly(
+                "Billing Number:", "Resource Type:", "Status:", "Page #:", "Select file FAKE-1.txt");
+        assertThat(spokenNames(tab("Download", Map.of("tab", "download", "downloadPage", shown))))
+                .containsExactly("Billing Number:", "Page #:", "Select file FAKE-1.txt");
+        assertThat(spokenNames(page("changepass.jsp", Map.of(), Map.of())))
+                .containsExactly("User Name:", "New Password:", "Confirm Password:");
+    }
+
+    @Test
+    void shouldNameTheFiles_inTheLanguageOfTheBrowser() throws Exception {
+        MailboxPage shown = list(new ResourceFilterForm("000123", null, null, 1), sent(1, ResourceStatus.DOWNLOADABLE));
+
+        Document page = server.request(PAGES + "index.jsp").header("Accept-Language", "fr").render(request -> {
+            request.setAttribute("tab", "download");
+            request.setAttribute("downloadPage", shown);
+        }).assertOk().document();
+
+        assertThat(page.select("input[name=resourceId]").eachAttr("aria-label"))
+                .containsExactly("S\u00e9lectionner le fichier FAKE-1.txt");
+    }
+
+    /** What a screen reader says for each field: the text of its label, or else the name that the field has itself. */
+    private static List<String> spokenNames(Document page) {
+        return page.select("input:not([type=hidden]), select").stream().map(field -> {
+            Element label = field.id().isEmpty() ? null : page.selectFirst("label[for=" + field.id() + "]");
+            return label == null ? field.attr("aria-label") : label.text();
+        }).toList();
+    }
+
+    @Test
+    void shouldMarkTheHeadingsOfTheColumns_inTheListsOfTheOutbox() throws Exception {
+        assertThat(tab("Upload", Map.of("tab", "upload", "files", List.of())).select("th[scope=col]").eachText())
+                .containsExactly("Select", "File Name", "Type", "Created on");
+        assertThat(automaticUpload(new AutomaticUpload(List.of(), true)).select("th[scope=col]").eachText())
+                .containsExactly("File Name", "Created on", "Progress", "Status");
+    }
+
+    @Test
     void shouldGoBackToTheMenu_onlyAfterThePasswordWasChanged() throws Exception {
         Document page = page("changepass.jsp", Map.of("userName", "FAKE-user"), Map.of());
 

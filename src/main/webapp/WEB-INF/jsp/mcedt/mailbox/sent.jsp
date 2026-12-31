@@ -36,11 +36,12 @@
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="http://www.oscar-emr.com/tags/integration" prefix="i" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
+<fmt:setBundle basename="oscarResources"/>
 <jsp:include page="/WEB-INF/jsp/mcedt/messages.jsp"/>
 <form action="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/mcedt/sentList" method="post"
       onsubmit="ShowSpin(true);">
-    Billing Number:
-    <select name="serviceId">
+    <label class="inline" for="serviceId">Billing Number:</label>
+    <select id="serviceId" name="serviceId">
         <c:forEach var="id" items="${serviceIds}">
             <option value="${carlos:forHtmlAttribute(id)}" ${id eq sentPage.filter.serviceId ? 'selected' : ''}>
                 ${carlos:forHtml(id)}
@@ -48,8 +49,8 @@
         </c:forEach>
     </select>
 
-    Resource Type:
-    <select name="resourceType" class="form-select w-auto d-inline-block">
+    <label class="inline" for="resourceType">Resource Type:</label>
+    <select id="resourceType" name="resourceType" class="form-select w-auto d-inline-block">
         <option value=""> - All - </option>
         <c:forEach var="type" items="${mcedtTypeList.data}">
             <option value="${carlos:forHtmlAttribute(type.resourceType)}"
@@ -61,16 +62,16 @@
         </c:forEach>
     </select>
 
-    Status:
-    <select name="status">
+    <label class="inline" for="status">Status:</label>
+    <select id="status" name="status">
         <option value=""> - All - </option>
         <c:forEach var="status" items="${resourceStatusValues}">
             <option value="${status}" ${status eq sentPage.filter.status ? 'selected' : ''}>${status}</option>
         </c:forEach>
     </select>
 
-    Page #:
-    <select name="pageNo">
+    <label class="inline" for="pageNo">Page #:</label>
+    <select id="pageNo" name="pageNo">
         <c:forEach var="number" begin="1" end="${sentPage.pages}">
             <option value="${number}" ${number eq sentPage.filter.pageNo ? 'selected' : ''}>${number}</option>
         </c:forEach>
@@ -119,7 +120,9 @@
                 <tr bgcolor="${row.index % 2 == 0 ? '#FFF' : '#EEE'}">
                     <td>
                         <c:if test="${file.status eq 'UPLOADED'}">
+                            <fmt:message key="mcedt.mailbox.selectFile" var="selectFile"><fmt:param value="${file.name}"/></fmt:message>
                             <input type="checkbox" form="formDelete" name="resourceId"
+                                   aria-label="${carlos:forHtmlAttribute(selectFile)}"
                                    value="${carlos:forHtmlAttribute(file.id)}"/>
                         </c:if>
                     </td>

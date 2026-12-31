@@ -30,7 +30,9 @@
 --%>
 <%@ page import="java.util.Date" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
+<fmt:setBundle basename="oscarResources"/>
 <script type="text/javascript">
     function listPicked() {
         var names = [];
@@ -52,16 +54,18 @@
     * You may select a maximum of 5 files at a time to upload to MC-EDT
     <table width="100%" border="0" cellspacing="0" cellpadding="5" style="margin:5px 0 15px;" class="whiteBox">
         <tr class="greenBox">
-            <td width="7%">Select</td>
-            <td>File Name</td>
-            <td>Type</td>
-            <td>Created on</td>
+            <th scope="col" width="7%">Select</th>
+            <th scope="col">File Name</th>
+            <th scope="col">Type</th>
+            <th scope="col">Created on</th>
         </tr>
         <c:forEach var="file" items="${files}">
             <tr>
-                <td width="7%"><input type="checkbox" class="fileNames" value="${carlos:forHtmlAttribute(file.name)}"/></td>
+                <fmt:message key="mcedt.mailbox.selectFile" var="selectFile"><fmt:param value="${file.name}"/></fmt:message>
+                <fmt:message key="mcedt.mailbox.typeOfFile" var="typeOfFile"><fmt:param value="${file.name}"/></fmt:message>
+                <td width="7%"><input type="checkbox" class="fileNames" aria-label="${carlos:forHtmlAttribute(selectFile)}" value="${carlos:forHtmlAttribute(file.name)}"/></td>
                 <td>${carlos:forHtml(file.name)}</td>
-                <td><select class="fileTypes">
+                <td><select class="fileTypes" aria-label="${carlos:forHtmlAttribute(typeOfFile)}">
                     <option value="CL">Claims</option>
                     <option value="OB" ${file.name.startsWith('OBEC') ? 'selected' : ''}>OBEC</option>
                     <option value="SDC">Stale Dated Claim</option>

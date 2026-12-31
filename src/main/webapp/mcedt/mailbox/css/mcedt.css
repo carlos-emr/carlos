@@ -49,6 +49,12 @@ LABEL {
     margin-top: 10px;
 }
 
+/* A label in the same line as its field. */
+LABEL.inline {
+    display: inline;
+    margin-top: 0;
+}
+
 div.show {
     display: block !important
 }

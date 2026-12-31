@@ -31,11 +31,12 @@
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
+<fmt:setBundle basename="oscarResources"/>
 <jsp:include page="/WEB-INF/jsp/mcedt/messages.jsp"/>
 <form action="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/mcedt/downloadList" method="post"
       onsubmit="ShowSpin(true);">
-    Billing Number:
-    <select name="serviceId">
+    <label class="inline" for="serviceId">Billing Number:</label>
+    <select id="serviceId" name="serviceId">
         <c:forEach var="id" items="${serviceIds}">
             <option value="${carlos:forHtmlAttribute(id)}" ${id eq downloadPage.filter.serviceId ? 'selected' : ''}>
                 ${carlos:forHtml(id)}
@@ -43,8 +44,8 @@
         </c:forEach>
     </select>
 
-    Page #:
-    <select name="pageNo">
+    <label class="inline" for="pageNo">Page #:</label>
+    <select id="pageNo" name="pageNo">
         <c:forEach var="number" begin="1" end="${downloadPage.pages}">
             <option value="${number}" ${number eq downloadPage.filter.pageNo ? 'selected' : ''}>${number}</option>
         </c:forEach>
@@ -75,7 +76,8 @@
                 <tbody>
                 <c:forEach var="file" items="${downloadPage.files}" varStatus="row">
                     <tr bgcolor="${row.index % 2 == 0 ? '#FFF' : '#EEE'}">
-                        <td><input type="checkbox" value="${carlos:forHtmlAttribute(file.id)}" name="resourceId"/></td>
+                        <fmt:message key="mcedt.mailbox.selectFile" var="selectFile"><fmt:param value="${file.name}"/></fmt:message>
+                        <td><input type="checkbox" aria-label="${carlos:forHtmlAttribute(selectFile)}" value="${carlos:forHtmlAttribute(file.id)}" name="resourceId"/></td>
                         <td>${carlos:forHtml(file.id)}</td>
                         <td><fmt:formatDate value="${file.created}" pattern="MM/dd/yyyy hh:mm"/></td>
                         <td>${carlos:forHtml(file.type)}</td>
