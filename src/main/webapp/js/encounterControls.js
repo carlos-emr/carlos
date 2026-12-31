@@ -63,6 +63,7 @@
             case 'hide':
             case 'clear':
                 $('printOps').style.display = 'none';
+                if (data.encounterAction === 'hide') updatePrintRecordScope(true);
                 if (data.encounterAction === 'clear' && clearAll(event) === false) event.preventDefault();
                 break;
         }

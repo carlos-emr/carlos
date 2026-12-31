@@ -69,6 +69,7 @@ class CaseManagementPrintRecordsUnitTest extends CarlosUnitTestBase {
     private final ByteArrayOutputStream output = new ByteArrayOutputStream();
     private DocumentDao documents;
     private CtlDocumentDao owners;
+    private final List<CtlDocument> filedDocuments = new ArrayList<>();
     private HRMDocumentToDemographicDao links;
     private HRMDocumentDao reports;
     private SecurityInfoManager security;
@@ -85,6 +86,10 @@ class CaseManagementPrintRecordsUnitTest extends CarlosUnitTestBase {
         createAndRegisterMock(PreventionManager.class);
         createAndRegisterMock(AllergyDao.class);
         var manager = createAndRegisterMock(CaseManagementManager.class);
+        when(owners.findDemographicLinksByDocumentNos(anyCollection())).thenReturn(filedDocuments);
+        when(security.readOnlySnapshot(any(), any())).thenCallRealMethod();
+        when(security.hasPrivilegeReadOnlyOrThrow(login, "_edoc", "r", null)).thenReturn(true);
+        when(security.hasPrivilegeReadOnlyOrThrow(login, "_edoc", "r", "101")).thenReturn(true);
         when(login.getLoggedInProviderNo()).thenReturn("999999");
         when(security.isAllowedAccessToPatientRecord(login, 101)).thenReturn(true);
         for (String object : List.of("_demographic", "_hrm", "_edoc")) {
@@ -129,7 +134,8 @@ class CaseManagementPrintRecordsUnitTest extends CarlosUnitTestBase {
                 when(links.findByHrmDocumentIds(anyCollection())).thenReturn(List.of(row, link(10, 101),
                         link(12, 101), link(13, 101), link(13, 202)));
                 when(links.findByHrmDocumentId(11)).thenReturn(List.of(row));
-                when(reports.findByIds(anyCollection())).thenReturn(List.of(current, old, report(12, DAY.plusDays(1))));
+                when(reports.findByIds(anyCollection())).thenReturn(List.of(current, old,
+                        report(12, DAY.plusDays(1)), report(13, DAY)));
                 when(reports.findById(11)).thenReturn(List.of(current));
                 HRMReport binary = mock(HRMReport.class);
                 when(binary.isBinary()).thenReturn(true);
@@ -165,6 +171,38 @@ class CaseManagementPrintRecordsUnitTest extends CarlosUnitTestBase {
         assertThat(directory.resolve("1.PDF")).isRegularFile();
     }
 
+    @Test
+    void shouldRequireALiveChartLink_evenWhenBothPatientsAreReadable() throws Exception {
+        when(security.isAllowedAccessToPatientRecord(login, 202)).thenReturn(true);
+        when(security.hasPrivilegeReadOnlyOrThrow(login, "_edoc", "r", "202")).thenReturn(true);
+        Document other = document(1, 202, DAY);
+        Document removed = document(2, 101, DAY);
+        filedDocuments.getLast().setStatus("D");
+        Document own = document(3, 101, DAY);
+        Document undated = document(4, 101, null);
+        when(documents.findActiveByDemographicId(101)).thenReturn(List.of(other, removed, undated, own));
+        Files.write(directory.resolve("3.PDF"), pdf("FAKEDATED"));
+        Files.write(directory.resolve("4.PDF"), pdf("FAKEUNDATED"));
+        print(new ChartPrintRecords(true, false), false);
+        try (var result = Loader.loadPDF(output.toByteArray())) {
+            assertThat(result.getNumberOfPages()).isEqualTo(3);
+            assertThat(new PDFTextStripper().getText(result)).containsSubsequence("FAKENOTE", "FAKEDATED", "FAKEUNDATED");
+        }
+    }
+
+    @Test
+    void shouldStopBeforeDisclosure_whenAnAuthorizedHospitalReportIsUnreadable() {
+        var filed = List.of(link(11, 101));
+        when(links.findByDemographicNo("101")).thenReturn(filed);
+        when(links.findByHrmDocumentIds(anyCollection())).thenReturn(filed);
+        when(reports.findByIds(anyCollection())).thenReturn(List.of(report(11, DAY)));
+        try (var parser = mockStatic(HRMReportParser.class)) {
+            assertThatThrownBy(() -> print(new ChartPrintRecords(false, true), true)).isInstanceOf(IOException.class);
+            parser.verify(() -> HRMReportParser.parseReport(login, "11.xml"));
+        }
+        assertThat(output.size()).isZero();
+    }
+
     private void print(ChartPrintRecords selection, boolean range) throws Exception {
         var request = new MockHttpServletRequest();
         request.setParameter("demographicNo", "101");
@@ -184,11 +222,10 @@ class CaseManagementPrintRecordsUnitTest extends CarlosUnitTestBase {
     private Document document(int id, int patient, LocalDate date) {
         var document = new Document(id);
         document.setDocfilename(id + ".PDF");
-        document.setObservationdate(java.sql.Date.valueOf(date));
+        if (date != null) document.setObservationdate(java.sql.Date.valueOf(date));
         var owner = new CtlDocument();
         owner.setId(new CtlDocumentPK("demographic", patient, id));
-        when(owners.findByDocumentNoAndModule(id, "demographic")).thenReturn(List.of(owner));
-        when(documents.find(id)).thenReturn(document);
+        filedDocuments.add(owner);
         return document;
     }
 

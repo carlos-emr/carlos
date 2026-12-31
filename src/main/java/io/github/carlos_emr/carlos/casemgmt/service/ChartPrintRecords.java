@@ -6,7 +6,7 @@ package io.github.carlos_emr.carlos.casemgmt.service;
 
 import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
 import io.github.carlos_emr.carlos.commn.model.Document;
-import io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse;
+import io.github.carlos_emr.carlos.documentManager.DocumentListAccess;
 import io.github.carlos_emr.carlos.hospitalReportManager.HrmChartPrint;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -47,20 +47,17 @@ public record ChartPrintRecords(boolean documents, boolean hrm) {
             ChartPrintDateRange range) throws IOException {
         var security = SpringUtils.getBean(SecurityInfoManager.class);
         var candidates = SpringUtils.getBean(DocumentDao.class).findActiveByDemographicId(patient).stream()
+                .filter(doc -> Character.toUpperCase(doc.getStatus()) != Document.STATUS_DELETED)
                 .filter(ChartPrintRecords::isPdf)
                 .filter(doc -> range == null || inRange(range, doc.getObservationdate()))
                 .sorted(Comparator.comparing(Document::getObservationdate, Comparator.nullsLast(Comparator.naturalOrder()))
                         .thenComparing(Document::getId))
                 .toList();
         var seen = new HashSet<Integer>();
-        for (Document document : candidates) {
+        for (Document document : DocumentListAccess.readableStoredDocuments(login, security, candidates, patient)) {
             if (!seen.add(document.getId())) continue;
-            try {
-                // Recheck live owners (including DOC routes), program and queue before touching the file.
-                if (!IncomingDocumentCapacityResponse.authorizedDownloadPatients(security, login, document.getId())
-                        .contains(patient)) continue;
-            } catch (SecurityException denied) {
-                continue;
+            if (document.getDocfilename() == null || document.getDocfilename().isBlank()) {
+                throw new IOException("Document unavailable");
             }
             var path = PathValidationUtils.validateExistingDocumentPath(document.getDocumentFileFullPath()).toPath();
             if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) {

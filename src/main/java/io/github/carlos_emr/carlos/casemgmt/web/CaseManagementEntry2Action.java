@@ -4555,6 +4555,8 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
 
         java.util.Set<String> projectedCategories = CaseManagementPrint.printedCdsCategories(printAllNotes, noteIds,
                 printCPP, printRx, printLabs, printPreventions, printAllergies);
+        // CDS Reports project to stored documents. HRM is a separate source.
+        if (records.documents()) projectedCategories.add("Reports");
         if (!projectedCategories.isEmpty()) {
             try {
                 SpringUtils.getBean(io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsLegacyProjectionService.class)

@@ -5,6 +5,7 @@ import com.google.common.collect.Lists;
 import io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao;
+import io.github.carlos_emr.carlos.commn.model.CtlDocument;
 import io.github.carlos_emr.carlos.commn.model.Document;
 import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
 import io.github.carlos_emr.carlos.commn.model.QueueDocumentLink;
@@ -63,6 +64,15 @@ public final class DocumentListAccess {
     /** Filters stored rows from the same database snapshot as their links and routing. */
     public static List<Document> readableStoredDocuments(LoggedInInfo info, SecurityInfoManager security,
             List<Document> candidates) {
+        return readableStoredDocuments(info, security, candidates, null);
+    }
+
+    /**
+     * A chart print additionally requires a live link to that chart. Keep historical owners
+     * in the permission decision even though a deleted link cannot establish membership.
+     */
+    public static List<Document> readableStoredDocuments(LoggedInInfo info, SecurityInfoManager security,
+            List<Document> candidates, Integer requiredPatient) {
         if (info == null || !security.hasPrivilegeReadOnlyOrThrow(info, "_edoc", "r", null)) {
             throw new SecurityException("Document read access is required");
         }
@@ -87,9 +97,11 @@ public final class DocumentListAccess {
             var access = security.readOnlySnapshot(info, objects);
             for (Document document : batch) {
                 int id = document.getId();
+                var filed = links.getOrDefault(id, List.of());
+                var routed = routes.getOrDefault(id, List.of());
+                if (requiredPatient != null && !belongsTo(requiredPatient, filed, routed)) continue;
                 try {
-                    var patients = DocumentPatientLink.requireAccess(info, document, access,
-                            links.getOrDefault(id, List.of()), routes.getOrDefault(id, List.of()),
+                    var patients = DocumentPatientLink.requireAccess(info, document, access, filed, routed,
                             queues.getOrDefault(id, List.of()));
                     if (patients.stream().allMatch(patient -> canReadPatient.computeIfAbsent(patient,
                             number -> access.hasPrivilegeOrThrow("_edoc", "r", number.toString())))) {
@@ -101,6 +113,12 @@ public final class DocumentListAccess {
             }
         }
         return visible;
+    }
+
+    private static boolean belongsTo(Integer patient, List<CtlDocument> filed, List<PatientLabRouting> routed) {
+        return patient > 0 && (filed.stream().anyMatch(link -> patient.equals(link.getId().getModuleId())
+                && !"D".equalsIgnoreCase(link.getStatus()))
+                || routed.stream().anyMatch(route -> patient.equals(route.getDemographicNo())));
     }
 
     private static void addPatientObjects(Set<String> objects, Integer patient) {

@@ -5796,32 +5796,34 @@ function autoSave() {
 
     // The two checkboxes belong to the submitted chart form, even though they
     // live in the dialog. A selected-note print must never include a whole file.
-    function updatePrintRecordScope() {
-        var selected = $("printopSelected").checked;
+    function updatePrintRecordScope(reset) {
+        var selected = $("printopSelected") && $("printopSelected").checked;
         [$("printDocuments"), $("printHRM")].forEach(function (option) {
             if (!option) return;
             option.disabled = selected;
-            if (selected) option.checked = false;
+            if (reset || selected) option.checked = false;
         });
     }
 
     function printSetup(e) {
-        if ($F("notes2print").length > 0)
+        if ($F("notes2print").length > 0 && $F("notes2print") !== "ALL_NOTES")
             $("printopSelected").checked = true;
         else
             $("printopAll").checked = true;
 
-        updatePrintRecordScope();
+        updatePrintRecordScope(true);
         var viewportWidth = window.innerWidth || (document.documentElement ? document.documentElement.clientWidth : 0);
         var viewportHeight = window.innerHeight || (document.documentElement ? document.documentElement.clientHeight : 0);
-        $("printOps").style.right = (viewportWidth - Event.pointerX(e)) + "px";
-        $("printOps").style.bottom = (viewportHeight - Event.pointerY(e)) + "px";
-        $("printOps").style.display = "block";
+        var dialog = $("printOps");
+        dialog.style.display = "block";
+        dialog.style.right = Math.max(0, viewportWidth - Math.max(dialog.offsetWidth, Event.pointerX(e))) + "px";
+        dialog.style.bottom = Math.max(0, viewportHeight - Math.max(dialog.offsetHeight, Event.pointerY(e))) + "px";
         return false;
     }
 
     var nothing2PrintMsg;
     function printNotes() {
+        var queue = $F("notes2print");
         if ($("printopDates").checked && !printDateRange()) {
             return false;
         } else if ($("printopAll").checked) {
@@ -5850,7 +5852,6 @@ function autoSave() {
         // responses. Use a separate browsing context so errors remain visible there
         // and this editor retains both its lock and its normal close behavior.
         // Resolve date-range notes on the server even if this page has none loaded.
-        var queue = $F("notes2print");
         if (records.length && $("printopDates").checked) printAll();
         var previousTarget = frm.getAttribute("target");
         frm.setAttribute("target", "_blank");
@@ -5858,7 +5859,7 @@ function autoSave() {
             frm.submit();
             records.forEach(function (option) { option.checked = false; });
         } finally {
-            $("notes2print").value = queue;
+            if (records.length) $("notes2print").value = queue;
             if (previousTarget === null) {
                 frm.removeAttribute("target");
             } else {
@@ -5872,7 +5873,8 @@ function autoSave() {
 
     //print today's notes
     function printToday(e) {
-        clearAll(e);
+        // Today is a one-day range. Preserve an explicit request for records.
+        clearAll(e, true);
 
         var isoToday = $("serverDate").getAttribute("data-print-date");
         var startCalendar = $("printStartDate")._flatpickr;
@@ -5887,13 +5889,11 @@ function autoSave() {
             $("printStartDate").value = today[1].substr(0, today[1].indexOf(",")) + "-" + today[0] + "-" + today[2];
             $("printEndDate").value = $F("printStartDate");
         }
-        $("printopDates").checked = true;
-
         printNotes();
 
     }
 
-    function clearAll(e) {
+    function clearAll(e, printingToday) {
         if (e) Event.stop(e);
 
         // Reset the visible icons independently of paging bounds and queue sentinels.
@@ -5916,14 +5916,14 @@ function autoSave() {
         if ($("printEndDate"))
             $("printEndDate").value = "";
 
-        // Uncheck radio buttons
+        // The Today shortcut clears the queue and selects a one-day range.
         if ($("printopDates"))
-            $("printopDates").checked = false;
+            $("printopDates").checked = Boolean(printingToday);
         if ($("printopAll"))
             $("printopAll").checked = false;
         if ($("printopSelected"))
-            $("printopSelected").checked = true;
-        updatePrintRecordScope();
+            $("printopSelected").checked = !printingToday;
+        updatePrintRecordScope(!printingToday);
 
         return false;
 

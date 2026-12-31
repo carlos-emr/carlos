@@ -81,7 +81,7 @@ public final class HrmChartPrint {
         for (var candidate : selected) {
             int id = candidate.key().documentId();
             // The renderer checks all linked patients, but also accepts unfiled reports.
-            if (!HRMReportAccess.isFiledTo(links, id, patient)) throw HRMReportAccess.denied();
+            HRMReportAccess.requireFiledTo(links, id, patient);
             try (var output = destination.open()) {
                 new HRMPDFCreator(output, id, login).printPdf();
             } catch (PDFGenerationException unavailable) {

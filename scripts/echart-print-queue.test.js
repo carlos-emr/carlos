@@ -142,6 +142,7 @@ test('date range queues notes whose observation dates use the chart locale', () 
 
 test('Today formats the server day through both localized calendars', () => {
   const {context, elements} = setup('');
+  elements.printDocuments = {checked: true, disabled: false};
   elements.serverDate = {value: 'irrelevant localized server text', getAttribute: () => '2026-01-03'};
   const calls = [];
   for (const id of ['printStartDate', 'printEndDate']) {
@@ -155,6 +156,7 @@ test('Today formats the server day through both localized calendars', () => {
     ['printEndDate', '2026-01-03', false, 'Y-m-d']]);
   assert.equal(elements.printopDates.checked, true);
   assert.equal(printed, true);
+  assert.deepEqual(elements.printDocuments, {checked: true, disabled: false});
 });
 
 for (const previousTarget of [null, 'existing-editor-target']) {

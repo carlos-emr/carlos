@@ -490,6 +490,8 @@ class ChartPrintReadAccessUnitTest extends CarlosUnitTestBase {
         assertThat(response.getStatus()).isEqualTo(500);
         assertThat(response.getHeader("Content-Disposition")).isNull();
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
+        verify(projections).requireSupported(101, Set.of("ClinicalNotes", "PersonalHistory", "FamilyHistory",
+                "PastHealth", "ProblemList", "RiskFactors", "AlertsAndSpecialNeeds", "Reports"));
         assertThat(response.getContentAsString()).contains("could not be printed").doesNotContain("FAKE", "101");
     }
 
