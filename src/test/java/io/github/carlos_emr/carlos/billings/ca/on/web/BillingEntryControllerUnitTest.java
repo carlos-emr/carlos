@@ -40,6 +40,7 @@ import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingEditWithApptN
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOnFormViewModel;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOnReviewViewModel;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -64,7 +65,7 @@ class BillingEntryControllerUnitTest extends CarlosUnitTestBase {
     private final BillingOnReviewViewModelAssembler review = mock(BillingOnReviewViewModelAssembler.class);
     private final BillingEntryController controller =
             new BillingEntryController(form, billOfAppointment, diagnoses, review,
-                    mock(ReviewedBillService.class), mock(UserPropertyDAO.class));
+                    mock(ReviewedBillService.class), mock(UserPropertyDAO.class), mock(SecurityInfoManager.class));
     private final MockHttpServletRequest request = new MockHttpServletRequest();
     private final Model model = new ExtendedModelMap();
 

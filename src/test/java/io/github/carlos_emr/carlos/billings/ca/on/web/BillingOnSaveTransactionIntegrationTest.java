@@ -15,6 +15,7 @@ import io.github.carlos_emr.carlos.billings.ca.on.service.ReviewedBillService;
 import io.github.carlos_emr.carlos.commn.dao.BillingDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.Billing;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -97,7 +98,8 @@ class BillingOnSaveTransactionIntegrationTest extends CarlosUnitTestBase {
         var controller=new BillingEntryController(mock(BillingOnFormViewModelAssembler.class),
                 mock(BillingEditWithApptNoViewModelAssembler.class),
                 mock(BillingOnReviewDiagPersister.class),mock(BillingOnReviewViewModelAssembler.class),
-                new ReviewedBillService(service,(ReplacedBillRemovalService)proxy.getProxy(),transactions),mock(UserPropertyDAO.class));
+                new ReviewedBillService(service,(ReplacedBillRemovalService)proxy.getProxy(),transactions),mock(UserPropertyDAO.class),
+                mock(SecurityInfoManager.class));
         try(var properties=mockStatic(CarlosProperties.class)) {
             properties.when(CarlosProperties::getInstance).thenReturn(props);
             var failed=new ExtendedModelMap();

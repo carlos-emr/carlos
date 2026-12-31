@@ -876,6 +876,7 @@
     }
 </script>
 
+<c:if test="${diseaseRegistryShown}">
 <oscar:oscarPropertiesCheck property="DX_QUICK_LIST_BILLING_REVIEW" value="yes">
 
     <div class="dxBox">
@@ -904,6 +905,7 @@
     </div>
 
 </oscar:oscarPropertiesCheck>
+</c:if>
 
 </body>
 </html>

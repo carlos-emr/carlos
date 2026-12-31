@@ -74,17 +74,19 @@ public class BillingEntryController {
     private final BillingOnReviewViewModelAssembler review;
     private final ReviewedBillService bills;
     private final UserPropertyDAO preferences;
+    private final SecurityInfoManager rights;
 
     public BillingEntryController(BillingOnFormViewModelAssembler form,
                                   BillingEditWithApptNoViewModelAssembler billOfAppointment,
                                   BillingOnReviewDiagPersister diagnoses, BillingOnReviewViewModelAssembler review,
-                                  ReviewedBillService bills, UserPropertyDAO preferences) {
+                                  ReviewedBillService bills, UserPropertyDAO preferences, SecurityInfoManager rights) {
         this.form = form;
         this.billOfAppointment = billOfAppointment;
         this.diagnoses = diagnoses;
         this.review = review;
         this.bills = bills;
         this.preferences = preferences;
+        this.rights = rights;
     }
 
     /** A link opens the form; the review posts the bill back to it for a change, and {@code /billing} forwards both. */
@@ -109,6 +111,9 @@ public class BillingEntryController {
         // First: a review must not appear as if all went well when the diagnosis could not be added.
         diagnoses.persistIfRequested(request, user.getLoggedInProviderNo());
         model.addAttribute("reviewModel", review.assemble(request, user));
+        // The boxes of the disease registry refuse the whole page to a role without that right, and nobody could save.
+        model.addAttribute("diseaseRegistryShown",
+                rights.hasPrivilege(user, "_dxresearch", SecurityInfoManager.READ, null));
         // Each rendering of the review saves one bill, whichever of its buttons is pressed (#4225).
         model.addAttribute("formSubmissionToken", FormSubmissionGuard.issue(request.getSession(),
                 FormSubmissionGuard.Scope.BILLING_ON_SAVE, request.getParameter("demographic_no")));

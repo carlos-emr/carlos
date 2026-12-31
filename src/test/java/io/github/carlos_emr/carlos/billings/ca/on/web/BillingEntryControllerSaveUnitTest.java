@@ -65,6 +65,7 @@ import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.test.unit.RecordingTransactionManager;
 import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
@@ -103,7 +104,7 @@ class BillingEntryControllerSaveUnitTest extends CarlosUnitTestBase {
             mock(BillingEditWithApptNoViewModelAssembler.class), mock(BillingOnReviewDiagPersister.class),
             mock(BillingOnReviewViewModelAssembler.class),
             new ReviewedBillService(claims, new ReplacedBillRemovalService(mock(BillingDao.class), corrections), transactions),
-            preferences);
+            preferences, mock(SecurityInfoManager.class));
     private final MockHttpServletRequest request = new MockHttpServletRequest("POST", "/billing/CA/ON/BillingONSave");
     private MockHttpServletResponse response = new MockHttpServletResponse();
     private Model model = new ExtendedModelMap();
