@@ -68,7 +68,7 @@
     carlosPage.on('click', {
         'mds.recipients.copy': (button) => {
             const to = byId(button.dataset.to);
-            for (const option of [...byId(button.dataset.from).selectedOptions]) {
+            for (const option of [...byId(button.dataset.from).options].filter((one) => one.selected)) {
                 if (to.options.namedItem(option.id)) continue;
                 option.selected = false;
                 add(to, option.text, option.value);
@@ -113,7 +113,7 @@
         const type = source.elements.labType?.value ?? '';
         return [...source.elements]
             .filter((field) => field.name === 'flaggedLabs' && field.value !== '' && (field.type !== 'checkbox' || field.checked))
-            .map((field) => field.value + ':' + (field.getAttribute('data-lab-type') || type));
+            .map((field) => field.value + ':' + (field.dataset.labType || type));
     }
 
     /** The form belongs to the lab page. So CSRFGuard adds the token of that page, and the answer is shown there. */
