@@ -64,7 +64,6 @@
 
 </head>
 <body bgcolor="#eeeeff">
-<form action="<%= request.getContextPath() %>/CaseManagementEntry">
 <br>
 <b>Archived Note Update History</b>
 <br>
@@ -106,8 +105,6 @@ Client name:
             </textarea>
         </td>
     </tr>
-    <br>
-
-    </form>
+</table>
 </body>
 </html>

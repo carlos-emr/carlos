@@ -82,7 +82,7 @@ function legacyChart(token) {
 }
 
 for (const target of ['CaseManagementEntry?method=edit&demographicNo=101#note',
-    '/carlos/CaseManagementEntry?method=notehistory&demographicNo=101',
+    '/carlos/CaseManagementEntryHistory?demographicNo=101',
     'https://clinic.test/carlos/CaseManagementEntry?method=edit&chartContext=other-window&demographicNo=101']) {
     test(`legacy popup retains its owner context and patient while opening ${target}`, () => {
         const token = 'patient101.program11.signature +&?#';

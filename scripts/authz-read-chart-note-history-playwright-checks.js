@@ -5,15 +5,15 @@
  * authorization, "authz-read" sweep).
  *
  * User path: Schedule > Search > Master Record > E-Chart > type a note > Save > the note's "rev"
- * link (Note Revision History popup, CaseManagementEntry method=notehistory). The older
- * Note Search and Case Management view pages reach the same data through method=history.
+ * link (Note Revision History popup, /CaseManagementEntryNoteHistory). The older
+ * Note Search and Case Management view pages reach the same data through /CaseManagementEntryHistory.
  *
  * Asserted: the note saves and the rev link opens its history (UI positive path); a login with no
- * sec object is refused on both history methods (pinned, with a positive control); then, in the
+ * sec object is refused on both history addresses (pinned, with a positive control); then, in the
  * LAST step, the history must belong to the patient the request names and to a patient the login
  * may read: (a) naming a DIFFERENT owned patient with this note's id must not return the text,
  * (b) a doctor login locked out of the patient (|o| on _demographic$N and _eChart$N) must be
- * refused. Before these guards, both methods read the note by id alone and used demographicNo
+ * refused. Before these guards, both read the note by id alone and used demographicNo
  * only for the heading. A chart reader without the notes module must also be refused.
  * The eForm APCache lookup is held to the same patient rule (lib/apcache-lookup-record-access-checks.js).
  *
@@ -78,41 +78,42 @@ async function workflow(s) {
     noteId = sql.value(`SELECT MAX(note_id) FROM casemgmt_note WHERE demographic_no=${patient}`);
     const rev = chart.locator('#encMainDiv a[data-note-action="history"]').first();
     const history = await s.popup(chart, rev, 'note-history');
-    h.assert(new URL(history.url()).searchParams.get('method') === 'notehistory'
+    h.assert(new URL(history.url()).pathname.endsWith('/CaseManagementEntryNoteHistory')
       && new URL(history.url()).searchParams.get('noteId') === noteId, 'The rev link opened the history of another note');
     await history.locator('h3', { hasText: 'Note Revision History' }).waitFor();
     h.assert((await history.locator('body').innerText()).includes(text), 'The history popup does not show the note');
     await history.close();
   });
 
-  const noteUrl = (method, demo, id = noteId) => `CaseManagementEntry?method=${method}&noteId=${id}&demographicNo=${demo}&demographic_no=${demo}`;
+  const historyRoutes = ['CaseManagementEntryNoteHistory', 'CaseManagementEntryHistory'];
+  const noteUrl = (route, demo, id = noteId) => `${route}?noteId=${id}&demographicNo=${demo}&demographic_no=${demo}`;
   const get = (context, route) => probe(context, urlFor(config, route), { needles: [text, controlText] });
   let clerk; let doctor;
 
-  await s.step('a login holding no sec object is refused on both history methods (control: the owner is served)', async () => {
+  await s.step('a login holding no sec object is refused on both history addresses (control: the owner is served)', async () => {
     other = sql.value(`INSERT INTO demographic (last_name,first_name,year_of_birth,month_of_birth,date_of_birth,sex,patient_status,
         provider_no,hc_type,province,roster_status,lastUpdateDate)
       VALUES (${h.sqlString(otherName)},'Other','1980','01','02','F','AC',${h.sqlString(provider)},'ON','ON','NR',NOW()); SELECT LAST_INSERT_ID()`);
     h.assert(/^[1-9]\d*$/.test(other), 'The second patient fixture was not created');
-    for (const method of ['notehistory', 'history']) {
-      const own = await get(s.context, noteUrl(method, patient));
-      h.assert(own.status === 200 && own.found.includes(text), `The owner was not served ${method} for the right patient (HTTP ${own.status})`);
+    for (const route of historyRoutes) {
+      const own = await get(s.context, noteUrl(route, patient));
+      h.assert(own.status === 200 && own.found.includes(text), `The owner was not served ${route} for the right patient (HTTP ${own.status})`);
     }
     h.assert(fixture.roleHoldsNothing('er_clerk'), 'er_clerk is expected to hold no sec object');
     clerk = await signIn(s, fixture.addLogin('er_clerk'));
-    for (const method of ['notehistory', 'history']) {
-      const result = await get(clerk.context, noteUrl(method, patient));
-      h.assert(forbiddenByApp(result) && !result.found.length, `${method} answered HTTP ${result.status} to a login without sec objects`);
+    for (const route of historyRoutes) {
+      const result = await get(clerk.context, noteUrl(route, patient));
+      h.assert(forbiddenByApp(result) && !result.found.length, `${route} answered HTTP ${result.status} to a login without sec objects`);
     }
   });
 
   await s.step('demographic and chart readers without clinical-note rights cannot read either history endpoint', async () => {
     const role = fixture.addRole({ _demographic: 'r', _appointment: 'r', _eChart: 'r' });
     const reader = await signIn(s, fixture.addLogin(role));
-    for (const method of ['notehistory', 'history']) {
-      const result = await get(reader.context, noteUrl(method, patient));
+    for (const route of historyRoutes) {
+      const result = await get(reader.context, noteUrl(route, patient));
       h.assert(forbiddenByApp(result) && !result.found.length,
-        `${method} returned HTTP ${result.status} to a chart reader without clinical-note rights`);
+        `${route} returned HTTP ${result.status} to a chart reader without clinical-note rights`);
     }
     await reader.context.close();
   });
@@ -125,31 +126,31 @@ async function workflow(s) {
     const refused = await get(doctor.context, `demographic/DemographicEdit?demographic_no=${patient}`);
     const served = await get(doctor.context, `demographic/DemographicEdit?demographic_no=${other}`);
     h.assert(forbiddenByApp(refused) && classify(served) === 'served', `The lock fixture does not discriminate (${refused.status}/${served.status})`);
-    // Control: both history methods serve the doctor a note of a patient it is NOT locked out of, so a refusal on the
+    // Control: both history addresses serve the doctor a note of a patient it is NOT locked out of, so a refusal on the
     // locked patient below is the lock's doing and not the role being unable to use these routes at all.
     const q = h.sqlString;
     const controlNote = sql.value(`INSERT INTO casemgmt_note (update_date,observation_date,demographic_no,provider_no,note,signed,
         signing_provider_no,history,uuid,locked,archived)
       VALUES (NOW(),NOW(),${other},${q(provider)},${q(controlText)},1,${q(provider)},${q(controlText)},UUID(),'0',0); SELECT LAST_INSERT_ID()`);
     h.assert(/^[1-9]\d*$/.test(controlNote), 'The control note fixture was not created');
-    for (const method of ['notehistory', 'history']) {
-      const control = await get(doctor.context, noteUrl(method, other, controlNote));
+    for (const route of historyRoutes) {
+      const control = await get(doctor.context, noteUrl(route, other, controlNote));
       h.assert(classify(control) === 'served' && control.found.includes(controlText),
-        `The doctor was not served ${method} for a patient it may read (HTTP ${control.status})`);
+        `The doctor was not served ${route} for a patient it may read (HTTP ${control.status})`);
     }
   });
 
   await s.step('a note history is only served for the patient the note belongs to, and not to a login locked out of that patient', async () => {
     const open = ledger();
-    for (const method of ['notehistory', 'history']) {
+    for (const route of historyRoutes) {
       // A note match is reported whatever the status (an error page that echoes the note still leaked it); an answer
       // that is neither served-without-the-note nor a deliberate refusal decided nothing and is reported too.
-      const mismatched = await get(s.context, noteUrl(method, other));
-      if (mismatched.found.includes(text)) open.add(`${method} naming another patient`, `HTTP ${mismatched.status}, the note id alone decides`);
-      else if (!forbiddenByApp(mismatched)) open.add(`${method} naming another patient`, `HTTP ${mismatched.status}, not refused by CARLOS`);
-      const lockedOut = await get(doctor.context, noteUrl(method, patient));
-      if (lockedOut.found.includes(text)) open.add(`${method} for a patient the login is locked out of`, `HTTP ${lockedOut.status}`);
-      else if (classify(lockedOut) !== 'refused') open.add(`${method} for a patient the login is locked out of`, `HTTP ${lockedOut.status}, not refused by CARLOS`);
+      const mismatched = await get(s.context, noteUrl(route, other));
+      if (mismatched.found.includes(text)) open.add(`${route} naming another patient`, `HTTP ${mismatched.status}, the note id alone decides`);
+      else if (!forbiddenByApp(mismatched)) open.add(`${route} naming another patient`, `HTTP ${mismatched.status}, not refused by CARLOS`);
+      const lockedOut = await get(doctor.context, noteUrl(route, patient));
+      if (lockedOut.found.includes(text)) open.add(`${route} for a patient the login is locked out of`, `HTTP ${lockedOut.status}`);
+      else if (classify(lockedOut) !== 'refused') open.add(`${route} for a patient the login is locked out of`, `HTTP ${lockedOut.status}, not refused by CARLOS`);
     }
     open.assertEmpty('Note history was served outside its patient');
   });

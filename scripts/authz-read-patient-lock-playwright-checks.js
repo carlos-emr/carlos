@@ -159,7 +159,7 @@ async function workflow(s) {
     ['enrollment history (patient name)', (ids, demoNo) => `demographic/ViewEnrollmentHistory?${patientQuery(demoNo)}`, 'name'],
     ['label print settings (patient name)', (ids, demoNo) => `demographic/ViewDemographicLabelPrintSetting?${patientQuery(demoNo)}`, 'name'],
     ['patient search results (name, DOB, address, HIN, chart no.)', (ids, demoNo) => `demographic/DemographicSearch?search_mode=search_name&keyword=${encodeURIComponent(demoNo === openIds.demo ? marker : lockedName)}&ptstatus=active&orderby=last_name&limit1=0&limit2=20`, 'search'],
-    ['note revision history by note id', (ids, demoNo) => `CaseManagementEntry?method=history&noteId=${ids.note}&${patientQuery(demoNo)}`, 'note'],
+    ['note revision history by note id', (ids, demoNo) => `CaseManagementEntryHistory?noteId=${ids.note}&${patientQuery(demoNo)}`, 'note'],
     ['document description search (all patients)', () => `documentManager/ManageDocument?method=searchDocumentDescriptions&term=${encodeURIComponent(marker)}`, 'doc'],
     ['patient tickler list page', (ids, demoNo) => `tickler/ViewTicklerDemoMain?demoview=${demoNo}`, 'tickler'],
     ['schedule quick search (JSON name, DOB, HIN, phone, address)', (ids, demoNo) => `demographic/SearchDemographic?query=${encodeURIComponent(demoNo === openIds.demo ? marker : lockedName)}&outofdomain=true`, 'search'],
@@ -225,7 +225,7 @@ async function workflow(s) {
       `previewDocs?method=fetchConsultDocuments&${patientQuery(lockedIds.demo)}&requestId=${lockedIds.consult}`,
       `previewDocs?method=fetchEFormDocuments&${patientQuery(lockedIds.demo)}`,
       `previewDocs?method=fetchTicklerDocuments&${patientQuery(lockedIds.demo)}`,
-      `CaseManagementEntry?method=history&noteId=${lockedIds.note}&demographicNo=${openIds.demo}`,
+      `CaseManagementEntryHistory?noteId=${lockedIds.note}&demographicNo=${openIds.demo}`,
       `casemgmt/ViewNoteBrowser?${patientQuery(lockedIds.demo)}`,
     ];
     for (const route of routes) {
@@ -323,7 +323,7 @@ async function workflow(s) {
       if (result.status === 200 && result.found.includes(kind === 'name' ? lockedName : kind === 'search' ? lockedFirst : `${lockedName}-${kind}`)) open.add(name, `HTTP ${result.status}`);
     }
     // The note id belongs to the locked patient; naming an unlocked patient in the same request must not help.
-    const viaOpen = await get(doctor.context, `CaseManagementEntry?method=history&noteId=${lockedIds.note}&demographicNo=${openIds.demo}`);
+    const viaOpen = await get(doctor.context, `CaseManagementEntryHistory?noteId=${lockedIds.note}&demographicNo=${openIds.demo}`);
     if (viaOpen.status === 200 && viaOpen.found.includes(`${lockedName}-note`)) open.add('note revision history by note id naming an unlocked patient', 'the note id alone decides');
     if (lab) {
       const names = ['lab report display', 'lab report PDF', 'lab AJAX display', 'patient lab list'];

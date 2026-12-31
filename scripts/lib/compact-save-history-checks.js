@@ -298,8 +298,8 @@ async function checkCompactSaveAndIssueHistory(s, { fixture }) {
       tokens.push(await page.locator('#caseManagementEntryForm input[name="chartContext"]').inputValue());
       await selectOwnNote(charts.length - 1, [a, b][charts.length - 1]);
     }
-    const historyUrl = (patient, issueIds, token) => h.appUrl(config.baseUrl, `/CaseManagementEntry?${new URLSearchParams({
-      method: 'issuehistory', demographicNo: patient, issueIds, ...(token ? { chartContext: token } : {}),
+    const historyUrl = (patient, issueIds, token) => h.appUrl(config.baseUrl, `/CaseManagementEntryIssueHistory?${new URLSearchParams({
+      demographicNo: patient, issueIds, ...(token ? { chartContext: token } : {}),
     })}`);
     const apiHistory = async (context, patient, issueIds, token) => {
       const before = JSON.stringify(state());
@@ -314,7 +314,7 @@ async function checkCompactSaveAndIssueHistory(s, { fixture }) {
       const before = JSON.stringify(state());
       const responsePromise = reader.context.waitForEvent('response', { predicate: response => {
         const url = new URL(response.url());
-        return url.pathname.endsWith('/CaseManagementEntry') && url.searchParams.get('method') === 'issuehistory'
+        return url.pathname.endsWith('/CaseManagementEntryIssueHistory')
           && url.searchParams.get('issueIds') === catalog && url.searchParams.get('chartContext') === tokens[index];
       }, timeout: 30000 }); responsePromise.catch(() => {});
       const [page] = await Promise.all([reader.context.waitForEvent('page', { timeout: 30000 }),

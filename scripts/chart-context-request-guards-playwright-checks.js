@@ -184,13 +184,14 @@ async function workflow(s) {
     const get = await authenticatedProbe({context, config: s.config}, `${endpoint}?${new URLSearchParams(baseFields)}`, { maxRedirects: 0 });
     try { await applicationStatus(get, 405, 'GET autosave'); }
     finally { await get.dispose(); }
-    for (const method of ['edit', 'notehistory', 'history']) {
-      const response = await authenticatedProbe({context, config: s.config}, `${endpoint}?${new URLSearchParams({
-        method, demographicNo: A, chartContext: token, noteId: foreignNote, from: 'casemgmt', forceNote: 'true',
+    for (const [name, route, operation] of [['edit', endpoint, { method: 'edit' }],
+      ['note history', `${endpoint}NoteHistory`, {}], ['classic note history', `${endpoint}History`, {}]]) {
+      const response = await authenticatedProbe({context, config: s.config}, `${route}?${new URLSearchParams({
+        ...operation, demographicNo: A, chartContext: token, noteId: foreignNote, from: 'casemgmt', forceNote: 'true',
       })}`, { maxRedirects: 0 });
       try {
-        await applicationStatus(response, 403, `Foreign-note ${method}`);
-        h.assert(!(await response.text()).includes(`${marker}-B-private`), `${method} exposed the other patient's note`);
+        await applicationStatus(response, 403, `Foreign-note ${name}`);
+        h.assert(!(await response.text()).includes(`${marker}-B-private`), `${name} exposed the other patient's note`);
       } finally { await response.dispose(); }
     }
     assertPatientStateUnchanged(stableA, readPatientState(sql, A), 'Refused A autosaves');

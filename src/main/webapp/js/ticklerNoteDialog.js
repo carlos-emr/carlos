@@ -55,7 +55,7 @@ function applyTicklerNoteFields(data, contextPath, keepDraft = false) {
     if (data.noteId != null) {
         document.getElementById('tickler_note_noteId').value = data.noteId;
         document.getElementById('tickler_note_revision_url').setAttribute('onclick',
-            "window.open('" + contextPath + "/CaseManagementEntry?method=notehistory&noteId=" + encodeURIComponent(data.noteId)
+            "window.open('" + contextPath + "/CaseManagementEntryNoteHistory?noteId=" + encodeURIComponent(data.noteId)
             + "&demographicNo=" + encodeURIComponent(document.getElementById('tickler_note_demographicNo').value)
             + "');return false;");
     }

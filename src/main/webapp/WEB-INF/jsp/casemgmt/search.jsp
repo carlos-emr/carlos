@@ -182,7 +182,7 @@
                         </c:choose> <c:choose>
                             <c:when test="${note.hasHistory == true}">
                                 <c:url
-                                        value="/CaseManagementEntry?method=history&from=casemgmt&noteId=${note.id}&demographicNo=${param.demographicNo}&providerNo=${param.providerNo}"
+                                        value="/CaseManagementEntryHistory?from=casemgmt&noteId=${note.id}&demographicNo=${param.demographicNo}&providerNo=${param.providerNo}"
                                         var="historyURL"/>
                                 <img src="${carlos:forHtmlAttribute(ctx)}/images/history.gif"
                                      title="Note History" style="cursor: pointer"
@@ -256,7 +256,7 @@
                                                onclick="popupNotePage('${carlos:forJavaScript(notesURL)}')">
                                     </c:if> <c:if test="${note.hasHistory == true}">
                                         <c:url
-                                                value="/CaseManagementEntry?method=history&from=casemgmt&noteId=${note.id}&demographicNo=${param.demographicNo}&providerNo=${param.providerNo}"
+                                                value="/CaseManagementEntryHistory?from=casemgmt&noteId=${note.id}&demographicNo=${param.demographicNo}&providerNo=${param.providerNo}"
                                                 var="historyURL"/>
                                         <input type="button" value="Note History"
                                                onclick="popupHistoryPage('${carlos:forJavaScript(historyURL)}')">

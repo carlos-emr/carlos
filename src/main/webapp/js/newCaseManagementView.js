@@ -5098,7 +5098,7 @@ function autoSave() {
     function showHistory(noteId, event) {
         Event.stop(event);
         var win = "win" + Math.round(Math.random() * 1000);
-        var url = chartActionUrl("/CaseManagementEntry?method=notehistory&noteId=") + encodeURIComponent(noteId)
+        var url = chartActionUrl("/CaseManagementEntryNoteHistory?noteId=") + encodeURIComponent(noteId)
             + "&demographicNo=" + encodeURIComponent(demographicNo);
         window.open(url, win, "scrollbars=yes, location=no, width=647, height=600", "");
         return false;
@@ -5109,7 +5109,7 @@ function autoSave() {
  */
     function showIssueHistory(demoNo, issueIds) {
         var win = "win" + Math.round(Math.random() * 1000);
-        var url = chartActionUrl("/CaseManagementEntry?method=issuehistory&demographicNo=") + demoNo + "&issueIds=" + issueIds;
+        var url = chartActionUrl("/CaseManagementEntryIssueHistory?demographicNo=") + demoNo + "&issueIds=" + issueIds;
         window.open(url, win, "scrollbars=yes, location=no, width=647, height=600", "");
         return false;
     }

@@ -7,7 +7,7 @@
  *   document list > Delete (NoteBrowserDocumentDelete) > View status Deleted > Undelete
  *   (NoteBrowserDocumentUndelete) > Published > Refile to the default queue
  *   (NoteBrowserDocumentRefile); the note's "rev" link > Note Revision History popup
- *   (CaseManagementEntry method=notehistory, rendering showHistory.jsp).
+ *   (/CaseManagementEntryNoteHistory, rendering showHistory.jsp).
  * Asserts: each save inserts an immutable casemgmt_note revision and keeps earlier text;
  * the browser lists both owned PDFs and the note, previews the note, and its Print produces a
  * PDF whose text carries the latest revision; Delete/Undelete flip document.status D/A and the
@@ -128,7 +128,7 @@ async function workflow(s) {
   await s.step('The rev link opens the Note Revision History with the current revision', async () => {
     const rev = chart.locator('#encMainDiv a[data-note-action="history"]').first();
     history = await s.popup(chart, rev, 'note-history');
-    h.assert(new URL(history.url()).searchParams.get('method') === 'notehistory'
+    h.assert(new URL(history.url()).pathname.endsWith('/CaseManagementEntryNoteHistory')
       && new URL(history.url()).searchParams.get('noteId') === noteId
       && new URL(history.url()).searchParams.get('demographicNo') === patient, 'The rev link opened the history of another note or patient');
     await history.locator('h3', { hasText: 'Note Revision History' }).waitFor();

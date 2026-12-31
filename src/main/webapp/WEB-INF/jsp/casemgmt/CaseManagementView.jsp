@@ -445,7 +445,7 @@
                                     </security:oscarSec>
                                     <c:choose>
                                         <c:when test="${note.hasHistory == true and note.locked != true}">
-                                            <c:url value="/CaseManagementEntry?method=history&from=casemgmt&noteId=${note.noteId}&demographicNo=${param.demographicNo}&providerNo=${param.providerNo}"
+                                            <c:url value="/CaseManagementEntryHistory?from=casemgmt&noteId=${note.noteId}&demographicNo=${param.demographicNo}&providerNo=${param.providerNo}"
                                                 var="historyURL"/>
                                             <img src="${carlos:forHtmlAttribute(ctx)}/images/history.gif" title="Note History"
                                                 style="cursor: pointer"
@@ -526,7 +526,7 @@
                                                     </c:if>
                                                 </security:oscarSec>
                                                 <c:if test="${note.hasHistory == true}">
-                                                    <c:url value="/CaseManagementEntry?method=history&from=casemgmt&noteId=${requestScope.noteId}&demographicNo=${param.demographicNo}&providerNo=${param.providerNo}"
+                                                    <c:url value="/CaseManagementEntryHistory?from=casemgmt&noteId=${requestScope.noteId}&demographicNo=${param.demographicNo}&providerNo=${param.providerNo}"
                                                         var="historyURL"/>
                                                     <input type="button" value="Note History"
                                                         onclick="popupHistoryPage('${carlos:forJavaScript(historyURL)}')">

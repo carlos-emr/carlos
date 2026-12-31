@@ -73,13 +73,12 @@ class CaseManagementGroupNoteHistoryIntegrationTest extends CaseManagementNoteDa
         entityManager.clear();
     }
 
-    private MockHttpServletRequest history(long id, int expectedStatus) {
+    private MockHttpServletRequest history(long id, int expectedStatus) throws Exception {
         return history(id, expectedStatus, "999998", null);
     }
 
-    private MockHttpServletRequest history(long id, int expectedStatus, String providerNo, SecurityInfoManager authority) {
+    private MockHttpServletRequest history(long id, int expectedStatus, String providerNo, SecurityInfoManager authority) throws Exception {
         MockHttpServletRequest request = new MockHttpServletRequest();
-        MockHttpServletResponse response = new MockHttpServletResponse();
         request.getSession().setAttribute("userrole", "custom_reader");
         request.setParameter("demographicNo", "202");
         request.setParameter("noteId", Long.toString(id));
@@ -113,8 +112,13 @@ class CaseManagementGroupNoteHistoryIntegrationTest extends CaseManagementNoteDa
             beans.when(() -> SpringUtils.getBean(GroupNoteDao.class)).thenReturn(groups);
             beans.when(() -> SpringUtils.getBean(SecObjPrivilegeDao.class)).thenReturn(privileges);
             beans.when(() -> SpringUtils.getBean(SystemPreferencesDao.class)).thenReturn(sysPrefs);
-            CaseManagementEntryController action = newController(CaseManagementEntryController.class, manager, security, groups);
-            assertThat(action.notehistory(request, response)).isEqualTo(expectedStatus == 200 ? "showHistory" : "none");
+            ChartNoteHistoryController action = newController(ChartNoteHistoryController.class, manager, security, groups);
+            if (authority == null) {
+                ChartNoteHistoryPages.allowTheAddress(security);
+            }
+            MockHttpServletResponse response = ChartNoteHistoryPages.open(ChartNoteHistoryPages.NOTE_HISTORY, request,
+                    security, action);
+            assertThat(response.getForwardedUrl()).isEqualTo(expectedStatus == 200 ? ChartNoteHistoryPages.VERSIONS_PAGE : null);
             assertThat(response.getStatus()).isEqualTo(expectedStatus);
             if (expectedStatus == 200) {
                 entityManager.flush();
@@ -216,7 +220,7 @@ class CaseManagementGroupNoteHistoryIntegrationTest extends CaseManagementNoteDa
 
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
-    void shouldUseOnlyActiveClinicalReadGrants_whenReadingAnActualLinkedRevision(boolean recipientNotesRead) {
+    void shouldUseOnlyActiveClinicalReadGrants_whenReadingAnActualLinkedRevision(boolean recipientNotesRead) throws Exception {
         String providerNo = "949199";
         assertThat(activeRoleAssignments.findByProviderNo(providerNo)).isEmpty();
         assignRole(providerNo, "history_active", 1);
@@ -246,7 +250,7 @@ class CaseManagementGroupNoteHistoryIntegrationTest extends CaseManagementNoteDa
     }
 
     @Test
-    void shouldReadTheDatabaseLinkedRevision_whenTheReporterRoleIsUnknownAndRecipientReadIsGranted() {
+    void shouldReadTheDatabaseLinkedRevision_whenTheReporterRoleIsUnknownAndRecipientReadIsGranted() throws Exception {
         CaseManagementNote stored = caseManagementNoteDAO.getNote(shared.getId());
         stored.setReporter_caisi_role("2147483000");
         entityManager.flush();
@@ -261,7 +265,7 @@ class CaseManagementGroupNoteHistoryIntegrationTest extends CaseManagementNoteDa
     }
 
     @Test
-    void shouldRenderOnlyTheLinkedRevision_whenTheDatabaseContainsPrivateAndFutureSiblings() {
+    void shouldRenderOnlyTheLinkedRevision_whenTheDatabaseContainsPrivateAndFutureSiblings() throws Exception {
         MockHttpServletRequest request = history(shared.getId(), 200);
         @SuppressWarnings("unchecked") List<CaseManagementNote> visible = (List<CaseManagementNote>) request.getAttribute("history");
         assertThat(visible).extracting(CaseManagementNote::getId).containsExactly(shared.getId());
@@ -271,12 +275,12 @@ class CaseManagementGroupNoteHistoryIntegrationTest extends CaseManagementNoteDa
     }
 
     @Test
-    void shouldRefuseTheFutureSibling_whenOnlyTheEarlierRevisionIsLinked() {
+    void shouldRefuseTheFutureSibling_whenOnlyTheEarlierRevisionIsLinked() throws Exception {
         assertThat(history(future.getId(), 403).getAttribute("history")).isNull();
     }
 
     @Test
-    void shouldRefuseARevokedLink_whenTheDatabaseLinkBecomesInactive() {
+    void shouldRefuseARevokedLink_whenTheDatabaseLinkBecomesInactive() throws Exception {
         GroupNoteLink stored = groups.find(link.getId());
         stored.setActive(false);
         entityManager.flush();

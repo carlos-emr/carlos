@@ -60,3 +60,7 @@ For good (rule 13). #7034 with its comments, the comments of #2250 and the list 
 | Address | What it did | Why it goes | Where its work is done |
 |---|---|---|---|
 | `/ArchiveView` (+ `method=cmm`) | set a flag in the session for a second list of patients in the appointment screen | function that is gone: CARLOS does not have the list, nobody asks for the address | nowhere; the two readers of the flag go with `admin` |
+
+## Entries of the last part
+
+Dnew-chart-49. The three history windows of the chart have addresses of their own (`/CaseManagementEntryNoteHistory`, `/CaseManagementEntryHistory`, `/CaseManagementEntryIssueHistory`) and answer GET only. A missing or unreadable number of the patient or of the note is a 400 also where it was a 403 before. A refusal and a failed log entry show the page for it instead of an empty window. The heading is in the language of the user instead of that of the server. A number of an issue that no longer exists is left out of the heading; it was a 500. `CaseManagementNoteHistoryAccessUnitTest`, `CaseManagementNoteHistoryAuditUnitTest`, `CaseManagementIssueHistoryAccessUnitTest`, `CaseManagementGroupNoteHistoryUnitTest`.
