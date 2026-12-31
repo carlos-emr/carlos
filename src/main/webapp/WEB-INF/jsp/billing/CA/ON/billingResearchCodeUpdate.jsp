@@ -27,11 +27,8 @@
 --%>
 <%--
     billingResearchCodeUpdate.jsp (view) - Ontario billing research-code popup.
-    Receives `code_*` checkboxes from billingONShortcut.jsp, has the
-    BillingResearchCodeUpdateController upstream collect them into three
-    request-scoped slots, then injects those values back into the opener's
-    serviceform via a small JS handler. The controller requires _billing w
-    and POST.
+    Writes the first three ticked codes of the search window into the
+    serviceform of the page that opened it, and closes the window.
     @since 2006
 --%>
 <%@ page errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
@@ -61,7 +58,7 @@
 </head>
 <body>
 <c:choose>
-    <c:when test="${researchCodeCount == 0}">
+    <c:when test="${empty codeSelection.first}">
         <p>No input selected</p>
         <input type="button" name="back" value="back"
                onClick="javascript:history.go(-1);return false;">
@@ -69,7 +66,7 @@
     <c:otherwise>
         <script LANGUAGE="JavaScript">
             <!--
-            CodeAttach('<carlos:encode value="${researchCode0}" context="javaScript"/>', '<carlos:encode value="${researchCode1}" context="javaScript"/>', '<carlos:encode value="${researchCode2}" context="javaScript"/>');
+            CodeAttach('<carlos:encode value="${codeSelection.first}" context="javaScript"/>', '<carlos:encode value="${codeSelection.second}" context="javaScript"/>', '<carlos:encode value="${codeSelection.third}" context="javaScript"/>');
             -->
 
         </script>

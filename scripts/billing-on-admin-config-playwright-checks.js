@@ -400,9 +400,9 @@ async function workflow(s) {
     h.assert(await correction.locator('input[name="servicecode0"]').inputValue() === codeA, 'The correction did not load the owned code');
     await correction.locator('input[name="servicecode0"]').fill(marker);
     const search = await s.popup(correction, correction.locator('a[onclick="scScriptAttach(\'servicecode0\')"]'), 'code-search');
-    const rows = search.locator('#servicecode tr', { has: search.locator('input[type="checkbox"]') });
+    const rows = search.locator('#servicecodes tr', { has: search.locator('input[type="checkbox"]') });
     h.assert(await rows.count() === 2, 'The service code search did not list exactly the two owned codes');
-    h.assert(await search.locator(`#servicecode input[type="text"][name="${codeB}"]`).inputValue() === descB,
+    h.assert(await search.locator(`#servicecodes input[name="description"][aria-label="${codeB}"]`).inputValue() === descB,
       'The search row does not carry the code description for editing');
     await search.close();
   });
@@ -430,10 +430,10 @@ async function workflow(s) {
       try {
         await search.locator('form[name="codesearch"] input[name="codedesc"]').fill(token);
         await Promise.all([search.waitForNavigation(), search.locator('form[name="codesearch"] input[name="search1"]').click()]);
-        h.assert(await search.locator('form[name="diagcode"] tbody tr').count() === 2, 'the search did not list exactly the two owned dx codes');
-        await search.locator(`form[name="diagcode"] input[name="desc_${dxB}"]`).fill(`${dxDescB} edited`);
+        h.assert(await search.locator('#diagcode tbody tr').count() === 2, 'the search did not list exactly the two owned dx codes');
+        await search.locator(`#diagcode input[name="description"][aria-label="${dxB}"]`).fill(`${dxDescB} edited`);
         const [response] = await Promise.all([search.waitForNavigation({ waitUntil: 'domcontentloaded' }),
-          search.locator(`form[name="diagcode"] input[name="update"][value$=" ${dxB}"]`).click()]);
+          search.locator(`#diagcode input[type="submit"][value$=" ${dxB}"]`).click()]);
         h.assert(response && response.request().method() === 'POST'
           && new URL(response.url()).pathname.endsWith('/billing/CA/ON/BillingDigUpdate') && response.status() === 200,
         'The diagnosis Update did not navigate its popup through a successful BillingDigUpdate POST');
@@ -445,15 +445,15 @@ async function workflow(s) {
           'updating the diagnosis created another row');
         await search.waitForLoadState('load');
         h.assert(s.recorder.pageErrors.every(entry => entry.label !== 'dx-search'), 'the diagnosis result raised a script error');
-        h.assert((await search.locator('h1').innerText()).includes('Successful'), 'the diagnosis result did not report success');
+        h.assert(await search.getByText('The description has been saved.').count() === 1, 'the diagnosis result did not report success');
       } finally { await search.close().catch(() => {}); }
       const reopened = await s.popup(correction, correction.locator('a[href="javascript:ScriptAttach()"]'), 'dx-reopen');
       try {
         await reopened.locator('form[name="codesearch"] input[name="codedesc"]').fill(token);
         await Promise.all([reopened.waitForNavigation(), reopened.locator('form[name="codesearch"] input[name="search1"]').click()]);
-        h.assert(await reopened.locator(`form[name="diagcode"] input[name="desc_${dxB}"]`).inputValue() === `${dxDescB} edited`,
+        h.assert(await reopened.locator(`#diagcode input[name="description"][aria-label="${dxB}"]`).inputValue() === `${dxDescB} edited`,
           'reopening the diagnosis search did not show the saved description');
-        h.assert(await reopened.locator(`form[name="diagcode"] input[name="desc_${dxA}"]`).inputValue() === dxDescA,
+        h.assert(await reopened.locator(`#diagcode input[name="description"][aria-label="${dxA}"]`).inputValue() === dxDescA,
           'reopening the diagnosis search changed the other code description');
       } finally { await reopened.close().catch(() => {}); }
     });
@@ -469,11 +469,11 @@ async function workflow(s) {
         await correction.locator(`input[name="${other}"]`).fill(codeB);
         const search = await s.popup(correction, correction.locator(`a[onclick="scScriptAttach('${target}')"]`), 'code-attach');
         try {
-          await search.locator(`#servicecode input[type="checkbox"][name="code_${codeA}"]`).check();
+          await search.locator(`#servicecodes input[type="checkbox"][name="selected"][value="${codeA}"]`).check();
           const since = s.recorder.requestFailures.length;
           const closed = search.waitForEvent('close', { timeout: 10000 });
           closed.catch(() => {});
-          await search.locator('#servicecode input[name="update"][value="Confirm"]').click();
+          await search.locator('input[type="submit"][form="servicecode"][value="Confirm"]').click();
           await closed.catch(() => {});
           h.assert(s.recorder.pageErrors.every(entry => entry.label !== 'code-attach'), 'the attach page raised a script error');
           h.assert(search.isClosed(), 'Confirm did not close the search popup');
@@ -494,9 +494,9 @@ async function workflow(s) {
       const search = await s.popup(correction, correction.locator('a[onclick="scScriptAttach(\'servicecode0\')"]'), 'code-search');
       const searchUrl = search.url();
       try {
-        await search.locator(`#servicecode input[type="text"][name="${codeB}"]`).fill(`${descB} edited`);
+        await search.locator(`#servicecodes input[name="description"][aria-label="${codeB}"]`).fill(`${descB} edited`);
         const [response] = await Promise.all([posted('/billing/CA/ON/BillingCodeUpdate'),
-          search.locator(`#servicecode input[name="update"][value="update ${codeB}"]`).click()]);
+          search.locator(`#servicecodes input[type="submit"][value="update ${codeB}"]`).click()]);
         h.assert(response.status() === 200, `BillingCodeUpdate answered HTTP ${response.status()}`);
         await expectValue(sql, `SELECT description FROM billingservice WHERE service_code=${h.sqlString(codeB)}`, `${descB} edited`,
           'the description was not rewritten');
@@ -505,13 +505,13 @@ async function workflow(s) {
         await search.waitForLoadState('load');
         h.assert(s.recorder.pageErrors.every(entry => entry.label !== 'code-search'), 'the result page raised a script error');
         await search.waitForURL(searchUrl, { timeout: 20000 });
-        await search.locator(`#servicecode input[type="text"][name="${codeB}"]`).waitFor({ state: 'visible' });
-        h.assert(await search.locator(`#servicecode input[type="text"][name="${codeB}"]`).inputValue() === `${descB} edited`,
+        await search.locator(`#servicecodes input[name="description"][aria-label="${codeB}"]`).waitFor({ state: 'visible' });
+        h.assert(await search.locator(`#servicecodes input[name="description"][aria-label="${codeB}"]`).inputValue() === `${descB} edited`,
           'the returned search did not show the saved description');
         h.assert(await correction.locator('input[name="servicecode0"]').inputValue() === marker,
           'updating a code description discarded the unsaved bill edit');
         await search.reload({ waitUntil: 'domcontentloaded' });
-        h.assert(await search.locator(`#servicecode input[name="codedesc_${codeB}"]`).inputValue() === `${descB} edited`,
+        h.assert(await search.locator(`#servicecodes input[name="description"][aria-label="${codeB}"]`).inputValue() === `${descB} edited`,
           'reloading the search did not read back the persisted description');
         h.assert(sql.value(`SELECT COUNT(*) FROM billingservice WHERE service_code IN (${codes})`) === '2',
           'updating the description created another service-code row');

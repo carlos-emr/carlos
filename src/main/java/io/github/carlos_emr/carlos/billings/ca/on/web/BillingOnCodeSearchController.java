@@ -22,24 +22,32 @@
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
 import java.io.IOException;
+import java.util.List;
 
 import jakarta.servlet.http.HttpServletResponse;
 
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.server.ResponseStatusException;
 
 import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingCodeSearchAjaxViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingCodeSearchViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingDiagCodeViewModelAssembler;
+import io.github.carlos_emr.carlos.billings.ca.on.service.DiagCodeDescriptionPersister;
+import io.github.carlos_emr.carlos.billings.ca.on.service.ServiceCodePersister;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.JsonResponseWriter;
 
 /**
- * The windows that search a service code or a diagnosis, and the suggestions while one is typed.
+ * The windows that search a service code or a diagnosis, and the suggestions while one is typed. A window gives the codes
+ * that were ticked to the page that opened it, and can change the description of a code.
  *
  * @since 2026-12-29
  */
@@ -49,13 +57,19 @@ public class BillingOnCodeSearchController {
     private final BillingCodeSearchViewModelAssembler codes;
     private final BillingCodeSearchAjaxViewModelAssembler codeSuggestions;
     private final BillingDiagCodeViewModelAssembler diagnoses;
+    private final ServiceCodePersister codeDescriptions;
+    private final DiagCodeDescriptionPersister diagnosisDescriptions;
 
     public BillingOnCodeSearchController(BillingCodeSearchViewModelAssembler codes,
                                          BillingCodeSearchAjaxViewModelAssembler codeSuggestions,
-                                         BillingDiagCodeViewModelAssembler diagnoses) {
+                                         BillingDiagCodeViewModelAssembler diagnoses,
+                                         ServiceCodePersister codeDescriptions,
+                                         DiagCodeDescriptionPersister diagnosisDescriptions) {
         this.codes = codes;
         this.codeSuggestions = codeSuggestions;
         this.diagnoses = diagnoses;
+        this.codeDescriptions = codeDescriptions;
+        this.diagnosisDescriptions = diagnosisDescriptions;
     }
 
     @GetMapping("/billing/CA/ON/ViewBillingCodeSearch")
@@ -109,5 +123,44 @@ public class BillingOnCodeSearchController {
                                     @RequestParam(required = false) String name2, Model model) {
         model.addAttribute("codeSearchModel", codes.assembleResearch(name, name1, name2));
         return "billing/CA/ON/billingResearchCodeSearch";
+    }
+    /**
+     * Gives the ticked service codes to the page that opened the window.
+     *
+     * @param nameF the field there that gets the first code; without one the three fields of a new bill are filled
+     */
+    @PostMapping("/billing/CA/ON/BillingCodeConfirm")
+    @RequiresPrivilege(value = "_billing", level = SecurityInfoManager.WRITE)
+    public String confirmServiceCodes(@RequestParam(required = false) List<String> selected,
+            @RequestParam(required = false) String nameF, Model model) {
+        model.addAttribute("codeSelection", codes.assembleSelection(selected, nameF));
+        return "billing/CA/ON/billingCodeConfirm";
+    }
+
+    /** Gives the ticked ICHPPC codes to the page that opened the window. */
+    @PostMapping("/billing/CA/ON/BillingResearchCodeUpdate")
+    @RequiresPrivilege(value = "_billing", level = SecurityInfoManager.WRITE)
+    public String confirmResearchCodes(@RequestParam(required = false) List<String> selected, Model model) {
+        model.addAttribute("codeSelection", codes.assembleSelection(selected, null));
+        return "billing/CA/ON/billingResearchCodeUpdate";
+    }
+
+    @PostMapping(value = "/billing/CA/ON/BillingCodeUpdate", params = "!update")
+    @RequiresPrivilege(value = "_billing", level = SecurityInfoManager.WRITE)
+    public String updateServiceCode(@RequestParam String code, @RequestParam String description) {
+        return updated(codeDescriptions.updateDescriptionByServiceCode(code, description), "billing/CA/ON/billingCodeUpdate");
+    }
+
+    @PostMapping("/billing/CA/ON/BillingDigUpdate")
+    @RequiresPrivilege(value = "_billing", level = SecurityInfoManager.WRITE)
+    public String updateDiagnosis(@RequestParam String code, @RequestParam String description) {
+        return updated(diagnosisDescriptions.updateDescription(code, description), "billing/CA/ON/billingDigUpdate");
+    }
+
+    private static String updated(int rows, String page) {
+        if (rows == 0) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        }
+        return page;
     }
 }

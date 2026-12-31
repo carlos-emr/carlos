@@ -60,6 +60,12 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
   the file before anything else and says which file is empty.
   Addresses: `/billing/CA/ON/MOHFiles{Download,Archive,Unzip}`, `/oscarBilling/DocumentErrorReportOpen`. Test: `OnMohFilesWorkflowUnitTest`, `BillingDocumentErrorReportUploadControllerUnitTest`, `OnMohLReportWorkflowUnitTest`,
   `BillingOntarioReviewFindingsArchitectureTest`. Recordings: the list (its links and forms).
+- on-billing-12 `/billing/CA/ON/ViewBillingCodeSearch`, `ViewBillingDigSearch`, `ViewBillingResearchCodeSearch` (windows in which a bill picks its codes). Each row has a form of its own for its description, with the fields `code`
+  and `description`, as in British Columbia; before, the code was cut out of the text of the button, so a service code that has not five characters was never changed, or another one was. After a change both windows say "The
+  description has been saved."; before, "Successful Addition of a billing Record.", also when nothing had been written. An unknown code: 404, before the same sentence (service codes) or the general failure page (diagnoses). A
+  missing code or description: 400, before the sentence or a 500. "Confirm" has an address of its own. The number of ticked codes that a bill takes (three), their order and the capitals are the same.
+  Addresses: `/billing/CA/ON/BillingCodeConfirm`, `BillingCodeUpdate`, `BillingDigUpdate`, `BillingResearchCodeUpdate`. Test: `BillingOnCodeListPagesJspIntegrationTest`, `BillingCodeSelectionUnitTest`,
+  `DiagCodeDescriptionPersisterUnitTest`, `ServiceCodePersisterUnitTest`. Recordings: the three windows (forms, boxes, buttons) and the pages after them.
 
 ## Nothing reaches it
 

@@ -30,7 +30,6 @@ import java.util.regex.Pattern;
 
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingDiagCodeSearchAjaxViewModel;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingDiagCodeSearchViewModel;
-import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingDiagCodeUpdateViewModel;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOnDiagDescriptionViewModel;
 import io.github.carlos_emr.carlos.commn.dao.DiagnosticCodeDao;
 import io.github.carlos_emr.carlos.commn.model.DiagnosticCode;
@@ -39,15 +38,11 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 /**
  * Shared assembler for the four dx-code (ICD-9 diagnostic code) JSPs:
  * {@code billingDigSearch.jsp}, {@code billingDigSearchAjax.jsp},
- * {@code billingDigUpdate.jsp}, {@code billingON_dx_desc.jsp}.
- * All four hit {@link DiagnosticCodeDao}; this assembler owns the four
- * inline {@code SpringUtils.getBean(DiagnosticCodeDao)} lookups the JSPs
- * used to perform for reads.
+ * {@code billingON_dx_desc.jsp}. All three read {@link DiagnosticCodeDao}.
  *
  * <p>Each page picks up its specific result via a dedicated assemble
  * method ({@link #assembleSearch}, {@link #assembleAjax},
- * {@link #assembleUpdate}, {@link #assembleDescription}); the row shapes
- * are page-specific so each gets its own view model.</p>
+ * {@link #assembleDescription}); the row shapes are page-specific so each gets its own view model.</p>
  *
  * @since 2026-04-26
  */
@@ -180,14 +175,6 @@ public class BillingDiagCodeViewModelAssembler {
                     code, code + " " + EN_DASH + " " + desc, code, desc));
         }
         return BillingDiagCodeSearchAjaxViewModel.builder().suggestions(out).build();
-    }
-
-    /**
-     * Description-edit result for {@code billingDigUpdate.jsp}. The controller
-     * performs the mutation before it hands this assembler the outcome.
-     */
-    public BillingDiagCodeUpdateViewModel assembleUpdate(boolean error) {
-        return BillingDiagCodeUpdateViewModel.builder().error(error).build();
     }
 
     /**

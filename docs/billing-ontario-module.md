@@ -893,8 +893,7 @@ known operation.
 | `BillingThirdPartyService` | Service | Third-party billing workflow |
 | `BillingThirdPartyRecordService` | Service | Third-party record lifecycle |
 | `CssStyleDeletionService` | Service | Transactional CSS style deletion with billing-service cleanup |
-| `DiagDescriptionUpdateException` | Exception | Typed diagnostic-code description update failure |
-| `DiagCodeDescriptionPersister` | Persister | Diagnostic-code description update writes for `billingDigUpdate.jsp` |
+| `DiagCodeDescriptionPersister` | Persister | Changes the description of a diagnostic code from the search window of a bill |
 | `FeeScheduleImportService` | Service | Schedule of Benefits preview/apply workflow |
 | `FluBillingPersistenceService` | Service | Transactional flu billing header/detail persistence |
 | `GstReportService` | Service | GST report query workflow |

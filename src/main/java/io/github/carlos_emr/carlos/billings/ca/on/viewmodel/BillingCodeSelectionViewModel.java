@@ -22,32 +22,12 @@
 package io.github.carlos_emr.carlos.billings.ca.on.viewmodel;
 
 /**
- * Immutable view model for {@code billingDigUpdate.jsp}, the diagnostic-code
- * description-update popup.
+ * The codes that were ticked in a search window, for the page that opened it. A bill has three fields for them.
  *
- * <p>Carries only the success/error flag — the assembler runs the
- * {@code DiagnosticCodeDao.merge} mutation before the JSP renders, and the
- * JSP just shows the matching success/error banner.</p>
- *
- * @since 2026-04-26
+ * @param first     empty if no code was ticked
+ * @param second    empty if only one was ticked
+ * @param third     empty if only two were ticked
+ * @param nameFSafe the only field to fill, as a checked path of a script, or empty for the three fields of a new bill
  */
-public final class BillingDiagCodeUpdateViewModel {
-
-    private final boolean error;
-
-    private BillingDiagCodeUpdateViewModel(Builder b) {
-        this.error = b.error;
-    }
-
-    public static Builder builder() { return new Builder(); }
-
-    public boolean isError() { return error; }
-
-    public static final class Builder {
-        private boolean error;
-
-        public Builder error(boolean v) { this.error = v; return this; }
-
-        public BillingDiagCodeUpdateViewModel build() { return new BillingDiagCodeUpdateViewModel(this); }
-    }
+public record BillingCodeSelectionViewModel(String first, String second, String third, String nameFSafe) {
 }

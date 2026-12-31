@@ -22,47 +22,40 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.assembler;
 
-import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingCodeUpdateViewModel;
+import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingCodeSelectionViewModel;
+import io.github.carlos_emr.carlos.commn.dao.BillingServiceDao;
+import io.github.carlos_emr.carlos.commn.dao.IchppccodeDao;
 
+import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.springframework.mock.web.MockHttpServletRequest;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
 
-/** Unit coverage for {@code BillingCodeUpdateViewModelAssembler} edit-screen state assembly. */
-@DisplayName("BillingCodeUpdateViewModelAssembler")
+/** The codes that a search window gives to the page that opened it. */
+@DisplayName("The codes that were ticked in a search window")
 @Tag("unit")
 @Tag("billing")
-class BillingCodeUpdateViewModelAssemblerUnitTest {
+class BillingCodeSelectionUnitTest {
+
+    private final BillingCodeSearchViewModelAssembler assembler =
+            new BillingCodeSearchViewModelAssembler(mock(BillingServiceDao.class), mock(IchppccodeDao.class));
 
     @Test
-    void shouldOnlySelectParameters_withCodePrefix() {
-        BillingCodeUpdateViewModelAssembler assembler = new BillingCodeUpdateViewModelAssembler();
-        MockHttpServletRequest request = new MockHttpServletRequest();
-        request.setParameter("update", "Confirm");
-        request.setParameter("decode_A001A", "on");
-        request.setParameter("code_B002B", "on");
-
-        BillingCodeUpdateViewModel model = assembler.assemble(request, null);
-
-        assertThat(model.getMode()).isEqualTo(BillingCodeUpdateViewModel.Mode.CONFIRM_SELECTION);
-        assertThat(model.getSelected0()).isEqualTo("B002B");
-        assertThat(model.getSelected1()).isEmpty();
+    void shouldKeepTheFirstThree_whenMoreAreTicked() {
+        assertThat(assembler.assembleSelection(List.of("a001a", "B002B", "C003C", "D004D"), null))
+                .isEqualTo(new BillingCodeSelectionViewModel("A001A", "B002B", "C003C", ""));
+        assertThat(assembler.assembleSelection(List.of("A001A"), null))
+                .isEqualTo(new BillingCodeSelectionViewModel("A001A", "", "", ""));
     }
 
     @Test
-    void shouldReturnUpdateMode_whenUpdateParamPresent() {
-        BillingCodeUpdateViewModelAssembler assembler = new BillingCodeUpdateViewModelAssembler();
-        MockHttpServletRequest request = new MockHttpServletRequest();
-        request.setParameter("update", "update A001A");
-
-        BillingCodeUpdateViewModel model = assembler.assemble(request, null);
-
-        assertThat(model.getMode()).isEqualTo(BillingCodeUpdateViewModel.Mode.UPDATE_DESCRIPTION);
+    void shouldBeEmpty_whenNothingIsTicked() {
+        assertThat(assembler.assembleSelection(null, null)).isEqualTo(new BillingCodeSelectionViewModel("", "", "", ""));
     }
 
     @ParameterizedTest
@@ -74,12 +67,7 @@ class BillingCodeUpdateViewModelAssemblerUnitTest {
         "document.serviceform.xml_other1.value"
     })
     void shouldPreserveSupportedAttachmentTarget(String target) {
-        MockHttpServletRequest request = new MockHttpServletRequest();
-        request.setParameter("update", "Confirm");
-        request.setParameter("nameF", target);
-        request.setParameter("code_A007A", "on");
-        var model = new BillingCodeUpdateViewModelAssembler().assemble(request, null);
-        assertThat(model.getNameFSafe()).isEqualTo(target);
+        assertThat(assembler.assembleSelection(List.of("A007A"), target).nameFSafe()).isEqualTo(target);
     }
 
     @ParameterizedTest
@@ -94,11 +82,6 @@ class BillingCodeUpdateViewModelAssemblerUnitTest {
         "<script>alert(1)</script>"
     })
     void shouldRejectExecutableOrUnsupportedAttachmentTarget(String target) {
-        MockHttpServletRequest request = new MockHttpServletRequest();
-        request.setParameter("update", "Confirm");
-        request.setParameter("nameF", target);
-        request.setParameter("code_A007A", "on");
-        var model = new BillingCodeUpdateViewModelAssembler().assemble(request, null);
-        assertThat(model.getNameFSafe()).isEmpty();
+        assertThat(assembler.assembleSelection(List.of("A007A"), target).nameFSafe()).isEmpty();
     }
 }

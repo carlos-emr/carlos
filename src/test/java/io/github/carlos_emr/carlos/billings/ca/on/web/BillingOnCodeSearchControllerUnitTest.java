@@ -32,16 +32,20 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.ui.ExtendedModelMap;
 import org.springframework.ui.Model;
+import org.springframework.web.server.ResponseStatusException;
 
 import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.form.Forms;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingCodeSearchAjaxViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingCodeSearchViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingDiagCodeViewModelAssembler;
+import io.github.carlos_emr.carlos.billings.ca.on.service.DiagCodeDescriptionPersister;
+import io.github.carlos_emr.carlos.billings.ca.on.service.ServiceCodePersister;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingCodeSearchAjaxViewModel;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingDiagCodeSearchAjaxViewModel;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -55,8 +59,10 @@ class BillingOnCodeSearchControllerUnitTest {
     private final BillingCodeSearchAjaxViewModelAssembler codeSuggestions =
             mock(BillingCodeSearchAjaxViewModelAssembler.class);
     private final BillingDiagCodeViewModelAssembler diagnoses = mock(BillingDiagCodeViewModelAssembler.class);
+    private final ServiceCodePersister codeDescriptions = mock(ServiceCodePersister.class);
+    private final DiagCodeDescriptionPersister diagnosisDescriptions = mock(DiagCodeDescriptionPersister.class);
     private final BillingOnCodeSearchController controller =
-            new BillingOnCodeSearchController(codes, codeSuggestions, diagnoses);
+            new BillingOnCodeSearchController(codes, codeSuggestions, diagnoses, codeDescriptions, diagnosisDescriptions);
     private final Model model = new ExtendedModelMap();
     private final MockHttpServletResponse response = new MockHttpServletResponse();
 
@@ -65,6 +71,20 @@ class BillingOnCodeSearchControllerUnitTest {
             "describeDiagnosis", "showResearchCodes"})
     void shouldNeedTheRightToReadBills_forEverySearch(String handler) {
         DeclaredRights.assertNeeds(controller, handler, "r", "_billing");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"confirmServiceCodes", "confirmResearchCodes", "updateServiceCode", "updateDiagnosis"})
+    void shouldNeedTheRightToWriteBills_forEveryAnswerToAForm(String handler) {
+        DeclaredRights.assertNeeds(controller, handler, "w", "_billing");
+    }
+
+    @Test
+    void shouldSayNotFound_whenTheCodeIsUnknown() {
+        assertThatThrownBy(() -> controller.updateServiceCode("Z999Z", "FAKE text"))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("404");
+        assertThatThrownBy(() -> controller.updateDiagnosis("999", "FAKE text"))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("404");
     }
 
     @Test

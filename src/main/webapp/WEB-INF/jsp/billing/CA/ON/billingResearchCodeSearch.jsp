@@ -72,7 +72,7 @@
 
         <tr bgcolor="<carlos:encode value='${__color}' context='htmlAttribute'/>">
             <td width="12%"><font face="Arial, Helvetica, sans-serif"
-                                  size="2"><input type="checkbox" name="code_<carlos:encode value='${__row.code}' context='htmlAttribute'/>"><carlos:encode value="${__row.code}" context="html"/>
+                                  size="2"><input type="checkbox" name="selected" value="<carlos:encode value='${__row.code}' context='htmlAttribute'/>"><carlos:encode value="${__row.code}" context="html"/>
             </font></td>
             <td width="88%"><font face="Arial, Helvetica, sans-serif"
                                   size="2"><carlos:encode value="${__row.description}" context="html"/>
@@ -95,7 +95,7 @@
         </script>
         </c:if>
     </table>
-    <input type="submit" name="submit" value="Confirm"><input
+    <input type="submit" value="Confirm"><input
         type="button" name="cancel" value="Cancel"
         onclick="javascript:window.close()">
     <p></p>
